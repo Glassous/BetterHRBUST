@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,8 +35,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -150,6 +147,8 @@ internal fun TimetableGrid(
     days: List<Int>,
     cells: List<TimetableCell>,
     selectedWeek: Int,
+    sourceWeekForDrag: Int = selectedWeek,
+    maxTeachingWeek: Int = MaxTeachingWeek,
     weekStart: LocalDate?,
     highlightToday: Boolean,
     nowMinutes: Int,
@@ -158,6 +157,10 @@ internal fun TimetableGrid(
     dense: Boolean,
     onCourseClick: (TimetableCell) -> Unit,
     onCourseLongPress: (TimetableCell) -> Unit = {},
+    onEnterRescheduleFromDrag: (TimetableCell) -> Unit = {},
+    onDragStateChange: (Boolean) -> Unit = {},
+    onDragEdgeWeekStep: (Int) -> Unit = {},
+    onDragCancelClear: () -> Unit = {},
     rescheduleMode: Boolean = false,
     rescheduleSource: TimetableCell? = null,
     isValidRescheduleTarget: (Int, Int) -> Boolean = { _, _ -> false },
@@ -190,14 +193,17 @@ internal fun TimetableGrid(
             ?.period
     }
 
-    var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var draggedCell by remember { mutableStateOf<TimetableCell?>(null) }
     var dragFingerInGrid by remember { mutableStateOf<Offset?>(null) }
-    var dragCardTopLeft by remember { mutableStateOf(Offset.Zero) }
     var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
     var dragBlockHeight by remember { mutableStateOf(80.dp) }
     var dragHoverTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var armedQuickAddCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    val isDragging = draggedCell != null
+    LaunchedEffect(isDragging) {
+        onDragStateChange(isDragging)
+    }
 
     LaunchedEffect(armedQuickAddCell, rescheduleMode) {
         if (rescheduleMode) {
@@ -229,11 +235,84 @@ internal fun TimetableGrid(
 
         fun hitTestTarget(posInGrid: Offset): Pair<Int, Int>? {
             if (posInGrid.x < 0f || posInGrid.y < 0f || dayWidthPx <= 0f) return null
-            val colIdx = (posInGrid.x / dayWidthPx).toInt()
+            val colIdx = (posInGrid.x / dayWidthPx).toInt().coerceIn(0, days.lastIndex.coerceAtLeast(0))
             if (colIdx !in days.indices) return null
             val rowIdx = rowBoundsPx.indexOfFirst { (top, bottom) -> posInGrid.y in top..bottom }
             if (rowIdx < 0) return null
             return days[colIdx] to rows.slots[rowIdx].period
+        }
+
+        val edgeZonePx = with(density) { 28.dp.toPx() }
+        val totalGridWidthPx = dayWidthPx * days.size
+        val dragEdgeDir = if (draggedCell != null && dragFingerInGrid != null && totalGridWidthPx > 0f) {
+            val fx = dragFingerInGrid!!.x
+            when {
+                fx <= edgeZonePx && selectedWeek > 1 -> -1
+                fx >= totalGridWidthPx - edgeZonePx && selectedWeek < maxTeachingWeek -> 1
+                else -> 0
+            }
+        } else 0
+
+        LaunchedEffect(dragEdgeDir, draggedCell) {
+            if (dragEdgeDir != 0 && draggedCell != null) {
+                kotlinx.coroutines.delay(520L)
+                while (true) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onDragEdgeWeekStep(dragEdgeDir)
+                    kotlinx.coroutines.delay(650L)
+                }
+            }
+        }
+
+        // 用 rememberUpdatedState 供 pointerInput(Unit) 读取最新状态，避免跨周/进调课模式时重启手势流
+        val latestDays by rememberUpdatedState(days)
+        val latestCellsByDaySection by rememberUpdatedState(cellsByDaySection)
+        val latestRows by rememberUpdatedState(rows)
+        val latestSectionMode by rememberUpdatedState(sectionMode)
+        val latestSelectedWeek by rememberUpdatedState(selectedWeek)
+        val latestSourceWeekForDrag by rememberUpdatedState(sourceWeekForDrag)
+        val latestRescheduleMode by rememberUpdatedState(rescheduleMode)
+        val latestDayWidthPx by rememberUpdatedState(dayWidthPx)
+
+        data class HitCourseBlock(
+            val cell: TimetableCell,
+            val topLeft: Offset,
+            val height: Dp
+        )
+
+        fun hitTestCourseBlock(posInGrid: Offset): HitCourseBlock? {
+            val wPx = latestDayWidthPx
+            if (posInGrid.x < 0f || posInGrid.y < 0f || wPx <= 0f) return null
+            val colIdx = (posInGrid.x / wPx).toInt()
+            val day = latestDays.getOrNull(colIdx) ?: return null
+            val daySections = latestCellsByDaySection[day].orEmpty()
+            val curRows = latestRows
+            val curMode = latestSectionMode
+            val gapPx = with(density) { BlockGap.toPx() }
+
+            for ((section, courseCells) in daySections) {
+                val (topDp, blockHeightDp) = blockBounds(section, curRows, curMode)
+                if (blockHeightDp <= 0.dp) continue
+                val topPx = with(density) { topDp.toPx() }
+                val blockHeightPx = with(density) { blockHeightDp.toPx() }
+                if (posInGrid.y !in topPx..(topPx + blockHeightPx)) continue
+
+                val count = courseCells.size.coerceAtLeast(1)
+                val spacingPx = if (count > 1) with(density) { 3.dp.toPx() } else 0f
+                val itemHeightPx = (blockHeightPx - spacingPx * (count - 1)) / count
+                val itemIdx = ((posInGrid.y - topPx) / (itemHeightPx + spacingPx))
+                    .toInt()
+                    .coerceIn(0, count - 1)
+                val cellTopPx = topPx + itemIdx * (itemHeightPx + spacingPx)
+                val cellHeightDp = with(density) { itemHeightPx.toDp() }.coerceAtLeast(44.dp)
+                val colLeftPx = colIdx * wPx + gapPx / 2f
+                return HitCourseBlock(
+                    cell = courseCells[itemIdx],
+                    topLeft = Offset(colLeftPx, cellTopPx),
+                    height = cellHeightDp
+                )
+            }
+            return null
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -414,10 +493,74 @@ internal fun TimetableGrid(
                             }
                         }
 
-                        // 日列区：细网格线 + 今天列淡色底 + 实时时间进度线
+                        // 日列区：细网格线 + 今天列淡色底 + 实时时间进度线 + 长按直接跟手拖拽
                         Box(
                             modifier = Modifier
-                                .onGloballyPositioned { gridCoordinates = it }
+                                .pointerInput(Unit) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { startOffset ->
+                                            val hit = hitTestCourseBlock(startOffset) ?: return@detectDragGesturesAfterLongPress
+                                            val cell = hit.cell
+                                            if (cell.isMovedOut) return@detectDragGesturesAfterLongPress
+                                            val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, latestSelectedWeek)
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (!activeThisWeek) {
+                                                if (!latestRescheduleMode) {
+                                                    onCourseLongPress(cell)
+                                                }
+                                                return@detectDragGesturesAfterLongPress
+                                            }
+                                            if (!latestRescheduleMode) {
+                                                onEnterRescheduleFromDrag(cell)
+                                            } else {
+                                                onEnterRescheduleFromDrag(cell)
+                                            }
+                                            draggedCell = cell
+                                            dragGrabOffset = startOffset - hit.topLeft
+                                            dragBlockHeight = hit.height
+                                            dragFingerInGrid = startOffset
+                                            dragHoverTarget = hitTestTarget(startOffset)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            if (draggedCell == null) return@detectDragGesturesAfterLongPress
+                                            change.consume()
+                                            val nextFinger = (dragFingerInGrid ?: return@detectDragGesturesAfterLongPress) + dragAmount
+                                            dragFingerInGrid = nextFinger
+                                            dragHoverTarget = hitTestTarget(nextFinger)
+                                        },
+                                        onDragEnd = {
+                                            val src = draggedCell ?: return@detectDragGesturesAfterLongPress
+                                            val target = dragHoverTarget
+                                            draggedCell = null
+                                            dragFingerInGrid = null
+                                            dragHoverTarget = null
+                                            if (target != null) {
+                                                val match = com.glassous.betterhrbust.core.util.TimetableOverrides.buildRescheduleSourceMatch(src)
+                                                val valid = com.glassous.betterhrbust.core.util.TimetableOverrides.isDifferentRescheduleTarget(
+                                                    match,
+                                                    target.first,
+                                                    target.second,
+                                                    latestSectionMode,
+                                                    sourceWeek = latestSourceWeekForDrag,
+                                                    targetWeek = latestSelectedWeek
+                                                )
+                                                if (valid) {
+                                                    onRescheduleDragDrop(src, target.first, target.second)
+                                                } else {
+                                                    onDragCancelClear()
+                                                }
+                                            } else {
+                                                onDragCancelClear()
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            draggedCell = null
+                                            dragFingerInGrid = null
+                                            dragHoverTarget = null
+                                            onDragCancelClear()
+                                        }
+                                    )
+                                }
                                 .drawBehind {
                                     val dayWidth = dayColumnWidth.toPx()
                                     val todayIndex = days.indexOf(todayDay)
@@ -494,7 +637,9 @@ internal fun TimetableGrid(
                                                     match,
                                                     day,
                                                     slot.period,
-                                                    sectionMode
+                                                    sectionMode,
+                                                    sourceWeek = sourceWeekForDrag,
+                                                    targetWeek = selectedWeek
                                                 )
                                             } ?: false
                                             val slotValidForTap = isTapTargetActive && isValidRescheduleTarget(day, slot.period)
@@ -619,45 +764,6 @@ internal fun TimetableGrid(
                                                                     onCourseClick(cell)
                                                                 }
                                                             },
-                                                            onLongClick = if (!rescheduleMode && !cell.isMovedOut) {
-                                                                {
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    onCourseLongPress(cell)
-                                                                }
-                                                            } else null,
-                                                            onDragEnabled = rescheduleMode && activeThisWeek && !cell.isMovedOut,
-                                                            onDragStart = { cardCoords, localOffset ->
-                                                                val gridCoords = gridCoordinates ?: return@CourseBlock
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                val topLeft = gridCoords.localPositionOf(cardCoords, Offset.Zero)
-                                                                draggedCell = cell
-                                                                dragCardTopLeft = topLeft
-                                                                dragGrabOffset = localOffset
-                                                                dragBlockHeight = if (stacked) (blockHeight / courseCells.size).coerceAtLeast(48.dp) else blockHeight
-                                                                val finger = topLeft + localOffset
-                                                                dragFingerInGrid = finger
-                                                                dragHoverTarget = hitTestTarget(finger)
-                                                            },
-                                                            onDrag = { dragAmount ->
-                                                                val nextFinger = (dragFingerInGrid ?: return@CourseBlock) + dragAmount
-                                                                dragFingerInGrid = nextFinger
-                                                                dragHoverTarget = hitTestTarget(nextFinger)
-                                                            },
-                                                            onDragEnd = {
-                                                                val src = draggedCell
-                                                                val target = dragHoverTarget
-                                                                draggedCell = null
-                                                                dragFingerInGrid = null
-                                                                dragHoverTarget = null
-                                                                if (src != null && target != null) {
-                                                                    onRescheduleDragDrop(src, target.first, target.second)
-                                                                }
-                                                            },
-                                                            onDragCancel = {
-                                                                draggedCell = null
-                                                                dragFingerInGrid = null
-                                                                dragHoverTarget = null
-                                                            },
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .weight(1f)
@@ -666,6 +772,28 @@ internal fun TimetableGrid(
                                                 }
                                             }
                                     }
+                                }
+                            }
+
+                            // 拖拽到左右边缘时的跨周翻页提示条
+                            if (dragEdgeDir != 0) {
+                                val targetWeekHint = (selectedWeek + dragEdgeDir).coerceIn(1, maxTeachingWeek)
+                                Box(
+                                    modifier = Modifier
+                                        .zIndex(15f)
+                                        .align(if (dragEdgeDir < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                                        .fillMaxHeight()
+                                        .width(28.dp)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (dragEdgeDir < 0) "‹\n第\n$targetWeekHint\n周" else "›\n第\n$targetWeekHint\n周",
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
 
@@ -744,12 +872,6 @@ private fun CourseBlock(
     selectedForReschedule: Boolean,
     isBeingDragged: Boolean,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    onDragEnabled: Boolean,
-    onDragStart: (LayoutCoordinates, Offset) -> Unit,
-    onDrag: (Offset) -> Unit,
-    onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (cell.isMovedOut) {
@@ -824,7 +946,6 @@ private fun CourseBlock(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "coursePress")
-    var cardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val blockAlpha = when {
         isBeingDragged -> 0.32f
@@ -835,7 +956,6 @@ private fun CourseBlock(
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { cardCoords = it }
             .alpha(blockAlpha)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
@@ -847,26 +967,10 @@ private fun CourseBlock(
                     else -> Modifier
                 }
             )
-            .pointerInput(onDragEnabled, cell.id, cell.courseName) {
-                if (!onDragEnabled) return@pointerInput
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { offset ->
-                        val coords = cardCoords ?: return@detectDragGesturesAfterLongPress
-                        onDragStart(coords, offset)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        onDrag(dragAmount)
-                    },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragCancel
-                )
-            }
-            .combinedClickable(
+            .clickable(
                 interactionSource = interactions,
                 indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
+                onClick = onClick
             )
     ) {
         // 正在上课的微圆点指示

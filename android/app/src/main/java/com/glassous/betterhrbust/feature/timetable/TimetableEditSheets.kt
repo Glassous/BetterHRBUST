@@ -497,12 +497,14 @@ private fun TimePickBox(
 }
 
 /**
- * 单周临时调课确认 / 编辑底部面板。
- * 强制校验调整后的位置与原位置不同，支持单独自定义教室、教师与备注。
+ * 临时调课确认 / 编辑底部面板（支持同周及跨周调课）。
+ * 强制校验调整后的位置（周次、星期、节次）与原位置不同，支持单独自定义教室、教师与备注。
  */
 @Composable
 internal fun RescheduleCourseSheet(
-    week: Int,
+    sourceWeek: Int,
+    initialTargetWeek: Int,
+    maxTeachingWeek: Int,
     sectionMode: SectionMode,
     sourceMatch: RescheduleSourceMatch,
     existingId: String,
@@ -518,6 +520,9 @@ internal fun RescheduleCourseSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val slots = slotsOf(sectionMode)
 
+    var targetWeek by remember(sourceMatch, initialTargetWeek) {
+        mutableIntStateOf(initialTargetWeek.coerceIn(1, maxTeachingWeek))
+    }
     var targetDay by remember(sourceMatch, initialTargetDay) {
         mutableIntStateOf(initialTargetDay.coerceIn(1, 7))
     }
@@ -532,7 +537,9 @@ internal fun RescheduleCourseSheet(
         sourceMatch = sourceMatch,
         targetDay = targetDay,
         targetPeriod = targetPeriod,
-        sectionMode = sectionMode
+        sectionMode = sectionMode,
+        sourceWeek = sourceWeek,
+        targetWeek = targetWeek
     )
 
     val originPeriod = if (sectionMode == SectionMode.BASE) {
@@ -565,7 +572,7 @@ internal fun RescheduleCourseSheet(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = if (existingId.isNotEmpty()) "修改单周临时调课" else "确认单周临时调课",
+                    text = if (existingId.isNotEmpty()) "修改临时调课" else "确认临时调课",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -597,7 +604,7 @@ internal fun RescheduleCourseSheet(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "仅第 $week 周",
+                                text = if (targetWeek == sourceWeek) "第 $sourceWeek 周" else "第 $sourceWeek → $targetWeek 周",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -605,10 +612,35 @@ internal fun RescheduleCourseSheet(
                         }
                     }
                     Text(
-                        text = "原安排：${TimetableOverrides.formatDaySectionLabel(sourceMatch.originDay, originPeriod, sectionMode)} · ${sourceMatch.originLocation.ifBlank { "待定" }}",
+                        text = "原安排：第 $sourceWeek 周 ${TimetableOverrides.formatDaySectionLabel(sourceMatch.originDay, originPeriod, sectionMode)} · ${sourceMatch.originLocation.ifBlank { "待定" }}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // 调整到周次（支持跨周）
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "调整到教学周",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    (1..maxTeachingWeek).forEach { w ->
+                        FilterChip(
+                            selected = targetWeek == w,
+                            onClick = { targetWeek = w },
+                            label = {
+                                Text(if (w == sourceWeek) "第${w}周(原)" else "第${w}周")
+                            }
+                        )
+                    }
                 }
             }
 
@@ -738,7 +770,8 @@ internal fun RescheduleCourseSheet(
                             TimetableOverrides.normalizeReschedule(
                                 TimetableRescheduleEntry(
                                     id = existingId,
-                                    week = week,
+                                    week = sourceWeek,
+                                    targetWeek = targetWeek,
                                     sourceMatch = sourceMatch,
                                     targetDay = targetDay,
                                     targetSectionMode = if (sectionMode == SectionMode.BASE) "base" else "combine",

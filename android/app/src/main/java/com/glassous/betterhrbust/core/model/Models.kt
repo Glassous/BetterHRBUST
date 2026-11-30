@@ -147,6 +147,7 @@ data class RescheduleSourceMatch(
 data class TimetableRescheduleEntry(
     val id: String,
     val week: Int = 1,
+    val targetWeek: Int = 0,
     val sourceMatch: RescheduleSourceMatch,
     val targetDay: Int = 1,
     val targetSectionMode: String = "combine", // "combine" | "base"

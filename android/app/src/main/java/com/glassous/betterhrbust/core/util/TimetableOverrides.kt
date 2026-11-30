@@ -220,12 +220,18 @@ object TimetableOverrides {
         )
     }
 
+    fun effectiveTargetWeek(entry: TimetableRescheduleEntry): Int =
+        if (entry.targetWeek in 1..26) entry.targetWeek else entry.week
+
     fun isDifferentRescheduleTarget(
         sourceMatch: RescheduleSourceMatch,
         targetDay: Int,
         targetPeriod: Int,
-        sectionMode: SectionMode
+        sectionMode: SectionMode,
+        sourceWeek: Int = 1,
+        targetWeek: Int = sourceWeek
     ): Boolean {
+        if (targetWeek != sourceWeek) return true
         val day = targetDay.coerceIn(1, 7)
         val period = targetPeriod.coerceIn(1, if (sectionMode == SectionMode.BASE) BaseSlots.size else CombineSlots.size)
         if (day != sourceMatch.originDay) return true
@@ -250,9 +256,12 @@ object TimetableOverrides {
         } else {
             (targetCombine - 1) * 2 + 1
         }
+        val sourceWeek = raw.week.coerceIn(1, 26)
+        val targetWeek = if (raw.targetWeek in 1..26) raw.targetWeek else sourceWeek
         return raw.copy(
             id = raw.id.ifBlank { newId("resched") },
-            week = raw.week.coerceIn(1, 26),
+            week = sourceWeek,
+            targetWeek = targetWeek,
             targetDay = raw.targetDay.coerceIn(1, 7),
             targetSectionMode = mode,
             targetCombineSection = targetCombine,
@@ -294,46 +303,51 @@ object TimetableOverrides {
         sectionMode: SectionMode = SectionMode.COMBINE,
         overrides: TimetableOverridesPayload
     ): List<TimetableCell> {
-        val weekReschedules = overrides.reschedules.filter { it.week == week }
+        val movedOutReschedules = overrides.reschedules.filter { it.week == week }
+        val movedInReschedules = overrides.reschedules.filter { effectiveTargetWeek(it) == week }
         val weekCustomCourses = overrides.customCourses.filter { it.week == week }
 
-        val triggeredReschedules = LinkedHashMap<String, TimetableRescheduleEntry>()
-        val matchedOriginCells = HashMap<String, TimetableCell>()
-        val result = ArrayList<TimetableCell>(rawCells.size + weekReschedules.size + weekCustomCourses.size)
+        val triggeredMovedOut = LinkedHashSet<String>()
+        val result = ArrayList<TimetableCell>(rawCells.size + movedInReschedules.size + weekCustomCourses.size)
 
         for (cell in rawCells) {
             val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
-            val matched = if (activeThisWeek) {
-                weekReschedules.firstOrNull { matchesRescheduleSource(cell, it.sourceMatch) }
+            val matchedOut = if (activeThisWeek) {
+                movedOutReschedules.firstOrNull { matchesRescheduleSource(cell, it.sourceMatch) }
             } else {
                 null
             }
-            if (matched == null) {
+            if (matchedOut == null) {
                 result.add(cell)
                 continue
             }
 
-            if (!triggeredReschedules.containsKey(matched.id)) {
-                triggeredReschedules[matched.id] = matched
-                matchedOriginCells[matched.id] = cell
+            if (triggeredMovedOut.add(matchedOut.id)) {
                 val targetPeriod = if (sectionMode == SectionMode.BASE) {
-                    matched.targetBaseSection
+                    matchedOut.targetBaseSection
                 } else {
-                    matched.targetCombineSection
+                    matchedOut.targetCombineSection
                 }
+                val targetW = effectiveTargetWeek(matchedOut)
+                val daySecLabel = formatDaySectionLabel(matchedOut.targetDay, targetPeriod, sectionMode)
+                val movedLabel = if (targetW != matchedOut.week) "第${targetW}周 $daySecLabel" else daySecLabel
                 result.add(
                     cell.copy(
-                        id = "${cell.id.ifEmpty { cell.courseName }}__moved_out__${matched.id}",
+                        id = "${cell.id.ifEmpty { cell.courseName }}__moved_out__${matchedOut.id}",
                         isMovedOut = true,
-                        rescheduleId = matched.id,
-                        movedToLabel = formatDaySectionLabel(matched.targetDay, targetPeriod, sectionMode)
+                        rescheduleId = matchedOut.id,
+                        movedToLabel = movedLabel
                     )
                 )
             }
         }
 
-        for (record in triggeredReschedules.values) {
-            val originCell = matchedOriginCells[record.id]
+        for (record in movedInReschedules) {
+            val originCell = rawCells.firstOrNull {
+                AcademicParsers.isCourseActiveInWeek(it.weeks, record.week) &&
+                    matchesRescheduleSource(it, record.sourceMatch)
+            }
+            val targetW = effectiveTargetWeek(record)
             val targetSectionCombine = record.targetCombineSection.coerceIn(1, CombineSlots.size)
             val originPeriod = if (sectionMode == SectionMode.BASE) {
                 record.sourceMatch.originBaseSections.firstOrNull()
@@ -350,6 +364,8 @@ object TimetableOverrides {
             val baseSlot = if (record.targetSectionMode == "base") {
                 BaseSlots.getOrNull(record.targetBaseSection - 1)
             } else null
+            val originDaySec = formatDaySectionLabel(record.sourceMatch.originDay, originPeriod, sectionMode)
+            val originWeekPrefix = if (targetW != record.week) "第${record.week}周 " else ""
 
             result.add(
                 TimetableCell(
@@ -366,7 +382,7 @@ object TimetableOverrides {
                     courseSeq = originCell?.courseSeq ?: record.sourceMatch.courseSeq,
                     location = record.location,
                     teacher = record.teacher.ifBlank { originCell?.teacher ?: record.sourceMatch.originTeacher },
-                    weeks = "第${record.week}周",
+                    weeks = "第${targetW}周",
                     hoursType = originCell?.hoursType ?: "临时调课",
                     credit = originCell?.credit,
                     rawLines = emptyList(),
@@ -376,7 +392,7 @@ object TimetableOverrides {
                     note = record.note,
                     isRescheduled = true,
                     rescheduleId = record.id,
-                    originSummary = "${formatDaySectionLabel(record.sourceMatch.originDay, originPeriod, sectionMode)} · ${record.sourceMatch.originLocation.ifBlank { "待定教室" }}"
+                    originSummary = "$originWeekPrefix$originDaySec · ${record.sourceMatch.originLocation.ifBlank { "待定教室" }}"
                 )
             )
         }

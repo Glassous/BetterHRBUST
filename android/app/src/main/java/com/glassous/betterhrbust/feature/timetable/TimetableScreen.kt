@@ -79,6 +79,8 @@ import kotlin.math.abs
 
 /** 调课弹窗状态。 */
 private data class RescheduleDialogState(
+    val sourceWeek: Int,
+    val targetWeek: Int,
     val sourceMatch: RescheduleSourceMatch,
     val existingId: String = "",
     val targetDay: Int = 1,
@@ -161,6 +163,8 @@ fun TimetableScreen(
 
     var rescheduleMode by remember { mutableStateOf(false) }
     var rescheduleSource by remember { mutableStateOf<TimetableCell?>(null) }
+    var rescheduleSourceWeek by remember { mutableIntStateOf(currentWeek) }
+    var dragTargetWeek by remember { mutableStateOf<Int?>(null) }
     var editorDraft by remember { mutableStateOf<CustomCourseEntry?>(null) }
     var isEditingCustom by remember { mutableStateOf(false) }
     var rescheduleDialogState by remember { mutableStateOf<RescheduleDialogState?>(null) }
@@ -255,8 +259,9 @@ fun TimetableScreen(
         CourseColorPalette.register(cellKeys + unarrangedKeys)
     }
 
-    LaunchedEffect(selectedWeek, sectionMode) {
+    LaunchedEffect(sectionMode) {
         rescheduleSource = null
+        dragTargetWeek = null
     }
 
     fun openCourse(cell: TimetableCell) {
@@ -324,18 +329,35 @@ fun TimetableScreen(
         editorDraft = existing
     }
 
-    fun openRescheduleDialog(source: TimetableCell, targetDay: Int, targetPeriod: Int) {
+    fun openRescheduleDialog(
+        source: TimetableCell,
+        targetDay: Int,
+        targetPeriod: Int,
+        sourceWeek: Int = rescheduleSourceWeek,
+        targetWeek: Int = selectedWeek
+    ) {
         if (source.isMovedOut) return
         val existingResched = timetableOverrides.reschedules.firstOrNull { it.id == source.rescheduleId }
         val customEntry = if (source.isCustomCourse) {
             timetableOverrides.customCourses.firstOrNull { it.id == source.id }
         } else null
         val match = TimetableOverrides.buildRescheduleSourceMatch(source, existingResched)
-        if (!TimetableOverrides.isDifferentRescheduleTarget(match, targetDay, targetPeriod, sectionMode)) {
+        val effectiveSourceWeek = existingResched?.week ?: sourceWeek
+        if (!TimetableOverrides.isDifferentRescheduleTarget(
+                sourceMatch = match,
+                targetDay = targetDay,
+                targetPeriod = targetPeriod,
+                sectionMode = sectionMode,
+                sourceWeek = effectiveSourceWeek,
+                targetWeek = targetWeek
+            )
+        ) {
             notifyMessage("调整后的位置必须与原有位置不同")
             return
         }
         rescheduleDialogState = RescheduleDialogState(
+            sourceWeek = effectiveSourceWeek,
+            targetWeek = targetWeek,
             sourceMatch = match,
             existingId = existingResched?.id.orEmpty(),
             targetDay = targetDay,
@@ -358,7 +380,11 @@ fun TimetableScreen(
             timetableOverrides.customCourses.firstOrNull { it.id == source.id }
         } else null
         val match = TimetableOverrides.buildRescheduleSourceMatch(source, existingResched)
+        val effectiveSourceWeek = existingResched?.week ?: selectedWeek
+        val effectiveTargetWeek = existingResched?.let { TimetableOverrides.effectiveTargetWeek(it) } ?: selectedWeek
         rescheduleDialogState = RescheduleDialogState(
+            sourceWeek = effectiveSourceWeek,
+            targetWeek = effectiveTargetWeek,
             sourceMatch = match,
             existingId = existingResched?.id.orEmpty(),
             targetDay = source.day,
@@ -373,6 +399,8 @@ fun TimetableScreen(
     fun openMovedOutReschedule(cell: TimetableCell) {
         val existing = timetableOverrides.reschedules.firstOrNull { it.id == cell.rescheduleId } ?: return
         rescheduleDialogState = RescheduleDialogState(
+            sourceWeek = existing.week,
+            targetWeek = TimetableOverrides.effectiveTargetWeek(existing),
             sourceMatch = existing.sourceMatch,
             existingId = existing.id,
             targetDay = existing.targetDay,
@@ -387,17 +415,18 @@ fun TimetableScreen(
         val currentSrc = rescheduleSource
         if (currentSrc == null) {
             if (!AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)) {
-                notifyMessage("非本周课程不可参与本周临时调课")
+                notifyMessage("非本周课程不可参与临时调课")
                 return
             }
             rescheduleSource = cell
-        } else if (currentSrc.id == cell.id && currentSrc.courseName == cell.courseName) {
+            rescheduleSourceWeek = selectedWeek
+        } else if (currentSrc.id == cell.id && currentSrc.courseName == cell.courseName && rescheduleSourceWeek == selectedWeek) {
             rescheduleSource = null
         } else {
             val targetPeriod = if (sectionMode == SectionMode.BASE) {
                 baseRowRangeOf(cell.sectionIndex).first
             } else cell.sectionIndex
-            openRescheduleDialog(currentSrc, cell.day, targetPeriod)
+            openRescheduleDialog(currentSrc, cell.day, targetPeriod, sourceWeek = rescheduleSourceWeek, targetWeek = selectedWeek)
         }
     }
 
@@ -407,6 +436,7 @@ fun TimetableScreen(
         rescheduleMode = true
         if (AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)) {
             rescheduleSource = cell
+            rescheduleSourceWeek = selectedWeek
         } else {
             rescheduleSource = null
             notifyMessage("已进入调课模式，请选择本周开设的课程")
@@ -568,7 +598,7 @@ fun TimetableScreen(
                         rescheduleSource?.let { openRescheduleFromDetail(it) }
                     },
                     onQuickAdd = { openQuickAdd() },
-                    selectedWeek = selectedWeek,
+                    selectedWeek = dragTargetWeek ?: selectedWeek,
                     currentWeek = currentWeek,
                     selectedWeekStart = selectedWeekStart,
                     selectedWeekCourseCount = selectedWeekCourseCount,
@@ -622,6 +652,8 @@ fun TimetableScreen(
                             isDark = isDark,
                             rescheduleMode = rescheduleMode,
                             rescheduleSource = rescheduleSource,
+                            rescheduleSourceWeek = rescheduleSourceWeek,
+                            dragTargetWeek = dragTargetWeek,
                             onCourseClick = { cell ->
                                 if (rescheduleMode) handleRescheduleCourseTap(cell)
                                 else openCourse(cell)
@@ -629,13 +661,43 @@ fun TimetableScreen(
                             onCourseLongPress = { cell ->
                                 if (!rescheduleMode) enterRescheduleWithCourse(cell)
                             },
+                            onEnterRescheduleFromDrag = { cell ->
+                                if (!rescheduleMode || rescheduleSource == null) {
+                                    enterRescheduleWithCourse(cell)
+                                } else {
+                                    rescheduleSource = cell
+                                    rescheduleSourceWeek = dragTargetWeek ?: selectedWeek
+                                }
+                            },
+                            onDragEdgeWeekStep = { step ->
+                                val base = dragTargetWeek ?: selectedWeek
+                                dragTargetWeek = (base + step).coerceIn(1, maxTeachingWeek)
+                            },
+                            onDragCancelClear = { dragTargetWeek = null },
                             onQuickAdd = { day, period -> openQuickAdd(day, period) },
                             onRescheduleCellTap = { targetDay, targetPeriod ->
                                 val src = rescheduleSource ?: return@TimetableContent
-                                openRescheduleDialog(src, targetDay, targetPeriod)
+                                openRescheduleDialog(
+                                    source = src,
+                                    targetDay = targetDay,
+                                    targetPeriod = targetPeriod,
+                                    sourceWeek = rescheduleSourceWeek,
+                                    targetWeek = selectedWeek
+                                )
                             },
                             onRescheduleDragDrop = { src, targetDay, targetPeriod ->
-                                openRescheduleDialog(src, targetDay, targetPeriod)
+                                val finalTargetWeek = dragTargetWeek ?: selectedWeek
+                                dragTargetWeek = null
+                                openRescheduleDialog(
+                                    source = src,
+                                    targetDay = targetDay,
+                                    targetPeriod = targetPeriod,
+                                    sourceWeek = rescheduleSourceWeek,
+                                    targetWeek = finalTargetWeek
+                                )
+                                if (finalTargetWeek != selectedWeek) {
+                                    navigateTo(finalTargetWeek, selectedDay)
+                                }
                             },
                             onMovedOutClick = { cell -> openMovedOutReschedule(cell) },
                             onUnarrangedClick = { item -> selectedUnarrangedDetail = item },
@@ -747,7 +809,9 @@ fun TimetableScreen(
     val currentReschedDialog = rescheduleDialogState
     if (currentReschedDialog != null) {
         RescheduleCourseSheet(
-            week = selectedWeek,
+            sourceWeek = currentReschedDialog.sourceWeek,
+            initialTargetWeek = currentReschedDialog.targetWeek,
+            maxTeachingWeek = maxTeachingWeek,
             sectionMode = sectionMode,
             sourceMatch = currentReschedDialog.sourceMatch,
             existingId = currentReschedDialog.existingId,
@@ -762,7 +826,9 @@ fun TimetableScreen(
                 rescheduleSource = null
                 coroutineScope.launch {
                     if (customBase != null) {
+                        val targetW = TimetableOverrides.effectiveTargetWeek(entry)
                         val updatedCustom = customBase.copy(
+                            week = targetW,
                             day = entry.targetDay,
                             timeMode = "slot",
                             slotType = entry.targetSectionMode,
@@ -773,12 +839,24 @@ fun TimetableScreen(
                         )
                         academicRepo.upsertCustomCourse(studentId, updatedCustom)
                         syncWidgetsAndReminders()
+                        if (targetW != selectedWeek) {
+                            navigateTo(targetW, entry.targetDay)
+                        }
                         notifyMessage("已调整实验/课程位置")
                     } else {
                         academicRepo.upsertTimetableReschedule(studentId, entry)
                         syncWidgetsAndReminders()
+                        val targetW = TimetableOverrides.effectiveTargetWeek(entry)
                         val targetPeriod = if (sectionMode == SectionMode.BASE) entry.targetBaseSection else entry.targetCombineSection
-                        notifyMessage("第 ${entry.week} 周已调至 ${TimetableOverrides.formatDaySectionLabel(entry.targetDay, targetPeriod, sectionMode)}")
+                        val daySec = TimetableOverrides.formatDaySectionLabel(entry.targetDay, targetPeriod, sectionMode)
+                        if (targetW != entry.week) {
+                            notifyMessage("已将第 ${entry.week} 周课程调至第 ${targetW} 周 $daySec")
+                            if (targetW != selectedWeek) {
+                                navigateTo(targetW, selectedDay)
+                            }
+                        } else {
+                            notifyMessage("第 ${entry.week} 周已调至 $daySec")
+                        }
                     }
                 }
             },
@@ -1440,8 +1518,13 @@ private fun TimetableContent(
     isDark: Boolean,
     rescheduleMode: Boolean,
     rescheduleSource: TimetableCell?,
+    rescheduleSourceWeek: Int,
+    dragTargetWeek: Int?,
     onCourseClick: (TimetableCell) -> Unit,
     onCourseLongPress: (TimetableCell) -> Unit,
+    onEnterRescheduleFromDrag: (TimetableCell) -> Unit,
+    onDragEdgeWeekStep: (Int) -> Unit,
+    onDragCancelClear: () -> Unit,
     onQuickAdd: (day: Int, period: Int) -> Unit,
     onRescheduleCellTap: (day: Int, period: Int) -> Unit,
     onRescheduleDragDrop: (source: TimetableCell, targetDay: Int, targetPeriod: Int) -> Unit,
@@ -1451,34 +1534,37 @@ private fun TimetableContent(
 ) {
     val isDayView = viewMode == TimetableViewMode.DAY
     val today = remember { LocalDate.now() }
+    var isGridDragging by remember { mutableStateOf(false) }
 
     HorizontalPager(
         state = pagerState,
         beyondViewportPageCount = 1,
+        userScrollEnabled = !isGridDragging,
         modifier = Modifier.fillMaxSize()
     ) { page ->
         val pageWeek = weekOfPage(viewMode, page)
-        val mergedCells = remember(result.cells, overrides, pageWeek, sectionMode) {
+        val displayWeek = if (!isDayView && dragTargetWeek != null) dragTargetWeek else pageWeek
+        val mergedCells = remember(result.cells, overrides, displayWeek, sectionMode) {
             TimetableOverrides.buildEffectiveTimetableCells(
                 rawCells = result.cells,
-                week = pageWeek,
+                week = displayWeek,
                 sectionMode = sectionMode,
                 overrides = overrides
             )
         }
-        val pageCells = remember(mergedCells, pageWeek, onlyCurrentWeek) {
+        val pageCells = remember(mergedCells, displayWeek, onlyCurrentWeek) {
             if (onlyCurrentWeek) {
-                mergedCells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, pageWeek) }
+                mergedCells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, displayWeek) }
             } else {
                 mergedCells
             }
         }
-        val weekStart = remember(pageWeek, referenceWeek, referenceDate, semesterWeeks, today) {
-            SchoolCalendar.semesterOn(today)?.start?.plusWeeks((pageWeek - 1).toLong())
+        val weekStart = remember(displayWeek, referenceWeek, referenceDate, semesterWeeks, today) {
+            SchoolCalendar.semesterOn(today)?.start?.plusWeeks((displayWeek - 1).toLong())
                 ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
                     referenceWeek,
                     referenceDate,
-                    pageWeek,
+                    displayWeek,
                     maxWeeks = semesterWeeks
                 )
         }
@@ -1489,8 +1575,8 @@ private fun TimetableContent(
                 day = day,
                 date = weekStart?.plusDays((day - 1).toLong()),
                 cells = pageCells,
-                selectedWeek = pageWeek,
-                isToday = pageWeek == currentWeek && day == todayDay,
+                selectedWeek = displayWeek,
+                isToday = displayWeek == currentWeek && day == todayDay,
                 nowMinutes = nowMinutes,
                 isDark = isDark,
                 rescheduleMode = rescheduleMode,
@@ -1511,34 +1597,47 @@ private fun TimetableContent(
                 }
             )
         } else {
-            val visibleDays = remember(pageCells, hideEmptyWeekend, todayDay, pageWeek, currentWeek, rescheduleMode) {
+            val visibleDays = remember(pageCells, hideEmptyWeekend, todayDay, displayWeek, currentWeek, rescheduleMode) {
                 resolveVisibleWeekDays(
                     cells = pageCells,
                     hideEmptyWeekend = hideEmptyWeekend,
                     todayDay = todayDay,
-                    isCurrentWeek = pageWeek == currentWeek,
+                    isCurrentWeek = displayWeek == currentWeek,
                     rescheduleMode = rescheduleMode
                 )
             }
             TimetableGrid(
                 cells = pageCells,
                 days = visibleDays,
-                selectedWeek = pageWeek,
+                selectedWeek = displayWeek,
+                sourceWeekForDrag = rescheduleSourceWeek,
+                maxTeachingWeek = semesterWeeks,
                 weekStart = weekStart,
-                highlightToday = pageWeek == currentWeek,
+                highlightToday = displayWeek == currentWeek,
                 nowMinutes = nowMinutes,
                 sectionMode = sectionMode,
                 isDark = isDark,
                 dense = true,
                 onCourseClick = onCourseClick,
                 onCourseLongPress = onCourseLongPress,
+                onEnterRescheduleFromDrag = onEnterRescheduleFromDrag,
+                onDragStateChange = { dragging -> isGridDragging = dragging },
+                onDragEdgeWeekStep = onDragEdgeWeekStep,
+                onDragCancelClear = onDragCancelClear,
                 rescheduleMode = rescheduleMode,
                 rescheduleSource = rescheduleSource,
                 isValidRescheduleTarget = { targetDay, targetPeriod ->
                     val src = rescheduleSource ?: return@TimetableGrid false
                     val existing = overrides.reschedules.firstOrNull { it.id == src.rescheduleId }
                     val match = TimetableOverrides.buildRescheduleSourceMatch(src, existing)
-                    TimetableOverrides.isDifferentRescheduleTarget(match, targetDay, targetPeriod, sectionMode)
+                    TimetableOverrides.isDifferentRescheduleTarget(
+                        match,
+                        targetDay,
+                        targetPeriod,
+                        sectionMode,
+                        sourceWeek = existing?.week ?: rescheduleSourceWeek,
+                        targetWeek = displayWeek
+                    )
                 },
                 onQuickAdd = onQuickAdd,
                 onRescheduleCellTap = onRescheduleCellTap,
