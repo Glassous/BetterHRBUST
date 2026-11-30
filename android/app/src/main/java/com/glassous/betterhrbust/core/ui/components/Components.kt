@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -92,10 +93,11 @@ fun pageTopBarTopPadding(extra: Dp = 8.dp): Dp =
     LocalTopContentInset.current + PageTopBarHeight + extra
 
 /**
- * 二级页面固定顶栏：返回按钮 + 页面标题固定在状态栏下方，不随内容滚动。
+ * 二级页面固定顶栏：返回按钮 + 大号编辑式标题固定在状态栏下方，不随内容滚动。
  *
- * 底色始终不透明（与页面底色一致、不加分隔线），因此滚过顶栏的内容被完全遮住，
- * 也不需要随滚动状态变化。
+ * 保持 [PageTopBarHeight] 高度不变，底色在状态栏区与顶栏上方保持 100% 不透明，
+ * 在顶栏内部最底部约 19dp 区间向内平滑渐变至透明，让向上滚动的卡片自然羽化融入顶栏，
+ * 既不加高顶栏也避免硬切边。
  *
  * 使用方式：把列表 `contentPadding.top` 设为 [pageTopBarTopPadding]，
  * 顶栏与本页内容同处一个 `Box`（顶栏后放置即可覆盖在内容之上）。
@@ -106,24 +108,39 @@ fun FixedPageTopBar(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Spacer(modifier = Modifier.height(LocalTopContentInset.current))
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val barFadeBrush = Brush.verticalGradient(
+        0.00f to backgroundColor,
+        0.66f to backgroundColor,
+        0.84f to backgroundColor.copy(alpha = 0.72f),
+        1.00f to backgroundColor.copy(alpha = 0f)
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 状态栏区域始终保持 100% 不透明，与顶栏上半部分无缝衔接
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(LocalTopContentInset.current)
+                .background(backgroundColor)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(PageTopBarHeight)
-                .padding(horizontal = 6.dp),
+                .background(barFadeBrush)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
                 FilledTonalIconButton(
                     onClick = onBack,
                     modifier = Modifier.size(44.dp),
-                    shape = AppShapes.Pill
+                    shape = AppShapes.Pill,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = defaultTonalCardColor(),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -131,15 +148,16 @@ fun FixedPageTopBar(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-            } else {
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(14.dp))
             }
             Text(
                 text = title,
-                // MD3E small app bar：inline 标题克制但保持清晰层级
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 26.sp,
+                    letterSpacing = (-0.5).sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

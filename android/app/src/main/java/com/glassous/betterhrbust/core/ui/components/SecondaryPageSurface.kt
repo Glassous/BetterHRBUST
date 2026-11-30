@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,43 +19,71 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 
-/** 二级页面返回（滑出）时收起的圆角半径（MD3E extraLarge）。 */
-val SecondaryPageExitCorner = 28.dp
+/** 二级页面进入起始圆角半径（从 Bento 卡片感展开至全屏）。 */
+val SecondaryPageEnterCorner = 36.dp
+
+/** 二级页面返回 / 预测性返回收折时的圆角半径（MD3E extraLargeIncreased）。 */
+val SecondaryPageExitCorner = 32.dp
+
+/** 二级页面返回 / 预测性返回收折时的最大悬浮投影高度。 */
+private val SecondaryPageExitElevation = 18.dp
 
 /**
- * 二级页面容器：返回（含系统预测性返回手势）时保持整页底色不透明，并把页面裁成圆角卡片。
+ * 二级页面立体空间容器：
+ * - 正向进入（`PreEnter -> Visible`）：圆角由 [SecondaryPageEnterCorner] 丝滑展开至 0dp；
+ * - 返回与系统预测性返回手势（`Visible -> PostExit`）：Navigation Compose 会实时 seek 同一条
+ *   [transition]，因此圆角（0dp → 32dp）、悬浮投影（0dp → 18dp）与边缘微弱轮廓均与手指进度 1:1 同步；
+ *   手势取消回弹时自动收回。
  *
- * 需要直接放在 `NavHost` 的 `composable { }` 内使用——该作用域是 [AnimatedContentScope]，
- * 从中可读取转场进度：预测性返回拖动时导航组件会 seek 同一条 Transition，
- * 因此圆角与位移始终和手指进度同步；手势取消回弹时圆角也随之收回。
- *
- * 不在这里包一层不透明底色的话，页面滑出时其下方（正在返回的首页）会直接透出，
- * 视觉上像是"这页的背景消失了"；同时去掉 pop 转场的淡出，页面才是一整块卡片滑走。
+ * 保持整页底色不透明，避免收折或滑出时下层主界面从文字缝隙中透出穿帮。
  */
 @Composable
 fun AnimatedContentScope.SecondaryPageSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    // 0 = 展开（静止 / 进入），1 = 已退出；只在返回方向上产生圆角。
+    val enterProgress by transition.animateFloat(
+        transitionSpec = {
+            tween(AppMotion.SecondaryEnterMillis, easing = AppMotion.EmphasizedDecelerate)
+        },
+        label = "secondaryPageEnterCornerProgress"
+    ) { state -> if (state == EnterExitState.PreEnter) 1f else 0f }
+
     val exitProgress by transition.animateFloat(
-        transitionSpec = { tween(AppMotion.ScreenMillis) },
+        transitionSpec = {
+            tween(AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
+        },
         label = "secondaryPageExitProgress"
     ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
 
-    val cornerPx = with(LocalDensity.current) { SecondaryPageExitCorner.toPx() } * exitProgress
-    val cornerShape = if (cornerPx > 0f) RoundedCornerShape(cornerPx) else RectangleShape
+    val density = LocalDensity.current
+    val enterCornerPx = with(density) { SecondaryPageEnterCorner.toPx() } * enterProgress
+    val exitCornerPx = with(density) { SecondaryPageExitCorner.toPx() } * exitProgress
+    val cornerPx = maxOf(enterCornerPx, exitCornerPx)
+    val cornerShape = if (cornerPx > 0.5f) RoundedCornerShape(cornerPx) else RectangleShape
+    val elevationPx = with(density) { SecondaryPageExitElevation.toPx() } * exitProgress
+    val outlineAlpha = (exitProgress * 0.45f).coerceIn(0f, 0.45f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            // 先建 layer 再铺底色：底色与内容一起被裁进圆角，
-            // 页面滑出过程中保持不透明，只有四角露出下层页面。
             .graphicsLayer {
                 shape = cornerShape
-                clip = cornerPx > 0f
+                clip = cornerPx > 0.5f
+                shadowElevation = elevationPx
             }
             .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (outlineAlpha > 0.01f) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = outlineAlpha),
+                        shape = cornerShape
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         content()
     }

@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.core.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
@@ -22,8 +23,23 @@ object AppMotion {
     /** 整块内容 / 面板滑入时长（毫秒）。 */
     const val ScreenMillis = 360
 
+    /** 次级页面空间景深浮现时长（毫秒）。 */
+    const val SecondaryEnterMillis = 380
+
+    /** 次级页面收折返回 / 可预测性返回时长（毫秒）。 */
+    const val SecondaryExitMillis = 340
+
     /** 内容淡入淡出 / 颜色切换时长（毫秒）。 */
     const val SmoothMillis = 280
+
+    /** MD3E 强调型减速曲线：快速起势、末端丝滑落位（用于次级页面浮现）。 */
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+
+    /** MD3E 强调型加速曲线：柔和离场。 */
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+    /** 标准丝滑缓动：适合可预测性返回与跟手收折。 */
+    val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
     /** 按压、选中、回弹：带明显过冲的 Expressive 弹簧。 */
     val springSnappy = spring<Float>(dampingRatio = 0.62f, stiffness = 520f)

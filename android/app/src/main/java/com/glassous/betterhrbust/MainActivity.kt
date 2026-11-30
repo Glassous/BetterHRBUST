@@ -14,13 +14,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOut
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,7 +37,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -335,21 +341,131 @@ fun MainAppScaffold(
                 NavHost(
                     navController = navController,
                     startDestination = startDestination,
+                    // 第一版「空间景深卡片浮现 + 边缘跟手收折」完整修复版：
+                    // 使用单个 slideIn/slideOut(IntOffset) 避免位移互相覆盖，
+                    // 并同步接入 predictivePopEnterTransition / predictivePopExitTransition。
                     enterTransition = {
-                        slideInHorizontally(tween(AppMotion.ScreenMillis)) { it } +
-                            fadeIn(tween(AppMotion.ScreenMillis))
+                        scaleIn(
+                            initialScale = 0.92f,
+                            transformOrigin = TransformOrigin(0.5f, 0.45f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryEnterMillis,
+                                easing = AppMotion.EmphasizedDecelerate
+                            )
+                        ) + slideIn(
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryEnterMillis,
+                                easing = AppMotion.EmphasizedDecelerate
+                            )
+                        ) { fullSize ->
+                            IntOffset(x = 0, y = fullSize.height / 14)
+                        } + fadeIn(
+                            animationSpec = tween(220, easing = LinearEasing)
+                        )
                     },
                     exitTransition = {
-                        slideOutHorizontally(tween(AppMotion.ScreenMillis)) { -it / 4 } +
-                            fadeOut(tween(AppMotion.ScreenMillis))
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.5f, 0.5f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryEnterMillis,
+                                easing = AppMotion.EmphasizedDecelerate
+                            )
+                        ) + fadeOut(
+                            targetAlpha = 0.82f,
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryEnterMillis,
+                                easing = AppMotion.EmphasizedDecelerate
+                            )
+                        )
                     },
-                    // 返回：二级页面整块滑走，全程不淡出——底色保持不透明，
-                    // 圆角（见 SecondaryPageSurface）在滑出时露出下层首页。
                     popEnterTransition = {
-                        slideInHorizontally(tween(AppMotion.ScreenMillis)) { -it / 4 }
+                        scaleIn(
+                            initialScale = 0.93f,
+                            transformOrigin = TransformOrigin(0.5f, 0.5f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) + fadeIn(
+                            initialAlpha = 0.72f,
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        )
                     },
                     popExitTransition = {
-                        slideOutHorizontally(tween(AppMotion.ScreenMillis)) { it }
+                        scaleOut(
+                            targetScale = 0.85f,
+                            transformOrigin = TransformOrigin(0.62f, 0.5f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) + slideOut(
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) { fullSize ->
+                            IntOffset(
+                                x = (fullSize.width * 0.24f).toInt(),
+                                y = (fullSize.height * 0.03f).toInt()
+                            )
+                        } + fadeOut(
+                            animationSpec = keyframes {
+                                durationMillis = AppMotion.SecondaryExitMillis
+                                1f at 0
+                                1f at (AppMotion.SecondaryExitMillis * 0.62f).toInt()
+                                0f at AppMotion.SecondaryExitMillis
+                            }
+                        )
+                    },
+                    predictivePopEnterTransition = { _ ->
+                        scaleIn(
+                            initialScale = 0.93f,
+                            transformOrigin = TransformOrigin(0.5f, 0.5f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) + fadeIn(
+                            initialAlpha = 0.72f,
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        )
+                    },
+                    predictivePopExitTransition = { swipeEdge ->
+                        val direction = if (swipeEdge == 1) -1f else 1f
+                        val pivotX = if (swipeEdge == 1) 0.38f else 0.62f
+                        scaleOut(
+                            targetScale = 0.85f,
+                            transformOrigin = TransformOrigin(pivotX, 0.5f),
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) + slideOut(
+                            animationSpec = tween(
+                                durationMillis = AppMotion.SecondaryExitMillis,
+                                easing = AppMotion.StandardEasing
+                            )
+                        ) { fullSize ->
+                            IntOffset(
+                                x = (fullSize.width * 0.24f * direction).toInt(),
+                                y = (fullSize.height * 0.03f).toInt()
+                            )
+                        } + fadeOut(
+                            animationSpec = keyframes {
+                                durationMillis = AppMotion.SecondaryExitMillis
+                                1f at 0
+                                1f at (AppMotion.SecondaryExitMillis * 0.62f).toInt()
+                                0f at AppMotion.SecondaryExitMillis
+                            }
+                        )
                     },
                     modifier = Modifier
                         .fillMaxSize()
