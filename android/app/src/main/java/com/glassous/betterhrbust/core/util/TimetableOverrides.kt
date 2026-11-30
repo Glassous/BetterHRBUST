@@ -323,22 +323,28 @@ object TimetableOverrides {
             }
 
             if (triggeredMovedOut.add(matchedOut.id)) {
-                val targetPeriod = if (sectionMode == SectionMode.BASE) {
-                    matchedOut.targetBaseSection
-                } else {
-                    matchedOut.targetCombineSection
-                }
                 val targetW = effectiveTargetWeek(matchedOut)
-                val daySecLabel = formatDaySectionLabel(matchedOut.targetDay, targetPeriod, sectionMode)
-                val movedLabel = if (targetW != matchedOut.week) "第${targetW}周 $daySecLabel" else daySecLabel
-                result.add(
-                    cell.copy(
-                        id = "${cell.id.ifEmpty { cell.courseName }}__moved_out__${matchedOut.id}",
-                        isMovedOut = true,
-                        rescheduleId = matchedOut.id,
-                        movedToLabel = movedLabel
+                val sameSlotInPlace = targetW == matchedOut.week &&
+                    matchedOut.targetDay == matchedOut.sourceMatch.originDay &&
+                    matchedOut.targetSectionMode == "combine" &&
+                    matchedOut.targetCombineSection == matchedOut.sourceMatch.originCombineSection
+                if (!sameSlotInPlace) {
+                    val targetPeriod = if (sectionMode == SectionMode.BASE) {
+                        matchedOut.targetBaseSection
+                    } else {
+                        matchedOut.targetCombineSection
+                    }
+                    val daySecLabel = formatDaySectionLabel(matchedOut.targetDay, targetPeriod, sectionMode)
+                    val movedLabel = if (targetW != matchedOut.week) "第${targetW}周 $daySecLabel" else daySecLabel
+                    result.add(
+                        cell.copy(
+                            id = "${cell.id.ifEmpty { cell.courseName }}__moved_out__${matchedOut.id}",
+                            isMovedOut = true,
+                            rescheduleId = matchedOut.id,
+                            movedToLabel = movedLabel
+                        )
                     )
-                )
+                }
             }
         }
 

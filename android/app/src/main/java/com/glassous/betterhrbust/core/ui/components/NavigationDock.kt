@@ -1,8 +1,12 @@
 package com.glassous.betterhrbust.core.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -40,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -72,6 +78,10 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -88,6 +98,15 @@ import kotlin.math.roundToInt
 data class NavigationDockDestination(
     val glyph: ImageVector,
     val label: String,
+)
+
+/**
+ * 导航坞外侧独立的圆形功能按钮（手机横排位于胶囊最左侧，平板竖排位于胶囊上方）。
+ */
+data class NavigationDockLeadingAction(
+    val glyph: ImageVector,
+    val contentDescription: String,
+    val onClick: () -> Unit,
 )
 
 /**
@@ -117,6 +136,15 @@ object NavigationDockDefaults {
 
     /** 胶囊与屏幕左右边缘的间距。 */
     val EdgeMargin = 21.dp
+
+    /** 带独立圆形按钮时的最小水平边距，保证窄屏不挤压导航胶囊。 */
+    val LeadingActionEdgeMargin = 14.dp
+
+    /** 横排时独立圆形按钮与导航胶囊之间的间距。 */
+    val LeadingActionGap = 10.dp
+
+    /** 竖排（平板）时独立圆形按钮与导航胶囊之间的间距。 */
+    val LeadingActionVerticalGap = 12.dp
 
     /** 胶囊距屏幕底部的最小悬浮外边距（与 FloatingBottomSheet 保持同步）。 */
     val MinBottomMargin = 26.dp
@@ -410,6 +438,7 @@ fun NavigationDock(
     itemExtent: Dp = NavigationDockDefaults.MaxItemExtent,
     vertical: Boolean = false,
     onManualCollapseChange: ((collapsed: Boolean) -> Unit)? = null,
+    leadingAction: NavigationDockLeadingAction? = null,
 ) {
     if (destinations.isEmpty()) return
 
@@ -474,6 +503,12 @@ fun NavigationDock(
         }
     }
 
+    val horizontalEdgeMargin = if (leadingAction != null) {
+        NavigationDockDefaults.LeadingActionEdgeMargin
+    } else {
+        NavigationDockDefaults.EdgeMargin
+    }
+
     BoxWithConstraints(
         modifier = modifier.then(
             if (vertical) {
@@ -489,8 +524,8 @@ fun NavigationDock(
                 Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = NavigationDockDefaults.EdgeMargin,
-                        end = NavigationDockDefaults.EdgeMargin,
+                        start = horizontalEdgeMargin,
+                        end = horizontalEdgeMargin,
                         top = NavigationDockDefaults.ShadowRoom,
                         bottom = bottomMargin,
                     )
@@ -498,32 +533,44 @@ fun NavigationDock(
         ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .then(
-                    if (vertical) {
-                        // 竖排：高度按目的地数量自适应，可用高度不足时整体收缩；
-                        // 宽度随折叠进度在"图标 + 标签"与"仅图标"之间插值
-                        val railHeight = (
-                            NavigationDockDefaults.VerticalItemHeight * destinations.size +
-                                NavigationDockDefaults.BarPadding * 2
-                            ).coerceAtMost(maxHeight)
-                        Modifier
-                            .dockRailWidth(
-                                collapse = collapse,
-                                expandedPx = verticalBarWidthPx,
-                                collapsedPx = collapsedVerticalBarWidthPx,
-                            )
-                            .height(railHeight)
-                    } else {
-                        Modifier
-                            .widthIn(
-                                max = itemExtent * destinations.size +
+        val leadingCircleSize = NavigationDockDefaults.BarHeight
+        val availableCapsuleMaxWidth = if (!vertical && leadingAction != null) {
+            (maxWidth - leadingCircleSize - NavigationDockDefaults.LeadingActionGap).coerceAtLeast(160.dp)
+        } else {
+            maxWidth
+        }
+        val availableVerticalRailHeight = if (vertical && leadingAction != null) {
+            (maxHeight - leadingCircleSize - NavigationDockDefaults.LeadingActionVerticalGap).coerceAtLeast(160.dp)
+        } else {
+            maxHeight
+        }
+
+        val capsuleContent: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (vertical) {
+                            // 竖排：高度按目的地数量自适应，可用高度不足时整体收缩；
+                            // 宽度随折叠进度在"图标 + 标签"与"仅图标"之间插值
+                            val railHeight = (
+                                NavigationDockDefaults.VerticalItemHeight * destinations.size +
                                     NavigationDockDefaults.BarPadding * 2
-                            )
-                            .dockBarHeight(collapse, barHeightPx, collapsedBarHeightPx)
-                    }
-                )
+                                ).coerceAtMost(availableVerticalRailHeight)
+                            Modifier
+                                .dockRailWidth(
+                                    collapse = collapse,
+                                    expandedPx = verticalBarWidthPx,
+                                    collapsedPx = collapsedVerticalBarWidthPx,
+                                )
+                                .height(railHeight)
+                        } else {
+                            val desiredCapsuleWidth = itemExtent * destinations.size +
+                                NavigationDockDefaults.BarPadding * 2
+                            Modifier
+                                .widthIn(max = minOf(desiredCapsuleWidth, availableCapsuleMaxWidth))
+                                .dockBarHeight(collapse, barHeightPx, collapsedBarHeightPx)
+                        }
+                    )
                 .graphicsLayer {
                     if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
                     val liftValue = swell.value.coerceAtLeast(0f)
@@ -775,6 +822,7 @@ fun NavigationDock(
                 val extentPx = with(density) { extent.toPx() }
                 val labelInsetPx = with(density) { 2.dp.toPx() }
                 val room = extentPx - labelInsetPx * 2f
+                val fontScale = density.fontScale.coerceAtLeast(1f)
                 val labelScale = if (vertical || widestLabelPx <= room) {
                     1f
                 } else {
@@ -784,6 +832,15 @@ fun NavigationDock(
                             with(density) { NavigationDockDefaults.LabelSize.toPx() },
                     )
                 }
+                // 极大字体下约束横排胶囊内文字物理高度，避免 54dp 紧凑胶囊发生裁切
+                val horizontalLabelSp = minOf(
+                    NavigationDockDefaults.LabelSize.value * labelScale,
+                    14f / fontScale
+                ).sp
+                val verticalLabelSp = minOf(
+                    NavigationDockDefaults.VerticalLabelSize.value,
+                    15f / fontScale
+                ).sp
 
                 // ① 选中胶囊（lens）：绘制在内容之下
                 Box(
@@ -814,7 +871,7 @@ fun NavigationDock(
                                 lensGrowthPx = lensGrowthPx,
                                 contentColor = contentColor,
                                 tintColor = tintColor,
-                                labelStyle = labelStyle,
+                                labelStyle = labelStyle.copy(fontSize = verticalLabelSp),
                                 vertical = true,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
@@ -833,7 +890,7 @@ fun NavigationDock(
                                 contentColor = contentColor,
                                 tintColor = tintColor,
                                 labelStyle = labelStyle.copy(
-                                    fontSize = NavigationDockDefaults.LabelSize * labelScale
+                                    fontSize = horizontalLabelSp
                                 ),
                                 vertical = false,
                                 modifier = Modifier.weight(1f),
@@ -842,6 +899,126 @@ fun NavigationDock(
                     }
                 }
             }
+        }
+        }
+
+        if (leadingAction != null) {
+            if (vertical) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(NavigationDockDefaults.LeadingActionVerticalGap),
+                ) {
+                    DockLeadingCircleButton(
+                        action = leadingAction,
+                        size = leadingCircleSize,
+                        surfaceColor = dockSurfaceColor,
+                        borderColor = dockBorderColor,
+                        shadowColor = shadowColor,
+                        shadowStrength = shadowStrength,
+                        isDarkDock = isDarkDock,
+                    )
+                    capsuleContent()
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NavigationDockDefaults.LeadingActionGap),
+                ) {
+                    DockLeadingCircleButton(
+                        action = leadingAction,
+                        size = leadingCircleSize,
+                        surfaceColor = dockSurfaceColor,
+                        borderColor = dockBorderColor,
+                        shadowColor = shadowColor,
+                        shadowStrength = shadowStrength,
+                        isDarkDock = isDarkDock,
+                    )
+                    capsuleContent()
+                }
+            }
+        } else {
+            capsuleContent()
+        }
+    }
+}
+
+/**
+ * 导航坞外侧独立的圆形 AI 入口按钮：与主胶囊同材质、同双层投影，拥有完整圆形触控区域和无障碍标签。
+ */
+@Composable
+private fun DockLeadingCircleButton(
+    action: NavigationDockLeadingAction,
+    size: Dp,
+    surfaceColor: Color,
+    borderColor: Color,
+    shadowColor: Color,
+    shadowStrength: Float,
+    isDarkDock: Boolean,
+) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        label = "dockLeadingActionPress",
+    )
+    val accentBg = if (isDarkDock) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+                spotColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+            )
+            .shadow(
+                elevation = 1.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+                spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+            )
+            .background(color = surfaceColor, shape = CircleShape)
+            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .clip(CircleShape)
+            .semantics {
+                contentDescription = action.contentDescription
+                role = Role.Button
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
+                    action.onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size - 10.dp)
+                .clip(CircleShape)
+                .background(accentBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = action.glyph,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

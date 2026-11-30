@@ -8,6 +8,9 @@ interface TimetableDao {
     @Query("SELECT * FROM timetable_cache WHERE studentId = :studentId")
     fun getTimetable(studentId: String): Flow<TimetableEntity?>
 
+    @Query("SELECT * FROM timetable_cache WHERE studentId = :studentId")
+    suspend fun getTimetableOnce(studentId: String): TimetableEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: TimetableEntity)
 
@@ -43,6 +46,9 @@ interface ExamDao {
 interface ProfileDao {
     @Query("SELECT * FROM profile_cache WHERE studentNumber = :studentNumber")
     fun getProfile(studentNumber: String): Flow<ProfileEntity?>
+
+    @Query("SELECT * FROM profile_cache WHERE studentNumber = :studentNumber")
+    suspend fun getProfileOnce(studentNumber: String): ProfileEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ProfileEntity)
@@ -102,6 +108,9 @@ interface CurrentCoursesDao {
 interface TimetableOverrideDao {
     @Query("SELECT * FROM timetable_overrides WHERE studentId = :studentId")
     fun getOverrides(studentId: String): Flow<TimetableOverrideEntity?>
+
+    @Query("SELECT * FROM timetable_overrides WHERE studentId = :studentId")
+    suspend fun getOverridesOnce(studentId: String): TimetableOverrideEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: TimetableOverrideEntity)

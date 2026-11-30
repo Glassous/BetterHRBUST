@@ -78,6 +78,8 @@ fun NoticesSettingsScreen(
     val updateRepo = remember { app.updateRepository }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    var showNoticeKey by remember { mutableStateOf(false) }
+    if (showNoticeKey) com.glassous.betterhrbust.feature.timetable.NoticeKeyDialog { showNoticeKey = false }
 
     val updateState by updateRepo.state.collectAsState()
     val isCheckingUpdate = updateState is UpdateState.Checking
@@ -457,6 +459,12 @@ fun NoticesSettingsScreen(
                             modifier = Modifier.padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
+                            SettingsActionRow(
+                                icon = Icons.Default.Edit,
+                                title = "DeepSeek API Key",
+                                subtitle = "配置本机课表通知识别",
+                                onClick = { showNoticeKey = true }
+                            )
                             SettingsActionRow(
                                 icon = Icons.Default.DeleteOutline,
                                 title = "清理离线缓存",

@@ -58,6 +58,10 @@ data object FeedbackRoute
 @Serializable
 data object TeachingProcessRoute
 
+/** AI 通知调课 / 补课导入（二级页面，由底栏左侧独立 AI 圆形按钮或课表选项打开） */
+@Serializable
+data object NoticeImportRoute
+
 enum class TopLevelDestination(
     val route: Any,
     val selectedIcon: ImageVector,

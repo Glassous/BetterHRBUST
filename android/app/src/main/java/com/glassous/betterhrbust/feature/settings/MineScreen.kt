@@ -61,6 +61,8 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.feature.timetable.NoticeKeyDialog
+import com.glassous.betterhrbust.feature.timetable.NoticeKeyStore
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +135,18 @@ fun MineScreen(
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    val noticeKeyStore = remember { NoticeKeyStore(context) }
+    var showNoticeKeyDialog by remember { mutableStateOf(false) }
+    var noticeKeyConfigured by remember { mutableStateOf(noticeKeyStore.configured) }
+
+    if (showNoticeKeyDialog) {
+        NoticeKeyDialog(
+            onDismiss = {
+                showNoticeKeyDialog = false
+                noticeKeyConfigured = noticeKeyStore.configured
+            }
+        )
+    }
 
     fun loadCache() {
         val currentPrefs = prefs
@@ -438,6 +452,18 @@ fun MineScreen(
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = onResources
+                        )
+                        MineActionRow(
+                            icon = Icons.Default.AutoAwesome,
+                            title = "DeepSeek API Key",
+                            subtitle = if (noticeKeyConfigured) {
+                                "已在本机加密保存 · 用于 AI 通知调课与补课导入"
+                            } else {
+                                "未配置 · 配置后可通过底栏 AI 按钮识别调课通知"
+                            },
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = { showNoticeKeyDialog = true }
                         )
                     }
                 }
