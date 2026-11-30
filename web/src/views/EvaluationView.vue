@@ -61,6 +61,14 @@
           <span class="flex-1 font-medium text-[var(--ink-primary)] min-w-0">
             {{ task.course }} · {{ task.teacher }}
           </span>
+          <button
+            v-if="task.completed && task.resultUrl"
+            type="button"
+            class="md-btn md-state md-btn--outlined text-[12px] min-h-[30px] px-3 shrink-0"
+            @click.stop.prevent="openResult(task)"
+          >
+            查看结果
+          </button>
           <UiBadge
             size="sm"
             :variant="task.pending ? 'warning' : 'success'"
@@ -147,6 +155,35 @@
         </div>
       </div>
     </UiModal>
+
+    <!-- 评教结果（已评估课程） -->
+    <UiModal v-model="resultVisible" title="评教结果" max-width="md">
+      <div v-if="resultLoading" class="py-8 text-center text-[13px] text-[var(--ink-muted)]">
+        正在读取评教结果…
+      </div>
+      <div v-else-if="resultError" class="py-6 text-center space-y-3">
+        <p class="text-[13px] text-[var(--ink-muted)]">{{ resultError }}</p>
+        <UiButton variant="outline" size="sm" @click="openResult(resultTask)">重试</UiButton>
+      </div>
+      <div v-else class="space-y-4">
+        <div>
+          <p class="text-[12px] text-[var(--ink-muted)]">课程 · 教师</p>
+          <p class="mt-1 text-[15px] font-medium text-[var(--ink-primary)]">
+            {{ resultTask?.course }} · {{ resultTask?.teacher }}
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div
+            v-for="pair in resultPairs"
+            :key="pair.label"
+            class="rounded-[var(--shape-md)] bg-[var(--md-surface-container-high)] px-3 py-2.5"
+          >
+            <p class="text-[11.5px] text-[var(--ink-muted)]">{{ pair.label }}</p>
+            <p class="mt-0.5 text-[14px] font-semibold text-[var(--ink-primary)] num-tabular">{{ pair.value }}</p>
+          </div>
+        </div>
+      </div>
+    </UiModal>
   </div>
 </template>
 
@@ -158,7 +195,13 @@ import UiBadge from '@/components/ui/UiBadge.vue';
 import UiModal from '@/components/ui/UiModal.vue';
 import UiTextarea from '@/components/ui/UiTextarea.vue';
 import { useSession } from '@/composables/useSession.js';
-import { getEvaluationTasks, getEvaluationForm, evaluationBody, runEvaluationBatch } from '@/services/academic/evaluation.js';
+import {
+  getEvaluationTasks,
+  getEvaluationForm,
+  evaluationBody,
+  runEvaluationBatch,
+  getEvaluationResult
+} from '@/services/academic/evaluation.js';
 
 const { isLoggedIn } = useSession();
 const tasks = ref([]);
@@ -217,6 +260,29 @@ async function startBatch() {
     const failure = error.value;
     await loadTasks();
     if (failure) error.value = failure;
+  }
+}
+
+const resultVisible = ref(false);
+const resultLoading = ref(false);
+const resultError = ref('');
+const resultTask = ref(null);
+const resultPairs = ref([]);
+
+async function openResult(task) {
+  resultTask.value = task;
+  resultVisible.value = true;
+  resultLoading.value = true;
+  resultError.value = '';
+  resultPairs.value = [];
+  try {
+    const { headers, rows } = await getEvaluationResult(task.resultUrl);
+    const row = rows[0] || [];
+    resultPairs.value = headers.map((label, index) => ({ label, value: row[index] || '—' }));
+  } catch (err) {
+    resultError.value = err.isSessionExpired ? '教务会话已失效，请重新登录' : err.message || '结果加载失败';
+  } finally {
+    resultLoading.value = false;
   }
 }
 

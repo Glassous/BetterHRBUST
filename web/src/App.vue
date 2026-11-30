@@ -19,6 +19,10 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useUpdate } from '@/composables/useUpdate.js';
 import { TAB_TITLES } from '@/utils/tabTitles.js';
+import PortalView from '@/views/PortalView.vue';
+import CourseSearchView from '@/views/CourseSearchView.vue';
+import SkillTestScoreView from '@/views/SkillTestScoreView.vue';
+import NativeEntriesView from '@/views/NativeEntriesView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import TimetableView from '@/views/TimetableView.vue';
 import ScoreView from '@/views/ScoreView.vue';
@@ -74,6 +78,10 @@ watch(isLoggedIn, val => {
 });
 
 const views = {
+  portal: PortalView,
+  'course-search': CourseSearchView,
+  'skill-test': SkillTestScoreView,
+  native: NativeEntriesView,
   resources: ResourcesView,
   evaluation: EvaluationView,
   dashboard: DashboardView,

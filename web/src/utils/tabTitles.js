@@ -1,4 +1,8 @@
 export const TAB_TITLES = {
+  portal: '教务处门户',
+  'course-search': '课程库检索',
+  'skill-test': '等级考试成绩',
+  native: '教务原生功能',
   dashboard: '概览',
   timetable: '智能课程表',
   score: '成绩与GPA分析',

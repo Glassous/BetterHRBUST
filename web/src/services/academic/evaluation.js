@@ -33,8 +33,11 @@ export function parseEvaluationTasks(html, page = 'eva/index/resultlist.jsdo') {
     const pending = /未评估|未评价|未完成/.test(status);
     const completed = /已评估|已评价|已完成/.test(status);
     const link = cells[3].querySelector('a[href]');
-    const url = pending && link ? evaluationUrl(link.getAttribute('href'), page) : '';
-    return [{ key, teacher, course, status, pending, completed, url }];
+    const href = link?.getAttribute('href') || '';
+    const url = pending && href ? evaluationUrl(href, page) : '';
+    // 已评估行的「查看结果」指向 eva/stat/resultstat_user.jsdo，参数只能原样回传
+    const resultUrl = completed && /resultstat_user\.jsdo/i.test(href) ? evaluationUrl(href, page) : '';
+    return [{ key, teacher, course, status, pending, completed, url, resultUrl }];
   });
 }
 export function parseEvaluationForm(html, page, encoding = 'gbk') {
@@ -134,6 +137,29 @@ export async function getEvaluationForm(task) {
     counts: { questions: form.groups.length, comments: form.comments.length } });
   return form;
 }
+/** 解析评教结果表：单课程单教师，表头 + 一行数值 */
+export function parseEvaluationResult(html) {
+  const doc = createDom(html);
+  const table = doc.querySelector('table.infolist_tab') || doc.querySelector('table');
+  if (!table) throw new Error('评教结果结构不符，请打开原版教务核对');
+  const headers = [...table.querySelectorAll('th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const rows = [...table.querySelectorAll('tr')]
+    .filter((tr) => tr.querySelector('td'))
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()))
+    .filter((cells) => cells.some(Boolean));
+  return { headers, rows };
+}
+
+/** 拉取某一门已评估课程的评教结果 */
+export async function getEvaluationResult(resultUrl) {
+  if (!resultUrl) throw new Error('该课程没有可用的评教结果链接');
+  const response = await request(resultUrl, {
+    encoding: 'gbk',
+    headers: { 'Cache-Control': 'no-cache' }
+  });
+  return parseEvaluationResult(response.html);
+}
+
 export async function runEvaluationBatch(tasks, template, settings, { stopped = () => false, progress = () => {} } = {}) {
   // 开始前校验配置；每门课重新取得隐藏字段，不复用表单令牌，不重试提交。
   evaluationBody(template, settings);

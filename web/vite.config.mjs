@@ -67,6 +67,30 @@ const academicProxy = {
   }
 };
 
+// 教务处门户反代：与 academicProxy 同源同规则，但 302 只收敛 /homepage 路径。
+// 门户是公开站，不需要会话；保留 Cookie 处理是为了登录表单 302 回 academic 时不受影响。
+const homepageLocationPattern = (authority) =>
+  new RegExp(`^https?:\\/\\/${escapeRegExp(authority)}\\/homepage\\/?`, 'i')
+
+const homepageProxy = {
+  target: academicOrigin,
+  changeOrigin: true,
+  autoRewrite: true,
+  cookieDomainRewrite: '',
+  headers: {
+    Host: academicAuthority,
+    Referer: `${academicOrigin}/homepage/`
+  },
+  configure: (proxy, _options) => {
+    proxy.on('proxyRes', (proxyRes, req) => {
+      const location = proxyRes.headers['location']
+      if (!location) return
+      const authority = req.__academicAuthority || academicAuthority
+      proxyRes.headers['location'] = location.replace(homepageLocationPattern(authority), '/homepage/')
+    })
+  }
+}
+
 /**
  * 运行时上游中间件：网页版在设置页换教务地址后，前端会给 `/academic` 请求带上
  * `x-betterhrbust-academic-base`，这里按请求把同一个代理实例指向该 origin。
@@ -130,7 +154,8 @@ export default defineConfig({
         target: process.env.BETTER_HRBUST_API || 'http://127.0.0.1:9191',
         changeOrigin: true
       },
-      '/academic': academicProxy
+      '/academic': academicProxy,
+      '/homepage': homepageProxy
     }
   },
   preview: {
@@ -140,7 +165,8 @@ export default defineConfig({
         target: process.env.BETTER_HRBUST_API || 'http://127.0.0.1:9191',
         changeOrigin: true
       },
-      '/academic': academicProxy
+      '/academic': academicProxy,
+      '/homepage': homepageProxy
     }
   }
 })

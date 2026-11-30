@@ -303,6 +303,10 @@ watch(isCollapsedState, (collapsed) => {
 
 const navGroups = [
   {
+    title: '教务处门户',
+    items: [{ id: 'portal', label: '门户与公告', icon: 'notice' }]
+  },
+  {
     title: '日常查询',
     items: [
       { id: 'dashboard', label: '概览', icon: 'dashboard' },
@@ -317,9 +321,17 @@ const navGroups = [
       { id: 'program', label: '培养方案与学分', icon: 'program' },
       { id: 'process', label: '教学进程与阶段', icon: 'process' },
       { id: 'course', label: '我的课程名录', icon: 'course' },
+      { id: 'course-search', label: '课程库检索', icon: 'search' },
+      { id: 'skill-test', label: '等级考试成绩', icon: 'score' },
       { id: 'classroom', label: '空教室与自习', icon: 'classroom' },
       { id: 'evaluation', label: '教学评价助手', icon: 'evaluation' },
       { id: 'resources', label: '资料查找', icon: 'resources' }
+    ]
+  },
+  {
+    title: '教务原生',
+    items: [
+      { id: 'native', label: '选课与报名入口', icon: 'external-link' }
     ]
   },
   {

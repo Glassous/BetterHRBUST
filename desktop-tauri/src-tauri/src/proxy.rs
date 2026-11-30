@@ -1,4 +1,4 @@
-//! 教务系统反向代理（/academic/* → http://jwzx.hrbust.edu.cn）
+//! 教务系统反向代理（/academic/* 与 /homepage/* → http://jwzx.hrbust.edu.cn）
 //!
 //! 规则与 web/vite.config.mjs 的 academicProxy 1:1 对应：
 //!  - Host 声明为教务系统域名（等价 node http-proxy 的 changeOrigin）
@@ -87,8 +87,8 @@ async fn forward_inner(
         .uri(upstream_uri)
         // changeOrigin 语义：向上游声明 Host 为教务系统域名
         .header(header::HOST, upstream.host_header())
-        // 教务系统校验 Referer
-        .header(header::REFERER, upstream.referer());
+        // 教务系统校验 Referer；门户声明 /homepage/，其余走 /academic/
+        .header(header::REFERER, upstream.referer_for(&path_and_query));
 
     // 复制其余请求头（Cookie、Content-Type、Accept 等），跳过逐跳头
     let headers = builder.headers_mut().expect("builder with headers");
@@ -305,13 +305,18 @@ fn rewrite_location(location: &str, upstream: &Upstream) -> Option<String> {
     if !host.eq_ignore_ascii_case(upstream.host()) {
         return None;
     }
-    // authority 之后必须是 /academic 路径（紧跟 ?/# 或为空都不改写）
+    // authority 之后必须是 /academic 或 /homepage 路径（紧跟 ?/# 或为空都不改写）
     let tail = rest[authority_end..].strip_prefix('/')?;
     if tail.is_empty() {
-        // `...edu.cn/` 形式：正则要求 /academic，不匹配则不改写
+        // `...edu.cn/` 形式：正则要求具体前缀，不匹配则不改写
         return None;
     }
-    if !tail.eq_ignore_ascii_case("academic") && !tail.to_ascii_lowercase().starts_with("academic/") {
+    let lower = tail.to_ascii_lowercase();
+    let allowed = lower == "academic"
+        || lower.starts_with("academic/")
+        || lower == "homepage"
+        || lower.starts_with("homepage/");
+    if !allowed {
         return None;
     }
     Some(format!("/{tail}"))
@@ -368,6 +373,24 @@ mod tests {
 
     fn custom() -> Upstream {
         Upstream::from_base_url("https://jwzx.fiacloud.top/homepage/index.do").unwrap()
+    }
+
+    #[test]
+    fn homepage_location_and_referer() {
+        let upstream = official();
+        assert_eq!(
+            rewrite_location("http://jwzx.hrbust.edu.cn/homepage/info.do?columnId=354", &upstream)
+                .as_deref(),
+            Some("/homepage/info.do?columnId=354")
+        );
+        assert_eq!(
+            upstream.referer_for("/homepage/info.do?columnId=354"),
+            "http://jwzx.hrbust.edu.cn/homepage/"
+        );
+        assert_eq!(
+            upstream.referer_for("/academic/index.jsp"),
+            "http://jwzx.hrbust.edu.cn/academic/"
+        );
     }
 
     #[test]

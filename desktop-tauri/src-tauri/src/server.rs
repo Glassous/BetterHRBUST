@@ -162,6 +162,15 @@ impl Upstream {
         format!("{}://{}/academic/", self.scheme, self.host_header())
     }
 
+    /// 按请求路径选择 Referer：门户页面应声明 /homepage/，其余仍走 /academic/。
+    pub fn referer_for(&self, path_and_query: &str) -> String {
+        if path_and_query.starts_with("/homepage") {
+            format!("{}://{}/homepage/", self.scheme, self.host_header())
+        } else {
+            self.referer()
+        }
+    }
+
     /// 拼上游绝对 URI：origin + 原样 path+query
     pub fn uri_for(&self, path_and_query: &str) -> Uri {
         Uri::builder()
@@ -316,7 +325,11 @@ async fn handle(state: AppState, req: Request<Incoming>) -> Result<Response<AppB
         return Ok(plain_response(StatusCode::FORBIDDEN, "forbidden host"));
     }
     let path = req.uri().path();
-    if path == "/academic" || path.starts_with("/academic/") {
+    if path == "/academic"
+        || path.starts_with("/academic/")
+        || path == "/homepage"
+        || path.starts_with("/homepage/")
+    {
         if !browser_origin_allowed(req.headers(), state.port) {
             return Ok(plain_response(StatusCode::FORBIDDEN, "forbidden origin"));
         }
