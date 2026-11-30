@@ -51,23 +51,23 @@ GET /academic/student/exam/index.jsdo
     <th>考试性质</th>
   </tr>
   <tr class="infolist_common">
-    <td>U010203TW04W5</td>
-    <td>复变函数与积分变换</td>
-    <td>2026-01-15 08:10--09:50</td>
-    <td>西-新A308&nbsp;</td>
+    <td>EXAMPLE0001</td>
+    <td>示例课程</td>
+    <td>2099-01-15 08:10--09:50</td>
+    <td>示例楼A-201&nbsp;</td>
     <!--<td></td>-->
-    <td>开班重修</td>
+    <td>正常考试</td>
   </tr>
 </table>
 ```
 
 | 列 | 说明 | 示例 |
 | --- | --- | --- |
-| 课程号 | 教学班编码 | `U010203TW04W5` |
-| 课程名称 | | `复变函数与积分变换` |
-| 考试时间 | `YYYY-MM-DD HH:mm--HH:mm` | `2026-01-15 08:10--09:50` |
-| 考试地点 | `校区-楼栋房间` | `西-新A308` |
-| 考试性质 | | `开班重修` |
+| 课程号 | 教学班编码 | `EXAMPLE0001` |
+| 课程名称 | | `示例课程` |
+| 考试时间 | `YYYY-MM-DD HH:mm--HH:mm` | `2099-01-15 08:10--09:50` |
+| 考试地点 | `校区-楼栋房间` | `示例楼A-201` |
+| 考试性质 | | `正常考试` |
 
 ### 1.4 解析要点
 
@@ -252,16 +252,16 @@ studentQueryAllExam.do?pagingNumberPerVLID=10&sortColumnVLID=executionPlan.cours
 
 ```js
 {
-  courseId: 'U010203TW04W5',
-  courseName: '复变函数与积分变换',
-  startTime: '2026-01-15T08:10:00',   // 归一化为 ISO 格式
-  endTime:   '2026-01-15T09:50:00',
-  location: '西-新A308',
-  property: '开班重修'
+  courseId: 'EXAMPLE0001',
+  courseName: '示例课程',
+  startTime: '2099-01-15T08:10:00',   // 归一化为 ISO 格式
+  endTime:   '2099-01-15T09:50:00',
+  location: '示例楼A-201',
+  property: '正常考试'
 }
 ```
 
-`考试时间` 字段的原始格式是 `2026-01-15 08:10--09:50`，
+`考试时间` 字段的原始格式是 `2099-01-15 08:10--09:50`，
 注意分隔符是**两个短横线** `--`，不是单个连字符：
 
 ```js

@@ -14,7 +14,7 @@ async function start() {
     window.fetch = (input, options) => {
       const url = new URL(typeof input === 'string' ? input : input.url, location.href)
       if (url.pathname.includes('/academic/') || url.pathname.includes('/__academic/')) {
-        if (url.pathname.includes('eva/index/resultlist')) return Promise.resolve(new Response('<table class="infolist_tab"><tr><td>林老师</td><td>数据结构</td><td>未评价</td><td><a href="questionnaire.jsdo?id=demo">评价</a></td></tr><tr><td>陈老师</td><td>软件工程</td><td>已评价</td><td></td></tr></table>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+        if (url.pathname.includes('eva/index/resultlist')) return Promise.resolve(new Response('<table class="infolist_tab"><tr><td>教师庚</td><td>数据结构</td><td>未评价</td><td><a href="questionnaire.jsdo?id=demo">评价</a></td></tr><tr><td>陈老师</td><td>软件工程</td><td>已评价</td><td></td></tr></table>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
         return Promise.reject(new Error('展示页面不会连接教务系统'))
       }
       return fetchOriginal(input, options)

@@ -18,12 +18,12 @@ import org.junit.Test
 class HyperIslandParamsTest {
     private fun sample(firstFloat: Boolean = true) = IslandNotificationText(
         title = "12 分钟后上课",
-        content = "西-新B406（直播）",
+        content = "示例楼A-105（直播）",
         ticker = "数据结构与算法 · 12 分钟后上课",
-        aodTitle = "数据结构与算法 西-新B406",
+        aodTitle = "数据结构与算法 示例楼A-105",
         countdownNumber = "12",
         countdownUnit = "分",
-        room = HyperIslandParams.compactRoomForIsland("西-新B406（直播）"),
+        room = HyperIslandParams.compactRoomForIsland("示例楼A-105（直播）"),
         timeoutMinutes = 13,
         islandTimeoutSeconds = 780,
         firstFloat = firstFloat
@@ -52,7 +52,7 @@ class HyperIslandParamsTest {
     fun `大岛右侧为去除括号后缀的精简教室名称`() {
         val right = island()["bigIslandArea"]!!.jsonObject["imageTextInfoRight"]!!.jsonObject
         assertEquals(2, right["type"]!!.jsonPrimitive.int)
-        assertEquals("西-新B406", right["textInfo"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+        assertEquals("示例楼A-105", right["textInfo"]!!.jsonObject["title"]!!.jsonPrimitive.content)
         assertNull(right["picInfo"])
     }
 
@@ -68,7 +68,7 @@ class HyperIslandParamsTest {
         val firstV2 = paramV2(firstFloat = true)
         val base = firstV2["baseInfo"]!!.jsonObject
         assertEquals("12 分钟后上课", base["title"]!!.jsonPrimitive.content)
-        assertEquals("西-新B406（直播）", base["content"]!!.jsonPrimitive.content)
+        assertEquals("示例楼A-105（直播）", base["content"]!!.jsonPrimitive.content)
         assertEquals(13, firstV2["timeout"]!!.jsonPrimitive.int)
         assertEquals(true, firstV2["islandFirstFloat"]!!.jsonPrimitive.boolean)
         assertEquals(false, paramV2(firstFloat = false)["islandFirstFloat"]!!.jsonPrimitive.boolean)
@@ -80,7 +80,7 @@ class HyperIslandParamsTest {
 
     @Test
     fun `胶囊教室名去除全半角括号备注并收敛待公布占位`() {
-        assertEquals("西-新B406", HyperIslandParams.compactRoomForIsland("西-新B406（直播）"))
+        assertEquals("示例楼A-105", HyperIslandParams.compactRoomForIsland("示例楼A-105（直播）"))
         assertEquals("东-主302", HyperIslandParams.compactRoomForIsland("东-主302 (多媒体) "))
         assertEquals("教1-302", HyperIslandParams.compactRoomForIsland("教1-302"))
         assertEquals("待公布", HyperIslandParams.compactRoomForIsland(""))

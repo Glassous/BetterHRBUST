@@ -7,19 +7,19 @@
   "cases": [
     {
       "name": "常规五行",
-      "input": {"lines": ["高等数学", "西-新D502", "张春祥", "1-18周", "讲课学时"]},
+      "input": {"lines": ["高等数学", "示例楼A-101", "教师甲", "1-18周", "讲课学时"]},
       "expect": [
-        {"path": "location", "equals": "西-新D502"},
-        {"path": "teacher", "equals": "张春祥"},
+        {"path": "location", "equals": "示例楼A-101"},
+        {"path": "teacher", "equals": "教师甲"},
         {"path": "weeks", "equals": "1-18周"},
         {"path": "hoursType", "equals": "讲课学时"}
       ]
     },
     {
       "name": "缺教师时后续字段整体前移，周次仍能识别",
-      "input": {"lines": ["军训", "西-区田径场", "4-5周", "实践学时"]},
+      "input": {"lines": ["军训", "示例场地", "4-5周", "实践学时"]},
       "expect": [
-        {"path": "location", "equals": "西-区田径场"},
+        {"path": "location", "equals": "示例场地"},
         {"path": "teacher", "equals": ""},
         {"path": "weeks", "equals": "4-5周"},
         {"path": "hoursType", "equals": "实践学时"}
@@ -27,10 +27,10 @@
     },
     {
       "name": "周次后多一行说明时优先取带「学时」的行",
-      "input": {"lines": ["软件体系结构", "D502", "张春祥", "1-16周", "一上午", "讲课学时"]},
+      "input": {"lines": ["示例课程A", "D502", "教师甲", "1-16周", "一上午", "讲课学时"]},
       "expect": [
         {"path": "location", "equals": "D502"},
-        {"path": "teacher", "equals": "张春祥"},
+        {"path": "teacher", "equals": "教师甲"},
         {"path": "weeks", "equals": "1-16周"},
         {"path": "hoursType", "equals": "讲课学时"}
       ]

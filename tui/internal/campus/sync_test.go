@@ -149,7 +149,7 @@ func TestLoginAndSyncEndToEnd(t *testing.T) {
 
 	// 验证码错误：必须把教务的中文原因透出来，且不写入任何缓存
 	if _, err := service.Login(context.Background(), LoginRequest{
-		Username: "2304060322", Password: "pw", Captcha: "0000", Remember: true,
+		Username: "2023000001", Password: "pw", Captcha: "0000", Remember: true,
 	}); err == nil || !strings.Contains(err.Error(), "验证码") {
 		t.Fatalf("验证码错误应返回可读原因，实际：%v", err)
 	}
@@ -158,7 +158,7 @@ func TestLoginAndSyncEndToEnd(t *testing.T) {
 	}
 
 	result, err := service.Login(context.Background(), LoginRequest{
-		Username: "2304060322", Password: "pw", Captcha: "1234", Remember: true,
+		Username: "2023000001", Password: "pw", Captcha: "1234", Remember: true,
 	})
 	if err != nil {
 		t.Fatalf("登录失败：%v", err)
@@ -169,7 +169,7 @@ func TestLoginAndSyncEndToEnd(t *testing.T) {
 	if recorder.get(KeySessionFlag) != "true" {
 		t.Fatal("登录成功必须写登录标记（图形界面据此判定已登录）")
 	}
-	if recorder.get(KeySavedNumber) != "2304060322" {
+	if recorder.get(KeySavedNumber) != "2023000001" {
 		t.Fatal("记住密码应写入学号")
 	}
 	if recorder.get(KeySavedCredential) == "" {
@@ -182,7 +182,7 @@ func TestLoginAndSyncEndToEnd(t *testing.T) {
 		t.Fatal("登录后本地应持有会话 Cookie")
 	}
 
-	syncResult, err := service.Sync(context.Background(), SyncOptions{Account: "2304060322"})
+	syncResult, err := service.Sync(context.Background(), SyncOptions{Account: "2023000001"})
 	if err != nil {
 		t.Fatalf("同步失败：%v", err)
 	}

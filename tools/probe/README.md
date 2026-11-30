@@ -196,9 +196,9 @@ GET /academic/accessModule.do?moduleId=210&groupId=&randomString=<yyyyMMddHHmmss
 **必须带真实参数才能返回数据**，而参数值只存在于运行期的响应里：
 
 ```
-course_detail.jsdo?cid=248686                        ← 本学期课程列表的链接里
-showTeacherInfoItem.do?userid=113679                 ← 同上
-schoolTeachingReportIndexStudent.do?scoreid=233727590 ← 同上
+course_detail.jsdo?cid=<课程实例ID>                   ← 本学期课程列表的链接里
+showTeacherInfoItem.do?userid=<教师ID>                ← 同上
+schoolTeachingReportIndexStudent.do?scoreid=<成绩记录ID> ← 同上
 scheduleJump.jsp?...&studentId=<加密串>              ← 教学计划入口页里
 ```
 
@@ -433,6 +433,12 @@ node tools/probe/probe.mjs --only 你的新key   # 单独验证
 重新运行（不加 `--skip-login`）重新登录即可。
 注意单条接口回落登录页不代表会话失效——工具只在**成规模**回落时才告警。
 
+**Q：网页端显示已登录，命令行却提示「会话已失效」？**
+
+已修复（2026-11-30）：直接请求 `currcourse.jsdo` 校验时，部分会话会回落登录页。
+现在 `verifySession()` 会先访问一次 `index_new.jsp` 建立门户上下文再校验。
+若仍失败，说明 Cookie 确实过期，重新登录即可。
+
 **Q：网页端登录成功，命令行能复用吗？**
 
 可以。两者共用同一份 `output/session.json`：
@@ -477,7 +483,9 @@ tools/probe/
 
 ## 13. 实测结论摘要
 
-基于 2026-10-08 的完整探测（80 个接口，67 个 HTTP 200，48 个拿到业务数据）：
+功能级清单见 [`docs/api/12-capability-matrix.md`](../../docs/api/12-capability-matrix.md)。
+
+### 13.1 2026-10-08 首轮（80 个接口，67 个 HTTP 200，48 个拿到业务数据）
 
 | 结论 | 说明 |
 | --- | --- |
@@ -492,6 +500,62 @@ tools/probe/
 | **DWR 无业务价值** | 只暴露 `messagePush.onPageLoad()` 与 `pushStart.sendMessageAuto()`，都是消息推送。 |
 
 完整结论见 [`docs/api/00-overview.md`](../../docs/api/00-overview.md)。
+
+### 13.2 2026-11-30 复测（90 次请求，52 个拿到业务数据，11 个 404）
+
+| 结论 | 说明 |
+| --- | --- |
+| **DWR 整站下线** | `dwr/index.html`、`dwr/test/*`、`dwr/interface/*`、`dwr/engine.js` 全部 404（首轮均 200）。目录已把 DWR 条目标为 `gone` 并从批量探测中剔除。 |
+| **菜单有 18 个模块** | 把 `moduleId` 全部跟随一遍，得到完整功能落点；这是补全功能清单最可靠的方式，比猜路径有效。 |
+| **首拉菜单可能为空** | 单独请求 `listLeft.do` 曾返回约 2.3 KB 空 `<ul>`；先访问 `index_new.jsp` 后恢复约 16 KB。客户端应先建立门户上下文。 |
+| **新增教学评价结果接口** | `eva/stat/resultstat_user.jsdo`，需 `verificationCode` + `cid` + `year` + `term` + `usid`，只能从评价列表页收割（已加收割规则）。 |
+| **空教室只剩按周接口可用** | `roomschedule_week.jsdo`：整楼 302 KB / 227 表 / 约 5.2 s，占用标记 467+57+21；`roomschedule.jsdo`（按教室）占用标记为 0，不可用。 |
+| **选课仍关闭** | `elective.do` 返回「现在不能选课！」，只能做入口跳转。 |
+| **评教提交未暴露** | 当前账号课程全部「已评估」，提交按钮与接口都未渲染，需等有未评估课程再探。 |
+| **公告页是 UTF-8** | `calendarinfo/viewCalendarInfo.do` 响应头 UTF-8；`checkPassword.do` 现在 302 到这里。 |
+| **编码仍不统一** | 成绩/公告 UTF-8，课表/菜单/教室 GBK —— 按响应头解码这条规则这轮再次被验证。 |
+
+### 13.3 复测方法
+
+```bash
+# 全量（含菜单发现与递进）
+GET http://127.0.0.1:7788/api/probe/stream?depth=3&discover=true&portal=true
+
+# 只验证某模块（会应用参数收割）
+GET http://127.0.0.1:7788/api/probe/stream?only=eva.*&depth=2
+
+# 空教室
+node tools/probe/classroom-probe.mjs --week <周> --day <1-7> --building <教学楼ID>
+```
+
+---
+
+## 14. 门户（homepage）探测
+
+`portal-probe.mjs` 探测的是**教务处门户** `http://jwzx.hrbust.edu.cn/homepage/`，
+不是 `/academic/` 教务系统。两者是不同站点：
+
+| 对比项 | 门户 homepage | 教务 academic |
+| --- | --- | --- |
+| 登录 | 不需要，公开可读 | 需要 |
+| 编码 | UTF-8 | GBK/UTF-8 混用 |
+| 内容 | 公告、新闻、资料下载、机构制度 | 成绩、课表、考试、选课 |
+| 列表分页 | `pagingPage` | 各模块不同 |
+| 登录表单 | 提交到 `/academic/j_acegi_security_check` | 同一接口 |
+
+```bash
+# 首页 + 默认栏目 + 首篇文章，落样本到 output/homepage
+node tools/probe/portal-probe.mjs
+
+# 只抓教务公告两页，不落盘
+node tools/probe/portal-probe.mjs --columns 354 --pages 2 --no-save
+
+# 站内搜索（必须限定栏目，否则 0 命中）
+node tools/probe/portal-probe.mjs --search 考试 --no-save
+```
+
+产物在 `tools/probe/output/homepage/`，同样被 `output/.gitignore` 忽略。
+字段、栏目清单与功能拆分见 [`docs/api/13-portal.md`](../../docs/api/13-portal.md)。
 
 ---
 

@@ -134,7 +134,7 @@ Content-Type: application/x-www-form-urlencoded
 ### 2.1 响应结构
 
 ```
-table#title                     标题：2026秋西-新401（自动化） 教室时间占用维护
+table#title                     标题：2026秋示例楼A-113（自动化） 教室时间占用维护
 table.subtitle × 26             第1周 … 第26周
 table.infolists_tab × 26        每周一张 12 行 × 8 列的表
 ```

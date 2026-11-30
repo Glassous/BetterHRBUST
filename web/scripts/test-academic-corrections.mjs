@@ -119,17 +119,17 @@ assert.equal(folded, true, '超长中文 SUMMARY 必须产生以空格开头的�
 // ---- 课表单元格字段拆解：行数可变，缺教师行不能把学时类型当成周次 ----
 const { splitCourseCellFields } = await import('../src/utils/courseCell.js');
 // 标准五行
-assert.deepEqual(splitCourseCellFields(['<<算法设计与分析>>;2', '西-新A306', '张淑丽B', '4-10周', '讲课学时']),
-  { location: '西-新A306', teacher: '张淑丽B', weeks: '4-10周', hoursType: '讲课学时' });
+assert.deepEqual(splitCourseCellFields(['<<示例课程C>>;2', '示例楼A-101', '教师丙B', '4-10周', '讲课学时']),
+  { location: '示例楼A-101', teacher: '教师丙B', weeks: '4-10周', hoursType: '讲课学时' });
 // 缺教师行（军训 / 体育等实践课）：周次只剩三行位置，必须仍取到「4-5周」
-assert.deepEqual(splitCourseCellFields(['<<军事技能训练>>', '西-区田径场', '4-5周', '实践学时']),
-  { location: '西-区田径场', teacher: '', weeks: '4-5周', hoursType: '实践学时' });
+assert.deepEqual(splitCourseCellFields(['<<示例课程J>>', '示例场地', '4-5周', '实践学时']),
+  { location: '示例场地', teacher: '', weeks: '4-5周', hoursType: '实践学时' });
 // 地点与教师都没有
-assert.deepEqual(splitCourseCellFields(['<<军事技能训练>>', '4-5周', '实践学时']),
+assert.deepEqual(splitCourseCellFields(['<<示例课程J>>', '4-5周', '实践学时']),
   { location: '', teacher: '', weeks: '4-5周', hoursType: '实践学时' });
-// 周次后多一行说明（真实数据：复变函数与积分变换 → 一上午 → 讲课学时）
-assert.deepEqual(splitCourseCellFields(['<<复变函数与积分变换>>;334', '西-新B502', '张三', '1-6周', '一上午', '讲课学时']),
-  { location: '西-新B502', teacher: '张三', weeks: '1-6周', hoursType: '讲课学时' });
+// 周次后多一行说明（示例：示例课程 → 一上午 → 讲课学时）
+assert.deepEqual(splitCourseCellFields(['<<示例课程>>;334', '示例楼B-101', '教师甲', '1-6周', '一上午', '讲课学时']),
+  { location: '示例楼B-101', teacher: '教师甲', weeks: '1-6周', hoursType: '讲课学时' });
 
 // ---- 已结束课程必须判定为不在本周（否则课表里仍显示为正常颜色）----
 const { isCourseActiveInWeek, expandCourseWeeks } = await import('../src/utils/courseWeeks.js');

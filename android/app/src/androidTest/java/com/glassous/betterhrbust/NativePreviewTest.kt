@@ -31,7 +31,7 @@ class NativePreviewTest {
         assumeTrue(old.username.isBlank() && old.studentId.isBlank())
         val number="9901234567";val sid="native-preview-only"
         val directory=File(context.getExternalFilesDir(null),"native-previews").apply { mkdirs() }
-        val names=listOf("数据结构","计算机网络","软件工程","数据库系统")
+        val names=listOf("数据结构","计算机网络","软件工程","示例课程I")
         fun tap(x: Float,y: Float) {
             val now=SystemClock.uptimeMillis()
             for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
@@ -56,7 +56,7 @@ class NativePreviewTest {
         }
         try {
             val cells=(1..7).flatMap { day->listOf(1,3).mapIndexed { index,section->
-                TimetableCell("$day-$section","COURSE$index",day,section,"第${section}大节",names[(day+index)%names.size],"1","西-新D510","林老师","1-18周","")
+                TimetableCell("$day-$section","COURSE$index",day,section,"第${section}大节",names[(day+index)%names.size],"1","示例楼A-110","教师庚","1-18周","")
             } }
             app.database.profileDao().insert(ProfileEntity(number,Json.encodeToString(PersonalInfo(studentNumber=number,realName="林同学"))))
             app.database.timetableDao().insert(TimetableEntity(sid,Json.encodeToString(TimetableResult(cells))))

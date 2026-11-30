@@ -23,8 +23,8 @@ import java.time.ZoneId
  *
  * 胶囊左右布局：
  * - 左侧（`smallIcon` 及 `miui.focus.param` A 区）：单行中文简写倒计时，如「15分」；
- * - 右侧（`shortCriticalText` 及 `miui.focus.param` B 区）：去括号后缀的精简教室，如「西-新B406」；
- * - 展开态卡片正文仍展示完整教室（如「西-新B406（直播）」）及课程与教师详情。
+ * - 右侧（`shortCriticalText` 及 `miui.focus.param` B 区）：去括号后缀的精简教室，如「示例楼A-105」；
+ * - 展开态卡片正文仍展示完整教室（如「示例楼A-105（直播）」）及课程与教师详情。
  */
 object ClassIslandNotifier {
     const val CHANNEL_ID = "course_reminder"

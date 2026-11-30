@@ -107,7 +107,7 @@ func TestParseTimetableAnchorsOnWeeksLine(t *testing.T) {
 const profileHTML = `<html><body>
 <img src="/academic/loadphoto_added.jsdo?id=1">
 <table class="form">
-  <tr><th>用户名</th><td>2304060322</td><th>真实姓名</th><td>张三</td></tr>
+  <tr><th>用户名</th><td>2023000001</td><th>真实姓名</th><td>张三</td></tr>
   <tr><th>所在院系</th><td>计算机科学与技术学院</td><th>专业</th><td>软件工程</td></tr>
   <tr><th>专业方向</th><td>无</td><th>年级</th><td>2024</td></tr>
   <tr><th>联系电话</th><td>13800000000</td><th>证件号码</th><td>110101199001011234</td></tr>
@@ -121,7 +121,7 @@ const profileHTML = `<html><body>
 func TestParsePersonalInfoSkipsHeaderRow(t *testing.T) {
 	profile := parsePersonalInfo(profileHTML)
 
-	if profile.StudentNumber != "2304060322" || profile.RealName != "张三" {
+	if profile.StudentNumber != "2023000001" || profile.RealName != "张三" {
 		t.Fatalf("基础字段解析错误：%+v", profile)
 	}
 	if profile.Major != "软件工程" || profile.Direction != "无" {

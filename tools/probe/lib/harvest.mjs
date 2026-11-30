@@ -4,9 +4,9 @@
  * 目录里有一批接口登记为「无参数」或「占位参数」，直接探测只能拿到错误页；
  * 但它们在系统**其它页面的链接里带着真实参数**出现：
  *
- *   课程详情   course_detail.jsdo?cid=248686              ← 本学期课程列表里
- *   教师信息   showTeacherInfoItem.do?userid=113679       ← 同上
- *   教学报告   schoolTeachingReportIndexStudent.do?scoreid=233727590  ← 同上
+ *   课程详情   course_detail.jsdo?cid=<课程实例ID>         ← 本学期课程列表里
+ *   教师信息   showTeacherInfoItem.do?userid=<教师ID>      ← 同上
+ *   教学报告   schoolTeachingReportIndexStudent.do?scoreid=<成绩记录ID> ← 同上
  *   教学计划   scheduleJump.jsp?...&studentId=<加密串>    ← 个人教学计划页里
  *
  * 这些参数**只在运行期的响应里出现**，而且（对学生上下文）随学期变化，
@@ -86,11 +86,26 @@ export const HARVEST_RULES = [
       query: m[2].replace(/^\?/, ''),
       label: m[1]
     })
+  },
+  {
+    id: 'eva.stat',
+    note:
+      '教学评价结果：verificationCode 是 32 位校验串，与 cid/year/term/usid 一起' +
+      '只能从评价列表页原样收割，不能自己拼',
+    re: /resultstat_user\.jsdo\?([^"'\s]+)/gi,
+    limit: 3,
+    markers: ['评估结果', '平均分'],
+    build: (m) => ({
+      base: 'eva/stat/resultstat_user.jsdo',
+      query: m[1].replace(/&amp;/g, '&'),
+      label: (m[1].match(/cid=(\d+)/) || [])[1] || 'result'
+    })
   }
 ];
 
 /** 推断候选接口所属模块 */
 function inferModule(base) {
+  if (/resultstat|^eva\//.test(base)) return 'eva';
   if (/querycourse|teacherinfo/.test(base)) return 'course';
   if (/studyschedule/.test(base)) return 'timetable';
   if (/teachingtask|schoolTeachingReport/.test(base)) return 'eva';

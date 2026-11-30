@@ -20,17 +20,17 @@ import kotlinx.serialization.json.put
 data class IslandNotificationText(
     /** 通知标题 / 焦点通知卡片主文案，如「12 分钟后上课」 */
     val title: String,
-    /** 焦点通知卡片次要文本（第二行，完整教室），如「西-新B406（直播）」 */
+    /** 焦点通知卡片次要文本（第二行，完整教室），如「示例楼A-105（直播）」 */
     val content: String,
     /** 状态栏 / 息屏短文案，如「数据结构与算法 · 12 分钟后上课」 */
     val ticker: String,
-    /** 息屏文案，如「数据结构与算法 西-新B406」 */
+    /** 息屏文案，如「数据结构与算法 示例楼A-105」 */
     val aodTitle: String,
     /** 大岛 A 区（左）大字：倒计时数字，如「12」 */
     val countdownNumber: String,
     /** 大岛 A 区（左）后置小字：单位，如「分」 */
     val countdownUnit: String,
-    /** 大岛 B 区（右）大字：精简教室，如「西-新B406」 */
+    /** 大岛 B 区（右）大字：精简教室，如「示例楼A-105」 */
     val room: String,
     /** 焦点通知默认消失时间（分钟） */
     val timeoutMinutes: Int,
@@ -72,7 +72,7 @@ object HyperIslandParams {
     /**
      * 精简超级岛胶囊右侧展示的教室文案：
      * - 空串或默认占位「地点待公布」统一收敛为「待公布」；
-     * - 去除全角 / 半角括号备注（如「西-新B406（直播）」→「西-新B406」），展开卡片仍展示完整教室；
+     * - 去除全角 / 半角括号备注（如「示例楼A-105（直播）」→「示例楼A-105」），展开卡片仍展示完整教室；
      * - 若剥离后为空串（整段内容均在括号内），回退为去除首尾空白的原文。
      */
     fun compactRoomForIsland(rawLocation: String): String {

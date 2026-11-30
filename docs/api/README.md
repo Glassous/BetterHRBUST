@@ -3,6 +3,9 @@
 哈尔滨理工大学教务在线（<http://jwzx.hrbust.edu.cn/academic/>）的接口说明，
 用于指导客户端开发与后续维护。
 
+另有一套**教务处门户**（<http://jwzx.hrbust.edu.cn/homepage/>）：公开信息站，未登录可读，
+与教务在线共用登录认证，但页面、编码与数据结构完全不同，见 [`13-portal.md`](./13-portal.md)。
+
 文档按功能域拆分，每篇包含该模块的接口清单、请求参数、响应结构与解析要点。
 
 ---
@@ -34,23 +37,30 @@
 | [`09-notice.md`](./09-notice.md) | 教学运行公告、校历、课程通知、消息已读 |
 | [`10-eva.md`](./10-eva.md) | 教学评价结果与教学报告 |
 | [`11-account.md`](./11-account.md) | 修改密码、等级考试、重修重考报名 |
+| [`12-capability-matrix.md`](./12-capability-matrix.md) | **功能能力矩阵**：每个功能能否做、主接口、数据可得性、当前窗口状态与坑（2026-11-30 复测） |
+| [`13-portal.md`](./13-portal.md) | **教务处门户**：公告 / 新闻 / 资料下载 / 机构制度 / 站内搜索，未登录可读，含栏目清单与功能拆分 |
 
 ## 接口总览
+
+> 2026-11-30 复测后的计数（`catalog.mjs` 共 72 条，其中 6 条 DWR 已标记 `gone`）。
 
 | 模块 | 接口数 | 主要接口 |
 | --- | ---: | --- |
 | 认证与框架 | 21 | `getCaptcha.do`、`j_acegi_security_check`、`listLeft.do`、`accessModule.do` |
 | 成绩查询 | 4 | `manager/score/studentOwnScore.do` |
 | 课表与教学计划 | 10 | `manager/coursearrange/showTimetable.do`、`manager/studyschedule/studentScheduleShowByTerm.do` |
-| 个人信息与学籍 | 11 | `showPersonalInfo.do`、`student/studentinfo/studentInfoModifyIndex.do` |
-| 考试安排 | 3 | `student/exam/index.jsdo`、`manager/examstu/studentQueryAllExam.do` |
+| 个人信息与学籍 | 12 | `showPersonalInfo.do`、`student/studentinfo/studentInfoModifyIndex.do` |
+| 考试安排 | 4 | `student/exam/index.jsdo`、`manager/examstu/studentQueryAllExam.do`、`examBatchContentConfirm.do` |
 | 课程与教师 | 5 | `manager/querycourse/index.jsdo`、`manager/querycourse/course_detail.jsdo` |
-| 教室查询 | 3 | `teacher/teachresource/roomschedulequery.jsdo` |
-| 选课 | 3 | `manager/electcourse/elective.do` |
+| 教室查询 | 3 | `teacher/teachresource/roomschedule_week.jsdo`（唯一可用的空闲数据源） |
+| 选课 | 3 | `manager/electcourse/elective.do`（当前关闭） |
 | 公告与校历 | 5 | `calendarinfo/viewCalendarInfo.do`、`calendar/calendarViewList.do` |
-| 教学评价 | 2 | `eva/index/resultlist.jsdo` |
+| 教学评价 | 3 | `eva/index/resultlist.jsdo`、`eva/stat/resultstat_user.jsdo` |
 | 账户与其它 | 2 | `sysmgr/user_password.jsdo` |
-| **合计** | **69** | |
+| **合计** | **72**（含 6 条 `gone`） | |
+
+> 以上只统计 `/academic/`。门户 `/homepage/` 是独立内容站（公告、新闻、资料下载、搜索），
+> 入口少但数据量大，单独见 [`13-portal.md`](./13-portal.md)。
 
 ## 文档约定
 
@@ -128,7 +138,11 @@ node tools/probe/probe.mjs --analyze-only
 | 部分接口需参数 | 级联下拉类接口直接请求会返回「提示信息」错误页 |
 | 教师课表不可用 | 学生账号请求 `timetableType=TEACHER` 返回无权限错误页 |
 | 加密参数 | 部分接口的 `studentId`/`userid` 是加密串，必须从页面中提取，不能自拼 |
-| 无官方文档 | 本文档内容全部来自对实际系统的分析与验证 |
+| DWR 已下线 | 2026-11-30 复测：所有 `dwr/*` 均 404，不要再依赖 DWR |
+| 选课受窗口控制 | 非选课期 `elective.do` 返回「现在不能选课！」，只能做入口跳转 |
+| 评教提交未探明 | 当前账号课程全部「已评估」，提交接口未渲染，需等有未评估课程 |
+| 空闲教室一次只返回一天 | `roomschedule_week.jsdo` 整周需 7 次请求，整楼单次约 5 s，需缓存 |
+| 无官方文档 | 本文档内容全部来自对实际系统的分析与验证（最近一次完整复测：2026-11-30） |
 
 ## 贡献
 

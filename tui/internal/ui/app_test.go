@@ -133,7 +133,7 @@ func TestAppRendersExactHeight(t *testing.T) {
 func TestAppShowsDataOnDashboard(t *testing.T) {
 	app := boot(t, 120, 40)
 	view := screenText(app)
-	for _, want := range []string{"BetterHRBUST", "张三", "平均学分绩点", "软件体系结构与设计模式", "高等数学"} {
+	for _, want := range []string{"BetterHRBUST", "示例用户", "平均学分绩点", "示例课程A", "高等数学"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("概览页缺少 %q", want)
 		}

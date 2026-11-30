@@ -68,21 +68,21 @@ fn fixture_dir() -> tempfile::TempDir {
         "cells": [
             {
                 "id": "5-100", "courseId": "REQ1", "day": 5, "sectionIndex": 2,
-                "sectionLabel": "第3大节", "courseName": "软件体系结构与设计模式",
-                "location": "西-新D502", "teacher": "张春祥", "weeks": "1-18周",
+                "sectionLabel": "第3大节", "courseName": "示例课程A",
+                "location": "示例楼A-109", "teacher": "教师甲", "weeks": "1-18周",
                 "hoursType": "讲课学时", "rawLines": []
             },
             {
                 "id": "1-101", "courseId": "REQ2", "day": 1, "sectionIndex": 1,
-                "sectionLabel": "第1大节", "courseName": "短学期实践",
-                "location": "西-区田径场", "teacher": "", "weeks": "4-5周",
+                "sectionLabel": "第1大节", "courseName": "示例课程L",
+                "location": "示例场地", "teacher": "", "weeks": "4-5周",
                 "hoursType": "实践学时", "rawLines": []
             }
         ],
         "unarranged": [
             {
-                "courseId": "U1", "courseName": "课程设计", "courseSeq": "3",
-                "teacher": "崔香", "mergeClass": "", "weeks": "1-3周",
+                "courseId": "U1", "courseName": "示例课程K", "courseSeq": "3",
+                "teacher": "教师乙", "mergeClass": "", "weeks": "1-3周",
                 "day": "", "location": ""
             }
         ]
@@ -99,7 +99,7 @@ fn fixture_dir() -> tempfile::TempDir {
         "totalRequiredCredits": 158.5
     });
     let profile = json!({
-        "studentNumber": "2304060322", "internalId": "4638", "realName": "张三",
+        "studentNumber": "2023000001", "internalId": "100001", "realName": "张三",
         "college": "计算机科学与技术学院", "major": "软件工程", "grade": "2024级",
         "className": "软件24-3", "studentType": "本科", "status": "在籍（注册）",
         "idCard": "110101199001011234", "phone": "13800001111",
@@ -119,7 +119,7 @@ fn fixture_dir() -> tempfile::TempDir {
         "better_hrbust_cache_exams": json!([
             {
                 "courseId": "REQ1", "courseName": "高等数学",
-                "time": "2099-01-05 14:00-16:00", "location": "西-新A308", "property": "正常考试"
+                "time": "2099-01-05 14:00-16:00", "location": "示例楼A-102", "property": "正常考试"
             },
             {
                 "courseId": "REQ2", "courseName": "线性代数",
@@ -357,11 +357,11 @@ fn timetable_accepts_explicit_date_and_course_filter() {
 
     // 课程过滤：只留命中的那门课（这门课只在第 4-5 周上，需要同时指定周次）
     let filtered =
-        json_of(&run(fixture.path(), &["timetable", "--json", "--week", "5", "--course", "短学期"]));
+        json_of(&run(fixture.path(), &["timetable", "--json", "--week", "5", "--course", "示例课程L"]));
     let days = filtered["data"]["days"].as_array().unwrap();
     assert_eq!(days.len(), 1, "只有周一那门匹配");
     assert_eq!(days[0]["day"], 1);
-    assert_eq!(filtered["data"]["courseFilter"], "短学期");
+    assert_eq!(filtered["data"]["courseFilter"], "示例课程L");
     // 未排课课程同样按关键字裁剪，不匹配时整个列表为空
     let unmatched = json_of(&run(fixture.path(), &["timetable", "--json", "--course", "没有这门课"]));
     assert_eq!(unmatched["data"]["unarranged"].as_array().unwrap().len(), 0);

@@ -85,7 +85,7 @@ class TimetableOverridesTest {
             sectionLabel = "第1大节",
             courseName = "高等数学",
             courseSeq = "01",
-            location = "西-新D101",
+            location = "示例楼A-111",
             teacher = "张老师",
             weeks = "1-16周",
             hoursType = "讲课学时"
@@ -138,6 +138,6 @@ class TimetableOverridesTest {
         assertEquals(1, week11.size)
         assertFalse(week11[0].isMovedOut)
         assertFalse(week11[0].isRescheduled)
-        assertEquals("西-新D101", week11[0].location)
+        assertEquals("示例楼A-111", week11[0].location)
     }
 }

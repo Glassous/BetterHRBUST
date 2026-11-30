@@ -24,16 +24,16 @@
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_has_session[m[90m  4 B[m                [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [31mX[m [90mbetter_hrbust_session_expired[m[90m  —[m               [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_last_login_at[m[90m  13 B[m             [90m|[m
-[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cached_profile[m[90m  402 B[m           [90m|[m
+[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cached_profile[m[90m  410 B[m           [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [31mX[m [90msaved_student_number[m[90m  —[m                        [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_saved_credential[m[90m  已隐藏[m        [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_sync_meta[m[90m  71 B[m           [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_scores[m[90m  652 B[m             [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [31mX[m [90mbetter_hrbust_cache_score_years[m[90m  —[m             [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_program_plan[m[90m  271 B[m       [90m|[m
-[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_timetable[m[90m  622 B[m          [90m|[m
-[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_timetable_base[m[90m  622 B[m     [90m|[m
-[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_exams[m[90m  263 B[m              [90m|[m
+[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_timetable[m[90m  603 B[m          [90m|[m
+[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_timetable_base[m[90m  603 B[m     [90m|[m
+[90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_exams[m[90m  269 B[m              [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [32mOK[m [90mbetter_hrbust_cache_notices[m[90m  133 B[m            [90m|[m
 [90m|[m                                                                [90m|[m [90m|[m  [31mX[m [90mbetter_hrbust_cache_notices_weeks[m[90m  —[m           [90m|[m
 [90m+[m[90m----------------------------------------------------------------[m[90m+[m [90m+[m[90m---------------------------------------------------[m[90m+[m

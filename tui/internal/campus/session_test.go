@@ -21,7 +21,7 @@ func TestSessionRoundTripThroughSharedFile(t *testing.T) {
 
 	target, _ := url.Parse(SessionOrigin + "/academic/")
 	session.SetCookies(target, []*http.Cookie{{Name: "JSESSIONID", Value: "abc", Path: "/academic"}})
-	session.SetStudentNumber("2304060322")
+	session.SetStudentNumber("2023000001")
 	if err := session.Save(); err != nil {
 		t.Fatalf("保存会话失败：%v", err)
 	}
@@ -40,7 +40,7 @@ func TestSessionRoundTripThroughSharedFile(t *testing.T) {
 	if !reopened.HasCookies() {
 		t.Fatal("重新打开应读到会话")
 	}
-	if reopened.StudentNumber() != "2304060322" {
+	if reopened.StudentNumber() != "2023000001" {
 		t.Fatalf("学号未持久化：%q", reopened.StudentNumber())
 	}
 	if header := reopened.CookieHeader(); header != "JSESSIONID=abc" {
@@ -117,7 +117,7 @@ func TestSessionToleratesCorruptFile(t *testing.T) {
 }
 
 func TestCredentialObfuscationMatchesFrontendFormat(t *testing.T) {
-	encoded, err := obfuscateCredential("2304060322", "secret-pw")
+	encoded, err := obfuscateCredential("2023000001", "secret-pw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestCredentialObfuscationMatchesFrontendFormat(t *testing.T) {
 	if err := json.Unmarshal([]byte(encoded), &payload); err != nil {
 		t.Fatalf("混淆结果必须是 JSON：%v", err)
 	}
-	if payload.Username != "2304060322" {
+	if payload.Username != "2023000001" {
 		t.Fatalf("学号未写入：%q", payload.Username)
 	}
 	raw, err := decodeBase64(payload.Password)

@@ -604,7 +604,11 @@ function writeReport({ opts, outRoot, samplesDir, records, weekInfo, areaBuildin
   const structure = {
     generatedAt,
     baseUrl: opts.baseUrl,
-    session: { savedAt: session?.savedAt || '', user: session?.username || '' },
+    session: {
+      savedAt: session?.savedAt || '',
+      // 学号属于个人信息，脱敏开启时一律不落盘真实值
+      user: opts.redact ? '[学号已脱敏]' : session?.username || ''
+    },
     targets: {
       week: weekInfo.week,
       weekSource: weekInfo.source,

@@ -280,10 +280,10 @@ class AcademicParsersTest {
             timeAndPlace = ""
         )
 
-        val cells = listOf(cell("算法设计与分析", "2"), cell("军事技能训练", ""))
+        val cells = listOf(cell("示例课程C", "2"), cell("示例课程J", ""))
         val courses = listOf(
-            course("算法设计与分析", "2", 3.5),
-            course("军事技能训练", "", 1.0)
+            course("示例课程C", "2", 3.5),
+            course("示例课程J", "", 1.0)
         )
 
         val enriched = AcademicParsers.enrichTimetableCredits(cells, courses)
@@ -299,30 +299,30 @@ class AcademicParsersTest {
     @Test
     fun splitCellFieldsHandlesVariableLineCount() {
         val standard = AcademicParsers.splitCellFields(
-            listOf("<<算法设计与分析>>;2", "西-新A306", "张淑丽B", "4-10周", "讲课学时")
+            listOf("<<示例课程C>>;2", "示例楼A-101", "教师丙B", "4-10周", "讲课学时")
         )
-        assertEquals("西-新A306", standard.location)
-        assertEquals("张淑丽B", standard.teacher)
+        assertEquals("示例楼A-101", standard.location)
+        assertEquals("教师丙B", standard.teacher)
         assertEquals("4-10周", standard.weeks)
         assertEquals("讲课学时", standard.hoursType)
 
         // 缺教师行（军训 / 体育等实践课）：字段整体前移一行
         val noTeacher = AcademicParsers.splitCellFields(
-            listOf("<<军事技能训练>>", "西-区田径场", "4-5周", "实践学时")
+            listOf("<<示例课程J>>", "示例场地", "4-5周", "实践学时")
         )
-        assertEquals("西-区田径场", noTeacher.location)
+        assertEquals("示例场地", noTeacher.location)
         assertEquals("", noTeacher.teacher)
         assertEquals("4-5周", noTeacher.weeks)
         assertEquals("实践学时", noTeacher.hoursType)
 
         // 地点与教师都没有
-        val onlyWeeks = AcademicParsers.splitCellFields(listOf("<<军事技能训练>>", "4-5周", "实践学时"))
+        val onlyWeeks = AcademicParsers.splitCellFields(listOf("<<示例课程J>>", "4-5周", "实践学时"))
         assertEquals("", onlyWeeks.teacher)
         assertEquals("4-5周", onlyWeeks.weeks)
 
-        // 周次后多一行说明（真实数据：复变函数与积分变换 → 一上午 → 讲课学时）
+        // 周次后多一行说明（真实数据：示例课程B → 一上午 → 讲课学时）
         val extraLine = AcademicParsers.splitCellFields(
-            listOf("<<复变函数与积分变换>>;334", "西-新B502", "张三", "1-6周", "一上午", "讲课学时")
+            listOf("<<示例课程B>>;334", "示例楼A-104", "张三", "1-6周", "一上午", "讲课学时")
         )
         assertEquals("1-6周", extraLine.weeks)
         assertEquals("讲课学时", extraLine.hoursType)
@@ -340,7 +340,7 @@ class AcademicParsersTest {
     /** 军训这类没有教师行的课程，周次必须解析成真实区间，才能在后续周次正确置灰 */
     @Test
     fun timetableWithoutTeacherKeepsRealWeekRange() {
-        val html = timetableCellHtml("&lt;&lt;军事技能训练&gt;&gt;<br>西-区田径场<br>4-5周<br>实践学时")
+        val html = timetableCellHtml("&lt;&lt;示例课程J&gt;&gt;<br>示例场地<br>4-5周<br>实践学时")
         val cell = AcademicParsers.parseTimetable(html).cells.single()
 
         assertEquals(6, cell.day)
@@ -362,13 +362,13 @@ class AcademicParsersTest {
                     day = 6,
                     sectionIndex = 2,
                     sectionLabel = "第二大节",
-                    courseName = "军事技能训练",
+                    courseName = "示例课程J",
                     courseSeq = "",
-                    location = "西-区田径场",
+                    location = "示例场地",
                     teacher = "4-5周", // 旧解析：周次被当成教师
                     weeks = "实践学时", // 旧解析：学时类型被当成周次
                     hoursType = "",
-                    rawLines = listOf("<<军事技能训练>>", "西-区田径场", "4-5周", "实践学时")
+                    rawLines = listOf("<<示例课程J>>", "示例场地", "4-5周", "实践学时")
                 )
             )
         )
@@ -517,12 +517,12 @@ class AcademicParsersTest {
                 <th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th>
               </tr>
               <tr class="classicLook0">
-                <td>U080123TW06W3</td><td>复变函数与积分变换</td>
-                <td>2026-11-01 08:10--09:50</td><td>西区&nbsp;新教学楼&nbsp;西-新A308</td><td>开班重修</td>
+                <td>U080123TW06W3</td><td>示例课程B</td>
+                <td>2026-11-01 08:10--09:50</td><td>西区&nbsp;新教学楼&nbsp;示例楼A-102</td><td>开班重修</td>
               </tr>
               <tr class="classicLook1">
                 <td>U040023XN07W4</td><td>操作系统</td>
-                <td>2026-07-04 13:30--15:10</td><td>西区&nbsp;新教学楼&nbsp;西-新A514</td><td>正常考试</td>
+                <td>2026-07-04 13:30--15:10</td><td>西区&nbsp;新教学楼&nbsp;示例楼A-103</td><td>正常考试</td>
               </tr>
               <tr class="classicLookPagingTag PagingTag">
                 <td class="classicLookSummary Summary">共<b>2</b>条，<b>1</b> / <b>1</b>页</td>
@@ -535,7 +535,7 @@ class AcademicParsersTest {
 
         assertEquals(2, exams.size)
         assertEquals("U080123TW06W3", exams[0].courseId)
-        assertEquals("复变函数与积分变换", exams[0].courseName)
+        assertEquals("示例课程B", exams[0].courseName)
         assertEquals("开班重修", exams[0].property)
         assertEquals("操作系统", exams[1].courseName)
     }
@@ -547,7 +547,7 @@ class AcademicParsersTest {
             <html><body>
             <table id="dataTable">
               <tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr>
-              <tr><td>U010203TW04W5</td><td>大学英语</td><td>2026-12-20 08:10--09:50</td><td>西-新B406</td><td>正常考试</td></tr>
+              <tr><td>U010203TW04W5</td><td>大学英语</td><td>2026-12-20 08:10--09:50</td><td>示例楼A-105</td><td>正常考试</td></tr>
             </table>
             </body></html>
         """.trimIndent()
@@ -556,7 +556,7 @@ class AcademicParsersTest {
 
         assertEquals(1, exams.size)
         assertEquals("大学英语", exams[0].courseName)
-        assertEquals("西-新B406", exams[0].location)
+        assertEquals("示例楼A-105", exams[0].location)
     }
 
     @Test

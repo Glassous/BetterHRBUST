@@ -178,7 +178,7 @@ class WidgetLayoutTest {
                 val density=context.resources.displayMetrics.density
                 val width=(size.first*density).toInt(); val height=(size.second*density).toInt()
                 val views=TimetableWidgetProvider.render(context, LocalDate.parse("2026-10-09"), LocalTime.parse("09:00"), 6,
-                    listOf(WidgetCourse("软件体系结构与设计模式", "西-新D510", "08:10–09:50", true), WidgetCourse("数据库系统", "西-新D502", "10:10–11:50", false), WidgetCourse("软件项目管理", "西-新D305", "13:30–15:10", false)), "", size.second, tomorrowCourses=if (hasTomorrow) listOf(WidgetCourse("计算机网络", "西-新D302", "10:10–11:50", false), WidgetCourse("操作系统", "西-新D405", "13:30–15:10", false)) else emptyList(), width=size.first)
+                    listOf(WidgetCourse("示例课程A", "示例楼A-110", "08:10–09:50", true), WidgetCourse("示例课程I", "示例楼A-109", "10:10–11:50", false), WidgetCourse("示例课程E", "示例楼A-117", "13:30–15:10", false)), "", size.second, tomorrowCourses=if (hasTomorrow) listOf(WidgetCourse("计算机网络", "示例楼A-112", "10:10–11:50", false), WidgetCourse("操作系统", "示例楼A-119", "13:30–15:10", false)) else emptyList(), width=size.first)
                 val parent=android.appwidget.AppWidgetHostView(context)
                 val provider=android.content.ComponentName(context,TimetableWidgetProvider::class.java)
                 val info=android.appwidget.AppWidgetManager.getInstance(context).installedProviders.single { it.provider==provider }

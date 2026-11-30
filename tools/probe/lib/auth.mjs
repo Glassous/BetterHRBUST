@@ -234,6 +234,15 @@ export async function submitLogin(client, credentials) {
  * @returns {Promise<{loggedIn:boolean, studentId:string, year:string, term:string, raw:string, status:number}>}
  */
 export async function verifySession(client) {
+  // 2026-11-30 复现：某些会话（尤其是刚复用 session.json 时）直接请求
+  // currcourse.jsdo 会回落登录页，导致被误判为「会话已失效」；
+  // 先访问一次门户页建立上下文，再校验就正常。失败不影响后续判定。
+  try {
+    await client.get('index_new.jsp');
+  } catch {
+    /* 门户页只是预热，失败时继续按原有逻辑校验 */
+  }
+
   const res = await client.get('student/currcourse/currcourse.jsdo');
 
   if (!res.ok) {

@@ -141,7 +141,7 @@ test('isDifferentRescheduleTarget 拦截与原位置相同的目标位置', () =
     courseName: '高等数学',
     day: 2,
     sectionIndex: 1,
-    location: '西-新D101',
+    location: '示例楼A-111',
     teacher: '张老师'
   }, 'combine');
 
@@ -164,7 +164,7 @@ test('单周调课仅影响目标周：原位置生成已调出占位，新位�
       sectionLabel: '第1大节',
       courseName: '高等数学',
       courseSeq: '01',
-      location: '西-新D101',
+      location: '示例楼A-111',
       teacher: '张老师',
       weeks: '1-16周',
       hoursType: '讲课学时'
@@ -214,7 +214,7 @@ test('单周调课仅影响目标周：原位置生成已调出占位，新位�
   assert.equal(week11.length, 1);
   assert.equal(week11[0].day, 2);
   assert.equal(week11[0].sectionIndex, 1);
-  assert.equal(week11[0].location, '西-新D101');
+  assert.equal(week11[0].location, '示例楼A-111');
   assert.equal(Boolean(week11[0].isRescheduled), false);
 });
 
@@ -227,7 +227,7 @@ test('小节模式下两小节连堂课程被单周调课时只生成一张已�
       sectionIndex: 1,
       courseName: '高等数学',
       courseSeq: '01',
-      location: '西-新D101',
+      location: '示例楼A-111',
       teacher: '张老师',
       weeks: '1-16周'
     },
@@ -238,7 +238,7 @@ test('小节模式下两小节连堂课程被单周调课时只生成一张已�
       sectionIndex: 2,
       courseName: '高等数学',
       courseSeq: '01',
-      location: '西-新D101',
+      location: '示例楼A-111',
       teacher: '张老师',
       weeks: '1-16周'
     }
@@ -252,7 +252,7 @@ test('小节模式下两小节连堂课程被单周调课时只生成一张已�
     originDay: 2,
     originCombineSection: 1,
     originBaseSections: [1, 2],
-    originLocation: '西-新D101',
+    originLocation: '示例楼A-111',
     originTeacher: '张老师'
   };
   const reschedule = normalizeTimetableReschedule({
@@ -261,7 +261,7 @@ test('小节模式下两小节连堂课程被单周调课时只生成一张已�
     targetDay: 5,
     targetSectionMode: 'combine',
     targetCombineSection: 4,
-    location: '西-新D302'
+    location: '示例楼A-112'
   });
 
   const week10Base = buildEffectiveTimetableCells({
@@ -277,7 +277,7 @@ test('小节模式下两小节连堂课程被单周调课时只生成一张已�
   assert.equal(movedInList.length, 1);
   assert.equal(movedInList[0].day, 5);
   assert.equal(movedInList[0].sectionIndex, 7);
-  assert.equal(movedInList[0].location, '西-新D302');
+  assert.equal(movedInList[0].location, '示例楼A-112');
 });
 
 console.log(`\n全部通过：${passed} 项\n`);

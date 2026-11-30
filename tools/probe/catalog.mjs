@@ -1,10 +1,13 @@
 /**
  * 已知 URP 接口目录
  *
- * 本目录已用 **两轮真实探测** 校准：
+ * 本目录已用 **三轮真实探测** 校准：
  *   ① 2026-10-07 首轮：发现「按通用 URP 命名猜的路径全部 404」，
  *      并确认真实地址要靠 accessModule.do?moduleId=X 调度揭示；
- *   ② 2026-10-08 二轮：门户页 + 模块调度 + 深度递进，挖出 20+ 个真实功能页。
+ *   ② 2026-10-08 二轮：门户页 + 模块调度 + 深度递进，挖出 20+ 个真实功能页；
+ *   ③ 2026-11-30 三轮：18 个菜单模块逐个跟随，确认 **DWR 整站下线**、
+ *      新增教学评价结果接口与考试批次入口，并复测空教室/选课/评教等窗口状态。
+ *      功能级结论见 docs/api/12-capability-matrix.md。
  *
  * 因此本文件的路径基本都是**实测 200 且拿到业务数据**的，
  * 而不是按命名规律推测的。可靠度标记：
@@ -20,17 +23,17 @@
 export const MODULES = {
   auth: { name: '认证与会话', doc: '01-auth.md' },
   dispatch: { name: '框架与模块调度', doc: '01-auth.md' },
-  student: { name: '个人信息与学籍', doc: '04-student-info.md' },
+  student: { name: '个人信息与学籍', doc: '04-student.md' },
   score: { name: '成绩查询', doc: '02-scores.md' },
   timetable: { name: '课表查询', doc: '03-timetable.md' },
   exam: { name: '考试安排', doc: '05-exam.md' },
-  course: { name: '课程与教师查询', doc: '10-course.md' },
-  plan: { name: '培养方案与学分', doc: '06-teachingplan.md' },
-  classroom: { name: '空教室查询', doc: '08-classroom.md' },
-  elective: { name: '选课与退课', doc: '07-course-selection.md' },
+  course: { name: '课程与教师查询', doc: '06-course.md' },
+  plan: { name: '培养方案与学分', doc: '03-timetable.md' },
+  classroom: { name: '空教室查询', doc: '07-classroom.md' },
+  elective: { name: '选课与退课', doc: '08-elective.md' },
   notice: { name: '通知与校历', doc: '09-notice.md' },
-  eva: { name: '教学评价', doc: '11-eva.md' },
-  sysmgr: { name: '系统与账户', doc: '12-sysmgr.md' }
+  eva: { name: '教学评价', doc: '10-eva.md' },
+  sysmgr: { name: '系统与账户', doc: '11-account.md' }
 };
 
 /**
@@ -123,7 +126,9 @@ export const CATALOG = [
     markers: ['周', '.do'],
     note:
       '实测：HTTP 200，16345 字节，GBK。含「第 N 周」教学周，以及 19 个 ' +
-      'accessModule.do?moduleId=NNN 模块入口，是接口发现的主要来源。'
+      'accessModule.do?moduleId=NNN 模块入口，是接口发现的主要来源。\n' +
+      '⚠️ 2026-11-30 复测：直接单独请求时曾返回约 2.3 KB 的**空菜单壳**（<ul> 为空），' +
+      '先访问 index_new.jsp / 门户页后恢复为约 16 KB 的正常菜单。客户端应先建立门户上下文再拉菜单。'
   },
   {
     key: 'auth.listLeftByType',
@@ -193,8 +198,10 @@ export const CATALOG = [
     module: 'dispatch',
     path: 'checkPassword.do',
     method: 'GET',
-    confidence: 'likely',
-    note: '登录后 mainFrame 默认加载的页面，用于提醒修改密码'
+    confidence: 'verified',
+    note:
+      '2026-11-30 复测：HTTP 200，但会 302 到 calendarinfo/viewCalendarInfo.do（教学运行公告），' +
+      '不再是「改密提醒」页。因此该路径可作为「进入公告页」的等价入口。'
   },
   {
     key: 'dispatch.footer',
@@ -356,7 +363,8 @@ export const CATALOG = [
       '    是否缓考|上课时间、地点|教材|教学记录\n' +
       '  · 表格2：序号|名称|包含小节（课节分组）\n' +
       '  · 表单：GET，字段 year / term（学期切换）\n' +
-      '⚠️ studentid 是教务内部 ID，不是学号（实测内部 100001 ↔ 学号 2023000001）'
+      '⚠️ studentid 是教务内部 ID，不是学号，二者数值完全不同源，不能互相替代' +
+      '（示例一律用 `<内部ID>` / `<学号>` 占位）。'
   },
   {
     key: 'student.infoModify',
@@ -386,6 +394,24 @@ export const CATALOG = [
     note:
       '实测：出现在学籍信息页 `<img src=".../showStudentImage.jsp?id=0.827...[&]dataName=photo" width="120" hight="150">`。' +
       'id 为随机小数，dataName=photo。二进制图片。'
+  },
+  {
+    key: 'student.teacherPhoto',
+    name: '教师照片（评价列表页用，实测不可用）',
+    module: 'student',
+    path: 'manager/studentinfo/infomanage/loadphoto.jsp',
+    method: 'GET',
+    params: { primary: 'userid', kind: 'teacher', userid: '{teacherUserId}' },
+    need: ['teacherUserId'],
+    confidence: 'likely',
+    binary: true,
+    skipInBatch: true,
+    note:
+      '2026-11-30 由 `eva/index/resultlist.jsdo` 的教师链接发现：' +
+      '`loadphoto.jsp?primary=userid&kind=teacher&userid=<明文教师ID>`。\n' +
+      '带真实 userid 实测仍返回「提示信息」错误页，正文 `For input string: ""`——' +
+      '说明接口还缺主键参数（页面链接本身不完整）。\n' +
+      '**结论：教师照片不可用**；学生照片请用 student.photo（showStudentImage.jsp）。'
   },
   {
     key: 'student.loadPhoto',
@@ -497,7 +523,10 @@ export const CATALOG = [
     confidence: 'likely',
     note:
       '由成绩页发现：`/academic/calendar/showCalendarYearTerm.do?type=alias&yearId=`。' +
-      '**这是此前一直缺失的「学年学期下拉数据源」**，可用于构建学期选择器。'
+      '**此前认为这是「学年学期下拉数据源」，但 2026-11-30 复测返回 0 字节**，' +
+      '空 `yearId` 取不到数据。\n' +
+      '替代数据源：`student/currcourse/currcourse.jsdo` 页面的 year/term 下拉，' +
+      'value 是内部 ID（year=46 / term=2），文本才是「2026」「秋」，二者不能混用。'
   },
 
   /* ============================ 课表查询 ============================ */
@@ -518,8 +547,8 @@ export const CATALOG = [
     confidence: 'verified',
     markers: ['timetable', '周', '节'],
     note:
-      '实测：HTTP 200，8241 字节，GBK，命中 timetable/周/节。' +
-      'id 用内部学生 ID（100001），不是学号。' +
+      '实测：HTTP 200，约 8–11KB，GBK，命中 timetable/周/节。' +
+      'id 用教务内部学生 ID（占位 `<内部ID>`），不是学号。' +
       '**新发现的 sectionType=BASE**（见 timetable.studentBase），' +
       '出现在 currcourse.jsdo 的「个人课表」按钮里。'
   },
@@ -540,9 +569,11 @@ export const CATALOG = [
     confidence: 'likely',
     markers: ['timetable', '周'],
     note:
-      '由 currcourse.jsdo 的「个人课表」按钮 onclick 发现：' +
-      '`showTimetable.do?id=100001&yearid=46&termid=2&timetableType=STUDENT&sectionType=BASE`。' +
-      '这是教务处页面自己用的参数组合，**比 COMBINE / ALL 更可信**。'
+      '由 currcourse.jsdo 的「个人课表」按钮 onclick 发现，参数组合为：' +
+      '`showTimetable.do?id=<内部ID>&yearid=<内部学年>&termid=<内部学期>' +
+      '&timetableType=STUDENT&sectionType=BASE`。\n' +
+      '这是教务处页面自己用的参数组合，**比 COMBINE / ALL 更可信**。\n' +
+      '（原始示例中的具体 ID 已替换为占位符，避免把真实上下文写进仓库。）'
   },
   {
     key: 'timetable.weekly',
@@ -556,7 +587,9 @@ export const CATALOG = [
     markers: ['周'],
     note:
       '由 currcourse.jsdo 的「周次课表」按钮发现：' +
-      '`manager/coursearrange/studentWeeklyTimetable.do?yearid=`'
+      '`manager/coursearrange/studentWeeklyTimetable.do?yearid=`。\n' +
+      '⚠️ 2026-11-30 复测：仅带 `yearid` 返回「提示信息 null」错误页，**参数不足**，' +
+      '不是路径失效。需从页面按钮取全参数后再探。'
   },
   {
     key: 'timetable.selfSchedule',
@@ -594,11 +627,12 @@ export const CATALOG = [
     confidence: 'verified',
     markers: ['考试'],
     note:
-      '实测：HTTP 200，1819 字节，标题「学生考试安排」，**含真实考试数据**：\n' +
-      '  课程号 | 课程名称 | 考试时间 | 考试地点 | 考试性质\n' +
-      '  U010203TW04W5 | 复变函数与积分变换 | 2026-01-15 08:10--09:50 | 西-新A308 | 开班重修\n' +
+      '实测：HTTP 200，约 1.5–1.8KB，标题「学生考试安排」。表头固定为：\n' +
+      '  课程号 | 课程名称 | 考试时间 | 考试地点 | 考试方式 | 考试性质\n' +
       '表格 class=`infolist_tab`，数据行 class=`infolist_common`（**不是** infolist_hr_common）。\n' +
-      '说明文字：只列出 7 天前开始的考试安排，更早的模糊显示。'
+      '说明文字：只列出 7 天前开始的考试安排，更早的模糊显示。\n' +
+      '2026-11-30 复测：当前学期无近期考试，页面只有表头；字段结构不变。\n' +
+      '（示例值已移除，避免把真实考试信息写进仓库。）'
   },
   {
     key: 'exam.all',
@@ -633,6 +667,20 @@ export const CATALOG = [
       '  `pagingNumberPerVLID` 每页条数 / `pagingPageVLID` 页码\n' +
       '  `sortColumnVLID` 排序列 / `sortDirectionVLID` 排序方向（-1 降序）\n' +
       '**这是「考试安排」功能的数据主接口**，比 exam.arrange 更完整。'
+  },
+  {
+    key: 'exam.batchConfirm',
+    name: '考试批次确认入口（菜单 moduleId=2030）',
+    module: 'exam',
+    path: 'manager/examstu/examBatchContentConfirm.do',
+    method: 'GET',
+    params: { randomString: '{randomString}', groupId: '', moduleId: '2030' },
+    confidence: 'verified',
+    note:
+      '2026-11-30 由菜单 moduleId=2030 揭示：HTTP 200 并 **302 到 `student/exam/index.jsdo?stuid=<内部ID>`**。\n' +
+      '不含独立数据，等价于 exam.arrange 的另一个入口；' +
+      '`stuid` 是教务内部 ID，不是学号。\n' +
+      '结论：实现考试安排时不需要单独处理它，跟随调度即可。'
   },
 
   /* ========================= 课程与教师查询 ========================= */
@@ -673,7 +721,7 @@ export const CATALOG = [
     markers: ['课程', '学分'],
     note:
       'cid 是课程实例 ID，同一门课不同学期/班级各不相同，只能从 currcourse.jsdo 的' +
-      '「教学记录」列链接里取（如 `course_detail.jsdo?cid=248686`）。' +
+      '「教学记录」列链接里取（形如 `course_detail.jsdo?cid=<课程实例ID>`）。' +
       '实测带真实 cid：HTTP 200，约 4.4KB；不带参数则是「提示信息」错误页。' +
       '探测工具会在运行期自动收割 cid 并带参补测（见 lib/harvest.mjs）。'
   },
@@ -707,7 +755,7 @@ export const CATALOG = [
     markers: ['姓名', '性别', '院系'],
     note:
       'userid 是教师明文 ID（与学生内部 ID 不同源），来源是 currcourse.jsdo ' +
-      '课程列表的教师链接（如 `showTeacherInfoItem.do?userid=113679`），每位任课教师一条。' +
+      '课程列表的教师链接（形如 `showTeacherInfoItem.do?userid=<教师ID>`），每位任课教师一条。' +
       '实测带真实 userid：HTTP 200，约 3.1KB，表头为 姓名|性别|院系|教研组。' +
       '不带参数则是「提示信息」错误页。'
   },
@@ -743,9 +791,11 @@ export const CATALOG = [
       '由 roomschedulequery.jsdo 的 `checkForm()` 提交（表单 method=post，action="./roomschedule.jsdo"）。\n' +
       '2026-11-04 带参实测（aid=353&buildingid=584&room=665&whichweek=10）：HTTP 200，约 92KB，' +
       '含 26 张 `infolists_tab`（每周一张 12 行 × 8 列）。\n' +
-      '**但 26 周的所有格子都是空格，没有占用标记**——即使该教室在按周接口里明确有课。' +
-      '即此页面不直出占用数据，不能用于取空闲教室。\n' +
-      '不带参数时（2026-10-08）返回「提示信息」错误页 `For input string: ""`。'
+      '2026-11-30 复测（第 14 周、整栋教学楼、单间教室）：HTTP 200，约 93KB，53 张表，' +
+      '占用标记（#FF0000/#FF6600/#006600）数量为 **0**。\n' +
+      '**结论不变：所有格子都是空格，没有占用标记**，不能用于取空闲教室；' +
+      '空闲教室请用 roomschedule_week.jsdo。\n' +
+      '不带参数时返回「提示信息」错误页 `For input string: ""`。'
   },
   {
     key: 'classroom.roomscheduleWeek',
@@ -762,6 +812,8 @@ export const CATALOG = [
       '`week` 是**星期几**（1=周一 … 7=周日），两者不可互换，且都不能为 `-1`。\n' +
       '2026-11-04 实测：aid=353&buildingid=1688&room=-1&whichweek=10&week=1 → HTTP 200，318KB，' +
       '225 间教室 × 12 小节，耗时 6.9s（西区一号楼 61 间 / 85KB / 2.2s）。\n' +
+      '2026-11-30 复测：第 14 周、同一整栋教学楼 → HTTP 200，302885 字节，227 张表，约 5.2s；' +
+      '占用标记 #FF0000=467 / #FF6600=57 / #006600=21，**确认仍是唯一可用的空闲教室数据源**。\n' +
       '结构：`table.infolist_tab`，每间教室一行（id="tr<教室ID>"），前 6 列为' +
       ' 教室名 / 座位数 / 排课容量 / 考试容量 / 桌椅类型 / 教室类型，' +
       '第 7 列内嵌 2 行表：第 1 行是第1-12节标签，第 2 行是占用标记。\n' +
@@ -863,9 +915,12 @@ export const CATALOG = [
     module: 'elective',
     path: 'manager/electcourse/elective.do',
     method: 'GET',
-    confidence: 'likely',
+    confidence: 'verified',
     markers: ['选课'],
-    note: '**这是选课功能的真实入口**（之前猜的 manager/elective/courseList.do 是 404）'
+    note:
+      '**这是选课功能的真实入口**（之前猜的 manager/elective/courseList.do 是 404）。\n' +
+      '⚠️ 2026-11-30 复测：HTTP 200，269 字节，标题「错误提示」，正文 **现在不能选课！**\n' +
+      '说明功能存在但受选课窗口控制；非选课期只能做入口跳转或提示，不能构建选课 UI。'
   },
   {
     key: 'elective.group',
@@ -879,7 +934,8 @@ export const CATALOG = [
     markers: ['课程'],
     note:
       '由 currcourse.jsdo 的「选择课节分组」按钮发现：' +
-      '`studentSelectCrgroupList.do?yearId=46&termId=2`'
+      '`studentSelectCrgroupList.do?yearId=<内部学年>&termId=<内部学期>`。\n' +
+      '2026-11-30 复测：带当前学年学期返回 200 但无业务数据（非选课期）。'
   },
 
   /* =========================== 通知与校历 =========================== */
@@ -915,9 +971,14 @@ export const CATALOG = [
     module: 'notice',
     path: 'calendarinfo/viewCalendarInfo.do',
     method: 'GET',
-    confidence: 'likely',
-    markers: ['校历'],
-    note: '由 showHeader.do 发现'
+    params: { week: '1' },
+    confidence: 'verified',
+    markers: ['教学运行公告'],
+    note:
+      '由 showHeader.do 发现。2026-11-30 复测：HTTP 200，10872 字节，**UTF-8**（不是 GBK），' +
+      '标题「教学运行公告」，含公告列表与 `week` 周切换。\n' +
+      '`checkPassword.do` 现在会 302 到这里，因此它也是登录后主框架的默认落点之一。\n' +
+      '⚠️ 按 GBK 解码会整页乱码，必须按响应头 charset 处理。'
   },
   {
     key: 'notice.calendarDetail',
@@ -970,8 +1031,34 @@ export const CATALOG = [
     markers: ['教学', '课程'],
     note:
       'scoreid 是成绩记录 ID，来源是 currcourse.jsdo 课程列表的「教学记录」列链接' +
-      '（如 `?scoreid=233727590`），每门课一条。' +
+      '（形如 `?scoreid=<成绩记录ID>`），每门课一条。' +
       '实测带真实 scoreid：HTTP 200，约 4.9KB。不带参数则是「提示信息」错误页。'
+  },
+  {
+    key: 'eva.stat',
+    name: '教学评价结果（查看结果）',
+    module: 'eva',
+    path: 'eva/stat/resultstat_user.jsdo',
+    method: 'GET',
+    params: {
+      verificationCode: '{verificationCode}',
+      mode: '7',
+      cid: '{cid}',
+      year: '{year}',
+      term: '{term}',
+      usid: '-1'
+    },
+    need: ['verificationCode', 'cid', 'year', 'term'],
+    confidence: 'verified',
+    markers: ['评估结果', '平均分'],
+    note:
+      '2026-11-30 新发现：由 `eva/index/resultlist.jsdo` 的「查看结果」链接揭示，' +
+      '实测 HTTP 200，3158 字节，GBK，标题「教师教学评价」。\n' +
+      '表头：课程号|所评课程名称|所评教师号|所评教师姓名|参与人次|所评平均分|标准差|' +
+      '所属等级|所评最高分|所评最低分。\n' +
+      '⚠️ `verificationCode` 是 32 位 hex 校验串，与 `cid`/`year`/`term` 一起**只能从评价列表页原样收割**，' +
+      '不能自己拼接；漏参数会返回「提示信息」。\n' +
+      '注意路径是 `eva/stat/`（相对 `eva/index/` 是 `../stat/`），不要写成 `eva/index/stat/`。'
   },
 
   /* ========================== 系统与账户 ========================== */
@@ -999,23 +1086,36 @@ export const CATALOG = [
   },
   {
     key: 'student.remajor',
-    name: '转专业报名设置',
+    name: '重修重考报名（菜单 moduleId=2010）',
     module: 'student',
     path: 'student/remajor/signupsetting.jsdo',
     method: 'GET',
     confidence: 'verified',
-    markers: ['专业'],
-    note: '实测：HTTP 200，6441 字节'
+    markers: ['重修', '报名'],
+    note:
+      '2026-11-30 复测：HTTP 200，5837 字节，标题「重修重考报名」。页面为**只读视图**：\n' +
+      '  ① 报名窗口表（infolist_tab）：类别|报名时间|报考学期，类别含 重修/重考/补考/免修/' +
+      '毕业生补考/缓考/插班重修/已核对 等；\n' +
+      '  ② 已报名课程表：考试性质|课程号|课程名称|选课属性|学分|学年|学期|审批状态（当前为空）；\n' +
+      '  ③ 说明：管理员已同意的课程不允许取消报名。\n' +
+      '页面内没有表单或报名按钮，报名操作入口未暴露（推测受报名开放期控制）。' +
+      '注意 key 名沿用历史命名，实际功能不是「转专业」。'
   },
   {
     key: 'student.skilltest',
-    name: '技能测试',
+    name: '等级考试报名（菜单 moduleId=2090）',
     module: 'student',
     path: 'student/skilltest/skilltest.jsdo',
     method: 'GET',
     confidence: 'verified',
-    markers: ['测试'],
-    note: '实测：HTTP 200，3691 字节'
+    markers: ['等级考试'],
+    note:
+      '2026-11-30 复测：HTTP 200，3691 字节，标题「等级考试管理」。页面有两张表：\n' +
+      '  ① 「等级考试通知」：考试名称|考试时间|报名条件|说明|**报名**（当前无数据）；\n' +
+      '  ② 「我参加的考试」：考试名称|考试时间|准考证号|证件号码|成绩|是否批准考试|**取消**（当前无数据）。\n' +
+      '报名/取消由 `showDialog(id, url, title)` + `ok(id)` 触发，URL 由服务端按行渲染，' +
+      '**当前没有开放报名的考试，操作接口未暴露**。\n' +
+      '⚠️ 与 student.skilltestScore（成绩查询）是两个不同功能，容易混淆。'
   },
   {
     key: 'student.skilltestScore',
@@ -1028,6 +1128,23 @@ export const CATALOG = [
     note: '实测：HTTP 200，1127 字节'
   }
 ];
+
+/* ------------------------------------------------------------------ *
+ * 2026-11-30 复测：DWR 整站下线
+ *
+ * `dwr/index.html`、`dwr/test/*`、`dwr/interface/*`、`dwr/engine.js`
+ * 全部返回 404（2026-10-08 时均可用）。因此：
+ *   · 统一标记 confidence='gone' 且 retired=true；
+ *   · 不参与批量探测，避免每轮产生 6 条 404 噪音；
+ *   · 条目保留仅作历史对照，新代码不要再依赖 DWR。
+ * ------------------------------------------------------------------ */
+for (const endpoint of CATALOG) {
+  if (endpoint.path.startsWith('dwr/')) {
+    endpoint.confidence = 'gone';
+    endpoint.retired = true;
+    endpoint.note = `2026-11-30 复测已下线（404）。历史记录：${endpoint.note}`;
+  }
+}
 
 /* ------------------------------------------------------------------ *
  * 已排除的接口（实测 404，通用 URP 命名在此版本不适用）
@@ -1055,6 +1172,9 @@ export const CATALOG = [
 /* ------------------------------------------------------------------ *
  * DWR 探索结论（2026-10-08）：确认无额外业务价值，不必再探索
  *
+ * 2026-11-30 更新：DWR 整站已下线，所有 dwr/* 均 404（见上方的 retired 处理），
+ * 下面的历史结论仅用于解释「为什么当时判定它没有业务价值」。
+ *
  * 系统使用 DWR（Direct Web Remoting），`dwr/index.html` 列出了**全部**对外暴露的 Bean：
  *   · messagePush (net.theol.project.eduaffair.calendar.service.MessagePush)
  *   · pushStart   (net.theol.project.eduaffair.calendar.service.PushStart)
@@ -1072,6 +1192,7 @@ export const CATALOG = [
 export function batchEndpoints({ allowMutating = false } = {}) {
   return CATALOG.filter((ep) => {
     if (ep.skipInBatch) return false;
+    if (ep.retired) return false;
     if (ep.key === 'auth.logout') return false;
     if (ep.mutating && !allowMutating) return false;
     return true;

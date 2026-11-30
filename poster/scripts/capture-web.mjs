@@ -86,8 +86,8 @@ const baseCells = combineCells.flatMap((cell) => {
 const seed = {
   better_hrbust_has_session: 'true',
   better_hrbust_cached_profile: JSON.stringify({
-    internalId: '2023020311',
-    studentNumber: '2023020311',
+    internalId: '2023000001',
+    studentNumber: '2023000001',
     name: '李知远'
   }),
   better_hrbust_last_login_at: String(Date.now()),

@@ -275,7 +275,7 @@ func (a *App) handleGlobalKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 
-	// 输入型页面认领可打印字符：登录表单里敲 "2304060322"，每个数字
+	// 输入型页面认领可打印字符：登录表单里敲 "2023000001"，每个数字
 	// 都是学号的一部分，不是"跳到第 N 页"。
 	if guard, ok := a.current().(KeyGuard); ok && isPlainKey(name) && guard.ConsumesKey(name) {
 		return false, nil

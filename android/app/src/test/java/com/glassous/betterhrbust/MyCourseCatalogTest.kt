@@ -17,8 +17,8 @@ class MyCourseCatalogTest {
             CurrentCourseItem(
                 courseId = "C01",
                 courseSeq = "1",
-                courseName = "软件项目管理",
-                teacher = "崔丽杰",
+                courseName = "示例课程E",
+                teacher = "教师戊",
                 credit = 2.0,
                 property = "必修",
                 examWay = "分散（46）",
@@ -29,7 +29,7 @@ class MyCourseCatalogTest {
         val scores = listOf(
             // 同课号重修中：本学期在修优先展示，不重复出现
             ScoreItem(
-                year = "2024", term = "秋", courseId = "C01", courseName = "软件项目管理",
+                year = "2024", term = "秋", courseId = "C01", courseName = "示例课程E",
                 courseSeq = "1", courseGroup = "专业必修课", score = "50", credit = 2.0,
                 hours = 32, property = "必修", remark = "", examType = "正常考试",
                 passMark = "不及格", passed = false
@@ -58,7 +58,7 @@ class MyCourseCatalogTest {
         assertEquals(3, merged.size)
         assertTrue(merged[0].isCurrent)
         assertEquals("C01", merged[0].id)
-        assertEquals("崔丽杰", merged[0].teacher)
+        assertEquals("教师戊", merged[0].teacher)
         assertEquals(32, merged[0].hours)
 
         // 历史成绩中按学期倒序且同一门课仅保留最优记录
@@ -73,7 +73,7 @@ class MyCourseCatalogTest {
     @Test
     fun filterMatchesCategoryAndSearchKeywords() {
         val current = listOf(
-            CurrentCourseItem("C01", "1", "Linux操作系统", "张三", 2.0, "必修", "", "", "")
+            CurrentCourseItem("C01", "1", "示例课程F", "张三", 2.0, "必修", "", "", "")
         )
         val scores = listOf(
             ScoreItem("2025", "春", "E01", "摄影艺术鉴赏", "1", "通识选修", "92", 1.5, 24, "任选", "", "", "及格", true)

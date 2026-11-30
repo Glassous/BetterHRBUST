@@ -79,11 +79,11 @@
         },
         {
           "path": "data.todayCourses[0].courseName",
-          "equals": "软件体系结构与设计模式"
+          "equals": "示例课程A"
         },
         {
           "path": "data.todayCourses[0].teacher",
-          "equals": "张春祥"
+          "equals": "教师甲"
         },
         {
           "path": "data.upcomingExams",
@@ -151,7 +151,7 @@
         },
         {
           "path": "data.days[4].courses[0].courseName",
-          "equals": "软件体系结构与设计模式"
+          "equals": "示例课程A"
         },
         {
           "path": "data.days[0].courses",
@@ -163,7 +163,7 @@
         },
         {
           "path": "data.unarranged[0].courseName",
-          "equals": "课程设计"
+          "equals": "示例课程C"
         }
       ]
     },
@@ -431,7 +431,7 @@
         },
         {
           "path": "data.account",
-          "equals": "2304060322"
+          "equals": "2023000001"
         },
         {
           "path": "data.loggedIn",
@@ -502,7 +502,7 @@
         },
         {
           "path": "data.days[0].courses[0].courseName",
-          "equals": "软件体系结构与设计模式"
+          "equals": "示例课程A"
         },
         {
           "path": "data.unarranged",
