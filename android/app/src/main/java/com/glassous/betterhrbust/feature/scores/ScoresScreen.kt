@@ -42,12 +42,14 @@ import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
+import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.ResponsiveStatGrid
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.StatEntry
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
@@ -232,17 +234,21 @@ fun ScoresScreen(
                         item { PageHeaderTitle("成绩单", emphasized = true) }
                     }
 
-                    // 学业概览 + 可展开特色算法
+                    // 学业概览 + 可展开特色算法（M3E Tonal Hero 卡片）
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
+                        BentoAccentCard(
+                            containerColor = defaultTonalCardColor(),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = AppShapes.Hero,
+                            decorShape = AppShapes.CookieBadge,
+                            decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                            decorSize = 110.dp,
+                            decorAlignment = Alignment.TopEnd,
+                            decorOffsetX = 28.dp,
+                            decorOffsetY = (-24).dp,
+                            contentPadding = PaddingValues(20.dp)
                         ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -497,13 +503,12 @@ fun ScoresScreen(
                                             }
                                         }
                                     },
-                                shape = AppShapes.Card,
-                                border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                shape = AppShapes.BentoCard,
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isSelected) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLowest
+                                        defaultTonalCardColor()
                                     }
                                 )
                             ) {

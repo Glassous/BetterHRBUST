@@ -24,9 +24,11 @@ import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
+import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
@@ -142,16 +144,32 @@ fun ExamsScreen(
                                 modifier = Modifier.fillMaxWidth().height(168.dp)
                             ) { index ->
                                 val exam = upcomingExams[index]
-                                Card(
-                                    modifier = Modifier.fillMaxSize(),
+                                val isUrgent = (exam.countdownDays ?: 0) <= 3
+                                val containerColor = if (isUrgent) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                }
+                                val contentColor = if (isUrgent) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                }
+                                BentoAccentCard(
+                                    containerColor = containerColor,
+                                    contentColor = contentColor,
                                     shape = AppShapes.Hero,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
+                                    decorShape = AppShapes.SoftBurst,
+                                    decorColor = contentColor.copy(alpha = 0.08f),
+                                    decorSize = 104.dp,
+                                    decorAlignment = Alignment.BottomEnd,
+                                    decorOffsetX = 24.dp,
+                                    decorOffsetY = 24.dp,
+                                    contentPadding = PaddingValues(20.dp),
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(20.dp).fillMaxSize(),
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Row(
@@ -162,8 +180,8 @@ fun ExamsScreen(
                                             Text(
                                                 text = exam.courseName,
                                                 style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                fontWeight = FontWeight.Bold,
+                                                color = contentColor,
                                                 // 允许折行完整显示科目名，超长时省略号收尾，避免硬截断
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
@@ -172,12 +190,20 @@ fun ExamsScreen(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Surface(
                                                 shape = AppShapes.Pill,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = if (isUrgent) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.tertiary
+                                                }
                                             ) {
                                                 Text(
                                                     text = "还有 ${exam.countdownDays} 天",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    color = if (isUrgent) {
+                                                        MaterialTheme.colorScheme.onError
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onTertiary
+                                                    },
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                                 )
                                             }
@@ -185,22 +211,22 @@ fun ExamsScreen(
 
                                         Column {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentColor)
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = exam.time,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                                    color = contentColor.copy(alpha = 0.85f)
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentColor)
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = exam.location,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                                    color = contentColor.copy(alpha = 0.85f)
                                                 )
                                             }
                                         }
@@ -224,9 +250,9 @@ fun ExamsScreen(
                         val isFinished = (exam.countdownDays ?: 0) < 0
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
+                            shape = AppShapes.BentoCard,
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isFinished) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer
+                                containerColor = if (isFinished) MaterialTheme.colorScheme.surfaceContainerLow else defaultTonalCardColor()
                             )
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {

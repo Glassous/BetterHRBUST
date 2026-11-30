@@ -47,8 +47,12 @@ import com.glassous.betterhrbust.core.notify.isDebuggable
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
+import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
+import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
@@ -172,7 +176,7 @@ fun MineScreen(
         loadCache()
     }
 
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val surfaceCardColor = defaultTonalCardColor()
 
     Box(modifier = modifier.fillMaxSize()) {
         AppPullToRefreshBox(
@@ -203,14 +207,11 @@ fun MineScreen(
                                 onClick = { refreshAll(fromPullDown = false) },
                                 enabled = !isSyncing,
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                                    containerColor = surfaceCardColor
                                 )
                             ) {
                                 if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
+                                    LoadingIndicator(modifier = Modifier.size(22.dp))
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
@@ -229,28 +230,29 @@ fun MineScreen(
                     }
                 }
 
-                // 1. 个人学籍头卡
+                // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressClickable(pressedScale = 0.985f, onClick = onProfile),
+                    BentoAccentCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         shape = AppShapes.Hero,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        decorShape = AppShapes.SoftBurst,
+                        decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        decorSize = 112.dp,
+                        decorOffsetX = 28.dp,
+                        decorOffsetY = (-24).dp,
+                        contentPadding = PaddingValues(20.dp),
+                        onClick = onProfile,
+                        pressedScale = 0.985f
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                shape = AppShapes.Pill,
+                                shape = AppShapes.CookieBadge,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(52.dp)
+                                modifier = Modifier.size(56.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -263,14 +265,27 @@ fun MineScreen(
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = profile?.realName?.ifBlank { "查看学籍档案" } ?: "查看学籍档案",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = profile?.realName?.ifBlank { "查看学籍档案" } ?: "查看学籍档案",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val gradeLabel = profile?.grade.orEmpty()
+                                    if (gradeLabel.isNotBlank()) {
+                                        MetricPill(
+                                            text = gradeLabel,
+                                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = buildString {
                                         val sid = profile?.studentNumber?.ifBlank { prefs?.username.orEmpty() }
@@ -283,7 +298,7 @@ fun MineScreen(
                                         }
                                     }.ifBlank { "点击查看详细学籍信息" },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -299,15 +314,11 @@ fun MineScreen(
 
                 // 2. 教务通知聚合卡片（只展示最新 2 条 + 查看全部弹窗）
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    TonalSurfaceCard(
                         shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(18.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -398,50 +409,44 @@ fun MineScreen(
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
                 // 3. 教务与学习工具
                 item { MineSectionLabel("教务工具") }
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    TonalSurfaceCard(
                         shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            MineActionRow(
-                                icon = Icons.Outlined.RateReview,
-                                title = "教学评价助手",
-                                subtitle = "一键完成期末教学质量评价",
-                                onClick = onEvaluation
-                            )
-                            MineActionRow(
-                                icon = Icons.Outlined.FolderOpen,
-                                title = "资料查找",
-                                subtitle = "检索历年试卷与课程学习资料",
-                                onClick = onResources
-                            )
-                        }
+                        MineActionRow(
+                            icon = Icons.Outlined.RateReview,
+                            title = "教学评价助手",
+                            subtitle = "一键完成期末教学质量评价",
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = onEvaluation
+                        )
+                        MineActionRow(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = "资料查找",
+                            subtitle = "检索历年试卷与课程学习资料",
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = onResources
+                        )
                     }
                 }
 
                 // 4. 外观与提醒
                 item { MineSectionLabel("外观与提醒") }
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    TonalSurfaceCard(
                         shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(18.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 text = "深浅色主题",
                                 style = MaterialTheme.typography.titleSmall,
@@ -553,25 +558,18 @@ fun MineScreen(
                                     }
                                 )
                             }
-                        }
                     }
                 }
 
                 // 5. 账号与数据
                 item { MineSectionLabel("账号与数据") }
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    TonalSurfaceCard(
                         shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             MineActionRow(
                                 icon = Icons.Default.DeleteOutline,
                                 title = "清理离线缓存",
@@ -597,6 +595,8 @@ fun MineScreen(
                                 icon = Icons.Outlined.Feedback,
                                 title = "意见反馈",
                                 subtitle = "提交使用中遇到的问题、建议或数据偏差",
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 onClick = onFeedback
                             )
                             MineActionRow(
@@ -622,15 +622,11 @@ fun MineScreen(
                     val available = updateState as? UpdateState.Available
                     val errorState = updateState as? UpdateState.Error
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    TonalSurfaceCard(
                         shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(18.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -734,7 +730,6 @@ fun MineScreen(
                                     )
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -937,8 +932,22 @@ private fun MineActionRow(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconContainerColor: Color? = null,
+    iconTint: Color? = null
 ) {
+    val isError = tint == MaterialTheme.colorScheme.error
+    val resolvedContainer = iconContainerColor ?: if (isError) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val resolvedIconTint = iconTint ?: if (isError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -950,22 +959,14 @@ private fun MineActionRow(
     ) {
         Surface(
             shape = AppShapes.IconTile,
-            color = if (tint == MaterialTheme.colorScheme.error) {
-                MaterialTheme.colorScheme.errorContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
+            color = resolvedContainer,
             modifier = Modifier.size(40.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (tint == MaterialTheme.colorScheme.error) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
+                    tint = resolvedIconTint,
                     modifier = Modifier.size(20.dp)
                 )
             }

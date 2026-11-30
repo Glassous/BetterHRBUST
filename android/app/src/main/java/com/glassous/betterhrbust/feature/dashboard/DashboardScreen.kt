@@ -1,52 +1,126 @@
 package com.glassous.betterhrbust.feature.dashboard
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.*
+import com.glassous.betterhrbust.core.model.CreditsProgress
+import com.glassous.betterhrbust.core.model.CurriculumPlanResult
+import com.glassous.betterhrbust.core.model.ExamItem
+import com.glassous.betterhrbust.core.model.NoticeItem
+import com.glassous.betterhrbust.core.model.ScoreResult
+import com.glassous.betterhrbust.core.model.ScoreStats
+import com.glassous.betterhrbust.core.model.TimetableCell
+import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
+import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
+import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
+import com.glassous.betterhrbust.core.ui.components.MetricPill
+import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
+import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
+import com.glassous.betterhrbust.core.ui.theme.Emerald500
+import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.betterhrbust.core.util.CourseSchedule
+import com.glassous.betterhrbust.core.util.GpaCalculator
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.feature.timetable.SectionMode
 import com.glassous.betterhrbust.navigation.ClassroomsRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
 import com.glassous.betterhrbust.navigation.EvaluationRoute
 import com.glassous.betterhrbust.navigation.ExamsRoute
-import com.glassous.betterhrbust.navigation.ProfileRoute
 import com.glassous.betterhrbust.navigation.ProgramRoute
 import com.glassous.betterhrbust.navigation.ResourcesRoute
 import com.glassous.betterhrbust.navigation.ScoresRoute
 import com.glassous.betterhrbust.navigation.TeachingProcessRoute
 import com.glassous.betterhrbust.navigation.TimetableRoute
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
-private data class QuickNavGridItem(
+private val WeekdayLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
+
+private data class CompactToolItem(
     val title: String,
     val icon: ImageVector,
     val route: Any
 )
-
-private val WeekdayLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +134,7 @@ fun DashboardScreen(
     val prefsManager = remember { app.preferencesManager }
     val syncManager = remember { app.syncManager }
     val coroutineScope = rememberCoroutineScope()
+    val isDark = LocalDarkTheme.current
 
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val isSyncing by syncManager.isSyncing.collectAsState()
@@ -68,6 +143,9 @@ fun DashboardScreen(
     var timetable by remember { mutableStateOf<TimetableResult?>(null) }
     var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
     var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var curriculumPlan by remember { mutableStateOf<CurriculumPlanResult?>(null) }
+    var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
+    var activeNotice by remember { mutableStateOf<NoticeItem?>(null) }
 
     fun loadCache() {
         val currentPrefs = prefs ?: return
@@ -88,6 +166,12 @@ fun DashboardScreen(
                     academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
                         if (res is Resource.Success) exams = res.data
                     }
+                    academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
+                        if (res is Resource.Success) curriculumPlan = res.data
+                    }
+                }
+                academicRepo.getNotices(forceRefresh = false, cacheOnly = true).collect { res ->
+                    if (res is Resource.Success) notices = res.data
                 }
             } catch (_: AccountSwitchedException) {
             }
@@ -116,19 +200,37 @@ fun DashboardScreen(
         }
     }
 
+    // 注册全量课程色相，保证概览页与课表页配色完全一致
+    remember(timetable) {
+        val keys = timetable?.cells.orEmpty().map { cell ->
+            CourseColorPalette.keyOf(cell.courseName, cell.courseSeq, cell.courseId, cell.id)
+        }
+        CourseColorPalette.register(keys)
+    }
+
     val stats = remember(scoreResult) {
         scoreResult?.scores?.let { AcademicParsers.calculateGpaStats(it) }
     }
 
-    val clock by produceState(initialValue = java.time.LocalDateTime.now()) {
+    val creditsProgress = remember(scoreResult, curriculumPlan) {
+        if (curriculumPlan == null && scoreResult == null) null
+        else GpaCalculator.computeCreditsProgress(
+            scores = scoreResult?.scores.orEmpty(),
+            groups = curriculumPlan?.groups.orEmpty(),
+            planTotalCredits = curriculumPlan?.totalRequiredCredits
+        )
+    }
+
+    val clock by produceState(initialValue = LocalDateTime.now()) {
         while (true) {
-            value = java.time.LocalDateTime.now()
-            kotlinx.coroutines.delay(30_000)
+            value = LocalDateTime.now()
+            delay(30_000)
         }
     }
     val today = clock.toLocalDate()
     val todayDayOfWeek = remember(today) { today.dayOfWeek.value }
     val currentWeek = prefs?.currentTeachingWeek ?: 1
+    val totalTeachingWeeks = (prefs?.semesterTeachingWeeks ?: 20).coerceAtLeast(1)
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
 
     val studentId = prefs?.studentId.orEmpty()
@@ -139,10 +241,10 @@ fun DashboardScreen(
     val todayCourses = remember(timetable, timetableOverrides, todayDayOfWeek, currentWeek, clock) {
         if (prefs?.teachingWeekOn(today) == null) emptyList()
         else {
-            val effective = com.glassous.betterhrbust.core.util.TimetableOverrides.buildEffectiveTimetableCells(
+            val effective = TimetableOverrides.buildEffectiveTimetableCells(
                 rawCells = timetable?.cells.orEmpty(),
                 week = currentWeek,
-                sectionMode = com.glassous.betterhrbust.feature.timetable.SectionMode.COMBINE,
+                sectionMode = SectionMode.COMBINE,
                 overrides = timetableOverrides
             )
             effective
@@ -150,11 +252,11 @@ fun DashboardScreen(
                     !cell.isMovedOut &&
                         cell.day == todayDayOfWeek &&
                         AcademicParsers.isCourseActiveInWeek(cell.weeks, currentWeek) &&
-                        !com.glassous.betterhrbust.core.util.CourseSchedule.hasEnded(cell, clock.toLocalTime())
+                        !CourseSchedule.hasEnded(cell, clock.toLocalTime())
                 }
                 .sortedBy { cell ->
-                    com.glassous.betterhrbust.core.util.TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-                        ?: java.time.LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
+                    TimetableOverrides.effectiveTimeRangeOf(cell)?.first
+                        ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
                 }
         }
     }
@@ -162,21 +264,35 @@ fun DashboardScreen(
     val upcomingExam = remember(exams, today) {
         exams.firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
     }
+    val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val quickNavItems = remember {
+    val greeting = remember(clock.hour) {
+        when (clock.hour) {
+            in 5..8 -> "早上好"
+            in 9..11 -> "上午好"
+            in 12..13 -> "中午好"
+            in 14..17 -> "下午好"
+            else -> "晚上好"
+        }
+    }
+
+    val compactTools = remember {
         listOf(
-            QuickNavGridItem("空教室", Icons.Outlined.MeetingRoom, ClassroomsRoute),
-            QuickNavGridItem("培养方案", Icons.Outlined.BookmarkBorder, ProgramRoute),
-            QuickNavGridItem("教学进程", Icons.Outlined.EventNote, TeachingProcessRoute),
-            QuickNavGridItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute),
-            QuickNavGridItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute),
-            QuickNavGridItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute),
-            QuickNavGridItem("成绩单", Icons.Outlined.Assessment, ScoresRoute),
-            QuickNavGridItem("考试日程", Icons.Outlined.DateRange, ExamsRoute)
+            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute),
+            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute),
+            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute),
+            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute)
         )
     }
 
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val gridCells = remember(screenWidthDp) {
+        if (screenWidthDp >= 600) {
+            StaggeredGridCells.Adaptive(minSize = 180.dp)
+        } else {
+            StaggeredGridCells.Fixed(2)
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         AppPullToRefreshBox(
@@ -184,459 +300,979 @@ fun DashboardScreen(
             onRefresh = { refreshAll(fromPullDown = true) },
             modifier = Modifier.fillMaxSize()
         ) {
-            LazyColumn(
+            LazyVerticalStaggeredGrid(
+                columns = gridCells,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalItemSpacing = 12.dp,
                 contentPadding = PaddingValues(
-                    top = LocalTopContentInset.current + 20.dp,
-                    bottom = LocalBottomContentInset.current + 24.dp
+                    top = LocalTopContentInset.current + 24.dp,
+                    bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                // 1. 顶部栏：周次上下文 + 大标题 + 快捷同步与学籍入口
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (activeTeachingWeek != null) {
-                                    "第 $activeTeachingWeek 周 · ${WeekdayLabels.getOrElse(todayDayOfWeek - 1) { "" }}"
-                                } else {
-                                    "假期中 · ${WeekdayLabels.getOrElse(todayDayOfWeek - 1) { "" }}"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "概览",
-                                style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-0.6).sp),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = { refreshAll(fromPullDown = false) },
-                                enabled = !isSyncing,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                )
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "同步教务数据",
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            FilledTonalIconButton(
-                                onClick = { onNavigate(ProfileRoute) },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Badge,
-                                    contentDescription = "学籍档案",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
+                // 1. 顶部编辑式问候栏（FullLine，名字脱敏）
+                item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+                    DashboardHeaderBar(
+                        greeting = greeting,
+                        dateLabel = "${today.format(ShortDateFormatter)} · ${WeekdayLabels.getOrElse(todayDayOfWeek - 1) { "" }}",
+                        activeWeek = activeTeachingWeek,
+                        isSyncing = isSyncing,
+                        onSyncClick = { refreshAll(fromPullDown = false) }
+                    )
                 }
 
-                // 2. 今日重点课程（置顶优先展示）
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                // 2. 今日课程 Hero 焦点卡（FullLine）
+                item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
+                    TodayCourseHeroCard(
+                        todayCourses = todayCourses,
+                        isVacation = activeTeachingWeek == null,
+                        isDark = isDark,
+                        onOpenTimetable = { onNavigate(TimetableRoute) }
+                    )
+                }
+
+                // 3. 左高卡：GPA 与绩点仪表卡（瀑布流非对称起点）
+                item(key = "gpa_bento") {
+                    GpaBentoCard(
+                        stats = stats,
+                        onClick = { onNavigate(ScoresRoute) }
+                    )
+                }
+
+                // 4. 右中卡：学期周次脉冲卡
+                item(key = "week_bento") {
+                    SemesterWeekBentoCard(
+                        activeWeek = activeTeachingWeek,
+                        totalWeeks = totalTeachingWeeks,
+                        onClick = { onNavigate(TimetableRoute) }
+                    )
+                }
+
+                // 5. 近期考试倒计时卡（自然落入较短列）
+                item(key = "exam_bento") {
+                    ExamCountdownBentoCard(
+                        upcomingExam = upcomingExam,
+                        onClick = { onNavigate(ExamsRoute) }
+                    )
+                }
+
+                // 6. 空教室高频入口卡
+                item(key = "classroom_bento") {
+                    QuickFeatureBentoCard(
+                        title = "空教室",
+                        subtitle = prefs?.classroomDefaultBuildingName?.ifBlank { "查找当前空闲自习室" }
+                            ?: "查找当前空闲自习室",
+                        badgeText = if (!prefs?.classroomDefaultBuildingName.isNullOrBlank()) "默认教学楼" else "自习推荐",
+                        icon = Icons.Outlined.MeetingRoom,
+                        iconShape = AppShapes.Arch,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = { onNavigate(ClassroomsRoute) }
+                    )
+                }
+
+                // 7. 培养方案与学分完成度卡
+                item(key = "credits_bento") {
+                    CreditsProgressBentoCard(
+                        creditsProgress = creditsProgress,
+                        stats = stats,
+                        onClick = { onNavigate(ProgramRoute) }
+                    )
+                }
+
+                // 8. 教学进程入口卡
+                item(key = "teaching_process_bento") {
+                    QuickFeatureBentoCard(
+                        title = "教学进程",
+                        subtitle = prefs?.teachingProcessClass?.ifBlank { "校历周次与学期安排" }
+                            ?: "校历周次与学期安排",
+                        badgeText = if (!prefs?.teachingProcessClass.isNullOrBlank()) "我的班级" else "校历视图",
+                        icon = Icons.Outlined.EventNote,
+                        iconShape = AppShapes.CookieBadge,
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = { onNavigate(TeachingProcessRoute) }
+                    )
+                }
+
+                // 9. 更多教务工具紧凑 2×2 轻卡
+                item(key = "more_tools_bento") {
+                    CompactToolsBentoCard(
+                        items = compactTools,
+                        onNavigate = onNavigate
+                    )
+                }
+
+                // 10. 最新教务通知轻卡（有缓存时展示）
+                if (latestNotice != null) {
+                    item(key = "notice_bento") {
+                        LatestNoticeBentoCard(
+                            notice = latestNotice,
+                            totalCount = notices.size,
+                            onClick = { activeNotice = latestNotice }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 通知详情 ModalBottomSheet
+        val selectedNotice = activeNotice
+        if (selectedNotice != null) {
+            val sheetState = rememberModalBottomSheetState()
+            ModalBottomSheet(
+                onDismissRequest = { activeNotice = null },
+                sheetState = sheetState,
+                shape = AppShapes.Sheet,
+                containerColor = defaultTonalCardColor()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    MetricPill(
+                        text = selectedNotice.date.ifBlank { "教务公告" },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        leadingIcon = Icons.Outlined.Campaign
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = selectedNotice.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = selectedNotice.content.ifBlank { "暂无正文内容" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 22.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardHeaderBar(
+    greeting: String,
+    dateLabel: String,
+    activeWeek: Int?,
+    isSyncing: Boolean,
+    onSyncClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                MetricPill(
+                    text = if (activeWeek != null) "第 $activeWeek 周 · $dateLabel" else "假期中 · $dateLabel",
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "概览",
+                style = MaterialTheme.typography.displayMedium.copy(
+                    letterSpacing = (-1.2).sp,
+                    lineHeight = 52.sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        FilledTonalIconButton(
+            onClick = onSyncClick,
+            enabled = !isSyncing,
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .size(48.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = defaultTonalCardColor(),
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
+        ) {
+            if (isSyncing) {
+                LoadingIndicator(modifier = Modifier.size(22.dp))
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "同步教务数据",
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayCourseHeroCard(
+    todayCourses: List<TimetableCell>,
+    isVacation: Boolean,
+    isDark: Boolean,
+    onOpenTimetable: () -> Unit
+) {
+    if (todayCourses.isEmpty()) {
+        TonalSurfaceCard(
+            shape = AppShapes.Hero,
+            onClick = onOpenTimetable,
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    OrganicIconBadge(
+                        icon = Icons.Outlined.WbSunny,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shape = AppShapes.Clover,
+                        size = 48.dp,
+                        iconSize = 24.dp
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
                         Text(
-                            text = "今日课程",
+                            text = if (isVacation) "假期愉快" else "今日课程已全部结束",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Surface(
-                            shape = AppShapes.Pill,
-                            color = if (todayCourses.isNotEmpty()) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            modifier = Modifier.pressClickable { onNavigate(TimetableRoute) }
-                        ) {
-                            Text(
-                                text = if (todayCourses.isNotEmpty()) "${todayCourses.size} 节待上" else "查看课表",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = if (todayCourses.isNotEmpty()) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (todayCourses.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .pressClickable { onNavigate(TimetableRoute) },
-                            shape = AppShapes.Card,
-                            border = cardBorder,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "今日已无待上课程",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(todayCourses.size) { index ->
-                        val course = todayCourses[index]
-                        val isNext = index == 0
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .pressClickable { onNavigate(TimetableRoute) },
-                            shape = AppShapes.Card,
-                            border = if (isNext) null else cardBorder,
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isNext) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLowest
-                                },
-                                contentColor = if (isNext) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = AppShapes.IconTile,
-                                    color = if (isNext) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "${course.sectionIndex}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isNext) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            }
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (isNext) {
-                                            Surface(
-                                                shape = AppShapes.Pill,
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                            ) {
-                                                Text(
-                                                    text = "下一节",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = course.courseName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        if (course.isCustomCourse) {
-                                            CourseTagBadge(
-                                                text = if (course.customCategory == "lab") "实验" else "自定",
-                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                        } else if (course.isRescheduled) {
-                                            CourseTagBadge(
-                                                text = "调课",
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = buildString {
-                                            append(course.location.ifBlank { "地点待定" })
-                                            if (course.teacher.isNotBlank()) append(" · ${course.teacher}")
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isNext) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = AppShapes.Pill,
-                                    color = if (isNext) {
-                                        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    }
-                                ) {
-                                    Text(
-                                        text = course.customTimeText.ifBlank { course.sectionLabel },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isNext) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. 高频工具快捷入口（上移至中段，无需翻到底部）
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isVacation) "当前不在教学周内，好好休息" else "放松一下，或提前浏览本周课表",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
-                            for (row in quickNavItems.chunked(4)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    for (item in row) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .pressClickable(pressedScale = 0.94f) {
-                                                    onNavigate(item.route)
-                                                }
-                                                .padding(vertical = 2.dp)
-                                        ) {
-                                            Surface(
-                                                shape = AppShapes.IconTile,
-                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                modifier = Modifier.size(46.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = item.icon,
-                                                        contentDescription = item.title,
-                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = item.title,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                MetricPill(
+                    text = "看课表",
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        return
+    }
 
-                // 4. 统一学业概览卡片（合并原 GPA Hero 与 成绩小卡）
-                item {
-                    Card(
+    val nextCourse = todayCourses.first()
+    val upcomingRest = todayCourses.drop(1)
+    val courseKey = CourseColorPalette.keyOf(
+        nextCourse.courseName,
+        nextCourse.courseSeq,
+        nextCourse.courseId,
+        nextCourse.id
+    )
+    val colors = CourseColorPalette.cardColors(courseKey, dark = isDark)
+
+    BentoAccentCard(
+        containerColor = colors.container,
+        contentColor = colors.content,
+        shape = AppShapes.Hero,
+        decorShape = AppShapes.SoftBurst,
+        decorColor = colors.accent.copy(alpha = if (isDark) 0.16f else 0.14f),
+        decorSize = 128.dp,
+        decorOffsetX = 32.dp,
+        decorOffsetY = (-26).dp,
+        contentPadding = PaddingValues(20.dp),
+        onClick = onOpenTimetable
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 顶栏：状态指示 + 时间段 + 今日剩余节数
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .pressClickable { onNavigate(ScoresRoute) },
-                        shape = AppShapes.Card,
-                        border = cardBorder,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent)
+                    )
+                    Text(
+                        text = "下一节",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.content
+                    )
+                    MetricPill(
+                        text = nextCourse.customTimeText.ifBlank { nextCourse.sectionLabel },
+                        containerColor = colors.content.copy(alpha = 0.10f),
+                        contentColor = colors.content,
+                        leadingIcon = Icons.Outlined.Schedule
+                    )
+                }
+
+                MetricPill(
+                    text = "${todayCourses.size} 节待上",
+                    containerColor = colors.accent.copy(alpha = if (isDark) 0.28f else 0.20f),
+                    contentColor = colors.content
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 课程大标题与特殊徽标
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = nextCourse.courseName,
+                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.4).sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (nextCourse.isCustomCourse) {
+                    MetricPill(
+                        text = if (nextCourse.customCategory == "lab") "实验" else "自定",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                } else if (nextCourse.isRescheduled) {
+                    MetricPill(
+                        text = "调课",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 地点与教师
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Place,
+                        contentDescription = null,
+                        tint = colors.content.copy(alpha = 0.78f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = nextCourse.location.ifBlank { "地点待定" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.content.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (nextCourse.teacher.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = null,
+                            tint = colors.content.copy(alpha = 0.78f),
+                            modifier = Modifier.size(15.dp)
                         )
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = nextCourse.teacher,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.content.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // 若今日还有后续课程，底部内嵌紧凑预告条
+            if (upcomingRest.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = colors.content.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    upcomingRest.take(2).forEach { later ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "学业概览",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = later.customTimeText.ifBlank { later.sectionLabel },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.content.copy(alpha = 0.72f)
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GpaCalculationHelp(
-                                        iconOnly = true,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = "查看成绩",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = later.courseName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.content.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                MiniStatColumn(
-                                    label = "总 GPA",
-                                    value = stats?.gpa?.let { String.format("%.2f", it) } ?: "--",
-                                    highlightColor = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MiniStatColumn(
-                                    label = "学位绩点",
-                                    value = stats?.degree?.gpa?.let { String.format("%.2f", it) } ?: "--",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MiniStatColumn(
-                                    label = "补考/重修",
-                                    value = stats?.retakeCount?.toString() ?: "--",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MiniStatColumn(
-                                    label = "挂科学分",
-                                    value = stats?.risk?.failedCredits?.let { trimNumber(it) } ?: "--",
-                                    modifier = Modifier.weight(1f)
+                            if (later.location.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = later.location,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.content.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
+                    if (upcomingRest.size > 2) {
+                        Text(
+                            text = "还有 ${upcomingRest.size - 2} 节课程 · 点击查看完整课表",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.content.copy(alpha = 0.68f)
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
 
-                // 5. 近期考试倒计时（如有）
-                if (upcomingExam != null) {
-                    item {
-                        Card(
+@Composable
+private fun GpaBentoCard(
+    stats: ScoreStats?,
+    onClick: () -> Unit
+) {
+    val gpa = stats?.gpa
+    val progress = ((gpa ?: 0.0) / 5.0).toFloat().coerceIn(0f, 1f)
+
+    BentoAccentCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        decorShape = AppShapes.CookieBadge,
+        decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        decorSize = 96.dp,
+        decorAlignment = Alignment.BottomEnd,
+        decorOffsetX = 24.dp,
+        decorOffsetY = 24.dp,
+        onClick = onClick
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "总 GPA",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                )
+                GpaCalculationHelp(
+                    iconOnly = true,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = gpa?.let { String.format("%.2f", it) } ?: "--",
+                    style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1.2).sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "/ 5.0",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            MetricPill(
+                text = "均分 ${stats?.weightedAvg?.let { String.format("%.1f", it) } ?: "--"}",
+                containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = AppShapes.BentoTag
+            )
+        }
+    }
+}
+
+@Composable
+private fun SemesterWeekBentoCard(
+    activeWeek: Int?,
+    totalWeeks: Int,
+    onClick: () -> Unit
+) {
+    val progress = if (activeWeek != null) {
+        (activeWeek.toFloat() / totalWeeks.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    BentoAccentCard(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        decorShape = AppShapes.SoftBurst,
+        decorColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
+        decorSize = 86.dp,
+        decorAlignment = Alignment.TopEnd,
+        decorOffsetX = 22.dp,
+        decorOffsetY = (-18).dp,
+        onClick = onClick
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "学期进度",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = if (activeWeek != null) "第 $activeWeek 周" else "假期中",
+                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = if (activeWeek != null) {
+                    "共 $totalWeeks 教学周 · ${(progress * 100).toInt()}%"
+                } else {
+                    "本学期共 $totalWeeks 教学周"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.74f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.secondary,
+                trackColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExamCountdownBentoCard(
+    upcomingExam: ExamItem?,
+    onClick: () -> Unit
+) {
+    if (upcomingExam == null) {
+        TonalSurfaceCard(onClick = onClick) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrganicIconBadge(
+                    icon = Icons.Outlined.EventAvailable,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = AppShapes.Clover,
+                    size = 38.dp,
+                    iconSize = 18.dp
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "考试日程",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "近期暂无待考科目",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    val days = upcomingExam.countdownDays ?: 0
+    val isUrgent = days <= 3
+    val container = if (isUrgent) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val content = if (isUrgent) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    }
+
+    BentoAccentCard(
+        containerColor = container,
+        contentColor = content,
+        decorShape = AppShapes.Clover,
+        decorColor = content.copy(alpha = 0.09f),
+        decorSize = 84.dp,
+        decorAlignment = Alignment.BottomEnd,
+        decorOffsetX = 20.dp,
+        decorOffsetY = 20.dp,
+        onClick = onClick
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "近期考试",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = content.copy(alpha = 0.85f)
+                )
+                if (isUrgent) {
+                    MetricPill(
+                        text = "临近",
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = if (days == 0) "今天" else "$days",
+                    style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1).sp),
+                    fontWeight = FontWeight.Bold,
+                    color = content,
+                    maxLines = 1
+                )
+                if (days > 0) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "天后",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = content.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = upcomingExam.courseName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = upcomingExam.location.ifBlank { upcomingExam.time },
+                style = MaterialTheme.typography.labelSmall,
+                color = content.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreditsProgressBentoCard(
+    creditsProgress: CreditsProgress?,
+    stats: ScoreStats?,
+    onClick: () -> Unit
+) {
+    val earned = creditsProgress?.earnedTotal ?: stats?.earnedCredits
+    val required = creditsProgress?.requiredTotal
+    val percent = creditsProgress?.completionPercent
+    val failedCredits = stats?.risk?.failedCredits ?: 0.0
+    val hasRisk = failedCredits > 0.0
+
+    TonalSurfaceCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OrganicIconBadge(
+                icon = Icons.Outlined.BookmarkBorder,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
+                shape = AppShapes.Arch,
+                size = 38.dp,
+                iconSize = 18.dp
+            )
+            MetricPill(
+                text = if (hasRisk) "挂科 ${trimNumber(failedCredits)} 学分" else (stats?.risk?.label ?: "培养方案"),
+                containerColor = if (hasRisk) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    Emerald500.copy(alpha = 0.14f)
+                },
+                contentColor = if (hasRisk) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    Emerald500
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "培养方案学分",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = earned?.let { trimNumber(it) } ?: "--",
+                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            if (required != null && required > 0.0) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "/ ${trimNumber(required)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+        }
+
+        if (percent != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearWavyProgressIndicator(
+                progress = { (percent / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "已完成 $percent%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickFeatureBentoCard(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    icon: ImageVector,
+    iconShape: androidx.compose.ui.graphics.Shape,
+    iconContainerColor: Color,
+    iconContentColor: Color,
+    onClick: () -> Unit
+) {
+    TonalSurfaceCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OrganicIconBadge(
+                icon = icon,
+                containerColor = iconContainerColor,
+                contentColor = iconContentColor,
+                shape = iconShape,
+                size = 40.dp,
+                iconSize = 20.dp
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        MetricPill(
+            text = badgeText,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = AppShapes.BentoTag
+        )
+    }
+}
+
+@Composable
+private fun CompactToolsBentoCard(
+    items: List<CompactToolItem>,
+    onNavigate: (Any) -> Unit
+) {
+    val tileColors = listOf(
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+        MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.primary
+    )
+
+    TonalSurfaceCard(contentPadding = PaddingValues(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.chunked(2).forEachIndexed { rowIdx, rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEachIndexed { colIdx, tool ->
+                        val colorIdx = (rowIdx * 2 + colIdx) % tileColors.size
+                        val (bg, fg) = tileColors[colorIdx]
+                        Surface(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .pressClickable { onNavigate(ExamsRoute) },
-                            shape = AppShapes.Card,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
+                                .weight(1f)
+                                .clip(AppShapes.InnerCard)
+                                .pressClickable(pressedScale = 0.94f) { onNavigate(tool.route) },
+                            shape = AppShapes.InnerCard,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "近期考试 · ${upcomingExam.courseName}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${upcomingExam.time} · ${upcomingExam.location}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Surface(
-                                    shape = AppShapes.Pill,
-                                    color = MaterialTheme.colorScheme.tertiary
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(AppShapes.IconTile)
+                                        .background(bg),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "还有 ${upcomingExam.countdownDays} 天",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onTertiary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    Icon(
+                                        imageVector = tool.icon,
+                                        contentDescription = tool.title,
+                                        tint = fg,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = tool.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -647,51 +1283,51 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun CourseTagBadge(
-    text: String,
-    containerColor: Color,
-    contentColor: Color
+private fun LatestNoticeBentoCard(
+    notice: NoticeItem,
+    totalCount: Int,
+    onClick: () -> Unit
 ) {
-    Surface(
-        shape = AppShapes.Pill,
-        color = containerColor
-    ) {
+    TonalSurfaceCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MetricPill(
+                text = "教务通知",
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                leadingIcon = Icons.Outlined.Campaign
+            )
+            if (totalCount > 1) {
+                Text(
+                    text = "$totalCount 条",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            text = notice.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 20.sp
         )
+        if (notice.date.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = notice.date,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
 private fun trimNumber(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
-
-@Composable
-private fun MiniStatColumn(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    highlightColor: Color = MaterialTheme.colorScheme.onSurface
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = highlightColor,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
