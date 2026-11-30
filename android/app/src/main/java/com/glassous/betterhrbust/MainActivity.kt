@@ -60,20 +60,19 @@ import com.glassous.betterhrbust.core.ui.components.SecondaryPageSurface
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.betterhrbust.feature.academic.AcademicHubScreen
 import com.glassous.betterhrbust.feature.auth.AuthScreen
 import com.glassous.betterhrbust.feature.auth.ReLoginOverlay
 import com.glassous.betterhrbust.feature.auth.SessionExpiredBanner
 import com.glassous.betterhrbust.feature.classrooms.ClassroomsScreen
 import com.glassous.betterhrbust.feature.courses.CoursesScreen
 import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
-import com.glassous.betterhrbust.feature.exams.ExamsScreen
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.resources.ResourcesScreen
 import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
-import com.glassous.betterhrbust.feature.scores.ScoresScreen
-import com.glassous.betterhrbust.feature.settings.NoticesSettingsScreen
+import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
 import com.glassous.betterhrbust.navigation.*
@@ -248,14 +247,14 @@ fun MainAppScaffold(
     }
 
     // 数据策略：用户主动登录成功 → 立即全量同步；
-    // 冷启动已登录 → 仅"每天首次打开"自动同步一次；其余一律只读本地缓存
+    // 冷启动已登录 → 不再自动联网刷新，仅离线检查是否满 7 天需提示重新登录；其余一律只读本地缓存
     LaunchedEffect(authState) {
         val authenticated = authState is AuthState.Authenticated
         if (!initialized) {
             initialized = true
             lastAuthenticated = authenticated
             if (authenticated) {
-                syncManager.ensureDailySync()
+                authRepo.checkWeeklyReLoginPrompt()
             }
         } else if (authenticated && !lastAuthenticated) {
             // 未登录 → 已登录：用户主动登录成功
@@ -545,6 +544,7 @@ fun MainPagerScreen(
         pageCount = { TopLevelDestination.entries.size }
     )
     var tabIndex by rememberSaveable { mutableStateOf(initialPage) }
+    var academicSubTab by rememberSaveable { mutableStateOf(0) }
     var timetableOpenRequest by remember { mutableStateOf(0) }
     val currentTab = tabIndex
 
@@ -588,9 +588,16 @@ fun MainPagerScreen(
         val targetTab = when (route) {
             is DashboardRoute, DashboardRoute -> 0
             is TimetableRoute, TimetableRoute -> 1
-            is ScoresRoute, ScoresRoute -> 2
-            is ExamsRoute, ExamsRoute -> 3
-            is SettingsRoute, SettingsRoute -> 4
+            is AcademicHubRoute, AcademicHubRoute -> 2
+            is ScoresRoute, ScoresRoute -> {
+                academicSubTab = 0
+                2
+            }
+            is ExamsRoute, ExamsRoute -> {
+                academicSubTab = 1
+                2
+            }
+            is MineRoute, MineRoute, is SettingsRoute, SettingsRoute -> 3
             else -> -1
         }
         if (targetTab != -1) {
@@ -601,14 +608,8 @@ fun MainPagerScreen(
         }
     }
 
-    val containerModifier = if (isTablet) {
-        // 竖排导航坞不随页面滚动折叠：主区域上下滑动不转发滚动量
-        modifier.fillMaxSize()
-    } else {
-        modifier
-            .fillMaxSize()
-            .nestedScroll(dockCollapseConnection)
-    }
+    // 手机端取消滚动自动折叠，保持底部悬浮胶囊稳重不跳动
+    val containerModifier = modifier.fillMaxSize()
 
     val pagerModifier = Modifier
         .fillMaxSize()
@@ -619,15 +620,18 @@ fun MainPagerScreen(
         HorizontalPager(
             state = pagerState,
             modifier = pagerModifier,
-            beyondViewportPageCount = 4,
+            beyondViewportPageCount = 3,
             userScrollEnabled = false,
         ) { page ->
             when (page) {
                 0 -> DashboardScreen(onNavigate = onDashboardNavigate)
                 1 -> TimetableScreen(openRequest = timetableOpenRequest)
-                2 -> ScoresScreen()
-                3 -> ExamsScreen()
-                4 -> NoticesSettingsScreen(
+                2 -> AcademicHubScreen(
+                    subTab = academicSubTab,
+                    onSubTabChange = { academicSubTab = it }
+                )
+                3 -> MineScreen(
+                    onProfile = { navController.navigate(ProfileRoute) },
                     onEvaluation = { navController.navigate(EvaluationRoute) },
                     onResources = { navController.navigate(ResourcesRoute) },
                     onFeedback = { navController.navigate(FeedbackRoute) },
@@ -644,7 +648,7 @@ fun MainPagerScreen(
                 tabIndex = index
                 coroutineScope.launch { pagerState.animateScrollToPage(index) }
             },
-            collapseState = dockCollapseState,
+            collapseState = if (isTablet) dockCollapseState else null,
             vertical = isTablet,
             // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
             // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开

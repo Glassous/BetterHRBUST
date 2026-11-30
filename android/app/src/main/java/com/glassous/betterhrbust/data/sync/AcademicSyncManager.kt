@@ -18,11 +18,11 @@ import java.time.format.DateTimeFormatter
 /**
  * 教务数据全量同步管理器
  *
- * 策略（与用户约定一致）：
+ * 策略：
  * 1. 登录成功后一次性全量拉取（档案 / 课表 / 成绩 / 考试 / 培养方案 / 公告）并写入 Room 持久化；
- * 2. 之后各页面仅读本地缓存（`cacheOnly = true`），不再自动联网；
- * 3. 仅在【每天首次打开】与【用户手动刷新】两种情况下触网；
- * 4. 手动刷新时若会话已失效，则要求用户重新登录（由 AuthRepository 的节流判定决定是否弹提示）。
+ * 2. 之后冷启动与各页面一律仅读本地缓存（`cacheOnly = true`），不再自动联网刷新；
+ * 3. 仅在【用户主动登录】与【用户手动刷新】时触网，满 7 天未登录由 AuthRepository 离线提示一次重新登录；
+ * 4. 手动刷新时若会话已失效，则无条件提示重新登录。
  */
 class AcademicSyncManager(
     private val academicRepo: AcademicRepository,

@@ -25,20 +25,20 @@ val ThemeShapes = Shapes(
 
 /** 全应用统一的圆角令牌（收敛到 MD3E 形状刻度）。 */
 object AppShapes {
-    /** 页面级卡片 / 分组卡片：largeIncreased（20dp）。 */
-    val Card = RoundedCornerShape(20.dp)
+    /** 页面级卡片 / 分组卡片：extraLarge（28dp）。 */
+    val Card = RoundedCornerShape(28.dp)
 
-    /** 卡片内的次级容器、列表条目：medium（12dp）。 */
-    val InnerCard = RoundedCornerShape(12.dp)
+    /** 卡片内的次级容器、列表条目：large（16dp）。 */
+    val InnerCard = RoundedCornerShape(16.dp)
 
-    /** Hero / 统计大卡：extraLarge（28dp），承担页面的形状强调。 */
-    val Hero = RoundedCornerShape(28.dp)
+    /** Hero / 统计大卡：extraLargeIncreased（32dp），承担页面的形状强调。 */
+    val Hero = RoundedCornerShape(32.dp)
 
-    /** ModalBottomSheet 顶部圆角（M3 规范 28dp）。 */
-    val Sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    /** ModalBottomSheet 顶部圆角（32dp）。 */
+    val Sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
-    /** 设置行 / 快捷入口的图标底板：small（8dp）。 */
-    val IconTile = RoundedCornerShape(12.dp)
+    /** 设置行 / 快捷入口的图标底板：large（16dp）。 */
+    val IconTile = RoundedCornerShape(16.dp)
 
     /** 胶囊：按钮、分段控件、徽标。 */
     val Pill: Shape = CircleShape

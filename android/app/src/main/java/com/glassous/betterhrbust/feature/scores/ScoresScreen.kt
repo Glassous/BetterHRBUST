@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,6 +61,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ScoresScreen(
+    embedded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -81,6 +83,8 @@ fun ScoresScreen(
     var selectedPassStatus by remember { mutableStateOf("全部") } // 全部, 仅及格, 未通过
 
     var selectedItem by remember { mutableStateOf<ScoreItem?>(null) }
+    var showAlgorithmsDetail by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     val navigator = rememberListDetailPaneScaffoldNavigator<ScoreItem>()
     // 手机：明细用 bottom sheet；平板保留双栏
     val isTablet = isTabletDevice()
@@ -218,43 +222,64 @@ fun ScoresScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
-                        top = LocalTopContentInset.current + 32.dp,
+                        top = if (embedded) 8.dp else LocalTopContentInset.current + 32.dp,
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {
-                    item { PageHeaderTitle("成绩单", emphasized = true) }
+                    if (!embedded) {
+                        item { PageHeaderTitle("成绩单", emphasized = true) }
+                    }
 
-                    // 学业概览：手机 2×2 / 平板 1×4 自适应
+                    // 学业概览 + 可展开特色算法
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Hero,
+                            shape = AppShapes.Card,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                             )
                         ) {
-                            Column(modifier = Modifier.padding(22.dp)) {
-                                Text(
-                                    text = "学业概览",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Spacer(modifier = Modifier.height(18.dp))
+                            Column(modifier = Modifier.padding(18.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "学业概览",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    TextButton(
+                                        onClick = { showAlgorithmsDetail = !showAlgorithmsDetail },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (showAlgorithmsDetail) "收起算法" else "特色算法详情",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                        Icon(
+                                            imageVector = if (showAlgorithmsDetail) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
                                 ResponsiveStatGrid(
                                     entries = listOf(
                                         StatEntry(
                                             label = "GPA",
                                             value = String.format("%.2f", animatedGpa),
-                                            valueColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                            valueColor = MaterialTheme.colorScheme.primary
                                         ),
                                         StatEntry(
                                             label = "均分",
                                             value = String.format("%.1f", animatedAvg),
-                                            valueColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                            valueColor = MaterialTheme.colorScheme.onSurface
                                         ),
                                         StatEntry(
                                             label = "学分",
@@ -266,141 +291,161 @@ fun ScoresScreen(
                                             valueColor = if (animatedFailed > 0) {
                                                 MaterialTheme.colorScheme.error
                                             } else {
-                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                                MaterialTheme.colorScheme.onSurface
                                             }
                                         )
                                     )
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = GpaCalculator.EARNED_CREDITS_NOTE,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                    }
-
-                    // 特色学业算法：学位证 / 推免 / 学业风险预警
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Text(
-                                    text = "特色学业算法",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = GpaCalculator.STATS_SCOPE_NOTE,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(18.dp))
-                                FeatureAlgorithmRow(
-                                    title = "① 学位证算法",
-                                    value = stats?.degree?.gpa?.let { String.format("%.2f", it) } ?: "--",
-                                    qualified = stats?.degree?.qualified == true,
-                                    detail = stats?.degree?.let {
-                                        "门槛 ${it.threshold} · " +
-                                            "E 类最高 1 门 + 剩余 A–E 类最高 1 门"
-                                    } ?: "暂无数据"
-                                )
-                                Spacer(modifier = Modifier.height(14.dp))
-                                FeatureAlgorithmRow(
-                                    title = "② 推免资格自检",
-                                    value = stats?.recommend?.let { "${it.retakeCount}/${it.retakeLimit}" } ?: "--",
-                                    qualified = stats?.recommend?.retakeWithinLimit == true,
-                                    statusText = stats?.recommend?.let { if (it.retakeWithinLimit) "良好" else "超过上限 / 需注意" } ?: "暂无数据",
-                                    detail = stats?.recommend?.let {
-                                        "补考 + 重修累计，上限 ${it.retakeLimit} 门 · " + if (it.courseCount == 0) "暂无必修成绩记录" else if (it.allPassed) "必修成绩全部合格" else "仍有未合格的必修成绩"
-                                    } ?: "暂无数据"
-                                )
-                                Spacer(modifier = Modifier.height(14.dp))
-                                FeatureAlgorithmRow(
-                                    title = "③ 学业风险预警",
-                                    value = stats?.risk?.label ?: "--",
-                                    qualified = stats?.risk?.level == "none",
-                                    detail = stats?.risk?.description ?: "暂无数据"
-                                )
-                                Spacer(modifier = Modifier.height(14.dp))
 
+                                AnimatedVisibility(visible = showAlgorithmsDetail) {
+                                    Column(modifier = Modifier.padding(top = 14.dp)) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text(
+                                            text = GpaCalculator.STATS_SCOPE_NOTE,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        FeatureAlgorithmRow(
+                                            title = "① 学位证算法",
+                                            value = stats?.degree?.gpa?.let { String.format("%.2f", it) } ?: "--",
+                                            qualified = stats?.degree?.qualified == true,
+                                            detail = stats?.degree?.let {
+                                                "门槛 ${it.threshold} · E 类最高 1 门 + 剩余 A–E 类最高 1 门"
+                                            } ?: "暂无数据"
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        FeatureAlgorithmRow(
+                                            title = "② 推免资格自检",
+                                            value = stats?.recommend?.let { "${it.retakeCount}/${it.retakeLimit}" } ?: "--",
+                                            qualified = stats?.recommend?.retakeWithinLimit == true,
+                                            statusText = stats?.recommend?.let { if (it.retakeWithinLimit) "良好" else "超过上限 / 需注意" } ?: "暂无数据",
+                                            detail = stats?.recommend?.let {
+                                                "补考 + 重修累计，上限 ${it.retakeLimit} 门 · " + if (it.courseCount == 0) "暂无必修成绩记录" else if (it.allPassed) "必修成绩全部合格" else "仍有未合格的必修成绩"
+                                            } ?: "暂无数据"
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        FeatureAlgorithmRow(
+                                            title = "③ 学业风险预警",
+                                            value = stats?.risk?.label ?: "--",
+                                            qualified = stats?.risk?.level == "none",
+                                            detail = stats?.risk?.description ?: "暂无数据"
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Search and Filters
+                    // 紧凑单行搜索 + 筛选入口
                     item {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("搜索课程名或课号...") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = null)
+                        val activeFilterCount = listOf(
+                            selectedSemester != "全部",
+                            selectedProperty != "全部",
+                            selectedPassStatus != "全部"
+                        ).count { it }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text("搜索课程名或课号...") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    trailingIcon = {
+                                        if (searchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { searchQuery = "" }) {
+                                                Icon(Icons.Default.Close, contentDescription = null)
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .registerInputField(),
+                                    shape = AppTextFieldShape
+                                )
+
+                                BadgedBox(
+                                    badge = {
+                                        if (activeFilterCount > 0) {
+                                            Badge { Text("$activeFilterCount") }
+                                        }
+                                    }
+                                ) {
+                                    FilledTonalIconButton(
+                                        onClick = { showFilterSheet = true },
+                                        modifier = Modifier.size(52.dp),
+                                        shape = AppShapes.InnerCard
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Tune,
+                                            contentDescription = "筛选成绩"
+                                        )
                                     }
                                 }
-                            },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .registerInputField(),
-                            shape = AppTextFieldShape
-                        )
-                    }
+                            }
 
-                    // Semester Filter Chips（最新学期在前）
-                    if (semesterOptions.isNotEmpty()) {
-                        item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
-                                        selected = selectedSemester == "全部",
-                                        onClick = { selectedSemester = "全部" },
-                                        label = { Text("全部学期") },
+                                        selected = selectedSemester != "全部",
+                                        onClick = { showFilterSheet = true },
+                                        label = { Text(if (selectedSemester == "全部") "学期: 全部" else selectedSemester) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                         shape = AppShapes.Pill
                                     )
                                 }
-                                items(semesterOptions) { label ->
+                                item {
+                                    val propOptions = listOf("全部", "必修", "限选", "任选")
                                     FilterChip(
-                                        selected = selectedSemester == label,
-                                        onClick = { selectedSemester = label },
-                                        label = { Text(label) },
+                                        selected = selectedProperty != "全部",
+                                        onClick = {
+                                            val next = (propOptions.indexOf(selectedProperty) + 1) % propOptions.size
+                                            selectedProperty = propOptions[next]
+                                        },
+                                        label = { Text(if (selectedProperty == "全部") "性质: 全部" else selectedProperty) },
                                         shape = AppShapes.Pill
                                     )
+                                }
+                                item {
+                                    val statusOptions = listOf("全部", "仅及格", "未通过")
+                                    FilterChip(
+                                        selected = selectedPassStatus != "全部",
+                                        onClick = {
+                                            val next = (statusOptions.indexOf(selectedPassStatus) + 1) % statusOptions.size
+                                            selectedPassStatus = statusOptions[next]
+                                        },
+                                        label = { Text(if (selectedPassStatus == "全部") "状态: 全部" else selectedPassStatus) },
+                                        shape = AppShapes.Pill
+                                    )
+                                }
+                                if (activeFilterCount > 0) {
+                                    item {
+                                        AssistChip(
+                                            onClick = {
+                                                selectedSemester = "全部"
+                                                selectedProperty = "全部"
+                                                selectedPassStatus = "全部"
+                                            },
+                                            label = { Text("重置") },
+                                            shape = AppShapes.Pill
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    // Segmented Row: Property（MD3E 胶囊分段控件，替代已淘汰的 SegmentedButton）
-                    item {
-                        val propOptions = listOf("全部", "必修", "限选", "任选")
-                        SegmentedControl(
-                            options = propOptions.map { it to it },
-                            selected = selectedProperty,
-                            onSelect = { selectedProperty = it },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    // Segmented Row: Pass Status
-                    item {
-                        val statusOptions = listOf("全部", "仅及格", "未通过")
-                        SegmentedControl(
-                            options = statusOptions.map { it to it },
-                            selected = selectedPassStatus,
-                            onSelect = { selectedPassStatus = it },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
 
                     // Results count
@@ -453,11 +498,12 @@ fun ScoresScreen(
                                         }
                                     },
                                 shape = AppShapes.Card,
+                                border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isSelected) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
+                                        MaterialTheme.colorScheme.surfaceContainerLowest
                                     }
                                 )
                             ) {
@@ -604,6 +650,111 @@ fun ScoresScreen(
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 16.dp)
                 )
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            shape = AppShapes.Sheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "筛选成绩",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(
+                        onClick = {
+                            selectedSemester = "全部"
+                            selectedProperty = "全部"
+                            selectedPassStatus = "全部"
+                        }
+                    ) {
+                        Text("全部重置")
+                    }
+                }
+
+                if (semesterOptions.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "学期",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedSemester == "全部",
+                                onClick = { selectedSemester = "全部" },
+                                label = { Text("全部学期") },
+                                shape = AppShapes.Pill
+                            )
+                            semesterOptions.forEach { label ->
+                                FilterChip(
+                                    selected = selectedSemester == label,
+                                    onClick = { selectedSemester = label },
+                                    label = { Text(label) },
+                                    shape = AppShapes.Pill
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "课程性质",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val propOptions = listOf("全部", "必修", "限选", "任选")
+                    SegmentedControl(
+                        options = propOptions.map { it to it },
+                        selected = selectedProperty,
+                        onSelect = { selectedProperty = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "通过状态",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val statusOptions = listOf("全部", "仅及格", "未通过")
+                    SegmentedControl(
+                        options = statusOptions.map { it to it },
+                        selected = selectedPassStatus,
+                        onSelect = { selectedPassStatus = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppShapes.Pill
+                ) {
+                    Text("完成（${filteredScores.size} 门）")
+                }
             }
         }
     }

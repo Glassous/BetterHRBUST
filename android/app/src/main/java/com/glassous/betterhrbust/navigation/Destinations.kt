@@ -19,6 +19,12 @@ data object DashboardRoute
 data object TimetableRoute
 
 @Serializable
+data object AcademicHubRoute
+
+@Serializable
+data object MineRoute
+
+@Serializable
 data object ScoresRoute
 
 @Serializable
@@ -60,8 +66,8 @@ enum class TopLevelDestination(
 ) {
     DASHBOARD(
         route = DashboardRoute,
-        selectedIcon = Icons.Filled.Dashboard,
-        unselectedIcon = Icons.Outlined.Dashboard,
+        selectedIcon = Icons.Filled.Home,
+        unselectedIcon = Icons.Outlined.Home,
         label = "概览"
     ),
     TIMETABLE(
@@ -70,22 +76,16 @@ enum class TopLevelDestination(
         unselectedIcon = Icons.Outlined.CalendarMonth,
         label = "课表"
     ),
-    SCORES(
-        route = ScoresRoute,
-        selectedIcon = Icons.Filled.Assessment,
-        unselectedIcon = Icons.Outlined.Assessment,
-        label = "成绩"
+    ACADEMIC(
+        route = AcademicHubRoute,
+        selectedIcon = Icons.Filled.School,
+        unselectedIcon = Icons.Outlined.School,
+        label = "学业"
     ),
-    EXAMS(
-        route = ExamsRoute,
-        selectedIcon = Icons.Filled.DateRange,
-        unselectedIcon = Icons.Outlined.DateRange,
-        label = "考试"
-    ),
-    SETTINGS(
-        route = SettingsRoute,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-        label = "更多"
+    MINE(
+        route = MineRoute,
+        selectedIcon = Icons.Filled.Person,
+        unselectedIcon = Icons.Outlined.Person,
+        label = "我的"
     )
 }

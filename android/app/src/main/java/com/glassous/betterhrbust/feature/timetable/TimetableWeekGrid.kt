@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -204,13 +205,22 @@ internal fun TimetableGrid(
         }
     }
 
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val bandColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.025f)
-    // 今天列高亮走主题主色（普通色），不再使用绿色强调
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val headerBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
     val todayAccent = MaterialTheme.colorScheme.primary
-    val todayTint = todayAccent.copy(alpha = if (isDark) 0.12f else 0.08f)
+    val todayTint = todayAccent.copy(alpha = if (isDark) 0.08f else 0.045f)
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(
+        modifier = modifier
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(24.dp)
+            )
+    ) {
         // 除时间列外的宽度按日列等分：手机窄屏同样铺满屏宽，不做横向滚动
         val dayColumnWidth = (maxWidth - TimeColumnWidth) / days.size.coerceAtLeast(1)
         val dayWidthPx = with(density) { dayColumnWidth.toPx() }
@@ -233,43 +243,71 @@ internal fun TimetableGrid(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 表头：星期（今天列浅色底 + 圆点）
-            Row(modifier = Modifier.height(HeaderHeight)) {
-                Box(modifier = Modifier.width(TimeColumnWidth).fillMaxHeight())
+            // 表头：干净的顶部栏，今天列使用圆角主色胶囊高亮
+            Row(
+                modifier = Modifier
+                    .height(HeaderHeight)
+                    .background(headerBg)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(TimeColumnWidth)
+                        .fillMaxHeight()
+                )
                 days.forEach { day ->
                     val isToday = highlightToday && day == todayDay
                     Box(
                         modifier = Modifier
                             .width(dayColumnWidth)
                             .fillMaxHeight()
-                            .background(if (isToday) todayTint else Color.Transparent),
+                            .padding(horizontal = 2.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = DayNames[day - 1],
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isToday) {
-                                    MaterialTheme.colorScheme.onSurface
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onSurface
                                 }
                             )
                             Text(
                                 text = weekStart?.plusDays((day - 1).toLong())?.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) ?: "待同步",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isToday) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1
                             )
                         }
                     }
                 }
             }
+            HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
 
             Row {
-                // 时间列：节次序号 + 起止时间，空行压缩为一行序号
-                Column(modifier = Modifier.width(TimeColumnWidth)) {
+                // 时间列：节次序号 + 起止时间，右侧细分隔线
+                Column(
+                    modifier = Modifier
+                        .width(TimeColumnWidth)
+                        .drawBehind {
+                            drawLine(
+                                color = dividerColor,
+                                start = Offset(size.width, 0f),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 0.75.dp.toPx()
+                            )
+                        }
+                ) {
                     rows.slots.forEachIndexed { index, slot ->
                         val occupied = rows.occupied[index]
                         Box(
@@ -290,9 +328,8 @@ internal fun TimetableGrid(
                                     color = if (occupied) {
                                         MaterialTheme.colorScheme.onSurface
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                     },
-                                    // 压缩后的空行很矮，行高需同步收紧避免文字被裁切
                                     lineHeight = if (occupied) 16.sp else 11.sp
                                 )
                                 if (occupied) {
@@ -314,7 +351,7 @@ internal fun TimetableGrid(
                     }
                 }
 
-                // 日列区：网格线、斑马纹与今天列底色统一由一次 drawBehind 绘制
+                // 日列区：细网格线与今天列淡色底，去除杂乱斑马纹
                 Box(
                     modifier = Modifier
                         .onGloballyPositioned { gridCoordinates = it }
@@ -328,17 +365,7 @@ internal fun TimetableGrid(
                                 size = Size(dayWidth, size.height)
                             )
                         }
-                        rows.heights.forEachIndexed { index, height ->
-                            val top = rows.tops[index].toPx()
-                            if (index % 2 == 1) {
-                                drawRect(
-                                    color = bandColor,
-                                    topLeft = Offset(0f, top),
-                                    size = Size(size.width, height.toPx())
-                                )
-                            }
-                        }
-                        val stroke = 1.dp.toPx()
+                        val stroke = 0.75.dp.toPx()
                         rows.tops.drop(1).forEach { top ->
                             val y = top.toPx()
                             drawLine(

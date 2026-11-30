@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.exams
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamsScreen(
+    embedded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -113,14 +115,15 @@ fun ExamsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     contentPadding = PaddingValues(
-                        top = LocalTopContentInset.current + 32.dp,
+                        top = if (embedded) 8.dp else LocalTopContentInset.current + 32.dp,
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {
-                    // 页面标题（作为滚动内容，可穿透状态栏）
-                    item { PageHeaderTitle("考试日程", emphasized = true) }
+                    if (!embedded) {
+                        item { PageHeaderTitle("考试日程", emphasized = true) }
+                    }
 
                     // Carousel of upcoming exams if any
                     if (upcomingExams.isNotEmpty()) {

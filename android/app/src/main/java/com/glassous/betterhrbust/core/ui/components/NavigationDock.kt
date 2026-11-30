@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,7 +134,7 @@ object NavigationDockDefaults {
     val MinLabelSize = 10.sp
 
     /** 单个目的地的最大宽度。 */
-    val MaxItemExtent = 64.dp
+    val MaxItemExtent = 76.dp
 
     /** 竖排导航坞（平板左侧）展开时的胶囊宽度：图标 + 标签。 */
     val VerticalBarWidth = 96.dp
@@ -412,12 +413,19 @@ fun NavigationDock(
     val colorScheme = MaterialTheme.colorScheme
 
     val contentColor = colorScheme.onSurfaceVariant
-    val tintColor = colorScheme.onSecondaryContainer
-    val lensColor = colorScheme.secondaryContainer
-    val lensLiftColor = colorScheme.onSecondaryContainer
+    val tintColor = colorScheme.onPrimaryContainer
+    val lensColor = colorScheme.primaryContainer
+    val lensLiftColor = colorScheme.onPrimaryContainer
+    val isDarkDock = colorScheme.surface.luminance() < 0.5f
+    val dockSurfaceColor = if (isDarkDock) Color(0xFF222836) else Color.White
+    val dockBorderColor = if (isDarkDock) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
 
     val shadowColor = Color.Black
-    val shadowStrength = if (colorScheme.surface.luminance() < 0.5f) 3f else 1f
+    val shadowStrength = if (isDarkDock) 3f else 1.25f
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomMargin = maxOf(NavigationDockDefaults.EdgeMargin, navigationBarBottom)
     val startMargin = navigationDockStartMargin()
@@ -539,7 +547,8 @@ fun NavigationDock(
                     ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                     spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                 )
-                .background(color = colorScheme.surfaceContainerHigh, shape = shape)
+                .background(color = dockSurfaceColor, shape = shape)
+                .border(width = 1.dp, color = dockBorderColor, shape = shape)
                 .onGloballyPositioned { coordinates ->
                     dockTopInWindow[0] = coordinates.positionInWindow().y
                 }

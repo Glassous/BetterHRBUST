@@ -31,15 +31,15 @@ val Zinc950 = Color(0xFF09090B)
 
 // ---------------- 页面底色 / 表面 ----------------
 
-/** 页面底色（浅色）。 */
-val AppBackgroundLight = Color(0xFFFCF8FF)
+/** 页面底色（浅色）：清爽中性冷白。 */
+val AppBackgroundLight = Color(0xFFF5F6FA)
 
-/** 页面底色（深色）。 */
-val AppBackgroundDark = Color(0xFF12121C)
+/** 页面底色（深色）：深邃中性碳灰。 */
+val AppBackgroundDark = Color(0xFF0E1117)
 
 /** 卡片 / 弹层表面。 */
 val AppSurfaceLight = Color(0xFFFFFFFF)
-val AppSurfaceDark = Color(0xFF1F1F29)
+val AppSurfaceDark = Color(0xFF161A23)
 
 // ---------------- 语义色（品牌色板配套） ----------------
 
@@ -94,107 +94,107 @@ fun warningBannerColors(dark: Boolean): WarningBannerColors = if (dark) {
 // ---------------- Material 3 配色方案 ----------------
 
 private val LightColorScheme = lightColorScheme(
-    // 主色：低饱和的雾蓝靛（不再使用高饱和电光蓝，避免大面积刺眼）
-    primary = Color(0xFF4C5B7E),
+    // 主色：清澈品牌靛蓝，提升按钮与激活态辨识度
+    primary = Color(0xFF4355B9),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDDE4F5),
-    onPrimaryContainer = Color(0xFF1B2539),
-    inversePrimary = Color(0xFFB6C4E3),
-    primaryFixed = Color(0xFFDDE4F5),
-    primaryFixedDim = Color(0xFFB6C4E3),
-    onPrimaryFixed = Color(0xFF101B2F),
-    onPrimaryFixedVariant = Color(0xFF35456A),
-    secondary = Color(0xFF63597C),
+    primaryContainer = Color(0xFFE0E4FF),
+    onPrimaryContainer = Color(0xFF0E1B5E),
+    inversePrimary = Color(0xFFB8C4FF),
+    primaryFixed = Color(0xFFE0E4FF),
+    primaryFixedDim = Color(0xFFB8C4FF),
+    onPrimaryFixed = Color(0xFF09144B),
+    onPrimaryFixedVariant = Color(0xFF2A3B9E),
+    secondary = Color(0xFF565E71),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE9DDFF),
-    onSecondaryContainer = Color(0xFF4B4263),
-    secondaryFixed = Color(0xFFE9DDFF),
-    secondaryFixedDim = Color(0xFFCDC0E9),
-    onSecondaryFixed = Color(0xFF1F1635),
-    onSecondaryFixedVariant = Color(0xFF4B4263),
-    tertiary = Color(0xFF705382),
+    secondaryContainer = Color(0xFFE6E9F8),
+    onSecondaryContainer = Color(0xFF171E30),
+    secondaryFixed = Color(0xFFE6E9F8),
+    secondaryFixedDim = Color(0xFFC4C9DD),
+    onSecondaryFixed = Color(0xFF131A2C),
+    onSecondaryFixedVariant = Color(0xFF3E4659),
+    tertiary = Color(0xFF6B538C),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF3DAFF),
-    onTertiaryContainer = Color(0xFF573C69),
-    tertiaryFixed = Color(0xFFF3DAFF),
-    tertiaryFixedDim = Color(0xFFDCBAF0),
-    onTertiaryFixed = Color(0xFF290F3B),
-    onTertiaryFixedVariant = Color(0xFF573C69),
+    tertiaryContainer = Color(0xFFEDE2FF),
+    onTertiaryContainer = Color(0xFF251244),
+    tertiaryFixed = Color(0xFFEDE2FF),
+    tertiaryFixedDim = Color(0xFFD6BFF7),
+    onTertiaryFixed = Color(0xFF251244),
+    onTertiaryFixedVariant = Color(0xFF523B72),
     background = AppBackgroundLight,
-    onBackground = Color(0xFF1B1B25),
+    onBackground = Color(0xFF171923),
     surface = AppBackgroundLight,
-    onSurface = Color(0xFF1B1B25),
-    surfaceVariant = Color(0xFFE3E0F2),
-    onSurfaceVariant = Color(0xFF464554),
-    surfaceTint = Color(0xFF4C5B7E),
-    inverseSurface = Color(0xFF302F3A),
-    inverseOnSurface = Color(0xFFF2EFFE),
+    onSurface = Color(0xFF171923),
+    surfaceVariant = Color(0xFFE4E7F0),
+    onSurfaceVariant = Color(0xFF4A4E5C),
+    surfaceTint = Color(0xFF4355B9),
+    inverseSurface = Color(0xFF2B2E38),
+    inverseOnSurface = Color(0xFFF3F4F8),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF93000A),
-    outline = Color(0xFF767585),
-    outlineVariant = Color(0xFFC7C5D6),
+    outline = Color(0xFF757988),
+    outlineVariant = Color(0xFFD8DCE8),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFFFCF8FF),
-    surfaceDim = Color(0xFFDBD8E7),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFDDE0EA),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF5F2FF),
-    surfaceContainer = Color(0xFFEFECFB),
-    surfaceContainerHigh = Color(0xFFE9E6F5),
-    surfaceContainerHighest = Color(0xFFE3E1EF)
+    surfaceContainerLow = Color(0xFFF0F2F8),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFE9ECF4),
+    surfaceContainerHighest = Color(0xFFE1E5F0)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    // 主色：低饱和雾蓝靛（深色下同样保持柔和，不再出现亮蓝大色块）
-    primary = Color(0xFFB6C4E3),
-    onPrimary = Color(0xFF1D2B45),
-    primaryContainer = Color(0xFF354564),
-    onPrimaryContainer = Color(0xFFDDE4F5),
-    inversePrimary = Color(0xFF4C5B7E),
-    primaryFixed = Color(0xFFDDE4F5),
-    primaryFixedDim = Color(0xFFB6C4E3),
-    onPrimaryFixed = Color(0xFF101B2F),
-    onPrimaryFixedVariant = Color(0xFF35456A),
-    secondary = Color(0xFFCDC0E9),
-    onSecondary = Color(0xFF342B4B),
-    secondaryContainer = Color(0xFF4B4263),
-    onSecondaryContainer = Color(0xFFE9DDFF),
-    secondaryFixed = Color(0xFFE9DDFF),
-    secondaryFixedDim = Color(0xFFCDC0E9),
-    onSecondaryFixed = Color(0xFF1F1635),
-    onSecondaryFixedVariant = Color(0xFF4B4263),
-    tertiary = Color(0xFFDCBAF0),
-    onTertiary = Color(0xFF3F2551),
-    tertiaryContainer = Color(0xFF573C69),
-    onTertiaryContainer = Color(0xFFF3DAFF),
-    tertiaryFixed = Color(0xFFF3DAFF),
-    tertiaryFixedDim = Color(0xFFDCBAF0),
-    onTertiaryFixed = Color(0xFF290F3B),
-    onTertiaryFixedVariant = Color(0xFF573C69),
+    // 主色：柔和亮靛蓝，深色下保持高可读性
+    primary = Color(0xFFB8C4FF),
+    onPrimary = Color(0xFF10206D),
+    primaryContainer = Color(0xFF2B397A),
+    onPrimaryContainer = Color(0xFFE0E4FF),
+    inversePrimary = Color(0xFF4355B9),
+    primaryFixed = Color(0xFFE0E4FF),
+    primaryFixedDim = Color(0xFFB8C4FF),
+    onPrimaryFixed = Color(0xFF09144B),
+    onPrimaryFixedVariant = Color(0xFF2A3B9E),
+    secondary = Color(0xFFC4C9DD),
+    onSecondary = Color(0xFF283041),
+    secondaryContainer = Color(0xFF272D3C),
+    onSecondaryContainer = Color(0xFFE2E6F5),
+    secondaryFixed = Color(0xFFE6E9F8),
+    secondaryFixedDim = Color(0xFFC4C9DD),
+    onSecondaryFixed = Color(0xFF131A2C),
+    onSecondaryFixedVariant = Color(0xFF3E4659),
+    tertiary = Color(0xFFD6BFF7),
+    onTertiary = Color(0xFF3A255A),
+    tertiaryContainer = Color(0xFF483369),
+    onTertiaryContainer = Color(0xFFEDE2FF),
+    tertiaryFixed = Color(0xFFEDE2FF),
+    tertiaryFixedDim = Color(0xFFD6BFF7),
+    onTertiaryFixed = Color(0xFF251244),
+    onTertiaryFixedVariant = Color(0xFF523B72),
     background = AppBackgroundDark,
-    onBackground = Color(0xFFE3E1EF),
+    onBackground = Color(0xFFE6E8F0),
     surface = AppBackgroundDark,
-    onSurface = Color(0xFFE3E1EF),
-    surfaceVariant = Color(0xFF464554),
-    onSurfaceVariant = Color(0xFFC7C5D6),
-    surfaceTint = Color(0xFFB6C4E3),
-    inverseSurface = Color(0xFFE3E1EF),
-    inverseOnSurface = Color(0xFF302F3A),
+    onSurface = Color(0xFFE6E8F0),
+    surfaceVariant = Color(0xFF2A2F3C),
+    onSurfaceVariant = Color(0xFFB3B8C7),
+    surfaceTint = Color(0xFFB8C4FF),
+    inverseSurface = Color(0xFFE6E8F0),
+    inverseOnSurface = Color(0xFF1E222B),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    outline = Color(0xFF908F9F),
-    outlineVariant = Color(0xFF464554),
+    outline = Color(0xFF8C91A1),
+    outlineVariant = Color(0xFF2D3342),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF383843),
-    surfaceDim = Color(0xFF12121C),
-    surfaceContainerLowest = Color(0xFF0D0D17),
-    surfaceContainerLow = Color(0xFF1B1B25),
-    surfaceContainer = Color(0xFF1F1F29),
-    surfaceContainerHigh = Color(0xFF292934),
-    surfaceContainerHighest = Color(0xFF34343F)
+    surfaceBright = Color(0xFF323846),
+    surfaceDim = Color(0xFF0E1117),
+    surfaceContainerLowest = Color(0xFF161A23),
+    surfaceContainerLow = Color(0xFF1B202B),
+    surfaceContainer = Color(0xFF1A1F29),
+    surfaceContainerHigh = Color(0xFF232936),
+    surfaceContainerHighest = Color(0xFF2C3342)
 )
 
 /** 应用当前使用的 Material 3 Expressive 配色方案。 */
@@ -206,10 +206,10 @@ internal fun betterHrbustColorScheme(darkTheme: Boolean) =
  * 当前教学周的课程配色由 [CourseColorPalette] 的黄金角 HSL 算法动态生成。
  */
 val CourseMutedColor = CourseMutedColors(
-    backgroundLight = Color(0xFFEFECFB),
-    textLight = Color(0xFF767585),
-    backgroundDark = Color(0xFF292934),
-    textDark = Color(0xFFC7C5D6)
+    backgroundLight = Color(0xFFE9ECF4),
+    textLight = Color(0xFF6E7382),
+    backgroundDark = Color(0xFF212734),
+    textDark = Color(0xFFB3B8C7)
 )
 
 data class CourseMutedColors(

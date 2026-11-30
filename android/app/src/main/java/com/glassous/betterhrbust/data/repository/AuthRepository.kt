@@ -56,6 +56,26 @@ class AuthRepository(
         _sessionPromptDismissed.value = true
     }
 
+    /**
+     * 冷启动离线检查：不发起任何自动联网请求，仅根据本地记录的上次登录 / 上次提示时间，
+     * 若距今已满 7 天则弹出一次「重新登录」提示横幅。
+     */
+    fun checkWeeklyReLoginPrompt() {
+        val generation = sessionGeneration.get()
+        scope.launch {
+            val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
+            if (generation != sessionGeneration.get()) return@launch
+            if (snapshot.username.isEmpty() || snapshot.studentId.isEmpty()) return@launch
+            val now = System.currentTimeMillis()
+            val base = maxOf(snapshot.lastLoginAt, snapshot.lastPromptAt)
+            if (base <= 0L || (now - base) >= PROMPT_INTERVAL_MS) {
+                _shouldPromptReLogin.value = true
+                _sessionPromptDismissed.value = false
+                prefs.setLastPromptAt(now, expected = snapshot)
+            }
+        }
+    }
+
     /** 用户已发起手动刷新：随后的会话失效需要无条件要求重新登录 */
     private var pendingManualPrompt = false
 
