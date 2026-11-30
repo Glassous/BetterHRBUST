@@ -44,10 +44,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,11 +80,13 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.Emerald500
@@ -111,10 +111,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-
-private val WeekdayLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
 
 private data class CompactToolItem(
     val title: String,
@@ -316,8 +312,6 @@ fun DashboardScreen(
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
                     DashboardHeaderBar(
                         greeting = greeting,
-                        dateLabel = "${today.format(ShortDateFormatter)} · ${WeekdayLabels.getOrElse(todayDayOfWeek - 1) { "" }}",
-                        activeWeek = activeTeachingWeek,
                         isSyncing = isSyncing,
                         onSyncClick = { refreshAll(fromPullDown = false) }
                     )
@@ -418,14 +412,13 @@ fun DashboardScreen(
             }
         }
 
-        // 通知详情 ModalBottomSheet
+        // 通知详情 FloatingBottomSheet
         val selectedNotice = activeNotice
         if (selectedNotice != null) {
-            val sheetState = rememberModalBottomSheetState()
-            ModalBottomSheet(
+            val sheetState = rememberFloatingBottomSheetState()
+            FloatingBottomSheet(
                 onDismissRequest = { activeNotice = null },
                 sheetState = sheetState,
-                shape = AppShapes.Sheet,
                 containerColor = defaultTonalCardColor()
             ) {
                 Column(
@@ -433,7 +426,7 @@ fun DashboardScreen(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp)
-                        .padding(bottom = 32.dp)
+                        .padding(bottom = 22.dp)
                 ) {
                     MetricPill(
                         text = selectedNotice.date.ifBlank { "教务公告" },
@@ -464,8 +457,6 @@ fun DashboardScreen(
 @Composable
 private fun DashboardHeaderBar(
     greeting: String,
-    dateLabel: String,
-    activeWeek: Int?,
     isSyncing: Boolean,
     onSyncClick: () -> Unit
 ) {
@@ -477,23 +468,13 @@ private fun DashboardHeaderBar(
         verticalAlignment = Alignment.Bottom
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                MetricPill(
-                    text = if (activeWeek != null) "第 $activeWeek 周 · $dateLabel" else "假期中 · $dateLabel",
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "概览",

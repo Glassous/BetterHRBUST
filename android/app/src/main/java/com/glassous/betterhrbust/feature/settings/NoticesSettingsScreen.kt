@@ -47,8 +47,11 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
@@ -119,7 +122,7 @@ fun NoticesSettingsScreen(
     var selectedNotice by remember { mutableStateOf<NoticeItem?>(null) }
     var syncMessage by remember { mutableStateOf("") }
     var cacheError by remember { mutableStateOf("") }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberFloatingBottomSheetState()
 
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -631,12 +634,12 @@ fun NoticesSettingsScreen(
             val n = selectedNotice!!
             var contentVisible by remember(n) { mutableStateOf(false) }
             LaunchedEffect(n) { contentVisible = true }
-            ModalBottomSheet(
+            FloatingBottomSheet(
                 onDismissRequest = { selectedNotice = null },
                 sheetState = sheetState,
-                shape = AppShapes.Sheet,
+                // 使用默认非对称悬浮圆角
                 containerColor = MaterialTheme.colorScheme.surface,
-                dragHandle = { BottomSheetDefaults.DragHandle() }
+                dragHandle = { FloatingBottomSheetDefaults.DragHandle() }
             ) {
                 AnimatedVisibility(
                     visible = contentVisible,
@@ -647,7 +650,7 @@ fun NoticesSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 4.dp, bottom = 16.dp)
+                            .padding(top = 4.dp, bottom = 18.dp)
                     ) {
                         Text(text = n.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (n.date.isNotBlank()) {
@@ -668,9 +671,9 @@ fun NoticesSettingsScreen(
                         Text(text = n.content, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
-                            onClick = { selectedNotice = null },
+                            onClick = { dismiss() },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Pill
                         ) {
                             Text("关闭")
                         }

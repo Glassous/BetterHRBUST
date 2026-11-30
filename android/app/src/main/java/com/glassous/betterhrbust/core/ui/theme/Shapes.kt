@@ -43,8 +43,13 @@ object AppShapes {
     /** Hero / 统计大卡：extraLargeIncreased（32dp），承担页面的形状强调。 */
     val Hero = RoundedCornerShape(32.dp)
 
-    /** ModalBottomSheet 顶部圆角（32dp）。 */
-    val Sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    /** 悬浮卡片式 BottomSheet 默认上下不对称圆角基准（顶部 26dp / 底部 38dp）。 */
+    val Sheet = RoundedCornerShape(
+        topStart = 26.dp,
+        topEnd = 26.dp,
+        bottomStart = 38.dp,
+        bottomEnd = 38.dp
+    )
 
     /** 设置行 / 快捷入口的图标底板：large（16dp）。 */
     val IconTile = RoundedCornerShape(16.dp)

@@ -95,13 +95,13 @@ data class NavigationDockDestination(
  */
 object NavigationDockDefaults {
     /** 胶囊高度。 */
-    val BarHeight = 64.dp
+    val BarHeight = 54.dp
 
     /** 折叠后的胶囊高度：隐藏标签，仅保留图标。 */
-    val CollapsedBarHeight = 44.dp
+    val CollapsedBarHeight = 40.dp
 
     /** 垂直滑动完成折叠 / 展开所需的手指行程。 */
-    val CollapseTravel = 44.dp
+    val CollapseTravel = 40.dp
 
     /** 松手时按速度预判折叠落位的投影时长（秒）。 */
     const val CollapseFlingProjection = 0.06f
@@ -113,28 +113,37 @@ object NavigationDockDefaults {
     val ExpandScrollDistance = 8.dp
 
     /** 胶囊内边距（四周）。 */
-    val BarPadding = 4.dp
+    val BarPadding = 3.dp
 
     /** 胶囊与屏幕左右边缘的间距。 */
     val EdgeMargin = 21.dp
 
+    /** 胶囊距屏幕底部的最小悬浮外边距（与 FloatingBottomSheet 保持同步）。 */
+    val MinBottomMargin = 26.dp
+
+    /** 胶囊底边在系统导航栏之上的额外悬浮留白（与 FloatingBottomSheet 保持同步）。 */
+    val BottomMarginAboveNavBar = 6.dp
+
     /** 胶囊上方为阴影预留的空间。 */
     val ShadowRoom = 8.dp
 
-    /** 图标尺寸。 */
+    /** 竖排导航坞图标尺寸。 */
     val IconSize = 24.dp
 
-    /** 图标与标签之间的间距。 */
-    val LabelGap = 2.dp
+    /** 横排底部导航坞图标尺寸（更精致紧凑）。 */
+    val HorizontalIconSize = 20.dp
 
-    /** 标签字号（MD3E 导航标签 labelMedium 12sp）。 */
-    val LabelSize = 12.sp
+    /** 图标与标签之间的间距。 */
+    val LabelGap = 1.dp
+
+    /** 标签字号。 */
+    val LabelSize = 11.sp
 
     /** 标签因超宽而缩小时的下限字号。 */
-    val MinLabelSize = 10.sp
+    val MinLabelSize = 9.5.sp
 
-    /** 单个目的地的最大宽度。 */
-    val MaxItemExtent = 76.dp
+    /** 单个目的地的最大宽度（收窄底部胶囊总宽度）。 */
+    val MaxItemExtent = 64.dp
 
     /** 竖排导航坞（平板左侧）展开时的胶囊宽度：图标 + 标签。 */
     val VerticalBarWidth = 96.dp
@@ -146,7 +155,7 @@ object NavigationDockDefaults {
      * 竖排导航坞的圆角半径 = 单个目的地的选中胶囊半径（[VerticalItemHeight] 的一半）+ [BarPadding]。
      * 与外层胶囊同心，内部选中块因此与外轮廓圆角统一，不会溢出胶囊轮廓。
      */
-    val VerticalBarCornerRadius = 30.dp
+    val VerticalBarCornerRadius = 29.dp
 
     /** 竖排导航坞单个目的地的高度上限（高度不足时按可用空间收缩）。 */
     val VerticalItemHeight = 52.dp
@@ -198,12 +207,15 @@ object NavigationDockDefaults {
 }
 
 /**
- * 导航坞距屏幕底部的间距 = `max(左右边距(21dp), 系统导航栏 inset)`。
+ * 导航坞距屏幕底部的间距 = `max(26dp, 系统导航栏 inset + 6dp)`，与 [FloatingBottomSheet] 底部悬浮间距同步。
  */
 @Composable
 fun navigationDockBottomMargin(): Dp {
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return maxOf(NavigationDockDefaults.EdgeMargin, navigationBarBottom)
+    return maxOf(
+        NavigationDockDefaults.MinBottomMargin,
+        navigationBarBottom + NavigationDockDefaults.BottomMarginAboveNavBar
+    )
 }
 
 /** 导航坞占用的内容底部内边距 = 胶囊高度 + [navigationDockBottomMargin]。 */
@@ -426,8 +438,7 @@ fun NavigationDock(
 
     val shadowColor = Color.Black
     val shadowStrength = if (isDarkDock) 3f else 1.25f
-    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomMargin = maxOf(NavigationDockDefaults.EdgeMargin, navigationBarBottom)
+    val bottomMargin = navigationDockBottomMargin()
     val startMargin = navigationDockStartMargin()
     val barPaddingPx = with(density) { NavigationDockDefaults.BarPadding.toPx() }
     val lensGrowthPx = with(density) { NavigationDockDefaults.LensGrowth.toPx() }
@@ -997,7 +1008,7 @@ private fun DockItem(
                         imageVector = destination.glyph,
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(NavigationDockDefaults.IconSize),
+                        modifier = Modifier.size(NavigationDockDefaults.HorizontalIconSize),
                     )
                     Spacer(Modifier.height(NavigationDockDefaults.LabelGap))
                     Text(

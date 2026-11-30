@@ -41,9 +41,11 @@ import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
@@ -225,7 +227,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerQuery by remember { mutableStateOf("") }
     var pickerCampusName by remember { mutableStateOf("") }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
     fun setMyClass(name: String, campusValue: String) {
         myClassName = name
@@ -569,10 +571,9 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     }
 
     if (pickerOpen) {
-        ModalBottomSheet(
+        FloatingBottomSheet(
             onDismissRequest = { pickerOpen = false },
             sheetState = sheetState,
-            shape = AppShapes.Sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             ClassPickerSheet(
@@ -583,11 +584,11 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                 onCampusChange = { pickerCampusName = it },
                 onPick = { name, campusValue ->
                     setMyClass(name, campusValue)
-                    pickerOpen = false
+                    dismiss()
                 },
                 onClear = {
                     clearMyClass()
-                    pickerOpen = false
+                    dismiss()
                 }
             )
         }
@@ -1464,7 +1465,7 @@ private fun ClassPickerSheet(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+        LazyColumn(modifier = Modifier.heightIn(max = 560.dp)) {
             items(results, key = { it.name }) { item ->
                 Row(
                     modifier = Modifier

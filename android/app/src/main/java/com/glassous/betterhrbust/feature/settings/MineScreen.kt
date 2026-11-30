@@ -48,11 +48,14 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
@@ -125,7 +128,7 @@ fun MineScreen(
     var showAllNoticesSheet by remember { mutableStateOf(false) }
     var syncMessage by remember { mutableStateOf("") }
     var cacheError by remember { mutableStateOf("") }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberFloatingBottomSheetState()
 
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -737,16 +740,15 @@ fun MineScreen(
 
         // 全部教务通知列表 Sheet
         if (showAllNoticesSheet) {
-            ModalBottomSheet(
+            FloatingBottomSheet(
                 onDismissRequest = { showAllNoticesSheet = false },
-                shape = AppShapes.Sheet,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp)
+                        .padding(bottom = 18.dp)
                 ) {
                     Text(
                         text = "全部教务通知 (${notices.size})",
@@ -755,7 +757,7 @@ fun MineScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 420.dp),
+                        modifier = Modifier.heightIn(max = 560.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(notices) { notice ->
@@ -810,12 +812,11 @@ fun MineScreen(
             val n = selectedNotice!!
             var contentVisible by remember(n) { mutableStateOf(false) }
             LaunchedEffect(n) { contentVisible = true }
-            ModalBottomSheet(
+            FloatingBottomSheet(
                 onDismissRequest = { selectedNotice = null },
                 sheetState = sheetState,
-                shape = AppShapes.Sheet,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                dragHandle = { BottomSheetDefaults.DragHandle() }
+                dragHandle = { FloatingBottomSheetDefaults.DragHandle() }
             ) {
                 AnimatedVisibility(
                     visible = contentVisible,
@@ -826,7 +827,7 @@ fun MineScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 4.dp, bottom = 16.dp)
+                            .padding(top = 4.dp, bottom = 18.dp)
                     ) {
                         Text(text = n.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (n.date.isNotBlank()) {
@@ -851,7 +852,7 @@ fun MineScreen(
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
-                            onClick = { selectedNotice = null },
+                            onClick = { dismiss() },
                             modifier = Modifier.fillMaxWidth(),
                             shape = AppShapes.Pill
                         ) {

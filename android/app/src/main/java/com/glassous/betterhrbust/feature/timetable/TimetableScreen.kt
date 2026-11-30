@@ -59,9 +59,12 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -1226,17 +1229,19 @@ private fun TimetableControlBar(
     }
 
     if (showOptionsSheet) {
-        ModalBottomSheet(
+        FloatingBottomSheet(
             onDismissRequest = { showOptionsSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = AppShapes.Sheet,
+            sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
+            val topOptionShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
+            val middleOptionShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Middle, insetPadding = 20.dp)
+            val bottomOptionShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Bottom, insetPadding = 20.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
@@ -1247,7 +1252,7 @@ private fun TimetableControlBar(
 
                 // 显示偏好分组卡片
                 Surface(
-                    shape = AppShapes.BentoCard,
+                    shape = topOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1344,7 +1349,7 @@ private fun TimetableControlBar(
 
                 // 调课模式
                 Surface(
-                    shape = AppShapes.BentoCard,
+                    shape = middleOptionShape,
                     color = if (rescheduleMode) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
@@ -1352,7 +1357,7 @@ private fun TimetableControlBar(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(AppShapes.BentoCard)
+                        .clip(middleOptionShape)
                         .clickable {
                             showOptionsSheet = false
                             onToggleRescheduleMode()
@@ -1410,11 +1415,11 @@ private fun TimetableControlBar(
 
                 // 添加实验 / 自定义课程
                 Surface(
-                    shape = AppShapes.BentoCard,
+                    shape = bottomOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(AppShapes.BentoCard)
+                        .clip(bottomOptionShape)
                         .clickable {
                             showOptionsSheet = false
                             onQuickAdd()
@@ -1822,25 +1827,30 @@ private fun CourseDetailBottomSheet(
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = !active)
     }
 
-    ModalBottomSheet(
+    FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = AppShapes.Sheet,
+        sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        val hasBottomActions = cell.isCustomCourse || cell.isRescheduled || active
+        val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
+        val infoShape = sheetMetrics.concentricCardShape(
+            if (hasBottomActions) FloatingSheetSectionPosition.Middle else FloatingSheetSectionPosition.Bottom,
+            insetPadding = 20.dp
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 顶部课程语义色焦点卡
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(AppShapes.BentoCard)
+                    .clip(heroShape)
                     .background(colors.container)
             ) {
                 Box(
@@ -1935,7 +1945,7 @@ private fun CourseDetailBottomSheet(
 
             // 结构化信息面板
             Surface(
-                shape = AppShapes.BentoCard,
+                shape = infoShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2079,24 +2089,25 @@ private fun UnarrangedDetailBottomSheet(
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = false)
     }
 
-    ModalBottomSheet(
+    FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = AppShapes.Sheet,
+        sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
+        val infoShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Middle, insetPadding = 20.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(AppShapes.BentoCard)
+                    .clip(heroShape)
                     .background(colors.container)
             ) {
                 Box(
@@ -2178,7 +2189,7 @@ private fun UnarrangedDetailBottomSheet(
             }
 
             Surface(
-                shape = AppShapes.BentoCard,
+                shape = infoShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
             ) {

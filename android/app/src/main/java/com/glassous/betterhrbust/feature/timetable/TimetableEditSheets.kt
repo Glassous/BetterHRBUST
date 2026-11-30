@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 
@@ -39,7 +42,7 @@ internal fun CustomCourseEditorSheet(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
     var category by remember(initialEntry) { mutableStateOf(initialEntry.category.ifBlank { "lab" }) }
     var courseName by remember(initialEntry) { mutableStateOf(initialEntry.courseName) }
@@ -71,10 +74,9 @@ internal fun CustomCourseEditorSheet(
 
     val slots = if (slotType == "base") BaseSlots else CombineSlots
 
-    ModalBottomSheet(
+    FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = AppShapes.Sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -82,7 +84,7 @@ internal fun CustomCourseEditorSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
@@ -517,7 +519,7 @@ internal fun RescheduleCourseSheet(
     onRestore: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
     val slots = slotsOf(sectionMode)
 
     var targetWeek by remember(sourceMatch, initialTargetWeek) {
@@ -548,10 +550,9 @@ internal fun RescheduleCourseSheet(
         sourceMatch.originCombineSection
     }
 
-    ModalBottomSheet(
+    FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = AppShapes.Sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -559,7 +560,7 @@ internal fun RescheduleCourseSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -580,7 +581,7 @@ internal fun RescheduleCourseSheet(
 
             // 原排课对照卡
             Surface(
-                shape = AppShapes.InnerCard,
+                shape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {

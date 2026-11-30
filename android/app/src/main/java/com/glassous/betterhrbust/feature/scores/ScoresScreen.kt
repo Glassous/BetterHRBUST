@@ -44,12 +44,17 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
+import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
+import com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetMetrics
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.ResponsiveStatGrid
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.StatEntry
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
@@ -88,9 +93,9 @@ fun ScoresScreen(
     var showAlgorithmsDetail by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     val navigator = rememberListDetailPaneScaffoldNavigator<ScoreItem>()
-    // 手机：明细用 bottom sheet；平板保留双栏
+    // 手机：明细用悬浮 bottom sheet；平板保留双栏
     val isTablet = isTabletDevice()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
     /** 读取本地缓存（离线只读，不联网） */
     fun loadCache() {
@@ -637,39 +642,38 @@ fun ScoresScreen(
         }
     )
 
-    // 手机端：课程明细使用 M3 bottom sheet（平板仍为双栏 detail pane）
+    // 手机端：课程明细使用悬浮卡片 bottom sheet（平板仍为双栏 detail pane）
     if (!isTablet) {
         selectedItem?.let { item ->
-            ModalBottomSheet(
+            FloatingBottomSheet(
                 onDismissRequest = { selectedItem = null },
                 sheetState = sheetState,
-                shape = AppShapes.Sheet,
                 containerColor = MaterialTheme.colorScheme.surface,
-                dragHandle = { BottomSheetDefaults.DragHandle() },
+                dragHandle = { FloatingBottomSheetDefaults.DragHandle() },
                 sheetMaxWidth = 640.dp
             ) {
                 ScoreDetailContent(
                     item = item,
+                    inSheet = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 16.dp)
+                        .padding(bottom = 20.dp)
                 )
             }
         }
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
+        FloatingBottomSheet(
             onDismissRequest = { showFilterSheet = false },
-            shape = AppShapes.Sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp)
+                    .padding(bottom = 20.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -754,7 +758,7 @@ fun ScoresScreen(
                 }
 
                 Button(
-                    onClick = { showFilterSheet = false },
+                    onClick = { dismiss() },
                     modifier = Modifier.fillMaxWidth(),
                     shape = AppShapes.Pill
                 ) {
@@ -773,6 +777,7 @@ fun ScoresScreen(
 private fun ScoreDetailContent(
     item: ScoreItem,
     modifier: Modifier = Modifier,
+    inSheet: Boolean = false,
     onClose: (() -> Unit)? = null
 ) {
     var contentVisible by remember(item) { mutableStateOf(false) }
@@ -838,8 +843,16 @@ private fun ScoreDetailContent(
             }
         }
 
+        val sheetMetrics = LocalFloatingSheetMetrics.current
         DetailSection(visible = contentVisible, index = 2) {
-            DetailGroup(title = "修读信息") {
+            DetailGroup(
+                title = "修读信息",
+                shape = if (inSheet) {
+                    sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Middle, insetPadding = 20.dp)
+                } else {
+                    AppShapes.Card
+                }
+            ) {
                 ScoreDetailRow("修读学年学期", "${item.year} 学年 第 ${item.term} 学期")
                 ScoreDetailRow("选课属性", item.property)
                 ScoreDetailRow("所属课组", item.courseGroup.ifEmpty { "无" })
@@ -848,7 +861,14 @@ private fun ScoreDetailContent(
         }
 
         DetailSection(visible = contentVisible, index = 3) {
-            DetailGroup(title = "成绩信息") {
+            DetailGroup(
+                title = "成绩信息",
+                shape = if (inSheet) {
+                    sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Bottom, insetPadding = 20.dp)
+                } else {
+                    AppShapes.Card
+                }
+            ) {
                 ScoreDetailRow(
                     label = "及格状态",
                     value = if (item.passed) "及格 (${item.passMark})" else "未通过 (${item.passMark})",
@@ -932,11 +952,12 @@ private fun ScoreMetricTile(
 @Composable
 private fun DetailGroup(
     title: String,
+    shape: androidx.compose.ui.graphics.Shape = AppShapes.Card,
     content: @Composable () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = AppShapes.Card,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
