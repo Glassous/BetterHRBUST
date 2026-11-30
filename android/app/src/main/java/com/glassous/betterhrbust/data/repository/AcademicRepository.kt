@@ -919,9 +919,26 @@ class AcademicRepository(
         }
     }
 
+    /** 在事务内直接读取本地课表快照（不使用 Room Flow，避免 withTransaction 内阻塞或死锁）。 */
+    suspend fun getCachedTimetableOnce(studentId: String): TimetableResult? {
+        if (studentId.isBlank()) return null
+        val entity = database.timetableDao().getTimetableOnce(studentId) ?: return null
+        return runCatching { decodeCachedTimetable(entity.json) }.getOrNull()
+    }
+
+    /** 在事务内直接读取当前账号的个人档案快照（核对学号一致，避免跨账号串用）。 */
+    suspend fun getCachedProfileOnce(studentNumber: String): PersonalInfo? {
+        if (studentNumber.isBlank()) return null
+        val entity = database.profileDao().getProfileOnce(studentNumber) ?: return null
+        return runCatching {
+            val info = json.decodeFromString<PersonalInfo>(entity.json)
+            info.takeIf { it.studentNumber.trim() == studentNumber.trim() }
+        }.getOrNull()
+    }
+
     suspend fun getTimetableOverridesSnapshot(studentId: String): TimetableOverridesPayload {
         if (studentId.isBlank()) return TimetableOverridesPayload()
-        val entity = database.timetableOverrideDao().getOverrides(studentId).firstOrNull() ?: return TimetableOverridesPayload()
+        val entity = database.timetableOverrideDao().getOverridesOnce(studentId) ?: return TimetableOverridesPayload()
         return runCatching { json.decodeFromString<TimetableOverridesPayload>(entity.json) }
             .getOrDefault(TimetableOverridesPayload())
     }

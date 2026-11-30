@@ -51,6 +51,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -61,11 +62,17 @@ private val TimeColumnWidth = 38.dp
 /** 网格水平外边距（吸顶表头与下方网格容器共用，保证列线 1:1 严格对齐）。 */
 private val GridHorizontalPadding = 8.dp
 
-/** 课程块四周留白，避免相邻块粘连成一片。 */
-private val BlockGap = 5.dp
+/** 课程块四周最小留白（对称每边 0.5dp），让课程卡片尽可能占满格子又不粘连。 */
+private val BlockGap = 1.dp
+
+/** 同一格重叠课程纵向堆叠间距。 */
+private val StackedBlockGap = 2.dp
+
+/** 课程块圆角半径（与紧凑间距匹配，避免角落大片留白）。 */
+private val BlockCornerRadius = 10.dp
 
 /** 课程块内左右边距。 */
-private val BlockHorizontalPadding = 5.dp
+private val BlockHorizontalPadding = 4.dp
 
 private val HeaderHeight = 50.dp
 
@@ -78,9 +85,39 @@ private val BaseRowHeight = 49.dp
 private val BaseEmptyRowHeight = 18.dp
 
 /**
+ * 计算单门课程在当前节次模式下实际覆盖的行区间（1-based 闭区间）。
+ * - 大节模式：常规课覆盖 `sectionIndex..sectionIndex`；自定义时间跨越多大节时按实际时间覆盖。
+ * - 小节模式：单小节/多小节自定义课或小节调课按精确起止时间覆盖实际小节（如第 10 节仅占第 10 行）；
+ *   常规大节课程覆盖 `baseRowRangeOf(sectionIndex)`（跨两行）。
+ */
+internal fun cellRowRange(cell: TimetableCell, mode: SectionMode): IntRange {
+    val slots = slotsOf(mode)
+    if (cell.customStartTime.isNotBlank() && cell.customEndTime.isNotBlank()) {
+        val startMin = TimetableOverrides.parseTimeToMinutes(cell.customStartTime)
+        val endMin = TimetableOverrides.parseTimeToMinutes(cell.customEndTime)
+        if (startMin != null && endMin != null && endMin > startMin) {
+            val overlapped = slots.filter { slot ->
+                val s = TimetableOverrides.parseTimeToMinutes(slot.start) ?: return@filter false
+                val e = TimetableOverrides.parseTimeToMinutes(slot.end) ?: return@filter false
+                minOf(endMin, e) > maxOf(startMin, s)
+            }
+            if (overlapped.isNotEmpty()) {
+                return overlapped.first().period..overlapped.last().period
+            }
+        }
+    }
+    return if (mode == SectionMode.COMBINE) {
+        val period = cell.sectionIndex.coerceIn(1, CombineSlots.size)
+        period..period
+    } else {
+        baseRowRangeOf(cell.sectionIndex)
+    }
+}
+
+/**
  * 网格行布局：行高与累计顶部偏移（空行压缩），时间列与课程块共用同一套几何信息。
  */
-private class GridRows(
+internal class GridRows(
     val slots: List<TimeSlot>,
     val heights: List<Dp>,
     val tops: List<Dp>,
@@ -88,51 +125,141 @@ private class GridRows(
     val totalHeight: Dp
 )
 
+/** 单个课程块在日列中的最终几何位置：渲染、点击区、长按命中与拖拽预览共用同一份坐标。 */
+internal data class PlacedCourseBlock(
+    val cell: TimetableCell,
+    val rowRange: IntRange,
+    val top: Dp,
+    val height: Dp,
+    val leftFraction: Float,
+    val widthFraction: Float,
+    val stacked: Boolean
+)
+
+internal fun computeGridRows(mode: SectionMode, occupiedPeriods: Set<Int>): GridRows {
+    val slots = slotsOf(mode)
+    val occupiedRows = slots.map { slot -> slot.period in occupiedPeriods }
+    val heights = occupiedRows.map { occupied ->
+        when {
+            mode == SectionMode.COMBINE -> if (occupied) CombineRowHeight else CombineEmptyRowHeight
+            occupied -> BaseRowHeight
+            else -> BaseEmptyRowHeight
+        }
+    }
+    val tops = ArrayList<Dp>(heights.size)
+    var cursor = 0.dp
+    heights.forEach { height ->
+        tops += cursor
+        cursor += height
+    }
+    return GridRows(
+        slots = slots,
+        heights = heights,
+        tops = tops,
+        occupied = occupiedRows,
+        totalHeight = cursor
+    )
+}
+
 @Composable
-private fun rememberGridRows(mode: SectionMode, occupiedSections: Set<Int>): GridRows =
-    remember(mode, occupiedSections) {
-        val slots = slotsOf(mode)
-        val occupiedRows = slots.map { slot ->
-            if (mode == SectionMode.COMBINE) {
-                slot.period in occupiedSections
-            } else {
-                sectionOfBasePeriod(slot.period) in occupiedSections
+private fun rememberGridRows(mode: SectionMode, cells: List<TimetableCell>): GridRows {
+    val occupiedPeriods = remember(mode, cells) {
+        HashSet<Int>().apply {
+            cells.forEach { cell ->
+                val range = cellRowRange(cell, mode)
+                for (p in range) add(p)
             }
         }
-        val heights = occupiedRows.map { occupied ->
-            when {
-                mode == SectionMode.COMBINE -> if (occupied) CombineRowHeight else CombineEmptyRowHeight
-                occupied -> BaseRowHeight
-                else -> BaseEmptyRowHeight
-            }
+    }
+    return remember(mode, occupiedPeriods) { computeGridRows(mode, occupiedPeriods) }
+}
+
+/** 课程块在日列中的纵向位置与高度（对称留白，尽可能占满对应行区间）。 */
+internal fun blockBoundsForRange(range: IntRange, rows: GridRows): Pair<Dp, Dp> {
+    val startIndex = (range.first - 1).coerceIn(0, rows.slots.lastIndex)
+    val endIndex = (range.last - 1).coerceIn(startIndex, rows.slots.lastIndex)
+    val rawTop = rows.tops[startIndex]
+    val rawBottom = rows.tops[endIndex] + rows.heights[endIndex]
+    val halfGap = BlockGap / 2
+    val height = (rawBottom - rawTop - BlockGap).coerceAtLeast(1.dp)
+    return (rawTop + halfGap) to height
+}
+
+/**
+ * 计算单日内所有课程块的统一几何排布：
+ * - 行区间完全相同的多门课（如单双周重叠）：保持整列宽并纵向等分堆叠，可读且均可独立点击/拖拽；
+ * - 行区间部分交叠的课程（如小节模式下两节大课与单小节补课重叠）：横向并列分配车道，互不遮挡。
+ */
+internal fun layoutDayCourseBlocks(
+    dayCells: List<TimetableCell>,
+    rows: GridRows,
+    mode: SectionMode
+): List<PlacedCourseBlock> {
+    if (dayCells.isEmpty()) return emptyList()
+    data class RangeGroup(val range: IntRange, val cells: List<TimetableCell>)
+
+    val groups = dayCells
+        .groupBy { cellRowRange(it, mode) }
+        .entries
+        .sortedWith(compareBy<Map.Entry<IntRange, List<TimetableCell>>> { it.key.first }.thenBy { it.key.last })
+        .map { RangeGroup(it.key, it.value) }
+
+    // 对彼此存在部分时间交叠的区间分组分配横向车道
+    val clusters = mutableListOf<MutableList<RangeGroup>>()
+    var currentCluster: MutableList<RangeGroup>? = null
+    var clusterEnd = -1
+    for (group in groups) {
+        if (currentCluster == null || group.range.first > clusterEnd) {
+            currentCluster = mutableListOf(group)
+            clusters.add(currentCluster)
+            clusterEnd = group.range.last
+        } else {
+            currentCluster.add(group)
+            if (group.range.last > clusterEnd) clusterEnd = group.range.last
         }
-        val tops = ArrayList<Dp>(heights.size)
-        var cursor = 0.dp
-        heights.forEach { height ->
-            tops += cursor
-            cursor += height
-        }
-        GridRows(
-            slots = slots,
-            heights = heights,
-            tops = tops,
-            occupied = occupiedRows,
-            totalHeight = cursor
-        )
     }
 
-/** 课程块在日列中的纵向位置与高度（大节模式占一行，小节模式跨两行）。 */
-private fun blockBounds(sectionIndex: Int, rows: GridRows, mode: SectionMode): Pair<Dp, Dp> {
-    if (mode == SectionMode.COMBINE) {
-        val index = (sectionIndex - 1).coerceIn(0, rows.slots.lastIndex)
-        return rows.tops[index] to (rows.heights[index] - BlockGap)
+    val placed = ArrayList<PlacedCourseBlock>(dayCells.size)
+    for (cluster in clusters) {
+        val laneEnds = mutableListOf<Int>()
+        val groupLanes = ArrayList<Int>(cluster.size)
+        for (group in cluster) {
+            val laneIdx = laneEnds.indexOfFirst { it < group.range.first }
+            if (laneIdx >= 0) {
+                laneEnds[laneIdx] = group.range.last
+                groupLanes.add(laneIdx)
+            } else {
+                laneEnds.add(group.range.last)
+                groupLanes.add(laneEnds.lastIndex)
+            }
+        }
+        val laneCount = laneEnds.size.coerceAtLeast(1)
+        val laneWidth = 1f / laneCount
+
+        cluster.forEachIndexed { idx, group ->
+            val lane = groupLanes[idx]
+            val (groupTop, groupHeight) = blockBoundsForRange(group.range, rows)
+            val count = group.cells.size.coerceAtLeast(1)
+            val stacked = count > 1
+            val totalSpacing = if (stacked) StackedBlockGap * (count - 1) else 0.dp
+            val itemHeight = ((groupHeight - totalSpacing) / count).coerceAtLeast(12.dp)
+            group.cells.forEachIndexed { itemIdx, cell ->
+                val itemTop = groupTop + (itemHeight + if (stacked) StackedBlockGap else 0.dp) * itemIdx
+                placed.add(
+                    PlacedCourseBlock(
+                        cell = cell,
+                        rowRange = group.range,
+                        top = itemTop,
+                        height = itemHeight,
+                        leftFraction = lane * laneWidth,
+                        widthFraction = laneWidth,
+                        stacked = stacked || laneCount > 1
+                    )
+                )
+            }
+        }
     }
-    val range = baseRowRangeOf(sectionIndex)
-    val startIndex = (range.first - 1).coerceIn(0, rows.slots.lastIndex)
-    val endIndex = (range.last - 1).coerceIn(0, rows.slots.lastIndex)
-    val top = rows.tops[startIndex]
-    val bottom = rows.tops[endIndex] + rows.heights[endIndex]
-    return top to (bottom - top - BlockGap)
+    return placed
 }
 
 /**
@@ -164,6 +291,7 @@ internal fun TimetableGrid(
     rescheduleMode: Boolean = false,
     rescheduleSource: TimetableCell? = null,
     isValidRescheduleTarget: (Int, Int) -> Boolean = { _, _ -> false },
+    isValidDragTarget: ((TimetableCell, Int, Int) -> Boolean)? = null,
     onQuickAdd: (day: Int, period: Int) -> Unit = { _, _ -> },
     onRescheduleCellTap: (day: Int, period: Int) -> Unit = { _, _ -> },
     onRescheduleDragDrop: (source: TimetableCell, targetDay: Int, targetPeriod: Int) -> Unit = { _, _, _ -> },
@@ -171,13 +299,17 @@ internal fun TimetableGrid(
     footerContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val rows = rememberGridRows(
-        mode = sectionMode,
-        occupiedSections = remember(cells) { cells.mapTo(HashSet()) { it.sectionIndex } }
-    )
-    // 星期 → 节次 → 该格课程，避免渲染时逐列过滤
-    val cellsByDaySection = remember(cells) {
-        cells.groupBy { it.day }.mapValues { (_, dayCells) -> dayCells.groupBy { it.sectionIndex } }
+    val rows = rememberGridRows(mode = sectionMode, cells = cells)
+    // 星期 → 该日全部已排布课程块（渲染、点击区、拖拽命中与预览完全复用同一份几何）
+    val placedBlocksByDay = remember(cells, rows, sectionMode) {
+        cells.groupBy { it.day }.mapValues { (_, dayCells) ->
+            layoutDayCourseBlocks(dayCells, rows, sectionMode)
+        }
+    }
+    val occupiedPeriodsByDay = remember(placedBlocksByDay) {
+        placedBlocksByDay.mapValues { (_, blocks) ->
+            HashSet<Int>().apply { blocks.forEach { b -> for (p in b.rowRange) add(p) } }
+        }
     }
     val todayDay = remember { LocalDate.now().dayOfWeek.value }
     val density = LocalDensity.current
@@ -196,6 +328,7 @@ internal fun TimetableGrid(
     var draggedCell by remember { mutableStateOf<TimetableCell?>(null) }
     var dragFingerInGrid by remember { mutableStateOf<Offset?>(null) }
     var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragBlockWidth by remember { mutableStateOf(60.dp) }
     var dragBlockHeight by remember { mutableStateOf(80.dp) }
     var dragHoverTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var armedQuickAddCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -233,13 +366,46 @@ internal fun TimetableGrid(
             }
         }
 
+        val latestDays by rememberUpdatedState(days)
+        val latestPlacedByDay by rememberUpdatedState(placedBlocksByDay)
+        val latestRows by rememberUpdatedState(rows)
+        val latestRowBoundsPx by rememberUpdatedState(rowBoundsPx)
+        val latestSectionMode by rememberUpdatedState(sectionMode)
+        val latestSelectedWeek by rememberUpdatedState(selectedWeek)
+        val latestSourceWeekForDrag by rememberUpdatedState(sourceWeekForDrag)
+        val latestRescheduleMode by rememberUpdatedState(rescheduleMode)
+        val latestDayWidthPx by rememberUpdatedState(dayWidthPx)
+        val latestDayColumnWidth by rememberUpdatedState(dayColumnWidth)
+        val latestIsValidDragTarget by rememberUpdatedState(isValidDragTarget)
+
+        fun checkDragValid(src: TimetableCell, targetDay: Int, targetPeriod: Int): Boolean {
+            val customCheck = latestIsValidDragTarget
+            if (customCheck != null) return customCheck(src, targetDay, targetPeriod)
+            val match = TimetableOverrides.buildRescheduleSourceMatch(src)
+            return TimetableOverrides.isDifferentRescheduleTarget(
+                match,
+                targetDay,
+                targetPeriod,
+                latestSectionMode,
+                sourceWeek = latestSourceWeekForDrag,
+                targetWeek = latestSelectedWeek
+            )
+        }
+
         fun hitTestTarget(posInGrid: Offset): Pair<Int, Int>? {
-            if (posInGrid.x < 0f || posInGrid.y < 0f || dayWidthPx <= 0f) return null
-            val colIdx = (posInGrid.x / dayWidthPx).toInt().coerceIn(0, days.lastIndex.coerceAtLeast(0))
-            if (colIdx !in days.indices) return null
-            val rowIdx = rowBoundsPx.indexOfFirst { (top, bottom) -> posInGrid.y in top..bottom }
+            val wPx = latestDayWidthPx
+            val curDays = latestDays
+            val bounds = latestRowBoundsPx
+            val curRows = latestRows
+            if (posInGrid.x < 0f || posInGrid.y < 0f || wPx <= 0f || curDays.isEmpty() || bounds.isEmpty()) return null
+            val colIdx = (posInGrid.x / wPx).toInt().coerceIn(0, curDays.lastIndex)
+            val totalH = bounds.last().second
+            if (posInGrid.y > totalH) return null
+            val rowIdx = bounds.indexOfFirst { (top, bottom) -> posInGrid.y >= top && posInGrid.y < bottom }
+                .takeIf { it >= 0 }
+                ?: if (posInGrid.y <= totalH) bounds.lastIndex else -1
             if (rowIdx < 0) return null
-            return days[colIdx] to rows.slots[rowIdx].period
+            return curDays[colIdx] to curRows.slots[rowIdx].period
         }
 
         val edgeZonePx = with(density) { 28.dp.toPx() }
@@ -264,19 +430,10 @@ internal fun TimetableGrid(
             }
         }
 
-        // 用 rememberUpdatedState 供 pointerInput(Unit) 读取最新状态，避免跨周/进调课模式时重启手势流
-        val latestDays by rememberUpdatedState(days)
-        val latestCellsByDaySection by rememberUpdatedState(cellsByDaySection)
-        val latestRows by rememberUpdatedState(rows)
-        val latestSectionMode by rememberUpdatedState(sectionMode)
-        val latestSelectedWeek by rememberUpdatedState(selectedWeek)
-        val latestSourceWeekForDrag by rememberUpdatedState(sourceWeekForDrag)
-        val latestRescheduleMode by rememberUpdatedState(rescheduleMode)
-        val latestDayWidthPx by rememberUpdatedState(dayWidthPx)
-
         data class HitCourseBlock(
             val cell: TimetableCell,
             val topLeft: Offset,
+            val width: Dp,
             val height: Dp
         )
 
@@ -285,32 +442,26 @@ internal fun TimetableGrid(
             if (posInGrid.x < 0f || posInGrid.y < 0f || wPx <= 0f) return null
             val colIdx = (posInGrid.x / wPx).toInt()
             val day = latestDays.getOrNull(colIdx) ?: return null
-            val daySections = latestCellsByDaySection[day].orEmpty()
-            val curRows = latestRows
-            val curMode = latestSectionMode
+            val blocks = latestPlacedByDay[day].orEmpty()
             val gapPx = with(density) { BlockGap.toPx() }
+            val halfGapPx = gapPx / 2f
+            val colLeftPx = colIdx * wPx
 
-            for ((section, courseCells) in daySections) {
-                val (topDp, blockHeightDp) = blockBounds(section, curRows, curMode)
-                if (blockHeightDp <= 0.dp) continue
-                val topPx = with(density) { topDp.toPx() }
-                val blockHeightPx = with(density) { blockHeightDp.toPx() }
-                if (posInGrid.y !in topPx..(topPx + blockHeightPx)) continue
-
-                val count = courseCells.size.coerceAtLeast(1)
-                val spacingPx = if (count > 1) with(density) { 3.dp.toPx() } else 0f
-                val itemHeightPx = (blockHeightPx - spacingPx * (count - 1)) / count
-                val itemIdx = ((posInGrid.y - topPx) / (itemHeightPx + spacingPx))
-                    .toInt()
-                    .coerceIn(0, count - 1)
-                val cellTopPx = topPx + itemIdx * (itemHeightPx + spacingPx)
-                val cellHeightDp = with(density) { itemHeightPx.toDp() }.coerceAtLeast(44.dp)
-                val colLeftPx = colIdx * wPx + gapPx / 2f
-                return HitCourseBlock(
-                    cell = courseCells[itemIdx],
-                    topLeft = Offset(colLeftPx, cellTopPx),
-                    height = cellHeightDp
-                )
+            // 逆序命中与绘制层级一致（后绘制的在上层）
+            for (block in blocks.asReversed()) {
+                val leftPx = colLeftPx + block.leftFraction * wPx + halfGapPx
+                val widthPx = (block.widthFraction * wPx - gapPx).coerceAtLeast(1f)
+                val topPx = with(density) { block.top.toPx() }
+                val heightPx = with(density) { block.height.toPx() }
+                if (posInGrid.x in leftPx..(leftPx + widthPx) && posInGrid.y in topPx..(topPx + heightPx)) {
+                    val widthDp = (latestDayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(24.dp)
+                    return HitCourseBlock(
+                        cell = block.cell,
+                        topLeft = Offset(leftPx, topPx),
+                        width = widthDp,
+                        height = block.height
+                    )
+                }
             }
             return null
         }
@@ -321,13 +472,13 @@ internal fun TimetableGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = GridHorizontalPadding)
-                    .height(HeaderHeight),
+                    .heightIn(min = HeaderHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .width(TimeColumnWidth)
-                        .fillMaxHeight(),
+                        .heightIn(min = HeaderHeight),
                     contentAlignment = Alignment.Center
                 ) {
                     if (weekStart != null) {
@@ -335,7 +486,9 @@ internal fun TimetableGrid(
                             text = "${weekStart.monthValue}月",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -350,7 +503,7 @@ internal fun TimetableGrid(
                     Box(
                         modifier = Modifier
                             .width(dayColumnWidth)
-                            .fillMaxHeight()
+                            .heightIn(min = HeaderHeight)
                             .padding(horizontal = 2.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
@@ -370,7 +523,9 @@ internal fun TimetableGrid(
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
-                                }
+                                },
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 text = dateText,
@@ -381,7 +536,8 @@ internal fun TimetableGrid(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -427,7 +583,7 @@ internal fun TimetableGrid(
                             rows.slots.forEachIndexed { index, slot ->
                                 val occupied = rows.occupied[index]
                                 val isHighlightedSlot = currentSlotHighlight?.period == slot.period
-                                val isOngoingSlot = isHighlightedSlot && currentSlotHighlight?.status == CourseTimeStatus.ONGOING
+                                val isOngoingSlot = isHighlightedSlot && currentSlotHighlight.status == CourseTimeStatus.ONGOING
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -517,6 +673,7 @@ internal fun TimetableGrid(
                                             }
                                             draggedCell = cell
                                             dragGrabOffset = startOffset - hit.topLeft
+                                            dragBlockWidth = hit.width
                                             dragBlockHeight = hit.height
                                             dragFingerInGrid = startOffset
                                             dragHoverTarget = hitTestTarget(startOffset)
@@ -535,15 +692,7 @@ internal fun TimetableGrid(
                                             dragFingerInGrid = null
                                             dragHoverTarget = null
                                             if (target != null) {
-                                                val match = com.glassous.betterhrbust.core.util.TimetableOverrides.buildRescheduleSourceMatch(src)
-                                                val valid = com.glassous.betterhrbust.core.util.TimetableOverrides.isDifferentRescheduleTarget(
-                                                    match,
-                                                    target.first,
-                                                    target.second,
-                                                    latestSectionMode,
-                                                    sourceWeek = latestSourceWeekForDrag,
-                                                    targetWeek = latestSelectedWeek
-                                                )
+                                                val valid = checkDragValid(src, target.first, target.second)
                                                 if (valid) {
                                                     onRescheduleDragDrop(src, target.first, target.second)
                                                 } else {
@@ -620,27 +769,15 @@ internal fun TimetableGrid(
                                             .height(rows.totalHeight)
                                     ) {
                                         // 底层网格槽位：正常模式下空白槽可点击「+」快捷加课；调课模式或拖拽中高亮目标槽
+                                        val dayOccupied = occupiedPeriodsByDay[day].orEmpty()
                                         rows.slots.forEachIndexed { rowIdx, slot ->
                                             val rowTop = rows.tops[rowIdx]
                                             val rowHeight = rows.heights[rowIdx]
-                                            val slotSection = if (sectionMode == SectionMode.BASE) {
-                                                sectionOfBasePeriod(slot.period)
-                                            } else {
-                                                slot.period
-                                            }
-                                            val slotHasCourses = cellsByDaySection[day]?.get(slotSection)?.isNotEmpty() == true
+                                            val slotHasCourses = slot.period in dayOccupied
                                             val isDragHover = dragHoverTarget?.first == day && dragHoverTarget?.second == slot.period
                                             val isTapTargetActive = rescheduleMode && rescheduleSource != null
                                             val slotValidForDrag = draggedCell?.let { src ->
-                                                val match = com.glassous.betterhrbust.core.util.TimetableOverrides.buildRescheduleSourceMatch(src)
-                                                com.glassous.betterhrbust.core.util.TimetableOverrides.isDifferentRescheduleTarget(
-                                                    match,
-                                                    day,
-                                                    slot.period,
-                                                    sectionMode,
-                                                    sourceWeek = sourceWeekForDrag,
-                                                    targetWeek = selectedWeek
-                                                )
+                                                checkDragValid(src, day, slot.period)
                                             } ?: false
                                             val slotValidForTap = isTapTargetActive && isValidRescheduleTarget(day, slot.period)
                                             val isQuickAddArmed = !rescheduleMode && !slotHasCourses && armedQuickAddCell == (day to slot.period)
@@ -665,15 +802,15 @@ internal fun TimetableGrid(
                                                     .offset(y = rowTop)
                                                     .fillMaxWidth()
                                                     .height(rowHeight)
-                                                    .padding(2.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .padding(BlockGap / 2)
+                                                    .clip(RoundedCornerShape(BlockCornerRadius))
                                                     .background(highlightColor)
                                                     .then(
                                                         if (borderColor != Color.Transparent) {
                                                             Modifier.border(
                                                                 width = if (isDragHover) 1.5.dp else 1.dp,
                                                                 color = borderColor,
-                                                                shape = RoundedCornerShape(12.dp)
+                                                                shape = RoundedCornerShape(BlockCornerRadius)
                                                             )
                                                         } else Modifier
                                                     )
@@ -693,9 +830,10 @@ internal fun TimetableGrid(
                                             ) {
                                                 if (isDragHover) {
                                                     Text(
-                                                        text = if (slotValidForDrag) "松手调至此处" else "原位置",
+                                                        text = if (slotValidForDrag) "调至此处" else "原位置",
                                                         fontSize = if (dense) 9.sp else 11.sp,
                                                         fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
                                                         color = if (slotValidForDrag) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
                                                     )
                                                 } else if (isQuickAddArmed) {
@@ -709,68 +847,52 @@ internal fun TimetableGrid(
                                             }
                                         }
 
-                                        // 同一格可能排多门课（如不同周次），纵向等分展示
-                                        cellsByDaySection[day].orEmpty()
-                                            .forEach { (section, courseCells) ->
-                                                val (top, blockHeight) = blockBounds(section, rows, sectionMode)
-                                                if (blockHeight <= 0.dp) return@forEach
-                                                val stacked = courseCells.size > 1
-                                                Column(
-                                                    modifier = Modifier
-                                                        .offset(y = top)
-                                                        .padding(horizontal = BlockGap / 2)
-                                                        .fillMaxWidth()
-                                                        .height(blockHeight),
-                                                    verticalArrangement = Arrangement.spacedBy(
-                                                        if (stacked) 3.dp else 0.dp
-                                                    )
-                                                ) {
-                                                    courseCells.forEach { cell ->
-                                                        val isSourceSelected = rescheduleMode && rescheduleSource?.id == cell.id && rescheduleSource.courseName == cell.courseName
-                                                        val isBeingDragged = draggedCell?.id == cell.id && draggedCell?.courseName == cell.courseName
-                                                        val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
-                                                        val isOngoing = highlightToday &&
-                                                            day == todayDay &&
-                                                            activeThisWeek &&
-                                                            !cell.isMovedOut &&
-                                                            currentOngoingCombineSection == cell.sectionIndex
+                                        // 统一几何排布的课程卡片：与点击区、长按命中和拖拽预览严格 1:1 一致
+                                        placedBlocksByDay[day].orEmpty().forEach { block ->
+                                            val cell = block.cell
+                                            val isSourceSelected = rescheduleMode && rescheduleSource?.id == cell.id && rescheduleSource.courseName == cell.courseName
+                                            val isBeingDragged = draggedCell?.id == cell.id && draggedCell?.courseName == cell.courseName
+                                            val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
+                                            val isOngoing = highlightToday &&
+                                                day == todayDay &&
+                                                activeThisWeek &&
+                                                !cell.isMovedOut &&
+                                                currentOngoingCombineSection == cell.sectionIndex
+                                            val blockLeft = dayColumnWidth * block.leftFraction + BlockGap / 2
+                                            val blockWidth = (dayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(18.dp)
 
-                                                        CourseBlock(
-                                                            cell = cell,
-                                                            selectedWeek = selectedWeek,
-                                                            isDark = isDark,
-                                                            dense = dense,
-                                                            isOngoing = isOngoing,
-                                                            nameMaxLines = when {
-                                                                stacked -> 2
-                                                                dense -> 3
-                                                                else -> 2
-                                                            },
-                                                            showTeacher = !stacked,
-                                                            rescheduleMode = rescheduleMode,
-                                                            selectedForReschedule = isSourceSelected,
-                                                            isBeingDragged = isBeingDragged,
-                                                            onClick = {
-                                                                if (cell.isMovedOut) {
-                                                                    if (rescheduleMode && rescheduleSource != null) {
-                                                                        val targetPeriod = if (sectionMode == SectionMode.BASE) {
-                                                                            baseRowRangeOf(cell.sectionIndex).first
-                                                                        } else cell.sectionIndex
-                                                                        onRescheduleCellTap(day, targetPeriod)
-                                                                    } else {
-                                                                        onMovedOutClick(cell)
-                                                                    }
-                                                                } else {
-                                                                    onCourseClick(cell)
-                                                                }
-                                                            },
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .weight(1f)
-                                                        )
+                                            CourseBlock(
+                                                cell = cell,
+                                                selectedWeek = selectedWeek,
+                                                isDark = isDark,
+                                                dense = dense,
+                                                isOngoing = isOngoing,
+                                                nameMaxLines = when {
+                                                    block.stacked -> 2
+                                                    dense -> 3
+                                                    else -> 2
+                                                },
+                                                showTeacher = !block.stacked && block.height >= 64.dp,
+                                                rescheduleMode = rescheduleMode,
+                                                selectedForReschedule = isSourceSelected,
+                                                isBeingDragged = isBeingDragged,
+                                                onClick = {
+                                                    if (cell.isMovedOut) {
+                                                        if (rescheduleMode && rescheduleSource != null) {
+                                                            onRescheduleCellTap(day, block.rowRange.first)
+                                                        } else {
+                                                            onMovedOutClick(cell)
+                                                        }
+                                                    } else {
+                                                        onCourseClick(cell)
                                                     }
-                                                }
-                                            }
+                                                },
+                                                modifier = Modifier
+                                                    .offset(x = blockLeft, y = block.top)
+                                                    .width(blockWidth)
+                                                    .height(block.height)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -809,12 +931,12 @@ internal fun TimetableGrid(
                                     floatingCell.id
                                 )
                                 val colors = CourseColorPalette.cardColors(key = key, dark = isDark, muted = false)
-                                val shape = RoundedCornerShape(14.dp)
+                                val shape = RoundedCornerShape(BlockCornerRadius)
                                 Column(
                                     modifier = Modifier
                                         .zIndex(20f)
                                         .offset { IntOffset(previewPos.x.roundToInt(), previewPos.y.roundToInt()) }
-                                        .width(dayColumnWidth - BlockGap)
+                                        .width(dragBlockWidth)
                                         .height(dragBlockHeight)
                                         .graphicsLayer {
                                             scaleX = 1.05f
@@ -825,7 +947,7 @@ internal fun TimetableGrid(
                                         .clip(shape)
                                         .background(colors.container)
                                         .border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                                        .padding(horizontal = if (dense) BlockHorizontalPadding else 10.dp, vertical = 6.dp),
+                                        .padding(horizontal = if (dense) BlockHorizontalPadding else 10.dp, vertical = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
@@ -876,7 +998,7 @@ private fun CourseBlock(
 ) {
     if (cell.isMovedOut) {
         val outlineColor = MaterialTheme.colorScheme.outlineVariant
-        val shape = RoundedCornerShape(14.dp)
+        val shape = RoundedCornerShape(BlockCornerRadius)
         Column(
             modifier = modifier
                 .clip(shape)
@@ -884,7 +1006,7 @@ private fun CourseBlock(
                 .drawBehind {
                     drawRoundRect(
                         color = outlineColor,
-                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                        cornerRadius = CornerRadius(BlockCornerRadius.toPx(), BlockCornerRadius.toPx()),
                         style = Stroke(
                             width = 1.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
@@ -892,7 +1014,7 @@ private fun CourseBlock(
                     )
                 }
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (dense) BlockHorizontalPadding else 10.dp, vertical = 5.dp),
+                .padding(horizontal = if (dense) BlockHorizontalPadding else 10.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
@@ -934,7 +1056,7 @@ private fun CourseBlock(
     val colors = remember(key, isDark, active) {
         CourseColorPalette.cardColors(key = key, dark = isDark, muted = !active)
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BlockCornerRadius)
 
     val hasBadge = cell.isCustomCourse || cell.isRescheduled
     val nameLines = when {
@@ -990,9 +1112,9 @@ private fun CourseBlock(
                 .fillMaxSize()
                 .padding(
                     horizontal = if (dense) BlockHorizontalPadding else 10.dp,
-                    vertical = if (dense) 5.dp else 6.dp
+                    vertical = if (dense) 4.dp else 6.dp
                 ),
-            verticalArrangement = Arrangement.spacedBy(1.5.dp)
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             if (hasBadge) {
                 val badgeLabel = when {

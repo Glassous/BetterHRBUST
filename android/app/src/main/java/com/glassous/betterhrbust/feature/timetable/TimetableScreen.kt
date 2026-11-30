@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -42,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -112,9 +115,20 @@ private fun viewModeOfStored(value: String?): TimetableViewMode =
 /** 周视图列顺序（稳定实例，避免每次重组都新建列表）。 */
 private val WeekDays = (1..7).toList()
 
+/** 一次性课表定位请求（例如 AI 通知保存成功后自动跳转到目标周次并弹出提示）。 */
+data class TimetableJumpRequest(
+    val week: Int,
+    val day: Int,
+    val message: String = "",
+    val token: Long = System.nanoTime()
+)
+
 @Composable
 fun TimetableScreen(
     openRequest: Int = 0,
+    onOpenNoticeImport: () -> Unit = {},
+    pendingJump: TimetableJumpRequest? = null,
+    onPendingJumpHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -446,6 +460,18 @@ fun TimetableScreen(
         }
     }
 
+    // 一次性定位请求（AI 通知导入完成后定位目标周次与星期，消费一次，避免配置变更重复触发）
+    LaunchedEffect(pendingJump?.token) {
+        val jump = pendingJump ?: return@LaunchedEffect
+        val targetWeek = jump.week.coerceIn(1, maxTeachingWeek)
+        val targetDay = jump.day.coerceIn(1, 7)
+        navigateTo(targetWeek, targetDay)
+        if (jump.message.isNotBlank()) {
+            notifyMessage(jump.message)
+        }
+        onPendingJumpHandled()
+    }
+
     // 教务当前周变化（同步完成后）跟随到新的当前周
     LaunchedEffect(prefs?.currentTeachingWeek) {
         val week = prefs?.currentTeachingWeek ?: return@LaunchedEffect
@@ -601,6 +627,7 @@ fun TimetableScreen(
                         rescheduleSource?.let { openRescheduleFromDetail(it) }
                     },
                     onQuickAdd = { openQuickAdd() },
+                    onImportNotice = onOpenNoticeImport,
                     selectedWeek = dragTargetWeek ?: selectedWeek,
                     currentWeek = currentWeek,
                     selectedWeekStart = selectedWeekStart,
@@ -900,6 +927,7 @@ private fun TimetableControlBar(
     onClearRescheduleSource: () -> Unit,
     onPickTargetFromBanner: () -> Unit,
     onQuickAdd: () -> Unit,
+    onImportNotice: () -> Unit,
     selectedWeek: Int,
     currentWeek: Int,
     selectedWeekStart: LocalDate?,
@@ -953,24 +981,110 @@ private fun TimetableControlBar(
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 主控行：大气周次标题 + 右侧简洁工具簇
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 左侧：可点击周次标题 + 动态副标题
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onPickWeek)
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val singleRowMinWidth = 98.dp + 271.dp * fontScale
+                val useTwoRow = maxWidth < singleRowMinWidth
+
+                @Composable
+                fun RowScope.BackToNowPill() {
+                    AnimatedVisibility(
+                        visible = !atNow,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally()
+                    ) {
+                        Surface(
+                            shape = AppShapes.Pill,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .heightIn(min = 34.dp)
+                                .clip(AppShapes.Pill)
+                                .clickable(onClick = onBackToNow)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (isDayView) "今天" else "本周",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                @Composable
+                fun QuickIconButtons() {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onQuickAdd)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "添加实验或课程",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = if (rescheduleMode) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { showOptionsSheet = true }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = "课表显示与调课选项",
+                                    tint = if (rescheduleMode) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                @Composable
+                fun WeekTitleTrigger(modifier: Modifier = Modifier) {
+                    Row(
+                        modifier = modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onPickWeek)
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = "第 $selectedWeek 周",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -983,6 +1097,10 @@ private fun TimetableControlBar(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+
+                @Composable
+                fun SubtitleLine(modifier: Modifier = Modifier) {
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
@@ -991,84 +1109,101 @@ private fun TimetableControlBar(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = modifier
                     )
                 }
 
-                // 右侧：回本周/今天 + 周/日切换 + 加课 + 显示选项
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AnimatedVisibility(
-                        visible = !atNow,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally()
+                if (useTwoRow) {
+                    // 窄屏 / 大字体双行稳定布局：首行周次 + 圆形工具，次行副标题 + 回本周 + 周/日切换；
+                    // 回本周按钮出现/消失绝不挤压任何文字，也不改变控制栏总高度。
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Surface(
-                            shape = AppShapes.Pill,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                        Row(
                             modifier = Modifier
-                                .clip(AppShapes.Pill)
-                                .clickable(onClick = onBackToNow)
+                                .fillMaxWidth()
+                                .heightIn(min = 38.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (isDayView) "今天" else "本周",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
+                            WeekTitleTrigger(modifier = Modifier.weight(1f, fill = false))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            QuickIconButtons()
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 36.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SubtitleLine(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BackToNowPill()
+                                SegmentedToggle(
+                                    options = TimetableViewMode.entries.map { it to it.label },
+                                    selected = viewMode,
+                                    onSelect = onViewModeChange
+                                )
+                            }
                         }
                     }
-
-                    SegmentedToggle(
-                        options = TimetableViewMode.entries.map { it to it.label },
-                        selected = viewMode,
-                        onSelect = onViewModeChange
-                    )
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                } else {
+                    // 标准手机（正常字号）与平板：单行整齐排列，右侧工具簇保持固有宽度不被挤压
+                    Row(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onQuickAdd)
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "添加实验或课程",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onPickWeek)
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "第 $selectedWeek 周",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ExpandMore,
+                                    contentDescription = "选择教学周",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            SubtitleLine()
                         }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (rescheduleMode) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable { showOptionsSheet = true }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = "课表显示与调课选项",
-                                tint = if (rescheduleMode) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.size(18.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BackToNowPill()
+                            SegmentedToggle(
+                                options = TimetableViewMode.entries.map { it to it.label },
+                                selected = viewMode,
+                                onSelect = onViewModeChange
                             )
+                            QuickIconButtons()
                         }
                     }
                 }
@@ -1347,6 +1482,52 @@ private fun TimetableControlBar(
                     }
                 }
 
+                // AI 通知调课 / 补课导入
+                Surface(
+                    shape = middleOptionShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(middleOptionShape)
+                        .clickable {
+                            showOptionsSheet = false
+                            onImportNotice()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "AI 导入调课或补课通知",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "粘贴通知或截取图片，DeepSeek 识别后预览确认保存",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 // 调课模式
                 Surface(
                     shape = middleOptionShape,
@@ -1543,6 +1724,7 @@ private fun TimetableContent(
 
     HorizontalPager(
         state = pagerState,
+        verticalAlignment = Alignment.Top,
         beyondViewportPageCount = 1,
         userScrollEnabled = !isGridDragging,
         modifier = Modifier.fillMaxSize()
@@ -1633,6 +1815,18 @@ private fun TimetableContent(
                 rescheduleSource = rescheduleSource,
                 isValidRescheduleTarget = { targetDay, targetPeriod ->
                     val src = rescheduleSource ?: return@TimetableGrid false
+                    val existing = overrides.reschedules.firstOrNull { it.id == src.rescheduleId }
+                    val match = TimetableOverrides.buildRescheduleSourceMatch(src, existing)
+                    TimetableOverrides.isDifferentRescheduleTarget(
+                        match,
+                        targetDay,
+                        targetPeriod,
+                        sectionMode,
+                        sourceWeek = existing?.week ?: rescheduleSourceWeek,
+                        targetWeek = displayWeek
+                    )
+                },
+                isValidDragTarget = { src, targetDay, targetPeriod ->
                     val existing = overrides.reschedules.firstOrNull { it.id == src.rescheduleId }
                     val match = TimetableOverrides.buildRescheduleSourceMatch(src, existing)
                     TimetableOverrides.isDifferentRescheduleTarget(

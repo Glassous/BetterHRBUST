@@ -31,6 +31,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -58,6 +60,7 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.NavigationDock
 import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
+import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
 import com.glassous.betterhrbust.core.ui.components.navigationDockInset
 import com.glassous.betterhrbust.core.ui.components.navigationDockStartPadding
 import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseConnection
@@ -80,6 +83,8 @@ import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
+import com.glassous.betterhrbust.feature.timetable.NoticeImportScreen
+import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
 import com.glassous.betterhrbust.navigation.*
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
@@ -231,6 +236,7 @@ fun MainAppScaffold(
     val currentDestination = navBackStackEntry?.destination
 
     var showReLogin by remember { mutableStateOf(false) }
+    var pendingTimetableJump by remember { mutableStateOf<TimetableJumpRequest?>(null) }
     // 重新登录覆盖层：打开滑入、关闭滑出；返回交给系统默认处理
     var reLoginRendered by remember { mutableStateOf(false) }
     val reLoginSlide = remember { Animatable(1f) }
@@ -487,6 +493,13 @@ fun MainAppScaffold(
                             dockCollapsed = dockCollapsed,
                             pendingTab = latestRequestedTab,
                             onPendingTabHandled = onPendingTabHandled,
+                            pendingTimetableJump = pendingTimetableJump,
+                            onTimetableJumpHandled = { pendingTimetableJump = null },
+                            onOpenNoticeImport = {
+                                navController.navigate(NoticeImportRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(MainRoute) { inclusive = true }
@@ -507,6 +520,13 @@ fun MainAppScaffold(
                             dockCollapsed = dockCollapsed,
                             pendingTab = latestRequestedTab,
                             onPendingTabHandled = onPendingTabHandled,
+                            pendingTimetableJump = pendingTimetableJump,
+                            onTimetableJumpHandled = { pendingTimetableJump = null },
+                            onOpenNoticeImport = {
+                                navController.navigate(NoticeImportRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(DashboardRoute) { inclusive = true }
@@ -523,6 +543,21 @@ fun MainAppScaffold(
                     // 二级页面：作为 NavHost 目的地承载，
                     // 返回手势由 Navigation 组件接入系统原生预测性返回动画；
                     // 统一套 SecondaryPageSurface，返回时整页不透明滑出并带圆角
+                    composable<NoticeImportRoute> {
+                        SecondaryPageSurface {
+                            NoticeImportScreen(
+                                onBack = { navController.popBackStack() },
+                                onSaved = { targetWeek, targetDay, feedback ->
+                                    pendingTimetableJump = TimetableJumpRequest(
+                                        week = targetWeek,
+                                        day = targetDay,
+                                        message = feedback
+                                    )
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                    }
                     // 本科教学进程（入口：首页「功能导航」宫格）
                     composable<TeachingProcessRoute> {
                         SecondaryPageSurface {
@@ -650,6 +685,11 @@ fun MainPagerScreen(
     pendingTab: Int? = null,
     /** 消费小部件跳转请求（切页后调用） */
     onPendingTabHandled: () -> Unit = {},
+    /** AI 通知导入保存后的一次性课表周次跳转请求 */
+    pendingTimetableJump: TimetableJumpRequest? = null,
+    onTimetableJumpHandled: () -> Unit = {},
+    /** 打开独立 AI 通知导入页面 */
+    onOpenNoticeImport: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -682,6 +722,14 @@ fun MainPagerScreen(
         tabIndex = index
         pagerState.scrollToPage(index)
         onPendingTabHandled()
+    }
+
+    // AI 通知导入保存后：自动切换到「课表」Tab，由 TimetableScreen 消费一次性周次定位请求
+    LaunchedEffect(pendingTimetableJump?.token) {
+        if (pendingTimetableJump != null) {
+            tabIndex = MainActivity.TAB_TIMETABLE
+            pagerState.scrollToPage(MainActivity.TAB_TIMETABLE)
+        }
     }
 
     // 首帧落位到持久化的折叠态：用户手动展开 / 折叠后写回偏好，冷启动沿用
@@ -741,7 +789,12 @@ fun MainPagerScreen(
         ) { page ->
             when (page) {
                 0 -> DashboardScreen(onNavigate = onDashboardNavigate)
-                1 -> TimetableScreen(openRequest = timetableOpenRequest)
+                1 -> TimetableScreen(
+                    openRequest = timetableOpenRequest,
+                    onOpenNoticeImport = onOpenNoticeImport,
+                    pendingJump = pendingTimetableJump,
+                    onPendingJumpHandled = onTimetableJumpHandled
+                )
                 2 -> AcademicHubScreen(
                     subTab = academicSubTab,
                     onSubTabChange = { academicSubTab = it }
@@ -766,6 +819,11 @@ fun MainPagerScreen(
             },
             collapseState = if (isTablet) dockCollapseState else null,
             vertical = isTablet,
+            leadingAction = NavigationDockLeadingAction(
+                glyph = Icons.Default.AutoAwesome,
+                contentDescription = "AI 导入调课或补课通知",
+                onClick = onOpenNoticeImport
+            ),
             // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
             // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
             onManualCollapseChange = if (isTablet) {
