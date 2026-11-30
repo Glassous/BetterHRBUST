@@ -79,3 +79,102 @@ fun sectionOfBasePeriod(period: Int): Int = (period.coerceIn(1, BaseSlots.size) 
 
 /** 节次时间展示文案，如 `13:30 - 15:10`。 */
 fun slotRangeText(slot: TimeSlot): String = "${slot.start} - ${slot.end}"
+
+/** 课程在当日的实时进度状态。 */
+enum class CourseTimeStatus {
+    ONGOING,
+    UPCOMING,
+    FINISHED,
+    NONE
+}
+
+/** 当前时间在时间轴上的高亮信息（对应节次序号 + 状态）。 */
+data class CurrentSlotHighlight(
+    val period: Int,
+    val status: CourseTimeStatus,
+    /** 当前时间在该节次内的进度比例 [0f, 1f]；若处于课间/课前则为 null。 */
+    val progressInSlot: Float?
+)
+
+/** 将 `HH:mm` 转为当天分钟数（如 `08:10` → 490）。 */
+fun parseSlotMinutes(hhmm: String): Int {
+    val parts = hhmm.split(":")
+    if (parts.size != 2) return 0
+    val h = parts[0].toIntOrNull() ?: return 0
+    val m = parts[1].toIntOrNull() ?: return 0
+    return h * 60 + m
+}
+
+/**
+ * 根据当前分钟数计算时间轴上需要高亮的节次与实时进度。
+ * 仅在 07:30 ~ 21:40 的教学时段内返回高亮；放学后返回 null。
+ */
+fun resolveCurrentSlotHighlight(nowMinutes: Int, mode: SectionMode): CurrentSlotHighlight? {
+    val slots = slotsOf(mode)
+    if (slots.isEmpty()) return null
+    val firstStart = parseSlotMinutes(slots.first().start)
+    val lastEnd = parseSlotMinutes(slots.last().end)
+    if (nowMinutes < firstStart - 40 || nowMinutes > lastEnd + 10) return null
+
+    for (slot in slots) {
+        val start = parseSlotMinutes(slot.start)
+        val end = parseSlotMinutes(slot.end)
+        if (nowMinutes in start..end) {
+            val fraction = ((nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)).coerceIn(0f, 1f)
+            return CurrentSlotHighlight(
+                period = slot.period,
+                status = CourseTimeStatus.ONGOING,
+                progressInSlot = fraction
+            )
+        }
+        if (nowMinutes < start) {
+            return CurrentSlotHighlight(
+                period = slot.period,
+                status = CourseTimeStatus.UPCOMING,
+                progressInSlot = null
+            )
+        }
+    }
+    return null
+}
+
+/**
+ * 计算当天某大节课程的实时状态。
+ * @param nextUpcomingSection 当天尚未开始的最早一节大节序号（用于在多节未开始课程中仅高亮“即将开始”的那一节）。
+ */
+fun resolveCourseTimeStatus(
+    sectionIndex: Int,
+    nowMinutes: Int,
+    nextUpcomingSection: Int?
+): CourseTimeStatus {
+    val slot = CombineSlots.getOrNull(sectionIndex - 1) ?: return CourseTimeStatus.NONE
+    val start = parseSlotMinutes(slot.start)
+    val end = parseSlotMinutes(slot.end)
+    return when {
+        nowMinutes in start..end -> CourseTimeStatus.ONGOING
+        nowMinutes > end -> CourseTimeStatus.FINISHED
+        nextUpcomingSection != null && sectionIndex == nextUpcomingSection -> CourseTimeStatus.UPCOMING
+        else -> CourseTimeStatus.NONE
+    }
+}
+
+/**
+ * 计算周视图应展示的星期列：
+ * - 关闭智能隐藏或处于调课模式时固定返回周一至周日 7 列；
+ * - 开启智能隐藏时，若周末存在课程或当前周正值周末，则展开 7 列，否则仅展示周一至周五 5 列。
+ */
+fun resolveVisibleWeekDays(
+    cells: List<com.glassous.betterhrbust.core.model.TimetableCell>,
+    hideEmptyWeekend: Boolean,
+    todayDay: Int,
+    isCurrentWeek: Boolean,
+    rescheduleMode: Boolean
+): List<Int> {
+    if (!hideEmptyWeekend || rescheduleMode) return (1..7).toList()
+    val hasWeekendCourse = cells.any { it.day >= 6 }
+    return if (hasWeekendCourse || (isCurrentWeek && todayDay >= 6)) {
+        (1..7).toList()
+    } else {
+        (1..5).toList()
+    }
+}

@@ -4,9 +4,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -19,12 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
-/** 每行展示的周次数量。 */
-private const val WeeksPerRow = 6
+/** 每行展示的周次数量（5 列，增大单手点击热区）。 */
+private const val WeeksPerRow = 5
 
 /**
- * 教学周选择弹窗（对齐 Web 的周选择卡片）：
- * 1..[MaxTeachingWeek] 网格排列，当前教学周以「本周」标注，选中周高亮。
+ * 教学周选择底部面板：
+ * 5 列 M3E 质感网格排列，提供一键「回到本周」快捷按钮与清晰选中态。
  */
 @Composable
 internal fun WeekPickerSheet(
@@ -37,7 +41,7 @@ internal fun WeekPickerSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = AppShapes.Sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -45,34 +49,63 @@ internal fun WeekPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "选择教学周",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = if(calendarKnown) "共 $maxTeachingWeek 周" else "校历待确认 · 暂列 $maxTeachingWeek 周",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "选择教学周",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (calendarKnown) "本学期共 $maxTeachingWeek 周 · 当前第 $currentWeek 周"
+                        else "校历待确认 · 暂列 $maxTeachingWeek 周",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (selectedWeek != currentWeek) {
+                    Surface(
+                        shape = AppShapes.Pill,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .clip(AppShapes.Pill)
+                            .clickable { onSelect(currentWeek) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Today,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "回到本周",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 (1..maxTeachingWeek).chunked(WeeksPerRow).forEach { rowWeeks ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowWeeks.forEach { week ->
                             WeekChip(
@@ -83,7 +116,6 @@ internal fun WeekPickerSheet(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        // 末行不足时补占位，保持与上一行等宽对齐
                         repeat(WeeksPerRow - rowWeeks.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
@@ -113,27 +145,33 @@ private fun WeekChip(
     val content = when {
         isSelected -> MaterialTheme.colorScheme.onPrimary
         isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
     }
+    val chipShape = RoundedCornerShape(16.dp)
 
     Column(
         modifier = modifier
-            .clip(AppShapes.Pill)
+            .clip(chipShape)
             .background(container)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Text(
             text = "$week",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (isSelected || isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (isSelected || isCurrent) FontWeight.Bold else FontWeight.Medium,
             color = content
         )
         Text(
-            text = if (isCurrent) "本周" else "",
+            text = if (isCurrent) "本周" else "周",
             style = MaterialTheme.typography.labelSmall,
-            color = if (isCurrent) content else Color.Transparent
+            color = when {
+                isCurrent -> content.copy(alpha = 0.9f)
+                isSelected -> content.copy(alpha = 0.75f)
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+            }
         )
     }
 }

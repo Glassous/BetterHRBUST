@@ -25,6 +25,8 @@ data class AppPreferences(
     val timetableSectionMode: String = "COMBINE",
     /** 课表是否只显示所选周次实际开设的课程（隐藏「非本周」课程） */
     val timetableOnlyCurrentWeek: Boolean = false,
+    /** 课表周视图在周末无课时是否智能隐藏周六周日（扩大课程块宽度） */
+    val timetableHideEmptyWeekend: Boolean = true,
     /** 教学进程页「我的班级」（教学进程表里的班级名，空串表示未指定） */
     val teachingProcessClass: String = "",
     /** 「我的班级」所在校区（用于确认来源，空串表示未记录） */
@@ -86,6 +88,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_TIMETABLE_VIEW_MODE = stringPreferencesKey("timetable_view_mode")
         private val KEY_TIMETABLE_SECTION_MODE = stringPreferencesKey("timetable_section_mode")
         private val KEY_TIMETABLE_ONLY_CURRENT_WEEK = booleanPreferencesKey("timetable_only_current_week")
+        private val KEY_TIMETABLE_HIDE_EMPTY_WEEKEND = booleanPreferencesKey("timetable_hide_empty_weekend")
         private val KEY_TEACHING_PROCESS_CLASS = stringPreferencesKey("teaching_process_class")
         private val KEY_TEACHING_PROCESS_CAMPUS = stringPreferencesKey("teaching_process_campus")
         private val KEY_DARK_THEME = stringPreferencesKey("dark_theme") // "system", "dark", "light"
@@ -145,6 +148,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             timetableViewMode = prefs[KEY_TIMETABLE_VIEW_MODE] ?: "WEEK",
             timetableSectionMode = prefs[KEY_TIMETABLE_SECTION_MODE] ?: "COMBINE",
             timetableOnlyCurrentWeek = prefs[KEY_TIMETABLE_ONLY_CURRENT_WEEK] ?: false,
+            timetableHideEmptyWeekend = prefs[KEY_TIMETABLE_HIDE_EMPTY_WEEKEND] ?: true,
             teachingProcessClass = prefs[KEY_TEACHING_PROCESS_CLASS] ?: "",
             teachingProcessCampus = prefs[KEY_TEACHING_PROCESS_CAMPUS] ?: "",
             darkTheme = darkThemeBool,
@@ -314,6 +318,13 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     suspend fun setTimetableOnlyCurrentWeek(enabled: Boolean) {
         store.edit { prefs ->
             prefs[KEY_TIMETABLE_ONLY_CURRENT_WEEK] = enabled
+        }
+    }
+
+    /** 记忆课表「智能隐藏无课周末」开关，下次进入课表页时沿用 */
+    suspend fun setTimetableHideEmptyWeekend(enabled: Boolean) {
+        store.edit { prefs ->
+            prefs[KEY_TIMETABLE_HIDE_EMPTY_WEEKEND] = enabled
         }
     }
 

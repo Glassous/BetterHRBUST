@@ -1,22 +1,16 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-
 package com.glassous.betterhrbust.feature.timetable
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -26,26 +20,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +60,8 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
+import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -75,6 +73,8 @@ import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /** 调课弹窗状态。 */
@@ -140,9 +140,24 @@ fun TimetableScreen(
     var sectionMode by remember { mutableStateOf(SectionMode.COMBINE) }
     // 仅显示所选周次实际开设的课程（隐藏「非本周」课程）
     var onlyCurrentWeek by remember { mutableStateOf(false) }
+    // 周末无课时智能隐藏周六周日（仅展示周一至周五以加宽课程块）
+    var hideEmptyWeekend by remember { mutableStateOf(true) }
     // 用户是否已在本页调整过「周 / 日」「大节 / 小节」：调整过之后，迟到的偏好值不再回写覆盖
     var displayModeTouched by remember { mutableStateOf(false) }
     var showWeekPicker by remember { mutableStateOf(false) }
+
+    // 实时时间（每 30 秒更新一次，驱动周视图实时时间线与日视图「上课中 / 即将开始」状态）
+    var nowMinutes by remember {
+        val now = LocalTime.now()
+        mutableIntStateOf(now.hour * 60 + now.minute)
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = LocalTime.now()
+            nowMinutes = now.hour * 60 + now.minute
+            kotlinx.coroutines.delay(30_000L)
+        }
+    }
 
     var rescheduleMode by remember { mutableStateOf(false) }
     var rescheduleSource by remember { mutableStateOf<TimetableCell?>(null) }
@@ -172,17 +187,16 @@ fun TimetableScreen(
         viewMode = viewModeOfStored(loaded.timetableViewMode)
         sectionMode = sectionModeOfStored(loaded.timetableSectionMode)
         onlyCurrentWeek = loaded.timetableOnlyCurrentWeek
+        hideEmptyWeekend = loaded.timetableHideEmptyWeekend
     }
 
     val today = remember { LocalDate.now() }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
     var selectedDay by remember { mutableStateOf(todayDay) }
 
-    // 详情卡片：打开后保留课程引用（含退场动画期间），入场/退场由 detailShown 驱动
+    // 详情底部面板：分别承载已排课程与未排课课程
     var selectedCourseDetail by remember { mutableStateOf<TimetableCell?>(null) }
-    // 详情来源页码：共享元素 key 的一部分，用于与课表块配对
-    var selectedDetailPage by remember { mutableStateOf(0) }
-    var detailShown by remember { mutableStateOf(false) }
+    var selectedUnarrangedDetail by remember { mutableStateOf<UnarrangedCourse?>(null) }
 
     val isDayView = viewMode == TimetableViewMode.DAY
 
@@ -232,36 +246,28 @@ fun TimetableScreen(
     remember(timetableResult, timetableOverrides) {
         val allCells = timetableResult?.cells.orEmpty() +
             timetableOverrides.customCourses.map { TimetableOverrides.customCourseToCell(it, SectionMode.COMBINE) }
-        CourseColorPalette.register(
-            allCells.map {
-                CourseColorPalette.keyOf(it.courseName, it.courseSeq, it.courseId, it.id)
-            }
-        )
+        val cellKeys = allCells.map {
+            CourseColorPalette.keyOf(it.courseName, it.courseSeq, it.courseId, it.id)
+        }
+        val unarrangedKeys = timetableResult?.unarranged.orEmpty().map {
+            CourseColorPalette.keyOf(it.courseName, it.courseSeq, it.courseId, null)
+        }
+        CourseColorPalette.register(cellKeys + unarrangedKeys)
     }
 
     LaunchedEffect(selectedWeek, sectionMode) {
         rescheduleSource = null
     }
 
-    /**
-     * 打开课程详情卡片（共享元素从课表块过渡到卡片）。
-     *
-     * @param page 课程所在页码：共享元素 key 带页码，避免分页器预组合的相邻页出现同 key 课表块
-     */
-    fun openCourse(cell: TimetableCell, page: Int) {
+    fun openCourse(cell: TimetableCell) {
         selectedCourseDetail = cell
-        selectedDetailPage = page
-        detailShown = true
     }
 
-    /** 关闭课程详情卡片：只隐藏卡片，课程引用保留到退场动画结束。 */
     fun closeCourse() {
-        detailShown = false
+        selectedCourseDetail = null
     }
 
-    // 卡片展开期间拦截系统返回键
-    BackHandler(enabled = detailShown) { closeCourse() }
-    BackHandler(enabled = rescheduleMode && !detailShown) {
+    BackHandler(enabled = rescheduleMode && selectedCourseDetail == null && selectedUnarrangedDetail == null) {
         rescheduleMode = false
         rescheduleSource = null
     }
@@ -395,6 +401,18 @@ fun TimetableScreen(
         }
     }
 
+    fun enterRescheduleWithCourse(cell: TimetableCell) {
+        if (cell.isMovedOut) return
+        closeCourse()
+        rescheduleMode = true
+        if (AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)) {
+            rescheduleSource = cell
+        } else {
+            rescheduleSource = null
+            notifyMessage("已进入调课模式，请选择本周开设的课程")
+        }
+    }
+
     // 教务当前周变化（同步完成后）跟随到新的当前周
     LaunchedEffect(prefs?.currentTeachingWeek) {
         val week = prefs?.currentTeachingWeek ?: return@LaunchedEffect
@@ -479,12 +497,36 @@ fun TimetableScreen(
         }
     }
 
-    // 共享元素过渡作用域：以页面根容器承载（既提供根坐标，也承载过渡期间的浮层）
-    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
-        val scope = this
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TimetableControlBar(
+    val selectedWeekStart = remember(selectedWeek, prefs?.currentWeek, prefs?.currentWeekReferenceDate, maxTeachingWeek, today) {
+        SchoolCalendar.semesterOn(today)?.start?.plusWeeks((selectedWeek - 1).toLong())
+            ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
+                prefs?.currentWeek ?: 1,
+                prefs?.currentWeekReferenceDate.orEmpty(),
+                selectedWeek,
+                maxWeeks = maxTeachingWeek
+            )
+    }
+    val selectedWeekActiveCells = remember(timetableResult, timetableOverrides, selectedWeek, sectionMode) {
+        val raw = timetableResult?.cells.orEmpty()
+        if (raw.isEmpty() && timetableOverrides.customCourses.isEmpty()) emptyList()
+        else TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = raw,
+            week = selectedWeek,
+            sectionMode = sectionMode,
+            overrides = timetableOverrides
+        ).filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
+    }
+    val daysWithCoursesInSelectedWeek = remember(selectedWeekActiveCells) {
+        selectedWeekActiveCells.mapTo(HashSet()) { it.day }
+    }
+    val selectedWeekCourseCount = selectedWeekActiveCells.size
+    val selectedDayCourseCount = remember(selectedWeekActiveCells, selectedDay) {
+        selectedWeekActiveCells.count { it.day == selectedDay }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TimetableControlBar(
                     viewMode = viewMode,
                     onViewModeChange = { mode ->
                         displayModeTouched = true
@@ -502,6 +544,12 @@ fun TimetableScreen(
                         val next = !onlyCurrentWeek
                         onlyCurrentWeek = next
                         coroutineScope.launch { prefsManager.setTimetableOnlyCurrentWeek(next) }
+                    },
+                    hideEmptyWeekend = hideEmptyWeekend,
+                    onToggleHideEmptyWeekend = {
+                        val next = !hideEmptyWeekend
+                        hideEmptyWeekend = next
+                        coroutineScope.launch { prefsManager.setTimetableHideEmptyWeekend(next) }
                     },
                     rescheduleMode = rescheduleMode,
                     rescheduleSource = rescheduleSource,
@@ -522,9 +570,10 @@ fun TimetableScreen(
                     onQuickAdd = { openQuickAdd() },
                     selectedWeek = selectedWeek,
                     currentWeek = currentWeek,
-                    onWeekStep = { step ->
-                        navigateTo((selectedWeek + step).coerceIn(1, maxTeachingWeek), selectedDay)
-                    },
+                    selectedWeekStart = selectedWeekStart,
+                    selectedWeekCourseCount = selectedWeekCourseCount,
+                    selectedDayCourseCount = selectedDayCourseCount,
+                    daysWithCourses = daysWithCoursesInSelectedWeek,
                     onPickWeek = { showWeekPicker = true },
                     onBackToNow = {
                         // 周视图与日视图共用同一回归动作：选中周与选中日一并回到当下
@@ -566,15 +615,19 @@ fun TimetableScreen(
                             pagerState = pagerState,
                             sectionMode = sectionMode,
                             onlyCurrentWeek = onlyCurrentWeek,
+                            hideEmptyWeekend = hideEmptyWeekend,
                             currentWeek = currentWeek,
+                            todayDay = todayDay,
+                            nowMinutes = nowMinutes,
                             isDark = isDark,
                             rescheduleMode = rescheduleMode,
                             rescheduleSource = rescheduleSource,
-                            selectedDetail = selectedCourseDetail.takeIf { detailShown },
-                            sharedTransitionScope = scope,
-                            onCourseClick = { cell, page ->
+                            onCourseClick = { cell ->
                                 if (rescheduleMode) handleRescheduleCourseTap(cell)
-                                else openCourse(cell, page)
+                                else openCourse(cell)
+                            },
+                            onCourseLongPress = { cell ->
+                                if (!rescheduleMode) enterRescheduleWithCourse(cell)
                             },
                             onQuickAdd = { day, period -> openQuickAdd(day, period) },
                             onRescheduleCellTap = { targetDay, targetPeriod ->
@@ -585,65 +638,8 @@ fun TimetableScreen(
                                 openRescheduleDialog(src, targetDay, targetPeriod)
                             },
                             onMovedOutClick = { cell -> openMovedOutReschedule(cell) },
+                            onUnarrangedClick = { item -> selectedUnarrangedDetail = item },
                             onScheduleUnarranged = { item -> openQuickAddFromUnarranged(item) }
-                        )
-                    }
-                }
-            }
-
-            // 课程详情：居中卡片 + 背景模糊 + 遮罩（非弹窗，直接绘制在页面之上）
-            // 共享元素负责卡片的位置 / 尺寸变化，这里只做整体淡入淡出，避免两套缩放动画打架
-            AnimatedVisibility(
-                visible = detailShown,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(180))
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // 遮罩：命中测试止于本层，下方课表的下拉刷新 / 翻页 / 纵向滚动一并被阻断；
-                    // 点击卡片以外任意位置关闭
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = if (isDark) 0.55f else 0.35f))
-                            .dismissOnTap { closeCourse() }
-                    )
-                    val detail = selectedCourseDetail
-                    if (detail != null) {
-                        CourseDetailCard(
-                            cell = detail,
-                            page = selectedDetailPage,
-                            selectedWeek = selectedWeek,
-                            isDark = isDark,
-                            sharedTransitionScope = scope,
-                            animatedVisibilityScope = this@AnimatedVisibility,
-                            onEditCustom = {
-                                closeCourse()
-                                openEditCustom(detail)
-                            },
-                            onDeleteCustom = {
-                                closeCourse()
-                                coroutineScope.launch {
-                                    academicRepo.removeCustomCourse(studentId, detail.id)
-                                    syncWidgetsAndReminders()
-                                    notifyMessage("已从课表移除")
-                                }
-                            },
-                            onReschedule = {
-                                closeCourse()
-                                openRescheduleFromDetail(detail)
-                            },
-                            onRestoreReschedule = {
-                                closeCourse()
-                                coroutineScope.launch {
-                                    academicRepo.removeTimetableReschedule(studentId, detail.rescheduleId)
-                                    syncWidgetsAndReminders()
-                                    notifyMessage("已还原原排课")
-                                }
-                            },
-                            onDismiss = { closeCourse() },
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 24.dp, vertical = 32.dp)
                         )
                     }
                 }
@@ -655,7 +651,53 @@ fun TimetableScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = LocalBottomContentInset.current + 12.dp)
             )
-        }
+    }
+
+    val currentDetail = selectedCourseDetail
+    if (currentDetail != null) {
+        CourseDetailBottomSheet(
+            cell = currentDetail,
+            selectedWeek = selectedWeek,
+            isDark = isDark,
+            onEditCustom = {
+                closeCourse()
+                openEditCustom(currentDetail)
+            },
+            onDeleteCustom = {
+                closeCourse()
+                coroutineScope.launch {
+                    academicRepo.removeCustomCourse(studentId, currentDetail.id)
+                    syncWidgetsAndReminders()
+                    notifyMessage("已从课表移除")
+                }
+            },
+            onReschedule = {
+                closeCourse()
+                openRescheduleFromDetail(currentDetail)
+            },
+            onRestoreReschedule = {
+                closeCourse()
+                coroutineScope.launch {
+                    academicRepo.removeTimetableReschedule(studentId, currentDetail.rescheduleId)
+                    syncWidgetsAndReminders()
+                    notifyMessage("已还原原排课")
+                }
+            },
+            onDismiss = { closeCourse() }
+        )
+    }
+
+    val currentUnarrangedDetail = selectedUnarrangedDetail
+    if (currentUnarrangedDetail != null) {
+        UnarrangedDetailBottomSheet(
+            course = currentUnarrangedDetail,
+            isDark = isDark,
+            onSchedule = {
+                selectedUnarrangedDetail = null
+                openQuickAddFromUnarranged(currentUnarrangedDetail)
+            },
+            onDismiss = { selectedUnarrangedDetail = null }
+        )
     }
 
     if (showWeekPicker) {
@@ -755,7 +797,10 @@ fun TimetableScreen(
 }
 
 /**
- * 顶部控制栏：单行主控栏（周次切换 + 周/日切换 + 加课 + 更多设置）+ 按需展开的调课引导条 / 日视图星期条。
+ * 顶部控制栏：
+ * - 左侧大字号「第 X 周 ▾」标题 + 月份/本周/课数副标题，点击打开周次选择器；
+ * - 右侧平滑出现的「回本周/回今天」胶囊 + 周/日分段切换 + 圆形色调「+」「设置」按钮；
+ * - 按需展开的调课引导条；日视图下附加含日期与有课圆点标记的 7 日快捷条。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -766,6 +811,8 @@ private fun TimetableControlBar(
     onSectionModeChange: (SectionMode) -> Unit,
     onlyCurrentWeek: Boolean,
     onToggleOnlyCurrentWeek: () -> Unit,
+    hideEmptyWeekend: Boolean,
+    onToggleHideEmptyWeekend: () -> Unit,
     rescheduleMode: Boolean,
     rescheduleSource: TimetableCell?,
     onToggleRescheduleMode: () -> Unit,
@@ -774,7 +821,10 @@ private fun TimetableControlBar(
     onQuickAdd: () -> Unit,
     selectedWeek: Int,
     currentWeek: Int,
-    onWeekStep: (Int) -> Unit,
+    selectedWeekStart: LocalDate?,
+    selectedWeekCourseCount: Int,
+    selectedDayCourseCount: Int,
+    daysWithCourses: Set<Int>,
     onPickWeek: () -> Unit,
     onBackToNow: () -> Unit,
     selectedDay: Int,
@@ -783,73 +833,97 @@ private fun TimetableControlBar(
     modifier: Modifier = Modifier
 ) {
     var showOptionsSheet by remember { mutableStateOf(false) }
+    val isDayView = viewMode == TimetableViewMode.DAY
+    val atNow = selectedWeek == currentWeek && (!isDayView || selectedDay == todayDay)
+
+    val subtitleText = remember(
+        viewMode,
+        selectedWeek,
+        currentWeek,
+        selectedDay,
+        todayDay,
+        selectedWeekStart,
+        selectedWeekCourseCount,
+        selectedDayCourseCount
+    ) {
+        if (isDayView) {
+            val date = selectedWeekStart?.plusDays((selectedDay - 1).toLong())
+            val datePrefix = date?.format(DateTimeFormatter.ofPattern("M月d日")) ?: DayNames[selectedDay - 1]
+            val dayStatus = if (selectedWeek == currentWeek && selectedDay == todayDay) "今天" else DayNames[selectedDay - 1]
+            val parts = listOfNotNull(
+                datePrefix,
+                dayStatus.takeIf { it != datePrefix },
+                if (selectedDayCourseCount > 0) "${selectedDayCourseCount} 节课" else "无课"
+            )
+            parts.joinToString(" · ")
+        } else {
+            val monthPrefix = selectedWeekStart?.let { "${it.monthValue}月" }
+            val weekTag = if (selectedWeek == currentWeek) "本周" else "非本周"
+            val countTag = if (selectedWeekCourseCount > 0) "${selectedWeekCourseCount} 节课" else "本周无课"
+            listOfNotNull(monthPrefix, weekTag, countTag).joinToString(" · ")
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = LocalTopContentInset.current)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-            Spacer(modifier = Modifier.height(6.dp))
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 单行主控栏
+            // 主控行：大气周次标题 + 右侧简洁工具簇
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // 左侧：周次步进与选择
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { onWeekStep(-1) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ChevronLeft,
-                            contentDescription = "上一周",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(AppShapes.Pill)
-                            .clickable(onClick = onPickWeek)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                // 左侧：可点击周次标题 + 动态副标题
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onPickWeek)
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "第 $selectedWeek 周",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Icon(
                             imageVector = Icons.Default.ExpandMore,
                             contentDescription = "选择教学周",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(
-                        onClick = { onWeekStep(1) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "下一周",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selectedWeek == currentWeek) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
                 }
 
-                // 右侧：回归今天/本周 + 周/日切换 + 加课 + 更多
+                // 右侧：回本周/今天 + 周/日切换 + 加课 + 显示选项
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val isDayView = viewMode == TimetableViewMode.DAY
-                    val atNow = selectedWeek == currentWeek && (!isDayView || selectedDay == todayDay)
-                    if (!atNow) {
+                    AnimatedVisibility(
+                        visible = !atNow,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally()
+                    ) {
                         Surface(
                             shape = AppShapes.Pill,
                             color = MaterialTheme.colorScheme.primaryContainer,
@@ -860,9 +934,9 @@ private fun TimetableControlBar(
                             Text(
                                 text = if (isDayView) "今天" else "本周",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -873,26 +947,48 @@ private fun TimetableControlBar(
                         onSelect = onViewModeChange
                     )
 
-                    IconButton(
-                        onClick = onQuickAdd,
-                        modifier = Modifier.size(36.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onQuickAdd)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "添加实验或课程",
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "添加实验或课程",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
 
-                    IconButton(
-                        onClick = { showOptionsSheet = true },
-                        modifier = Modifier.size(36.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (rescheduleMode) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { showOptionsSheet = true }
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "课表显示与调课选项",
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "课表显示与调课选项",
+                                tint = if (rescheduleMode) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -908,25 +1004,37 @@ private fun TimetableControlBar(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 4.dp)
+                        .padding(top = 8.dp, bottom = 2.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (rescheduleSource == null) {
-                                "第 $selectedWeek 周调课：轻点选课或长按拖拽"
-                            } else {
-                                "已选「${rescheduleSource.courseName}」，轻点目标格"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (rescheduleSource == null) {
+                                    "第 $selectedWeek 周调课：轻点选课或长按拖拽"
+                                } else {
+                                    "已选「${rescheduleSource.courseName}」，轻点目标格"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (rescheduleSource != null) {
                                 Text(
@@ -952,7 +1060,7 @@ private fun TimetableControlBar(
                             Text(
                                 text = "退出",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .clip(AppShapes.Pill)
@@ -964,57 +1072,72 @@ private fun TimetableControlBar(
                 }
             }
 
-            if (viewMode == TimetableViewMode.DAY) {
-                Spacer(modifier = Modifier.height(6.dp))
+            // 日视图专属 7 日选择条：展示星期 + 日期号 + 有课微圆点
+            AnimatedVisibility(
+                visible = isDayView,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     for (day in 1..7) {
                         val isSelected = day == selectedDay
-                        val isToday = day == todayDay
+                        val isToday = selectedWeek == currentWeek && day == todayDay
+                        val hasCourse = day in daysWithCourses
+                        val dateNum = selectedWeekStart?.plusDays((day - 1).toLong())?.dayOfMonth
+
+                        val bgColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                isToday -> MaterialTheme.colorScheme.primaryContainer
+                                else -> Color.Transparent
+                            },
+                            label = "dayStripBg"
+                        )
+                        val fgColor = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(AppShapes.Pill)
-                                .background(
-                                    when {
-                                        isSelected -> MaterialTheme.colorScheme.primary
-                                        isToday -> MaterialTheme.colorScheme.primaryContainer
-                                        else -> Color.Transparent
-                                    }
-                                )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(bgColor)
                                 .clickable { onSelectDay(day) }
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = DayShortNames[day - 1],
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
-                                color = when {
-                                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                                    isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected || isToday) fgColor.copy(alpha = 0.85f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (isToday) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            }
-                                        )
-                                )
-                            }
+                            Text(
+                                text = dateNum?.toString() ?: "—",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                                color = fgColor
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            !hasCourse -> Color.Transparent
+                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                            else -> MaterialTheme.colorScheme.primary
+                                        }
+                                    )
+                            )
                         }
                     }
                 }
@@ -1022,97 +1145,136 @@ private fun TimetableControlBar(
 
             Spacer(modifier = Modifier.height(6.dp))
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            thickness = 0.5.dp
-        )
     }
 
     if (showOptionsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showOptionsSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = AppShapes.Sheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "课表显示与工具",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
 
-                // 节次显示模式
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // 显示偏好分组卡片
+                Surface(
+                    shape = AppShapes.BentoCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                        Text(
-                            text = "节次粒度",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "切换大节（两节合并）或小节显示",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    SegmentedToggle(
-                        options = SectionMode.entries.map { it to it.label },
-                        selected = sectionMode,
-                        onSelect = onSectionModeChange
-                    )
-                }
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // 节次显示模式
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "节次粒度",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "切换大节（两节合并）或小节显示",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            SegmentedToggle(
+                                options = SectionMode.entries.map { it to it.label },
+                                selected = sectionMode,
+                                onSelect = onSectionModeChange
+                            )
+                        }
 
-                // 仅看本周课程
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AppShapes.InnerCard)
-                        .clickable { onToggleOnlyCurrentWeek() }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "仅看本周课程",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "隐藏非当前所选教学周的灰色课程块",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = onlyCurrentWeek,
-                        onCheckedChange = { onToggleOnlyCurrentWeek() }
-                    )
-                }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        // 智能隐藏无课周末
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(AppShapes.InnerCard)
+                                .clickable { onToggleHideEmptyWeekend() }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "智能隐藏无课周末",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "周六日无课时仅展示周一至周五，课程块更宽敞",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = hideEmptyWeekend,
+                                onCheckedChange = { onToggleHideEmptyWeekend() }
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        // 仅看本周课程
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(AppShapes.InnerCard)
+                                .clickable { onToggleOnlyCurrentWeek() }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "仅看本周课程",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "隐藏非当前所选教学周的灰色课程块",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = onlyCurrentWeek,
+                                onCheckedChange = { onToggleOnlyCurrentWeek() }
+                            )
+                        }
+                    }
+                }
 
                 // 调课模式
                 Surface(
-                    shape = AppShapes.InnerCard,
+                    shape = AppShapes.BentoCard,
                     color = if (rescheduleMode) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        MaterialTheme.colorScheme.surfaceContainerLowest
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(AppShapes.InnerCard)
+                        .clip(AppShapes.BentoCard)
                         .clickable {
                             showOptionsSheet = false
                             onToggleRescheduleMode()
@@ -1123,20 +1285,32 @@ private fun TimetableControlBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = null,
-                            tint = if (rescheduleMode) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (rescheduleMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.primaryContainer
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = null,
+                                tint = if (rescheduleMode) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (rescheduleMode) "退出调课模式" else "进入调课模式",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = if (rescheduleMode) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
@@ -1158,11 +1332,11 @@ private fun TimetableControlBar(
 
                 // 添加实验 / 自定义课程
                 Surface(
-                    shape = AppShapes.InnerCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = AppShapes.BentoCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(AppShapes.InnerCard)
+                        .clip(AppShapes.BentoCard)
                         .clickable {
                             showOptionsSheet = false
                             onQuickAdd()
@@ -1173,16 +1347,25 @@ private fun TimetableControlBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "添加实验 / 自定义课程",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "手动补充实验课、补课或个人日程",
@@ -1197,7 +1380,7 @@ private fun TimetableControlBar(
     }
 }
 
-/** 轻量分段切换：MD3E 胶囊轨道 + 实心主色滑块。 */
+/** 轻量分段切换：MD3E 胶囊轨道 + 动画主色滑块。 */
 @Composable
 private fun <T> SegmentedToggle(
     options: List<Pair<T, String>>,
@@ -1208,15 +1391,19 @@ private fun <T> SegmentedToggle(
     Row(
         modifier = modifier
             .clip(AppShapes.Pill)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(3.dp)
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selected
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                label = "segToggleBg"
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isSelected) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
@@ -1225,17 +1412,15 @@ private fun <T> SegmentedToggle(
                 modifier = Modifier
                     .clip(AppShapes.Pill)
                     .clickable { onSelect(value) }
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    )
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .background(bg)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
             )
         }
     }
 }
 
 /**
- * 课表内容区：日/周视图共用同一网格实现，横向翻页交给 [HorizontalPager]。
+ * 课表内容区：周视图使用吸顶表头网格，日视图使用时间轴日程视图，横向翻页统一交给 [HorizontalPager]。
  */
 @Composable
 private fun TimetableContent(
@@ -1248,74 +1433,105 @@ private fun TimetableContent(
     pagerState: PagerState,
     sectionMode: SectionMode,
     onlyCurrentWeek: Boolean,
+    hideEmptyWeekend: Boolean,
     currentWeek: Int,
+    todayDay: Int,
+    nowMinutes: Int,
     isDark: Boolean,
     rescheduleMode: Boolean,
     rescheduleSource: TimetableCell?,
-    selectedDetail: TimetableCell?,
-    sharedTransitionScope: SharedTransitionScope,
-    onCourseClick: (TimetableCell, Int) -> Unit,
+    onCourseClick: (TimetableCell) -> Unit,
+    onCourseLongPress: (TimetableCell) -> Unit,
     onQuickAdd: (day: Int, period: Int) -> Unit,
     onRescheduleCellTap: (day: Int, period: Int) -> Unit,
     onRescheduleDragDrop: (source: TimetableCell, targetDay: Int, targetPeriod: Int) -> Unit,
     onMovedOutClick: (TimetableCell) -> Unit,
+    onUnarrangedClick: (UnarrangedCourse) -> Unit,
     onScheduleUnarranged: (UnarrangedCourse) -> Unit
 ) {
     val isDayView = viewMode == TimetableViewMode.DAY
-    val blurRadius by animateDpAsState(
-        targetValue = if (selectedDetail != null) 12.dp else 0.dp,
-        animationSpec = tween(220),
-        label = "gridBlur"
-    )
+    val today = remember { LocalDate.now() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .blur(blurRadius)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = LocalBottomContentInset.current + 16.dp)
-    ) {
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            modifier = Modifier.fillMaxWidth()
-        ) { page ->
-            val pageWeek = weekOfPage(viewMode, page)
-            val mergedCells = remember(result.cells, overrides, pageWeek, sectionMode) {
-                TimetableOverrides.buildEffectiveTimetableCells(
-                    rawCells = result.cells,
-                    week = pageWeek,
-                    sectionMode = sectionMode,
-                    overrides = overrides
-                )
+    HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxSize()
+    ) { page ->
+        val pageWeek = weekOfPage(viewMode, page)
+        val mergedCells = remember(result.cells, overrides, pageWeek, sectionMode) {
+            TimetableOverrides.buildEffectiveTimetableCells(
+                rawCells = result.cells,
+                week = pageWeek,
+                sectionMode = sectionMode,
+                overrides = overrides
+            )
+        }
+        val pageCells = remember(mergedCells, pageWeek, onlyCurrentWeek) {
+            if (onlyCurrentWeek) {
+                mergedCells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, pageWeek) }
+            } else {
+                mergedCells
             }
-            val pageCells = remember(mergedCells, pageWeek, onlyCurrentWeek) {
-                if (onlyCurrentWeek) {
-                    mergedCells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, pageWeek) }
-                } else {
-                    mergedCells
+        }
+        val weekStart = remember(pageWeek, referenceWeek, referenceDate, semesterWeeks, today) {
+            SchoolCalendar.semesterOn(today)?.start?.plusWeeks((pageWeek - 1).toLong())
+                ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
+                    referenceWeek,
+                    referenceDate,
+                    pageWeek,
+                    maxWeeks = semesterWeeks
+                )
+        }
+
+        if (isDayView) {
+            val day = dayOfPage(page)
+            TimetableDayAgenda(
+                day = day,
+                date = weekStart?.plusDays((day - 1).toLong()),
+                cells = pageCells,
+                selectedWeek = pageWeek,
+                isToday = pageWeek == currentWeek && day == todayDay,
+                nowMinutes = nowMinutes,
+                isDark = isDark,
+                rescheduleMode = rescheduleMode,
+                rescheduleSource = rescheduleSource,
+                onCourseClick = onCourseClick,
+                onCourseLongPress = onCourseLongPress,
+                onQuickAdd = onQuickAdd,
+                onMovedOutClick = onMovedOutClick,
+                footerContent = {
+                    if (result.unarranged.isNotEmpty()) {
+                        UnarrangedList(
+                            courses = result.unarranged,
+                            onCourseClick = onUnarrangedClick,
+                            onSchedule = onScheduleUnarranged,
+                            horizontalPadding = 0.dp
+                        )
+                    }
                 }
+            )
+        } else {
+            val visibleDays = remember(pageCells, hideEmptyWeekend, todayDay, pageWeek, currentWeek, rescheduleMode) {
+                resolveVisibleWeekDays(
+                    cells = pageCells,
+                    hideEmptyWeekend = hideEmptyWeekend,
+                    todayDay = todayDay,
+                    isCurrentWeek = pageWeek == currentWeek,
+                    rescheduleMode = rescheduleMode
+                )
             }
             TimetableGrid(
                 cells = pageCells,
-                days = if (isDayView) listOf(dayOfPage(page)) else WeekDays,
+                days = visibleDays,
                 selectedWeek = pageWeek,
-                weekStart = SchoolCalendar.semesterOn(LocalDate.now())?.start?.plusWeeks((pageWeek - 1).toLong())
-                    ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
-                        referenceWeek,
-                        referenceDate,
-                        pageWeek,
-                        maxWeeks = semesterWeeks
-                    ),
-                page = page,
-                highlightToday = !isDayView && pageWeek == currentWeek,
+                weekStart = weekStart,
+                highlightToday = pageWeek == currentWeek,
+                nowMinutes = nowMinutes,
                 sectionMode = sectionMode,
                 isDark = isDark,
-                dense = !isDayView,
-                selectedDetail = selectedDetail,
-                sharedTransitionScope = sharedTransitionScope,
-                onCourseClick = { cell -> onCourseClick(cell, page) },
+                dense = true,
+                onCourseClick = onCourseClick,
+                onCourseLongPress = onCourseLongPress,
                 rescheduleMode = rescheduleMode,
                 rescheduleSource = rescheduleSource,
                 isValidRescheduleTarget = { targetDay, targetPeriod ->
@@ -1328,16 +1544,16 @@ private fun TimetableContent(
                 onRescheduleCellTap = onRescheduleCellTap,
                 onRescheduleDragDrop = onRescheduleDragDrop,
                 onMovedOutClick = onMovedOutClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isDayView) 12.dp else 0.dp)
-            )
-        }
-
-        if (result.unarranged.isNotEmpty()) {
-            UnarrangedList(
-                courses = result.unarranged,
-                onSchedule = onScheduleUnarranged
+                footerContent = {
+                    if (result.unarranged.isNotEmpty()) {
+                        UnarrangedList(
+                            courses = result.unarranged,
+                            onCourseClick = onUnarrangedClick,
+                            onSchedule = onScheduleUnarranged,
+                            horizontalPadding = 8.dp
+                        )
+                    }
+                }
             )
         }
     }
@@ -1360,88 +1576,137 @@ private fun weekOfPage(mode: TimetableViewMode, page: Int): Int =
 /** 页码 → 星期（1..7，仅日视图有意义）。 */
 private fun dayOfPage(page: Int): Int = page % 7 + 1
 
-/** 未排课列表：扁平分隔行，支持一键排入课表。 */
+/** 未排课列表：紧凑无折叠 M3E 色调卡片，点击行可查看详情，右侧支持一键排入课表。 */
 @Composable
 private fun UnarrangedList(
     courses: List<UnarrangedCourse>,
-    onSchedule: (UnarrangedCourse) -> Unit
+    onCourseClick: (UnarrangedCourse) -> Unit,
+    onSchedule: (UnarrangedCourse) -> Unit,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-        Text(
-            text = "未排课 · ${courses.size}",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        courses.forEach { course ->
+    TonalSurfaceCard(
+        shape = AppShapes.BentoCard,
+        containerColor = defaultTonalCardColor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding)
+            .padding(top = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = course.courseName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = listOf(course.teacher, course.mergeClass, course.weeks)
-                            .filter { it.isNotEmpty() }
-                            .joinToString(" · "),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-                TextButton(
-                    onClick = { onSchedule(course) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                Text(
+                    text = "未排课课程",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = AppShapes.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text("排入课表", fontSize = 12.sp)
+                    Text(
+                        text = "${courses.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                    )
                 }
             }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                thickness = 0.5.dp
-            )
+
+            courses.forEachIndexed { idx, course ->
+                if (idx > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        thickness = 0.5.dp
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCourseClick(course) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = course.courseName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val meta = listOf(course.teacher, course.mergeClass, course.weeks)
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = AppShapes.Pill,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .clip(AppShapes.Pill)
+                            .clickable { onSchedule(course) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "排入课表",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * 共享元素键：课表块与详情卡片按「页码 + 排课 ID + 部位」配对。
+ * 已排课程详情 BottomSheet：采用课程动态语义色头卡 + 结构化信息面板 + 底部操作胶囊。
  */
-internal fun sharedKey(page: Int, cell: TimetableCell, part: String): String =
-    "p$page-course-${cell.id}-$part"
-
-private val DetailCardMinHeight = 360.dp
-private val DetailCardCloseSize = 36.dp
-private val DetailCardHorizontalPadding = 22.dp
-private val DetailCardVerticalPadding = 20.dp
-
-/**
- * 课程详情卡片：页面居中的定制卡片（非弹窗），与课表块做共享元素过渡。
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseDetailCard(
+private fun CourseDetailBottomSheet(
     cell: TimetableCell,
-    page: Int,
     selectedWeek: Int,
     isDark: Boolean,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     onEditCustom: () -> Unit,
     onDeleteCustom: () -> Unit,
     onReschedule: () -> Unit,
     onRestoreReschedule: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
     val colorKey = remember(cell) {
         CourseColorPalette.keyOf(
@@ -1457,93 +1722,137 @@ private fun CourseDetailCard(
     val colors: CourseCardColors = remember(colorKey, isDark, active) {
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = !active)
     }
-    val shape = RoundedCornerShape(22.dp)
-    val divider = colors.content.copy(alpha = 0.16f)
 
-    with(sharedTransitionScope) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = AppShapes.Sheet,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
-            modifier = modifier
-                .sharedBounds(
-                    sharedContentState = rememberSharedContentState(key = sharedKey(page, cell, "bg")),
-                    animatedVisibilityScope = animatedVisibilityScope
-                )
-                .heightIn(min = DetailCardMinHeight)
-                .shadow(elevation = 28.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(shape)
-                .background(colors.container)
-                .border(1.dp, colors.border, shape)
+            modifier = Modifier
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = DetailCardHorizontalPadding, vertical = DetailCardVerticalPadding),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(
-                        text = cell.courseName,
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.content,
-                        modifier = Modifier
-                            .weight(1f)
-                            .sharedBounds(
-                                sharedContentState = rememberSharedContentState(key = sharedKey(page, cell, "name")),
-                                animatedVisibilityScope = animatedVisibilityScope
-                            )
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(DetailCardCloseSize)
-                            .clip(CircleShape)
-                            .background(colors.content.copy(alpha = 0.10f))
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "关闭",
-                            tint = colors.content,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = cell.location.ifEmpty { "待定" },
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    color = colors.content.copy(alpha = 0.85f),
-                    modifier = Modifier.sharedBounds(
-                        sharedContentState = rememberSharedContentState(key = sharedKey(page, cell, "location")),
-                        animatedVisibilityScope = animatedVisibilityScope
-                    )
+            // 顶部课程语义色焦点卡
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppShapes.BentoCard)
+                    .background(colors.container)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 28.dp, y = (-24).dp)
+                        .size(116.dp)
+                        .clip(AppShapes.SoftBurst)
+                        .background(colors.accent.copy(alpha = if (isDark) 0.16f else 0.14f))
                 )
-                Text(
-                    text = cell.teacher.ifEmpty { "—" },
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    color = colors.content.copy(alpha = 0.85f),
-                    modifier = Modifier.sharedBounds(
-                        sharedContentState = rememberSharedContentState(key = sharedKey(page, cell, "teacher")),
-                        animatedVisibilityScope = animatedVisibilityScope
-                    )
-                )
-
-                if (!active) {
-                    Text(text = "非本周课程", fontSize = 12.sp, color = colors.accent)
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = divider)
-                Spacer(modifier = Modifier.height(4.dp))
 
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DetailStatusBadge(
+                            text = if (active) "第 $selectedWeek 周开设" else "非本周课程",
+                            containerColor = if (active) colors.accent.copy(alpha = 0.22f) else colors.content.copy(alpha = 0.10f),
+                            contentColor = colors.content
+                        )
+                        val extraBadge = when {
+                            cell.customCategory == "lab" -> "实验课"
+                            cell.isCustomCourse -> "自定义"
+                            cell.isRescheduled -> "已调课"
+                            else -> ""
+                        }
+                        if (extraBadge.isNotEmpty()) {
+                            DetailStatusBadge(
+                                text = extraBadge,
+                                containerColor = colors.content.copy(alpha = 0.12f),
+                                contentColor = colors.content
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = cell.courseName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.content
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = colors.content.copy(alpha = 0.78f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = cell.location.ifEmpty { "地点待定" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.content.copy(alpha = 0.9f)
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = colors.content.copy(alpha = 0.78f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = cell.teacher.ifEmpty { "—" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.content.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 结构化信息面板
+            Surface(
+                shape = AppShapes.BentoCard,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    CardDetailRow("上课周次", cell.weeks, colors.content)
                     CardDetailRow(
+                        icon = Icons.Default.DateRange,
+                        label = "上课周次",
+                        value = cell.weeks
+                    )
+                    CardDetailRow(
+                        icon = Icons.Default.Schedule,
                         label = if (cell.customTimeText.isNotEmpty()) "时间安排" else "节次安排",
                         value = if (cell.customTimeText.isNotEmpty()) {
                             "${cell.customTimeText}${if (cell.sectionLabel.isNotEmpty() && !cell.sectionLabel.startsWith("自定义")) " · ${cell.sectionLabel}" else ""}"
@@ -1555,71 +1864,91 @@ private fun CourseDetailCard(
                                     append("第 ${slot.period} 大节 ").append(slotRangeText(slot))
                                 }
                             }
-                        },
-                        content = colors.content
+                        }
                     )
                     if (!cell.isCustomCourse) {
-                        CardDetailRow("学分", formatCredit(cell.credit), colors.content)
+                        CardDetailRow(
+                            icon = Icons.Default.School,
+                            label = "学分",
+                            value = formatCredit(cell.credit)
+                        )
                     }
                     if (cell.isRescheduled && cell.originSummary.isNotEmpty()) {
-                        CardDetailRow("原排课", cell.originSummary, colors.content)
+                        CardDetailRow(
+                            icon = Icons.Default.SwapHoriz,
+                            label = "原排课",
+                            value = cell.originSummary
+                        )
                     }
                     if (cell.hoursType.isNotEmpty()) {
-                        CardDetailRow("类型", cell.hoursType, colors.content)
+                        CardDetailRow(
+                            icon = Icons.Default.Category,
+                            label = "课程类型",
+                            value = cell.hoursType
+                        )
                     }
                     if (cell.note.isNotEmpty()) {
-                        CardDetailRow("备注", cell.note, colors.content)
+                        CardDetailRow(
+                            icon = Icons.AutoMirrored.Filled.Notes,
+                            label = "备注",
+                            value = cell.note
+                        )
                     }
                 }
             }
 
-            // 详情底部操作入口
+            // 底部操作入口
             if (cell.isCustomCourse || cell.isRescheduled || active) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = divider)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        when {
-                            cell.isCustomCourse -> {
-                                DetailActionChip(
-                                    label = "编辑",
-                                    icon = Icons.Default.Edit,
-                                    contentColor = colors.content,
-                                    onClick = onEditCustom
-                                )
-                                DetailActionChip(
-                                    label = "删除",
-                                    icon = Icons.Default.DeleteOutline,
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                    onClick = onDeleteCustom
-                                )
-                            }
-                            cell.isRescheduled -> {
-                                DetailActionChip(
-                                    label = "修改调课",
-                                    icon = Icons.Default.SwapHoriz,
-                                    contentColor = colors.content,
-                                    onClick = onReschedule
-                                )
-                                DetailActionChip(
-                                    label = "还原原排课",
-                                    icon = Icons.Default.Refresh,
-                                    contentColor = colors.content,
-                                    onClick = onRestoreReschedule
-                                )
-                            }
-                            active -> {
-                                DetailActionChip(
-                                    label = "本周调课",
-                                    icon = Icons.Default.SwapHoriz,
-                                    contentColor = colors.content,
-                                    onClick = onReschedule
-                                )
-                            }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when {
+                        cell.isCustomCourse -> {
+                            DetailActionChip(
+                                label = "编辑课程",
+                                icon = Icons.Default.Edit,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = onEditCustom,
+                                modifier = Modifier.weight(1f)
+                            )
+                            DetailActionChip(
+                                label = "删除",
+                                icon = Icons.Default.DeleteOutline,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                onClick = onDeleteCustom,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        cell.isRescheduled -> {
+                            DetailActionChip(
+                                label = "修改调课",
+                                icon = Icons.Default.SwapHoriz,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onReschedule,
+                                modifier = Modifier.weight(1f)
+                            )
+                            DetailActionChip(
+                                label = "还原原排课",
+                                icon = Icons.Default.Refresh,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                onClick = onRestoreReschedule,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        active -> {
+                            DetailActionChip(
+                                label = "本周调课",
+                                icon = Icons.Default.SwapHoriz,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onReschedule,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -1628,25 +1957,223 @@ private fun CourseDetailCard(
     }
 }
 
+/**
+ * 未排课课程详情 BottomSheet：展示课程周次、教师、合班、地点等信息，并支持一键排入课表。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnarrangedDetailBottomSheet(
+    course: UnarrangedCourse,
+    isDark: Boolean,
+    onSchedule: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colorKey = remember(course) {
+        CourseColorPalette.keyOf(
+            courseName = course.courseName,
+            courseSeq = course.courseSeq,
+            courseId = course.courseId,
+            id = null
+        )
+    }
+    val colors: CourseCardColors = remember(colorKey, isDark) {
+        CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = false)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = AppShapes.Sheet,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppShapes.BentoCard)
+                    .background(colors.container)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 28.dp, y = (-24).dp)
+                        .size(116.dp)
+                        .clip(AppShapes.SoftBurst)
+                        .background(colors.accent.copy(alpha = if (isDark) 0.16f else 0.14f))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DetailStatusBadge(
+                        text = "未排课课程",
+                        containerColor = colors.accent.copy(alpha = 0.22f),
+                        contentColor = colors.content
+                    )
+
+                    Text(
+                        text = course.courseName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.content
+                    )
+
+                    if (course.teacher.isNotEmpty() || course.location.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (course.location.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f, fill = false)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = null,
+                                        tint = colors.content.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = course.location,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.content.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                            if (course.teacher.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = colors.content.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = course.teacher,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.content.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = AppShapes.BentoCard,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    CardDetailRow(
+                        icon = Icons.Default.DateRange,
+                        label = "教学周次",
+                        value = course.weeks
+                    )
+                    if (course.mergeClass.isNotEmpty()) {
+                        CardDetailRow(
+                            icon = Icons.Default.Group,
+                            label = "教学班级",
+                            value = course.mergeClass
+                        )
+                    }
+                    if (course.day.isNotEmpty()) {
+                        CardDetailRow(
+                            icon = Icons.Default.Schedule,
+                            label = "排课提示",
+                            value = course.day
+                        )
+                    }
+                    val codeSummary = listOf(course.courseId, course.courseSeq)
+                        .filter { it.isNotEmpty() }
+                        .joinToString(" · ")
+                    if (codeSummary.isNotEmpty()) {
+                        CardDetailRow(
+                            icon = Icons.Default.Category,
+                            label = "课程编号",
+                            value = codeSummary
+                        )
+                    }
+                }
+            }
+
+            DetailActionChip(
+                label = "排入课表",
+                icon = Icons.Default.Add,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = onSchedule,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailStatusBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = AppShapes.Pill,
+        color = containerColor
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+    }
+}
+
 @Composable
 private fun DetailActionChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
+    containerColor: Color,
     contentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(AppShapes.Pill)
-            .background(contentColor.copy(alpha = 0.10f))
-            .border(1.dp, contentColor.copy(alpha = 0.20f), AppShapes.Pill)
+            .background(containerColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(15.dp))
-        Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = contentColor)
+        Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = contentColor)
     }
 }
 
@@ -1657,35 +2184,42 @@ private fun formatCredit(credit: Double?): String {
     return if (text.endsWith(".0")) text.dropLast(2) else text
 }
 
-/** 卡片内的信息行：标签 + 值，均使用课程色系保证在色块上可读。 */
+/** 详情面板内的信息行：图标 + 标签 + 值。 */
 @Composable
-private fun CardDetailRow(label: String, value: String, content: Color) {
+private fun CardDetailRow(
+    icon: ImageVector,
+    label: String,
+    value: String
+) {
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val valueColor = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 7.dp)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.Top
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = labelColor,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,
             fontSize = 13.sp,
-            color = content.copy(alpha = 0.55f),
-            modifier = Modifier.width(80.dp)
+            color = labelColor,
+            modifier = Modifier.width(70.dp)
         )
         Text(
             text = value.ifEmpty { "—" },
-            fontSize = 14.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
-            color = content,
+            color = valueColor,
             modifier = Modifier.weight(1f)
         )
     }
-}
-
-/**
- * 遮罩手势：点击卡片以外的任意位置即关闭。
- */
-@Composable
-private fun Modifier.dismissOnTap(onTap: () -> Unit): Modifier {
-    val currentOnTap by rememberUpdatedState(onTap)
-    return pointerInput(Unit) { detectTapGestures { currentOnTap() } }
 }
