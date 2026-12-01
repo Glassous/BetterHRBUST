@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.core.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +66,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -104,10 +107,12 @@ data class NavigationDockDestination(
  * 导航坞外侧独立的圆形功能按钮（手机横排位于胶囊最左侧，平板竖排位于胶囊上方）。
  */
 data class NavigationDockLeadingAction(
-    val glyph: ImageVector,
+    val glyph: ImageVector? = null,
     val contentDescription: String,
     val onClick: () -> Unit,
     val sharedOrigin: SecondarySharedOrigin? = null,
+    /** 位图图标资源（优先于 [glyph]），用于彩色插画类入口，不套 Material 单色 tint */
+    val imageRes: Int? = null,
 )
 
 /**
@@ -116,6 +121,9 @@ data class NavigationDockLeadingAction(
 object NavigationDockDefaults {
     /** 胶囊高度。 */
     val BarHeight = 54.dp
+
+    /** 外侧圆形入口直径（1:1）：略高于胶囊，形成外扩的视觉焦点。 */
+    val LeadingActionSize = BarHeight + 6.dp
 
     /** 折叠后的胶囊高度：隐藏标签，仅保留图标。 */
     val CollapsedBarHeight = 40.dp
@@ -534,7 +542,7 @@ fun NavigationDock(
         ),
         contentAlignment = Alignment.Center,
     ) {
-        val leadingCircleSize = NavigationDockDefaults.BarHeight
+        val leadingCircleSize = NavigationDockDefaults.LeadingActionSize
         val availableCapsuleMaxWidth = if (!vertical && leadingAction != null) {
             (maxWidth - leadingCircleSize - NavigationDockDefaults.LeadingActionGap).coerceAtLeast(160.dp)
         } else {
@@ -970,57 +978,85 @@ private fun DockLeadingCircleButton(
     }
 
     val buttonContent: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .shadow(
-                    elevation = 8.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
-                    spotColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
-                )
-                .shadow(
-                    elevation = 1.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
-                    spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
-                )
-                .background(color = surfaceColor, shape = CircleShape)
-                .border(width = 1.dp, color = borderColor, shape = CircleShape)
-                .clip(CircleShape)
-                .semantics {
-                    contentDescription = action.contentDescription
-                    role = Role.Button
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = {
-                        haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
-                        action.onClick()
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
+        val imageRes = action.imageRes
+        if (imageRes != null) {
+            // 图片按钮：插画本身即按钮造型（PNG 自带透明背景），
+            // 不叠加圆形底色 / 描边 / 投影，仅保留按压缩放与点击语义
             Box(
                 modifier = Modifier
-                    .size(size - 10.dp)
-                    .clip(CircleShape)
-                    .background(accentBg),
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .semantics {
+                        contentDescription = action.contentDescription
+                        role = Role.Button
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
+                            action.onClick()
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = action.glyph,
+                Image(
+                    painter = painterResource(imageRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
                 )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+                        spotColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+                    )
+                    .shadow(
+                        elevation = 1.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+                        spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+                    )
+                    .background(color = surfaceColor, shape = CircleShape)
+                    .border(width = 1.dp, color = borderColor, shape = CircleShape)
+                    .clip(CircleShape)
+                    .semantics {
+                        contentDescription = action.contentDescription
+                        role = Role.Button
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
+                            action.onClick()
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (action.glyph != null) {
+                    Icon(
+                        imageVector = action.glyph,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

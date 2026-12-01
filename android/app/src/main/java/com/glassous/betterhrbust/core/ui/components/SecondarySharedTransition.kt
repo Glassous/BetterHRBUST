@@ -138,7 +138,13 @@ fun SharedCardOriginContainer(
                     enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
                     exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
                     boundsTransform = AppMotion.sharedBoundsTransform,
-                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                    // 入口卡片必须用「整体缩放」而非「重新测量」：
+                    // RemeasureToBounds 会把卡片内容按每一帧的动画 bounds 重新排版，
+                    // 卡片（如含多行列表的公告卡）在收起过程中高度不足，末行被挤出后再出现，形成高度弹跳。
+                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopStart
+                    ),
                     clipInOverlayDuringTransition = OverlayClip(shape),
                     zIndexInOverlay = 0f
                 )

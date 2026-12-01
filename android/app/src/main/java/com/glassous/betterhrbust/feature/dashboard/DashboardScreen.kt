@@ -368,7 +368,6 @@ fun DashboardScreen(
                     QuickFeatureBentoCard(
                         title = "教务动态",
                         subtitle = "公告、新闻与教学成果，免登录可查看",
-                        badgeText = "免登录",
                         icon = Icons.Outlined.Campaign,
                         iconShape = AppShapes.Clover,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1113,8 +1112,6 @@ private fun CreditsProgressBentoCard(
     val earned = creditsProgress?.earnedTotal ?: stats?.earnedCredits
     val required = creditsProgress?.requiredTotal
     val percent = creditsProgress?.completionPercent
-    val failedCredits = stats?.risk?.failedCredits ?: 0.0
-    val hasRisk = failedCredits > 0.0
 
     val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
         TonalSurfaceCard(onClick = onClick) {
@@ -1130,19 +1127,6 @@ private fun CreditsProgressBentoCard(
                     shape = AppShapes.Arch,
                     size = 38.dp,
                     iconSize = 18.dp
-                )
-                MetricPill(
-                    text = if (hasRisk) "挂科 ${trimNumber(failedCredits)} 学分" else (stats?.risk?.label ?: "培养方案"),
-                    containerColor = if (hasRisk) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        Emerald500.copy(alpha = 0.14f)
-                    },
-                    contentColor = if (hasRisk) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        Emerald500
-                    }
                 )
             }
 
@@ -1207,7 +1191,7 @@ private fun CreditsProgressBentoCard(
 private fun QuickFeatureBentoCard(
     title: String,
     subtitle: String,
-    badgeText: String,
+    badgeText: String = "",
     icon: ImageVector,
     iconShape: androidx.compose.ui.graphics.Shape,
     iconContainerColor: Color,
@@ -1254,13 +1238,15 @@ private fun QuickFeatureBentoCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            MetricPill(
-                text = badgeText,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                shape = AppShapes.BentoTag
-            )
+            if (badgeText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                MetricPill(
+                    text = badgeText,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = AppShapes.BentoTag
+                )
+            }
         }
     }
 

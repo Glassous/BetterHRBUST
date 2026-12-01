@@ -1175,7 +1175,7 @@ fun MainPagerScreen(
             collapseState = if (isTablet) dockCollapseState else null,
             vertical = isTablet,
             leadingAction = NavigationDockLeadingAction(
-                glyph = Icons.Default.AutoAwesome,
+                imageRes = R.drawable.ic_ai_copilot,
                 contentDescription = "AI 导入调课或补课通知",
                 onClick = { onOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
                 sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT
