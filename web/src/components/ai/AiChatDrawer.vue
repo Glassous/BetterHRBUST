@@ -340,12 +340,14 @@
               <!-- 语音录制状态条 -->
               <div
                 v-if="voiceState.listening || voiceState.transcribing"
-                class="flex items-center justify-between gap-2 px-3.5 py-2 bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] text-[12px]"
+                class="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] text-[12px]"
               >
-                <span class="flex items-center gap-2 truncate">
+                <span class="flex items-center gap-2 min-w-0">
                   <span class="w-2 h-2 rounded-full bg-[var(--md-primary)] animate-ping shrink-0" />
                   <span class="truncate">
-                    <template v-if="voiceState.transcribing">正在转写语音…</template>
+                    <template v-if="voiceState.transcribing">
+                      {{ voiceState.action === 'send' ? '正在转写并发送…' : '正在转写语音…' }}
+                    </template>
                     <template v-else>
                       {{ voiceState.engine === 'deepseek_asr' ? 'DeepSeek 录音中' : '语音识别中' }}
                       · {{ voiceState.seconds }}s
@@ -353,13 +355,35 @@
                     </template>
                   </span>
                 </span>
-                <div v-if="voiceState.listening" class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" class="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-primary)] font-medium cursor-pointer" @click="voice.stop()">
-                    完成
-                  </button>
-                  <button type="button" class="px-2 py-0.5 rounded-full text-[var(--ink-secondary)] cursor-pointer" @click="voice.cancel()">
+                <div
+                  :class="[
+                    'grid gap-2 w-full',
+                    voiceState.listening ? 'grid-cols-3' : 'grid-cols-1'
+                  ]"
+                >
+                  <button
+                    type="button"
+                    class="w-full py-1.5 rounded-full border border-[var(--ink-muted)]/30 bg-[var(--bg-surface)]/45 text-[var(--ink-secondary)] font-medium text-center hover:bg-[var(--bg-surface)]/75 cursor-pointer transition-colors"
+                    @click="voice.cancel()"
+                  >
                     取消
                   </button>
+                  <template v-if="voiceState.listening">
+                    <button
+                      type="button"
+                      class="w-full py-1.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-primary)] font-medium text-center cursor-pointer hover:brightness-95 transition-all"
+                      @click="voice.insert()"
+                    >
+                      插入
+                    </button>
+                    <button
+                      type="button"
+                      class="w-full py-1.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] font-medium text-center cursor-pointer hover:brightness-105 transition-all"
+                      @click="voice.send()"
+                    >
+                      发送
+                    </button>
+                  </template>
                 </div>
               </div>
 
@@ -489,15 +513,20 @@ const chatInputId = useId();
 const scrollRef = ref(null);
 const imageInputRef = ref(null);
 const showHistory = ref(false);
-const voiceState = ref({ listening: false, transcribing: false, engine: 'deepseek_asr', seconds: 0, partial: '' });
+const voiceState = ref({ listening: false, transcribing: false, engine: 'deepseek_asr', seconds: 0, partial: '', action: 'insert' });
 
 const voice = createVoiceRecorder({
   getView: () => view.value,
   onState: s => {
     voiceState.value = s;
   },
-  onResult: text => {
-    input.value = input.value ? `${input.value} ${text}` : text;
+  onResult: (text, action = 'insert') => {
+    const current = input.value.trim();
+    const combined = current ? `${current} ${text}` : text;
+    input.value = combined;
+    if (action === 'send') {
+      send();
+    }
   },
   onError: message => {
     showToast({ title: '语音输入', message, type: 'error' });

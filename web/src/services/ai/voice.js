@@ -72,7 +72,7 @@ function encodeWav16kPcm(chunks, sourceSampleRate) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-async function transcribeWithDeepSeekAsr(wavBlob, view) {
+async function transcribeWithDeepSeekAsr(wavBlob, view, signal) {
   const form = new FormData();
   form.append('file', wavBlob, 'voice.wav');
 
@@ -87,7 +87,8 @@ async function transcribeWithDeepSeekAsr(wavBlob, view) {
   const res = await fetch(url, {
     method: 'POST',
     headers,
-    body: form
+    body: form,
+    signal
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -107,12 +108,18 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
   let chunks = [];
   let timer = null;
   let recognition = null;
+  let pendingAction = 'insert';
+  let cancelled = false;
+  let asrAbortController = null;
+  let nativeFinalTranscript = '';
+  let nativeInterimTranscript = '';
   let state = {
     listening: false,
     transcribing: false,
     engine: 'deepseek_asr',
     seconds: 0,
-    partial: ''
+    partial: '',
+    action: 'insert'
   };
 
   function emitState(patch) {
@@ -149,30 +156,37 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
       onError?.('当前浏览器不支持原生语音识别，请配置 DeepSeek API Key 后使用 DeepSeek 语音识别');
       return;
     }
+    cancelled = false;
+    pendingAction = 'insert';
+    nativeFinalTranscript = '';
+    nativeInterimTranscript = '';
+
     recognition = new SpeechRec();
     recognition.lang = 'zh-CN';
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
 
-    emitState({ listening: true, transcribing: false, engine: 'native_speech', seconds: 0, partial: '' });
+    emitState({ listening: true, transcribing: false, engine: 'native_speech', seconds: 0, partial: '', action: 'insert' });
     timer = setInterval(() => {
       emitState({ seconds: state.seconds + 1 });
     }, 1000);
 
     recognition.onresult = event => {
       let interim = '';
-      let finalStr = '';
+      let finalChunk = '';
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const transcript = event.results[i][0]?.transcript || '';
-        if (event.results[i].isFinal) finalStr += transcript;
+        if (event.results[i].isFinal) finalChunk += transcript;
         else interim += transcript;
       }
-      if (interim) emitState({ partial: interim });
-      if (finalStr.trim()) {
-        onResult?.(finalStr.trim());
-      }
+      if (finalChunk) nativeFinalTranscript += finalChunk;
+      nativeInterimTranscript = interim;
+      const preview = `${nativeFinalTranscript}${nativeInterimTranscript}`.trim();
+      emitState({ partial: preview });
     };
     recognition.onerror = event => {
+      if (cancelled) return;
+      if (event.error === 'aborted' && state.transcribing) return;
       onError?.(`语音识别失败：${event.error || '未知错误'}`);
     };
     recognition.onend = () => {
@@ -181,7 +195,14 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
         timer = null;
       }
       recognition = null;
-      emitState({ listening: false, transcribing: false, partial: '', seconds: 0 });
+      const text = `${nativeFinalTranscript}${nativeInterimTranscript}`.trim();
+      const action = pendingAction;
+      nativeFinalTranscript = '';
+      nativeInterimTranscript = '';
+      emitState({ listening: false, transcribing: false, partial: '', seconds: 0, action: 'insert' });
+      if (!cancelled && text) {
+        onResult?.(text, action);
+      }
     };
     recognition.start();
   }
@@ -191,6 +212,8 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
       onError?.('当前环境不支持麦克风录音');
       return;
     }
+    cancelled = false;
+    pendingAction = 'insert';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -209,24 +232,26 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
       sourceNode.connect(processor);
       processor.connect(audioCtx.destination);
 
-      emitState({ listening: true, transcribing: false, engine: 'deepseek_asr', seconds: 0, partial: '' });
+      emitState({ listening: true, transcribing: false, engine: 'deepseek_asr', seconds: 0, partial: '', action: 'insert' });
       timer = setInterval(() => {
         const nextSec = state.seconds + 1;
         emitState({ seconds: nextSec });
         if (nextSec >= MAX_RECORD_SECONDS) {
-          stopAndTranscribe(sampleRate);
+          stopAndTranscribe('insert', sampleRate);
         }
       }, 1000);
     } catch (err) {
       cleanupAudio();
-      emitState({ listening: false, transcribing: false, seconds: 0 });
+      emitState({ listening: false, transcribing: false, seconds: 0, action: 'insert' });
       onError?.(err?.message || '无法访问麦克风，请检查浏览器权限');
     }
   }
 
-  async function stopAndTranscribe(overrideSampleRate) {
+  async function stopAndTranscribe(action = 'insert', overrideSampleRate) {
     if (!state.listening) return;
+    pendingAction = action;
     if (recognition) {
+      emitState({ listening: false, transcribing: true, action });
       recognition.stop();
       return;
     }
@@ -234,34 +259,47 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
     const recordedChunks = chunks;
     chunks = [];
     cleanupAudio();
-    emitState({ listening: false, transcribing: true, seconds: 0 });
+    emitState({ listening: false, transcribing: true, seconds: 0, action });
 
+    asrAbortController = new AbortController();
     try {
       if (!recordedChunks.length) throw new Error('录音时间过短');
       const wavBlob = encodeWav16kPcm(recordedChunks, sampleRate);
-      const text = await transcribeWithDeepSeekAsr(wavBlob, getView?.());
-      onResult?.(text);
+      const text = await transcribeWithDeepSeekAsr(wavBlob, getView?.(), asrAbortController.signal);
+      if (!cancelled) {
+        onResult?.(text, action);
+      }
     } catch (err) {
-      onError?.(err?.message || '语音转写失败');
+      if (!cancelled && err?.name !== 'AbortError') {
+        onError?.(err?.message || '语音转写失败');
+      }
     } finally {
-      emitState({ listening: false, transcribing: false, seconds: 0, partial: '' });
+      asrAbortController = null;
+      emitState({ listening: false, transcribing: false, seconds: 0, partial: '', action: 'insert' });
     }
   }
 
   function cancel() {
+    cancelled = true;
     chunks = [];
+    nativeFinalTranscript = '';
+    nativeInterimTranscript = '';
+    if (asrAbortController) {
+      asrAbortController.abort();
+      asrAbortController = null;
+    }
     if (recognition) {
       try { recognition.abort(); } catch {}
       recognition = null;
     }
     cleanupAudio();
-    emitState({ listening: false, transcribing: false, seconds: 0, partial: '' });
+    emitState({ listening: false, transcribing: false, seconds: 0, partial: '', action: 'insert' });
   }
 
   function toggle() {
     if (state.transcribing) return;
     if (state.listening) {
-      stopAndTranscribe();
+      stopAndTranscribe('insert');
       return;
     }
     const view = getView?.();
@@ -275,7 +313,9 @@ export function createVoiceRecorder({ getView, onState, onResult, onError }) {
 
   return {
     toggle,
-    stop: () => stopAndTranscribe(),
+    insert: () => stopAndTranscribe('insert'),
+    send: () => stopAndTranscribe('send'),
+    stop: () => stopAndTranscribe('insert'),
     cancel
   };
 }

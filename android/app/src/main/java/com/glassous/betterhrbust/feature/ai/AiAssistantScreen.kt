@@ -85,6 +85,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -205,10 +206,13 @@ fun AiAssistantScreen(
     val voiceController = rememberVoiceInputController(
         useDeepSeekAsr = vm.settings.isDeepSeekOfficial && vm.settings.apiKeyConfigured,
         readApiKey = { vm.readApiKey() },
-        onFinalText = { spoken ->
+        onFinalText = { spoken, action ->
             voiceNoticeTip = ""
             val current = vm.inputText.trim()
             vm.inputText = if (current.isEmpty()) spoken else "$current $spoken"
+            if (action == VoiceFinishAction.SEND) {
+                vm.sendMessage()
+            }
         },
         onError = { err ->
             voiceNoticeTip = err
@@ -1361,7 +1365,8 @@ private fun AiComposerDock(
             ) {
                 AiVoiceRecorderCard(
                     voiceController = voiceController,
-                    onFinish = onTriggerVoice,
+                    onInsert = { voiceController.insertListening() },
+                    onSend = { voiceController.sendListening() },
                     onCancel = onCancelVoice
                 )
             }
@@ -2175,7 +2180,8 @@ private fun ImageCropBottomSheet(
 @Composable
 private fun AiVoiceRecorderCard(
     voiceController: VoiceInputController,
-    onFinish: () -> Unit,
+    onInsert: () -> Unit,
+    onSend: () -> Unit,
     onCancel: () -> Unit
 ) {
     val engineLabel = if (voiceController.activeEngine == VoiceEngine.DEEPSEEK_ASR) {
@@ -2230,7 +2236,15 @@ private fun AiVoiceRecorderCard(
                         )
                     }
                     Text(
-                        text = if (voiceController.isTranscribing) "正在转写语音…" else engineLabel,
+                        text = if (voiceController.isTranscribing) {
+                            if (voiceController.pendingAction == VoiceFinishAction.SEND) {
+                                "正在转写并发送…"
+                            } else {
+                                "正在转写语音…"
+                            }
+                        } else {
+                            engineLabel
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -2282,19 +2296,30 @@ private fun AiVoiceRecorderCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onCancel) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
                     Text("取消", maxLines = 1, softWrap = false)
                 }
                 if (!voiceController.isTranscribing) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onFinish,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    FilledTonalButton(
+                        onClick = onInsert,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text("完成识别", maxLines = 1, softWrap = false)
+                        Text("插入", maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = onSend,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("发送", maxLines = 1, softWrap = false)
                     }
                 }
             }

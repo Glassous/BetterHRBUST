@@ -45,6 +45,11 @@ enum class VoiceEngine {
     NATIVE_SPEECH
 }
 
+enum class VoiceFinishAction {
+    INSERT,
+    SEND
+}
+
 /**
  * 双引擎语音输入控制器：
  * - 当启用 DeepSeek 官方接口且已配置 API Key 时，使用自研 16kHz 16-bit PCM WAV 录音引擎
@@ -56,10 +61,13 @@ class VoiceInputController(
     val isListening: Boolean,
     val isTranscribing: Boolean,
     val activeEngine: VoiceEngine,
+    val pendingAction: VoiceFinishAction,
     val elapsedSeconds: Int,
     val amplitude: Float,
     val partialText: String,
     val toggleListening: () -> Unit,
+    val insertListening: () -> Unit,
+    val sendListening: () -> Unit,
     val cancelListening: () -> Unit,
     val stopListening: () -> Unit
 )
@@ -68,7 +76,7 @@ class VoiceInputController(
 fun rememberVoiceInputController(
     useDeepSeekAsr: Boolean,
     readApiKey: () -> String,
-    onFinalText: (String) -> Unit,
+    onFinalText: (String, VoiceFinishAction) -> Unit,
     onError: (String) -> Unit,
     onUnavailableFallback: (String) -> Unit
 ): VoiceInputController {
@@ -99,6 +107,7 @@ fun rememberVoiceInputController(
     var transcribeJob by remember { mutableStateOf<Job?>(null) }
     var activeWavFile by remember { mutableStateOf<File?>(null) }
     var finishRequested by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf(VoiceFinishAction.INSERT) }
 
     fun cleanupTempWav(file: File?) {
         if (file != null && file.exists()) {
@@ -121,6 +130,7 @@ fun rememberVoiceInputController(
 
     fun cancelAll() {
         finishRequested = false
+        pendingAction = VoiceFinishAction.INSERT
         recordJob?.cancel()
         recordJob = null
         transcribeJob?.cancel()
@@ -145,7 +155,7 @@ fun rememberVoiceInputController(
                 ?.trim()
                 .orEmpty()
             if (spoken.isNotEmpty()) {
-                latestOnFinal(spoken)
+                latestOnFinal(spoken, VoiceFinishAction.INSERT)
             }
         }
     }
@@ -185,6 +195,7 @@ fun rememberVoiceInputController(
 
     fun startNativeListening() {
         activeEngine = VoiceEngine.NATIVE_SPEECH
+        pendingAction = VoiceFinishAction.INSERT
         val sr = createAvailableRecognizer(context)
         if (sr == null) {
             launchFallbackSpeechActivity()
@@ -217,9 +228,11 @@ fun rememberVoiceInputController(
 
             override fun onError(error: Int) {
                 val spokenFallback = partialText.trim()
+                val action = pendingAction
                 destroyNativeRecognizer()
+                pendingAction = VoiceFinishAction.INSERT
                 if (spokenFallback.isNotEmpty()) {
-                    latestOnFinal(spokenFallback)
+                    latestOnFinal(spokenFallback, action)
                     return
                 }
                 when (error) {
@@ -243,9 +256,11 @@ fun rememberVoiceInputController(
                     ?.trim()
                     .orEmpty()
                     .ifBlank { partialText.trim() }
+                val action = pendingAction
                 destroyNativeRecognizer()
+                pendingAction = VoiceFinishAction.INSERT
                 if (spoken.isNotEmpty()) {
-                    latestOnFinal(spoken)
+                    latestOnFinal(spoken, action)
                 }
             }
 
@@ -271,10 +286,11 @@ fun rememberVoiceInputController(
         }
     }
 
-    fun submitWavToDeepSeek(wavFile: File) {
+    fun submitWavToDeepSeek(wavFile: File, action: VoiceFinishAction) {
         val apiKey = latestReadApiKey().trim()
         if (apiKey.isBlank()) {
             cleanupTempWav(wavFile)
+            pendingAction = VoiceFinishAction.INSERT
             latestOnError("尚未配置 DeepSeek API Key，请先在设置中填写")
             return
         }
@@ -284,7 +300,7 @@ fun rememberVoiceInputController(
             try {
                 val text = asrClientLazy.value.transcribe(apiKey, wavFile)
                 if (text.isNotBlank()) {
-                    latestOnFinal(text)
+                    latestOnFinal(text, action)
                 } else {
                     latestOnError("未识别到有效语音内容，请再试一次")
                 }
@@ -294,6 +310,7 @@ fun rememberVoiceInputController(
                 latestOnError(e.message ?: "DeepSeek 语音识别失败，请重试")
             } finally {
                 isTranscribing = false
+                pendingAction = VoiceFinishAction.INSERT
                 cleanupTempWav(wavFile)
                 if (activeWavFile == wavFile) activeWavFile = null
                 transcribeJob = null
@@ -402,7 +419,7 @@ fun rememberVoiceInputController(
             }
 
             if (completedSuccessfully) {
-                submitWavToDeepSeek(wavFile)
+                submitWavToDeepSeek(wavFile, pendingAction)
             } else {
                 cleanupTempWav(wavFile)
                 if (activeWavFile == wavFile) activeWavFile = null
@@ -435,20 +452,27 @@ fun rememberVoiceInputController(
         onDispose { cancelAll() }
     }
 
+    fun finishListening(action: VoiceFinishAction) {
+        if (isTranscribing || !isListening) return
+        pendingAction = action
+        if (activeEngine == VoiceEngine.DEEPSEEK_ASR) {
+            finishRequested = true
+        } else {
+            val captured = partialText.trim()
+            runCatching { recognizer?.stopListening() }
+            destroyNativeRecognizer()
+            pendingAction = VoiceFinishAction.INSERT
+            if (captured.isNotEmpty()) {
+                latestOnFinal(captured, action)
+            }
+        }
+    }
+
     val toggle: () -> Unit = {
         if (isTranscribing) {
             // 转写中忽略重复点击，等待结果或点取消
         } else if (isListening) {
-            if (activeEngine == VoiceEngine.DEEPSEEK_ASR) {
-                finishRequested = true
-            } else {
-                val captured = partialText.trim()
-                runCatching { recognizer?.stopListening() }
-                destroyNativeRecognizer()
-                if (captured.isNotEmpty()) {
-                    latestOnFinal(captured)
-                }
-            }
+            finishListening(VoiceFinishAction.INSERT)
         } else {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -466,10 +490,13 @@ fun rememberVoiceInputController(
         isListening = isListening,
         isTranscribing = isTranscribing,
         activeEngine = activeEngine,
+        pendingAction = pendingAction,
         elapsedSeconds = elapsedSeconds,
         amplitude = amplitude,
         partialText = partialText,
         toggleListening = toggle,
+        insertListening = { finishListening(VoiceFinishAction.INSERT) },
+        sendListening = { finishListening(VoiceFinishAction.SEND) },
         cancelListening = { cancelAll() },
         stopListening = { cancelAll() }
     )
