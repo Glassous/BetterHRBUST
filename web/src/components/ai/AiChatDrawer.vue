@@ -324,7 +324,7 @@
             />
             <div class="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] focus-within:border-[var(--md-primary)] focus-within:ring-2 focus-within:ring-[var(--md-primary)]/15 shadow-sm transition-all overflow-hidden">
               <!-- 待发送图片预览 -->
-              <div v-if="pendingImage" class="flex items-center gap-2.5 px-3.5 pt-3 pb-1.5 border-b border-[var(--border-hairline)]">
+              <div v-if="pendingImage" class="flex items-center gap-2.5 px-3.5 pt-3 pb-1.5">
                 <img :src="pendingImage" alt="待发送图片" class="w-11 h-11 rounded-[var(--shape-md)] object-cover ring-1 ring-[var(--border-hairline)]" />
                 <span class="text-[12px] text-[var(--ink-secondary)] flex-1 truncate">已附加图片（支持多模态识别）</span>
                 <button
@@ -371,7 +371,7 @@
                 :disabled="streaming"
                 enterkeyhint="send"
                 placeholder="问点什么，或粘贴/上传课表与调课通知截图…"
-                class="w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none disabled:opacity-60"
+                class="ai-chat-textarea w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none disabled:opacity-60"
                 @keydown="onKeydown"
                 @paste="onPaste"
               />
@@ -734,6 +734,12 @@ watch(open, value => {
 </script>
 
 <style scoped>
+/* 输入卡片自身已有 focus-within 描边，这里关掉文本域自带的 focus-visible 外框：
+   否则 2px 描边的上/左/右被 overflow-hidden 裁掉，只剩底部一条横线落在输入区与按钮行之间 */
+.ai-chat-textarea:focus-visible {
+  outline: none;
+}
+
 /* v-html 内容不受 scoped 约束，用 :deep 命中 */
 .md-body :deep(p) {
   margin: 0.4em 0;

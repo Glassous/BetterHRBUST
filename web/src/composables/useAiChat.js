@@ -50,21 +50,15 @@ const pendingImage = ref('');
 const lastError = ref('');
 /** 流式期间用于展示"思考中"的占位条目标记 */
 const reasoningEntryId = ref(0);
-/** 多会话历史列表 */
+/** 多会话历史列表（只在"历史对话"里供手动选择，启动时不自动续聊） */
 const sessions = ref(loadStoredSessions());
-const activeSessionId = ref(sessions.value[0]?.id || '');
+/** 当前会话 id：空串表示一个尚未落盘的全新对话 */
+const activeSessionId = ref('');
 
 let session = null;
 let toolsetSignature = '';
 let controller = null;
 let entryCounter = 0;
-
-if (activeSessionId.value) {
-  const initial = sessions.value.find(s => s.id === activeSessionId.value);
-  if (initial && Array.isArray(initial.entries)) {
-    entries.value = initial.entries.map(e => ({ ...e, id: ++entryCounter, pending: false }));
-  }
-}
 
 const readiness = computed(() => aiReadiness(view.value));
 const ready = computed(() => readiness.value.ready);
@@ -246,13 +240,15 @@ function reset() {
   newSession();
 }
 
-/** 打开/关闭抽屉 */
+/** 打开/关闭抽屉：每次打开都从新对话开始，历史会话需在"历史对话"里手动进入 */
 async function toggle(next) {
   const value = typeof next === 'boolean' ? next : !open.value;
+  const opening = value && !open.value;
   open.value = value;
-  if (value) {
-    await ensureConfig().catch(() => {});
-  }
+  if (!value) return;
+  // 生成过程中被关掉再打开时保留现场，避免打断正在流式输出的回答
+  if (opening && !streaming.value) newSession();
+  await ensureConfig().catch(() => {});
 }
 
 /** 发一条提问 */
