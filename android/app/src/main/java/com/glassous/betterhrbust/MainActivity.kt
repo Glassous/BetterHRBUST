@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,6 +75,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOrigin
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginState
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
@@ -90,6 +92,7 @@ import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.feature.academic.AcademicHubScreen
+import com.glassous.betterhrbust.feature.ai.AiAssistantScreen
 import com.glassous.betterhrbust.feature.auth.AuthScreen
 import com.glassous.betterhrbust.feature.auth.ReLoginOverlay
 import com.glassous.betterhrbust.feature.auth.SessionExpiredBanner
@@ -109,7 +112,6 @@ import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
-import com.glassous.betterhrbust.feature.timetable.NoticeImportScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
 import com.glassous.betterhrbust.navigation.*
@@ -751,26 +753,39 @@ private fun MainPagerWithSecondaryHost(
         }
     }
 
-    // 下层主页景深缩放与遮罩：次级页打开时轻微沉降，预测性返回拖拽时随进度柔和回弹显露
-    val targetBackdropDepth = if (activeSecondary != null) {
-        (1f - predictiveProgress.value * 0.72f).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val backdropDepth by animateFloatAsState(
-        targetValue = targetBackdropDepth,
-        animationSpec = if (predictiveProgress.value > 0.001f && activeSecondary != null) {
-            tween(durationMillis = 16, easing = LinearEasing)
-        } else {
-            tween(durationMillis = AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
-        },
+    // 下层主页景深缩放与遮罩：动画 State 与预测性返回进度仅在 graphicsLayer / drawWithContent 中读取，
+    // 避免二级页进出与拖拽期间每帧触发 MainPagerWithSecondaryHost 与 MainPagerScreen 全量重组。
+    val hasActiveSecondary = activeSecondary != null
+    val baseBackdropDepthState = animateFloatAsState(
+        targetValue = if (hasActiveSecondary) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = AppMotion.SecondaryExitMillis,
+            easing = AppMotion.StandardEasing
+        ),
         label = "mainBackdropDepth"
     )
+    val onOpenSecondaryFromMain = remember {
+        { route: Any, origin: SecondarySharedOrigin? ->
+            routeToSecondaryPageId(route)?.let { id ->
+                openSecondary(id, origin)
+            }
+            Unit
+        }
+    }
+    val onOpenNoticeImportFromMain = remember {
+        { origin: SecondarySharedOrigin? ->
+            openSecondary(SecondaryPageId.NOTICE_IMPORT, origin)
+        }
+    }
+
+    val activeOriginState = remember {
+        derivedStateOf { secondaryStack.lastOrNull()?.origin }
+    }
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
-            LocalSecondaryActiveOrigin provides activeSecondary?.origin,
+            LocalSecondaryActiveOriginState provides activeOriginState,
             LocalSecondaryPageNavigator provides secondaryNavigator
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -779,37 +794,33 @@ private fun MainPagerWithSecondaryHost(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val scale = 1f - 0.04f * backdropDepth
+                            val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
+                                .coerceIn(0f, 1f)
+                            val scale = 1f - 0.04f * depth
                             scaleX = scale
                             scaleY = scale
                         }
-                        .then(if (activeSecondary != null) Modifier.blockPointerInput() else Modifier)
+                        .drawWithContent {
+                            drawContent()
+                            val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
+                                .coerceIn(0f, 1f)
+                            if (depth > 0.005f) {
+                                drawRect(Color.Black.copy(alpha = 0.18f * depth))
+                            }
+                        }
+                        .then(if (hasActiveSecondary) Modifier.blockPointerInput() else Modifier)
                 ) {
                     MainPagerScreen(
-                        onOpenSecondary = { route, origin ->
-                            routeToSecondaryPageId(route)?.let { id ->
-                                openSecondary(id, origin)
-                            }
-                        },
+                        onOpenSecondary = onOpenSecondaryFromMain,
                         dockCollapsed = dockCollapsed,
                         pendingTab = pendingTab,
                         onPendingTabHandled = onPendingTabHandled,
                         pendingTimetableJump = pendingTimetableJump,
                         onTimetableJumpHandled = onTimetableJumpHandled,
-                        onOpenNoticeImport = { origin ->
-                            openSecondary(SecondaryPageId.NOTICE_IMPORT, origin)
-                        },
+                        onOpenNoticeImport = onOpenNoticeImportFromMain,
                         onLogout = onLogout,
                         onReLogin = onReLogin
                     )
-
-                    if (backdropDepth > 0.005f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.18f * backdropDepth))
-                        )
-                    }
                 }
 
                 // 两阶段预测性返回手势监听：位于次级页面内容之前，确保页面内部 BackHandler（如评教中/保存中）优先
@@ -842,9 +853,9 @@ private fun MainPagerWithSecondaryHost(
                 // 各层级页面内容：二级与三级共用同一张分发表
                 val renderPage: @Composable (SecondaryDestination) -> Unit = { page ->
                     when (page.id) {
-                        SecondaryPageId.NOTICE_IMPORT -> NoticeImportScreen(
+                        SecondaryPageId.NOTICE_IMPORT -> AiAssistantScreen(
                             onBack = { closeSecondary() },
-                            onSaved = { targetWeek, targetDay, feedback ->
+                            onJumpToTimetable = { targetWeek, targetDay, feedback ->
                                 onNoticeImportSaved(targetWeek, targetDay, feedback)
                                 closeSecondary()
                             }
@@ -989,17 +1000,13 @@ private fun MainPagerWithSecondaryHost(
                                         secondaryStack.none { dest -> dest.sessionKey == page.sessionKey } ||
                                             level == secondaryStack.lastIndex
                                     },
-                                    // 只有本次手势归属的页面跟随位移与缩放，避免上一级跟着缩小露出下层主页
-                                    predictiveProgress = if (predictiveOwner == page.sessionKey) {
-                                        predictiveProgress.value
-                                    } else {
-                                        0f
+                                    // 只有本次手势归属的页面跟随位移与缩放，通过 lambda 延迟到绘制阶段读取
+                                    predictiveProgress = {
+                                        if (predictiveOwner == page.sessionKey) predictiveProgress.value else 0f
                                     },
                                     predictiveSwipeEdge = predictiveSwipeEdge,
-                                    predictiveTouchYOffsetPx = if (predictiveOwner == page.sessionKey) {
-                                        predictiveTouchY.value
-                                    } else {
-                                        0f
+                                    predictiveTouchYOffsetPx = {
+                                        if (predictiveOwner == page.sessionKey) predictiveTouchY.value else 0f
                                     }
                                 ) {
                                     renderPage(page)
@@ -1097,28 +1104,55 @@ fun MainPagerScreen(
         coroutineScope.launch { pagerState.animateScrollToPage(0) }
     }
 
-    val onDashboardNavigate: (Any, SecondarySharedOrigin?) -> Unit = { route, origin ->
-        val targetTab = when (route) {
-            is DashboardRoute, DashboardRoute -> 0
-            is TimetableRoute, TimetableRoute -> 1
-            is AcademicHubRoute, AcademicHubRoute -> 2
-            is ScoresRoute, ScoresRoute -> {
-                academicSubTab = 0
-                2
+    val latestOnOpenSecondary by rememberUpdatedState(onOpenSecondary)
+    val latestOnOpenNoticeImport by rememberUpdatedState(onOpenNoticeImport)
+    val onDashboardNavigate: (Any, SecondarySharedOrigin?) -> Unit = remember(pagerState, coroutineScope) {
+        { route, origin ->
+            val targetTab = when (route) {
+                is DashboardRoute, DashboardRoute -> 0
+                is TimetableRoute, TimetableRoute -> 1
+                is AcademicHubRoute, AcademicHubRoute -> 2
+                is ScoresRoute, ScoresRoute -> {
+                    academicSubTab = 0
+                    2
+                }
+                is ExamsRoute, ExamsRoute -> {
+                    academicSubTab = 1
+                    2
+                }
+                is MineRoute, MineRoute, is SettingsRoute, SettingsRoute -> 3
+                else -> -1
             }
-            is ExamsRoute, ExamsRoute -> {
-                academicSubTab = 1
-                2
+            if (targetTab != -1) {
+                tabIndex = targetTab
+                coroutineScope.launch { pagerState.animateScrollToPage(targetTab) }
+            } else {
+                latestOnOpenSecondary(route, origin)
             }
-            is MineRoute, MineRoute, is SettingsRoute, SettingsRoute -> 3
-            else -> -1
         }
-        if (targetTab != -1) {
-            tabIndex = targetTab
-            coroutineScope.launch { pagerState.animateScrollToPage(targetTab) }
-        } else {
-            onOpenSecondary(route, origin)
+    }
+    val onTimetableOpenNotice = remember { { latestOnOpenNoticeImport(null) } }
+    val onAcademicSubTabChange = remember { { idx: Int -> academicSubTab = idx } }
+    val onMineProfile = remember { { latestOnOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) } }
+    val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) } }
+    val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) } }
+    val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES) } }
+    val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
+    val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
+    val onDockSelected = remember(pagerState, coroutineScope) {
+        { index: Int ->
+            tabIndex = index
+            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+            Unit
         }
+    }
+    val dockLeadingAction = remember {
+        NavigationDockLeadingAction(
+            imageRes = R.drawable.ic_ai_copilot,
+            contentDescription = "打开 AI 教务助手",
+            onClick = { latestOnOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
+            sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT
+        )
     }
 
     // 手机端取消滚动自动折叠，保持底部悬浮胶囊稳重不跳动
@@ -1132,6 +1166,7 @@ fun MainPagerScreen(
     Box(modifier = containerModifier) {
         HorizontalPager(
             state = pagerState,
+            key = { page -> page },
             modifier = pagerModifier,
             beyondViewportPageCount = 3,
             userScrollEnabled = false,
@@ -1140,25 +1175,21 @@ fun MainPagerScreen(
                 0 -> DashboardScreen(onNavigate = onDashboardNavigate)
                 1 -> TimetableScreen(
                     openRequest = timetableOpenRequest,
-                    onOpenNoticeImport = { onOpenNoticeImport(null) },
+                    onOpenNoticeImport = onTimetableOpenNotice,
                     pendingJump = pendingTimetableJump,
                     onPendingJumpHandled = onTimetableJumpHandled
                 )
                 2 -> AcademicHubScreen(
                     subTab = academicSubTab,
-                    onSubTabChange = { academicSubTab = it }
+                    onSubTabChange = onAcademicSubTabChange
                 )
                 3 -> MineScreen(
-                    onProfile = { onOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) },
-                    onEvaluation = { onOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) },
-                    onResources = { onOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) },
-                    onPortalFiles = {
-                        onOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES)
-                    },
-                    onNativeEntries = {
-                        onOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES)
-                    },
-                    onFeedback = { onOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) },
+                    onProfile = onMineProfile,
+                    onEvaluation = onMineEvaluation,
+                    onResources = onMineResources,
+                    onPortalFiles = onMinePortalFiles,
+                    onNativeEntries = onMineNativeEntries,
+                    onFeedback = onMineFeedback,
                     onLogout = onLogout,
                     onReLogin = onReLogin
                 )
@@ -1168,18 +1199,10 @@ fun MainPagerScreen(
         NavigationDock(
             destinations = dockDestinations,
             selectedIndex = currentTab,
-            onSelected = { index ->
-                tabIndex = index
-                coroutineScope.launch { pagerState.animateScrollToPage(index) }
-            },
+            onSelected = onDockSelected,
             collapseState = if (isTablet) dockCollapseState else null,
             vertical = isTablet,
-            leadingAction = NavigationDockLeadingAction(
-                imageRes = R.drawable.ic_ai_copilot,
-                contentDescription = "AI 导入调课或补课通知",
-                onClick = { onOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
-                sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT
-            ),
+            leadingAction = dockLeadingAction,
             // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
             // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
             onManualCollapseChange = if (isTablet) {

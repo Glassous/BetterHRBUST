@@ -23,6 +23,9 @@ interface ScoreDao {
     @Query("SELECT * FROM score_cache WHERE studentId = :studentId")
     fun getScores(studentId: String): Flow<ScoreEntity?>
 
+    @Query("SELECT * FROM score_cache WHERE studentId = :studentId")
+    suspend fun getScoresOnce(studentId: String): ScoreEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ScoreEntity)
 
@@ -34,6 +37,9 @@ interface ScoreDao {
 interface ExamDao {
     @Query("SELECT * FROM exam_cache WHERE studentId = :studentId")
     fun getExams(studentId: String): Flow<ExamEntity?>
+
+    @Query("SELECT * FROM exam_cache WHERE studentId = :studentId")
+    suspend fun getExamsOnce(studentId: String): ExamEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ExamEntity)
@@ -65,6 +71,9 @@ interface NoticeDao {
     @Query("SELECT * FROM notice_cache ORDER BY date DESC")
     fun getNotices(): Flow<List<NoticeEntity>>
 
+    @Query("SELECT * FROM notice_cache ORDER BY date DESC")
+    suspend fun getNoticesOnce(): List<NoticeEntity>
+
     // IGNORE：id 为内容哈希，重复公告跳过插入，已读状态不被同步重置
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(entities: List<NoticeEntity>)
@@ -85,6 +94,9 @@ interface CurriculumDao {
     @Query("SELECT * FROM curriculum_cache WHERE studentId = :studentId")
     fun getPlan(studentId: String): Flow<CurriculumPlanEntity?>
 
+    @Query("SELECT * FROM curriculum_cache WHERE studentId = :studentId")
+    suspend fun getPlanOnce(studentId: String): CurriculumPlanEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: CurriculumPlanEntity)
 
@@ -96,6 +108,9 @@ interface CurriculumDao {
 interface CurrentCoursesDao {
     @Query("SELECT * FROM current_courses_cache WHERE studentId = :studentId")
     fun getCurrentCourses(studentId: String): Flow<CurrentCoursesEntity?>
+
+    @Query("SELECT * FROM current_courses_cache WHERE studentId = :studentId")
+    suspend fun getCurrentCoursesOnce(studentId: String): CurrentCoursesEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: CurrentCoursesEntity)

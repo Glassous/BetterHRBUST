@@ -6,6 +6,7 @@ import org.jsoup.nodes.Document
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 
 /** 课表单元格拆解结果，见 [AcademicParsers.splitCellFields]。 */
@@ -419,25 +420,83 @@ object AcademicParsers {
         )
     }
 
-    fun isCourseActiveInWeek(weeksExpr: String?, targetWeek: Int): Boolean {
-        if (weeksExpr.isNullOrBlank()) return true
+    private val WEEK_RANGE_REGEX = Regex("""\d+(?:-\d+)?""")
+
+    private class WeekScheduleMask(
+        val allWeeks: Boolean,
+        val mask: Long,
+        val overflowRanges: List<IntRange>?,
+        val isOdd: Boolean,
+        val isEven: Boolean
+    ) {
+        fun matches(targetWeek: Int): Boolean {
+            if (isOdd && targetWeek % 2 == 0) return false
+            if (isEven && targetWeek % 2 != 0) return false
+            if (allWeeks) return true
+            if (targetWeek in 1..62) {
+                return (mask and (1L shl targetWeek)) != 0L
+            }
+            return overflowRanges?.any { targetWeek in it } == true
+        }
+    }
+
+    private val weekMaskCache = ConcurrentHashMap<String, WeekScheduleMask>()
+
+    private fun parseWeekScheduleMask(weeksExpr: String): WeekScheduleMask {
         val isOdd = weeksExpr.contains("单")
         val isEven = weeksExpr.contains("双")
-        if (isOdd && targetWeek % 2 == 0) return false
-        if (isEven && targetWeek % 2 != 0) return false
-
-        val ranges = Regex("""\d+(?:-\d+)?""").findAll(weeksExpr).toList()
-        if (ranges.isEmpty()) return true
-
-        for (match in ranges) {
-            val parts = match.value.split("-").mapNotNull { it.toIntOrNull() }
-            if (parts.isNotEmpty()) {
-                val start = parts[0]
-                val end = if (parts.size > 1) parts[1] else start
-                if (targetWeek in start..end) return true
+        val matches = WEEK_RANGE_REGEX.findAll(weeksExpr).toList()
+        if (matches.isEmpty()) {
+            return WeekScheduleMask(
+                allWeeks = true,
+                mask = 0L,
+                overflowRanges = null,
+                isOdd = isOdd,
+                isEven = isEven
+            )
+        }
+        var mask = 0L
+        var overflow: MutableList<IntRange>? = null
+        for (match in matches) {
+            val raw = match.value
+            val dashIdx = raw.indexOf('-')
+            val start: Int
+            val end: Int
+            if (dashIdx < 0) {
+                start = raw.toIntOrNull() ?: continue
+                end = start
+            } else {
+                start = raw.substring(0, dashIdx).toIntOrNull() ?: continue
+                end = raw.substring(dashIdx + 1).toIntOrNull() ?: start
+            }
+            if (start <= end) {
+                val clampedStart = start.coerceAtLeast(1)
+                val clampedEnd = end.coerceAtMost(62)
+                for (w in clampedStart..clampedEnd) {
+                    mask = mask or (1L shl w)
+                }
+                if (start < 1 || end > 62) {
+                    if (overflow == null) overflow = mutableListOf()
+                    overflow.add(start..end)
+                }
             }
         }
-        return false
+        return WeekScheduleMask(
+            allWeeks = false,
+            mask = mask,
+            overflowRanges = overflow,
+            isOdd = isOdd,
+            isEven = isEven
+        )
+    }
+
+    fun isCourseActiveInWeek(weeksExpr: String?, targetWeek: Int): Boolean {
+        if (weeksExpr.isNullOrBlank()) return true
+        val cached = weekMaskCache[weeksExpr] ?: parseWeekScheduleMask(weeksExpr).also { parsed ->
+            if (weekMaskCache.size >= 512) weekMaskCache.clear()
+            weekMaskCache[weeksExpr] = parsed
+        }
+        return cached.matches(targetWeek)
     }
 
     /**

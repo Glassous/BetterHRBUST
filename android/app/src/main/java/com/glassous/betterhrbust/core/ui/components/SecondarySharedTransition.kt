@@ -12,7 +12,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -67,6 +73,14 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 val LocalSecondaryActiveOrigin = compositionLocalOf<SecondarySharedOrigin?> { null }
 
 /**
+ * 以稳定 State 暴露当前打开的共享来源，供 [SharedCardOriginContainer] 配合 `derivedStateOf`
+ * 做按源精准订阅：打开/关闭某一个二级页面时，仅对应那 1 个入口卡片重组，其余 14 个常驻卡片 0 重组。
+ */
+val LocalSecondaryActiveOriginState = staticCompositionLocalOf<State<SecondarySharedOrigin?>> {
+    mutableStateOf(null)
+}
+
+/**
  * 当前次级页面实例自身绑定的共享来源：
  * 在关闭退出动画期间 [LocalSecondaryActiveOrigin] 已置空以触发主页卡片回显，
  * 而次级页面内部（如 [FixedPageTopBar]）仍需读取自身来源以完成反向共享收折。
@@ -108,7 +122,7 @@ fun SharedCardOriginContainer(
     content: @Composable (titleModifier: Modifier) -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
-    val activeOrigin = LocalSecondaryActiveOrigin.current
+    val activeOriginState = LocalSecondaryActiveOriginState.current
 
     if (sharedScope == null) {
         Box(modifier = modifier) {
@@ -117,7 +131,9 @@ fun SharedCardOriginContainer(
         return
     }
 
-    val isOpened = activeOrigin == origin
+    val isOpened by remember(origin, activeOriginState) {
+        derivedStateOf { activeOriginState.value == origin }
+    }
 
     AnimatedContent(
         targetState = isOpened,

@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 课表节次模式：大节（6 节）/ 小节（12 节），与 Web 端 COMBINE / BASE 模式对齐。
  */
@@ -9,6 +11,7 @@ enum class SectionMode(val label: String) {
 }
 
 /** 单一节次的起止时间。 */
+@Immutable
 data class TimeSlot(
     val period: Int,
     val start: String,

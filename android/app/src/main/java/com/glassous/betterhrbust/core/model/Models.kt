@@ -161,9 +161,19 @@ data class TimetableRescheduleEntry(
 )
 
 @Serializable
+data class CancelledCourseEntry(
+    val id: String,
+    val week: Int = 1,
+    val sourceMatch: RescheduleSourceMatch,
+    val reason: String = "",
+    val createdAt: Long = 0L
+)
+
+@Serializable
 data class TimetableOverridesPayload(
     val reschedules: List<TimetableRescheduleEntry> = emptyList(),
-    val customCourses: List<CustomCourseEntry> = emptyList()
+    val customCourses: List<CustomCourseEntry> = emptyList(),
+    val cancelledCourses: List<CancelledCourseEntry> = emptyList()
 )
 
 @Serializable

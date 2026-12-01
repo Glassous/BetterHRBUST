@@ -1,0 +1,92 @@
+package com.glassous.betterhrbust.feature.ai
+
+import android.content.Context
+import com.glassous.betterhrbust.feature.timetable.NoticeKeyStore
+
+/**
+ * AI 助手配置与安全存储：
+ * - API Key 复用 [NoticeKeyStore]（Android Keystore AES-256-GCM 加密存于 noBackupFilesDir），
+ *   老版本已保存的 DeepSeek 密钥无缝延续，无需重复填写；
+ * - 模型、接口地址与脱敏学籍开关为非敏感配置，存于本地 SharedPreferences。
+ */
+data class AiAssistantSettings(
+    val apiKeyConfigured: Boolean = false,
+    val baseUrl: String = DEFAULT_BASE_URL,
+    val model: String = DEFAULT_MODEL,
+    val sendMaskedProfile: Boolean = true
+) {
+    companion object {
+        const val DEFAULT_BASE_URL = "https://api.deepseek.com/chat/completions"
+        const val DEFAULT_MODEL = "deepseek-flash"
+        const val CHAT_MODEL = "deepseek-chat"
+    }
+
+    val isDeepSeekOfficial: Boolean
+        get() = baseUrl.trim().lowercase().contains("api.deepseek.com")
+
+    val supportsVision: Boolean
+        get() = !isDeepSeekOfficial || model.trim().lowercase().contains("flash")
+}
+
+class AiAssistantConfigStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val keyStore = NoticeKeyStore(appContext)
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadSettings(): AiAssistantSettings = AiAssistantSettings(
+        apiKeyConfigured = keyStore.configured,
+        baseUrl = prefs.getString(KEY_BASE_URL, AiAssistantSettings.DEFAULT_BASE_URL)
+            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL },
+        model = prefs.getString(KEY_MODEL, AiAssistantSettings.DEFAULT_MODEL)
+            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_MODEL },
+        sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true)
+    ).also { cachedSettings = it }
+
+    fun readApiKey(): String = keyStore.read()
+
+    fun saveApiKey(rawKey: String) {
+        keyStore.save(rawKey)
+        cachedSettings = loadSettings()
+    }
+
+    fun clearApiKey() {
+        keyStore.clear()
+        cachedSettings = loadSettings()
+    }
+
+    fun savePreferences(
+        baseUrl: String,
+        model: String,
+        sendMaskedProfile: Boolean
+    ): AiAssistantSettings {
+        val normalizedUrl = normalizeChatEndpoint(baseUrl)
+        val normalizedModel = model.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL }
+        prefs.edit()
+            .putString(KEY_BASE_URL, normalizedUrl)
+            .putString(KEY_MODEL, normalizedModel)
+            .putBoolean(KEY_SEND_PROFILE, sendMaskedProfile)
+            .apply()
+        return loadSettings()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "betterhrbust_ai_assistant_prefs"
+        private const val KEY_BASE_URL = "base_url"
+        private const val KEY_MODEL = "model"
+        private const val KEY_SEND_PROFILE = "send_masked_profile"
+
+        @Volatile
+        private var cachedSettings: AiAssistantSettings? = null
+
+        /** 无 I/O 读取内存缓存配置，供页面首帧零阻塞渲染。 */
+        fun peekCachedSettings(): AiAssistantSettings? = cachedSettings
+
+        fun normalizeChatEndpoint(raw: String): String {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isBlank()) return AiAssistantSettings.DEFAULT_BASE_URL
+            if (trimmed.endsWith("/chat/completions", ignoreCase = true)) return trimmed
+            if (trimmed.endsWith("/v1", ignoreCase = true)) return "$trimmed/chat/completions"
+            return "$trimmed/chat/completions"
+        }
+    }
+}

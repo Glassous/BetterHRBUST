@@ -1,0 +1,269 @@
+package com.glassous.betterhrbust.feature.ai
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * 协议层对话消息（发往 OpenAI 兼容 /chat/completions 接口）。
+ *
+ * 历史不变量（对齐 Web / TUI session.js）：
+ * - 裁剪历史时始终从 user 消息边界切，防止留下无对应 assistant 的孤儿 tool 消息导致 400；
+ * - 除最近若干条外，旧 tool 返回折叠为 `{"truncated":true}`；
+ * - 历史轮次中的 base64 图片在完成当轮回复后替换为文字占位，避免多轮对话重复上传大图；
+ * - reasoning_content 绝不回填到历史消息中。
+ */
+data class WireToolCall(
+    val id: String,
+    val name: String,
+    val argumentsJson: String
+)
+
+data class WireMessage(
+    val role: String, // "system" | "user" | "assistant" | "tool"
+    val text: String = "",
+    val imageBase64Jpeg: String? = null,
+    val toolCalls: List<WireToolCall> = emptyList(),
+    val toolCallId: String? = null
+) {
+    fun withoutImage(): WireMessage = if (imageBase64Jpeg == null) this else copy(
+        text = if (text.isBlank()) "[已发送一张图片]" else "$text\n[附带一张图片]",
+        imageBase64Jpeg = null
+    )
+}
+
+data class WireCompletionResult(
+    val content: String,
+    val toolCalls: List<WireToolCall>,
+    val finishReason: String
+)
+
+interface AiChatTransport {
+    suspend fun complete(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray
+    ): WireCompletionResult
+}
+
+/**
+ * OpenAI 兼容 Chat Completions 客户端（默认直连 DeepSeek 官方 `deepseek-flash`）。
+ * 支持多轮对话、Function Calling (`tools` / `tool_calls`) 与多模态 `image_url`。
+ */
+class DeepSeekAssistantClient(
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+) : AiChatTransport {
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    override suspend fun complete(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray
+    ): WireCompletionResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        require(cleanKey.isNotEmpty()) { "尚未配置 DeepSeek API Key，请先在右上角设置中填写" }
+
+        val prepared = prepareOutgoingMessages(messages)
+        val payload = buildJsonObject {
+            put("model", settings.model.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL })
+            if (settings.isDeepSeekOfficial) {
+                put("thinking", buildJsonObject { put("type", "disabled") })
+            }
+            put("temperature", 0.2)
+            put("max_tokens", 2048)
+            put("messages", buildJsonArray {
+                prepared.forEach { msg -> add(encodeMessage(msg)) }
+            })
+            if (tools.isNotEmpty()) {
+                put("tools", tools)
+                put("tool_choice", "auto")
+            }
+        }
+
+        val endpoint = AiAssistantConfigStore.normalizeChatEndpoint(settings.baseUrl)
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $cleanKey")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+
+        val call = httpClient.newCall(request)
+        val responseBody = suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            val errMsg = extractErrorMessage(resp.code, body)
+                            if (cont.isActive) cont.resumeWithException(IOException(errMsg))
+                            return
+                        }
+                        if (cont.isActive) cont.resume(body)
+                    }
+                }
+            })
+        }
+
+        parseCompletionResponse(responseBody)
+    }
+
+    internal fun parseCompletionResponse(rawBody: String): WireCompletionResult {
+        val root = runCatching { json.parseToJsonElement(rawBody).jsonObject }.getOrNull()
+            ?: throw IOException("AI 返回内容无法解析，请重试")
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?: throw IOException("AI 返回为空，请重试")
+        val finishReason = choice["finish_reason"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val message = choice["message"]?.jsonObject
+            ?: throw IOException("AI 返回缺少 message 字段")
+
+        val content = extractTextContent(message["content"])
+        val toolCalls = message["tool_calls"]?.jsonArray?.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val fn = obj["function"] as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val name = fn["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val args = fn["arguments"]?.jsonPrimitive?.contentOrNull ?: "{}"
+            if (name.isBlank()) null else WireToolCall(id = id, name = name, argumentsJson = args)
+        }.orEmpty()
+
+        return WireCompletionResult(
+            content = content,
+            toolCalls = toolCalls,
+            finishReason = finishReason
+        )
+    }
+
+    private fun extractTextContent(element: JsonElement?): String {
+        if (element == null) return ""
+        return when (element) {
+            is JsonPrimitive -> element.contentOrNull.orEmpty()
+            is JsonArray -> element.mapNotNull { part ->
+                val obj = part as? JsonObject ?: return@mapNotNull null
+                obj["text"]?.jsonPrimitive?.contentOrNull
+            }.joinToString("")
+            else -> ""
+        }
+    }
+
+    private fun encodeMessage(msg: WireMessage): JsonObject = buildJsonObject {
+        put("role", msg.role)
+        if (msg.role == "user" && !msg.imageBase64Jpeg.isNullOrBlank()) {
+            put("content", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "text")
+                    put("text", msg.text.ifBlank { "请识别并分析这张图片的内容，如涉及调课、补课、考试或课表信息请帮我整理并处理。" })
+                })
+                add(buildJsonObject {
+                    put("type", "image_url")
+                    put("image_url", buildJsonObject {
+                        put("url", "data:image/jpeg;base64,${msg.imageBase64Jpeg}")
+                    })
+                })
+            })
+        } else {
+            put("content", msg.text)
+        }
+        if (msg.role == "assistant" && msg.toolCalls.isNotEmpty()) {
+            put("tool_calls", buildJsonArray {
+                msg.toolCalls.forEach { call ->
+                    add(buildJsonObject {
+                        put("id", call.id)
+                        put("type", "function")
+                        put("function", buildJsonObject {
+                            put("name", call.name)
+                            put("arguments", call.argumentsJson)
+                        })
+                    })
+                }
+            })
+        }
+        if (msg.role == "tool" && !msg.toolCallId.isNullOrBlank()) {
+            put("tool_call_id", msg.toolCallId)
+        }
+    }
+
+    private fun extractErrorMessage(code: Int, body: String): String {
+        val serverMsg = runCatching {
+            json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        }.getOrNull().orEmpty()
+        return when (code) {
+            401 -> "API Key 无效或已过期，请在右上角设置中检查密钥"
+            402 -> "API 账户余额不足，请检查 DeepSeek 余额"
+            429 -> "请求过于频繁或触发限流，请稍后再试"
+            400 -> if (serverMsg.contains("image", ignoreCase = true)) {
+                "当前所选模型不支持图片输入，请在右上角设置切换为 deepseek-flash"
+            } else {
+                "请求参数异常（HTTP 400），请重试或新建对话"
+            }
+            in 500..599 -> "AI 服务暂时不可用（HTTP $code），请稍后重试"
+            else -> "AI 请求失败（HTTP $code）"
+        }
+    }
+
+    companion object {
+        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private const val MAX_HISTORY = 36
+        private const val KEEP_TOOL_RESULTS = 8
+
+        /** 裁剪并折叠历史消息，保证符合 OpenAI tool-call 协议不变量。 */
+        fun prepareOutgoingMessages(messages: List<WireMessage>): List<WireMessage> {
+            if (messages.isEmpty()) return emptyList()
+            val trimmed = if (messages.size <= MAX_HISTORY) {
+                messages
+            } else {
+                var cut = messages.size - MAX_HISTORY
+                while (cut < messages.size && messages[cut].role != "user") {
+                    cut++
+                }
+                if (cut >= messages.size) messages
+                else listOf(messages.first()) + messages.subList(cut, messages.size)
+            }
+
+            val toolIndices = trimmed.mapIndexedNotNull { idx, m -> if (m.role == "tool") idx else null }
+            val keepToolSet = toolIndices.takeLast(KEEP_TOOL_RESULTS).toSet()
+            return trimmed.mapIndexed { idx, msg ->
+                if (msg.role == "tool" && idx !in keepToolSet) {
+                    msg.copy(text = """{"truncated":true}""")
+                } else {
+                    msg
+                }
+            }
+        }
+    }
+}

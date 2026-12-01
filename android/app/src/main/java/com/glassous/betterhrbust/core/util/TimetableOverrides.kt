@@ -306,12 +306,16 @@ object TimetableOverrides {
         val movedOutReschedules = overrides.reschedules.filter { it.week == week }
         val movedInReschedules = overrides.reschedules.filter { effectiveTargetWeek(it) == week }
         val weekCustomCourses = overrides.customCourses.filter { it.week == week }
+        val weekCancelled = overrides.cancelledCourses.filter { it.week == week }
 
         val triggeredMovedOut = LinkedHashSet<String>()
         val result = ArrayList<TimetableCell>(rawCells.size + movedInReschedules.size + weekCustomCourses.size)
 
         for (cell in rawCells) {
             val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
+            if (activeThisWeek && weekCancelled.any { matchesRescheduleSource(cell, it.sourceMatch) }) {
+                continue
+            }
             val matchedOut = if (activeThisWeek) {
                 movedOutReschedules.firstOrNull { matchesRescheduleSource(cell, it.sourceMatch) }
             } else {
