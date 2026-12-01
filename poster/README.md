@@ -28,18 +28,16 @@ npm run export   # 无头浏览器点「下载 PNG」，2 倍图落到 out/
 poster/
 ├─ public/
 │  ├─ BetterHRBUST.png             # 图标（复制自 landing/public）
-│  ├─ web-reschedule-mode.png      # 桌面端课表 · 调课模式（capture 生成）
-│  ├─ web-reschedule-dialog.png    # 单周临时调课确认弹窗（capture 生成）
-│  ├─ web-timetable.png            # 桌面端整周课表（capture 生成）
-│  ├─ island-countdown.jpg         # Android 超级岛折叠态截图
-│  └─ *.jpg / cli-exams.png        # 历史版本素材（当前海报未引用）
+│  ├─ 门户.png                      # 教务处门户页面截图
+│  ├─ 微信图片_20261202004314_76_21.jpg # Android 对话式 AI 助手截图
+│  └─ *.jpg / *.png                # 历史版本素材（当前海报未引用）
 ├─ scripts/
 │  ├─ capture-web.mjs              # 模拟教务数据 + Playwright 截图
 │  └─ export-png.mjs               # 无头浏览器导出 2 倍图
 └─ src/
    ├─ App.vue                      # 工具条 + 预览缩放 + 导出逻辑
    ├─ posters/registry.ts          # 海报清单
-   ├─ posters/Release160Poster.vue # v1.5.0 → v1.6.0 海报（内容硬编码）
+   ├─ posters/Release170Poster.vue # v1.6.0 → v1.7.0 海报（内容硬编码）
    ├─ posters/PlatformQaPoster.vue # 平台答疑海报（MacOS / iOS / 鸿蒙 / 网页版）
    └─ assets/                      # Android 图标与下载二维码
 ```

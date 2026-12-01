@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import Release160Poster from './Release160Poster.vue'
+import Release170Poster from './Release170Poster.vue'
 import PlatformQaPoster from './PlatformQaPoster.vue'
 
 export interface PosterItem {
@@ -21,13 +21,13 @@ export interface PosterItem {
 // 只有一张海报时不会显示切换按钮。
 export const posters: PosterItem[] = [
   {
-    id: 'release-1.6.0',
-    name: '版本更新 · 调课 & 超级岛',
-    meta: 'v1.5.0 → v1.6.0',
+    id: 'release-1.7.0',
+    name: '版本更新 · 门户直达 & AI 随行',
+    meta: 'v1.6.0 → v1.7.0',
     width: 1200,
     height: 1600,
-    fileName: 'BetterHRBUST-v1.6.0-调课与超级岛.png',
-    component: Release160Poster
+    fileName: 'BetterHRBUST-v1.7.0-门户与AI助手.png',
+    component: Release170Poster
   },
   {
     id: 'qa-platforms',
