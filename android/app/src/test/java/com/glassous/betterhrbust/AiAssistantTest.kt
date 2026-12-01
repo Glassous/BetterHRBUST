@@ -619,4 +619,30 @@ class AiAssistantTest {
         assertNotNull(rateLimited)
         assertTrue(rateLimited!!.message.orEmpty().contains("过于频繁"))
     }
+
+    @Test
+    fun parseStreamingSseAggregatesTextAndToolCallDeltas() = runBlocking {
+        val ssePayload = buildString {
+            appendLine(": keepalive")
+            appendLine("""data: {"choices":[{"delta":{"content":"你好，"}}]}""")
+            appendLine("""data: {"choices":[{"delta":{"content":"这是流式回复。"}}]}""")
+            appendLine("""data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"query_","arguments":"{\"week\":"}}]}}]}""")
+            appendLine("""data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"timetable","arguments":"14}"}}]},"finish_reason":"tool_calls"}]}""")
+            appendLine("data: [DONE]")
+        }
+        val client = DeepSeekAssistantClient()
+        val deltas = mutableListOf<String>()
+        val source = okio.Buffer().writeUtf8(ssePayload)
+        val result = client.parseStreamingSse(source) { delta ->
+            deltas.add(delta)
+        }
+
+        assertEquals(listOf("你好，", "这是流式回复。"), deltas)
+        assertEquals("你好，这是流式回复。", result.content)
+        assertEquals("tool_calls", result.finishReason)
+        assertEquals(1, result.toolCalls.size)
+        assertEquals("call_1", result.toolCalls[0].id)
+        assertEquals("query_timetable", result.toolCalls[0].name)
+        assertEquals("""{"week":14}""", result.toolCalls[0].argumentsJson)
+    }
 }

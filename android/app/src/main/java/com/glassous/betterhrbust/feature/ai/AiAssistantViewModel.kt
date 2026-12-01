@@ -337,11 +337,26 @@ class AiAssistantViewModel : ViewModel() {
                 var finalText = ""
 
                 for (round in 1..maxRounds) {
-                    val result = transport.complete(
+                    val roundStreamBuffer = StringBuilder()
+                    var lastStreamFlushAt = 0L
+                    val result = transport.completeStreaming(
                         settings = latestSettings,
                         apiKey = apiKey,
                         messages = wireHistory,
-                        tools = toolDefs
+                        tools = toolDefs,
+                        onTextDelta = { delta ->
+                            roundStreamBuffer.append(delta)
+                            val now = System.currentTimeMillis()
+                            if (now - lastStreamFlushAt >= 32L) {
+                                lastStreamFlushAt = now
+                                val snapshotText = roundStreamBuffer.toString()
+                                withContext(Dispatchers.Main.immediate) {
+                                    updateAssistant(assistantId) {
+                                        it.copy(markdown = snapshotText)
+                                    }
+                                }
+                            }
+                        }
                     )
 
                     wireHistory.add(
@@ -355,6 +370,11 @@ class AiAssistantViewModel : ViewModel() {
                     if (result.toolCalls.isEmpty()) {
                         finalText = result.content.trim()
                         break
+                    }
+
+                    // 工具调用轮次如有少量过渡文本先清空，避免下一轮最终回复流式输出时拼接闪烁
+                    if (roundStreamBuffer.isNotEmpty()) {
+                        updateAssistant(assistantId) { it.copy(markdown = "") }
                     }
 
                     // 每轮工具调用都读取最新快照，确保实时反映课表状态

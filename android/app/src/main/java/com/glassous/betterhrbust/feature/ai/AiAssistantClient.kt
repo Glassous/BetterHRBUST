@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.feature.ai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -24,6 +25,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSource
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -71,6 +73,18 @@ interface AiChatTransport {
         messages: List<WireMessage>,
         tools: JsonArray
     ): WireCompletionResult
+
+    /**
+     * 流式补全接口：实时通过 [onTextDelta] 回调新增文本片段，完成后返回聚合后的完整结果。
+     * 默认实现回退到非流式 [complete]，便于测试桩或非流式实现无缝兼容。
+     */
+    suspend fun completeStreaming(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray,
+        onTextDelta: suspend (String) -> Unit
+    ): WireCompletionResult = complete(settings, apiKey, messages, tools)
 }
 
 /**
@@ -87,12 +101,13 @@ class DeepSeekAssistantClient(
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    override suspend fun complete(
+    private fun buildChatRequest(
         settings: AiAssistantSettings,
         apiKey: String,
         messages: List<WireMessage>,
-        tools: JsonArray
-    ): WireCompletionResult = withContext(Dispatchers.IO) {
+        tools: JsonArray,
+        stream: Boolean
+    ): Request {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotEmpty()) { "尚未配置 DeepSeek API Key，请先在右上角设置中填写" }
 
@@ -104,6 +119,9 @@ class DeepSeekAssistantClient(
             }
             put("temperature", 0.2)
             put("max_tokens", 2048)
+            if (stream) {
+                put("stream", true)
+            }
             put("messages", buildJsonArray {
                 prepared.forEach { msg -> add(encodeMessage(msg)) }
             })
@@ -114,13 +132,21 @@ class DeepSeekAssistantClient(
         }
 
         val endpoint = AiAssistantConfigStore.normalizeChatEndpoint(settings.baseUrl)
-        val request = Request.Builder()
+        return Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $cleanKey")
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
+    }
 
+    override suspend fun complete(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray
+    ): WireCompletionResult = withContext(Dispatchers.IO) {
+        val request = buildChatRequest(settings, apiKey, messages, tools, stream = false)
         val call = httpClient.newCall(request)
         val responseBody = suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
@@ -144,6 +170,119 @@ class DeepSeekAssistantClient(
         }
 
         parseCompletionResponse(responseBody)
+    }
+
+    override suspend fun completeStreaming(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray,
+        onTextDelta: suspend (String) -> Unit
+    ): WireCompletionResult = withContext(Dispatchers.IO) {
+        val request = buildChatRequest(settings, apiKey, messages, tools, stream = true)
+        val call = httpClient.newCall(request)
+        val response = suspendCancellableCoroutine<Response> { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (!response.isSuccessful) {
+                        val errBody = response.use { it.body?.string().orEmpty() }
+                        val errMsg = extractErrorMessage(response.code, errBody)
+                        if (cont.isActive) cont.resumeWithException(IOException(errMsg))
+                        return
+                    }
+                    if (cont.isActive) {
+                        cont.resume(response)
+                    } else {
+                        response.close()
+                    }
+                }
+            })
+        }
+
+        response.use { resp ->
+            val contentType = resp.header("Content-Type").orEmpty()
+            val body = resp.body ?: throw IOException("AI 返回为空，请重试")
+            if (contentType.contains("application/json", ignoreCase = true)) {
+                val full = parseCompletionResponse(body.string())
+                if (full.content.isNotEmpty()) onTextDelta(full.content)
+                return@withContext full
+            }
+            parseStreamingSse(body.source(), onTextDelta)
+        }
+    }
+
+    private class StreamingToolCallBuilder {
+        var id: String = ""
+        val name = StringBuilder()
+        val arguments = StringBuilder()
+    }
+
+    internal suspend fun parseStreamingSse(
+        source: BufferedSource,
+        onTextDelta: suspend (String) -> Unit
+    ): WireCompletionResult {
+        val contentBuilder = StringBuilder()
+        val toolCallBuilders = linkedMapOf<Int, StreamingToolCallBuilder>()
+        var finishReason = ""
+
+        while (true) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val line = source.readUtf8Line() ?: break
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith(":")) continue
+            if (!trimmed.startsWith("data:")) continue
+
+            val data = trimmed.removePrefix("data:").trim()
+            if (data == "[DONE]") break
+
+            val root = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+            val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
+            choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+                finishReason = it
+            }
+
+            val delta = choice["delta"]?.jsonObject ?: continue
+            val deltaText = extractTextContent(delta["content"])
+            if (deltaText.isNotEmpty()) {
+                contentBuilder.append(deltaText)
+                onTextDelta(deltaText)
+            }
+
+            delta["tool_calls"]?.jsonArray?.forEach { el ->
+                val obj = el as? JsonObject ?: return@forEach
+                val idx = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                val builder = toolCallBuilders.getOrPut(idx) { StreamingToolCallBuilder() }
+                obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+                    builder.id = it
+                }
+                val fn = obj["function"] as? JsonObject
+                fn?.get("name")?.jsonPrimitive?.contentOrNull?.let { builder.name.append(it) }
+                fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { builder.arguments.append(it) }
+            }
+        }
+
+        val toolCalls = toolCallBuilders.entries
+            .sortedBy { it.key }
+            .mapNotNull { (_, b) ->
+                val name = b.name.toString()
+                if (name.isBlank()) null
+                else WireToolCall(
+                    id = b.id,
+                    name = name,
+                    argumentsJson = b.arguments.toString().ifBlank { "{}" }
+                )
+            }
+
+        return WireCompletionResult(
+            content = contentBuilder.toString(),
+            toolCalls = toolCalls,
+            finishReason = finishReason
+        )
     }
 
     internal fun parseCompletionResponse(rawBody: String): WireCompletionResult {

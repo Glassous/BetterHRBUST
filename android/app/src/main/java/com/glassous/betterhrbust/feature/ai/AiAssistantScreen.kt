@@ -1,11 +1,13 @@
 package com.glassous.betterhrbust.feature.ai
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -13,12 +15,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +32,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +66,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditCalendar
@@ -68,6 +74,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -108,6 +115,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -117,9 +125,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -135,6 +141,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
@@ -175,7 +182,6 @@ fun AiAssistantScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputFocusRequester = remember { FocusRequester() }
@@ -187,8 +193,6 @@ fun AiAssistantScreen(
     var showHistorySheet by remember { mutableStateOf(false) }
     var showCropSheet by remember { mutableStateOf(false) }
     var voiceNoticeTip by remember { mutableStateOf("") }
-    // 悬浮输入区实测高度：列表据此预留底部留白，保证最后一条回复可完整滚到输入框上方
-    var composerHeightPx by remember { mutableIntStateOf(0) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -231,47 +235,15 @@ fun AiAssistantScreen(
         }
     }
 
-    // 键盘弹出或有新消息/卡片更新时自动滚至最新一条，避免最新回复被键盘遮挡；
-    // 用 derivedStateOf 折叠为布尔开关，避免软键盘动画期间每帧重组整个 AiAssistantScreen。
-    val imeInsets = WindowInsets.ime
-    val isImeVisible by remember(imeInsets, density) {
-        derivedStateOf { imeInsets.getBottom(density) > 0 }
-    }
-    val lastMsg = vm.messages.lastOrNull()
-    val scrollKey = Triple(
-        vm.messages.size,
-        (lastMsg as? AiChatMessage.Assistant)?.let {
-            it.markdown.length + it.toolTraces.size * 100 + it.proposals.size * 1000
-        } ?: 0,
-        isImeVisible
-    )
-    LaunchedEffect(scrollKey) {
-        if (vm.messages.isNotEmpty()) {
-            listState.animateScrollToItem(vm.messages.lastIndex)
-            // animateScrollToItem 只把最后一条的「顶部」对齐到视口顶部；
-            // 当这条回复本身高于视口时，正文下半部分会停在输入框上方被截断。
-            // 这里再补齐剩余距离，把列表真正贴到底部，让回复结尾始终可见。
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()
-            if (lastVisible != null) {
-                val remaining =
-                    lastVisible.offset + lastVisible.size + info.afterContentPadding - info.viewportEndOffset
-                if (remaining > 0) listState.scrollBy(remaining.toFloat())
-            }
-        }
-    }
-
-    // 悬浮输入区让出的底部留白（含 8dp 呼吸间距）；首次测量前用默认值兜底，避免首帧跳动
-    val composerInset = if (composerHeightPx > 0) {
-        with(density) { composerHeightPx.toDp() } + 8.dp
-    } else {
-        112.dp
-    }
+    // 固定底部内容留白（仅依赖导航栏高度，不随软键盘 ime 与输入栏形态变化而变动），
+    // 确保进入/退出输入与流式输出期间欢迎页和对话列表位置固定、不弹跳、不自动跟随。
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentBottomInset = navBottom + 104.dp
 
     val aiContentBackdrop = rememberLayerBackdrop()
 
-    // 页面底色由外层 SecondaryPageSurface 统一绘制，这里不再重复铺一层不透明 background，
-    // 否则输入胶囊背后的容器会被这层二次填充挡住，透明胶囊也无法真正穿透到页面底色。
+    // 页面底色与内容一同录入 aiContentBackdrop，确保液态玻璃（顶部按钮与底部输入栏）
+    // 能正确采集到底部背景与发送/回复文字，避免透明底导致离屏层采样发黑或丢失内容。
     Box(
         modifier = modifier.fillMaxSize()
     ) {
@@ -280,7 +252,8 @@ fun AiAssistantScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(aiContentBackdrop),
+                .layerBackdrop(aiContentBackdrop)
+                .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.TopCenter
         ) {
             if (vm.messages.isEmpty()) {
@@ -298,7 +271,7 @@ fun AiAssistantScreen(
                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     onStartVoice = triggerVoiceInput,
-                    bottomContentPadding = composerInset,
+                    bottomContentPadding = contentBottomInset,
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 760.dp)
@@ -313,7 +286,7 @@ fun AiAssistantScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = pageTopBarTopPadding(extra = 8.dp),
-                        bottom = composerInset
+                        bottom = contentBottomInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -340,11 +313,9 @@ fun AiAssistantScreen(
         }
 
         CompositionLocalProvider(LocalPageContentBackdrop provides aiContentBackdrop) {
-            // 悬浮多模态输入区（严格对齐 ime ∪ navigationBars）
+            // 悬浮多模态输入区（参考 Whitz 双形态设计，严格对齐 ime ∪ navigationBars）
             AiComposerDock(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { composerHeightPx = it.height },
+                modifier = Modifier.align(Alignment.BottomCenter),
                 inputText = vm.inputText,
                 onInputChange = {
                     vm.inputText = it
@@ -405,7 +376,7 @@ fun AiAssistantScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-                .padding(bottom = composerInset + 4.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = 92.dp, start = 16.dp, end = 16.dp)
         )
     }
 
@@ -1358,15 +1329,13 @@ private fun AiComposerDock(
     val isDark = LocalDarkTheme.current
     val dockSurface = defaultTonalCardColor()
     val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    // 底部过渡遮罩：与顶栏渐隐对称，自上而下逐渐不透明，并一直铺到屏幕最底边，
-    // 让滚动到输入区的内容自然淡出，而不是在胶囊上方被硬生生切断。
+    // 底部轻柔过渡遮罩：保持较低不透明度，让底部发送/回复文字在输入栏背后仍清晰可见并参与液态玻璃采样。
     val scrimColor = MaterialTheme.colorScheme.background
     val dockScrimBrush = remember(scrimColor) {
         Brush.verticalGradient(
             0.00f to scrimColor.copy(alpha = 0f),
-            0.18f to scrimColor.copy(alpha = 0.38f),
-            0.55f to scrimColor.copy(alpha = 0.80f),
-            1.00f to scrimColor.copy(alpha = 0.94f)
+            0.45f to scrimColor.copy(alpha = 0.22f),
+            1.00f to scrimColor.copy(alpha = 0.56f)
         )
     }
 
@@ -1525,128 +1494,276 @@ private fun AiComposerDock(
                 }
             }
 
-            // 主输入胶囊：外层容器（悬浮区）保持透明，胶囊自身填充 dockSurface 保持不透明，
-            // 避免滚动时正文从胶囊内部穿出影响可读性。
-            // 刻意不使用 Material Surface：Surface 会额外合成 surface 容器 + tonal/shadow 层，
-            // 这里用 Box + shape 感知的 background/border，填充与描边都严格贴合 26dp 圆角。
-            // 整条胶囊登记为 registerInputField()：点击输入框、麦克风、选图或发送按钮时，
-            // 全局 clearFocusOnTapOutside 不会在按下瞬间收起键盘导致按钮下移失灵。
+            val isTablet = isTabletDevice()
+            var isInputFocused by remember { mutableStateOf(false) }
+            var composerExpanded by remember { mutableStateOf(false) }
+            BackHandler(enabled = composerExpanded) { composerExpanded = false }
+
+            val isComposerActive = isInputFocused ||
+                inputText.isNotEmpty() ||
+                pendingBitmap != null ||
+                isDecodingImage ||
+                voiceController.isListening ||
+                voiceController.isTranscribing ||
+                composerExpanded
+
+            val composerBottomPadding by animateDpAsState(
+                targetValue = if (isComposerActive) 4.dp else 14.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "aiComposerBottomPadding"
+            )
+            val composerHorizontalInset by animateDpAsState(
+                targetValue = if (isComposerActive) 0.dp else if (isTablet) 64.dp else 18.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                label = "aiComposerHorizontalInset"
+            )
+            val composerCapsuleMinHeight by animateDpAsState(
+                targetValue = if (isComposerActive) 48.dp else if (isTablet) 104.dp else 62.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "aiComposerCapsuleMinHeight"
+            )
+            val composerCapsuleCorner by animateDpAsState(
+                targetValue = if (isComposerActive) 26.dp else 30.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "aiComposerCapsuleCorner"
+            )
+            val imageButtonSize by animateDpAsState(
+                targetValue = if (isComposerActive) 48.dp else 60.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "aiImageButtonSize"
+            )
+
+            // 参考 Whitz 双形态悬浮输入栏，并接入与 FloatingBottomSheet 一致的液态玻璃参数
             val contentBackdrop = LocalPageContentBackdrop.current
             val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-            val translucentDockSurface = dockSurface.copy(alpha = if (isDark) 0.64f else 0.68f)
-            Box(
+            val translucentDockSurface = dockSurface.copy(alpha = if (isDark) 0.70f else 0.74f)
+
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .registerInputField()
-                    .glassSurface(
-                        backdrop = contentBackdrop,
-                        shape = { RoundedCornerShape(26.dp) },
-                        tintColor = translucentDockSurface,
-                        blurRadius = 22.dp,
-                        refractionHeight = 14.dp,
-                        refractionAmount = 24.dp,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        depthEffect = true,
-                    )
-                    .clip(RoundedCornerShape(26.dp))
+                    .padding(
+                        start = composerHorizontalInset.coerceAtLeast(0.dp),
+                        end = composerHorizontalInset.coerceAtLeast(0.dp),
+                        bottom = composerBottomPadding.coerceAtLeast(0.dp)
+                    ),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
+                // 左侧独立圆形图片上传按钮（直接触发选图，不呼出卡片）
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .size(imageButtonSize.coerceAtLeast(0.dp))
+                        .clip(CircleShape)
+                        .clickable(enabled = !isResponding && !isDecodingImage, onClick = onPickImage),
+                    contentAlignment = Alignment.Center
                 ) {
-                    IconButton(
-                        enabled = !isResponding && !isDecodingImage,
-                        onClick = onPickImage,
-                        modifier = Modifier.size(40.dp)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .glassSurface(
+                                backdrop = contentBackdrop,
+                                shape = { CircleShape },
+                                tintColor = translucentDockSurface,
+                                blurRadius = 26.dp,
+                                refractionHeight = 18.dp,
+                                refractionAmount = 22.dp,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                depthEffect = true,
+                            )
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Image,
+                        contentDescription = "选择图片或通知截图",
+                        tint = if (!isResponding && !isDecodingImage) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        },
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 右侧双形态主输入胶囊
+                val capsuleShape = RoundedCornerShape(composerCapsuleCorner.coerceAtLeast(0.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = composerCapsuleMinHeight.coerceAtLeast(0.dp))
+                        .clip(capsuleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { inputFocusRequester.requestFocus() }
+                        ),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .glassSurface(
+                                backdrop = contentBackdrop,
+                                shape = { capsuleShape },
+                                tintColor = translucentDockSurface,
+                                blurRadius = 26.dp,
+                                refractionHeight = 18.dp,
+                                refractionAmount = 22.dp,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                depthEffect = true,
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Image,
-                            contentDescription = "选择图片或通知截图",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    val canExpandInput = inputText.length > 60 || inputText.contains('\n') || composerExpanded
+                    val inputMinHeight by animateDpAsState(
+                        targetValue = if (composerExpanded) 200.dp else 24.dp,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "aiInputMinHeight"
+                    )
+                    val inputMaxHeight by animateDpAsState(
+                        targetValue = if (composerExpanded) 240.dp else 110.dp,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "aiInputMaxHeight"
+                    )
+                    val safeInputMinHeight = inputMinHeight.coerceAtLeast(24.dp)
+                    val safeInputMaxHeight = inputMaxHeight.coerceAtLeast(safeInputMinHeight)
+
+                    val mobileComposerMinHeight by animateDpAsState(
+                        targetValue = if (canExpandInput) 88.dp else 0.dp,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "aiMobileComposerMinHeight"
+                    )
+
+                    val canSend = !isDecodingImage && (inputText.isNotBlank() || pendingBitmap != null)
 
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 40.dp, max = 120.dp)
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .fillMaxWidth()
+                            .heightIn(min = mobileComposerMinHeight.coerceAtLeast(0.dp))
                     ) {
-                        if (inputText.isEmpty()) {
-                            Text(
-                                text = "问 GPA、查课、加课、调课，或发截图…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = inputText,
-                            onValueChange = { onInputChange(it.take(4000)) },
-                            enabled = !isResponding,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            maxLines = 4,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { onSend() }),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(inputFocusRequester)
-                        )
-                    }
-
-                    IconButton(
-                        enabled = !isResponding && !voiceController.isTranscribing,
-                        onClick = onTriggerVoice,
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = if (voiceController.isListening) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else Color.Transparent,
-                            contentColor = if (voiceController.isListening) {
-                                MaterialTheme.colorScheme.primary
-                            } else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (voiceController.isListening) Icons.Default.GraphicEq else Icons.Default.Mic,
-                            contentDescription = if (voiceController.isListening) "停止语音输入" else "语音输入",
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-
-                    val canSend = !isDecodingImage && (inputText.isNotBlank() || pendingBitmap != null)
-                    Surface(
-                        onClick = { if (isResponding) onStop() else if (canSend) onSend() },
-                        enabled = isResponding || canSend,
-                        shape = CircleShape,
-                        color = when {
-                            isResponding -> MaterialTheme.colorScheme.errorContainer
-                            canSend -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        contentColor = when {
-                            isResponding -> MaterialTheme.colorScheme.onErrorContainer
-                            canSend -> MaterialTheme.colorScheme.onPrimary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isResponding) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
-                                contentDescription = if (isResponding) "停止生成" else "发送",
-                                modifier = Modifier.size(19.dp)
+                                .align(if (canExpandInput || composerExpanded) Alignment.TopStart else Alignment.CenterStart)
+                                .padding(start = 4.dp, end = 84.dp, top = 6.dp, bottom = 6.dp)
+                        ) {
+                            if (inputText.isEmpty()) {
+                                Text(
+                                    text = "问 GPA、查课、调课，或发截图…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = inputText,
+                                onValueChange = { onInputChange(it.take(4000)) },
+                                enabled = !isResponding,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    lineHeight = 22.sp
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                maxLines = Int.MAX_VALUE,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = {
+                                    if (canSend && !isResponding) {
+                                        composerExpanded = false
+                                        onSend()
+                                    }
+                                }),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = safeInputMinHeight, max = safeInputMaxHeight)
+                                    .focusRequester(inputFocusRequester)
+                                    .onFocusChanged { isInputFocused = it.isFocused }
                             )
                         }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = canExpandInput,
+                            enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                scaleIn(initialScale = 0.8f, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+                            exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                scaleOut(targetScale = 0.8f, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            IconButton(
+                                onClick = { composerExpanded = !composerExpanded },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (composerExpanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
+                                    contentDescription = if (composerExpanded) "收起输入框" else "展开输入框",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            IconButton(
+                                enabled = !isResponding && !voiceController.isTranscribing,
+                                onClick = onTriggerVoice,
+                                colors = IconButtonDefaults.iconButtonColors(
+                                    containerColor = if (voiceController.isListening) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else Color.Transparent,
+                                    contentColor = if (voiceController.isListening) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (voiceController.isListening) Icons.Default.GraphicEq else Icons.Default.Mic,
+                                    contentDescription = if (voiceController.isListening) "停止语音输入" else "语音输入",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Surface(
+                                onClick = {
+                                    if (isResponding) {
+                                        onStop()
+                                    } else if (canSend) {
+                                        composerExpanded = false
+                                        onSend()
+                                    }
+                                },
+                                enabled = isResponding || canSend,
+                                shape = CircleShape,
+                                color = when {
+                                    isResponding -> MaterialTheme.colorScheme.errorContainer
+                                    canSend -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = when {
+                                    isResponding -> MaterialTheme.colorScheme.onErrorContainer
+                                    canSend -> MaterialTheme.colorScheme.onPrimary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isResponding) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = if (isResponding) "停止生成" else "发送",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     }
                 }
             }
