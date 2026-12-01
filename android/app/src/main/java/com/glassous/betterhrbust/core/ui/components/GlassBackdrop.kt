@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -24,13 +23,12 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
 /**
- * 全局液态玻璃效果开关（默认开启）。
- * 关闭后回退为纯高斯模糊，且保持与开启时相同的半透明表面 alpha。
+ * 全局液态玻璃效果开关（默认开启；开启节能模式后关闭）。
  */
 val LocalLiquidGlassEnabled = compositionLocalOf { true }
 
 /**
- * 主窗口根级背景采样源：供底部导航栏（NavigationDock）与悬浮弹窗（FloatingBottomSheet）采样。
+ * 主窗口根级背景采样源：供底部导航栏（NavigationDock）、悬浮弹窗（FloatingBottomSheet）与弹窗采样。
  */
 val LocalRootBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
@@ -100,9 +98,7 @@ fun Modifier.glassSurface(
 }
 
 /**
- * 悬浮 BottomSheet 内部组件的半透明玻璃化修饰符：
- * - 开启液态玻璃且位于 [FloatingBottomSheet] 内部时，采样外层面板通过 `exportedBackdrop` 导出的 [LocalFloatingSheetBackdrop]；
- * - 开启节能模式或位于普通页面时，自动保持完全不透明的原始背景。
+ * 悬浮 BottomSheet 内部组件的半透明玻璃化修饰符（柔和普通玻璃质感）。
  */
 @Composable
 fun Modifier.sheetInnerGlass(
@@ -137,8 +133,7 @@ fun Modifier.sheetInnerGlass(
 }
 
 /**
- * 适配 BottomSheet 内部的半透明玻璃化容器：
- * 开启液态玻璃且位于弹窗内时启用半透明玻璃背景；节能模式或非弹窗环境退回完全不透明的标准 [Surface]。
+ * 适配 BottomSheet 内部的半透明玻璃化容器。
  */
 @Composable
 fun SheetGlassSurface(

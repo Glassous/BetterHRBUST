@@ -49,7 +49,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -189,10 +188,6 @@ val LocalFloatingSheetMetrics = compositionLocalOf { FloatingSheetConcentricMetr
 
 private val LocalFloatingSheetDragging = compositionLocalOf { false }
 
-/**
- * 同窗口内悬浮 BottomSheet 的条目状态容器：
- * 以结构化 [MutableState] 持有所有参数，避免将跨组合作用域的局部 `@Composable` lambda 写入状态。
- */
 @Stable
 internal class FloatingSheetEntry(
     onDismissRequest: () -> Unit,
@@ -271,8 +266,7 @@ internal class FloatingDialogEntry(
 }
 
 /**
- * 同窗口内悬浮 BottomSheet 与弹窗宿主状态：
- * 让 [FloatingBottomSheet] 与 [GlassDialog] 在主窗口顶层渲染，从而能够通过 `LocalRootBackdrop` 采样底层页面内容。
+ * 同窗口内悬浮 BottomSheet 与弹窗宿主状态。
  */
 @Stable
 class FloatingBottomSheetHostState {
@@ -923,9 +917,6 @@ private fun FloatingBottomSheetOverlay(
             }
 
             // 首次测量后从视口下方以弹簧物理入场
-            // 注意：必须检查本次 LaunchedEffect 捕获的 key（hasMeasuredHeight），
-            // 避免 key=false 的协程在 onSizeChanged 更新 sheetHeightPx 后抢跑置位 entranceStarted=true，
-            // 紧接着被 key=true 的重组取消并跳过动画导致面板永久停留在屏外。
             val hasMeasuredHeight = sheetHeightPx > 0f
             LaunchedEffect(hasMeasuredHeight) {
                 if (!hasMeasuredHeight || entranceStarted) return@LaunchedEffect

@@ -41,11 +41,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import kotlinx.coroutines.launch
 
 /**
  * 同窗口居中模态弹窗容器：
- * - 当存在 [LocalFloatingBottomSheetHost] 时，挂载到主窗口最顶层，使弹窗卡片可通过 `LocalRootBackdrop` 渲染液态玻璃；
+ * - 当存在 [LocalFloatingBottomSheetHost] 时，挂载到主窗口最顶层，使弹窗卡片可通过 `LocalRootBackdrop` 渲染玻璃效果；
  * - 无宿主（如预览或测试）时自动回退至标准 [Dialog]。
  */
 @Composable
@@ -136,7 +135,6 @@ internal fun GlassDialogOverlay(
                     scaleY = s
                     alpha = p
                 }
-                // 吞掉弹窗卡片内部点击，避免透传到外层遮罩触发关闭
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -150,7 +148,7 @@ internal fun GlassDialogOverlay(
 }
 
 /**
- * 为自定义弹窗内容提供液态玻璃卡片容器（节能模式下自动退回完全不透明材质）。
+ * 为自定义弹窗内容提供柔和玻璃卡片容器（节能模式下自动退回完全不透明材质）。
  */
 @Composable
 fun GlassDialogSurface(
@@ -195,7 +193,7 @@ fun GlassDialogSurface(
 }
 
 /**
- * 接入液态玻璃的确认/提示弹窗，签名与 Material3 `AlertDialog` 保持一致。
+ * 接入玻璃材质的确认/提示弹窗，签名与 Material3 `AlertDialog` 保持一致。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

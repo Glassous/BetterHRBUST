@@ -1466,7 +1466,7 @@ private fun TimetableControlBar(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     },
-                    glassAlpha = if (rescheduleMode) 0.68f else null,
+                    glassAlpha = if (rescheduleMode) 0.60f else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(middleOptionShape)

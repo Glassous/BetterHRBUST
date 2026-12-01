@@ -76,7 +76,7 @@ internal fun WeekPickerSheet(
                     SheetGlassSurface(
                         shape = AppShapes.Pill,
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        glassAlpha = 0.68f,
+                        glassAlpha = 0.60f,
                         modifier = Modifier
                             .clip(AppShapes.Pill)
                             .clickable { onSelect(currentWeek) }
@@ -156,7 +156,7 @@ private fun WeekChip(
             .sheetInnerGlass(
                 shape = chipShape,
                 tintColor = container,
-                alpha = if (isSelected) 0.78f else if (isCurrent) 0.66f else null
+                alpha = if (isSelected) 0.72f else if (isCurrent) 0.60f else null
             )
             .clip(chipShape)
             .clickable(onClick = onClick)

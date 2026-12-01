@@ -934,7 +934,7 @@ private fun ScoreMetricTile(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        glassAlpha = if (highlighted) 0.68f else null
+        glassAlpha = if (highlighted) 0.60f else null
     ) {
         Column(
             modifier = Modifier.padding(vertical = 14.dp),

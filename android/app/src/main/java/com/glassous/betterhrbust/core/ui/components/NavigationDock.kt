@@ -472,7 +472,7 @@ fun NavigationDock(
 
     val isDarkDock = colorScheme.surface.luminance() < 0.5f
     val dockSurfaceColor = (if (isDarkDock) Color(0xFF222836) else Color.White)
-        .copy(alpha = if (isDarkDock) 0.60f else 0.64f)
+        .copy(alpha = if (isDarkDock) 0.48f else 0.52f)
     val dockBorderColor = if (isDarkDock) {
         Color.White.copy(alpha = 0.12f)
     } else {
@@ -814,11 +814,12 @@ fun NavigationDock(
                         backdrop = rootBackdrop,
                         shape = { shape },
                         tintColor = dockSurfaceColor,
-                        blurRadius = 22.dp,
+                        blurRadius = 6.dp,
                         refractionHeight = 12.dp,
-                        refractionAmount = 26.dp,
+                        refractionAmount = 28.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
                         depthEffect = true,
+                        chromaticAberration = true,
                     )
             )
             // 内容不裁剪：按压缩放 / 果冻拉伸的选中块允许溢出轮廓（交互反馈），
@@ -1070,11 +1071,12 @@ private fun DockLeadingCircleButton(
                         backdrop = backdrop,
                         shape = { CircleShape },
                         tintColor = surfaceColor,
-                        blurRadius = 22.dp,
-                        refractionHeight = 10.dp,
-                        refractionAmount = 22.dp,
+                        blurRadius = 6.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 28.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
                         depthEffect = true,
+                        chromaticAberration = true,
                     )
                     .clip(CircleShape)
                     .semantics {
