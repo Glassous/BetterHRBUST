@@ -1,12 +1,12 @@
 <template>
   <header
-    class="h-[68px] px-5 sm:px-8 lg:px-10 z-20 bg-[var(--bg-canvas)]/88 backdrop-blur-xl flex items-center justify-between gap-3 transition-colors duration-200"
+    class="h-[68px] px-5 sm:px-8 lg:px-10 z-20 bg-[var(--md-surface)] flex items-center justify-between gap-3 transition-colors duration-200"
   >
     <!-- 左侧：侧栏折叠 + 当前页面与周次定位 -->
     <div class="flex items-center gap-3 min-w-0">
       <button
         type="button"
-        class="w-10 h-10 rounded-full bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-highest)] hover:text-[var(--ink-primary)] cursor-pointer transition-all duration-200 active:scale-95 flex items-center justify-center shrink-0"
+        class="w-10 h-10 rounded-full bg-[var(--md-card-surface)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--ink-primary)] cursor-pointer transition-all duration-200 active:scale-95 flex items-center justify-center shrink-0"
         :title="isCollapsed ? '展开侧边栏' : '折叠侧边栏'"
         :aria-label="isCollapsed ? '展开侧边栏' : '折叠侧边栏'"
         @click="$emit('toggle-sidebar')"
@@ -15,14 +15,14 @@
       </button>
 
       <div class="flex items-center gap-2.5 min-w-0">
-        <h1 class="text-[17px] font-semibold text-[var(--ink-primary)] tracking-tight truncate">
+        <h1 class="text-[19px] font-bold text-[var(--ink-primary)] tracking-tight truncate">
           {{ activeTitle }}
         </h1>
         <span
-          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-medium num-tabular shrink-0 transition-colors"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold num-tabular shrink-0 transition-colors"
           :class="isSchoolHoliday
             ? 'bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]'
-            : 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'"
+            : 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'"
         >
           {{ isSchoolHoliday ? '假期中' : `第 ${currentWeek} 周` }}
         </span>
@@ -54,12 +54,13 @@
       <button
         v-if="isLoggedIn || isSessionExpired"
         type="button"
-        class="h-10 w-10 justify-center px-0 gap-0 sm:w-auto sm:px-4 sm:gap-2 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:brightness-[0.97] cursor-pointer transition-all duration-200 active:scale-[0.97] flex items-center text-[13px] font-medium disabled:opacity-60 disabled:cursor-wait"
+        class="h-10 w-10 justify-center px-0 gap-0 sm:w-auto sm:px-4 sm:gap-2 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] hover:brightness-[0.97] cursor-pointer transition-all duration-200 active:scale-[0.97] flex items-center text-[13px] font-semibold disabled:opacity-65 disabled:cursor-wait"
         :title="`手动刷新教务数据（上次同步：${lastSyncText}）`"
         :disabled="syncing"
         @click="handleRefresh"
       >
-        <Icon name="refresh" customClass="w-4 h-4 shrink-0" :class="syncing ? 'animate-spin' : ''" />
+        <UiLoadingIndicator v-if="syncing" size="sm" label="同步中" />
+        <Icon v-else name="refresh" customClass="w-4 h-4 shrink-0" />
         <span class="hidden sm:inline">{{ syncing ? '同步中' : '同步数据' }}</span>
       </button>
 
@@ -71,7 +72,7 @@
         class="lg:hidden w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 active:scale-95 shrink-0 overflow-hidden"
         :class="
           aiOpen
-            ? 'ring-2 ring-[var(--md-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+            ? 'ring-2 ring-[var(--md-primary)] ring-offset-2 ring-offset-[var(--md-surface)]'
             : 'hover:scale-105'
         "
         @click="toggleAi"
@@ -81,7 +82,7 @@
 
       <button
         type="button"
-        class="w-10 h-10 rounded-full bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-highest)] hover:text-[var(--ink-primary)] cursor-pointer transition-all duration-200 active:scale-95 flex items-center justify-center shrink-0 group"
+        class="w-10 h-10 rounded-full bg-[var(--md-card-surface)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--ink-primary)] cursor-pointer transition-all duration-200 active:scale-95 flex items-center justify-center shrink-0 group"
         :title="isDark ? '切换浅色模式' : '切换深色模式'"
         :aria-label="isDark ? '切换浅色模式' : '切换深色模式'"
         @click="toggleTheme"
@@ -96,6 +97,7 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme.js';
 import Icon from '@/components/icons/Icon.vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useToast } from '@/composables/useToast.js';

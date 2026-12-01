@@ -11,30 +11,53 @@
     </UiCard>
 
     <template v-else>
-      <!-- Student Campus Card Style Profile -->
-      <UiCard>
+      <!-- Student Campus Card Style Profile (对标 Android MineScreen M3E Hero 卡) -->
+      <UiBentoCard
+        tone="primary"
+        shape="hero"
+        padding="lg"
+        decor-shape="soft-burst"
+        decor-position="top-right"
+        :decor-size="136"
+      >
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
           <div class="flex items-center gap-4 sm:gap-5 min-w-0">
             <!-- Avatar / Photo -->
-            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] flex items-center justify-center font-semibold text-2xl shrink-0 overflow-hidden">
+            <div
+              v-if="userProfile.photoUrl"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-[var(--shape-bento)] bg-[var(--md-surface-container-lowest)] flex items-center justify-center shrink-0 overflow-hidden"
+            >
               <img
-                v-if="userProfile.photoUrl"
                 :src="userProfile.photoUrl"
                 alt="学生照片"
                 class="w-full h-full object-cover"
               />
-              <span v-else>{{ userProfile.realName ? userProfile.realName.slice(0, 1) : '学' }}</span>
             </div>
+            <UiOrganicIcon
+              v-else
+              shape="cookie"
+              tone="primary-solid"
+              size="xl"
+              custom-class="sm:w-18 sm:h-18"
+            >
+              <span class="font-bold text-2xl leading-none">
+                {{ userProfile.realName ? userProfile.realName.slice(0, 1) : '学' }}
+              </span>
+            </UiOrganicIcon>
+
             <div class="min-w-0">
               <div class="flex items-center gap-2.5 flex-wrap">
-                <h2 class="text-2xl font-semibold text-[var(--ink-primary)] tracking-tight">{{ userProfile.realName || '哈理工同学' }}</h2>
-                <UiBadge variant="success" dot size="sm">{{ userProfile.status || '在籍' }}</UiBadge>
+                <h2 class="text-2xl font-bold tracking-tight">{{ userProfile.realName || '哈理工同学' }}</h2>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/12">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--sem-success)]" />
+                  {{ userProfile.status || '在籍' }}
+                </span>
               </div>
-              <div class="text-[13px] text-[var(--ink-muted)] mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-                <span>学号 <span class="font-mono num-tabular text-[var(--ink-primary)] font-medium">{{ userProfile.studentNumber || studentNumber }}</span></span>
-                <span v-if="userProfile.internalId">教务 ID <span class="font-mono num-tabular text-[var(--ink-primary)] font-medium">{{ userProfile.internalId }}</span></span>
+              <div class="text-[13px] opacity-80 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                <span>学号 <span class="font-mono num-tabular font-semibold">{{ userProfile.studentNumber || studentNumber }}</span></span>
+                <span v-if="userProfile.internalId">教务 ID <span class="font-mono num-tabular font-semibold">{{ userProfile.internalId }}</span></span>
               </div>
-              <div class="text-[13px] text-[var(--ink-secondary)] mt-1 truncate">
+              <div class="text-[13px] opacity-85 mt-1 truncate">
                 {{ userProfile.college || '未知学院' }} · {{ userProfile.major || '未知专业' }} <span v-if="userProfile.className">({{ userProfile.className }})</span>
               </div>
             </div>
@@ -43,7 +66,7 @@
           <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
             <!-- Sync Profile Button -->
             <UiButton
-              variant="outline"
+              variant="secondary"
               size="sm"
               :loading="loading"
               @click="refreshProfile"
@@ -56,7 +79,7 @@
 
             <!-- Privacy Mask Switch Button -->
             <UiButton
-              variant="outline"
+              variant="primary"
               size="sm"
               @click="isMasked = !isMasked"
             >
@@ -67,7 +90,7 @@
             </UiButton>
           </div>
         </div>
-      </UiCard>
+      </UiBentoCard>
 
       <!-- Details Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
@@ -155,6 +178,8 @@
 <script setup>
 import { ref } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
+import UiBentoCard from '@/components/ui/UiBentoCard.vue';
+import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';

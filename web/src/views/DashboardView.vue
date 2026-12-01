@@ -1,24 +1,25 @@
 <template>
-  <div class="space-y-6">
-    <!-- 初始认证探测中：轻量骨架屏 -->
-    <div v-if="!authChecked && !hasCachedData" class="space-y-6">
-      <div class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] p-6 space-y-3">
-        <div class="h-4 w-44 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
+  <div class="space-y-5 sm:space-y-6">
+    <!-- 初始认证探测中：MD3E Tonal 骨架屏 -->
+    <div v-if="!authChecked && !hasCachedData" class="space-y-5">
+      <div class="rounded-[var(--shape-hero)] bg-[var(--md-card-surface)] p-6 space-y-3">
+        <div class="h-4 w-36 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
         <div class="h-14 w-full bg-[var(--md-surface-container-high)] animate-pulse rounded-[var(--shape-lg)]" />
       </div>
-      <div class="academic-summary-grid grid gap-5">
+      <div class="academic-summary-grid grid gap-4 sm:gap-5">
         <div
-          v-for="i in 4"
+          v-for="i in 6"
           :key="i"
-          class="p-5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] space-y-3"
+          class="p-5 rounded-[var(--shape-bento)] bg-[var(--md-card-surface)] space-y-3"
         >
           <div class="h-3.5 w-20 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
-          <div class="h-7 w-24 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
+          <div class="h-8 w-28 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
+          <div class="h-3 w-full bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
         </div>
       </div>
-      <div class="p-12 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] text-center text-[13px] text-[var(--ink-muted)]">
-        <Icon name="refresh" customClass="w-5 h-5 animate-spin mx-auto mb-2.5 text-[var(--md-primary)]" />
-        正在连接教务在线网关并验证身份...
+      <div class="p-10 rounded-[var(--shape-bento)] bg-[var(--md-card-surface)] text-center text-[13px] text-[var(--ink-muted)] flex flex-col items-center gap-3">
+        <UiLoadingIndicator size="lg" class="text-[var(--md-primary)]" />
+        <span>正在连接教务在线网关并验证身份...</span>
       </div>
     </div>
 
@@ -27,329 +28,528 @@
       <LoginCard />
     </div>
 
-    <!-- 已登录或持离线缓存：工具型日常工作台 -->
+    <!-- 已登录或持离线缓存：对标 Android DashboardScreen 的 M3E Bento 瀑布流 -->
     <template v-else>
-      <!-- 第一视觉焦点：今日日程与教学周定位 + 快捷工具 -->
-      <div class="dashboard-top-grid grid gap-5 sm:gap-6 items-stretch">
-        <!-- 主工作区：今日剩余课程 & 下节提示 -->
-        <UiCard
-          customClass="h-full flex flex-col"
-          :title="`今日课程安排 (${currentDayName})`"
-          :subtitle="isSchoolHoliday ? `${todayDateLabel} · 当前处于假期` : `${todayDateLabel} · 当前教学第 ${currentWeek} 周`"
-          bodyClass="p-0 flex-1 flex flex-col justify-center"
-        >
-          <template #header-action>
-            <UiButton size="sm" variant="ghost" @click="$emit('navigate', 'timetable')">
-              <span>完整课表</span>
-              <template #suffix>
-                <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
-              </template>
-            </UiButton>
-          </template>
-
-          <div v-if="todayCourses.length === 0" class="px-6 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5 min-w-0">
-              <div class="w-11 h-11 rounded-full bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] flex items-center justify-center shrink-0">
-                <Icon name="calendar" customClass="w-5 h-5" />
-              </div>
-              <div class="min-w-0">
-                <div class="text-[15px] font-semibold text-[var(--ink-primary)]">今日暂无待上课程</div>
-                <div class="text-[13px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
-                  {{ isSchoolHoliday ? '当前为假期时段，可前往课表或成绩页核对下学期安排' : '今日排课已全部结束或今日无课，可自由安排自习' }}
-                </div>
-              </div>
-            </div>
-            <UiButton size="sm" variant="outline" @click="$emit('navigate', 'classroom')">
-              自习教室参考
-            </UiButton>
+      <!-- 1. 顶部编辑式问候栏 -->
+      <div class="flex flex-wrap items-end justify-between gap-3 pt-1">
+        <div>
+          <div class="text-[13px] font-semibold text-[var(--md-primary)] tracking-wide">
+            {{ greeting }} · {{ todayDateLabel }} ({{ currentDayName }})
           </div>
-
-          <div v-else class="divide-y divide-[var(--border-hairline)]">
-            <div
-              v-for="(item, idx) in todayCourses"
-              :key="item.courseName + item.sectionIndex + idx"
-              class="px-5 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[var(--md-surface-container)]/55 transition-colors"
-            >
-              <div class="flex items-start gap-4 sm:gap-5 min-w-0">
-                <div class="w-30 shrink-0 pt-0.5 num-tabular">
-                  <div class="text-[15px] font-semibold text-[var(--ink-primary)]">
-                    {{ item.sectionLabel || `第 ${item.sectionIndex} 大节` }}
-                  </div>
-                  <div
-                    v-if="item.customTimeText || getCombineSlotTime(item.sectionIndex)"
-                    class="text-[13px] font-mono text-[var(--ink-muted)] mt-0.5"
-                  >
-                    {{ item.customTimeText || getCombineSlotTime(item.sectionIndex) }}
-                  </div>
-                </div>
-
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center flex-wrap gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0 course-dot" :style="getCourseColor(item).style"></span>
-                    <h4 class="text-[15px] sm:text-base font-semibold text-[var(--ink-primary)] truncate">{{ item.courseName }}</h4>
-                    <UiBadge v-if="idx === 0" size="sm" variant="accent">下一节</UiBadge>
-                    <UiBadge v-if="item.category === 'lab'" size="sm" variant="warning">实验</UiBadge>
-                    <UiBadge v-else-if="item.category === 'custom'" size="sm" variant="info">自定</UiBadge>
-                    <UiBadge v-if="item.isRescheduled" size="sm" variant="accent">调课</UiBadge>
-                    <UiBadge v-if="item.courseSeq" size="sm" variant="outline">序号 {{ item.courseSeq }}</UiBadge>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-[var(--ink-secondary)] mt-2">
-                    <span v-if="item.location" class="flex items-center gap-1.5 font-medium text-[var(--ink-primary)]">
-                      <Icon name="map-pin" customClass="w-4 h-4 text-[var(--md-primary)] shrink-0" />
-                      {{ item.location }}
-                    </span>
-                    <span v-if="item.teacher" class="flex items-center gap-1.5">
-                      <Icon name="profile" customClass="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
-                      {{ item.teacher }}
-                    </span>
-                    <span v-if="item.weeks" class="text-[13px] text-[var(--ink-muted)] num-tabular">
-                      {{ item.weeks }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </UiCard>
-
-        <!-- 右侧栏：常用工具入口 -->
-        <UiCard title="快捷工具" customClass="h-full flex flex-col quick-tools-card" bodyClass="p-4 sm:p-5 flex-1 flex items-center">
-          <div class="quick-tools-grid grid grid-cols-2 gap-3 w-full">
-            <button
-              v-for="tool in quickTools"
-              :key="tool.label"
-              type="button"
-              class="p-3.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.98] transition-all duration-200 ease-out text-left cursor-pointer flex items-center gap-2.5 min-h-[58px] group"
-              :class="tool.wide ? 'col-span-2' : ''"
-              @click="$emit('navigate', tool.target)"
-            >
-              <div class="w-10 h-10 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
-                <Icon :name="tool.icon" customClass="w-[18px] h-[18px]" />
-              </div>
-              <div class="min-w-0">
-                <div class="text-[13px] font-semibold text-[var(--ink-primary)] truncate">{{ tool.label }}</div>
-                <div class="text-[11.5px] text-[var(--ink-muted)] truncate mt-0.5">{{ tool.desc }}</div>
-              </div>
-            </button>
-          </div>
-        </UiCard>
-      </div>
-
-      <!-- 第二层：核心遥测索引条（保留 .academic-summary-grid 响应容器查询与 2 列缩放校验） -->
-      <div class="academic-summary-grid grid gap-4 sm:gap-5">
-        <!-- 今日剩余课程（严格维持文本结构以保障 E2E /0 门/ 校验） -->
-        <div class="p-5 rounded-[var(--shape-xl)] bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] transition-all duration-200 hover:-translate-y-0.5 flex items-start justify-between gap-3">
-          <div class="flex-1 min-w-0">
-            <div class="text-[13px] font-medium opacity-75">今日剩余课程</div>
-            <div class="text-[30px] leading-tight font-bold num-tabular mt-1.5">
-              {{ todayCourses.length }} <span class="text-[13px] font-normal opacity-70">门待上</span>
-            </div>
-            <div class="text-[13px] opacity-80 mt-1.5">
-              {{ isSchoolHoliday ? '当前处于假期' : `当前教学周第 ${currentWeek} 周` }}
-            </div>
-          </div>
-          <div class="w-11 h-11 rounded-full bg-[var(--md-on-secondary-container)]/10 flex items-center justify-center shrink-0">
-            <Icon name="timetable" customClass="w-5 h-5" />
-          </div>
+          <h2 class="text-[28px] sm:text-[34px] leading-[1.15] font-bold tracking-[-0.025em] text-[var(--ink-primary)] mt-1">
+            概览
+          </h2>
         </div>
-
-        <!-- 近期考试（无考试时保持沉稳中性，绝不用红色报错误导） -->
-        <div class="p-5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] transition-all duration-200 hover:-translate-y-0.5 flex items-start justify-between gap-3">
-          <div class="flex-1 min-w-0">
-            <div class="text-[13px] font-medium text-[var(--ink-muted)]">近期考试</div>
-            <div
-              class="text-[30px] leading-tight font-bold num-tabular mt-1.5"
-              :class="upcomingExams.length > 0 ? 'text-[var(--sem-warning)]' : 'text-[var(--ink-primary)]'"
-            >
-              {{ upcomingExams.length }} <span class="text-[13px] font-normal text-[var(--ink-muted)]">门</span>
-            </div>
-            <div class="text-[13px] text-[var(--ink-secondary)] mt-1.5 truncate">
-              {{ upcomingExams[0]?.courseName || '暂无近期排考' }}
-            </div>
-          </div>
-          <div
-            class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-            :class="upcomingExams.length > 0 ? 'bg-[var(--sem-warning-soft)] text-[var(--sem-warning)]' : 'bg-[var(--md-surface-container-high)] text-[var(--ink-muted)]'"
-          >
-            <Icon name="exam" customClass="w-5 h-5" />
-          </div>
-        </div>
-
-        <!-- GPA Card -->
-        <div class="p-5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] transition-all duration-200 hover:-translate-y-0.5 flex items-start justify-between gap-3">
-          <div class="flex-1 min-w-0">
-            <div class="text-[13px] font-medium text-[var(--ink-muted)]">平均学分绩点 (五分制)</div>
-            <div class="text-[30px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-1.5">
-              {{ stats.gpa.toFixed(2) }}
-            </div>
-            <div class="text-[13px] text-[var(--ink-secondary)] mt-1.5 num-tabular">
-              加权均分 {{ stats.weightedAvg.toFixed(1) }} · 仅必修
-            </div>
-          </div>
-          <div class="w-11 h-11 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center shrink-0">
-            <Icon name="score" customClass="w-5 h-5" />
-          </div>
-        </div>
-
-        <!-- Credits Card -->
-        <div class="p-5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] transition-all duration-200 hover:-translate-y-0.5 flex items-start justify-between gap-3">
-          <div class="flex-1 min-w-0">
-            <div class="text-[13px] font-medium text-[var(--ink-muted)]">已获得学分 / 方案总学分</div>
-            <div class="text-[30px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-1.5">
-              {{ creditsProgress.earnedTotal }} <span class="text-[13px] font-normal text-[var(--ink-muted)]">/ {{ creditsProgress.requiredTotal || '待同步' }}</span>
-            </div>
-            <div class="text-[13px] text-[var(--ink-secondary)] mt-1.5 num-tabular truncate">
-              必修已修 {{ stats.totalCredits }} 学分 ({{ stats.courseCount }} 门)
-            </div>
-          </div>
-          <div class="w-11 h-11 rounded-full bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] flex items-center justify-center shrink-0">
-            <Icon name="program" customClass="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      <!-- 第三层：学业口径核对 + 考试与公告紧凑区 -->
-      <div class="dashboard-bottom-grid grid gap-5 sm:gap-6">
-        <div class="space-y-5 sm:space-y-6">
-          <!-- 学业指标摘要（已修复原版缺少 title 导致 header-action 丢失的问题） -->
-          <UiCard title="学业口径核对" subtitle="与成绩分析、培养方案共用同一去重规则">
-            <template #header-action>
-              <UiButton size="sm" variant="ghost" @click="$emit('navigate', 'score')">
-                <span>查看成绩分析</span>
-                <template #suffix>
-                  <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
-                </template>
-              </UiButton>
+        <div class="flex items-center gap-2">
+          <UiButton size="sm" variant="secondary" @click="$emit('navigate', 'timetable')">
+            <template #prefix>
+              <Icon name="timetable" customClass="w-4 h-4" />
             </template>
+            完整课表
+          </UiButton>
+        </div>
+      </div>
 
-            <div class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-4">
-                <div class="flex flex-wrap items-center gap-x-9 gap-y-3">
-                  <div>
-                    <div class="text-[13px] text-[var(--ink-muted)]">学位绩点</div>
-                    <div
-                      class="text-xl font-bold num-tabular mt-1"
-                      :class="stats.courseCount === 0
-                        ? 'text-[var(--ink-muted)]'
-                        : stats.degree.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
-                    >
-                      {{ stats.degree.gpa.toFixed(2) }}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="text-[13px] text-[var(--ink-muted)]">补考 / 重修</div>
-                    <div
-                      class="text-xl font-bold num-tabular mt-1"
-                      :class="stats.courseCount === 0
-                        ? 'text-[var(--ink-muted)]'
-                        : stats.recommend.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
-                    >
-                      {{ stats.retakeCount }}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="text-[13px] text-[var(--ink-muted)]">累计挂科学分</div>
-                    <div
-                      class="text-xl font-bold num-tabular mt-1"
-                      :class="stats.courseCount === 0
-                        ? 'text-[var(--ink-muted)]'
-                        : stats.risk.level === 'none' ? 'text-[var(--ink-primary)]' : 'text-[var(--sem-danger)]'"
-                    >
-                      {{ stats.risk.failedCredits }}
-                    </div>
-                  </div>
-                </div>
-                <UiBadge
-                  size="sm"
-                  :variant="stats.courseCount === 0 ? 'default' : stats.risk.level === 'none' ? 'success' : 'danger'"
-                  dot
-                >
-                  {{ stats.courseCount === 0 ? '待同步成绩' : stats.risk.label }}
-                </UiBadge>
+      <!-- 2. 全宽今日课程 Hero 焦点卡（对标 Android TodayCourseHeroCard） -->
+      <UiBentoCard
+        v-if="todayCourses.length === 0"
+        tone="surface"
+        shape="hero"
+        padding="lg"
+        interactive
+        @click="$emit('navigate', 'timetable')"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4 min-w-0">
+            <UiOrganicIcon
+              icon="calendar"
+              shape="clover"
+              tone="primary"
+              size="lg"
+            />
+            <div class="min-w-0">
+              <div class="text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
+                {{ isSchoolHoliday ? '假期愉快' : '今日课程已全部结束' }}
               </div>
+              <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+                {{ isSchoolHoliday ? '当前不在教学周内，可前往课表或成绩页核对下学期安排' : '放松一下，或提前浏览本周课表与空教室自习' }}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0" @click.stop>
+            <UiButton size="sm" variant="secondary" @click="$emit('navigate', 'classroom')">
+              自习教室
+            </UiButton>
+            <UiButton size="sm" variant="primary" @click="$emit('navigate', 'timetable')">
+              看课表
+            </UiButton>
+          </div>
+        </div>
+      </UiBentoCard>
 
+      <UiBentoCard
+        v-else
+        tone="course"
+        shape="hero"
+        padding="lg"
+        decor-shape="soft-burst"
+        decor-position="top-right"
+        :decor-size="148"
+        :card-style="getCourseColor(todayCourses[0]).style"
+        interactive
+        @click="$emit('navigate', 'timetable')"
+      >
+        <div class="space-y-3.5">
+          <!-- 顶栏：下一节状态 + 时间胶囊 + 今日待上数量 -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full course-dot shrink-0" :style="getCourseColor(todayCourses[0]).style" />
+              <span class="text-[13px] font-bold">下一节</span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-semibold num-tabular bg-current/10">
+                <Icon name="clock" customClass="w-3.5 h-3.5 opacity-80" />
+                <span>{{ todayCourses[0].customTimeText || getCombineSlotTime(todayCourses[0].sectionIndex) || todayCourses[0].sectionLabel }}</span>
+              </span>
+              <span
+                v-if="todayCourses[0].category === 'lab'"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
+              >实验</span>
+              <span
+                v-else-if="todayCourses[0].category === 'custom'"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
+              >自定</span>
+              <span
+                v-if="todayCourses[0].isRescheduled"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]"
+              >调课</span>
+            </div>
+            <span class="px-3 py-1 rounded-full text-[12px] font-semibold num-tabular bg-current/15">
+              {{ todayCourses.length }} 节待上
+            </span>
+          </div>
+
+          <!-- 课程主标题 -->
+          <div>
+            <h3 class="text-[22px] sm:text-[26px] leading-tight font-bold tracking-tight">
+              {{ todayCourses[0].courseName }}
+            </h3>
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13.5px] opacity-85 mt-2">
+              <span v-if="todayCourses[0].location" class="inline-flex items-center gap-1.5 font-medium">
+                <Icon name="map-pin" customClass="w-4 h-4 shrink-0" />
+                {{ todayCourses[0].location }}
+              </span>
+              <span v-if="todayCourses[0].teacher" class="inline-flex items-center gap-1.5">
+                <Icon name="profile" customClass="w-4 h-4 shrink-0" />
+                {{ todayCourses[0].teacher }}
+              </span>
+              <span v-if="todayCourses[0].weeks" class="text-[12.5px] opacity-75 num-tabular">
+                {{ todayCourses[0].weeks }}
+              </span>
+            </div>
+          </div>
+
+          <!-- 今日后续课程紧凑预告条 -->
+          <div v-if="todayCourses.length > 1" class="pt-3 border-t border-current/15 space-y-1.5">
+            <div
+              v-for="(later, idx) in todayCourses.slice(1, 3)"
+              :key="later.courseName + later.sectionIndex + idx"
+              class="flex items-center justify-between gap-3 text-[13px]"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-[12px] font-semibold opacity-75 num-tabular shrink-0">
+                  {{ later.customTimeText || getCombineSlotTime(later.sectionIndex) || later.sectionLabel }}
+                </span>
+                <span class="font-medium truncate">{{ later.courseName }}</span>
+              </div>
+              <span v-if="later.location" class="text-[12px] opacity-75 truncate shrink-0">
+                {{ later.location }}
+              </span>
+            </div>
+            <div v-if="todayCourses.length > 3" class="text-[12px] opacity-70 pt-0.5">
+              还有 {{ todayCourses.length - 3 }} 节课程 · 点击查看完整课表
+            </div>
+          </div>
+        </div>
+      </UiBentoCard>
+
+      <!-- 3. 核心 Bento 瀑布流网格（保留 .academic-summary-grid 响应容器查询与 2 列缩放校验） -->
+      <UiWaterfall grid-class="academic-summary-grid" :max-cols="3">
+        <!-- 卡片 1：总 GPA 仪表卡（primaryContainer + Cookie 底纹 + 波浪进度条） -->
+        <UiBentoCard
+          :data-weight="1.8"
+          tone="primary"
+          shape="bento"
+          decor-shape="cookie"
+          decor-position="bottom-right"
+          :decor-size="112"
+          interactive
+          @click="$emit('navigate', 'score')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[13px] font-semibold opacity-85">总 GPA（五分制）</span>
+              <span class="px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11.5px] font-semibold bg-current/10 num-tabular">
+                均分 {{ stats.weightedAvg.toFixed(1) }}
+              </span>
+            </div>
+
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-[36px] sm:text-[40px] leading-none font-bold tracking-[-0.03em] num-tabular">
+                {{ stats.gpa.toFixed(2) }}
+              </span>
+              <span class="text-[13px] font-medium opacity-65 num-tabular">/ 5.0</span>
+            </div>
+
+            <UiWavyProgress
+              :progress="Math.min(1, Math.max(0, stats.gpa / 5))"
+              tone="primary"
+              label="GPA 进度"
+            />
+
+            <div class="text-[12.5px] opacity-75 num-tabular">
+              必修已修 {{ stats.totalCredits }} 学分 · 共 {{ stats.courseCount }} 门
+            </div>
+
+            <div class="pt-1" @click.stop>
               <GpaCalculationHelp />
             </div>
-          </UiCard>
+          </div>
+        </UiBentoCard>
 
-          <!-- 考试安排与考场（无考试时紧致收口） -->
-          <UiCard title="考试安排与考场" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-0'">
-            <template #header-action>
-              <UiButton size="sm" variant="ghost" @click="$emit('navigate', 'exam')">
-                <span>全部考试</span>
-                <template #suffix>
-                  <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
-                </template>
-              </UiButton>
-            </template>
-
-            <div v-if="upcomingExams.length === 0" class="flex items-center gap-2.5 text-[13px] text-[var(--ink-muted)]">
-              <Icon name="check-circle" customClass="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
-              <span>当前暂无近期考试安排，或本学期考试尚未发布排考考场。</span>
+        <!-- 卡片 2：学期进度脉冲卡 & 今日剩余课程（严格维持文本结构以保障 E2E /0 门/ 校验） -->
+        <UiBentoCard
+          :data-weight="1.5"
+          tone="secondary"
+          shape="bento"
+          decor-shape="soft-burst"
+          decor-position="top-right"
+          :decor-size="98"
+          interactive
+          @click="$emit('navigate', 'timetable')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center gap-2 text-[13px] font-semibold opacity-85">
+              <Icon name="timetable" customClass="w-4 h-4 shrink-0" />
+              <span>学期进度</span>
             </div>
 
-            <div v-else class="divide-y divide-[var(--border-hairline)]">
-              <div
-                v-for="exam in upcomingExams"
-                :key="exam.courseId + exam.time"
-                class="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[var(--bg-subtle)]/45 transition-colors"
+            <div>
+              <div class="text-[28px] leading-tight font-bold tracking-tight num-tabular">
+                {{ isSchoolHoliday ? '假期中' : `第 ${currentWeek} 周` }}
+              </div>
+              <div class="text-[12.5px] opacity-75 mt-0.5 num-tabular">
+                {{ isSchoolHoliday ? '本学期共 20 教学周' : `共 20 教学周 · ${Math.min(100, Math.round((currentWeek / 20) * 100))}%` }}
+              </div>
+            </div>
+
+            <UiWavyProgress
+              :progress="isSchoolHoliday ? 0 : Math.min(1, currentWeek / 20)"
+              tone="secondary"
+              label="学期周次进度"
+            />
+
+            <!-- 今日剩余课程遥测条（保持 E2E /0 门/ DOM 结构） -->
+            <div class="pt-2.5 border-t border-current/12 flex items-center justify-between gap-2">
+              <div class="text-[12.5px] font-medium opacity-80">今日剩余课程</div>
+              <div class="text-[15px] font-bold num-tabular">
+                {{ todayCourses.length }} <span class="text-[12px] font-normal opacity-75">门待上</span>
+              </div>
+            </div>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 3：近期考试倒计时卡（对标 Android ExamCountdownBentoCard） -->
+        <UiBentoCard
+          :data-weight="1.35"
+          :tone="examCardTone"
+          shape="bento"
+          :decor-shape="upcomingExams.length > 0 ? 'clover' : ''"
+          decor-position="bottom-right"
+          :decor-size="96"
+          interactive
+          @click="$emit('navigate', 'exam')"
+        >
+          <div v-if="upcomingExams.length === 0" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <UiOrganicIcon icon="exam" shape="clover" tone="tertiary" size="md" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+            </div>
+            <div>
+              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">考试日程</div>
+              <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5">近期暂无待考科目</div>
+            </div>
+          </div>
+
+          <div v-else class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[13px] font-semibold opacity-85">近期考试</span>
+              <span
+                v-if="nextExamDays <= 3"
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-error)] text-[var(--md-on-error)]"
               >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2.5">
-                    <h4 class="text-[15px] font-semibold text-[var(--ink-primary)] truncate">{{ exam.courseName }}</h4>
-                    <UiBadge variant="warning" size="sm">{{ exam.property || '考试' }}</UiBadge>
-                  </div>
-                  <div class="text-[13px] text-[var(--ink-secondary)] mt-1.5 flex flex-wrap gap-x-5 gap-y-1 num-tabular">
-                    <span>时间：{{ exam.time }}</span>
-                    <span>考场：<strong class="font-medium text-[var(--ink-primary)]">{{ exam.location }}</strong></span>
-                  </div>
+                临近
+              </span>
+              <span
+                v-else
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-current/10 num-tabular"
+              >
+                共 {{ upcomingExams.length }} 门
+              </span>
+            </div>
+
+            <div class="flex items-baseline gap-1">
+              <span class="text-[36px] leading-none font-bold tracking-tight num-tabular">
+                {{ nextExamDays <= 0 ? '今天' : nextExamDays }}
+              </span>
+              <span v-if="nextExamDays > 0" class="text-[13px] font-medium opacity-75">天后</span>
+            </div>
+
+            <div class="pt-1">
+              <div class="text-[15px] font-semibold leading-snug line-clamp-2">
+                {{ upcomingExams[0].courseName }}
+              </div>
+              <div class="text-[12.5px] opacity-75 mt-1 truncate num-tabular">
+                {{ upcomingExams[0].location || upcomingExams[0].time || '考场待定' }}
+              </div>
+            </div>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 4：培养方案与学分完成度卡（对标 Android CreditsProgressBentoCard） -->
+        <UiBentoCard
+          :data-weight="1.45"
+          tone="surface"
+          shape="bento"
+          interactive
+          @click="$emit('navigate', 'program')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <UiOrganicIcon icon="program" shape="arch" tone="primary" size="md" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+            </div>
+
+            <div>
+              <div class="text-[13px] font-medium text-[var(--ink-secondary)]">培养方案学分</div>
+              <div class="flex items-baseline gap-1.5 mt-1">
+                <span class="text-[30px] leading-tight font-bold text-[var(--ink-primary)] num-tabular">
+                  {{ creditsProgress.earnedTotal }}
+                </span>
+                <span class="text-[13px] text-[var(--ink-muted)] num-tabular">
+                  / {{ creditsProgress.requiredTotal || '待同步' }}
+                </span>
+              </div>
+            </div>
+
+            <template v-if="creditsPercent !== null">
+              <UiWavyProgress
+                :progress="creditsPercent / 100"
+                tone="primary"
+                label="培养方案学分完成度"
+              />
+              <div class="text-[12px] text-[var(--ink-muted)] num-tabular">
+                已完成 {{ creditsPercent }}%
+              </div>
+            </template>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 5：学业口径核对卡（保留 Web 端学业风险与学位绩点核对） -->
+        <UiBentoCard
+          :data-weight="1.5"
+          tone="surface"
+          shape="bento"
+          interactive
+          @click="$emit('navigate', 'score')"
+        >
+          <div class="space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-[15px] font-semibold text-[var(--ink-primary)]">学业口径核对</div>
+                <div class="text-[12px] text-[var(--ink-muted)] mt-0.5">与成绩分析共用同一去重规则</div>
+              </div>
+              <UiBadge
+                size="sm"
+                :variant="stats.courseCount === 0 ? 'default' : stats.risk.level === 'none' ? 'success' : 'danger'"
+                dot
+              >
+                {{ stats.courseCount === 0 ? '待同步成绩' : stats.risk.label }}
+              </UiBadge>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 pt-1">
+              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--ink-muted)]">学位绩点</div>
+                <div
+                  class="text-[19px] font-bold num-tabular mt-1"
+                  :class="stats.courseCount === 0
+                    ? 'text-[var(--ink-muted)]'
+                    : stats.degree.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
+                >
+                  {{ stats.degree.gpa.toFixed(2) }}
+                </div>
+              </div>
+              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--ink-muted)]">补考 / 重修</div>
+                <div
+                  class="text-[19px] font-bold num-tabular mt-1"
+                  :class="stats.courseCount === 0
+                    ? 'text-[var(--ink-muted)]'
+                    : stats.recommend.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
+                >
+                  {{ stats.retakeCount }}
+                </div>
+              </div>
+              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--ink-muted)]">挂科学分</div>
+                <div
+                  class="text-[19px] font-bold num-tabular mt-1"
+                  :class="stats.courseCount === 0
+                    ? 'text-[var(--ink-muted)]'
+                    : stats.risk.level === 'none' ? 'text-[var(--ink-primary)]' : 'text-[var(--sem-danger)]'"
+                >
+                  {{ stats.risk.failedCredits }}
                 </div>
               </div>
             </div>
-          </UiCard>
-        </div>
+          </div>
+        </UiBentoCard>
 
-        <!-- 最新教学运行公告：与左侧两卡同高（网格拉伸），公告过多时卡内滚动 -->
-        <div class="relative min-w-0">
-          <UiCard
-            title="教学运行公告"
-            customClass="h-full flex flex-col"
-            :bodyClass="latestNotices.length === 0 ? 'px-6 py-5 flex-1' : 'p-2.5 flex-1 min-h-0 overflow-y-auto'"
-          >
-            <template #header-action>
-              <UiButton size="sm" variant="ghost" @click="$emit('navigate', 'notice')">
-                <span>查看更多</span>
-                <template #suffix>
-                  <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
-                </template>
-              </UiButton>
-            </template>
+        <!-- 卡片 6：紧凑 2×2 教务工具卡（对标 Android CompactToolsBentoCard） -->
+        <UiBentoCard :data-weight="1.5" tone="surface" shape="bento" padding="sm">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              v-for="tool in compactTools"
+              :key="tool.target"
+              type="button"
+              class="p-3.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.95] transition-all duration-150 cursor-pointer flex flex-col items-center text-center gap-2 group"
+              @click="$emit('navigate', tool.target)"
+            >
+              <div
+                class="w-11 h-11 rounded-[var(--shape-lg)] flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
+                :class="tool.tileClass"
+              >
+                <Icon :name="tool.icon" customClass="w-5 h-5" />
+              </div>
+              <span class="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate w-full">
+                {{ tool.label }}
+              </span>
+            </button>
+          </div>
+        </UiBentoCard>
 
-            <div v-if="latestNotices.length === 0" class="flex items-center gap-2.5 text-[13px] text-[var(--ink-muted)]">
-              <Icon name="notice" customClass="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
-              <span>本周暂无发布的教学运行新公告</span>
+        <!-- 卡片 7：教务动态入口卡 -->
+        <UiBentoCard
+          :data-weight="1.15"
+          tone="surface"
+          shape="bento"
+          interactive
+          @click="$emit('navigate', 'portal')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <UiOrganicIcon icon="notice" shape="clover" tone="primary" size="md" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+            </div>
+            <div>
+              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">教务动态</div>
+              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+                公告、新闻、资料下载与教学成果，免登录可查看
+              </div>
+            </div>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 8：空教室高频入口卡 -->
+        <UiBentoCard
+          :data-weight="1.15"
+          tone="surface"
+          shape="bento"
+          interactive
+          @click="$emit('navigate', 'classroom')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <UiOrganicIcon icon="classroom" shape="arch" tone="secondary" size="md" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+            </div>
+            <div>
+              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">空教室与自习</div>
+              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+                按校区与教学楼实时查找空闲自习室
+              </div>
+            </div>
+            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11px] font-medium bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]">
+              自习推荐
+            </span>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 9：教学进程入口卡 -->
+        <UiBentoCard
+          :data-weight="1.15"
+          tone="surface"
+          shape="bento"
+          interactive
+          @click="$emit('navigate', 'process')"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <UiOrganicIcon icon="process" shape="cookie" tone="tertiary" size="md" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+            </div>
+            <div>
+              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">教学进程</div>
+              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+                校历周次、军训实习、考试与放假阶段总览
+              </div>
+            </div>
+            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11px] font-medium bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]">
+              校历视图
+            </span>
+          </div>
+        </UiBentoCard>
+
+        <!-- 卡片 10：最新教务通知卡 -->
+        <UiBentoCard
+          :data-weight="1.6"
+          tone="surface"
+          shape="bento"
+        >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <UiBadge variant="accent" size="sm">教务通知</UiBadge>
+              <button
+                type="button"
+                class="text-[12px] font-semibold text-[var(--md-primary)] hover:underline cursor-pointer"
+                @click="$emit('navigate', 'notice')"
+              >
+                全部 {{ notices.length > 0 ? `(${notices.length})` : '' }} →
+              </button>
             </div>
 
-            <div v-else class="divide-y divide-[var(--border-hairline)]">
+            <div v-if="latestNotices.length === 0" class="text-[13px] text-[var(--ink-muted)] py-2">
+              本周暂无发布的教学运行新公告
+            </div>
+
+            <div v-else class="space-y-1.5">
               <button
                 v-for="(n, idx) in latestNotices"
                 :key="idx"
                 type="button"
-                class="w-full text-left p-3.5 rounded-[var(--radius-control)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                class="w-full text-left p-2.5 -mx-1 rounded-[var(--shape-md)] hover:bg-[var(--md-surface-container-low)] transition-colors cursor-pointer"
                 @click="$emit('navigate', 'notice')"
               >
-                <div class="flex items-center justify-between gap-2 mb-1.5">
-                  <UiBadge size="sm" variant="default">教务通知</UiBadge>
-                  <span v-if="n.date" class="text-xs text-[var(--ink-muted)] num-tabular font-mono">{{ n.date }}</span>
-                </div>
-                <h5 class="text-[13px] font-medium text-[var(--ink-primary)] line-clamp-2 leading-relaxed">
+                <div class="text-[13px] font-medium text-[var(--ink-primary)] line-clamp-2 leading-snug">
                   {{ n.title }}
-                </h5>
+                </div>
+                <div v-if="n.date" class="text-[11.5px] text-[var(--ink-muted)] font-mono num-tabular mt-1">
+                  {{ n.date }}
+                </div>
               </button>
             </div>
-          </UiCard>
-        </div>
-      </div>
+          </div>
+        </UiBentoCard>
+      </UiWaterfall>
     </template>
   </div>
 </template>
@@ -357,7 +557,11 @@
 <script setup>
 import { computed, ref, onUnmounted } from 'vue';
 import GpaCalculationHelp from '@/components/GpaCalculationHelp.vue';
-import UiCard from '@/components/ui/UiCard.vue';
+import UiBentoCard from '@/components/ui/UiBentoCard.vue';
+import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
+import UiWavyProgress from '@/components/ui/UiWavyProgress.vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import UiWaterfall from '@/components/ui/UiWaterfall.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
@@ -389,18 +593,39 @@ const {
 const stats = computed(() => buildAcademicStats(scores.value));
 
 // 与"培养方案与学分"页共用同一函数，保证两页数据完全一致
-const creditsProgress = computed(() => computeCreditsProgress(scores.value, plan.value?.groups || [], { planTotalCredits: plan.value?.totalRequiredCredits }));
+const creditsProgress = computed(() =>
+  computeCreditsProgress(scores.value, plan.value?.groups || [], {
+    planTotalCredits: plan.value?.totalRequiredCredits
+  })
+);
+
+const creditsPercent = computed(() => {
+  const earned = Number(creditsProgress.value?.earnedTotal);
+  const req = Number(creditsProgress.value?.requiredTotal);
+  if (!Number.isFinite(earned) || !Number.isFinite(req) || req <= 0) return null;
+  return Math.min(100, Math.round((earned / req) * 100));
+});
 
 const dayMap = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const now = ref(new Date());
 const clock = setInterval(() => { now.value = new Date(); }, 30_000);
 onUnmounted(() => clearInterval(clock));
+
 const currentDayIndex = computed(() => now.value.getDay() || 7);
 const currentDayName = computed(() => dayMap[now.value.getDay()]);
 const todayDateLabel = computed(() => {
   const m = String(now.value.getMonth() + 1).padStart(2, '0');
   const d = String(now.value.getDate()).padStart(2, '0');
   return `${now.value.getFullYear()}-${m}-${d}`;
+});
+
+const greeting = computed(() => {
+  const h = now.value.getHours();
+  if (h >= 5 && h <= 8) return '早上好';
+  if (h >= 9 && h <= 11) return '上午好';
+  if (h >= 12 && h <= 13) return '中午好';
+  if (h >= 14 && h <= 17) return '下午好';
+  return '晚上好';
 });
 
 const todayCourses = computed(() => {
@@ -449,13 +674,45 @@ const upcomingExams = computed(() => {
     });
 });
 
-const latestNotices = computed(() => (notices.value || []).slice(0, 4));
+const nextExamDays = computed(() => {
+  const first = upcomingExams.value[0];
+  if (!first?.time) return 0;
+  const parsed = parseExamDateTime(first.time);
+  if (!parsed) return 0;
+  return Math.ceil((parsed.date.getTime() - now.value.getTime()) / (1000 * 3600 * 24));
+});
 
-const quickTools = [
-  { label: '自习空教室', desc: '校区与楼宇索引', icon: 'classroom', target: 'classroom' },
-  { label: '成绩与GPA', desc: '历年成绩分析', icon: 'score', target: 'score' },
-  { label: '导出课表', desc: '生成 ICS 日历', icon: 'download', target: 'timetable' },
-  { label: '培养方案', desc: '毕业学分核对', icon: 'program', target: 'program' },
-  { label: '教学进程', desc: '军训、实习、考试与放假安排', icon: 'process', target: 'process', wide: true }
+const examCardTone = computed(() => {
+  if (upcomingExams.value.length === 0) return 'surface';
+  return nextExamDays.value <= 3 ? 'error' : 'tertiary';
+});
+
+const latestNotices = computed(() => (notices.value || []).slice(0, 3));
+
+const compactTools = [
+  {
+    label: '课程名录',
+    icon: 'course',
+    target: 'course',
+    tileClass: 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+  },
+  {
+    label: '教学评价',
+    icon: 'evaluation',
+    target: 'evaluation',
+    tileClass: 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]'
+  },
+  {
+    label: '资料查找',
+    icon: 'resources',
+    target: 'resources',
+    tileClass: 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+  },
+  {
+    label: '课程库',
+    icon: 'search',
+    target: 'course-search',
+    tileClass: 'bg-[var(--md-surface-container-high)] text-[var(--md-primary)]'
+  }
 ];
 </script>

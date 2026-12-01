@@ -17,10 +17,10 @@
       :tabindex="modelValue === tab.value ? 0 : -1"
       :aria-selected="modelValue === tab.value"
       :class="[
-        'px-4 py-1.5 text-[13px] font-medium rounded-[var(--shape-full)] transition-all duration-200 cursor-pointer select-none active:scale-[0.97] flex items-center gap-1.5 whitespace-nowrap shrink-0',
+        'px-4 py-1.5 text-[13px] font-medium rounded-[var(--shape-full)] transition-all duration-200 ease-[var(--ease-emphasized)] cursor-pointer select-none active:scale-[0.97] flex items-center gap-1.5 whitespace-nowrap shrink-0',
         modelValue === tab.value
-          ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] font-semibold shadow-[0_1px_2px_rgba(27,27,37,0.06)]'
-          : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-highest)]'
+          ? 'bg-[var(--md-card-surface)] text-[var(--md-primary)] font-semibold shadow-[0_1px_3px_rgba(23,25,35,0.08)]'
+          : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-highest)]/70'
       ]"
       @click="selectTab(tab, index)"
     >

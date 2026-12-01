@@ -84,10 +84,10 @@
             :aria-label="isCollapsedState ? item.label : undefined"
             :aria-current="activeTab === item.id ? 'page' : undefined"
             :class="[
-              'relative w-full h-12 flex items-center rounded-[var(--shape-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98]',
+              'relative w-full h-12 flex items-center rounded-[var(--shape-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98] transition-colors duration-150',
               activeTab === item.id
-                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] font-semibold'
-                : 'text-[var(--ink-secondary)] font-medium hover:bg-[var(--md-surface-container)] hover:text-[var(--ink-primary)]'
+                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] font-semibold'
+                : 'text-[var(--ink-secondary)] font-medium hover:bg-[var(--md-surface-container-high)] hover:text-[var(--ink-primary)]'
             ]"
             @click="$emit('update:activeTab', item.id)"
             @mouseenter="showTooltip(item, $event)"
@@ -148,14 +148,15 @@
         @click="openLoginModal()"
       >
         <div class="w-10 h-10 flex items-center justify-center shrink-0">
-          <div
-            class="w-10 h-10 rounded-full font-semibold text-sm flex items-center justify-center shrink-0 transition-colors"
-            :class="isLoggedIn
-              ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
-              : 'bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]'"
+          <UiOrganicIcon
+            shape="cookie"
+            :tone="isLoggedIn ? 'primary-solid' : 'surface'"
+            size="md"
           >
-            {{ isLoggedIn && userProfile.realName ? userProfile.realName.slice(0, 1) : '?' }}
-          </div>
+            <span class="font-bold text-sm leading-none">
+              {{ isLoggedIn && userProfile.realName ? userProfile.realName.slice(0, 1) : '?' }}
+            </span>
+          </UiOrganicIcon>
         </div>
         <div
           :class="[
@@ -212,6 +213,7 @@
 <script setup>
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
 import logoUrl from '@/assets/BetterHRBUST.png';
 import aiCopilotUrl from '@/assets/ai-copilot.webp';
 import { isUserscript } from '@/utils/platform.js';

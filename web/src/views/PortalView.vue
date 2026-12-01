@@ -85,11 +85,12 @@
             <p class="text-[13px] text-[var(--ink-muted)]">{{ state.downloads.error }}</p>
             <UiButton variant="outline" size="sm" @click="loadAll">重新加载</UiButton>
           </div>
-          <div v-else class="grid sm:grid-cols-2 gap-3">
+          <UiWaterfall v-else :max-cols="2" gap-class="gap-3.5">
             <UiCard
               v-for="group in downloadGroups"
               :key="group.id"
               :title="group.name"
+              :data-weight="Math.max(1, (group.items?.length || 1) * 0.45)"
               body-class="p-0"
             >
               <button
@@ -105,7 +106,7 @@
                 </span>
               </button>
             </UiCard>
-          </div>
+          </UiWaterfall>
         </section>
 
         <PortalSection
@@ -211,6 +212,7 @@ import PortalSection from '@/components/portal/PortalSection.vue';
 import PortalTile from '@/components/portal/PortalTile.vue';
 import PortalArticleModal from '@/components/portal/PortalArticleModal.vue';
 import UiCard from '@/components/ui/UiCard.vue';
+import UiWaterfall from '@/components/ui/UiWaterfall.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { usePortalData } from '@/composables/usePortalData.js';

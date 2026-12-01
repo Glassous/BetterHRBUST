@@ -6,14 +6,16 @@
  * ===========================================================================
  * Material 3 Expressive 设计令牌（Web）
  *
- * 与 Android 端 core/ui/theme/Color.kt 使用同一套 HCT 派生色板：
- * 品牌色为低饱和雾蓝靛，容器色统一走 tonal container 层级，避免大面积高饱和色块。
+ * 与 Android 端 core/ui/theme/Color.kt 使用同一套 HCT VIBRANT 派生色板：
+ * 品牌主色 #6366F1 派生的清澈靛蓝，浅色采用冷白画布 + 纯白 Tonal 卡片，
+ * 深色采用深炭底色 + 高辨识度表面层级，不引入液态玻璃模糊。
  * 旧变量（--bg-* / --ink-* / --accent-* / --radius-*）保留为别名，
- * 页面无需改动即可整体迁移到 MD3E 配色与形状，同时新代码可直接使用 --md-* 角色。
+ * 页面无需改动逻辑即可整体迁移到 MD3E 配色与形状，同时新代码可直接使用 --md-* 角色。
  * ===========================================================================
  */
 :root {
   color-scheme: light dark;
+  accent-color: var(--md-primary);
   /* 将 <meta name="color-scheme"> 手动覆盖映射回 CSS color-scheme */
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -24,98 +26,117 @@
   /* 自定义标题栏占位高度：浏览器环境为 0，布局零影响 */
   --tb: 0px;
 
-  /* ---------------- MD3E 颜色角色（浅色） ---------------- */
-  --md-primary: #4c5b7e;
+  /* ---------------- MD3E 颜色角色（浅色，与 Android Color.kt 1:1 对齐） ---------------- */
+  --md-primary: #4355b9;
   --md-on-primary: #ffffff;
-  --md-primary-container: #dde4f5;
-  --md-on-primary-container: #1b2539;
-  --md-primary-fixed: #dde4f5;
-  --md-primary-fixed-dim: #b6c4e3;
-  --md-on-primary-fixed: #101b2f;
-  --md-on-primary-fixed-variant: #35456a;
+  --md-primary-container: #e0e4ff;
+  --md-on-primary-container: #0e1b5e;
+  --md-inverse-primary: #b8c4ff;
+  --md-primary-fixed: #e0e4ff;
+  --md-primary-fixed-dim: #b8c4ff;
+  --md-on-primary-fixed: #09144b;
+  --md-on-primary-fixed-variant: #2a3b9e;
 
-  --md-secondary: #63597c;
+  --md-secondary: #565e71;
   --md-on-secondary: #ffffff;
-  --md-secondary-container: #e9ddff;
-  --md-on-secondary-container: #4b4263;
+  --md-secondary-container: #e6e9f8;
+  --md-on-secondary-container: #171e30;
+  --md-secondary-fixed: #e6e9f8;
+  --md-secondary-fixed-dim: #c4c9dd;
+  --md-on-secondary-fixed: #131a2c;
+  --md-on-secondary-fixed-variant: #3e4659;
 
-  --md-tertiary: #705382;
+  --md-tertiary: #6b538c;
   --md-on-tertiary: #ffffff;
-  --md-tertiary-container: #f3daff;
-  --md-on-tertiary-container: #573c69;
+  --md-tertiary-container: #ede2ff;
+  --md-on-tertiary-container: #251244;
+  --md-tertiary-fixed: #ede2ff;
+  --md-tertiary-fixed-dim: #d6bff7;
+  --md-on-tertiary-fixed: #251244;
+  --md-on-tertiary-fixed-variant: #523b72;
 
   --md-error: #ba1a1a;
   --md-on-error: #ffffff;
   --md-error-container: #ffdad6;
   --md-on-error-container: #93000a;
 
-  --md-surface: #fcf8ff;
-  --md-on-surface: #1b1b25;
-  --md-surface-variant: #e3e0f2;
-  --md-on-surface-variant: #464554;
-  --md-surface-dim: #dbd8e7;
-  --md-surface-bright: #fcf8ff;
+  --md-surface: #f5f6fa;
+  --md-on-surface: #171923;
+  --md-surface-variant: #e4e7f0;
+  --md-on-surface-variant: #4a4e5c;
+  --md-surface-dim: #dde0ea;
+  --md-surface-bright: #ffffff;
   --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f5f2ff;
-  --md-surface-container: #efecfb;
-  --md-surface-container-high: #e9e6f5;
-  --md-surface-container-highest: #e3e1ef;
+  --md-surface-container-low: #f0f2f8;
+  --md-surface-container: #ffffff;
+  --md-surface-container-high: #e9ecf4;
+  --md-surface-container-highest: #e1e5f0;
 
-  --md-outline: #767585;
-  --md-outline-variant: #c7c5d6;
-  --md-inverse-surface: #302f3a;
-  --md-inverse-on-surface: #f2effe;
-  --md-scrim: rgba(27, 27, 37, 0.34);
+  /* 对齐 Android defaultTonalCardColor()：浅色纯白悬浮于冷白画布之上 */
+  --md-card-surface: var(--md-surface-container-lowest);
+
+  --md-outline: #757988;
+  --md-outline-variant: #d8dce8;
+  --md-inverse-surface: #2b2e38;
+  --md-inverse-on-surface: #f3f4f8;
+  --md-scrim: rgba(14, 17, 23, 0.38);
+
+  /* 非当前教学周静音课程配色（对齐 Android CourseMutedColor） */
+  --course-muted-bg: #e9ecf4;
+  --course-muted-ink: #6e7382;
 
   /* ---------------- 兼容别名：旧页面变量 ---------------- */
   --bg-canvas: var(--md-surface);
-  --bg-surface: var(--md-surface-container-lowest);
-  --bg-subtle: var(--md-surface-container);
+  --bg-surface: var(--md-card-surface);
+  --bg-subtle: var(--md-surface-container-low);
   --bg-hover: var(--md-surface-container-high);
   --bg-backdrop: var(--md-scrim);
 
-  --border-hairline: rgba(27, 27, 37, 0.07);
-  --border-strong: rgba(27, 27, 37, 0.14);
+  --border-hairline: rgba(23, 25, 35, 0.06);
+  --border-strong: rgba(23, 25, 35, 0.14);
 
   --ink-primary: var(--md-on-surface);
   --ink-secondary: var(--md-on-surface-variant);
-  --ink-muted: #6b6a7a;
+  --ink-muted: #6e7382;
 
   --accent: var(--md-primary);
-  --accent-hover: #3e4c6b;
+  --accent-hover: #3546a3;
   --accent-ink: var(--md-on-primary);
-  --accent-soft: rgba(76, 91, 126, 0.10);
-  --accent-border: rgba(76, 91, 126, 0.24);
+  --accent-soft: rgba(67, 85, 185, 0.10);
+  --accent-border: rgba(67, 85, 185, 0.24);
 
-  /* 语义色：保持 MD3E 柔和的容器层级，不参与品牌主色 */
-  --sem-success: #3d6b52;
-  --sem-success-soft: rgba(61, 107, 82, 0.10);
-  --sem-success-border: rgba(61, 107, 82, 0.24);
+  /* 语义色：对齐 Android Emerald / Amber / Rose 与 warningBannerColors */
+  --sem-success: #0d9668;
+  --sem-success-soft: rgba(16, 185, 129, 0.12);
+  --sem-success-border: rgba(16, 185, 129, 0.26);
 
-  --sem-warning: #8a5a18;
-  --sem-warning-soft: rgba(138, 90, 24, 0.10);
-  --sem-warning-border: rgba(138, 90, 24, 0.24);
+  --sem-warning: #8a5100;
+  --sem-warning-soft: #fff4e5;
+  --sem-warning-border: #f0c48a;
 
   --sem-danger: var(--md-error);
   --sem-danger-soft: var(--md-error-container);
   --sem-danger-border: rgba(186, 26, 26, 0.24);
 
-  /* ---------------- MD3E 形状体系（8 步） ---------------- */
+  /* ---------------- MD3E 形状体系（对齐 Android ThemeShapes / AppShapes） ---------------- */
   --shape-xs: 4px;
   --shape-sm: 8px;
   --shape-md: 12px;
   --shape-lg: 16px;
-  --shape-xl: 20px;
-  --shape-xl-plus: 24px;
-  --shape-xxl: 28px;
-  --shape-xxxl: 32px;
+  --shape-lg-plus: 20px;
+  --shape-bento: 24px;
+  --shape-xl: 28px;
+  --shape-xl-plus: 28px;
+  --shape-hero: 32px;
+  --shape-xxl: 32px;
+  --shape-xxxl: 48px;
   --shape-full: 9999px;
 
   /* 兼容别名 */
   --radius-card: var(--shape-xl);
   --radius-panel: var(--shape-lg);
   --radius-control: var(--shape-md);
-  --radius-badge: var(--shape-sm);
+  --radius-badge: 10px;
   --radius-pill: var(--shape-full);
 
   /* ---------------- MD3E 动效 ---------------- */
@@ -127,7 +148,7 @@
   --duration-medium: 240ms;
   --duration-long: 420ms;
 
-  --shadow-float: 0 18px 44px -14px rgba(27, 27, 37, 0.22), 0 3px 10px -4px rgba(27, 27, 37, 0.08);
+  --shadow-float: 0 18px 44px -14px rgba(23, 25, 35, 0.18), 0 3px 10px -4px rgba(23, 25, 35, 0.06);
 }
 
 /* 桌面端（Tauri）：main.js 检测到 window.desktopWindow 时挂 desktop-chrome */
@@ -138,82 +159,97 @@ html.desktop-chrome {
 .dark {
   color-scheme: dark;
 
-  /* ---------------- MD3E 颜色角色（深色） ---------------- */
-  --md-primary: #b6c4e3;
-  --md-on-primary: #1d2b45;
-  --md-primary-container: #354564;
-  --md-on-primary-container: #dde4f5;
-  --md-primary-fixed: #dde4f5;
-  --md-primary-fixed-dim: #b6c4e3;
-  --md-on-primary-fixed: #101b2f;
-  --md-on-primary-fixed-variant: #35456a;
+  /* ---------------- MD3E 颜色角色（深色，与 Android Color.kt 1:1 对齐） ---------------- */
+  --md-primary: #b8c4ff;
+  --md-on-primary: #10206d;
+  --md-primary-container: #2b397a;
+  --md-on-primary-container: #e0e4ff;
+  --md-inverse-primary: #4355b9;
+  --md-primary-fixed: #e0e4ff;
+  --md-primary-fixed-dim: #b8c4ff;
+  --md-on-primary-fixed: #09144b;
+  --md-on-primary-fixed-variant: #2a3b9e;
 
-  --md-secondary: #cdc0e9;
-  --md-on-secondary: #342b4b;
-  --md-secondary-container: #4b4263;
-  --md-on-secondary-container: #e9ddff;
+  --md-secondary: #c4c9dd;
+  --md-on-secondary: #283041;
+  --md-secondary-container: #272d3c;
+  --md-on-secondary-container: #e2e6f5;
+  --md-secondary-fixed: #e6e9f8;
+  --md-secondary-fixed-dim: #c4c9dd;
+  --md-on-secondary-fixed: #131a2c;
+  --md-on-secondary-fixed-variant: #3e4659;
 
-  --md-tertiary: #dcbaf0;
-  --md-on-tertiary: #3f2551;
-  --md-tertiary-container: #573c69;
-  --md-on-tertiary-container: #f3daff;
+  --md-tertiary: #d6bff7;
+  --md-on-tertiary: #3a255a;
+  --md-tertiary-container: #483369;
+  --md-on-tertiary-container: #ede2ff;
+  --md-tertiary-fixed: #ede2ff;
+  --md-tertiary-fixed-dim: #d6bff7;
+  --md-on-tertiary-fixed: #251244;
+  --md-on-tertiary-fixed-variant: #523b72;
 
   --md-error: #ffb4ab;
   --md-on-error: #690005;
   --md-error-container: #93000a;
   --md-on-error-container: #ffdad6;
 
-  --md-surface: #12121c;
-  --md-on-surface: #e3e1ef;
-  --md-surface-variant: #464554;
-  --md-on-surface-variant: #c7c5d6;
-  --md-surface-dim: #12121c;
-  --md-surface-bright: #383843;
-  --md-surface-container-lowest: #0d0d17;
-  --md-surface-container-low: #1b1b25;
-  --md-surface-container: #1f1f29;
-  --md-surface-container-high: #292934;
-  --md-surface-container-highest: #34343f;
+  --md-surface: #0e1117;
+  --md-on-surface: #e6e8f0;
+  --md-surface-variant: #2a2f3c;
+  --md-on-surface-variant: #b3b8c7;
+  --md-surface-dim: #0e1117;
+  --md-surface-bright: #323846;
+  --md-surface-container-lowest: #161a23;
+  --md-surface-container-low: #1b202b;
+  --md-surface-container: #1a1f29;
+  --md-surface-container-high: #232936;
+  --md-surface-container-highest: #2c3342;
 
-  --md-outline: #908f9f;
-  --md-outline-variant: #464554;
-  --md-inverse-surface: #e3e1ef;
-  --md-inverse-on-surface: #302f3a;
-  --md-scrim: rgba(2, 3, 8, 0.72);
+  /* 对齐 Android defaultTonalCardColor()：深色用 surfaceContainer 与深炭底色拉开层次 */
+  --md-card-surface: var(--md-surface-container);
+
+  --md-outline: #8c91a1;
+  --md-outline-variant: #2d3342;
+  --md-inverse-surface: #e6e8f0;
+  --md-inverse-on-surface: #1e222b;
+  --md-scrim: rgba(2, 4, 10, 0.72);
+
+  --course-muted-bg: #212734;
+  --course-muted-ink: #b3b8c7;
 
   /* ---------------- 兼容别名 ---------------- */
   --bg-canvas: var(--md-surface);
-  --bg-surface: var(--md-surface-container-low);
-  --bg-subtle: var(--md-surface-container);
+  --bg-surface: var(--md-card-surface);
+  --bg-subtle: var(--md-surface-container-low);
   --bg-hover: var(--md-surface-container-high);
   --bg-backdrop: var(--md-scrim);
 
-  --border-hairline: rgba(227, 225, 239, 0.08);
-  --border-strong: rgba(227, 225, 239, 0.18);
+  --border-hairline: rgba(230, 232, 240, 0.08);
+  --border-strong: rgba(230, 232, 240, 0.18);
 
   --ink-primary: var(--md-on-surface);
   --ink-secondary: var(--md-on-surface-variant);
-  --ink-muted: #918fa2;
+  --ink-muted: #8c91a1;
 
   --accent: var(--md-primary);
-  --accent-hover: #cbd6ee;
+  --accent-hover: #cdd6ff;
   --accent-ink: var(--md-on-primary);
-  --accent-soft: rgba(182, 196, 227, 0.13);
-  --accent-border: rgba(182, 196, 227, 0.28);
+  --accent-soft: rgba(184, 196, 255, 0.14);
+  --accent-border: rgba(184, 196, 255, 0.28);
 
-  --sem-success: #8cc9a6;
-  --sem-success-soft: rgba(140, 201, 166, 0.13);
-  --sem-success-border: rgba(140, 201, 166, 0.26);
+  --sem-success: #34d399;
+  --sem-success-soft: rgba(16, 185, 129, 0.16);
+  --sem-success-border: rgba(52, 211, 153, 0.28);
 
-  --sem-warning: #e6b878;
-  --sem-warning-soft: rgba(230, 184, 120, 0.13);
-  --sem-warning-border: rgba(230, 184, 120, 0.26);
+  --sem-warning: #ffb95e;
+  --sem-warning-soft: #2e2115;
+  --sem-warning-border: #6b4a1c;
 
   --sem-danger: var(--md-error);
   --sem-danger-soft: var(--md-error-container);
-  --sem-danger-border: rgba(255, 180, 171, 0.26);
+  --sem-danger-border: rgba(255, 180, 171, 0.28);
 
-  --shadow-float: 0 22px 52px -14px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(227, 225, 239, 0.06);
+  --shadow-float: 0 22px 52px -14px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(230, 232, 240, 0.06);
 }
 
 html {
@@ -412,41 +448,40 @@ details[open] > div {
   transition: none !important;
 }
 
-/* ---------------- 课程动态配色 ----------------
+/* ---------------- 课程动态配色（对齐 Android CourseColorPalette.kt） ----------------
    色相由 courseColors.js 通过 CSS 变量 --course-h（0~360 无单位数字）注入，
    每门课独占一个色相，颜色数量随课程数量增长，互不重复；
-   色度整体压低到 MD3E 容器色的柔和区间，避免课表出现刺眼的大色块。
    --course-h 为后备值 220（中性蓝），仅用于异常兜底。 */
 .course-card {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 40% 93%);
-  color: hsl(calc(var(--course-h, 220) * 1deg) 32% 24%);
-  border-color: hsl(calc(var(--course-h, 220) * 1deg) 26% 82%);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 70% 92%);
+  color: hsl(calc(var(--course-h, 220) * 1deg) 45% 26%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 60% 80% / 0.9);
   box-shadow: none;
 }
 
 .course-card:hover {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 42% 90%);
-  border-color: hsl(calc(var(--course-h, 220) * 1deg) 28% 74%);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 72% 89%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 60% 72%);
 }
 
 .dark .course-card {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 20% 18%);
-  color: hsl(calc(var(--course-h, 220) * 1deg) 34% 86%);
-  border-color: hsl(calc(var(--course-h, 220) * 1deg) 26% 46% / 0.34);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 35% 20%);
+  color: hsl(calc(var(--course-h, 220) * 1deg) 55% 88%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 45% 60% / 0.35);
   box-shadow: none;
 }
 
 .dark .course-card:hover {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 22% 22%);
-  border-color: hsl(calc(var(--course-h, 220) * 1deg) 30% 58% / 0.48);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 38% 24%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 48% 64% / 0.5);
 }
 
 .course-dot {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 40% 48%);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 65% 55%);
 }
 
 .dark .course-dot {
-  background-color: hsl(calc(var(--course-h, 220) * 1deg) 44% 66%);
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 70% 64%);
 }
 
 /* ---------------- 教学进程阶段色块 ----------------
@@ -812,8 +847,8 @@ dialog.ui-native-dialog::backdrop {
 /* 按内容实际可用宽度排列，适配高 DPI 与浏览器缩放后的窄窗口。 */
 .academic-main { container-type: inline-size; }
 .academic-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 1020px) { .academic-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@container (max-width: 500px) { .academic-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (min-width: 1060px) { .academic-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 559px) { .academic-summary-grid { grid-template-columns: minmax(0, 1fr); } }
 .academic-main details { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------------- 概览页：按主内容宽度重排 ----------------

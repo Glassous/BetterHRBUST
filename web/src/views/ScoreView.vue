@@ -24,41 +24,59 @@
 
       <!-- 顶部 4 栏关键指标（按主内容宽度重排，避免 AI 面板挤压） -->
       <div class="score-metrics-grid grid gap-4 sm:gap-5">
-        <!-- 主指标：MD3E hero 容器（secondaryContainer），低饱和不刺眼 -->
-        <div class="rounded-[var(--shape-xl)] bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] p-5 transition-all duration-200 hover:-translate-y-0.5">
-          <div class="text-[13px] font-medium opacity-75">平均学分绩点 (五分制 GPA)</div>
-          <div class="text-[34px] leading-tight font-bold num-tabular mt-2">{{ stats.gpa.toFixed(2) }}</div>
-          <div class="text-[13px] opacity-75 mt-2">60 分 = 1 绩点，每分 +0.1</div>
-        </div>
+        <!-- 主指标：MD3E Hero 容器（primaryContainer + Cookie 有机底纹 + 波浪进度条） -->
+        <UiBentoCard
+          tone="primary"
+          shape="bento"
+          decor-shape="cookie"
+          decor-position="bottom-right"
+          :decor-size="104"
+        >
+          <div class="text-[13px] font-semibold opacity-80">平均学分绩点 (五分制 GPA)</div>
+          <div class="flex items-baseline gap-1.5 mt-2">
+            <span class="text-[36px] leading-none font-bold num-tabular">{{ stats.gpa.toFixed(2) }}</span>
+            <span class="text-[13px] opacity-65 num-tabular">/ 5.0</span>
+          </div>
+          <div class="mt-3">
+            <UiWavyProgress :progress="Math.min(1, Math.max(0, stats.gpa / 5))" tone="primary" label="GPA 进度" />
+          </div>
+          <div class="text-[12.5px] opacity-75 mt-2">60 分 = 1 绩点，每分 +0.1</div>
+        </UiBentoCard>
 
-        <div class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] p-5 transition-all duration-200 hover:-translate-y-0.5">
+        <UiBentoCard tone="surface" shape="bento">
           <div class="text-[13px] font-medium text-[var(--ink-muted)]">加权平均分</div>
           <div class="text-[34px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-2">{{ stats.weightedAvg.toFixed(1) }}</div>
-          <div class="text-[13px] text-[var(--sem-success)] mt-2 num-tabular font-medium">优秀率 {{ stats.excellentRate }}%</div>
-        </div>
+          <div class="text-[13px] text-[var(--sem-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.excellentRate }}%</div>
+        </UiBentoCard>
 
-        <div class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] p-5 transition-all duration-200 hover:-translate-y-0.5">
+        <UiBentoCard tone="surface" shape="bento">
           <div class="text-[13px] font-medium text-[var(--ink-muted)]">已获得学分 / 修读总学分</div>
           <div class="text-[34px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-2">
             {{ stats.earnedCredits }} <span class="text-sm font-normal text-[var(--ink-muted)]">/ {{ stats.totalCredits }}</span>
           </div>
-          <div class="text-[13px] text-[var(--ink-muted)] mt-2 leading-snug">{{ earnedCreditsNote }}</div>
-        </div>
+          <div class="text-[12.5px] text-[var(--ink-muted)] mt-2 leading-snug">{{ earnedCreditsNote }}</div>
+        </UiBentoCard>
 
-        <div class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] p-5 transition-all duration-200 hover:-translate-y-0.5">
-          <div class="text-[13px] font-medium text-[var(--ink-muted)]">不及格课程门数</div>
+        <UiBentoCard
+          :tone="stats.failedCount > 0 ? 'error' : 'surface'"
+          shape="bento"
+          :decor-shape="stats.failedCount > 0 ? 'clover' : ''"
+          decor-position="bottom-right"
+          :decor-size="88"
+        >
+          <div class="text-[13px] font-medium" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--ink-muted)]'">不及格课程门数</div>
           <div
             :class="[
               'text-[34px] leading-tight font-bold num-tabular mt-2',
-              stats.failedCount > 0 ? 'text-[var(--sem-danger)]' : 'text-[var(--ink-primary)]'
+              stats.failedCount > 0 ? '' : 'text-[var(--ink-primary)]'
             ]"
           >
             {{ stats.failedCount }}
           </div>
-          <div class="text-[13px] text-[var(--ink-muted)] mt-2 num-tabular">
+          <div class="text-[13px] mt-2 num-tabular" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--ink-muted)]'">
             累计挂科 {{ stats.failedCredits }} 学分
           </div>
-        </div>
+        </UiBentoCard>
       </div>
 
       <!-- 特色学业算法：横向无叠框三栏索引 -->
@@ -69,7 +87,7 @@
 
         <div class="score-algo-grid grid gap-4 p-4 sm:p-5">
           <!-- ① 学位证算法 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-[var(--ink-primary)]">学位证算法</span>
               <UiBadge size="sm" :variant="stats.degree.qualified ? 'success' : 'warning'">
@@ -89,7 +107,7 @@
           </div>
 
           <!-- ② 推免资格自检 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-[var(--ink-primary)]">推免资格自检</span>
               <UiBadge size="sm" :variant="stats.recommend.retakeWithinLimit ? 'success' : 'warning'">
@@ -108,7 +126,7 @@
           </div>
 
           <!-- ③ 学业风险预警 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-[var(--ink-primary)]">学业风险预警</span>
               <UiBadge
@@ -381,6 +399,8 @@
 import { ref, computed, watch } from 'vue';
 import GpaCalculationHelp from '@/components/GpaCalculationHelp.vue';
 import UiCard from '@/components/ui/UiCard.vue';
+import UiBentoCard from '@/components/ui/UiBentoCard.vue';
+import UiWavyProgress from '@/components/ui/UiWavyProgress.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';

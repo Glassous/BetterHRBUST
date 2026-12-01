@@ -5,7 +5,7 @@
     :aria-labelledby="title ? titleId : undefined"
     :aria-label="!title ? '对话框' : undefined"
     :class="[
-      'ui-native-dialog ui-native-modal m-auto p-0 border-0 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] rounded-[var(--shape-xxl)] bg-[var(--md-surface-container-high)] text-[var(--ink-primary)] shadow-[var(--shadow-float)] overflow-hidden',
+      'ui-native-dialog ui-native-modal m-auto p-0 border-0 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] rounded-[var(--shape-xl)] bg-[var(--md-card-surface)] text-[var(--ink-primary)] shadow-[var(--shadow-float)] overflow-hidden',
       maxWidthClass
     ]"
     @cancel="onCancel"
@@ -199,8 +199,7 @@ dialog.ui-native-modal[open]:not([data-closing]) {
 
 dialog.ui-native-modal::backdrop {
   background-color: transparent;
-  backdrop-filter: blur(0px);
-  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-property: background-color, display, overlay;
   transition-duration: 200ms;
   transition-timing-function: ease-out;
   transition-behavior: allow-discrete;
@@ -208,13 +207,11 @@ dialog.ui-native-modal::backdrop {
 
 dialog.ui-native-modal[open]:not([data-closing])::backdrop {
   background-color: var(--bg-backdrop);
-  backdrop-filter: blur(2px);
 }
 
 @starting-style {
   dialog.ui-native-modal[open]:not([data-closing])::backdrop {
     background-color: transparent;
-    backdrop-filter: blur(0px);
   }
 }
 

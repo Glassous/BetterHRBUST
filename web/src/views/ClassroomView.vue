@@ -206,7 +206,7 @@
                 <tr>
                   <th
                     scope="col"
-                    class="sticky left-0 top-0 z-30 bg-[var(--md-surface-container-low)]/95 backdrop-blur px-3 py-2.5 text-left font-semibold text-[var(--ink-secondary)] border-b border-[var(--border-hairline)] whitespace-nowrap"
+                    class="sticky left-0 top-0 z-30 bg-[var(--md-surface-container-low)] px-3 py-2.5 text-left font-semibold text-[var(--ink-secondary)] border-b border-[var(--border-hairline)] whitespace-nowrap"
                   >
                     教室
                   </th>
@@ -215,7 +215,7 @@
                     :key="slot.period"
                     scope="col"
                     :class="[
-                      'sticky top-0 z-20 bg-[var(--md-surface-container-low)]/95 backdrop-blur px-1 py-2 text-center font-medium text-[var(--ink-secondary)] border-b border-[var(--border-hairline)] whitespace-nowrap',
+                      'sticky top-0 z-20 bg-[var(--md-surface-container-low)] px-1 py-2 text-center font-medium text-[var(--ink-secondary)] border-b border-[var(--border-hairline)] whitespace-nowrap',
                       groupSeparatorClass(slot.period)
                     ]"
                   >

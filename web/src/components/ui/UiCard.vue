@@ -1,7 +1,7 @@
 <template>
   <div
     :class="[
-      'rounded-[var(--shape-xl)] transition-all duration-200 ease-out overflow-hidden',
+      'rounded-[var(--shape-xl)] transition-all duration-200 ease-[var(--ease-emphasized)] overflow-hidden',
       variantClasses,
       hoverable ? 'hover:-translate-y-0.5' : '',
       customClass
@@ -77,13 +77,13 @@ const props = defineProps({
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'outlined':
-      return 'bg-[var(--bg-surface)] border border-[var(--border-hairline)]';
+      return 'bg-[var(--md-card-surface)] border border-[var(--md-outline-variant)]/70';
     case 'hero':
-      return 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]';
+      return 'rounded-[var(--shape-hero)] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]';
     case 'plain':
       return '';
     default:
-      return 'bg-[var(--md-surface-container-low)]';
+      return 'bg-[var(--md-card-surface)]';
   }
 });
 </script>

@@ -1,18 +1,22 @@
 <template>
-  <section class="portal-hero relative overflow-hidden rounded-[var(--shape-xxl)] px-6 py-7 sm:px-9 sm:py-9">
-    <div class="portal-hero__grid" aria-hidden="true" />
-    <div class="portal-hero__glow portal-hero__glow--a" aria-hidden="true" />
-    <div class="portal-hero__glow portal-hero__glow--b" aria-hidden="true" />
+  <section class="portal-hero relative overflow-hidden rounded-[var(--shape-hero)] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] px-6 py-7 sm:px-9 sm:py-9">
+    <!-- MD3E 有机几何角落底纹（实色低透明，无玻璃模糊） -->
+    <div class="pointer-events-none absolute -right-12 -top-12 w-56 h-56 text-[var(--md-primary)] opacity-[0.12] select-none" aria-hidden="true">
+      <UiOrganicShape name="soft-burst" />
+    </div>
+    <div class="pointer-events-none absolute right-24 -bottom-16 w-44 h-44 text-[var(--md-tertiary)] opacity-[0.10] select-none" aria-hidden="true">
+      <UiOrganicShape name="cookie" />
+    </div>
 
-    <div class="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
+    <div class="relative z-10 flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
       <div class="min-w-0 max-w-2xl">
-        <UiBadge variant="outline" size="sm" custom-class="!bg-white/45 !text-[var(--ink-secondary)] backdrop-blur">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold bg-[var(--md-card-surface)] text-[var(--md-primary)]">
           公开信息 · 无需登录
-        </UiBadge>
+        </span>
 
-        <h1 class="mt-4 text-[26px] sm:text-[34px] leading-[1.18] font-semibold tracking-tight text-[var(--ink-primary)]">
+        <h1 class="mt-4 text-[26px] sm:text-[34px] leading-[1.18] font-bold tracking-tight">
           教务处门户
-          <span class="block text-[15px] sm:text-[16px] font-normal text-[var(--ink-secondary)] mt-2">
+          <span class="block text-[15px] sm:text-[16px] font-normal opacity-80 mt-2">
             公告、新闻、资料下载与教学制度，全部来自教务处官网，未登录也能直接查看。
           </span>
         </h1>
@@ -23,7 +27,7 @@
             size="md"
             clearable
             placeholder="搜索教务公告，例如：选课、考试、学籍"
-            custom-class="!bg-white/70 !backdrop-blur min-h-[46px]"
+            custom-class="!bg-[var(--md-card-surface)] min-h-[46px]"
             @enter="submit"
           >
             <template #prefix>
@@ -50,7 +54,7 @@
       </div>
 
       <div class="shrink-0 flex flex-col gap-3 lg:items-end">
-        <div class="flex items-center gap-2 text-[12.5px] text-[var(--ink-secondary)]">
+        <div class="flex items-center gap-2 text-[12.5px] opacity-85">
           <span class="inline-flex items-center gap-1.5">
             <Icon name="clock" customClass="w-3.5 h-3.5" />
             更新于 {{ updatedText }}
@@ -68,13 +72,13 @@
 
         <div class="portal-login-card">
           <template v-if="isLoggedIn">
-            <p class="text-[13px] font-medium text-[var(--ink-primary)]">教务已登录</p>
+            <p class="text-[13px] font-semibold text-[var(--ink-primary)]">教务已登录</p>
             <p class="mt-1 text-[12.5px] leading-5 text-[var(--ink-secondary)]">
               成绩、课表、考试与选课入口都在左侧导航。
             </p>
           </template>
           <template v-else>
-            <p class="text-[13px] font-medium text-[var(--ink-primary)]">登录后使用完整功能</p>
+            <p class="text-[13px] font-semibold text-[var(--ink-primary)]">登录后使用完整功能</p>
             <p class="mt-1 text-[12.5px] leading-5 text-[var(--ink-secondary)]">
               门户免登录；成绩、课表、空教室与选课需要教务账号。
             </p>
@@ -88,7 +92,7 @@
 
 <script setup>
 import { ref } from 'vue';
-import UiBadge from '@/components/ui/UiBadge.vue';
+import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import Icon from '@/components/icons/Icon.vue';
@@ -115,65 +119,22 @@ function submit() {
 </script>
 
 <style scoped>
-.portal-hero {
-  background:
-    radial-gradient(120% 120% at 12% 0%, color-mix(in srgb, var(--md-primary) 22%, transparent) 0%, transparent 55%),
-    linear-gradient(135deg, var(--md-primary-container), var(--md-tertiary-container));
-  border: 1px solid color-mix(in srgb, var(--md-primary) 14%, transparent);
-}
-
-.portal-hero__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--ink-primary) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--ink-primary) 6%, transparent) 1px, transparent 1px);
-  background-size: 34px 34px;
-  mask-image: radial-gradient(80% 80% at 30% 20%, #000 0%, transparent 78%);
-  opacity: 0.55;
-}
-
-.portal-hero__glow {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(46px);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.portal-hero__glow--a {
-  width: 220px;
-  height: 220px;
-  right: -60px;
-  top: -80px;
-  background: color-mix(in srgb, var(--md-primary) 42%, transparent);
-}
-
-.portal-hero__glow--b {
-  width: 180px;
-  height: 180px;
-  right: 120px;
-  bottom: -110px;
-  background: color-mix(in srgb, var(--md-tertiary) 40%, transparent);
-}
-
 .portal-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem 0.85rem;
   border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--ink-primary) 12%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 62%, transparent);
-  color: var(--ink-secondary);
+  background: var(--md-card-surface);
+  color: var(--ink-primary);
   font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
 .portal-chip:hover {
-  background: var(--bg-surface);
-  color: var(--ink-primary);
+  background: var(--md-surface-container-high);
   transform: translateY(-1px);
 }
 
@@ -186,10 +147,9 @@ function submit() {
 .portal-login-card {
   width: 100%;
   max-width: 280px;
-  padding: 0.9rem 1rem;
-  border-radius: var(--shape-lg);
-  border: 1px solid color-mix(in srgb, var(--ink-primary) 10%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 72%, transparent);
-  backdrop-filter: blur(10px);
+  padding: 1rem 1.15rem;
+  border-radius: var(--shape-bento);
+  background: var(--md-card-surface);
+  color: var(--ink-primary);
 }
 </style>

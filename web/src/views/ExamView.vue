@@ -30,44 +30,48 @@
           <span>当前暂无近期考试安排，请关注教务在线通知。</span>
         </div>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <div
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <UiBentoCard
             v-for="ex in upcomingExams"
             :key="ex.courseId + ex.time"
-            class="p-5 rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/55 hover:border-[var(--border-strong)] hover:-translate-y-0.5 transition-all duration-150 flex flex-col justify-between gap-4"
+            :tone="ex.countdownDays <= 3 ? 'error' : ex.countdownDays <= 7 ? 'tertiary' : 'secondary'"
+            shape="bento"
+            decor-shape="clover"
+            decor-position="bottom-right"
+            :decor-size="88"
+            custom-class="flex flex-col justify-between"
           >
             <div class="space-y-3">
               <div class="flex items-baseline justify-between gap-2">
-                <span
-                  class="text-2xl font-bold num-tabular"
-                  :class="ex.countdownDays <= 3 ? 'text-[var(--sem-danger)]' : ex.countdownDays <= 7 ? 'text-[var(--sem-warning)]' : 'text-[var(--accent)]'"
-                >
+                <span class="text-2xl font-bold num-tabular">
                   {{ ex.countdownDays <= 0 ? '今日或已考' : `${ex.countdownDays} 天` }}
                 </span>
-                <span class="text-[13px] text-[var(--ink-muted)] font-mono num-tabular">{{ ex.courseId }}</span>
+                <span class="text-[12.5px] opacity-70 font-mono num-tabular">{{ ex.courseId }}</span>
               </div>
 
-              <h4 class="text-[15px] font-semibold text-[var(--ink-primary)] leading-snug">{{ ex.courseName }}</h4>
+              <h4 class="text-[16px] font-bold leading-snug">{{ ex.courseName }}</h4>
 
-              <div class="space-y-2 text-[13px] text-[var(--ink-secondary)]">
+              <div class="space-y-1.5 text-[13px] opacity-85">
                 <div class="flex items-center gap-2 num-tabular">
-                  <Icon name="clock" customClass="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
+                  <Icon name="clock" customClass="w-4 h-4 opacity-75 shrink-0" />
                   <span>{{ ex.time }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <Icon name="map-pin" customClass="w-4 h-4 text-[var(--accent)] shrink-0" />
-                  <span class="font-medium text-[var(--ink-primary)]">{{ ex.location || '考场待定' }}</span>
+                  <Icon name="map-pin" customClass="w-4 h-4 shrink-0" />
+                  <span class="font-semibold">{{ ex.location || '考场待定' }}</span>
                 </div>
               </div>
             </div>
 
-            <div class="pt-3.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
-              <UiBadge size="sm" variant="default">{{ ex.property || '考试' }}</UiBadge>
-              <UiButton size="sm" variant="outline" @click="exportExamIcs(ex)">
+            <div class="mt-4 pt-3.5 border-t border-current/12 flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/10">
+                {{ ex.property || '考试' }}
+              </span>
+              <UiButton size="sm" variant="secondary" @click="exportExamIcs(ex)">
                 加到日历
               </UiButton>
             </div>
-          </div>
+          </UiBentoCard>
         </div>
       </UiCard>
 
@@ -130,6 +134,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
+import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';

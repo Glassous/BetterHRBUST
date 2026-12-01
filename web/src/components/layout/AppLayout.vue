@@ -20,7 +20,7 @@
     >
       <div
         v-if="mobileOpen"
-        class="fixed inset-0 bg-[var(--bg-backdrop)] backdrop-blur-[2px] z-40 lg:hidden"
+        class="fixed inset-0 bg-[var(--bg-backdrop)] z-40 lg:hidden"
         @click="mobileOpen = false"
       />
     </Transition>

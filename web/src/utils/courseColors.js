@@ -58,7 +58,7 @@ export function registerCourseColors(courses) {
  * 非当前教学周课程的统一样式：中性灰 + 半透明，弱化但保持可点击。
  */
 export const COURSE_MUTED =
-  'bg-[var(--bg-subtle)] text-[var(--ink-muted)] border-[var(--border-hairline)] opacity-80 hover:opacity-100';
+  'bg-[var(--course-muted-bg)] text-[var(--course-muted-ink)] border-[var(--border-hairline)] opacity-85 hover:opacity-100';
 
 /**
  * 取某门课程的配色。

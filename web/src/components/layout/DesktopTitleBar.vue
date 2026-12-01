@@ -2,7 +2,7 @@
   <!-- 仅在桌面端（Tauri shim 注入 window.desktopWindow）渲染；浏览器环境不出现 -->
   <div
     v-if="available"
-    class="tb-drag sticky top-0 z-[60] h-10 flex items-stretch justify-end pl-3 select-none bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-hairline)]"
+    class="tb-drag sticky top-0 z-[60] h-10 flex items-stretch justify-end pl-3 select-none bg-[var(--md-surface)] border-b border-[var(--border-hairline)]"
     @mousedown="onBarMouseDown"
   >
     <!-- 左侧留空：仅作为可拖拽区域（双击可切换最大化） -->
