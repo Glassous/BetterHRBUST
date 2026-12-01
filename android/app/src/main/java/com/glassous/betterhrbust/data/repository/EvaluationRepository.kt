@@ -7,7 +7,18 @@ import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.Charset
 
-data class EvaluationTask(val key: String, val teacher: String, val course: String, val status: String, val pending: Boolean, val completed: Boolean, val url: String)
+data class EvaluationTask(
+    val key: String,
+    val teacher: String,
+    val course: String,
+    val status: String,
+    val pending: Boolean,
+    val completed: Boolean,
+    val url: String,
+    /** 已评估课程的「查看结果」地址（`eva/stat/resultstat_user.jsdo`），参数只能原样回传 */
+    val resultUrl: String = ""
+)
+data class EvaluationResultTable(val headers: List<String>, val rows: List<List<String>>)
 data class EvaluationOption(val value: String, val label: String)
 data class EvaluationQuestion(val name: String, val title: String, val options: List<EvaluationOption>)
 data class EvaluationComment(val name: String, val title: String, val maxLength: Int)
@@ -54,11 +65,36 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
                 val identity = "$teacher|$course"
                 val number = occurrences.getOrDefault(identity, 0); occurrences[identity] = number + 1
                 val pending = Regex("未评估|未评价|未完成").containsMatchIn(status)
+                val completed = Regex("已评估|已评价|已完成").containsMatchIn(status)
                 val href = cells[3].selectFirst("a[href]")?.attr("href").orEmpty()
-                EvaluationTask("$identity|$number", teacher, course, status, pending,
-                    Regex("已评估|已评价|已完成").containsMatchIn(status),
-                    if (pending && href.isNotBlank()) evaluationUrl(href, "eva/index/resultlist.jsdo") else "")
+                val resultAvailable = completed && href.isNotBlank() &&
+                    Regex("resultstat_user\\.jsdo", RegexOption.IGNORE_CASE).containsMatchIn(href)
+                EvaluationTask(
+                    key = "$identity|$number",
+                    teacher = teacher,
+                    course = course,
+                    status = status,
+                    pending = pending,
+                    completed = completed,
+                    url = if (pending && href.isNotBlank()) evaluationUrl(href, "eva/index/resultlist.jsdo") else "",
+                    resultUrl = if (resultAvailable) evaluationUrl(href, "eva/index/resultlist.jsdo") else ""
+                )
             }
+        }
+
+        /** 评教结果表：单课程单教师，表头 + 一行数值 */
+        fun parseResult(html: String): EvaluationResultTable {
+            val document = Jsoup.parse(html)
+            val table = document.selectFirst("table.infolist_tab")
+                ?: document.selectFirst("table")
+                ?: error("评教结果结构不符，请打开原版教务核对")
+            val headers = table.select("th")
+                .map { it.text().replace(Regex("\\s+"), " ").trim() }
+                .filter { it.isNotEmpty() }
+            val rows = table.select("tr")
+                .map { row -> row.select("td").map { it.text().replace(Regex("\\s+"), " ").trim() } }
+                .filter { cells -> cells.any { it.isNotEmpty() } }
+            return EvaluationResultTable(headers = headers, rows = rows)
         }
         fun parseForm(html: String, page: String): EvaluationForm {
             val document = Jsoup.parse(html)
@@ -97,6 +133,18 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
     }
     suspend fun tasks(): List<EvaluationTask> = parseTasks(client.get("eva/index/resultlist.jsdo?_t=${System.currentTimeMillis()}", CharsetDecoderHelper.GBK))
     suspend fun form(task: EvaluationTask): EvaluationForm = parseForm(client.get(task.url, CharsetDecoderHelper.GBK), task.url)
+
+    /** 已评估课程的评教结果；参数由列表页给出，原样回传 */
+    suspend fun result(task: EvaluationTask): EvaluationResultTable {
+        require(task.resultUrl.isNotBlank()) { "该课程没有可用的评教结果链接" }
+        return parseResult(
+            client.get(
+                task.resultUrl,
+                CharsetDecoderHelper.GBK,
+                headers = mapOf("Cache-Control" to "no-cache")
+            )
+        )
+    }
     suspend fun submit(tasks: List<EvaluationTask>, template: EvaluationForm, ratings: List<Int>, comments: List<String>, stopped: () -> Boolean, progress: (String) -> Unit): Int {
         template.body(ratings, comments)
         var count = 0

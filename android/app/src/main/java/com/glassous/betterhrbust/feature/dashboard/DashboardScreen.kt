@@ -35,7 +35,9 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -101,12 +103,15 @@ import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.timetable.SectionMode
 import com.glassous.betterhrbust.navigation.ClassroomsRoute
+import com.glassous.betterhrbust.navigation.CourseLibraryRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
 import com.glassous.betterhrbust.navigation.EvaluationRoute
 import com.glassous.betterhrbust.navigation.ExamsRoute
+import com.glassous.betterhrbust.navigation.PortalRoute
 import com.glassous.betterhrbust.navigation.ProgramRoute
 import com.glassous.betterhrbust.navigation.ResourcesRoute
 import com.glassous.betterhrbust.navigation.ScoresRoute
+import com.glassous.betterhrbust.navigation.SkillTestRoute
 import com.glassous.betterhrbust.navigation.TeachingProcessRoute
 import com.glassous.betterhrbust.navigation.TimetableRoute
 import kotlinx.coroutines.delay
@@ -280,7 +285,19 @@ fun DashboardScreen(
             CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, SecondarySharedOrigin.DASHBOARD_COURSES),
             CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, SecondarySharedOrigin.DASHBOARD_EVALUATION),
             CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, SecondarySharedOrigin.DASHBOARD_RESOURCES),
-            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute, null)
+            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute, null),
+            CompactToolItem(
+                "课程库",
+                Icons.Outlined.Search,
+                CourseLibraryRoute,
+                SecondarySharedOrigin.DASHBOARD_COURSE_LIBRARY
+            ),
+            CompactToolItem(
+                "等级考试",
+                Icons.Outlined.WorkspacePremium,
+                SkillTestRoute,
+                SecondarySharedOrigin.DASHBOARD_SKILL_TEST
+            )
         )
     }
 
@@ -355,7 +372,24 @@ fun DashboardScreen(
                     )
                 }
 
-                // 6. 空教室高频入口卡
+                // 6. 教务处门户（免登录，公告 / 新闻 / 资料下载 / 专业设置）
+                item(key = "portal_bento") {
+                    QuickFeatureBentoCard(
+                        title = "教务处门户",
+                        subtitle = "公告、新闻与资料下载，免登录可查看",
+                        badgeText = "免登录",
+                        icon = Icons.Outlined.Campaign,
+                        iconShape = AppShapes.Clover,
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_PORTAL,
+                        onClick = {
+                            onNavigate(PortalRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
+                        }
+                    )
+                }
+
+                // 7. 空教室高频入口卡
                 item(key = "classroom_bento") {
                     QuickFeatureBentoCard(
                         title = "空教室",

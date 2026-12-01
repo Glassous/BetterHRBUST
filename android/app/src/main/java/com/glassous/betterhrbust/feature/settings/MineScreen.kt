@@ -73,6 +73,7 @@ fun MineScreen(
     onProfile: () -> Unit = {},
     onEvaluation: () -> Unit = {},
     onResources: () -> Unit = {},
+    onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
@@ -461,6 +462,15 @@ fun MineScreen(
                             iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                             sharedOrigin = SecondarySharedOrigin.MINE_RESOURCES,
                             onClick = onResources
+                        )
+                        MineActionRow(
+                            icon = Icons.Outlined.OpenInNew,
+                            title = "教务原生功能",
+                            subtitle = "选课、等级考试报名、重修报名与修改密码",
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            sharedOrigin = SecondarySharedOrigin.MINE_NATIVE_ENTRIES,
+                            onClick = onNativeEntries
                         )
                         MineActionRow(
                             icon = Icons.Default.AutoAwesome,

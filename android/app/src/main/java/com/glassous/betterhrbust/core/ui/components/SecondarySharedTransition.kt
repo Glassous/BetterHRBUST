@@ -43,9 +43,13 @@ enum class SecondarySharedOrigin(
     DASHBOARD_COURSES("card_dash_courses", "title_dash_courses", 16.dp),
     DASHBOARD_EVALUATION("card_dash_evaluation", "title_dash_evaluation", 16.dp),
     DASHBOARD_RESOURCES("card_dash_resources", "title_dash_resources", 16.dp),
+    DASHBOARD_PORTAL("card_dash_portal", "title_dash_portal", 24.dp),
+    DASHBOARD_COURSE_LIBRARY("card_dash_course_library", "title_dash_course_library", 16.dp),
+    DASHBOARD_SKILL_TEST("card_dash_skill_test", "title_dash_skill_test", 16.dp),
     MINE_PROFILE("card_mine_profile", null, 32.dp),
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
+    MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
     DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp)
 }

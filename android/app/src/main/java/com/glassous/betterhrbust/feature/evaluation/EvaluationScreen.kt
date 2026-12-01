@@ -19,7 +19,10 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.*
@@ -41,6 +44,10 @@ fun EvaluationScreen(onBack: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var resultTask by remember { mutableStateOf<EvaluationTask?>(null) }
+    var resultTable by remember { mutableStateOf<EvaluationResultTable?>(null) }
+    var resultLoading by remember { mutableStateOf(false) }
+    var resultError by remember { mutableStateOf("") }
     val chosen = tasks.filter { it.key in selected && it.pending && it.url.isNotBlank() }
     val back = { if (running) { stopped = true; message = "处理完当前课程后停止，再返回上一页" } else onBack() }
     // 仅在批处理进行中拦截返回以先停止任务；其余情况交给 NavHost 的原生预测性返回
@@ -54,6 +61,24 @@ fun EvaluationScreen(onBack: () -> Unit) {
             catch (failure: CancellationException) { throw failure }
             catch (failure: Exception) { error = failure.message ?: "评价列表读取失败" }
             finally { loading = false }
+        }
+    }
+    /** 已评估课程的评教结果：参数由列表页给出，原样回传 */
+    fun openResult(task: EvaluationTask) {
+        resultTask = task
+        resultTable = null
+        resultError = ""
+        resultLoading = true
+        scope.launch {
+            try {
+                resultTable = repository.result(task)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                resultError = failure.message ?: "评教结果读取失败"
+            } finally {
+                resultLoading = false
+            }
         }
     }
     LaunchedEffect(Unit) { refresh() }
@@ -149,7 +174,11 @@ fun EvaluationScreen(onBack: () -> Unit) {
                     ) {
                         Checkbox(checked = checked, enabled = !running && !loading && task.pending && task.url.isNotBlank(),
                             onCheckedChange = { isChecked -> selected = if (isChecked) selected + task.key else selected - task.key })
-                        Column(Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp)) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
+                        ) {
                             Text(
                                 "${task.course} · ${task.teacher}",
                                 style = MaterialTheme.typography.titleMedium,
@@ -161,6 +190,14 @@ fun EvaluationScreen(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        if (task.completed && task.resultUrl.isNotBlank()) {
+                            TextButton(
+                                onClick = { openResult(task) },
+                                enabled = !running && !loading
+                            ) {
+                                Text("查看结果", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
@@ -272,5 +309,95 @@ fun EvaluationScreen(onBack: () -> Unit) {
                     catch (_: Exception) { /* 保留原提交结果，用户可手动刷新。 */ }
                 }
             }) { Text("确认使用以上配置提交") } })
+    }
+
+    // 已评估课程的评教结果浮层
+    resultTask?.let { task ->
+        val resultSheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
+        FloatingBottomSheet(
+            onDismissRequest = { resultTask = null },
+            sheetState = resultSheetState,
+            containerColor = defaultTonalCardColor()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "评教结果",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "${task.course} · ${task.teacher}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                when {
+                    resultLoading -> Text(
+                        "正在读取评教结果…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
+
+                    resultError.isNotBlank() -> Column {
+                        Text(
+                            resultError,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = { openResult(task) }) { Text("重试") }
+                    }
+
+                    else -> {
+                        val table = resultTable
+                        val firstRow = table?.rows?.firstOrNull().orEmpty()
+                        val headers = table?.headers.orEmpty()
+                        val columnCount = maxOf(headers.size, firstRow.size)
+                        val pairs = (0 until columnCount).map { index ->
+                            val label = headers.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                ?: "项目 ${index + 1}"
+                            label to firstRow.getOrNull(index).orEmpty()
+                        }
+                        if (pairs.isEmpty()) {
+                            Text(
+                                "该课程暂无结果数据。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            pairs.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    row.forEach { (label, value) ->
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                value.ifBlank { "—" },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TextButton(onClick = { resultTask = null }) { Text("关闭") }
+            }
+        }
     }
 }

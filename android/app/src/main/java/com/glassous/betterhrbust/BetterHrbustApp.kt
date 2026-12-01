@@ -14,6 +14,7 @@ import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.data.repository.AcademicRepository
 import com.glassous.betterhrbust.data.repository.AuthRepository
 import com.glassous.betterhrbust.data.repository.FeedbackRepository
+import com.glassous.betterhrbust.data.repository.PortalRepository
 import com.glassous.betterhrbust.data.repository.TeachingProcessRepository
 import com.glassous.betterhrbust.data.repository.UpdateRepository
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
@@ -49,6 +50,9 @@ class BetterHrbustApp : Application() {
     lateinit var teachingProcessRepository: TeachingProcessRepository
         private set
 
+    lateinit var portalRepository: PortalRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -61,6 +65,7 @@ class BetterHrbustApp : Application() {
             authRepository.markSessionExpired(true)
         }
         academicRepository = AcademicRepository(httpClient, database, preferencesManager)
+        portalRepository = PortalRepository(httpClient)
         syncManager = AcademicSyncManager(academicRepository, preferencesManager, authRepository)
         // 登录、退出、同步和教学周变动都刷新桌面；仅观察本地存储，不额外联网。
         // 外层只取身份键（studentId + username）且去重：DataStore 任意键写入

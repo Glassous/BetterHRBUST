@@ -20,6 +20,15 @@ class AcademicHttpClient(
 ) {
     companion object {
         const val BASE_URL = "http://jwzx.hrbust.edu.cn/academic/"
+
+        /**
+         * 教务处门户前缀：与教务同 host、不同 path。
+         *
+         * 门户是公开站（公告 / 新闻 / 资料下载），不需要登录态，正文为 UTF-8。
+         * 复用同一个客户端是为了共用 Cookie 存储与重定向处理，而不是再开一条链路。
+         */
+        const val PORTAL_PATH_PREFIX = "/homepage/"
+
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
 
@@ -33,9 +42,15 @@ class AcademicHttpClient(
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(Interceptor { chain ->
             val original = chain.request()
+            // 门户与教务同 host，Referer 必须跟着路径走，否则部分门户栏目会返回空列表
+            val defaultReferer = if (original.url.encodedPath.startsWith(PORTAL_PATH_PREFIX)) {
+                original.url.newBuilder().encodedPath(PORTAL_PATH_PREFIX).query(null).build().toString()
+            } else {
+                baseUrl
+            }
             val requestBuilder = original.newBuilder()
                 .header("User-Agent", USER_AGENT)
-                .header("Referer", original.header("Referer") ?: baseUrl)
+                .header("Referer", original.header("Referer") ?: defaultReferer)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 .header("Accept-Language", "zh-CN,zh;q=0.9")
                 .header("Cache-Control", "no-store")
@@ -45,14 +60,35 @@ class AcademicHttpClient(
 
     private fun resolveUrl(path: String): String {
         val base = baseUrl.toHttpUrl()
-        val url = if (path.startsWith("http://") || path.startsWith("https://")) path.toHttpUrl()
-            else base.resolve(path.removePrefix("/academic/")) ?: throw IOException("教务地址无效")
+        val url = when {
+            path.startsWith("http://") || path.startsWith("https://") -> path.toHttpUrl()
+            // 门户相对路径按 origin 根解析：base 是 /academic/，直接 resolve 会拼成 /academic/homepage/…
+            path.removePrefix("/").startsWith("homepage/") ->
+                base.newBuilder().encodedPath("/").build().resolve(path.removePrefix("/"))
+                    ?: throw IOException("门户地址无效")
+            else -> base.resolve(path.removePrefix("/academic/")) ?: throw IOException("教务地址无效")
+        }
         if (url.host != base.host || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-            !url.encodedPath.startsWith(base.encodedPath)) throw IOException("拒绝请求非同源教务地址")
+            !isAllowedPath(url.encodedPath)
+        ) throw IOException("拒绝请求非同源教务地址")
         return url.newBuilder().scheme(base.scheme).port(base.port).build().toString()
     }
 
-    private fun executeAcademic(request: Request, preferredCharset: Charset?): String {
+    /** 同源白名单：教务 `/academic/` 或教务处门户 `/homepage/`，其它路径一律拒绝。 */
+    private fun isAllowedPath(path: String): Boolean =
+        path.startsWith(baseUrl.toHttpUrl().encodedPath) || path.startsWith(PORTAL_PATH_PREFIX)
+
+    /** 原始响应：门户图片等二进制场景直接取字节，不做字符集解码。 */
+    private class RawResponse(val bytes: ByteArray, val contentType: String?, val finalUrl: String)
+
+    /**
+     * 执行一次请求并处理手动重定向。
+     *
+     * @param sessionSensitive 为 false 时跳过登录页 / 401 / 403 的会话失效判定。
+     *        教务处门户是公开站，未登录也能浏览，若沿用判定会在 302 到登录页时
+     *        误触发全局 onSessionExpired 把用户踢回登录界面。
+     */
+    private fun executeRaw(request: Request, sessionSensitive: Boolean): RawResponse? {
         // 记录最初请求的地址：只有业务请求（非登录/登出/验证码流程）落到登录页才代表会话失效
         val originUrl = request.url.toString()
         var current = request
@@ -64,29 +100,38 @@ class AcademicHttpClient(
                         throw IOException("教务要求重新提交表单，已停止以避免重复提交")
                     }
                     if (current.method == "POST" && current.url.encodedPath.startsWith("/academic/eva/")) {
-                        return "" // 评价提交后由调用方重新读取列表核对，302 不代表完成。
+                        return null // 评价提交后由调用方重新读取列表核对，302 不代表完成。
                     }
                     val location = response.header("Location") ?: throw IOException("教务跳转缺少目标地址")
                     val target = current.url.resolve(location) ?: throw IOException("教务跳转地址无效")
                     current = current.newBuilder().url(resolveUrl(target.toString())).get().build()
                 } else {
                     if (!response.isSuccessful) {
-                        if (isSessionLostByCode(originUrl, response.code)) {
+                        if (sessionSensitive && isSessionLostByCode(originUrl, response.code)) {
                             onSessionExpired?.invoke()
                             throw SessionExpiredException("会话已过期，请重新登录")
                         }
                         throw IOException("HTTP ${response.code}: ${response.message}")
                     }
                     val bytes = response.body?.bytes() ?: throw IOException("教务响应为空")
-                    val html = CharsetDecoderHelper.decode(bytes, response.header("Content-Type"), preferredCharset)
-                    checkSessionExpiration(originUrl, current.url.toString(), html)
-                    return html
+                    return RawResponse(bytes, response.header("Content-Type"), current.url.toString())
                 }
             } finally {
                 response.close()
             }
         }
         throw IOException("教务重定向次数过多")
+    }
+
+    private fun executeAcademic(
+        request: Request,
+        preferredCharset: Charset?,
+        sessionSensitive: Boolean = true
+    ): String {
+        val raw = executeRaw(request, sessionSensitive) ?: return ""
+        val html = CharsetDecoderHelper.decode(raw.bytes, raw.contentType, preferredCharset)
+        if (sessionSensitive) checkSessionExpiration(request.url.toString(), raw.finalUrl, html)
+        return html
     }
 
     var onSessionExpired: (() -> Unit)? = null
@@ -120,7 +165,8 @@ class AcademicHttpClient(
     suspend fun get(
         path: String,
         preferredCharset: Charset? = null,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        sessionSensitive: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         val fullUrl = resolveUrl(path)
         val requestBuilder = Request.Builder().url(fullUrl)
@@ -128,7 +174,23 @@ class AcademicHttpClient(
             requestBuilder.header(k, v)
         }
         val request = requestBuilder.build()
-        executeAcademic(request, preferredCharset)
+        executeAcademic(request, preferredCharset, sessionSensitive)
+    }
+
+    /** 二进制 GET：门户正文图片走这里，避免先解码再回编码造成画质与内存浪费。 */
+    suspend fun getBytes(
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+        sessionSensitive: Boolean = false
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val requestBuilder = Request.Builder().url(resolveUrl(path))
+        for ((k, v) in headers) {
+            requestBuilder.header(k, v)
+        }
+        val raw = executeRaw(requestBuilder.build(), sessionSensitive)
+            ?: throw IOException("门户图片请求被重定向，未取得内容")
+        if (raw.bytes.isEmpty()) throw IOException("门户图片返回为空")
+        raw.bytes
     }
 
     suspend fun post(
@@ -136,7 +198,8 @@ class AcademicHttpClient(
         formBody: Map<String, String>,
         preferredCharset: Charset? = null,
         encodeFormWithGbk: Boolean = false,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        sessionSensitive: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         val fullUrl = resolveUrl(path)
         val requestBuilder = Request.Builder().url(fullUrl)
@@ -158,7 +221,7 @@ class AcademicHttpClient(
         }
 
         requestBuilder.post(body)
-        executeAcademic(requestBuilder.build(), preferredCharset)
+        executeAcademic(requestBuilder.build(), preferredCharset, sessionSensitive)
     }
 
     suspend fun postEncoded(path: String, encodedBody: String, referrer: String): String = withContext(Dispatchers.IO) {

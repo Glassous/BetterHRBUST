@@ -92,14 +92,18 @@ import com.glassous.betterhrbust.feature.auth.AuthScreen
 import com.glassous.betterhrbust.feature.auth.ReLoginOverlay
 import com.glassous.betterhrbust.feature.auth.SessionExpiredBanner
 import com.glassous.betterhrbust.feature.classrooms.ClassroomsScreen
+import com.glassous.betterhrbust.feature.courselibrary.CourseLibraryScreen
 import com.glassous.betterhrbust.feature.courses.CoursesScreen
 import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
+import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
+import com.glassous.betterhrbust.feature.portal.PortalScreen
 import com.glassous.betterhrbust.feature.resources.ResourcesScreen
 import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
+import com.glassous.betterhrbust.feature.skilltest.SkillTestScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.NoticeImportScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
@@ -521,6 +525,10 @@ private enum class SecondaryPageId {
     PROFILE,
     EVALUATION,
     RESOURCES,
+    PORTAL,
+    COURSE_LIBRARY,
+    SKILL_TEST,
+    NATIVE_ENTRIES,
     FEEDBACK
 }
 
@@ -582,6 +590,10 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is ProfileRoute, ProfileRoute -> SecondaryPageId.PROFILE
     is EvaluationRoute, EvaluationRoute -> SecondaryPageId.EVALUATION
     is ResourcesRoute, ResourcesRoute -> SecondaryPageId.RESOURCES
+    is PortalRoute, PortalRoute -> SecondaryPageId.PORTAL
+    is CourseLibraryRoute, CourseLibraryRoute -> SecondaryPageId.COURSE_LIBRARY
+    is SkillTestRoute, SkillTestRoute -> SecondaryPageId.SKILL_TEST
+    is NativeEntriesRoute, NativeEntriesRoute -> SecondaryPageId.NATIVE_ENTRIES
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     else -> null
 }
@@ -861,6 +873,18 @@ private fun MainPagerWithSecondaryHost(
                                     SecondaryPageId.RESOURCES -> ResourcesScreen(
                                         onBack = { closeSecondary() }
                                     )
+                                    SecondaryPageId.PORTAL -> PortalScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.COURSE_LIBRARY -> CourseLibraryScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.SKILL_TEST -> SkillTestScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.NATIVE_ENTRIES -> NativeEntriesScreen(
+                                        onBack = { closeSecondary() }
+                                    )
                                     SecondaryPageId.FEEDBACK -> FeedbackScreen(
                                         onBack = { closeSecondary() },
                                         onGoLogin = onGoLogin
@@ -1014,6 +1038,9 @@ fun MainPagerScreen(
                     onProfile = { onOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) },
                     onEvaluation = { onOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) },
                     onResources = { onOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) },
+                    onNativeEntries = {
+                        onOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES)
+                    },
                     onFeedback = { onOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) },
                     onLogout = onLogout,
                     onReLogin = onReLogin
