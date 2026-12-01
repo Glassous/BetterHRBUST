@@ -1,0 +1,142 @@
+package com.glassous.betterhrbust.core.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
+
+/**
+ * 次级页面共享元素来源标识：每个可展开为次级页面的入口卡片 / 列表行 / 按钮对应独立枚举项。
+ *
+ * 双入口页面（如教学评价、资料查找同时存在于「概览」和「我的」两页）按来源区分键，
+ * 因为 `HorizontalPager(beyondViewportPageCount = 3)` 会同时保活所有一级页，
+ * 独立键可避免同名共享键冲突，并保证从哪张卡片进就飞回哪张卡片。
+ *
+ * @param containerKey 容器共享键（卡片/按钮 ↔ 次级页面 [SecondaryPageSurface]）
+ * @param titleKey 标题共享键（卡片标题 ↔ [FixedPageTopBar] 标题）；为 null 表示仅共享容器
+ * @param cornerRadius 入口容器的原始圆角半径，供共享裁剪参考
+ */
+enum class SecondarySharedOrigin(
+    val containerKey: String,
+    val titleKey: String?,
+    val cornerRadius: Dp
+) {
+    DASHBOARD_CLASSROOMS("card_dash_classrooms", "title_dash_classrooms", 24.dp),
+    DASHBOARD_PROGRAM("card_dash_program", "title_dash_program", 24.dp),
+    DASHBOARD_TEACHING_PROCESS("card_dash_teaching_process", "title_dash_teaching_process", 24.dp),
+    DASHBOARD_COURSES("card_dash_courses", "title_dash_courses", 16.dp),
+    DASHBOARD_EVALUATION("card_dash_evaluation", "title_dash_evaluation", 16.dp),
+    DASHBOARD_RESOURCES("card_dash_resources", "title_dash_resources", 16.dp),
+    MINE_PROFILE("card_mine_profile", null, 32.dp),
+    MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
+    MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
+    MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
+    DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp)
+}
+
+/** 顶层 [androidx.compose.animation.SharedTransitionLayout] 提供的共享作用域。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
+
+/** 当前处于打开状态的次级页面共享来源（null 表示无次级页面打开，或本次打开未绑定源卡片）。 */
+val LocalSecondaryActiveOrigin = compositionLocalOf<SecondarySharedOrigin?> { null }
+
+/**
+ * 当前次级页面实例自身绑定的共享来源：
+ * 在关闭退出动画期间 [LocalSecondaryActiveOrigin] 已置空以触发主页卡片回显，
+ * 而次级页面内部（如 [FixedPageTopBar]）仍需读取自身来源以完成反向共享收折。
+ */
+val LocalSecondaryPageOrigin = compositionLocalOf<SecondarySharedOrigin?> { null }
+
+/** 当前次级页面转场对应的 [AnimatedVisibilityScope]，供 [FixedPageTopBar] 自动接入标题共享。 */
+val LocalSecondaryAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
+ * 入口卡片 / 行 / 按钮的共享元素包装容器：
+ * - 未打开时（`activeOrigin != origin`）：渲染真实内容并挂载容器与标题的 `sharedBounds`；
+ * - 已打开时（`activeOrigin == origin`）：在原位渲染等尺寸透明占位，避免瀑布流或列表重排抖动，
+ *   并在预测性返回拖拽时于下层自然露出对应卡槽；松手关闭时与次级页面无缝配对飞回。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun SharedCardOriginContainer(
+    origin: SecondarySharedOrigin,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    content: @Composable (titleModifier: Modifier) -> Unit
+) {
+    val sharedScope = LocalSharedTransitionScope.current
+    val activeOrigin = LocalSecondaryActiveOrigin.current
+
+    if (sharedScope == null) {
+        Box(modifier = modifier) {
+            content(Modifier)
+        }
+        return
+    }
+
+    val isOpened = activeOrigin == origin
+
+    AnimatedContent(
+        targetState = isOpened,
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        modifier = modifier,
+        label = "sharedCardOrigin_${origin.name}"
+    ) { opened ->
+        if (opened) {
+            // 保持与真实卡片完全一致的测量尺寸，避免打开 / 返回时网格发生位移
+            Box(modifier = Modifier.alpha(0f)) {
+                content(Modifier)
+            }
+        } else {
+            with(sharedScope) {
+                val containerModifier = Modifier.sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = origin.containerKey),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
+                    exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+                    boundsTransform = AppMotion.sharedBoundsTransform,
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                    clipInOverlayDuringTransition = OverlayClip(shape),
+                    zIndexInOverlay = 0f
+                )
+                val titleModifier = if (origin.titleKey != null) {
+                    Modifier.sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = origin.titleKey),
+                        animatedVisibilityScope = this@AnimatedContent,
+                        enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
+                        exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+                        boundsTransform = AppMotion.sharedBoundsTransform,
+                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart
+                        ),
+                        zIndexInOverlay = 1f
+                    )
+                } else {
+                    Modifier
+                }
+
+                Box(modifier = containerModifier) {
+                    content(titleModifier)
+                }
+            }
+        }
+    }
+}

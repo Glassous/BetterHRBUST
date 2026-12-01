@@ -1,8 +1,11 @@
 package com.glassous.betterhrbust.core.ui.theme
 
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.pow
 
 /**
  * 全应用统一动效令牌：时长、弹簧与错峰延迟。
@@ -46,6 +51,27 @@ object AppMotion {
 
     /** 大面积容器的展开 / 收起：比 [springSnappy] 更柔和。 */
     val springGentle = spring<Float>(dampingRatio = 0.78f, stiffness = 320f)
+
+    /** 共享元素容器与标题边界形变：MD3E 表达型空间弹簧，快速响应且可随时打断。 */
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    val sharedBoundsTransform = BoundsTransform { _, _ ->
+        spring<Rect>(
+            dampingRatio = 0.86f,
+            stiffness = 380f
+        )
+    }
+
+    /** 共享元素交叉淡入规格。 */
+    val sharedFadeInSpec = tween<Float>(durationMillis = 220, easing = EmphasizedDecelerate)
+
+    /** 共享元素交叉淡出规格。 */
+    val sharedFadeOutSpec = tween<Float>(durationMillis = 160, easing = EmphasizedAccelerate)
+
+    /** 预测性返回拖拽阻尼曲线：前段跟手、后段渐增阻力（对齐 Android 15/16 系统手感）。 */
+    fun predictiveBackDecelerate(rawProgress: Float): Float {
+        val clamped = rawProgress.coerceIn(0f, 1f)
+        return 1f - (1f - clamped).pow(1.8f)
+    }
 
     /** 错峰入场延迟（毫秒），最多 200ms。 */
     fun stagger(index: Int): Int = (index * 40).coerceAtMost(200)

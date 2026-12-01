@@ -52,7 +52,9 @@ import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
+import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
@@ -249,82 +251,87 @@ fun MineScreen(
 
                 // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
                 item {
-                    BentoAccentCard(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = AppShapes.Hero,
-                        decorShape = AppShapes.SoftBurst,
-                        decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        decorSize = 112.dp,
-                        decorOffsetX = 28.dp,
-                        decorOffsetY = (-24).dp,
-                        contentPadding = PaddingValues(20.dp),
-                        onClick = onProfile,
-                        pressedScale = 0.985f
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                    SharedCardOriginContainer(
+                        origin = SecondarySharedOrigin.MINE_PROFILE,
+                        shape = AppShapes.Hero
+                    ) { _ ->
+                        BentoAccentCard(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = AppShapes.Hero,
+                            decorShape = AppShapes.SoftBurst,
+                            decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            decorSize = 112.dp,
+                            decorOffsetX = 28.dp,
+                            decorOffsetY = (-24).dp,
+                            contentPadding = PaddingValues(20.dp),
+                            onClick = onProfile,
+                            pressedScale = 0.985f
                         ) {
-                            Surface(
-                                shape = AppShapes.CookieBadge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(56.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = profile?.realName?.firstOrNull()?.toString() ?: "学",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Surface(
+                                    shape = AppShapes.CookieBadge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(56.dp)
                                 ) {
-                                    Text(
-                                        text = profile?.realName?.ifBlank { "查看学籍档案" } ?: "查看学籍档案",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val gradeLabel = profile?.grade.orEmpty()
-                                    if (gradeLabel.isNotBlank()) {
-                                        MetricPill(
-                                            text = gradeLabel,
-                                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = profile?.realName?.firstOrNull()?.toString() ?: "学",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = buildString {
-                                        val sid = profile?.studentNumber?.ifBlank { prefs?.username.orEmpty() }
-                                            ?: prefs?.username.orEmpty()
-                                        if (sid.isNotBlank()) append(sid)
-                                        val major = profile?.major.orEmpty().ifBlank { profile?.college.orEmpty() }
-                                        if (major.isNotBlank()) {
-                                            if (isNotEmpty()) append(" · ")
-                                            append(major)
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = profile?.realName?.ifBlank { "查看学籍档案" } ?: "查看学籍档案",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val gradeLabel = profile?.grade.orEmpty()
+                                        if (gradeLabel.isNotBlank()) {
+                                            MetricPill(
+                                                text = gradeLabel,
+                                                containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
                                         }
-                                    }.ifBlank { "点击查看详细学籍信息" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = buildString {
+                                            val sid = profile?.studentNumber?.ifBlank { prefs?.username.orEmpty() }
+                                                ?: prefs?.username.orEmpty()
+                                            if (sid.isNotBlank()) append(sid)
+                                            val major = profile?.major.orEmpty().ifBlank { profile?.college.orEmpty() }
+                                            if (major.isNotBlank()) {
+                                                if (isNotEmpty()) append(" · ")
+                                                append(major)
+                                            }
+                                        }.ifBlank { "点击查看详细学籍信息" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = "学籍档案",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "学籍档案",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
                         }
                     }
                 }
@@ -443,6 +450,7 @@ fun MineScreen(
                             subtitle = "一键完成期末教学质量评价",
                             iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            sharedOrigin = SecondarySharedOrigin.MINE_EVALUATION,
                             onClick = onEvaluation
                         )
                         MineActionRow(
@@ -451,6 +459,7 @@ fun MineScreen(
                             subtitle = "检索历年试卷与课程学习资料",
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            sharedOrigin = SecondarySharedOrigin.MINE_RESOURCES,
                             onClick = onResources
                         )
                         MineActionRow(
@@ -626,6 +635,7 @@ fun MineScreen(
                                 subtitle = "提交使用中遇到的问题、建议或数据偏差",
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.MINE_FEEDBACK,
                                 onClick = onFeedback
                             )
                             MineActionRow(
@@ -961,7 +971,8 @@ private fun MineActionRow(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconContainerColor: Color? = null,
-    iconTint: Color? = null
+    iconTint: Color? = null,
+    sharedOrigin: SecondarySharedOrigin? = null
 ) {
     val isError = tint == MaterialTheme.colorScheme.error
     val resolvedContainer = iconContainerColor ?: if (isError) {
@@ -975,49 +986,60 @@ private fun MineActionRow(
         MaterialTheme.colorScheme.primary
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .clip(AppShapes.InnerCard)
-            .pressClickable(pressedScale = 0.985f, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = AppShapes.IconTile,
-            color = resolvedContainer,
-            modifier = Modifier.size(40.dp)
+    val rowContent: @Composable (Modifier) -> Unit = { titleModifier ->
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .clip(AppShapes.InnerCard)
+                .pressClickable(pressedScale = 0.985f, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = resolvedIconTint,
-                    modifier = Modifier.size(20.dp)
+            Surface(
+                shape = AppShapes.IconTile,
+                color = resolvedContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = resolvedIconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (tint == MaterialTheme.colorScheme.error) tint else MaterialTheme.colorScheme.onSurface,
+                    modifier = titleModifier
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = if (tint == MaterialTheme.colorScheme.error) tint else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
-        Icon(
-            imageVector = Icons.Default.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+    }
+
+    if (sharedOrigin != null) {
+        SharedCardOriginContainer(origin = sharedOrigin, shape = AppShapes.InnerCard) { titleModifier ->
+            rowContent(titleModifier)
+        }
+    } else {
+        rowContent(Modifier)
     }
 }
 

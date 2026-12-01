@@ -1,6 +1,10 @@
 package com.glassous.betterhrbust.core.ui.components
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
@@ -28,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
 /**
@@ -102,6 +108,7 @@ fun pageTopBarTopPadding(extra: Dp = 8.dp): Dp =
  * 使用方式：把列表 `contentPadding.top` 设为 [pageTopBarTopPadding]，
  * 顶栏与本页内容同处一个 `Box`（顶栏后放置即可覆盖在内容之上）。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FixedPageTopBar(
     title: String,
@@ -115,6 +122,28 @@ fun FixedPageTopBar(
         0.84f to backgroundColor.copy(alpha = 0.72f),
         1.00f to backgroundColor.copy(alpha = 0f)
     )
+    val sharedScope = LocalSharedTransitionScope.current
+    val animatedVisibilityScope = LocalSecondaryAnimatedVisibilityScope.current
+    val titleKey = LocalSecondaryPageOrigin.current?.titleKey
+
+    val sharedTitleModifier = if (sharedScope != null && animatedVisibilityScope != null && titleKey != null) {
+        with(sharedScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = titleKey),
+                animatedVisibilityScope = animatedVisibilityScope,
+                enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
+                exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+                boundsTransform = AppMotion.sharedBoundsTransform,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart
+                ),
+                zIndexInOverlay = 1f
+            )
+        }
+    } else {
+        Modifier
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // 状态栏区域始终保持 100% 不透明，与顶栏上半部分无缝衔接
@@ -159,7 +188,8 @@ fun FixedPageTopBar(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = sharedTitleModifier
             )
         }
     }

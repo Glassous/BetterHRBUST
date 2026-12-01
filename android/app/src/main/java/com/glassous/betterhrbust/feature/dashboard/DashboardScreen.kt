@@ -84,6 +84,8 @@ import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
+import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
@@ -115,13 +117,14 @@ import java.time.LocalTime
 private data class CompactToolItem(
     val title: String,
     val icon: ImageVector,
-    val route: Any
+    val route: Any,
+    val sharedOrigin: SecondarySharedOrigin? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    onNavigate: (Any) -> Unit,
+    onNavigate: (Any, SecondarySharedOrigin?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -274,10 +277,10 @@ fun DashboardScreen(
 
     val compactTools = remember {
         listOf(
-            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute),
-            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute),
-            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute),
-            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute)
+            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, SecondarySharedOrigin.DASHBOARD_COURSES),
+            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, SecondarySharedOrigin.DASHBOARD_EVALUATION),
+            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, SecondarySharedOrigin.DASHBOARD_RESOURCES),
+            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute, null)
         )
     }
 
@@ -323,7 +326,7 @@ fun DashboardScreen(
                         todayCourses = todayCourses,
                         isVacation = activeTeachingWeek == null,
                         isDark = isDark,
-                        onOpenTimetable = { onNavigate(TimetableRoute) }
+                        onOpenTimetable = { onNavigate(TimetableRoute, null) }
                     )
                 }
 
@@ -331,7 +334,7 @@ fun DashboardScreen(
                 item(key = "gpa_bento") {
                     GpaBentoCard(
                         stats = stats,
-                        onClick = { onNavigate(ScoresRoute) }
+                        onClick = { onNavigate(ScoresRoute, null) }
                     )
                 }
 
@@ -340,7 +343,7 @@ fun DashboardScreen(
                     SemesterWeekBentoCard(
                         activeWeek = activeTeachingWeek,
                         totalWeeks = totalTeachingWeeks,
-                        onClick = { onNavigate(TimetableRoute) }
+                        onClick = { onNavigate(TimetableRoute, null) }
                     )
                 }
 
@@ -348,7 +351,7 @@ fun DashboardScreen(
                 item(key = "exam_bento") {
                     ExamCountdownBentoCard(
                         upcomingExam = upcomingExam,
-                        onClick = { onNavigate(ExamsRoute) }
+                        onClick = { onNavigate(ExamsRoute, null) }
                     )
                 }
 
@@ -363,7 +366,10 @@ fun DashboardScreen(
                         iconShape = AppShapes.Arch,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = { onNavigate(ClassroomsRoute) }
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_CLASSROOMS,
+                        onClick = {
+                            onNavigate(ClassroomsRoute, SecondarySharedOrigin.DASHBOARD_CLASSROOMS)
+                        }
                     )
                 }
 
@@ -372,7 +378,10 @@ fun DashboardScreen(
                     CreditsProgressBentoCard(
                         creditsProgress = creditsProgress,
                         stats = stats,
-                        onClick = { onNavigate(ProgramRoute) }
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_PROGRAM,
+                        onClick = {
+                            onNavigate(ProgramRoute, SecondarySharedOrigin.DASHBOARD_PROGRAM)
+                        }
                     )
                 }
 
@@ -387,7 +396,10 @@ fun DashboardScreen(
                         iconShape = AppShapes.CookieBadge,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = { onNavigate(TeachingProcessRoute) }
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS,
+                        onClick = {
+                            onNavigate(TeachingProcessRoute, SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS)
+                        }
                     )
                 }
 
@@ -1055,6 +1067,7 @@ private fun ExamCountdownBentoCard(
 private fun CreditsProgressBentoCard(
     creditsProgress: CreditsProgress?,
     stats: ScoreStats?,
+    sharedOrigin: SecondarySharedOrigin? = null,
     onClick: () -> Unit
 ) {
     val earned = creditsProgress?.earnedTotal ?: stats?.earnedCredits
@@ -1063,79 +1076,90 @@ private fun CreditsProgressBentoCard(
     val failedCredits = stats?.risk?.failedCredits ?: 0.0
     val hasRisk = failedCredits > 0.0
 
-    TonalSurfaceCard(onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OrganicIconBadge(
-                icon = Icons.Outlined.BookmarkBorder,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.primary,
-                shape = AppShapes.Arch,
-                size = 38.dp,
-                iconSize = 18.dp
-            )
-            MetricPill(
-                text = if (hasRisk) "挂科 ${trimNumber(failedCredits)} 学分" else (stats?.risk?.label ?: "培养方案"),
-                containerColor = if (hasRisk) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    Emerald500.copy(alpha = 0.14f)
-                },
-                contentColor = if (hasRisk) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    Emerald500
-                }
-            )
-        }
+    val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
+        TonalSurfaceCard(onClick = onClick) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrganicIconBadge(
+                    icon = Icons.Outlined.BookmarkBorder,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    shape = AppShapes.Arch,
+                    size = 38.dp,
+                    iconSize = 18.dp
+                )
+                MetricPill(
+                    text = if (hasRisk) "挂科 ${trimNumber(failedCredits)} 学分" else (stats?.risk?.label ?: "培养方案"),
+                    containerColor = if (hasRisk) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        Emerald500.copy(alpha = 0.14f)
+                    },
+                    contentColor = if (hasRisk) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        Emerald500
+                    }
+                )
+            }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            text = "培养方案学分",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = earned?.let { trimNumber(it) } ?: "--",
-                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                text = "培养方案学分",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = titleModifier
             )
-            if (required != null && required > 0.0) {
-                Spacer(modifier = Modifier.width(3.dp))
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "/ ${trimNumber(required)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    text = earned?.let { trimNumber(it) } ?: "--",
+                    style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                if (required != null && required > 0.0) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "/ ${trimNumber(required)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+            }
+
+            if (percent != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearWavyProgressIndicator(
+                    progress = { (percent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "已完成 $percent%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
 
-        if (percent != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearWavyProgressIndicator(
-                progress = { (percent / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "已完成 $percent%",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    if (sharedOrigin != null) {
+        SharedCardOriginContainer(origin = sharedOrigin, shape = AppShapes.BentoCard) { titleModifier ->
+            cardContent(titleModifier)
         }
+    } else {
+        cardContent(Modifier)
     }
 }
 
@@ -1148,59 +1172,71 @@ private fun QuickFeatureBentoCard(
     iconShape: androidx.compose.ui.graphics.Shape,
     iconContainerColor: Color,
     iconContentColor: Color,
+    sharedOrigin: SecondarySharedOrigin? = null,
     onClick: () -> Unit
 ) {
-    TonalSurfaceCard(onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OrganicIconBadge(
-                icon = icon,
-                containerColor = iconContainerColor,
-                contentColor = iconContentColor,
-                shape = iconShape,
-                size = 40.dp,
-                iconSize = 20.dp
+    val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
+        TonalSurfaceCard(onClick = onClick) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrganicIconBadge(
+                    icon = icon,
+                    containerColor = iconContainerColor,
+                    contentColor = iconContentColor,
+                    shape = iconShape,
+                    size = 40.dp,
+                    iconSize = 20.dp
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = titleModifier
             )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            MetricPill(
+                text = badgeText,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shape = AppShapes.BentoTag
             )
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MetricPill(
-            text = badgeText,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = AppShapes.BentoTag
-        )
+    }
+
+    if (sharedOrigin != null) {
+        SharedCardOriginContainer(origin = sharedOrigin, shape = AppShapes.BentoCard) { titleModifier ->
+            cardContent(titleModifier)
+        }
+    } else {
+        cardContent(Modifier)
     }
 }
 
 @Composable
 private fun CompactToolsBentoCard(
     items: List<CompactToolItem>,
-    onNavigate: (Any) -> Unit
+    onNavigate: (Any, SecondarySharedOrigin?) -> Unit
 ) {
     val tileColors = listOf(
         MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1219,41 +1255,61 @@ private fun CompactToolsBentoCard(
                     rowItems.forEachIndexed { colIdx, tool ->
                         val colorIdx = (rowIdx * 2 + colIdx) % tileColors.size
                         val (bg, fg) = tileColors[colorIdx]
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(AppShapes.InnerCard)
-                                .pressClickable(pressedScale = 0.94f) { onNavigate(tool.route) },
-                            shape = AppShapes.InnerCard,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                        val tileContent: @Composable (Modifier) -> Unit = { titleModifier ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.InnerCard)
+                                    .pressClickable(pressedScale = 0.94f) {
+                                        onNavigate(tool.route, tool.sharedOrigin)
+                                    },
+                                shape = AppShapes.InnerCard,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(AppShapes.IconTile)
-                                        .background(bg),
-                                    contentAlignment = Alignment.Center
+                                Column(
+                                    modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(
-                                        imageVector = tool.icon,
-                                        contentDescription = tool.title,
-                                        tint = fg,
-                                        modifier = Modifier.size(22.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(AppShapes.IconTile)
+                                            .background(bg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = tool.icon,
+                                            contentDescription = tool.title,
+                                            tint = fg,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = tool.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = titleModifier
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = tool.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            }
+                        }
+
+                        val tileOrigin = tool.sharedOrigin
+                        if (tileOrigin != null) {
+                            SharedCardOriginContainer(
+                                origin = tileOrigin,
+                                shape = AppShapes.InnerCard,
+                                modifier = Modifier.weight(1f)
+                            ) { titleModifier ->
+                                tileContent(titleModifier)
+                            }
+                        } else {
+                            Box(modifier = Modifier.weight(1f)) {
+                                tileContent(Modifier)
                             }
                         }
                     }

@@ -107,6 +107,7 @@ data class NavigationDockLeadingAction(
     val glyph: ImageVector,
     val contentDescription: String,
     val onClick: () -> Unit,
+    val sharedOrigin: SecondarySharedOrigin? = null,
 )
 
 /**
@@ -968,58 +969,69 @@ private fun DockLeadingCircleButton(
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     }
 
-    Box(
-        modifier = Modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = 8.dp,
-                shape = CircleShape,
-                clip = false,
-                ambientColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
-                spotColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
-            )
-            .shadow(
-                elevation = 1.dp,
-                shape = CircleShape,
-                clip = false,
-                ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
-                spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
-            )
-            .background(color = surfaceColor, shape = CircleShape)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
-            .clip(CircleShape)
-            .semantics {
-                contentDescription = action.contentDescription
-                role = Role.Button
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
-                    action.onClick()
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    val buttonContent: @Composable () -> Unit = {
         Box(
             modifier = Modifier
-                .size(size - 10.dp)
+                .size(size)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+                    spotColor = shadowColor.copy(alpha = 0.08f * shadowStrength),
+                )
+                .shadow(
+                    elevation = 1.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+                    spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
+                )
+                .background(color = surfaceColor, shape = CircleShape)
+                .border(width = 1.dp, color = borderColor, shape = CircleShape)
                 .clip(CircleShape)
-                .background(accentBg),
+                .semantics {
+                    contentDescription = action.contentDescription
+                    role = Role.Button
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {
+                        haptics.performHapticFeedback(NavigationDockDefaults.ClickHaptic)
+                        action.onClick()
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = action.glyph,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(size - 10.dp)
+                    .clip(CircleShape)
+                    .background(accentBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = action.glyph,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
+    }
+
+    val origin = action.sharedOrigin
+    if (origin != null) {
+        SharedCardOriginContainer(origin = origin, shape = CircleShape) { _ ->
+            buttonContent()
+        }
+    } else {
+        buttonContent()
     }
 }
 

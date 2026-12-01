@@ -8,14 +8,20 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,6 +32,7 @@ import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOut
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -36,19 +43,27 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import androidx.navigation.NavController
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,14 +73,17 @@ import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOrigin
+import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
 import com.glassous.betterhrbust.core.ui.components.NavigationDock
 import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
 import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
+import com.glassous.betterhrbust.core.ui.components.SecondaryPageSurface
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.navigationDockInset
 import com.glassous.betterhrbust.core.ui.components.navigationDockStartPadding
 import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseConnection
 import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseState
-import com.glassous.betterhrbust.core.ui.components.SecondaryPageSurface
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
@@ -88,6 +106,7 @@ import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
 import com.glassous.betterhrbust.navigation.*
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -347,131 +366,17 @@ fun MainAppScaffold(
                 NavHost(
                     navController = navController,
                     startDestination = startDestination,
-                    // 第一版「空间景深卡片浮现 + 边缘跟手收折」完整修复版：
-                    // 使用单个 slideIn/slideOut(IntOffset) 避免位移互相覆盖，
-                    // 并同步接入 predictivePopEnterTransition / predictivePopExitTransition。
                     enterTransition = {
-                        scaleIn(
-                            initialScale = 0.92f,
-                            transformOrigin = TransformOrigin(0.5f, 0.45f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryEnterMillis,
-                                easing = AppMotion.EmphasizedDecelerate
-                            )
-                        ) + slideIn(
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryEnterMillis,
-                                easing = AppMotion.EmphasizedDecelerate
-                            )
-                        ) { fullSize ->
-                            IntOffset(x = 0, y = fullSize.height / 14)
-                        } + fadeIn(
-                            animationSpec = tween(220, easing = LinearEasing)
-                        )
+                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
                     },
                     exitTransition = {
-                        scaleOut(
-                            targetScale = 0.94f,
-                            transformOrigin = TransformOrigin(0.5f, 0.5f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryEnterMillis,
-                                easing = AppMotion.EmphasizedDecelerate
-                            )
-                        ) + fadeOut(
-                            targetAlpha = 0.82f,
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryEnterMillis,
-                                easing = AppMotion.EmphasizedDecelerate
-                            )
-                        )
+                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
                     },
                     popEnterTransition = {
-                        scaleIn(
-                            initialScale = 0.93f,
-                            transformOrigin = TransformOrigin(0.5f, 0.5f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) + fadeIn(
-                            initialAlpha = 0.72f,
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        )
+                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
                     },
                     popExitTransition = {
-                        scaleOut(
-                            targetScale = 0.85f,
-                            transformOrigin = TransformOrigin(0.62f, 0.5f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) + slideOut(
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) { fullSize ->
-                            IntOffset(
-                                x = (fullSize.width * 0.24f).toInt(),
-                                y = (fullSize.height * 0.03f).toInt()
-                            )
-                        } + fadeOut(
-                            animationSpec = keyframes {
-                                durationMillis = AppMotion.SecondaryExitMillis
-                                1f at 0
-                                1f at (AppMotion.SecondaryExitMillis * 0.62f).toInt()
-                                0f at AppMotion.SecondaryExitMillis
-                            }
-                        )
-                    },
-                    predictivePopEnterTransition = { _ ->
-                        scaleIn(
-                            initialScale = 0.93f,
-                            transformOrigin = TransformOrigin(0.5f, 0.5f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) + fadeIn(
-                            initialAlpha = 0.72f,
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        )
-                    },
-                    predictivePopExitTransition = { swipeEdge ->
-                        val direction = if (swipeEdge == 1) -1f else 1f
-                        val pivotX = if (swipeEdge == 1) 0.38f else 0.62f
-                        scaleOut(
-                            targetScale = 0.85f,
-                            transformOrigin = TransformOrigin(pivotX, 0.5f),
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) + slideOut(
-                            animationSpec = tween(
-                                durationMillis = AppMotion.SecondaryExitMillis,
-                                easing = AppMotion.StandardEasing
-                            )
-                        ) { fullSize ->
-                            IntOffset(
-                                x = (fullSize.width * 0.24f * direction).toInt(),
-                                y = (fullSize.height * 0.03f).toInt()
-                            )
-                        } + fadeOut(
-                            animationSpec = keyframes {
-                                durationMillis = AppMotion.SecondaryExitMillis
-                                1f at 0
-                                1f at (AppMotion.SecondaryExitMillis * 0.62f).toInt()
-                                0f at AppMotion.SecondaryExitMillis
-                            }
-                        )
+                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
                     },
                     modifier = Modifier
                         .fillMaxSize()
@@ -488,18 +393,21 @@ fun MainAppScaffold(
                     }
 
                     composable<MainRoute> {
-                        MainPagerScreen(
-                            navController = navController,
+                        MainPagerWithSecondaryHost(
                             dockCollapsed = dockCollapsed,
+                            navigationBarInset = navigationBarInset,
                             pendingTab = latestRequestedTab,
                             onPendingTabHandled = onPendingTabHandled,
                             pendingTimetableJump = pendingTimetableJump,
                             onTimetableJumpHandled = { pendingTimetableJump = null },
-                            onOpenNoticeImport = {
-                                navController.navigate(NoticeImportRoute) {
-                                    launchSingleTop = true
-                                }
+                            onNoticeImportSaved = { targetWeek, targetDay, feedback ->
+                                pendingTimetableJump = TimetableJumpRequest(
+                                    week = targetWeek,
+                                    day = targetDay,
+                                    message = feedback
+                                )
                             },
+                            onGoLogin = { showReLogin = true },
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(MainRoute) { inclusive = true }
@@ -515,18 +423,21 @@ fun MainAppScaffold(
 
                     // 兼容旧的 DashboardRoute 目标
                     composable<DashboardRoute> {
-                        MainPagerScreen(
-                            navController = navController,
+                        MainPagerWithSecondaryHost(
                             dockCollapsed = dockCollapsed,
+                            navigationBarInset = navigationBarInset,
                             pendingTab = latestRequestedTab,
                             onPendingTabHandled = onPendingTabHandled,
                             pendingTimetableJump = pendingTimetableJump,
                             onTimetableJumpHandled = { pendingTimetableJump = null },
-                            onOpenNoticeImport = {
-                                navController.navigate(NoticeImportRoute) {
-                                    launchSingleTop = true
-                                }
+                            onNoticeImportSaved = { targetWeek, targetDay, feedback ->
+                                pendingTimetableJump = TimetableJumpRequest(
+                                    week = targetWeek,
+                                    day = targetDay,
+                                    message = feedback
+                                )
                             },
+                            onGoLogin = { showReLogin = true },
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(DashboardRoute) { inclusive = true }
@@ -538,69 +449,6 @@ fun MainAppScaffold(
                                 }
                             }
                         )
-                    }
-
-                    // 二级页面：作为 NavHost 目的地承载，
-                    // 返回手势由 Navigation 组件接入系统原生预测性返回动画；
-                    // 统一套 SecondaryPageSurface，返回时整页不透明滑出并带圆角
-                    composable<NoticeImportRoute> {
-                        SecondaryPageSurface {
-                            NoticeImportScreen(
-                                onBack = { navController.popBackStack() },
-                                onSaved = { targetWeek, targetDay, feedback ->
-                                    pendingTimetableJump = TimetableJumpRequest(
-                                        week = targetWeek,
-                                        day = targetDay,
-                                        message = feedback
-                                    )
-                                    navController.popBackStack()
-                                }
-                            )
-                        }
-                    }
-                    // 本科教学进程（入口：首页「功能导航」宫格）
-                    composable<TeachingProcessRoute> {
-                        SecondaryPageSurface {
-                            TeachingProcessScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<ProgramRoute> {
-                        SecondaryPageSurface {
-                            ProgramScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<ClassroomsRoute> {
-                        SecondaryPageSurface {
-                            ClassroomsScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<CoursesRoute> {
-                        SecondaryPageSurface {
-                            CoursesScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<ProfileRoute> {
-                        SecondaryPageSurface {
-                            ProfileScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<EvaluationRoute> {
-                        SecondaryPageSurface {
-                            EvaluationScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<ResourcesRoute> {
-                        SecondaryPageSurface {
-                            ResourcesScreen(onBack = { navController.popBackStack() })
-                        }
-                    }
-                    composable<FeedbackRoute> {
-                        SecondaryPageSurface {
-                            FeedbackScreen(
-                                onBack = { navController.popBackStack() },
-                                onGoLogin = { showReLogin = true }
-                            )
-                        }
                     }
                 }
             }
@@ -663,20 +511,383 @@ fun MainAppScaffold(
 /** 重新登录覆盖层的滑入 / 滑出时长（毫秒）。 */
 private const val ReLoginTransitionMillis = 320
 
+/** 二级页面枚举标识（支持配置变更持久化）。 */
+private enum class SecondaryPageId {
+    NOTICE_IMPORT,
+    TEACHING_PROCESS,
+    PROGRAM,
+    CLASSROOMS,
+    COURSES,
+    PROFILE,
+    EVALUATION,
+    RESOURCES,
+    FEEDBACK
+}
+
+/** 当前打开的次级页面实例（携带共享元素来源与独立会话 ID，用于 ViewModelStore 生命周期隔离）。 */
+private data class SecondaryDestination(
+    val id: SecondaryPageId,
+    val origin: SecondarySharedOrigin?,
+    val sessionKey: Long
+)
+
+private val SecondaryDestinationSaver = listSaver<SecondaryDestination?, Any>(
+    save = { dest ->
+        if (dest == null) emptyList()
+        else listOf(dest.id.name, dest.origin?.name ?: "", dest.sessionKey)
+    },
+    restore = { list ->
+        if (list.isEmpty()) null
+        else {
+            val id = SecondaryPageId.valueOf(list[0] as String)
+            val originName = list[1] as String
+            val origin = originName.takeIf { it.isNotEmpty() }?.let { SecondarySharedOrigin.valueOf(it) }
+            val sessionKey = (list[2] as Number).toLong()
+            SecondaryDestination(id = id, origin = origin, sessionKey = sessionKey)
+        }
+    }
+)
+
 /**
- * 承载 5 个一级导航 Tab 的主页面容器：
+ * 为常驻主页上方的每个次级页面会话提供独立的 [ViewModelStore]：
+ * - 跨旋转、深浅色切换、系统选图返回保留草稿（如 [NoticeImportViewModel]）；
+ * - 页面关闭退场完毕后自动 [clear]，释放状态，与原 NavBackStackEntry 语义一致。
+ */
+internal class SecondarySessionViewModelHost : ViewModel() {
+    private val stores = mutableMapOf<Long, ViewModelStore>()
+
+    fun ownerFor(sessionKey: Long): ViewModelStoreOwner {
+        val store = stores.getOrPut(sessionKey) { ViewModelStore() }
+        return object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+    }
+
+    fun clear(sessionKey: Long) {
+        stores.remove(sessionKey)?.clear()
+    }
+
+    override fun onCleared() {
+        stores.values.forEach { it.clear() }
+        stores.clear()
+    }
+}
+
+private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) {
+    is NoticeImportRoute, NoticeImportRoute -> SecondaryPageId.NOTICE_IMPORT
+    is TeachingProcessRoute, TeachingProcessRoute -> SecondaryPageId.TEACHING_PROCESS
+    is ProgramRoute, ProgramRoute -> SecondaryPageId.PROGRAM
+    is ClassroomsRoute, ClassroomsRoute -> SecondaryPageId.CLASSROOMS
+    is CoursesRoute, CoursesRoute -> SecondaryPageId.COURSES
+    is ProfileRoute, ProfileRoute -> SecondaryPageId.PROFILE
+    is EvaluationRoute, EvaluationRoute -> SecondaryPageId.EVALUATION
+    is ResourcesRoute, ResourcesRoute -> SecondaryPageId.RESOURCES
+    is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
+    else -> null
+}
+
+/**
+ * 主界面 + 次级页面共享元素承载宿主：
+ * - 下层 [MainPagerScreen] 常驻组合树中，既保证预测性返回未松手拖拽时背后实时可见下层主页，
+ *   又让 [SharedTransitionLayout] 在打开与松手关闭时精准匹配源卡片与标题坐标；
+ * - 预测性返回分为两阶段：
+ *   1. 未松手拖拽中：[PredictiveBackHandler] 仅驱动窗口左右推 + 缩小 + 圆角投影，不提前触发共享形变；
+ *   2. 松手确认后：清空 [activeSecondary] 触发共享元素反向飞回原卡片与标题，同时将拖拽偏移与缩放平滑衰减至 0，
+ *      实现零跳变衔接。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun MainPagerWithSecondaryHost(
+    dockCollapsed: Boolean,
+    navigationBarInset: Dp,
+    pendingTab: Int?,
+    onPendingTabHandled: () -> Unit,
+    pendingTimetableJump: TimetableJumpRequest?,
+    onTimetableJumpHandled: () -> Unit,
+    onNoticeImportSaved: (week: Int, day: Int, feedback: String) -> Unit,
+    onGoLogin: () -> Unit,
+    onLogout: () -> Unit,
+    onReLogin: () -> Unit,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val sessionVmHost: SecondarySessionViewModelHost = viewModel()
+
+    var activeSecondary by rememberSaveable(stateSaver = SecondaryDestinationSaver) {
+        mutableStateOf<SecondaryDestination?>(null)
+    }
+    var nextSessionKey by rememberSaveable { mutableLongStateOf(1L) }
+
+    // 预测性返回两阶段状态：未松手时实时跟手（0f..1f），松手后与共享元素退场同步衰减至 0f
+    val predictiveProgress = remember { Animatable(0f) }
+    var predictiveSwipeEdge by remember { mutableIntStateOf(0) }
+    val predictiveTouchY = remember { Animatable(0f) }
+    val maxVerticalFollowPx = with(density) { 20.dp.toPx() }
+
+    fun openSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+        coroutineScope.launch {
+            predictiveProgress.snapTo(0f)
+            predictiveTouchY.snapTo(0f)
+        }
+        val key = nextSessionKey++
+        activeSecondary = SecondaryDestination(id = id, origin = origin, sessionKey = key)
+    }
+
+    fun closeSecondary(fromPredictive: Boolean = false) {
+        if (activeSecondary == null) return
+        activeSecondary = null
+        if (fromPredictive) {
+            coroutineScope.launch {
+                launch {
+                    predictiveProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = AppMotion.SecondaryExitMillis,
+                            easing = AppMotion.StandardEasing
+                        )
+                    )
+                }
+                launch {
+                    predictiveTouchY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = AppMotion.SecondaryExitMillis,
+                            easing = AppMotion.StandardEasing
+                        )
+                    )
+                }
+            }
+        } else {
+            coroutineScope.launch {
+                predictiveProgress.snapTo(0f)
+                predictiveTouchY.snapTo(0f)
+            }
+        }
+    }
+
+    // 桌面小部件点击跳转一级 Tab 时，自动收起当前次级页面
+    LaunchedEffect(pendingTab) {
+        if (pendingTab != null && activeSecondary != null) {
+            closeSecondary(fromPredictive = false)
+        }
+    }
+
+    // 下层主页景深缩放与遮罩：次级页打开时轻微沉降，预测性返回拖拽时随进度柔和回弹显露
+    val targetBackdropDepth = if (activeSecondary != null) {
+        (1f - predictiveProgress.value * 0.72f).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val backdropDepth by animateFloatAsState(
+        targetValue = targetBackdropDepth,
+        animationSpec = if (predictiveProgress.value > 0.001f && activeSecondary != null) {
+            tween(durationMillis = 16, easing = LinearEasing)
+        } else {
+            tween(durationMillis = AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
+        },
+        label = "mainBackdropDepth"
+    )
+
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides this,
+            LocalSecondaryActiveOrigin provides activeSecondary?.origin
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 下层常驻主页
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val scale = 1f - 0.04f * backdropDepth
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .then(if (activeSecondary != null) Modifier.blockPointerInput() else Modifier)
+                ) {
+                    MainPagerScreen(
+                        onOpenSecondary = { route, origin ->
+                            routeToSecondaryPageId(route)?.let { id ->
+                                openSecondary(id, origin)
+                            }
+                        },
+                        dockCollapsed = dockCollapsed,
+                        pendingTab = pendingTab,
+                        onPendingTabHandled = onPendingTabHandled,
+                        pendingTimetableJump = pendingTimetableJump,
+                        onTimetableJumpHandled = onTimetableJumpHandled,
+                        onOpenNoticeImport = { origin ->
+                            openSecondary(SecondaryPageId.NOTICE_IMPORT, origin)
+                        },
+                        onLogout = onLogout,
+                        onReLogin = onReLogin
+                    )
+
+                    if (backdropDepth > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.18f * backdropDepth))
+                        )
+                    }
+                }
+
+                // 两阶段预测性返回手势监听：位于次级页面内容之前，确保页面内部 BackHandler（如评教中/保存中）优先
+                PredictiveBackHandler(enabled = activeSecondary != null) { progressFlow ->
+                    var initialTouchY: Float? = null
+                    try {
+                        progressFlow.collect { backEvent ->
+                            val startY = initialTouchY ?: backEvent.touchY.also { initialTouchY = it }
+                            predictiveSwipeEdge = backEvent.swipeEdge
+                            val eased = AppMotion.predictiveBackDecelerate(backEvent.progress)
+                            predictiveProgress.snapTo(eased)
+                            val deltaY = ((backEvent.touchY - startY) * 0.08f)
+                                .coerceIn(-maxVerticalFollowPx, maxVerticalFollowPx)
+                            predictiveTouchY.snapTo(deltaY)
+                        }
+                        // 松手确认：触发共享元素反向收折并平滑衰减拖拽变换
+                        closeSecondary(fromPredictive = true)
+                    } catch (_: CancellationException) {
+                        // 划回取消：弹性恢复全屏
+                        coroutineScope.launch {
+                            launch { predictiveProgress.animateTo(0f, AppMotion.springGentle) }
+                            launch { predictiveTouchY.animateTo(0f, AppMotion.springGentle) }
+                        }
+                    }
+                }
+
+                // 上层次级页面承载层
+                AnimatedContent(
+                    targetState = activeSecondary,
+                    transitionSpec = {
+                        val entering = targetState
+                        val exiting = initialState
+                        val hasSharedEnter = entering?.origin != null
+                        val hasSharedExit = exiting?.origin != null
+
+                        val enterAnim = when {
+                            entering == null -> EnterTransition.None
+                            hasSharedEnter -> fadeIn(
+                                animationSpec = tween(180, easing = LinearEasing)
+                            )
+                            else -> scaleIn(
+                                initialScale = 0.92f,
+                                transformOrigin = TransformOrigin(0.5f, 0.45f),
+                                animationSpec = tween(
+                                    durationMillis = AppMotion.SecondaryEnterMillis,
+                                    easing = AppMotion.EmphasizedDecelerate
+                                )
+                            ) + slideIn(
+                                animationSpec = tween(
+                                    durationMillis = AppMotion.SecondaryEnterMillis,
+                                    easing = AppMotion.EmphasizedDecelerate
+                                )
+                            ) { fullSize -> IntOffset(x = 0, y = fullSize.height / 14) } + fadeIn(
+                                animationSpec = tween(220, easing = LinearEasing)
+                            )
+                        }
+
+                        val exitAnim = when {
+                            exiting == null -> ExitTransition.None
+                            hasSharedExit -> fadeOut(
+                                animationSpec = tween(180, easing = LinearEasing)
+                            )
+                            else -> scaleOut(
+                                targetScale = 0.90f,
+                                transformOrigin = TransformOrigin(0.5f, 0.5f),
+                                animationSpec = tween(
+                                    durationMillis = AppMotion.SecondaryExitMillis,
+                                    easing = AppMotion.StandardEasing
+                                )
+                            ) + fadeOut(
+                                animationSpec = tween(
+                                    durationMillis = AppMotion.SecondaryExitMillis,
+                                    easing = AppMotion.StandardEasing
+                                )
+                            )
+                        }
+
+                        enterAnim togetherWith exitAnim
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "secondaryPageHost"
+                ) { page ->
+                    if (page != null) {
+                        val owner = remember(page.sessionKey) { sessionVmHost.ownerFor(page.sessionKey) }
+                        DisposableEffect(page.sessionKey) {
+                            onDispose {
+                                if (activeSecondary?.sessionKey != page.sessionKey) {
+                                    sessionVmHost.clear(page.sessionKey)
+                                }
+                            }
+                        }
+
+                        CompositionLocalProvider(
+                            LocalBottomContentInset provides navigationBarInset,
+                            LocalViewModelStoreOwner provides owner
+                        ) {
+                            SecondaryPageSurface(
+                                origin = page.origin,
+                                predictiveProgress = predictiveProgress.value,
+                                predictiveSwipeEdge = predictiveSwipeEdge,
+                                predictiveTouchYOffsetPx = predictiveTouchY.value
+                            ) {
+                                when (page.id) {
+                                    SecondaryPageId.NOTICE_IMPORT -> NoticeImportScreen(
+                                        onBack = { closeSecondary() },
+                                        onSaved = { targetWeek, targetDay, feedback ->
+                                            onNoticeImportSaved(targetWeek, targetDay, feedback)
+                                            closeSecondary()
+                                        }
+                                    )
+                                    SecondaryPageId.TEACHING_PROCESS -> TeachingProcessScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.PROGRAM -> ProgramScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.CLASSROOMS -> ClassroomsScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.COURSES -> CoursesScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.PROFILE -> ProfileScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.EVALUATION -> EvaluationScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.RESOURCES -> ResourcesScreen(
+                                        onBack = { closeSecondary() }
+                                    )
+                                    SecondaryPageId.FEEDBACK -> FeedbackScreen(
+                                        onBack = { closeSecondary() },
+                                        onGoLogin = onGoLogin
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 承载一级导航 Tab 的主页面容器：
  * - 使用 [HorizontalPager] 承载，提供平滑左右滑动切换动画，[beyondViewportPageCount] 保活所有页面状态；
  * - [userScrollEnabled] 设为 false，禁止手势直接翻页，仅由导航坞驱动；
- * - 手机端：底部悬浮 [NavigationDock]，并在容器挂载滚动折叠监听（标签随页面滑动折叠）；
+ * - 手机端：底部悬浮 [NavigationDock]；
  * - 平板端：导航坞竖排悬浮在左侧，页面内容整体左让位（让位宽度随折叠动画收缩）；
  *   坞内水平滑动可手动展开 / 折叠，主区域的上下滚动不影响它；
- * - 折叠态由 [dockCollapsed] 持久化：用户手动展开 / 折叠后保存，冷启动沿用，
- *   且在此之前不再被自动行为改变；
- * - 二级页面由外层 NavHost 承载，转场与系统原生预测性返回交给导航组件处理。
+ * - 折叠态由 [dockCollapsed] 持久化：用户手动展开 / 折叠后保存，冷启动沿用；
+ * - 二级页面由外层 [MainPagerWithSecondaryHost] 承载，统一支持共享元素过渡与两阶段预测性返回。
  */
 @Composable
 fun MainPagerScreen(
-    navController: NavController,
+    onOpenSecondary: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
     /** 持久化的导航坞折叠态，作为首帧状态（不播放动画） */
@@ -688,8 +899,8 @@ fun MainPagerScreen(
     /** AI 通知导入保存后的一次性课表周次跳转请求 */
     pendingTimetableJump: TimetableJumpRequest? = null,
     onTimetableJumpHandled: () -> Unit = {},
-    /** 打开独立 AI 通知导入页面 */
-    onOpenNoticeImport: () -> Unit = {},
+    /** 打开独立 AI 通知导入页面（可携带共享来源） */
+    onOpenNoticeImport: (origin: SecondarySharedOrigin?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -748,7 +959,7 @@ fun MainPagerScreen(
         coroutineScope.launch { pagerState.animateScrollToPage(0) }
     }
 
-    val onDashboardNavigate: (Any) -> Unit = { route ->
+    val onDashboardNavigate: (Any, SecondarySharedOrigin?) -> Unit = { route, origin ->
         val targetTab = when (route) {
             is DashboardRoute, DashboardRoute -> 0
             is TimetableRoute, TimetableRoute -> 1
@@ -768,7 +979,7 @@ fun MainPagerScreen(
             tabIndex = targetTab
             coroutineScope.launch { pagerState.animateScrollToPage(targetTab) }
         } else {
-            navController.navigate(route)
+            onOpenSecondary(route, origin)
         }
     }
 
@@ -791,7 +1002,7 @@ fun MainPagerScreen(
                 0 -> DashboardScreen(onNavigate = onDashboardNavigate)
                 1 -> TimetableScreen(
                     openRequest = timetableOpenRequest,
-                    onOpenNoticeImport = onOpenNoticeImport,
+                    onOpenNoticeImport = { onOpenNoticeImport(null) },
                     pendingJump = pendingTimetableJump,
                     onPendingJumpHandled = onTimetableJumpHandled
                 )
@@ -800,10 +1011,10 @@ fun MainPagerScreen(
                     onSubTabChange = { academicSubTab = it }
                 )
                 3 -> MineScreen(
-                    onProfile = { navController.navigate(ProfileRoute) },
-                    onEvaluation = { navController.navigate(EvaluationRoute) },
-                    onResources = { navController.navigate(ResourcesRoute) },
-                    onFeedback = { navController.navigate(FeedbackRoute) },
+                    onProfile = { onOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) },
+                    onEvaluation = { onOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) },
+                    onResources = { onOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) },
+                    onFeedback = { onOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) },
                     onLogout = onLogout,
                     onReLogin = onReLogin
                 )
@@ -822,7 +1033,8 @@ fun MainPagerScreen(
             leadingAction = NavigationDockLeadingAction(
                 glyph = Icons.Default.AutoAwesome,
                 contentDescription = "AI 导入调课或补课通知",
-                onClick = onOpenNoticeImport
+                onClick = { onOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
+                sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT
             ),
             // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
             // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
