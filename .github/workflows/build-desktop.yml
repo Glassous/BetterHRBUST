@@ -80,7 +80,7 @@ jobs:
       # bundle.resources 复制进安装目录。
       # 必须早于任何 cargo 调用：tauri-build 在编译期就会校验 bundle.resources，
       # 缺文件时连 cargo test 都会以「resource path ... doesn't exist」失败。
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tui/go.mod
           cache-dependency-path: tui/go.sum
