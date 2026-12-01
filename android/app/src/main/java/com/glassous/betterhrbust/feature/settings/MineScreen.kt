@@ -215,6 +215,14 @@ fun MineScreen(
         loadCache()
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     val surfaceCardColor = defaultTonalCardColor()
 
     Box(modifier = modifier.fillMaxSize()) {

@@ -181,6 +181,14 @@ fun NoticesSettingsScreen(
         loadCache()
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,

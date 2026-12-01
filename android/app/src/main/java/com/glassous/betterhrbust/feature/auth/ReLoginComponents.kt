@@ -15,7 +15,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -33,23 +35,26 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
+import com.glassous.betterhrbust.core.ui.components.LocalRootBackdrop
+import com.glassous.betterhrbust.core.ui.components.glassSurface
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import com.glassous.betterhrbust.core.ui.theme.warningBannerColors
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
 /**
- * 顶部“登录状态已失效”通知栏，与 Web 端 AppHeader 保持一致。
+ * 顶部“登录状态已失效”悬浮胶囊横幅：接入项目液态玻璃材质与 Material 3 Expressive 主题色。
  *
  * 调用方以浮层方式摆放（对齐顶部、覆盖在内容之上）：出现 / 收起时不会推移其它区域。
  * 支持「忽略」收起，收起后本轮失效不再打扰（下次手动刷新失败仍会重新提示）。
@@ -60,93 +65,119 @@ fun SessionExpiredBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 与 Web 端 AppHeader 的会话提示同一套 amber 语义色
-    val warning = warningBannerColors(LocalDarkTheme.current)
-    val bannerBg = warning.container
-    val bannerBorder = warning.border
-    val textColor = warning.content
-    val buttonBg = warning.accent
+    val isDark = LocalDarkTheme.current
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val backdrop = LocalRootBackdrop.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dotAlpha"
+    val glassTint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.58f else 0.72f
     )
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.45f else 0.55f
+    )
+    val bannerShape = AppShapes.Pill
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            // 悬浮在内容之上：拦截横幅自身区域的触摸，避免误触到下层页面
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            ),
-        shape = AppShapes.Card,
-        color = bannerBg,
-        border = BorderStroke(1.dp, bannerBorder),
-        shadowElevation = 6.dp
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
+        Box(
             modifier = Modifier
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .glassSurface(
+                    backdrop = backdrop,
+                    shape = { bannerShape },
+                    tintColor = glassTint,
+                    blurRadius = 10.dp,
+                    refractionHeight = 12.dp,
+                    refractionAmount = 24.dp,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    depthEffect = true,
+                    chromaticAberration = true
+                )
+                .border(1.dp, borderColor, bannerShape)
+                // 悬浮在内容之上：拦截横幅自身区域的触摸，避免误触到下层页面
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {}
+                )
         ) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(warning.accent.copy(alpha = alpha))
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "登录状态已失效",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor
-                )
-            }
-            TextButton(
-                onClick = onDismiss,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                shape = AppShapes.Pill,
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text(
-                    text = "忽略",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = textColor
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Button(
-                onClick = onReLoginClick,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                modifier = Modifier.height(32.dp),
-                shape = AppShapes.Pill,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = buttonBg,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = "重新登录",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+                        .size(36.dp)
+                        .clip(AppShapes.CookieBadge)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LockReset,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = "登录状态已失效",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "离线数据可用，登录后恢复同步",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = onReLoginClick,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp),
+                    shape = AppShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = "重新登录",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "忽略",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -161,6 +192,7 @@ fun SessionExpiredBanner(
 @Composable
 fun ReLoginOverlay(
     onDismiss: () -> Unit,
+    onLoginSuccess: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val authRepo = remember { BetterHrbustApp.instance.authRepository }
@@ -254,6 +286,7 @@ fun ReLoginOverlay(
                     is Resource.Success -> {
                         isLoading = false
                         authRepo.markSessionExpired(false)
+                        onLoginSuccess()
                         onDismiss()
                     }
                     is Resource.Error -> {
@@ -324,6 +357,7 @@ fun ReLoginOverlay(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocus()
                     .registerInputField(),
                 shape = AppTextFieldShape
             )
@@ -349,6 +383,7 @@ fun ReLoginOverlay(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocus()
                     .registerInputField(),
                 shape = AppTextFieldShape
             )
@@ -357,7 +392,9 @@ fun ReLoginOverlay(
 
             // Captcha Row
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocus(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {

@@ -142,6 +142,14 @@ fun ScoresScreen(
         }
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     val stats = remember(scoreResult) {
         scoreResult?.scores?.let { AcademicParsers.calculateGpaStats(it) }
     }

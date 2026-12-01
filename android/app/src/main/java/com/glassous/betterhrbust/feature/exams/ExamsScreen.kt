@@ -97,6 +97,14 @@ fun ExamsScreen(
         }
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     val upcomingExams = remember(examList) {
         examList.filter { (it.countdownDays ?: 0) >= 0 }
     }

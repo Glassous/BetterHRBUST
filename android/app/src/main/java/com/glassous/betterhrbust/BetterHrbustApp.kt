@@ -11,6 +11,8 @@ import android.os.Build
 import com.glassous.betterhrbust.core.database.AppDatabase
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
+import com.glassous.betterhrbust.core.network.SessionCookieJar
+import java.io.File
 import com.glassous.betterhrbust.data.repository.AcademicRepository
 import com.glassous.betterhrbust.data.repository.AuthRepository
 import com.glassous.betterhrbust.data.repository.FeedbackRepository
@@ -59,7 +61,9 @@ class BetterHrbustApp : Application() {
 
         database = AppDatabase.getInstance(this)
         preferencesManager = UserPreferencesManager(this)
-        httpClient = AcademicHttpClient()
+        httpClient = AcademicHttpClient(
+            cookieJar = SessionCookieJar(storageFile = File(filesDir, "datastore/session_cookies.json"))
+        )
         authRepository = AuthRepository(httpClient, preferencesManager, database)
         httpClient.onSessionExpired = {
             authRepository.markSessionExpired(true)

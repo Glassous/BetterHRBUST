@@ -98,11 +98,23 @@ class AuthRepository(
         // 冷启动只恢复"会话已失效"状态（用于登录页提示与刷新拦截），
         // 不恢复"是否弹提示"：用户已看过一次提示后，下次启动不再重复弹出，
         // 而是继续按一周节流（lastPromptAt）计算下一次提示时机。
+        val initGeneration = sessionGeneration.get()
         scope.launch {
             // 迁移清理：历史版本曾明文持久化教务密码，启动时删除残留键
             prefs.purgeLegacySavedPassword()
             val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
-            _isSessionExpired.value = snapshot.sessionExpired
+            if (initGeneration != sessionGeneration.get()) return@launch
+            val missingCookie = snapshot.username.isNotEmpty() &&
+                snapshot.studentId.isNotEmpty() &&
+                !snapshot.sessionExpired &&
+                !client.cookieJar.hasSession()
+            if (initGeneration != sessionGeneration.get()) return@launch
+            if (missingCookie) {
+                _isSessionExpired.value = true
+                prefs.setSessionState(expired = true, expected = snapshot)
+            } else {
+                _isSessionExpired.value = snapshot.sessionExpired
+            }
             _shouldPromptReLogin.value = false
             _sessionPromptDismissed.value = false
         }
@@ -217,13 +229,17 @@ class AuthRepository(
                 return@flow
             }
 
+            val isSameStudent = !previous?.studentId.isNullOrEmpty() &&
+                previous?.studentId == studentContext.studentId
             database.withTransaction {
-                database.timetableDao().clear(studentContext.studentId)
-                database.timetableOverrideDao().clear(studentContext.studentId)
-                database.scoreDao().clear(studentContext.studentId)
-                database.examDao().clear(studentContext.studentId)
-                database.curriculumDao().clear(studentContext.studentId)
-                database.currentCoursesDao().clear(studentContext.studentId)
+                if (!isSameStudent) {
+                    database.timetableDao().clear(studentContext.studentId)
+                    database.timetableOverrideDao().clear(studentContext.studentId)
+                    database.scoreDao().clear(studentContext.studentId)
+                    database.examDao().clear(studentContext.studentId)
+                    database.curriculumDao().clear(studentContext.studentId)
+                    database.currentCoursesDao().clear(studentContext.studentId)
+                }
                 if (studentContext.courses.isNotEmpty()) {
                     database.currentCoursesDao().insert(
                         CurrentCoursesEntity(
@@ -234,12 +250,8 @@ class AuthRepository(
                 }
                 database.profileDao().insert(ProfileEntity(studentNumber = username, json = kotlinx.serialization.json.Json.encodeToString(profile)))
             }
-            _isSessionExpired.value = false
-            _shouldPromptReLogin.value = false
-            _sessionPromptDismissed.value = false
-            pendingManualPrompt = false
-            promptDecided = false
-            // 身份、姓名和登录时间一次性写入，账号重建界面时不会读取旧账号字段
+            // 先写入新身份与 lastLoginAt，再复位 isSessionExpired：
+            // 避免 MainActivity 监听 isSessionExpired 变化后立即触发 syncAll() 时读到旧 lastLoginAt 误判为账号切换
             prefs.saveAuth(
                 username = username,
                 studentId = studentContext.studentId,
@@ -251,6 +263,11 @@ class AuthRepository(
             if (rememberPassword) prefs.setSavedCredential(username, password)
             else prefs.clearSavedCredential()
             preparedLoginAccount = null
+            _isSessionExpired.value = false
+            _shouldPromptReLogin.value = false
+            _sessionPromptDismissed.value = false
+            pendingManualPrompt = false
+            promptDecided = false
             emit(Resource.Success(studentContext))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

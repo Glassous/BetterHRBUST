@@ -11,9 +11,11 @@ import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.charset.Charset
+import java.nio.file.Files
 
 class NetworkAndSessionTest {
 
@@ -164,6 +166,139 @@ class NetworkAndSessionTest {
             assertEquals("程序设计基础", plan.groups[0].courses[0].name)
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun sessionCookiePersistsAcrossColdStartsAndClearsCleanly() {
+        val tempDir = Files.createTempDirectory("cookie-persist-test").toFile()
+        val cookieFile = File(tempDir, "datastore/session_cookies.json")
+        try {
+            val url = "http://jwzx.hrbust.edu.cn/academic/login.jsp".toHttpUrl()
+            val jar1 = SessionCookieJar(storageFile = cookieFile)
+            val sessionCookie = Cookie.Builder()
+                .name("JSESSIONID")
+                .value("PERSIST_SESSION_001")
+                .hostOnlyDomain("jwzx.hrbust.edu.cn")
+                .path("/academic")
+                .httpOnly()
+                .build()
+            assertFalse(sessionCookie.persistent)
+            jar1.saveFromResponse(url, listOf(sessionCookie))
+            assertTrue(cookieFile.exists())
+
+            // 模拟冷启动：新建 SessionCookieJar 实例从同一文件恢复
+            val jar2 = SessionCookieJar(storageFile = cookieFile)
+            assertTrue(jar2.hasSession())
+            assertEquals("PERSIST_SESSION_001", jar2.getJSessionId())
+            val loaded = jar2.loadForRequest(url)
+            assertEquals(1, loaded.size)
+            assertTrue(loaded[0].hostOnly)
+            assertTrue(loaded[0].httpOnly)
+            assertEquals("/academic", loaded[0].path)
+
+            // 服务端下发过期指令后，新实例也不应再保留
+            val expired = Cookie.Builder()
+                .name("JSESSIONID")
+                .value("deleted")
+                .hostOnlyDomain("jwzx.hrbust.edu.cn")
+                .path("/academic")
+                .expiresAt(0L)
+                .build()
+            jar2.saveFromResponse(url, listOf(expired))
+            val jar3 = SessionCookieJar(storageFile = cookieFile)
+            assertFalse(jar3.hasSession())
+
+            // setJSessionId 与 clear 也同步落盘
+            jar3.setJSessionId("jwzx.hrbust.edu.cn", "MANUAL_SID")
+            assertEquals("MANUAL_SID", SessionCookieJar(storageFile = cookieFile).getJSessionId())
+            jar3.clear()
+            assertFalse(SessionCookieJar(storageFile = cookieFile).hasSession())
+            assertFalse(cookieFile.exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptedOrStaleCookieFileFailsSafely() {
+        val tempDir = Files.createTempDirectory("cookie-corrupt-test").toFile()
+        val cookieFile = File(tempDir, "session_cookies.json")
+        try {
+            // 1. 损坏的 JSON 不应崩溃
+            cookieFile.writeText("{not valid json")
+            val jarCorrupt = SessionCookieJar(storageFile = cookieFile)
+            assertFalse(jarCorrupt.hasSession())
+
+            // 2. 超过本地 7 天兜底 TTL 的会话 Cookie 应被自动清理
+            val staleSavedAt = System.currentTimeMillis() - SessionCookieJar.SESSION_COOKIE_MAX_AGE_MS - 60_000L
+            cookieFile.writeText(
+                """[{"name":"JSESSIONID","value":"OLD_SID","expiresAt":253402300799999,"domain":"jwzx.hrbust.edu.cn","path":"/academic","hostOnly":true,"persistent":false,"savedAt":$staleSavedAt}]"""
+            )
+            val jarStale = SessionCookieJar(storageFile = cookieFile)
+            assertFalse(jarStale.hasSession())
+            assertNull(jarStale.getJSessionId())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun coldStartHttpClientCarriesPersistedSessionCookieToServer() = runBlocking {
+        val tempDir = Files.createTempDirectory("cookie-http-test").toFile()
+        val cookieFile = File(tempDir, "session_cookies.json")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val port = server.address.port
+        server.createContext("/academic/j_acegi_security_check") { exchange ->
+            exchange.requestBody.readBytes()
+            exchange.responseHeaders.add("Set-Cookie", "JSESSIONID=ALIVE_4H_SESSION; Path=/academic; HttpOnly")
+            val bytes = "<html><body>OK</body></html>".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/academic/showPersonalInfo.do") { exchange ->
+            val cookieHeader = exchange.requestHeaders.getFirst("Cookie").orEmpty()
+            if (cookieHeader.contains("JSESSIONID=ALIVE_4H_SESSION")) {
+                val bytes = "<html><body>个人信息</body></html>".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            } else {
+                exchange.responseHeaders.add("Location", "/academic/common/security/login.jsp")
+                exchange.sendResponseHeaders(302, -1)
+                exchange.close()
+            }
+        }
+        server.createContext("/academic/common/security/login.jsp") { exchange ->
+            val bytes = "<form action=\"j_acegi_security_check\"></form>".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:$port/academic/"
+            // 进程 1：登录获取 JSESSIONID
+            val client1 = AcademicHttpClient(
+                cookieJar = SessionCookieJar(storageFile = cookieFile),
+                baseUrl = baseUrl
+            )
+            client1.login("20230001", "pass", "1234")
+
+            // 模拟进程被杀并冷启动：进程 2 使用全新客户端实例加载同一 cookie 文件
+            val client2 = AcademicHttpClient(
+                cookieJar = SessionCookieJar(storageFile = cookieFile),
+                baseUrl = baseUrl
+            )
+            var expiredTriggered = false
+            client2.onSessionExpired = { expiredTriggered = true }
+
+            val html = client2.get("showPersonalInfo.do")
+            assertTrue(html.contains("个人信息"))
+            assertFalse(expiredTriggered)
+        } finally {
+            server.stop(0)
+            tempDir.deleteRecursively()
         }
     }
 }

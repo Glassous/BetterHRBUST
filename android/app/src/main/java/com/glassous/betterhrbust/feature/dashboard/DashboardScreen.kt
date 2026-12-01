@@ -202,6 +202,14 @@ fun DashboardScreen(
         }
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     // 注册全量课程色相，保证概览页与课表页配色完全一致
     remember(timetable) {
         val keys = timetable?.cells.orEmpty().map { cell ->

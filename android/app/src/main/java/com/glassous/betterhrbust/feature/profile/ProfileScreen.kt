@@ -85,6 +85,14 @@ fun ProfileScreen(
         }
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing && prefs?.username?.isNotEmpty() == true) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
     PageBackdropBox(

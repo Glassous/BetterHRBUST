@@ -584,6 +584,14 @@ fun TimetableScreen(
         }
     }
 
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncing) {
+        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
+            loadCache()
+        }
+        wasSyncing = isSyncing
+    }
+
     val selectedWeekStart = remember(selectedWeek, prefs?.currentWeek, prefs?.currentWeekReferenceDate, maxTeachingWeek, today) {
         SchoolCalendar.semesterOn(today)?.start?.plusWeeks((selectedWeek - 1).toLong())
             ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(

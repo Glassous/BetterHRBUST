@@ -294,6 +294,8 @@ fun MainAppScaffold(
 
     var showReLogin by remember { mutableStateOf(false) }
     var pendingTimetableJump by remember { mutableStateOf<TimetableJumpRequest?>(null) }
+    val bannerBackdrop = rememberLayerBackdrop()
+    val syncScope = rememberCoroutineScope()
     // 重新登录覆盖层：打开滑入、关闭滑出；返回交给系统默认处理
     var reLoginRendered by remember { mutableStateOf(false) }
     val reLoginSlide = remember { Animatable(1f) }
@@ -398,6 +400,7 @@ fun MainAppScaffold(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .layerBackdrop(bannerBackdrop)
                     // 重新登录覆盖层渲染 / 滑出期间冻结下层输入，避免触摸穿透
                     .then(if (reLoginRendered) Modifier.blockPointerInput() else Modifier)
             ) {
@@ -492,21 +495,23 @@ fun MainAppScaffold(
             }
 
             // 会话已过期提示：悬浮在内容之上（不参与布局测量），出现 / 收起时其它区域不位移；
-            // 按声明顺序位于内容之上、重新登录覆盖层之下
-            AnimatedVisibility(
-                visible = showSessionBanner,
-                enter = slideInVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                    fadeIn(animationSpec = tween(AppMotion.SmoothMillis)),
-                exit = slideOutVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                    fadeOut(animationSpec = tween(AppMotion.SmoothMillis)),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-            ) {
-                SessionExpiredBanner(
-                    onReLoginClick = { showReLogin = true },
-                    onDismiss = { authRepo.dismissSessionPrompt() }
-                )
+            // 按声明顺序位于内容之上、重新登录覆盖层之下；注入 bannerBackdrop 以支持液态玻璃采样
+            CompositionLocalProvider(LocalRootBackdrop provides bannerBackdrop) {
+                AnimatedVisibility(
+                    visible = showSessionBanner,
+                    enter = slideInVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
+                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis)),
+                    exit = slideOutVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
+                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                ) {
+                    SessionExpiredBanner(
+                        onReLoginClick = { showReLogin = true },
+                        onDismiss = { authRepo.dismissSessionPrompt() }
+                    )
+                }
             }
 
             // 重新登录覆盖层：打开滑入、关闭滑出
@@ -522,7 +527,12 @@ fun MainAppScaffold(
                         LocalTopContentInset provides statusBarInset,
                         LocalBottomContentInset provides navigationBarInset
                     ) {
-                        ReLoginOverlay(onDismiss = { showReLogin = false })
+                        ReLoginOverlay(
+                            onDismiss = { showReLogin = false },
+                            onLoginSuccess = {
+                                syncScope.launch { syncManager.syncAll() }
+                            }
+                        )
                     }
                 }
             }
