@@ -86,6 +86,7 @@ import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginSt
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
+import com.glassous.betterhrbust.core.ui.components.LocalSuppressSecondarySharedBounds
 import com.glassous.betterhrbust.core.ui.components.NavigationDock
 import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
 import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
@@ -701,6 +702,12 @@ private fun MainPagerWithSecondaryHost(
     }
     val activeSecondary = secondaryStack.lastOrNull()
     var nextSessionKey by rememberSaveable { mutableLongStateOf(1L) }
+    val levelTransitionRunning = remember {
+        mutableStateListOf<Boolean>().apply {
+            repeat(SecondaryHostMaxDepth) { add(false) }
+        }
+    }
+    var suppressReturnSharedBounds by remember { mutableStateOf(false) }
 
     // 预测性返回两阶段状态：未松手时实时跟手（0f..1f），松手后与共享元素退场同步衰减至 0f
     val predictiveProgress = remember { Animatable(0f) }
@@ -732,6 +739,7 @@ private fun MainPagerWithSecondaryHost(
         webTitle: String = ""
     ) {
         resetPredictive()
+        suppressReturnSharedBounds = false
         secondaryStack.clear()
         secondaryStack.add(
             SecondaryDestination(
@@ -752,6 +760,7 @@ private fun MainPagerWithSecondaryHost(
         webTitle: String = ""
     ) {
         resetPredictive()
+        suppressReturnSharedBounds = false
         secondaryStack.add(
             SecondaryDestination(
                 id = id,
@@ -866,10 +875,25 @@ private fun MainPagerWithSecondaryHost(
     }
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        val sharedTransitionActive by remember {
+            derivedStateOf { this@SharedTransitionLayout.isTransitionActive }
+        }
+        val anyLevelRunning by remember {
+            derivedStateOf { levelTransitionRunning.any { it } }
+        }
+        LaunchedEffect(sharedTransitionActive, anyLevelRunning) {
+            if (!sharedTransitionActive && !anyLevelRunning) {
+                suppressReturnSharedBounds = false
+            }
+        }
+        val listenMainDragToSuppress =
+            !hasActiveSecondary && (sharedTransitionActive || anyLevelRunning) && !suppressReturnSharedBounds
+
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
             LocalSecondaryActiveOriginState provides activeOriginState,
-            LocalSecondaryPageNavigator provides secondaryNavigator
+            LocalSecondaryPageNavigator provides secondaryNavigator,
+            LocalSuppressSecondarySharedBounds provides suppressReturnSharedBounds
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // 下层常驻主页
@@ -892,6 +916,15 @@ private fun MainPagerWithSecondaryHost(
                             }
                         }
                         .then(if (hasActiveSecondary) Modifier.blockPointerInput() else Modifier)
+                        .then(
+                            if (listenMainDragToSuppress) {
+                                Modifier.detectDragWithoutConsuming {
+                                    suppressReturnSharedBounds = true
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     MainPagerScreen(
                         onOpenSecondary = onOpenSecondaryFromMain,
@@ -1063,7 +1096,19 @@ private fun MainPagerWithSecondaryHost(
                         modifier = Modifier.fillMaxSize(),
                         label = "secondaryPageHost$level"
                     ) { page ->
+                        LaunchedEffect(transition.isRunning) {
+                            levelTransitionRunning[level] = transition.isRunning
+                        }
                         if (page != null) {
+                            val higherLevelRunning by remember(level) {
+                                derivedStateOf {
+                                    ((level + 1) until SecondaryHostMaxDepth).any { levelTransitionRunning[it] }
+                                }
+                            }
+                            val listenLevelDragToSuppress =
+                                level == secondaryStack.lastIndex &&
+                                    (sharedTransitionActive || higherLevelRunning) &&
+                                    !suppressReturnSharedBounds
                             val owner = remember(page.sessionKey) {
                                 sessionVmHost.ownerFor(page.sessionKey)
                             }
@@ -1095,6 +1140,13 @@ private fun MainPagerWithSecondaryHost(
                                     predictiveSwipeEdge = predictiveSwipeEdge,
                                     predictiveTouchYOffsetPx = {
                                         if (predictiveOwner == page.sessionKey) predictiveTouchY.value else 0f
+                                    },
+                                    modifier = if (listenLevelDragToSuppress) {
+                                        Modifier.detectDragWithoutConsuming {
+                                            suppressReturnSharedBounds = true
+                                        }
+                                    } else {
+                                        Modifier
                                     }
                                 ) {
                                     renderPage(page)
@@ -1323,6 +1375,34 @@ private fun Modifier.blockPointerInput(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
+
+/**
+ * 在 Initial 阶段非消费地监听手指拖动：用于返回收尾阶段一旦检测到下层滑动意图，
+ * 立即解除共享元素边界接管，同时保证当前触摸与滚动事件当帧正常下发。
+ */
+private fun Modifier.detectDragWithoutConsuming(
+    onDragStart: () -> Unit
+): Modifier = pointerInput(Unit) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent(PointerEventPass.Initial)
+            val firstChange = down.changes.firstOrNull() ?: continue
+            val startPos = firstChange.position
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == firstChange.id }
+                    ?: event.changes.firstOrNull()
+                    ?: break
+                if (!change.pressed) break
+                if ((change.position - startPos).getDistance() > touchSlop) {
+                    onDragStart()
+                    break
+                }
+            }
         }
     }
 }

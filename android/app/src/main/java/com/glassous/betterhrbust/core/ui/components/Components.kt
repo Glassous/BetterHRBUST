@@ -192,8 +192,9 @@ fun FixedPageTopBar(
     val sharedScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalSecondaryAnimatedVisibilityScope.current
     val titleKey = LocalSecondaryPageOrigin.current?.titleKey
+    val suppressShared = LocalSuppressSecondarySharedBounds.current
 
-    val sharedTitleModifier = if (sharedScope != null && animatedVisibilityScope != null && titleKey != null) {
+    val sharedTitleModifier = if (sharedScope != null && animatedVisibilityScope != null && titleKey != null && !suppressShared) {
         with(sharedScope) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = titleKey),

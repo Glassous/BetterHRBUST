@@ -66,6 +66,7 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     content: @Composable () -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
+    val suppressShared = LocalSuppressSecondarySharedBounds.current
 
     // 动画进度以 State<Float> 形式持有，仅在 graphicsLayer / drawWithContent（绘制阶段）读取，
     // 彻底避免进出转场及预测性返回拖拽时每帧重组整页内容与重建 RoundedCornerShape。
@@ -92,9 +93,9 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     // 左边缘右滑（swipeEdge == 0）向右侧推移（+1）；右边缘左滑（swipeEdge == 1）向左侧推移（-1）
     val pushDirection = if (predictiveSwipeEdge == 1) -1f else 1f
-    val hasOrigin = origin != null
+    val hasOrigin = origin != null && !suppressShared
 
-    val sharedContainerModifier = if (origin != null && sharedScope != null) {
+    val sharedContainerModifier = if (origin != null && sharedScope != null && !suppressShared) {
         with(sharedScope) {
             // 使用稳定的 OverlayClip + scaleToBounds：
             // 1) 目标页只在全屏尺寸下测量一次，进出缩放全程 GPU 矩阵变换，彻底消除从 60dp 圆形按钮展开/收起时的逐帧重排卡顿；

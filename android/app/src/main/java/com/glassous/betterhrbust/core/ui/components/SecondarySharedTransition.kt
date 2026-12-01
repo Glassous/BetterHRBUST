@@ -97,6 +97,12 @@ val LocalSecondaryPageOrigin = compositionLocalOf<SecondarySharedOrigin?> { null
 val LocalSecondaryAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
+ * 返回收尾阶段是否因下层立即滑动而主动脱离 `sharedBounds` 接管：
+ * 为 `true` 时，入口卡片与退场页均不再挂载共享边界，避免在叠加层中用弹簧追赶滚动中的坐标。
+ */
+val LocalSuppressSecondarySharedBounds = compositionLocalOf { false }
+
+/**
  * 二级页面内部打开下级页面（三级）的能力。
  *
  * 由宿主（`MainPagerWithSecondaryHost`）提供：
@@ -129,6 +135,7 @@ fun SharedCardOriginContainer(
 ) {
     val sharedScope = LocalSharedTransitionScope.current
     val activeOriginState = LocalSecondaryActiveOriginState.current
+    val suppressShared = LocalSuppressSecondarySharedBounds.current
 
     if (sharedScope == null) {
         Box(modifier = modifier) {
@@ -154,23 +161,27 @@ fun SharedCardOriginContainer(
             }
         } else {
             with(sharedScope) {
-                val containerModifier = Modifier.sharedBounds(
-                    sharedContentState = rememberSharedContentState(key = origin.containerKey),
-                    animatedVisibilityScope = this@AnimatedContent,
-                    enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-                    exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-                    boundsTransform = AppMotion.sharedBoundsTransform,
-                    // 入口卡片必须用「整体缩放」而非「重新测量」：
-                    // RemeasureToBounds 会把卡片内容按每一帧的动画 bounds 重新排版，
-                    // 卡片（如含多行列表的公告卡）在收起过程中高度不足，末行被挤出后再出现，形成高度弹跳。
-                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.TopStart
-                    ),
-                    clipInOverlayDuringTransition = OverlayClip(shape),
-                    zIndexInOverlay = 0f
-                )
-                val titleModifier = if (origin.titleKey != null) {
+                val containerModifier = if (suppressShared) {
+                    Modifier
+                } else {
+                    Modifier.sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = origin.containerKey),
+                        animatedVisibilityScope = this@AnimatedContent,
+                        enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
+                        exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+                        boundsTransform = AppMotion.sharedBoundsTransform,
+                        // 入口卡片必须用「整体缩放」而非「重新测量」：
+                        // RemeasureToBounds 会把卡片内容按每一帧的动画 bounds 重新排版，
+                        // 卡片（如含多行列表的公告卡）在收起过程中高度不足，末行被挤出后再出现，形成高度弹跳。
+                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.TopStart
+                        ),
+                        clipInOverlayDuringTransition = OverlayClip(shape),
+                        zIndexInOverlay = 0f
+                    )
+                }
+                val titleModifier = if (!suppressShared && origin.titleKey != null) {
                     Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(key = origin.titleKey),
                         animatedVisibilityScope = this@AnimatedContent,
