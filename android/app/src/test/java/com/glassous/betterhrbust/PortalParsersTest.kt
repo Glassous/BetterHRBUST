@@ -16,7 +16,7 @@ import org.junit.Test
  *
  * 覆盖 web 端 `services/portal/parser.js` 与 `test-portal-parser.mjs` 的关键语义：
  * 列表日期过滤、外链识别、分页、搜索行、详情装饰剥离、附件提取、正文块级结构、
- * 单篇栏目正文、等级考试表格，以及课程库表头漂移与评教结果链接。
+ * 单篇栏目正文，以及课程库表头漂移与评教结果链接。
  */
 class PortalParsersTest {
 
@@ -54,6 +54,25 @@ class PortalParsersTest {
         assertEquals(12, result.pager?.total)
         assertEquals(3, result.pager?.pageCount)
         assertTrue(result.nextOn)
+    }
+
+    @Test
+    fun columnTitlePrefersServerValue() {
+        val html = """
+            <div class="subColumnBar">
+              <div class="columnTitle"><div class="wow"><span>教学管理</span></div></div>
+              <div class="more"></div>
+            </div>
+            <ul class="articleList">
+              <li><div><a href="infoSingleArticle.do?articleId=5483&columnId=442">26版教学大纲模板</a>
+                  <span>2026-11-24</span></div></li>
+            </ul>
+        """.trimIndent()
+
+        assertEquals("教学管理", PortalParsers.parseColumnTitle(html))
+        val parsed = PortalParsers.parseList(html)
+        assertEquals(1, parsed.items.size)
+        assertEquals("5483", parsed.items[0].articleId)
     }
 
     @Test
@@ -160,30 +179,6 @@ class PortalParsersTest {
             <div id="articleInfo"><ul><li>发布日期：2025-01-01</li></ul></div></div>
         """.trimIndent()
         assertNull(PortalParsers.parseColumnArticle(html))
-    }
-
-    @Test
-    fun skillTestReadsFirstRealTable() {
-        val html = """
-            <table><tr><td>装饰表格</td></tr></table>
-            <table class="datalist">
-              <tr><th>考试名称</th><th>成绩</th><th>考试时间</th></tr>
-              <tr><td>大学英语四级</td><td>512</td><td>2026-06-14</td></tr>
-              <tr><td>全国计算机等级考试二级</td><td>合格</td><td>2026-09-20</td></tr>
-            </table>
-        """.trimIndent()
-
-        val result = PortalParsers.parseSkillTestScores(html)
-        assertEquals(listOf("考试名称", "成绩", "考试时间"), result.headers)
-        assertEquals(2, result.rows.size)
-        assertEquals("大学英语四级", result.rows[0][0])
-    }
-
-    @Test
-    fun emptySkillTestTableIsNotAnError() {
-        val result = PortalParsers.parseSkillTestScores("<html><body>暂无数据</body></html>")
-        assertTrue(result.headers.isEmpty())
-        assertTrue(result.rows.isEmpty())
     }
 
     @Test

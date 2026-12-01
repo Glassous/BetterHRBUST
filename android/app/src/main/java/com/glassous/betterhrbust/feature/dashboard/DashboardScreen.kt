@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -107,11 +106,10 @@ import com.glassous.betterhrbust.navigation.CourseLibraryRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
 import com.glassous.betterhrbust.navigation.EvaluationRoute
 import com.glassous.betterhrbust.navigation.ExamsRoute
-import com.glassous.betterhrbust.navigation.PortalRoute
+import com.glassous.betterhrbust.navigation.PortalNewsRoute
 import com.glassous.betterhrbust.navigation.ProgramRoute
 import com.glassous.betterhrbust.navigation.ResourcesRoute
 import com.glassous.betterhrbust.navigation.ScoresRoute
-import com.glassous.betterhrbust.navigation.SkillTestRoute
 import com.glassous.betterhrbust.navigation.TeachingProcessRoute
 import com.glassous.betterhrbust.navigation.TimetableRoute
 import kotlinx.coroutines.delay
@@ -285,18 +283,11 @@ fun DashboardScreen(
             CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, SecondarySharedOrigin.DASHBOARD_COURSES),
             CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, SecondarySharedOrigin.DASHBOARD_EVALUATION),
             CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, SecondarySharedOrigin.DASHBOARD_RESOURCES),
-            CompactToolItem("成绩单", Icons.Outlined.Assessment, ScoresRoute, null),
             CompactToolItem(
                 "课程库",
                 Icons.Outlined.Search,
                 CourseLibraryRoute,
                 SecondarySharedOrigin.DASHBOARD_COURSE_LIBRARY
-            ),
-            CompactToolItem(
-                "等级考试",
-                Icons.Outlined.WorkspacePremium,
-                SkillTestRoute,
-                SecondarySharedOrigin.DASHBOARD_SKILL_TEST
             )
         )
     }
@@ -372,11 +363,11 @@ fun DashboardScreen(
                     )
                 }
 
-                // 6. 教务处门户（免登录，公告 / 新闻 / 资料下载 / 专业设置）
+                // 6. 教务动态（免登录，公告 / 新闻 / 成果；资料下载在「我的」或页内切换）
                 item(key = "portal_bento") {
                     QuickFeatureBentoCard(
-                        title = "教务处门户",
-                        subtitle = "公告、新闻与资料下载，免登录可查看",
+                        title = "教务动态",
+                        subtitle = "公告、新闻与教学成果，免登录可查看",
                         badgeText = "免登录",
                         icon = Icons.Outlined.Campaign,
                         iconShape = AppShapes.Clover,
@@ -384,7 +375,7 @@ fun DashboardScreen(
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         sharedOrigin = SecondarySharedOrigin.DASHBOARD_PORTAL,
                         onClick = {
-                            onNavigate(PortalRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
+                            onNavigate(PortalNewsRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
                         }
                     )
                 }
@@ -437,11 +428,26 @@ fun DashboardScreen(
                     )
                 }
 
-                // 9. 更多教务工具紧凑 2×2 轻卡
+                // 9. 教务工具紧凑 2×2 轻卡（课程名录 / 教学评价 / 资料查找 / 课程库）
                 item(key = "more_tools_bento") {
                     CompactToolsBentoCard(
                         items = compactTools,
                         onNavigate = onNavigate
+                    )
+                }
+
+                // 10. 成绩单独立卡片（与工具组并列，不再混在大容器里）
+                item(key = "scores_bento") {
+                    QuickFeatureBentoCard(
+                        title = "成绩单",
+                        subtitle = "GPA、学分与成绩明细",
+                        badgeText = "学业",
+                        icon = Icons.Outlined.Assessment,
+                        iconShape = AppShapes.Arch,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        sharedOrigin = null,
+                        onClick = { onNavigate(ScoresRoute, null) }
                     )
                 }
 

@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,13 +46,17 @@ enum class SecondarySharedOrigin(
     DASHBOARD_RESOURCES("card_dash_resources", "title_dash_resources", 16.dp),
     DASHBOARD_PORTAL("card_dash_portal", "title_dash_portal", 24.dp),
     DASHBOARD_COURSE_LIBRARY("card_dash_course_library", "title_dash_course_library", 16.dp),
-    DASHBOARD_SKILL_TEST("card_dash_skill_test", "title_dash_skill_test", 16.dp),
     MINE_PROFILE("card_mine_profile", null, 32.dp),
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
+    MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
     MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
-    DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp)
+    DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp),
+
+    /** 三级页面：全部公告 / 全部教学新闻，标题与二级分区标题共享 */
+    PORTAL_NOTICES_ALL("card_portal_notices_all", "title_portal_notices_all", 16.dp),
+    PORTAL_NEWS_ALL("card_portal_news_all", "title_portal_news_all", 16.dp)
 }
 
 /** 顶层 [androidx.compose.animation.SharedTransitionLayout] 提供的共享作用域。 */
@@ -70,6 +75,23 @@ val LocalSecondaryPageOrigin = compositionLocalOf<SecondarySharedOrigin?> { null
 
 /** 当前次级页面转场对应的 [AnimatedVisibilityScope]，供 [FixedPageTopBar] 自动接入标题共享。 */
 val LocalSecondaryAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
+ * 二级页面内部打开下级页面（三级）的能力。
+ *
+ * 由宿主（`MainPagerWithSecondaryHost`）提供：
+ * - [push] 压栈，返回时回到当前页；
+ * - [replace] 替换栈顶（同层级互跳，如「教务动态」↔「教务资料」）；
+ * - [pop] 关闭栈顶。
+ */
+@Stable
+class SecondaryPageNavigator(
+    val push: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
+    val replace: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
+    val pop: () -> Unit
+)
+
+val LocalSecondaryPageNavigator = compositionLocalOf<SecondaryPageNavigator?> { null }
 
 /**
  * 入口卡片 / 行 / 按钮的共享元素包装容器：

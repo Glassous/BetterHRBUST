@@ -2,11 +2,15 @@ package com.glassous.betterhrbust.data.repository
 
 import com.glassous.betterhrbust.core.model.PortalArticle
 import com.glassous.betterhrbust.core.model.PortalColumnResult
+import com.glassous.betterhrbust.core.model.PortalDownloadGroup
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
 import com.glassous.betterhrbust.core.parser.PortalParsers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Semaphore
@@ -65,6 +69,21 @@ class PortalRepository(private val client: AcademicHttpClient) {
         }
     }
 
+    /**
+     * 资料下载：门户的 344 是聚合栏目，其 `infoArticleList` 返回 0 条，
+     * 必须逐个子栏目拉取后再分组。单个子栏目失败不影响其它分组。
+     */
+    fun downloads(perGroup: Int = 4): Flow<Resource<List<PortalDownloadGroup>>> = flow {
+        emit(Resource.Loading)
+        try {
+            emit(Resource.Success(loadDownloads(perGroup)))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            emit(Resource.Error(friendlyMessage(e), e))
+        }
+    }
+
     /** 文章详情 */
     fun article(articleId: String): Flow<Resource<PortalArticle>> = flow {
         require(articleId.isNotBlank()) { "文章编号为空" }
@@ -114,27 +133,55 @@ class PortalRepository(private val client: AcademicHttpClient) {
                         append("&pagingPage=").append(page).append('&')
                     }
                     val html = portalGet("homepage/$query")
+                    val title = PortalParsers.parseColumnTitle(html)
                     val parsed = PortalParsers.parseList(html)
                     if (parsed.items.isNotEmpty()) {
-                        parsed.copy(columnId = columnId)
+                        parsed.copy(columnId = columnId, title = title)
                     } else {
-                        // 资料下载等聚合栏目在 infoArticleList 下没有直属文章，回退 info.do
+                        // 热点新闻等单篇栏目在 infoArticleList 下可能没有条目，回退 info.do
                         val fallback = portalGet("homepage/info.do?columnId=$columnId")
-                        PortalParsers.parseList(fallback)
-                            .copy(columnId = columnId, fromSingleColumn = true)
+                        PortalParsers.parseList(fallback).copy(
+                            columnId = columnId,
+                            title = title.ifBlank { PortalParsers.parseColumnTitle(fallback) },
+                            fromSingleColumn = true
+                        )
                     }
                 }
             }
         }
+
+    private suspend fun loadDownloads(perGroup: Int): List<PortalDownloadGroup> = coroutineScope {
+        PortalCatalog.DOWNLOAD_GROUPS.map { group ->
+            async {
+                try {
+                    val result = loadColumn(group.id, per = perGroup, page = 1)
+                    if (result.items.isEmpty()) return@async null
+                    PortalDownloadGroup(
+                        columnId = group.id,
+                        name = result.title.ifBlank { group.name },
+                        items = result.items.take(perGroup)
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null // 单个子栏目失败不拖垮整页，其余分组照常展示
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
 
     private suspend fun loadColumnPage(columnId: Int): PortalColumnResult =
         cached("page:$columnId") {
             withRetry {
                 semaphore.withPermit {
                     val html = portalGet("homepage/info.do?columnId=$columnId")
+                    val article = PortalParsers.parseColumnArticle(html)
                     PortalParsers.parseList(html).copy(
                         columnId = columnId,
-                        article = PortalParsers.parseColumnArticle(html)
+                        title = article?.title.orEmpty().ifBlank {
+                            PortalParsers.parseColumnTitle(html)
+                        },
+                        article = article
                     )
                 }
             }

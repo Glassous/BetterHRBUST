@@ -7,9 +7,7 @@ import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.model.PortalPager
 import com.glassous.betterhrbust.core.model.PortalSpan
-import com.glassous.betterhrbust.core.model.SkillTestResult
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -152,6 +150,19 @@ object PortalParsers {
             pager = pager,
             nextOn = Regex("forward\\(on\\)\\.gif", RegexOption.IGNORE_CASE).containsMatchIn(html)
         )
+    }
+
+    /**
+     * 读取列表页顶部的栏目名（`div.subColumnBar .columnTitle span`）。
+     *
+     * 门户的栏目名由服务端下发，本地 `PortalCatalog` 里的名字可能过期
+     * （例如 442 在官网上已叫「教学管理」），展示时优先用服务端值。
+     */
+    fun parseColumnTitle(html: String): String {
+        val doc = Jsoup.parse(html)
+        val title = doc.selectFirst("div.subColumnBar div.columnTitle span")
+            ?: doc.selectFirst("div.columnTitle span")
+        return normalizeText(title?.text().orEmpty())
     }
 
     /** 解析搜索结果（tr.classicLookN：标题 | 栏目 | 日期 | 浏览次数） */
@@ -466,19 +477,4 @@ object PortalParsers {
         return rows
     }
 
-    // ---------------------------------------------------------------- 等级考试
-
-    /** 等级考试成绩：教务返回普通表格，取第一张带表头（th ≥ 2）的表 */
-    fun parseSkillTestScores(html: String): SkillTestResult {
-        val doc: Document = Jsoup.parse(html)
-        for (table in doc.select("table")) {
-            val headers = table.select("th").map { normalizeText(it.text()) }.filter { it.isNotEmpty() }
-            if (headers.size < 2) continue
-            val rows = table.select("tr")
-                .map { tr -> tr.select("td").map { normalizeText(it.text()) } }
-                .filter { cells -> cells.size >= 2 && cells.any { it.isNotEmpty() } }
-            if (rows.isNotEmpty()) return SkillTestResult(headers = headers, rows = rows)
-        }
-        return SkillTestResult()
-    }
 }

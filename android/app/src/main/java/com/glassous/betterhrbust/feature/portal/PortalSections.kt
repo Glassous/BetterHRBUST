@@ -28,15 +28,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.model.PortalColumnResult
+import com.glassous.betterhrbust.core.model.PortalDownloadGroup
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
+import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 
-/** 信息流分区卡片：标题 + 副标题 + 条目列表，区块级独立 loading / error / 空态 */
+/**
+ * 门户信息流分区卡片。
+ *
+ * @param limit 只展示前 N 条（首屏精简），「查看全部」进入三级页面
+ * @param onShowAll 右侧「查看全部」入口
+ * @param origin 有「查看全部」时传入三级页来源：整张卡片作为共享容器，
+ *        三级页从该卡片位置展开，条目本身不参与共享
+ */
 @Composable
 internal fun PortalSectionCard(
     title: String,
@@ -45,41 +55,73 @@ internal fun PortalSectionCard(
     emptyText: String,
     onRetry: () -> Unit,
     onOpen: (PortalListItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    limit: Int = Int.MAX_VALUE,
+    onShowAll: (() -> Unit)? = null,
+    origin: SecondarySharedOrigin? = null
 ) {
-    TonalSurfaceCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
-    ) {
-        PortalSectionHeader(title = title, subtitle = subtitle)
-        Spacer(modifier = Modifier.height(10.dp))
-
-        when (resource) {
-            null, Resource.Loading -> PortalSectionSkeleton()
-
-            is Resource.Error -> PortalSectionError(resource.message, onRetry)
-
-            is Resource.Success -> {
-                val items = resource.data.items
-                if (items.isEmpty()) {
-                    Text(
-                        text = emptyText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                } else {
-                    items.forEachIndexed { index, item ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                thickness = 0.5.dp
-                            )
-                        }
-                        PortalArticleRow(item = item, onOpen = { onOpen(item) })
+    val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
+        TonalSurfaceCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PortalSectionHeader(
+                    title = title,
+                    subtitle = subtitle,
+                    titleModifier = titleModifier,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onShowAll != null) {
+                    TextButton(onClick = onShowAll) {
+                        Text(
+                            text = "查看全部",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when (resource) {
+                null, Resource.Loading -> PortalSectionSkeleton()
+
+                is Resource.Error -> PortalSectionError(resource.message, onRetry)
+
+                is Resource.Success -> {
+                    val items = resource.data.items.take(limit)
+                    if (items.isEmpty()) {
+                        Text(
+                            text = emptyText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        items.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    thickness = 0.5.dp
+                                )
+                            }
+                            PortalArticleRow(item = item, onOpen = { onOpen(item) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (origin != null) {
+        SharedCardOriginContainer(
+            origin = origin,
+            shape = AppShapes.Card,
+            modifier = modifier
+        ) { titleModifier ->
+            cardContent(titleModifier)
+        }
+    } else {
+        Box(modifier = modifier) {
+            cardContent(Modifier)
         }
     }
 }
@@ -88,14 +130,16 @@ internal fun PortalSectionCard(
 internal fun PortalSectionHeader(
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = titleModifier
         )
         if (subtitle.isNotEmpty()) {
             Spacer(modifier = Modifier.height(2.dp))
@@ -194,11 +238,10 @@ internal fun PortalSectionError(message: String, onRetry: () -> Unit) {
     }
 }
 
-/** 资料下载：按用途分区的聚合栏目，每区最多 4 条，点击进入详情看附件 */
+/** 资料下载：按子栏目分区（门户 344 为聚合栏目，需逐子栏目拉取） */
 @Composable
 internal fun PortalDownloadsCard(
-    resource: Resource<PortalColumnResult>?,
-    groups: List<Pair<PortalCatalog.DownloadGroup, List<PortalListItem>>>,
+    resource: Resource<List<PortalDownloadGroup>>?,
     onRetry: () -> Unit,
     onOpen: (PortalListItem) -> Unit,
     modifier: Modifier = Modifier
@@ -222,6 +265,7 @@ internal fun PortalDownloadsCard(
             is Resource.Error -> PortalSectionError(resource.message, onRetry)
 
             is Resource.Success -> {
+                val groups = resource.data
                 if (groups.isEmpty()) {
                     Text(
                         text = "教务处暂未发布可下载资料",
@@ -230,7 +274,7 @@ internal fun PortalDownloadsCard(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        for ((group, items) in groups) {
+                        for (group in groups) {
                             TonalSurfaceCard(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
                             ) {
@@ -241,7 +285,7 @@ internal fun PortalDownloadsCard(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                for (item in items) {
+                                for (item in group.items) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -387,5 +431,3 @@ internal fun PortalFootnote(modifier: Modifier = Modifier) {
             .padding(horizontal = 4.dp, vertical = 4.dp)
     )
 }
-
-

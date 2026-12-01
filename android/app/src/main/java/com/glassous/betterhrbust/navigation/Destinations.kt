@@ -51,17 +51,25 @@ data object EvaluationRoute
 @Serializable
 data object ResourcesRoute
 
-/** 教务处门户（免登录，公告 / 新闻 / 资料下载 / 机构制度 / 专业设置） */
+/** 教务动态（免登录：公告 / 新闻 / 成果 / 双创 / 关于教务处） */
 @Serializable
-data object PortalRoute
+data object PortalNewsRoute
+
+/** 教务资料（免登录：资料下载 / 常用资料 / 机构与制度 / 处长信箱） */
+@Serializable
+data object PortalFilesRoute
+
+/** 全部公告（三级页面，从「教务动态」的公告分区展开） */
+@Serializable
+data object PortalAllNoticesRoute
+
+/** 全部教学新闻（三级页面） */
+@Serializable
+data object PortalAllNewsRoute
 
 /** 课程库检索（全校开设课程，非「我的课程名录」） */
 @Serializable
 data object CourseLibraryRoute
-
-/** 等级考试成绩（四六级、计算机等级等） */
-@Serializable
-data object SkillTestRoute
 
 /** 教务原生功能入口（选课 / 等级考试报名 / 重修报名 / 改密，跳转教务原站） */
 @Serializable

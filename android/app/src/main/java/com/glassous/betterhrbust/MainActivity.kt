@@ -74,6 +74,8 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOrigin
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
+import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
 import com.glassous.betterhrbust.core.ui.components.NavigationDock
 import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
@@ -98,12 +100,14 @@ import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
-import com.glassous.betterhrbust.feature.portal.PortalScreen
+import com.glassous.betterhrbust.feature.portal.PortalAllArticlesScreen
+import com.glassous.betterhrbust.feature.portal.PortalAllColumn
+import com.glassous.betterhrbust.feature.portal.PortalFilesScreen
+import com.glassous.betterhrbust.feature.portal.PortalNewsScreen
 import com.glassous.betterhrbust.feature.resources.ResourcesScreen
 import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
-import com.glassous.betterhrbust.feature.skilltest.SkillTestScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.NoticeImportScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
@@ -515,6 +519,9 @@ fun MainAppScaffold(
 /** 重新登录覆盖层的滑入 / 滑出时长（毫秒）。 */
 private const val ReLoginTransitionMillis = 320
 
+/** 次级页面宿主同时承载的最大层级（1 = 二级页面，2 = 二级 + 三级）。 */
+private const val SecondaryHostMaxDepth = 2
+
 /** 二级页面枚举标识（支持配置变更持久化）。 */
 private enum class SecondaryPageId {
     NOTICE_IMPORT,
@@ -525,9 +532,11 @@ private enum class SecondaryPageId {
     PROFILE,
     EVALUATION,
     RESOURCES,
-    PORTAL,
+    PORTAL_NEWS,
+    PORTAL_FILES,
+    PORTAL_ALL_NOTICES,
+    PORTAL_ALL_NEWS,
     COURSE_LIBRARY,
-    SKILL_TEST,
     NATIVE_ENTRIES,
     FEEDBACK
 }
@@ -539,19 +548,29 @@ private data class SecondaryDestination(
     val sessionKey: Long
 )
 
-private val SecondaryDestinationSaver = listSaver<SecondaryDestination?, Any>(
-    save = { dest ->
-        if (dest == null) emptyList()
-        else listOf(dest.id.name, dest.origin?.name ?: "", dest.sessionKey)
+/**
+ * 二级 / 三级页面栈的持久化。
+ *
+ * 每层保存三个标量（id、origin、sessionKey），与单页时代的三元素格式完全兼容，
+ * 升级后旧状态可直接恢复为一层栈。
+ */
+private val SecondaryStackSaver = listSaver<MutableList<SecondaryDestination>, Any>(
+    save = { stack ->
+        stack.flatMap { listOf(it.id.name, it.origin?.name ?: "", it.sessionKey) }
     },
-    restore = { list ->
-        if (list.isEmpty()) null
-        else {
-            val id = SecondaryPageId.valueOf(list[0] as String)
-            val originName = list[1] as String
-            val origin = originName.takeIf { it.isNotEmpty() }?.let { SecondarySharedOrigin.valueOf(it) }
-            val sessionKey = (list[2] as Number).toLong()
-            SecondaryDestination(id = id, origin = origin, sessionKey = sessionKey)
+    restore = { flat ->
+        mutableStateListOf<SecondaryDestination>().apply {
+            flat.chunked(3).forEach { chunk ->
+                if (chunk.size < 3) return@forEach
+                runCatching {
+                    SecondaryDestination(
+                        id = SecondaryPageId.valueOf(chunk[0] as String),
+                        origin = (chunk[1] as String).takeIf { it.isNotEmpty() }
+                            ?.let { SecondarySharedOrigin.valueOf(it) },
+                        sessionKey = (chunk[2] as Number).toLong()
+                    )
+                }.getOrNull()?.let { add(it) }
+            }
         }
     }
 )
@@ -590,9 +609,11 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is ProfileRoute, ProfileRoute -> SecondaryPageId.PROFILE
     is EvaluationRoute, EvaluationRoute -> SecondaryPageId.EVALUATION
     is ResourcesRoute, ResourcesRoute -> SecondaryPageId.RESOURCES
-    is PortalRoute, PortalRoute -> SecondaryPageId.PORTAL
+    is PortalNewsRoute, PortalNewsRoute -> SecondaryPageId.PORTAL_NEWS
+    is PortalFilesRoute, PortalFilesRoute -> SecondaryPageId.PORTAL_FILES
+    is PortalAllNoticesRoute, PortalAllNoticesRoute -> SecondaryPageId.PORTAL_ALL_NOTICES
+    is PortalAllNewsRoute, PortalAllNewsRoute -> SecondaryPageId.PORTAL_ALL_NEWS
     is CourseLibraryRoute, CourseLibraryRoute -> SecondaryPageId.COURSE_LIBRARY
-    is SkillTestRoute, SkillTestRoute -> SecondaryPageId.SKILL_TEST
     is NativeEntriesRoute, NativeEntriesRoute -> SecondaryPageId.NATIVE_ENTRIES
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     else -> null
@@ -625,32 +646,61 @@ private fun MainPagerWithSecondaryHost(
     val density = LocalDensity.current
     val sessionVmHost: SecondarySessionViewModelHost = viewModel()
 
-    var activeSecondary by rememberSaveable(stateSaver = SecondaryDestinationSaver) {
-        mutableStateOf<SecondaryDestination?>(null)
+    // 页面栈：栈底是最初打开的二级页，栈顶是当前可见页面（支持二级 → 三级）
+    val secondaryStack = rememberSaveable<MutableList<SecondaryDestination>>(
+        saver = SecondaryStackSaver
+    ) {
+        mutableStateListOf<SecondaryDestination>()
     }
+    val activeSecondary = secondaryStack.lastOrNull()
     var nextSessionKey by rememberSaveable { mutableLongStateOf(1L) }
 
     // 预测性返回两阶段状态：未松手时实时跟手（0f..1f），松手后与共享元素退场同步衰减至 0f
     val predictiveProgress = remember { Animatable(0f) }
     var predictiveSwipeEdge by remember { mutableIntStateOf(0) }
     val predictiveTouchY = remember { Animatable(0f) }
+
+    /**
+     * 本次预测性返回手势归属的页面会话。
+     *
+     * 只有它接收跟手位移与缩放：松手后栈已弹出，若把衰减中的进度也传给新栈顶（上一级），
+     * 上一级会跟着缩小偏移，从而把下层主页露出来。
+     */
+    var predictiveOwner by remember { mutableStateOf<Long?>(null) }
     val maxVerticalFollowPx = with(density) { 20.dp.toPx() }
 
-    fun openSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+    fun resetPredictive() {
+        predictiveOwner = null
         coroutineScope.launch {
             predictiveProgress.snapTo(0f)
             predictiveTouchY.snapTo(0f)
         }
-        val key = nextSessionKey++
-        activeSecondary = SecondaryDestination(id = id, origin = origin, sessionKey = key)
     }
 
+    /** 从主页打开二级页面：重置栈，避免上一次未关闭的层级残留。 */
+    fun openSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+        resetPredictive()
+        secondaryStack.clear()
+        secondaryStack.add(
+            SecondaryDestination(id = id, origin = origin, sessionKey = nextSessionKey++)
+        )
+    }
+
+    /** 从二级页面打开三级页面：压栈，返回时回到上一级。 */
+    fun pushSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+        resetPredictive()
+        secondaryStack.add(
+            SecondaryDestination(id = id, origin = origin, sessionKey = nextSessionKey++)
+        )
+    }
+
+    /** 关闭栈顶页面：多级时回到上一级，只有一层时回到主页。 */
     fun closeSecondary(fromPredictive: Boolean = false) {
-        if (activeSecondary == null) return
-        activeSecondary = null
+        if (secondaryStack.isEmpty()) return
+        secondaryStack.removeAt(secondaryStack.lastIndex)
         if (fromPredictive) {
             coroutineScope.launch {
-                launch {
+                val fadeProgress = launch {
                     predictiveProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(
@@ -659,7 +709,7 @@ private fun MainPagerWithSecondaryHost(
                         )
                     )
                 }
-                launch {
+                val fadeTouch = launch {
                     predictiveTouchY.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(
@@ -668,13 +718,30 @@ private fun MainPagerWithSecondaryHost(
                         )
                     )
                 }
+                fadeProgress.join()
+                fadeTouch.join()
+                predictiveOwner = null
             }
         } else {
+            predictiveOwner = null
             coroutineScope.launch {
                 predictiveProgress.snapTo(0f)
                 predictiveTouchY.snapTo(0f)
             }
         }
+    }
+
+    // 供二级页面内部打开三级页面 / 同层替换使用
+    val secondaryNavigator = remember {
+        SecondaryPageNavigator(
+            push = { route, origin ->
+                routeToSecondaryPageId(route)?.let { pushSecondary(it, origin) }
+            },
+            replace = { route, origin ->
+                routeToSecondaryPageId(route)?.let { openSecondary(it, origin) }
+            },
+            pop = { closeSecondary() }
+        )
     }
 
     // 桌面小部件点击跳转一级 Tab 时，自动收起当前次级页面
@@ -703,7 +770,8 @@ private fun MainPagerWithSecondaryHost(
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
-            LocalSecondaryActiveOrigin provides activeSecondary?.origin
+            LocalSecondaryActiveOrigin provides activeSecondary?.origin,
+            LocalSecondaryPageNavigator provides secondaryNavigator
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // 下层常驻主页
@@ -750,6 +818,9 @@ private fun MainPagerWithSecondaryHost(
                     try {
                         progressFlow.collect { backEvent ->
                             val startY = initialTouchY ?: backEvent.touchY.also { initialTouchY = it }
+                            if (predictiveOwner == null) {
+                                predictiveOwner = activeSecondary?.sessionKey
+                            }
                             predictiveSwipeEdge = backEvent.swipeEdge
                             val eased = AppMotion.predictiveBackDecelerate(backEvent.progress)
                             predictiveProgress.snapTo(eased)
@@ -768,127 +839,170 @@ private fun MainPagerWithSecondaryHost(
                     }
                 }
 
-                // 上层次级页面承载层
-                AnimatedContent(
-                    targetState = activeSecondary,
-                    transitionSpec = {
-                        val entering = targetState
-                        val exiting = initialState
-                        val hasSharedEnter = entering?.origin != null
-                        val hasSharedExit = exiting?.origin != null
+                // 各层级页面内容：二级与三级共用同一张分发表
+                val renderPage: @Composable (SecondaryDestination) -> Unit = { page ->
+                    when (page.id) {
+                        SecondaryPageId.NOTICE_IMPORT -> NoticeImportScreen(
+                            onBack = { closeSecondary() },
+                            onSaved = { targetWeek, targetDay, feedback ->
+                                onNoticeImportSaved(targetWeek, targetDay, feedback)
+                                closeSecondary()
+                            }
+                        )
+                        SecondaryPageId.TEACHING_PROCESS -> TeachingProcessScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.PROGRAM -> ProgramScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.CLASSROOMS -> ClassroomsScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.COURSES -> CoursesScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.PROFILE -> ProfileScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.EVALUATION -> EvaluationScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.RESOURCES -> ResourcesScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.PORTAL_NEWS -> PortalNewsScreen(
+                            onBack = { closeSecondary() },
+                            onOpenFiles = {
+                                openSecondary(SecondaryPageId.PORTAL_FILES, null)
+                            }
+                        )
+                        SecondaryPageId.PORTAL_FILES -> PortalFilesScreen(
+                            onBack = { closeSecondary() },
+                            onOpenNews = {
+                                openSecondary(SecondaryPageId.PORTAL_NEWS, null)
+                            }
+                        )
+                        SecondaryPageId.PORTAL_ALL_NOTICES -> PortalAllArticlesScreen(
+                            column = PortalAllColumn.NOTICES,
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.PORTAL_ALL_NEWS -> PortalAllArticlesScreen(
+                            column = PortalAllColumn.NEWS,
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.COURSE_LIBRARY -> CourseLibraryScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.NATIVE_ENTRIES -> NativeEntriesScreen(
+                            onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.FEEDBACK -> FeedbackScreen(
+                            onBack = { closeSecondary() },
+                            onGoLogin = onGoLogin
+                        )
+                    }
+                }
 
-                        val enterAnim = when {
-                            entering == null -> EnterTransition.None
-                            hasSharedEnter -> fadeIn(
-                                animationSpec = tween(180, easing = LinearEasing)
-                            )
-                            else -> scaleIn(
-                                initialScale = 0.92f,
-                                transformOrigin = TransformOrigin(0.5f, 0.45f),
-                                animationSpec = tween(
-                                    durationMillis = AppMotion.SecondaryEnterMillis,
-                                    easing = AppMotion.EmphasizedDecelerate
-                                )
-                            ) + slideIn(
-                                animationSpec = tween(
-                                    durationMillis = AppMotion.SecondaryEnterMillis,
-                                    easing = AppMotion.EmphasizedDecelerate
-                                )
-                            ) { fullSize -> IntOffset(x = 0, y = fullSize.height / 14) } + fadeIn(
-                                animationSpec = tween(220, easing = LinearEasing)
-                            )
-                        }
+                // 次级页面承载层：每个栈位一个独立的 AnimatedContent。
+                //
+                // 不能用单个 AnimatedContent 以「栈顶」为 target：压栈时父页面会被移出组合，
+                // 返回时重新组合（滚动位置丢失、数据重新加载），退场期间叠层半透明还会透出主页。
+                // 按栈位分层后，父页面常驻在下方且 target 不变，只有新栈位播放进入 / 退出动画。
+                repeat(SecondaryHostMaxDepth) { level ->
+                    AnimatedContent(
+                        targetState = secondaryStack.getOrNull(level),
+                        transitionSpec = {
+                            // 每层独立转场：null → page 进入，page → null 退出。
+                            // 上一级始终常驻在下方、不参与本层转场，因此退场时不会透出主页。
+                            val entering = targetState
+                            val exiting = initialState
 
-                        val exitAnim = when {
-                            exiting == null -> ExitTransition.None
-                            hasSharedExit -> fadeOut(
-                                animationSpec = tween(180, easing = LinearEasing)
-                            )
-                            else -> scaleOut(
-                                targetScale = 0.90f,
-                                transformOrigin = TransformOrigin(0.5f, 0.5f),
-                                animationSpec = tween(
-                                    durationMillis = AppMotion.SecondaryExitMillis,
-                                    easing = AppMotion.StandardEasing
+                            val enterAnim = when {
+                                entering == null -> EnterTransition.None
+                                entering.origin != null -> fadeIn(
+                                    animationSpec = tween(180, easing = LinearEasing)
                                 )
-                            ) + fadeOut(
-                                animationSpec = tween(
-                                    durationMillis = AppMotion.SecondaryExitMillis,
-                                    easing = AppMotion.StandardEasing
+                                else -> scaleIn(
+                                    initialScale = 0.92f,
+                                    transformOrigin = TransformOrigin(0.5f, 0.45f),
+                                    animationSpec = tween(
+                                        durationMillis = AppMotion.SecondaryEnterMillis,
+                                        easing = AppMotion.EmphasizedDecelerate
+                                    )
+                                ) + slideIn(
+                                    animationSpec = tween(
+                                        durationMillis = AppMotion.SecondaryEnterMillis,
+                                        easing = AppMotion.EmphasizedDecelerate
+                                    )
+                                ) { fullSize -> IntOffset(x = 0, y = fullSize.height / 14) } + fadeIn(
+                                    animationSpec = tween(220, easing = LinearEasing)
                                 )
-                            )
-                        }
+                            }
 
-                        enterAnim togetherWith exitAnim
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    label = "secondaryPageHost"
-                ) { page ->
-                    if (page != null) {
-                        val owner = remember(page.sessionKey) { sessionVmHost.ownerFor(page.sessionKey) }
-                        DisposableEffect(page.sessionKey) {
-                            onDispose {
-                                if (activeSecondary?.sessionKey != page.sessionKey) {
-                                    sessionVmHost.clear(page.sessionKey)
+                            val exitAnim = when {
+                                exiting == null -> ExitTransition.None
+                                exiting.origin != null -> fadeOut(
+                                    animationSpec = tween(180, easing = LinearEasing)
+                                )
+                                else -> scaleOut(
+                                    targetScale = 0.90f,
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f),
+                                    animationSpec = tween(
+                                        durationMillis = AppMotion.SecondaryExitMillis,
+                                        easing = AppMotion.StandardEasing
+                                    )
+                                ) + fadeOut(
+                                    animationSpec = tween(
+                                        durationMillis = AppMotion.SecondaryExitMillis,
+                                        easing = AppMotion.StandardEasing
+                                    )
+                                )
+                            }
+
+                            enterAnim togetherWith exitAnim
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "secondaryPageHost$level"
+                    ) { page ->
+                        if (page != null) {
+                            val owner = remember(page.sessionKey) {
+                                sessionVmHost.ownerFor(page.sessionKey)
+                            }
+                            DisposableEffect(page.sessionKey) {
+                                onDispose {
+                                    // 页面彻底离开栈（退场动画结束）后才释放其 ViewModelStore；
+                                    // 被上层覆盖的父页面常驻不销毁，草稿与滚动位置得以保留
+                                    if (secondaryStack.none { it.sessionKey == page.sessionKey }) {
+                                        sessionVmHost.clear(page.sessionKey)
+                                    }
                                 }
                             }
-                        }
 
-                        CompositionLocalProvider(
-                            LocalBottomContentInset provides navigationBarInset,
-                            LocalViewModelStoreOwner provides owner
-                        ) {
-                            SecondaryPageSurface(
-                                origin = page.origin,
-                                predictiveProgress = predictiveProgress.value,
-                                predictiveSwipeEdge = predictiveSwipeEdge,
-                                predictiveTouchYOffsetPx = predictiveTouchY.value
+                            CompositionLocalProvider(
+                                LocalBottomContentInset provides navigationBarInset,
+                                LocalViewModelStoreOwner provides owner
                             ) {
-                                when (page.id) {
-                                    SecondaryPageId.NOTICE_IMPORT -> NoticeImportScreen(
-                                        onBack = { closeSecondary() },
-                                        onSaved = { targetWeek, targetDay, feedback ->
-                                            onNoticeImportSaved(targetWeek, targetDay, feedback)
-                                            closeSecondary()
-                                        }
-                                    )
-                                    SecondaryPageId.TEACHING_PROCESS -> TeachingProcessScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.PROGRAM -> ProgramScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.CLASSROOMS -> ClassroomsScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.COURSES -> CoursesScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.PROFILE -> ProfileScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.EVALUATION -> EvaluationScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.RESOURCES -> ResourcesScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.PORTAL -> PortalScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.COURSE_LIBRARY -> CourseLibraryScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.SKILL_TEST -> SkillTestScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.NATIVE_ENTRIES -> NativeEntriesScreen(
-                                        onBack = { closeSecondary() }
-                                    )
-                                    SecondaryPageId.FEEDBACK -> FeedbackScreen(
-                                        onBack = { closeSecondary() },
-                                        onGoLogin = onGoLogin
-                                    )
+                                SecondaryPageSurface(
+                                    // 被上层覆盖（仍在栈中但不是栈顶）时不挂共享容器，避免父页整体缩回主页卡片；
+                                    // 已从栈中弹出（正在播放退出动画）则保留 origin，才能飞回原卡片
+                                    origin = page.origin.takeIf {
+                                        secondaryStack.none { dest -> dest.sessionKey == page.sessionKey } ||
+                                            level == secondaryStack.lastIndex
+                                    },
+                                    // 只有本次手势归属的页面跟随位移与缩放，避免上一级跟着缩小露出下层主页
+                                    predictiveProgress = if (predictiveOwner == page.sessionKey) {
+                                        predictiveProgress.value
+                                    } else {
+                                        0f
+                                    },
+                                    predictiveSwipeEdge = predictiveSwipeEdge,
+                                    predictiveTouchYOffsetPx = if (predictiveOwner == page.sessionKey) {
+                                        predictiveTouchY.value
+                                    } else {
+                                        0f
+                                    }
+                                ) {
+                                    renderPage(page)
                                 }
                             }
                         }
@@ -1038,6 +1152,9 @@ fun MainPagerScreen(
                     onProfile = { onOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) },
                     onEvaluation = { onOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) },
                     onResources = { onOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) },
+                    onPortalFiles = {
+                        onOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES)
+                    },
                     onNativeEntries = {
                         onOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES)
                     },

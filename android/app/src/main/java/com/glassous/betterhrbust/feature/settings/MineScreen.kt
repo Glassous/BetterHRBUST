@@ -73,6 +73,7 @@ fun MineScreen(
     onProfile: () -> Unit = {},
     onEvaluation: () -> Unit = {},
     onResources: () -> Unit = {},
+    onPortalFiles: () -> Unit = {},
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onLogout: () -> Unit,
@@ -462,6 +463,15 @@ fun MineScreen(
                             iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                             sharedOrigin = SecondarySharedOrigin.MINE_RESOURCES,
                             onClick = onResources
+                        )
+                        MineActionRow(
+                            icon = Icons.Outlined.LibraryBooks,
+                            title = "教务资料",
+                            subtitle = "资料下载、常用资料与机构制度",
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            sharedOrigin = SecondarySharedOrigin.MINE_PORTAL_FILES,
+                            onClick = onPortalFiles
                         )
                         MineActionRow(
                             icon = Icons.Outlined.OpenInNew,

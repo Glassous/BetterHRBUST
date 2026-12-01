@@ -36,12 +36,27 @@ data class PortalPager(
 @Serializable
 data class PortalColumnResult(
     val columnId: Int = 0,
+    /** 服务端下发的栏目名（`subColumnBar`），本地配置可能过期 */
+    val title: String = "",
     val items: List<PortalListItem> = emptyList(),
     val pager: PortalPager? = null,
     val nextOn: Boolean = false,
     val article: PortalArticle? = null,
     /** true 表示 infoArticleList 为空、回退到 info.do 取得的单篇栏目 */
     val fromSingleColumn: Boolean = false
+)
+
+/**
+ * 资料下载分组。
+ *
+ * 门户的 344 是「聚合栏目」：`infoArticleList` 下没有直属文章（共 0 条），
+ * 必须按子栏目逐个拉取再分组，名称以服务端 `subColumnBar` 为准（本地配置可能过期）。
+ */
+@Serializable
+data class PortalDownloadGroup(
+    val columnId: Int = 0,
+    val name: String = "",
+    val items: List<PortalListItem> = emptyList()
 )
 
 @Serializable
@@ -107,9 +122,5 @@ sealed interface PortalBlock {
     data object Divider : PortalBlock
 }
 
-/** 等级考试成绩：教务返回普通表格，按表头 + 数据行原样呈现 */
-@Serializable
-data class SkillTestResult(
-    val headers: List<String> = emptyList(),
-    val rows: List<List<String>> = emptyList()
-)
+
+

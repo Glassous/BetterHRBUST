@@ -106,7 +106,4 @@ object PortalCatalog {
 
     /** 教务模块调度地址：由教务自己决定落到哪个业务页 */
     fun nativeEntryUrl(moduleId: Int): String = "academic/accessModule.do?moduleId=$moduleId"
-
-    /** 等级考试成绩页（登录后） */
-    const val SKILL_TEST_PATH = "student/queryscore/skilltestscore.jsdo"
 }

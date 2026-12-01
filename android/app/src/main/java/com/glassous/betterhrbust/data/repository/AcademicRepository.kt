@@ -7,7 +7,6 @@ import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.parser.PortalParsers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
@@ -795,38 +794,6 @@ class AcademicRepository(
             throw expired
         } catch (e: Exception) {
             emit(Resource.Error(e.message ?: "课程检索失败", e))
-        }
-    }
-
-    /**
-     * 等级考试成绩（四六级、计算机等级等校内记录）。
-     *
-     * 教务返回的是普通表格，未参加或未出分时为空表属正常，由页面走空态。
-     */
-    fun skillTestScores(): Flow<Resource<SkillTestResult>> = flow {
-        emit(Resource.Loading)
-        try {
-            val html = client.get(
-                "${PortalCatalog.SKILL_TEST_PATH}?_t=${System.currentTimeMillis()}",
-                preferredCharset = CharsetDecoderHelper.GBK,
-                headers = mapOf("Cache-Control" to "no-cache")
-            )
-            if (AcademicParsers.isLoginPage(html)) {
-                throw SessionExpiredException("会话已过期，请重新登录")
-            }
-            AcademicParsers.parseUrupErrorMessage(html)?.let {
-                emit(Resource.Error(it))
-                return@flow
-            }
-            emit(Resource.Success(PortalParsers.parseSkillTestScores(html)))
-        } catch (switched: AccountSwitchedException) {
-            throw switched
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (expired: SessionExpiredException) {
-            throw expired
-        } catch (e: Exception) {
-            emit(Resource.Error(e.message ?: "等级考试成绩查询失败", e))
         }
     }
 
