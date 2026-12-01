@@ -2,6 +2,7 @@ package com.glassous.betterhrbust.core.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 
@@ -71,7 +73,7 @@ fun GlassDialog(
         DisposableEffect(hostState, entry) {
             hostState.attachDialog(entry)
             onDispose {
-                hostState.detachDialog(entry)
+                hostState.requestDetachDialog(entry)
             }
         }
     } else {
@@ -85,19 +87,28 @@ fun GlassDialog(
 
 @Composable
 internal fun GlassDialogOverlay(
+    visible: Boolean,
     onDismissRequest: () -> Unit,
+    onExitComplete: () -> Unit,
     properties: DialogProperties,
     content: @Composable () -> Unit,
 ) {
     val enterProgress = remember { Animatable(0f) }
-    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 
-    LaunchedEffect(Unit) {
-        launch { enterProgress.animateTo(1f, spatialSpec) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            enterProgress.animateTo(1f, spatialSpec)
+        } else {
+            enterProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 160, easing = AppMotion.EmphasizedAccelerate)
+            )
+            onExitComplete()
+        }
     }
 
-    BackHandler(enabled = properties.dismissOnBackPress) {
+    BackHandler(enabled = visible && properties.dismissOnBackPress) {
         onDismissRequest()
     }
 
@@ -109,7 +120,7 @@ internal fun GlassDialogOverlay(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = properties.dismissOnClickOutside,
+                enabled = visible && properties.dismissOnClickOutside,
                 onClick = onDismissRequest,
             )
             .safeDrawingPadding()
@@ -155,7 +166,7 @@ fun GlassDialogSurface(
     val translucentColor = if (color == Color.Transparent) {
         Color.Transparent
     } else {
-        color.copy(alpha = if (isDark) 0.78f else 0.82f)
+        color.copy(alpha = if (isDark) 0.72f else 0.76f)
     }
 
     Box(modifier = modifier, propagateMinConstraints = true) {

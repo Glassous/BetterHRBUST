@@ -118,7 +118,7 @@ fun Modifier.sheetInnerGlass(
             .background(tintColor)
     }
     val isDark = LocalDarkTheme.current
-    val resolvedAlpha = alpha ?: if (isDark) 0.50f else 0.56f
+    val resolvedAlpha = alpha ?: if (isDark) 0.44f else 0.50f
     val translucentColor = if (tintColor == Color.Transparent) {
         Color.Transparent
     } else {

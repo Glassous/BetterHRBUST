@@ -126,7 +126,7 @@ fun GlassTopBarIconButton(
     val backdrop = LocalPageContentBackdrop.current
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val isDark = LocalDarkTheme.current
-    val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.66f else 0.72f)
+    val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.58f else 0.64f)
 
     IconButton(
         onClick = onClick,

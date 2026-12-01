@@ -254,6 +254,7 @@ internal class FloatingDialogEntry(
     content: @Composable () -> Unit,
 ) {
     val id: Any = Any()
+    var visible by mutableStateOf(true)
     var onDismissRequest by mutableStateOf(onDismissRequest)
     var properties by mutableStateOf(properties)
     var content by mutableStateOf(content)
@@ -289,12 +290,17 @@ class FloatingBottomSheetHostState {
     }
 
     internal fun attachDialog(entry: FloatingDialogEntry) {
+        entry.visible = true
         if (dialogEntries.none { it.id == entry.id }) {
             dialogEntries.add(entry)
         }
     }
 
-    internal fun detachDialog(entry: FloatingDialogEntry) {
+    internal fun requestDetachDialog(entry: FloatingDialogEntry) {
+        entry.visible = false
+    }
+
+    internal fun removeDialog(entry: FloatingDialogEntry) {
         dialogEntries.removeAll { it.id == entry.id }
     }
 }
@@ -336,7 +342,9 @@ fun FloatingBottomSheetHost(
         hostState.dialogEntries.forEach { entry ->
             androidx.compose.runtime.key(entry.id) {
                 GlassDialogOverlay(
+                    visible = entry.visible,
                     onDismissRequest = entry.onDismissRequest,
+                    onExitComplete = { hostState.removeDialog(entry) },
                     properties = entry.properties,
                     content = entry.content,
                 )
@@ -1122,7 +1130,7 @@ private fun FloatingBottomSheetOverlay(
                     val translucentContainerColor = if (containerColor == Color.Transparent) {
                         Color.Transparent
                     } else {
-                        containerColor.copy(alpha = if (isDark) 0.76f else 0.80f)
+                        containerColor.copy(alpha = if (isDark) 0.70f else 0.74f)
                     }
                     Box(
                         modifier = modifier

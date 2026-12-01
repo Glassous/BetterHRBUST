@@ -95,8 +95,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -471,11 +469,10 @@ fun NavigationDock(
     val lensLiftColor = colorScheme.onPrimaryContainer
     val rootBackdrop = LocalRootBackdrop.current
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val dockExportedBackdrop = rememberLayerBackdrop()
 
     val isDarkDock = colorScheme.surface.luminance() < 0.5f
     val dockSurfaceColor = (if (isDarkDock) Color(0xFF222836) else Color.White)
-        .copy(alpha = if (isDarkDock) 0.68f else 0.72f)
+        .copy(alpha = if (isDarkDock) 0.60f else 0.64f)
     val dockBorderColor = if (isDarkDock) {
         Color.White.copy(alpha = 0.12f)
     } else {
@@ -821,7 +818,6 @@ fun NavigationDock(
                         refractionHeight = 12.dp,
                         refractionAmount = 26.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
-                        exportedBackdrop = dockExportedBackdrop,
                         depthEffect = true,
                     )
             )
@@ -873,28 +869,23 @@ fun NavigationDock(
                     15f / fontScale
                 ).sp
 
-                // ① 选中胶囊（lens）：独立层级，叠加在导航坞外层胶囊之上
-                val lensBackdrop = if (rootBackdrop != null) {
-                    rememberCombinedBackdrop(rootBackdrop, dockExportedBackdrop)
-                } else {
-                    null
-                }
+                // ① 选中胶囊（lens）：独立层级，直接采样底层页面内容避免二次叠加模糊发灰
                 val liftFraction = lift.value.coerceIn(0f, 1f)
                 val resolvedLensColor = lerp(
                     lensColor,
                     lensLiftColor,
                     0.08f * liftFraction,
-                ).copy(alpha = if (isDarkDock) 0.56f else 0.64f)
+                ).copy(alpha = if (isDarkDock) 0.34f else 0.38f)
                 Box(
                     modifier = Modifier
                         .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
                         .glassSurface(
-                            backdrop = lensBackdrop,
+                            backdrop = rootBackdrop,
                             shape = { CircleShape },
                             tintColor = resolvedLensColor,
-                            blurRadius = 14.dp,
-                            refractionHeight = (10f + 4f * liftFraction).dp,
-                            refractionAmount = (24f + 10f * liftFraction).dp,
+                            blurRadius = 6.dp,
+                            refractionHeight = (12f + 4f * liftFraction).dp,
+                            refractionAmount = (28f + 10f * liftFraction).dp,
                             liquidGlassEnabled = liquidGlassEnabled,
                             depthEffect = true,
                             chromaticAberration = true,

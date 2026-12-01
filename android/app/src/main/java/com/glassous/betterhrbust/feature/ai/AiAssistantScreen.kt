@@ -1531,7 +1531,7 @@ private fun AiComposerDock(
             // 全局 clearFocusOnTapOutside 不会在按下瞬间收起键盘导致按钮下移失灵。
             val contentBackdrop = LocalPageContentBackdrop.current
             val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-            val translucentDockSurface = dockSurface.copy(alpha = if (isDark) 0.72f else 0.76f)
+            val translucentDockSurface = dockSurface.copy(alpha = if (isDark) 0.64f else 0.68f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
