@@ -133,3 +133,24 @@ interface TimetableOverrideDao {
     @Query("DELETE FROM timetable_overrides WHERE studentId = :studentId")
     suspend fun clear(studentId: String)
 }
+
+@Dao
+interface AiChatSessionDao {
+    @Query("SELECT * FROM ai_chat_sessions WHERE studentId = :studentId ORDER BY updatedAt DESC")
+    fun observeSessions(studentId: String): Flow<List<AiChatSessionEntity>>
+
+    @Query("SELECT * FROM ai_chat_sessions WHERE studentId = :studentId ORDER BY updatedAt DESC")
+    suspend fun getSessionsOnce(studentId: String): List<AiChatSessionEntity>
+
+    @Query("SELECT * FROM ai_chat_sessions WHERE id = :id LIMIT 1")
+    suspend fun getSession(id: String): AiChatSessionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: AiChatSessionEntity)
+
+    @Query("DELETE FROM ai_chat_sessions WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM ai_chat_sessions WHERE studentId = :studentId")
+    suspend fun clearForStudent(studentId: String)
+}

@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NoticeEntity::class,
         CurriculumPlanEntity::class,
         CurrentCoursesEntity::class,
-        TimetableOverrideEntity::class
+        TimetableOverrideEntity::class,
+        AiChatSessionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun curriculumDao(): CurriculumDao
     abstract fun currentCoursesDao(): CurrentCoursesDao
     abstract fun timetableOverrideDao(): TimetableOverrideDao
+    abstract fun aiChatSessionDao(): AiChatSessionDao
 
     companion object {
         @Volatile
@@ -51,13 +53,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ai_chat_sessions` (`id` TEXT NOT NULL, `studentId` TEXT NOT NULL, `title` TEXT NOT NULL, `messagesJson` TEXT NOT NULL, `wireHistoryJson` TEXT NOT NULL, `turnCount` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "better_hrbust.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

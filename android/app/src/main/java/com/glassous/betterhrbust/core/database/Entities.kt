@@ -60,3 +60,15 @@ data class TimetableOverrideEntity(
     val json: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "ai_chat_sessions")
+data class AiChatSessionEntity(
+    @PrimaryKey val id: String,
+    val studentId: String,
+    val title: String,
+    val messagesJson: String,
+    val wireHistoryJson: String,
+    val turnCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

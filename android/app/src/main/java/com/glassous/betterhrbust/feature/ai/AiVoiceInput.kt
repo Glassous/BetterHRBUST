@@ -1,10 +1,14 @@
 package com.glassous.betterhrbust.feature.ai
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -16,45 +20,93 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import kotlin.math.sqrt
+
+enum class VoiceEngine {
+    DEEPSEEK_ASR,
+    NATIVE_SPEECH
+}
 
 /**
- * Android 原生语音输入控制器（4 级渐进降级，适配原生 Android / 三星 / 澎湃 OS 等国产 ROM）：
- * 1. 优先使用系统 [SpeechRecognizer] 实时边说边出字；
- * 2. 若无云端服务但系统支持端侧离线识别（Android 12+），自动启用 `createOnDeviceSpeechRecognizer`；
- * 3. 若后台识别服务不可用或报错，直接尝试拉起系统 [RecognizerIntent.ACTION_RECOGNIZE_SPEECH] 语音弹窗；
- * 4. 若国产 ROM 未安装任何系统语音服务，触发 [onUnavailableFallback]：
- *    自动聚焦输入框弹起键盘（方便直点输入法自带语音键）并在输入栏上方展示清晰引导卡片，绝不出现“按不下去/无反应”。
+ * 双引擎语音输入控制器：
+ * - 当启用 DeepSeek 官方接口且已配置 API Key 时，使用自研 16kHz 16-bit PCM WAV 录音引擎
+ *   直连 `POST https://api.deepseek.com/v1/tools/asr` 完成转写；
+ * - 当使用其他兼容接口或未配置密钥时，自动回退至 Android 原生语音识别（4 级渐进降级）。
  */
 @Stable
 class VoiceInputController(
     val isListening: Boolean,
+    val isTranscribing: Boolean,
+    val activeEngine: VoiceEngine,
+    val elapsedSeconds: Int,
+    val amplitude: Float,
     val partialText: String,
     val toggleListening: () -> Unit,
+    val cancelListening: () -> Unit,
     val stopListening: () -> Unit
 )
 
 @Composable
 fun rememberVoiceInputController(
+    useDeepSeekAsr: Boolean,
+    readApiKey: () -> String,
     onFinalText: (String) -> Unit,
     onError: (String) -> Unit,
     onUnavailableFallback: (String) -> Unit
 ): VoiceInputController {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val asrClient = remember { DeepSeekAsrClient() }
+
+    val latestUseDeepSeek by rememberUpdatedState(useDeepSeekAsr)
+    val latestReadApiKey by rememberUpdatedState(readApiKey)
     val latestOnFinal by rememberUpdatedState(onFinalText)
     val latestOnError by rememberUpdatedState(onError)
     val latestOnUnavailable by rememberUpdatedState(onUnavailableFallback)
 
     var isListening by remember { mutableStateOf(false) }
+    var isTranscribing by remember { mutableStateOf(false) }
+    var activeEngine by remember {
+        mutableStateOf(if (useDeepSeekAsr) VoiceEngine.DEEPSEEK_ASR else VoiceEngine.NATIVE_SPEECH)
+    }
+    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var amplitude by remember { mutableFloatStateOf(0f) }
     var partialText by remember { mutableStateOf("") }
+
+    // 原生语音识别状态
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
-    fun destroyRecognizer() {
+    // DeepSeek WAV 录音状态
+    var recordJob by remember { mutableStateOf<Job?>(null) }
+    var transcribeJob by remember { mutableStateOf<Job?>(null) }
+    var activeWavFile by remember { mutableStateOf<File?>(null) }
+    var finishRequested by remember { mutableStateOf(false) }
+
+    fun cleanupTempWav(file: File?) {
+        if (file != null && file.exists()) {
+            runCatching { file.delete() }
+        }
+    }
+
+    fun destroyNativeRecognizer() {
         val current = recognizer
         recognizer = null
         if (current != null) {
@@ -63,6 +115,20 @@ fun rememberVoiceInputController(
         }
         isListening = false
         partialText = ""
+        amplitude = 0f
+        elapsedSeconds = 0
+    }
+
+    fun cancelAll() {
+        finishRequested = false
+        recordJob?.cancel()
+        recordJob = null
+        transcribeJob?.cancel()
+        transcribeJob = null
+        cleanupTempWav(activeWavFile)
+        activeWavFile = null
+        destroyNativeRecognizer()
+        isTranscribing = false
     }
 
     val speechActivityLauncher = rememberLauncherForActivityResult(
@@ -70,6 +136,8 @@ fun rememberVoiceInputController(
     ) { result ->
         isListening = false
         partialText = ""
+        amplitude = 0f
+        elapsedSeconds = 0
         if (result.resultCode == Activity.RESULT_OK) {
             val spoken = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
@@ -115,16 +183,19 @@ fun rememberVoiceInputController(
         return null
     }
 
-    fun startDirectListening() {
+    fun startNativeListening() {
+        activeEngine = VoiceEngine.NATIVE_SPEECH
         val sr = createAvailableRecognizer(context)
         if (sr == null) {
             launchFallbackSpeechActivity()
             return
         }
-        destroyRecognizer()
+        destroyNativeRecognizer()
         recognizer = sr
         isListening = true
         partialText = ""
+        amplitude = 0.1f
+        elapsedSeconds = 0
 
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -132,16 +203,21 @@ fun rememberVoiceInputController(
             }
 
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+
+            override fun onRmsChanged(rmsdB: Float) {
+                amplitude = ((rmsdB + 2f) / 12f).coerceIn(0.08f, 1f)
+            }
+
             override fun onBufferReceived(buffer: ByteArray?) {}
 
             override fun onEndOfSpeech() {
                 isListening = false
+                amplitude = 0f
             }
 
             override fun onError(error: Int) {
                 val spokenFallback = partialText.trim()
-                destroyRecognizer()
+                destroyNativeRecognizer()
                 if (spokenFallback.isNotEmpty()) {
                     latestOnFinal(spokenFallback)
                     return
@@ -167,7 +243,7 @@ fun rememberVoiceInputController(
                     ?.trim()
                     .orEmpty()
                     .ifBlank { partialText.trim() }
-                destroyRecognizer()
+                destroyNativeRecognizer()
                 if (spoken.isNotEmpty()) {
                     latestOnFinal(spoken)
                 }
@@ -190,8 +266,158 @@ fun rememberVoiceInputController(
         runCatching {
             sr.startListening(buildSpeechIntent(context))
         }.onFailure {
-            destroyRecognizer()
+            destroyNativeRecognizer()
             launchFallbackSpeechActivity()
+        }
+    }
+
+    fun submitWavToDeepSeek(wavFile: File) {
+        val apiKey = latestReadApiKey().trim()
+        if (apiKey.isBlank()) {
+            cleanupTempWav(wavFile)
+            latestOnError("尚未配置 DeepSeek API Key，请先在设置中填写")
+            return
+        }
+        isTranscribing = true
+        transcribeJob?.cancel()
+        transcribeJob = scope.launch {
+            try {
+                val text = asrClient.transcribe(apiKey, wavFile)
+                if (text.isNotBlank()) {
+                    latestOnFinal(text)
+                } else {
+                    latestOnError("未识别到有效语音内容，请再试一次")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                latestOnError(e.message ?: "DeepSeek 语音识别失败，请重试")
+            } finally {
+                isTranscribing = false
+                cleanupTempWav(wavFile)
+                if (activeWavFile == wavFile) activeWavFile = null
+                transcribeJob = null
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startDeepSeekRecording() {
+        cancelAll()
+        activeEngine = VoiceEngine.DEEPSEEK_ASR
+        val wavFile = File(context.cacheDir, "ds_asr_${System.currentTimeMillis()}.wav")
+        activeWavFile = wavFile
+        finishRequested = false
+        isListening = true
+        isTranscribing = false
+        elapsedSeconds = 0
+        amplitude = 0.08f
+        partialText = ""
+
+        recordJob = scope.launch {
+            var totalPcmBytes = 0
+            var completedSuccessfully = false
+            try {
+                withContext(Dispatchers.IO) {
+                    val sampleRate = DeepSeekWavEncoder.SAMPLE_RATE
+                    val minBuf = AudioRecord.getMinBufferSize(
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    ).coerceAtLeast(4096)
+
+                    val recorder = AudioRecord(
+                        MediaRecorder.AudioSource.MIC,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        minBuf * 2
+                    )
+                    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                        recorder.release()
+                        error("麦克风初始化失败，请检查录音权限或占用情况")
+                    }
+
+                    val shortBuffer = ShortArray(minBuf / 2)
+                    val byteBuffer = ByteArray(shortBuffer.size * 2)
+                    val startMs = System.currentTimeMillis()
+
+                    FileOutputStream(wavFile).use { fos ->
+                        fos.write(DeepSeekWavEncoder.buildWavHeader(0))
+                        recorder.startRecording()
+                        try {
+                            while (isActive && !finishRequested) {
+                                val readCount = recorder.read(shortBuffer, 0, shortBuffer.size)
+                                if (readCount > 0) {
+                                    var sumSq = 0.0
+                                    for (i in 0 until readCount) {
+                                        val s = shortBuffer[i].toInt()
+                                        sumSq += s.toDouble() * s.toDouble()
+                                        byteBuffer[i * 2] = (s and 0xFF).toByte()
+                                        byteBuffer[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+                                    }
+                                    fos.write(byteBuffer, 0, readCount * 2)
+                                    totalPcmBytes += readCount * 2
+
+                                    val rms = sqrt(sumSq / readCount) / 32768.0
+                                    val normalizedAmp = (rms * 4.2).toFloat().coerceIn(0.08f, 1f)
+                                    val sec = ((System.currentTimeMillis() - startMs) / 1000L).toInt()
+                                    withContext(Dispatchers.Main) {
+                                        amplitude = normalizedAmp
+                                        elapsedSeconds = sec
+                                    }
+                                    if (sec >= DeepSeekWavEncoder.MAX_RECORD_SECONDS) {
+                                        finishRequested = true
+                                    }
+                                } else if (readCount < 0) {
+                                    break
+                                }
+                            }
+                        } finally {
+                            runCatching { recorder.stop() }
+                            runCatching { recorder.release() }
+                        }
+                    }
+
+                    if (totalPcmBytes > 0) {
+                        DeepSeekWavEncoder.patchWavHeaderSizes(wavFile, totalPcmBytes)
+                    }
+                }
+                completedSuccessfully = finishRequested && totalPcmBytes > 1600
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                isListening = false
+                amplitude = 0f
+                elapsedSeconds = 0
+                cleanupTempWav(wavFile)
+                activeWavFile = null
+                latestOnError(e.message ?: "录音失败，请检查麦克风权限")
+                return@launch
+            } finally {
+                isListening = false
+                amplitude = 0f
+                elapsedSeconds = 0
+                recordJob = null
+            }
+
+            if (completedSuccessfully) {
+                submitWavToDeepSeek(wavFile)
+            } else {
+                cleanupTempWav(wavFile)
+                if (activeWavFile == wavFile) activeWavFile = null
+                if (finishRequested) {
+                    latestOnError("录音时间过短，请再试一次")
+                }
+            }
+        }
+    }
+
+    fun startPreferredEngine() {
+        if (latestUseDeepSeek) {
+            startDeepSeekRecording()
+        } else {
+            startNativeListening()
         }
     }
 
@@ -199,24 +425,29 @@ fun rememberVoiceInputController(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            startDirectListening()
+            startPreferredEngine()
         } else {
             latestOnUnavailable("未授予麦克风权限，也可直接点键盘上的输入法语音按钮输入")
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose { destroyRecognizer() }
+        onDispose { cancelAll() }
     }
 
-    // 每次重组保持最新回调引用，避免 remember(context) 持有过期 launcher/闭包
     val toggle: () -> Unit = {
-        if (isListening) {
-            val captured = partialText.trim()
-            runCatching { recognizer?.stopListening() }
-            destroyRecognizer()
-            if (captured.isNotEmpty()) {
-                latestOnFinal(captured)
+        if (isTranscribing) {
+            // 转写中忽略重复点击，等待结果或点取消
+        } else if (isListening) {
+            if (activeEngine == VoiceEngine.DEEPSEEK_ASR) {
+                finishRequested = true
+            } else {
+                val captured = partialText.trim()
+                runCatching { recognizer?.stopListening() }
+                destroyNativeRecognizer()
+                if (captured.isNotEmpty()) {
+                    latestOnFinal(captured)
+                }
             }
         } else {
             val granted = ContextCompat.checkSelfPermission(
@@ -224,19 +455,94 @@ fun rememberVoiceInputController(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (granted) {
-                startDirectListening()
+                startPreferredEngine()
             } else {
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
 
-    val stop: () -> Unit = { destroyRecognizer() }
-
     return VoiceInputController(
         isListening = isListening,
+        isTranscribing = isTranscribing,
+        activeEngine = activeEngine,
+        elapsedSeconds = elapsedSeconds,
+        amplitude = amplitude,
         partialText = partialText,
         toggleListening = toggle,
-        stopListening = stop
+        cancelListening = { cancelAll() },
+        stopListening = { cancelAll() }
     )
+}
+
+internal object DeepSeekWavEncoder {
+    const val SAMPLE_RATE = 16000
+    const val CHANNELS = 1
+    const val BITS_PER_SAMPLE = 16
+    /** 官方 ASR 单次上限 120 秒；16kHz 单声道 16-bit 每秒约 32KB，120 秒约 3.8MB，远低于 8MiB 限制。 */
+    const val MAX_RECORD_SECONDS = 120
+
+    fun buildWavHeader(
+        pcmDataSize: Int,
+        sampleRate: Int = SAMPLE_RATE,
+        channels: Int = CHANNELS,
+        bitsPerSample: Int = BITS_PER_SAMPLE
+    ): ByteArray {
+        val totalDataLen = pcmDataSize + 36
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        val blockAlign = (channels * bitsPerSample / 8).toShort()
+        val header = ByteArray(44)
+
+        // RIFF chunk descriptor
+        header[0] = 'R'.code.toByte()
+        header[1] = 'I'.code.toByte()
+        header[2] = 'F'.code.toByte()
+        header[3] = 'F'.code.toByte()
+        writeIntLE(header, 4, totalDataLen)
+        header[8] = 'W'.code.toByte()
+        header[9] = 'A'.code.toByte()
+        header[10] = 'V'.code.toByte()
+        header[11] = 'E'.code.toByte()
+
+        // fmt sub-chunk
+        header[12] = 'f'.code.toByte()
+        header[13] = 'm'.code.toByte()
+        header[14] = 't'.code.toByte()
+        header[15] = ' '.code.toByte()
+        writeIntLE(header, 16, 16) // Subchunk1Size for PCM
+        writeShortLE(header, 20, 1.toShort()) // AudioFormat = 1 (PCM)
+        writeShortLE(header, 22, channels.toShort())
+        writeIntLE(header, 24, sampleRate)
+        writeIntLE(header, 28, byteRate)
+        writeShortLE(header, 32, blockAlign)
+        writeShortLE(header, 34, bitsPerSample.toShort())
+
+        // data sub-chunk
+        header[36] = 'd'.code.toByte()
+        header[37] = 'a'.code.toByte()
+        header[38] = 't'.code.toByte()
+        header[39] = 'a'.code.toByte()
+        writeIntLE(header, 40, pcmDataSize)
+        return header
+    }
+
+    fun patchWavHeaderSizes(file: File, pcmDataSize: Int) {
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0)
+            raf.write(buildWavHeader(pcmDataSize))
+        }
+    }
+
+    private fun writeIntLE(dst: ByteArray, offset: Int, value: Int) {
+        dst[offset] = (value and 0xFF).toByte()
+        dst[offset + 1] = ((value shr 8) and 0xFF).toByte()
+        dst[offset + 2] = ((value shr 16) and 0xFF).toByte()
+        dst[offset + 3] = ((value shr 24) and 0xFF).toByte()
+    }
+
+    private fun writeShortLE(dst: ByteArray, offset: Int, value: Short) {
+        val v = value.toInt()
+        dst[offset] = (v and 0xFF).toByte()
+        dst[offset + 1] = ((v shr 8) and 0xFF).toByte()
+    }
 }

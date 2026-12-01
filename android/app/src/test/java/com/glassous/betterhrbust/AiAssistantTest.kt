@@ -12,12 +12,25 @@ import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.feature.ai.AcademicAssistantSnapshot
 import com.glassous.betterhrbust.feature.ai.AiAssistantPrompt
 import com.glassous.betterhrbust.feature.ai.AiAssistantToolset
+import com.glassous.betterhrbust.feature.ai.AiChatHistoryStore
+import com.glassous.betterhrbust.feature.ai.AiChatMessage
+import com.glassous.betterhrbust.feature.ai.DeepSeekAsrClient
 import com.glassous.betterhrbust.feature.ai.DeepSeekAssistantClient
+import com.glassous.betterhrbust.feature.ai.DeepSeekWavEncoder
 import com.glassous.betterhrbust.feature.ai.DeleteRestoreKind
+import com.glassous.betterhrbust.feature.ai.ProposalStatus
 import com.glassous.betterhrbust.feature.ai.TimetableActionProposal
+import com.glassous.betterhrbust.feature.ai.ToolCallTrace
 import com.glassous.betterhrbust.feature.ai.WireMessage
 import com.glassous.betterhrbust.feature.ai.WireToolCall
 import com.glassous.betterhrbust.feature.timetable.SectionMode
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -452,5 +465,158 @@ class AiAssistantTest {
         val combinedByTime = mergedByTime.single() as TimetableActionProposal.AddCourse
         assertEquals("combine", combinedByTime.slotType)
         assertEquals(3, combinedByTime.slotPeriod)
+    }
+
+    @Test
+    fun chatHistoryRoundTripPreservesMessagesProposalsAndStripsImages() {
+        val snap = sampleSnapshot()
+        val addProposal = AiAssistantToolset.invoke(
+            toolName = "propose_add_course",
+            args = buildJsonObject {
+                put("course_name", "机器学习")
+                put("date", "2026-12-03")
+                put("combine_section", 3)
+                put("location", "西-新D302")
+            },
+            snapshot = snap
+        ).proposal!!.withStatus(ProposalStatus.APPLIED, "已写入课表")
+
+        val messages = listOf(
+            AiChatMessage.User(id = "u1", text = "帮我加一节机器学习课", hadImage = true),
+            AiChatMessage.Assistant(
+                id = "a1",
+                markdown = "已为你生成加课卡片。",
+                toolTraces = listOf(
+                    ToolCallTrace(
+                        id = "t1",
+                        toolName = "propose_add_course",
+                        label = "生成加课卡片",
+                        summary = "机器学习",
+                        isRunning = false
+                    )
+                ),
+                proposals = listOf(addProposal),
+                isLoading = false
+            ),
+            AiChatMessage.Error(id = "e1", message = "瞬时错误不应落盘")
+        )
+
+        val encodedMsgs = AiChatHistoryStore.encodeMessagesForTest(messages)
+        val decodedMsgs = AiChatHistoryStore.decodeMessagesForTest(encodedMsgs)
+        assertEquals(2, decodedMsgs.size)
+        val u = decodedMsgs[0] as AiChatMessage.User
+        assertTrue(u.hadImage)
+        assertEquals("帮我加一节机器学习课", u.text)
+        val a = decodedMsgs[1] as AiChatMessage.Assistant
+        assertEquals("已为你生成加课卡片。", a.markdown)
+        assertEquals(1, a.toolTraces.size)
+        assertEquals(ProposalStatus.APPLIED, a.proposals.single().status)
+
+        val wire = listOf(
+            WireMessage(role = "system", text = "sys"),
+            WireMessage(role = "user", text = "看图", imageBase64Jpeg = "AAAA"),
+            WireMessage(role = "assistant", text = "好的")
+        )
+        val decodedWire = AiChatHistoryStore.decodeWireForTest(AiChatHistoryStore.encodeWireForTest(wire))
+        assertEquals(3, decodedWire.size)
+        assertEquals(null, decodedWire[1].imageBase64Jpeg)
+        assertTrue(decodedWire[1].text.contains("[附带一张图片]"))
+        assertEquals("帮我加一节机器学习课", AiChatHistoryStore.deriveTitle(messages))
+    }
+
+    @Test
+    fun deepSeekWavHeaderMatches16kMonoPcmSpec() {
+        val pcmSize = 32000
+        val header = DeepSeekWavEncoder.buildWavHeader(pcmSize)
+        assertEquals(44, header.size)
+        assertEquals("RIFF", String(header, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(header, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(header, 12, 4, Charsets.US_ASCII))
+        assertEquals("data", String(header, 36, 4, Charsets.US_ASCII))
+
+        fun readIntLE(offset: Int): Int =
+            (header[offset].toInt() and 0xFF) or
+                ((header[offset + 1].toInt() and 0xFF) shl 8) or
+                ((header[offset + 2].toInt() and 0xFF) shl 16) or
+                ((header[offset + 3].toInt() and 0xFF) shl 24)
+
+        assertEquals(pcmSize + 36, readIntLE(4))
+        assertEquals(16000, readIntLE(24))
+        assertEquals(32000, readIntLE(28))
+        assertEquals(pcmSize, readIntLE(40))
+    }
+
+    @Test
+    fun deepSeekAsrClientParsesTextAndHandlesAuthHeader() = runBlocking {
+        val tmpWav = File.createTempFile("asr_test_", ".wav").apply {
+            writeBytes(DeepSeekWavEncoder.buildWavHeader(1600) + ByteArray(1600))
+            deleteOnExit()
+        }
+        var seenAuth = ""
+        var seenContentType = ""
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                seenAuth = req.header("Authorization").orEmpty()
+                seenContentType = req.body?.contentType()?.toString().orEmpty()
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(
+                        """{"request_id":"req_1","text":"明天上午第二节什么课","duration_ms":1800}"""
+                            .toResponseBody("application/json".toMediaType())
+                    )
+                    .build()
+            }
+            .build()
+
+        val client = DeepSeekAsrClient(httpClient = mockClient)
+        val text = client.transcribe("sk-test-123", tmpWav)
+        assertEquals("Bearer sk-test-123", seenAuth)
+        assertTrue(seenContentType.startsWith("multipart/form-data"))
+        assertEquals("明天上午第二节什么课", text)
+    }
+
+    @Test
+    fun deepSeekAsrMapsErrorCodesToChineseMessages() = runBlocking {
+        val tmpWav = File.createTempFile("asr_err_", ".wav").apply {
+            writeBytes(DeepSeekWavEncoder.buildWavHeader(1600) + ByteArray(1600))
+            deleteOnExit()
+        }
+
+        fun clientReturning(code: Int): DeepSeekAsrClient {
+            val http = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("ERR")
+                        .body(
+                            """{"error":{"message":"boom"}}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+            return DeepSeekAsrClient(httpClient = http)
+        }
+
+        val unauthorized = runCatching { clientReturning(401).transcribe("sk-bad", tmpWav) }
+            .exceptionOrNull()
+        assertNotNull(unauthorized)
+        assertTrue(unauthorized!!.message.orEmpty().contains("API Key 无效"))
+
+        val tooLarge = runCatching { clientReturning(413).transcribe("sk-ok", tmpWav) }
+            .exceptionOrNull()
+        assertNotNull(tooLarge)
+        assertTrue(tooLarge!!.message.orEmpty().contains("录音文件过大"))
+
+        val rateLimited = runCatching { clientReturning(429).transcribe("sk-ok", tmpWav) }
+            .exceptionOrNull()
+        assertNotNull(rateLimited)
+        assertTrue(rateLimited!!.message.orEmpty().contains("过于频繁"))
     }
 }

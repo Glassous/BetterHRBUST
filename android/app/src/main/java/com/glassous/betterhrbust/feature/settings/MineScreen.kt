@@ -63,8 +63,9 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
-import com.glassous.betterhrbust.feature.timetable.NoticeKeyDialog
-import com.glassous.betterhrbust.feature.timetable.NoticeKeyStore
+import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
+import com.glassous.betterhrbust.feature.ai.AiAssistantSettings
+import com.glassous.betterhrbust.feature.ai.AiSettingsBottomSheet
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,15 +140,31 @@ fun MineScreen(
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    val noticeKeyStore = remember { NoticeKeyStore(context) }
-    var showNoticeKeyDialog by remember { mutableStateOf(false) }
-    var noticeKeyConfigured by remember { mutableStateOf(noticeKeyStore.configured) }
+    // AI 模型设置：与 AI 助手页顶栏设置复用同一套底部面板（同一份加密密钥存储）
+    val aiConfigStore = remember { AiAssistantConfigStore(context) }
+    var showAiSettingsSheet by remember { mutableStateOf(false) }
+    var aiSettings by remember {
+        mutableStateOf(
+            runCatching { aiConfigStore.loadSettings() }
+                .getOrDefault(AiAssistantSettings())
+        )
+    }
 
-    if (showNoticeKeyDialog) {
-        NoticeKeyDialog(
-            onDismiss = {
-                showNoticeKeyDialog = false
-                noticeKeyConfigured = noticeKeyStore.configured
+    if (showAiSettingsSheet) {
+        AiSettingsBottomSheet(
+            settings = aiSettings,
+            onDismiss = { showAiSettingsSheet = false },
+            onSave = { apiKey, clearKey, baseUrl, model, sendProfile ->
+                if (clearKey) {
+                    aiConfigStore.clearApiKey()
+                } else if (apiKey.isNotBlank()) {
+                    aiConfigStore.saveApiKey(apiKey.trim())
+                }
+                aiSettings = aiConfigStore.savePreferences(
+                    baseUrl = baseUrl,
+                    model = model,
+                    sendMaskedProfile = sendProfile
+                )
             }
         )
     }
@@ -484,15 +501,15 @@ fun MineScreen(
                         )
                         MineActionRow(
                             icon = Icons.Default.AutoAwesome,
-                            title = "DeepSeek API Key",
-                            subtitle = if (noticeKeyConfigured) {
-                                "已在本机加密保存 · 用于 AI 通知调课与补课导入"
+                            title = "AI 模型设置",
+                            subtitle = if (aiSettings.apiKeyConfigured) {
+                                "已配置 ${aiSettings.model} · 用于 AI 助手对话与通知调课识别"
                             } else {
-                                "未配置 · 配置后可通过底栏 AI 按钮识别调课通知"
+                                "未配置 · 填入 DeepSeek API Key 后即可使用 AI 助手"
                             },
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = { showNoticeKeyDialog = true }
+                            onClick = { showAiSettingsSheet = true }
                         )
                     }
                 }

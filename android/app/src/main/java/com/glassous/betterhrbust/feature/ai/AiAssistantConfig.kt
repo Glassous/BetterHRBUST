@@ -18,7 +18,6 @@ data class AiAssistantSettings(
     companion object {
         const val DEFAULT_BASE_URL = "https://api.deepseek.com/chat/completions"
         const val DEFAULT_MODEL = "deepseek-flash"
-        const val CHAT_MODEL = "deepseek-chat"
     }
 
     val isDeepSeekOfficial: Boolean
@@ -33,14 +32,19 @@ class AiAssistantConfigStore(context: Context) {
     private val keyStore = NoticeKeyStore(appContext)
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun loadSettings(): AiAssistantSettings = AiAssistantSettings(
-        apiKeyConfigured = keyStore.configured,
-        baseUrl = prefs.getString(KEY_BASE_URL, AiAssistantSettings.DEFAULT_BASE_URL)
-            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL },
-        model = prefs.getString(KEY_MODEL, AiAssistantSettings.DEFAULT_MODEL)
-            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_MODEL },
-        sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true)
-    ).also { cachedSettings = it }
+    fun loadSettings(): AiAssistantSettings {
+        val baseUrl = prefs.getString(KEY_BASE_URL, AiAssistantSettings.DEFAULT_BASE_URL)
+            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }
+        val rawModel = prefs.getString(KEY_MODEL, AiAssistantSettings.DEFAULT_MODEL)
+            ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_MODEL }
+        val model = normalizeModel(baseUrl, rawModel)
+        return AiAssistantSettings(
+            apiKeyConfigured = keyStore.configured,
+            baseUrl = baseUrl,
+            model = model,
+            sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true)
+        ).also { cachedSettings = it }
+    }
 
     fun readApiKey(): String = keyStore.read()
 
@@ -60,7 +64,7 @@ class AiAssistantConfigStore(context: Context) {
         sendMaskedProfile: Boolean
     ): AiAssistantSettings {
         val normalizedUrl = normalizeChatEndpoint(baseUrl)
-        val normalizedModel = model.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL }
+        val normalizedModel = normalizeModel(normalizedUrl, model)
         prefs.edit()
             .putString(KEY_BASE_URL, normalizedUrl)
             .putString(KEY_MODEL, normalizedModel)
@@ -87,6 +91,16 @@ class AiAssistantConfigStore(context: Context) {
             if (trimmed.endsWith("/chat/completions", ignoreCase = true)) return trimmed
             if (trimmed.endsWith("/v1", ignoreCase = true)) return "$trimmed/chat/completions"
             return "$trimmed/chat/completions"
+        }
+
+        private fun normalizeModel(baseUrl: String, rawModel: String): String {
+            val trimmed = rawModel.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL }
+            val isOfficial = baseUrl.trim().lowercase().contains("api.deepseek.com")
+            return if (isOfficial && trimmed.equals("deepseek-chat", ignoreCase = true)) {
+                AiAssistantSettings.DEFAULT_MODEL
+            } else {
+                trimmed
+            }
         }
     }
 }

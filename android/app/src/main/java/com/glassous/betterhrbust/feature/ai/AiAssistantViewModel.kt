@@ -18,11 +18,8 @@ import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
-import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.SchoolCalendar
 import com.glassous.betterhrbust.core.util.TimetableOverrides
-import com.glassous.betterhrbust.feature.timetable.SectionMode
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,34 +38,28 @@ import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
-
-data class WelcomeContextSummary(
-    val dateLabel: String = "",
-    val weekLabel: String = "",
-    val todayCourseCount: Int? = null,
-    val gpaLabel: String? = null,
-    val studentClass: String = "",
-    val isLoggedIn: Boolean = false
-)
 
 class AiAssistantViewModel : ViewModel() {
 
     private val app: BetterHrbustApp get() = BetterHrbustApp.instance
     private val configStore: AiAssistantConfigStore by lazy { AiAssistantConfigStore(app) }
+    private val historyStore: AiChatHistoryStore by lazy { AiChatHistoryStore(app.database.aiChatSessionDao()) }
     private val transport: AiChatTransport = DeepSeekAssistantClient()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     var settings by mutableStateOf(AiAssistantConfigStore.peekCachedSettings() ?: AiAssistantSettings())
         private set
 
-    var welcomeSummary by mutableStateOf(WelcomeContextSummary())
+    var messages by mutableStateOf<List<AiChatMessage>>(emptyList())
         private set
 
-    var messages by mutableStateOf<List<AiChatMessage>>(emptyList())
+    var historySessions by mutableStateOf<List<AiChatSessionSummary>>(emptyList())
+        private set
+
+    var currentSessionId by mutableStateOf<String?>(null)
         private set
 
     var inputText by mutableStateOf("")
@@ -87,7 +78,10 @@ class AiAssistantViewModel : ViewModel() {
     var transientToast by mutableStateOf("")
 
     private var wireHistory = mutableListOf<WireMessage>()
+    private var currentSessionCreatedAt: Long? = null
     private var activeJob: Job? = null
+    private var historyObserverJob: Job? = null
+    private var observedStudentId: String? = null
     private var boundStudentId: String? = null
     private val ownedThumbnails = mutableListOf<Bitmap>()
 
@@ -101,79 +95,37 @@ class AiAssistantViewModel : ViewModel() {
             val loadedSettings = withContext(Dispatchers.IO) { configStore.loadSettings() }
             settings = loadedSettings
 
-            // 首次进入页面时避开前 140ms 共享元素展开关键帧，防止 Room JSON 反序列化引发 GC 抖动
+            // 首次进入页面时避开前 140ms 共享元素展开关键帧，避免状态切换引发 GC 抖动
             if (deferForTransition) {
                 delay(140L)
             }
 
-            val (studentId, summary) = loadWelcomeSummary()
+            val studentId = resolveStudentId()
             val prev = boundStudentId
             if (prev != null && prev != studentId) {
                 resetConversationInternal(keepToast = false)
                 transientToast = "检测到账号已切换，已重置对话"
             }
             boundStudentId = studentId
-            welcomeSummary = summary
+            ensureHistoryObserved(studentId)
         }
     }
 
-    /** 仅并行读取欢迎页必需的 4 项本地缓存，跳过 exams/curriculum/currentCourses/notices。 */
-    private suspend fun loadWelcomeSummary(): Pair<String, WelcomeContextSummary> = withContext(Dispatchers.IO) {
-        val prefs = app.preferencesManager.preferencesFlow.first()
-        val repo = app.academicRepository
-        val today = LocalDate.now()
-        val maxWeeks = prefs.semesterTeachingWeeks.coerceIn(1, 26)
-        val firstMonday = AiAssistantToolset.resolveSemesterFirstMonday(
-            today = today,
-            currentWeek = prefs.currentWeek,
-            referenceDate = prefs.currentWeekReferenceDate,
-            maxTeachingWeeks = maxWeeks
-        )
-        val currentWeek = if (firstMonday != null) {
-            val w = (java.time.temporal.ChronoUnit.DAYS.between(firstMonday, today) / 7 + 1).toInt()
-            if (w in 1..maxWeeks) w else prefs.currentWeek.coerceIn(1, maxWeeks)
-        } else {
-            prefs.currentWeek.coerceIn(1, maxWeeks)
-        }
-
-        val sid = prefs.studentId
-        val uname = prefs.username
-        val (timetable, overrides, scores, profile) = coroutineScope {
-            val timetableDef = async { repo.getCachedTimetableOnce(sid) }
-            val overridesDef = async { repo.getTimetableOverridesSnapshot(sid) }
-            val scoresDef = async { repo.getCachedScoresOnce(sid)?.scores }
-            val profileDef = async { repo.getCachedProfileOnce(uname) }
-            Quadruple(timetableDef.await(), overridesDef.await(), scoresDef.await(), profileDef.await())
-        }
-
-        val todayCourses = if (timetable != null) {
-            TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells = timetable.cells,
-                week = currentWeek,
-                sectionMode = SectionMode.COMBINE,
-                overrides = overrides
-            ).count {
-                !it.isMovedOut &&
-                    it.day == today.dayOfWeek.value &&
-                    AcademicParsers.isCourseActiveInWeek(it.weeks, currentWeek)
+    private fun ensureHistoryObserved(studentId: String) {
+        if (observedStudentId == studentId && historyObserverJob?.isActive == true) return
+        observedStudentId = studentId
+        historyObserverJob?.cancel()
+        historyObserverJob = viewModelScope.launch {
+            historyStore.observeSessions(studentId).collect { sessions ->
+                historySessions = sessions
             }
-        } else null
-
-        val gpaText = scores?.takeIf { it.isNotEmpty() }?.let {
-            "GPA ${"%.2f".format(Locale.US, GpaCalculator.buildStats(it).gpa)}"
         }
-
-        sid to WelcomeContextSummary(
-            dateLabel = "${today.format(WELCOME_MONTH_DAY_FORMATTER)} ${AiAssistantPrompt.weekdayCn(today.dayOfWeek)}",
-            weekLabel = "第 $currentWeek 周",
-            todayCourseCount = todayCourses,
-            gpaLabel = gpaText,
-            studentClass = profile?.className.orEmpty(),
-            isLoggedIn = sid.isNotBlank()
-        )
     }
 
-    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    /** 仅读取当前登录学号（用于历史对话按学号隔离），不再为已移除的欢迎页上下文标签计算课表与 GPA。 */
+    private suspend fun resolveStudentId(): String = withContext(Dispatchers.IO) {
+        app.preferencesManager.preferencesFlow.first().studentId
+    }
 
     fun saveSettings(
         apiKeyInput: String,
@@ -254,6 +206,37 @@ class AiAssistantViewModel : ViewModel() {
     fun startNewChat() {
         resetConversationInternal(keepToast = false)
         refreshSettingsAndWelcome()
+    }
+
+    fun readApiKey(): String = configStore.readApiKey()
+
+    fun loadHistorySession(sessionId: String) {
+        if (isResponding) {
+            activeJob?.cancel()
+            activeJob = null
+            isResponding = false
+        }
+        viewModelScope.launch {
+            val loaded = historyStore.loadSession(sessionId)
+            if (loaded == null) {
+                transientToast = "该历史对话不存在或已被删除"
+                return@launch
+            }
+            resetConversationInternal(keepToast = false)
+            currentSessionId = loaded.id
+            currentSessionCreatedAt = loaded.createdAt
+            wireHistory.addAll(loaded.wireHistory)
+            messages = loaded.messages
+        }
+    }
+
+    fun deleteHistorySession(sessionId: String) {
+        viewModelScope.launch {
+            historyStore.deleteSession(sessionId)
+            if (currentSessionId == sessionId) {
+                resetConversationInternal(keepToast = false)
+            }
+        }
     }
 
     fun sendQuickPrompt(text: String) {
@@ -455,6 +438,9 @@ class AiAssistantViewModel : ViewModel() {
                         isLoading = false
                     )
                 }
+
+                // 仅当本轮成功完成回复后才保存/更新历史会话（新开对话或失败轮次绝不落盘）
+                persistCurrentSessionIfReady(snapshot.studentId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -498,6 +484,7 @@ class AiAssistantViewModel : ViewModel() {
                 prop.withStatus(ProposalStatus.DISMISSED, "已取消，未修改课表")
             } else prop
         }
+        persistExistingSessionIfAny()
     }
 
     fun confirmProposal(messageId: String, proposalId: String) {
@@ -607,6 +594,7 @@ class AiAssistantViewModel : ViewModel() {
                     "已写入课表（小组件或提醒刷新异常，可手动刷新）"
                 }
                 updateProposal(messageId, proposalId) { it.withStatus(ProposalStatus.APPLIED, okMsg) }
+                persistExistingSessionIfAny()
                 refreshSettingsAndWelcome()
             } catch (e: CancellationException) {
                 throw e
@@ -746,10 +734,40 @@ class AiAssistantViewModel : ViewModel() {
         }
     }
 
+    private suspend fun persistCurrentSessionIfReady(studentId: String) {
+        val saved = historyStore.saveOrUpdateSession(
+            sessionId = currentSessionId,
+            studentId = studentId,
+            messages = messages,
+            wireHistory = wireHistory,
+            existingCreatedAt = currentSessionCreatedAt
+        )
+        if (saved != null) {
+            currentSessionId = saved.id
+            currentSessionCreatedAt = saved.createdAt
+        }
+    }
+
+    private fun persistExistingSessionIfAny() {
+        val sid = currentSessionId ?: return
+        val studentId = boundStudentId ?: return
+        viewModelScope.launch {
+            historyStore.saveOrUpdateSession(
+                sessionId = sid,
+                studentId = studentId,
+                messages = messages,
+                wireHistory = wireHistory,
+                existingCreatedAt = currentSessionCreatedAt
+            )
+        }
+    }
+
     private fun resetConversationInternal(keepToast: Boolean) {
         activeJob?.cancel()
         activeJob = null
         isResponding = false
+        currentSessionId = null
+        currentSessionCreatedAt = null
         wireHistory.clear()
         messages = emptyList()
         replacePendingBitmap(null)
@@ -763,8 +781,6 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     companion object {
-        private val WELCOME_MONTH_DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
-
         private fun encodeCroppedJpeg(source: Bitmap, range: ClosedFloatingPointRange<Float>): String {
             require(!source.isRecycled && source.width > 0 && source.height > 0) { "图片无效，请重新选择" }
             val firstY = (range.start * source.height).roundToInt().coerceIn(0, source.height - 1)

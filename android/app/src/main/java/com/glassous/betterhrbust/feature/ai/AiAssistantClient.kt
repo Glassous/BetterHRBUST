@@ -18,10 +18,13 @@ import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -265,5 +268,81 @@ class DeepSeekAssistantClient(
                 }
             }
         }
+    }
+}
+
+/**
+ * DeepSeek 官方语音识别（ASR）客户端：
+ * - 接口：`POST https://api.deepseek.com/v1/tools/asr`
+ * - 格式：`multipart/form-data` 上传 `file`（16-bit PCM WAV / Ogg Opus，≤ 8 MiB，≤ 120s）
+ * - 响应：`{"request_id":"...","text":"...","duration_ms":...}`
+ */
+class DeepSeekAsrClient(
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build(),
+    private val endpoint: String = ASR_ENDPOINT
+) {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    suspend fun transcribe(apiKey: String, wavFile: File): String = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        require(cleanKey.isNotEmpty()) { "尚未配置 DeepSeek API Key，请先在设置中填写" }
+        require(wavFile.exists() && wavFile.length() > 44L) { "录音文件无效或过短，请重试" }
+        require(wavFile.length() <= MAX_AUDIO_BYTES) { "录音文件超过 8 MiB 限制，请缩短录音时长" }
+
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(
+                "file",
+                wavFile.name,
+                wavFile.asRequestBody("audio/wav".toMediaType())
+            )
+            .build()
+
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $cleanKey")
+            .post(body)
+            .build()
+
+        val call = httpClient.newCall(request)
+        val responseBody = suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val text = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            val msg = when (resp.code) {
+                                401 -> "DeepSeek API Key 无效或已过期"
+                                402 -> "DeepSeek 账户余额不足，请检查余额"
+                                413 -> "录音文件过大，请缩短语音时长后重试"
+                                429 -> "语音识别请求过于频繁，请稍后重试"
+                                in 500..599 -> "DeepSeek 语音服务暂时不可用（HTTP ${resp.code}）"
+                                else -> "语音识别失败（HTTP ${resp.code}）"
+                            }
+                            if (cont.isActive) cont.resumeWithException(IOException(msg))
+                            return
+                        }
+                        if (cont.isActive) cont.resume(text)
+                    }
+                }
+            })
+        }
+
+        val root = json.parseToJsonElement(responseBody).jsonObject
+        root["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    }
+
+    companion object {
+        const val ASR_ENDPOINT = "https://api.deepseek.com/v1/tools/asr"
+        private const val MAX_AUDIO_BYTES = 8L * 1024L * 1024L
     }
 }
