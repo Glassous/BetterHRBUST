@@ -47,7 +47,7 @@ class AiAssistantViewModel : ViewModel() {
     private val app: BetterHrbustApp get() = BetterHrbustApp.instance
     private val configStore: AiAssistantConfigStore by lazy { AiAssistantConfigStore(app) }
     private val historyStore: AiChatHistoryStore by lazy { AiChatHistoryStore(app.database.aiChatSessionDao()) }
-    private val transport: AiChatTransport = DeepSeekAssistantClient()
+    private val transport: AiChatTransport by lazy { DeepSeekAssistantClient() }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     var settings by mutableStateOf(AiAssistantConfigStore.peekCachedSettings() ?: AiAssistantSettings())

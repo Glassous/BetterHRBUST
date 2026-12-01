@@ -74,7 +74,7 @@ fun rememberVoiceInputController(
 ): VoiceInputController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val asrClient = remember { DeepSeekAsrClient() }
+    val asrClientLazy = remember { lazy { DeepSeekAsrClient() } }
 
     val latestUseDeepSeek by rememberUpdatedState(useDeepSeekAsr)
     val latestReadApiKey by rememberUpdatedState(readApiKey)
@@ -282,7 +282,7 @@ fun rememberVoiceInputController(
         transcribeJob?.cancel()
         transcribeJob = scope.launch {
             try {
-                val text = asrClient.transcribe(apiKey, wavFile)
+                val text = asrClientLazy.value.transcribe(apiKey, wavFile)
                 if (text.isNotBlank()) {
                     latestOnFinal(text)
                 } else {

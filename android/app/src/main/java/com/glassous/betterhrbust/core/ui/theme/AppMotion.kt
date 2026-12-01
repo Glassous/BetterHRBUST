@@ -56,8 +56,8 @@ object AppMotion {
     @OptIn(ExperimentalSharedTransitionApi::class)
     val sharedBoundsTransform = BoundsTransform { _, _ ->
         spring<Rect>(
-            dampingRatio = 0.90f,
-            stiffness = 540f
+            dampingRatio = 0.86f,
+            stiffness = 380f
         )
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -42,7 +43,8 @@ import com.glassous.betterhrbust.core.ui.theme.AppMotion
 enum class SecondarySharedOrigin(
     val containerKey: String,
     val titleKey: String?,
-    val cornerRadius: Dp
+    val cornerRadius: Dp,
+    val scaleOriginContent: Boolean = true
 ) {
     DASHBOARD_CLASSROOMS("card_dash_classrooms", "title_dash_classrooms", 24.dp),
     DASHBOARD_PROGRAM("card_dash_program", "title_dash_program", 24.dp),
@@ -58,7 +60,7 @@ enum class SecondarySharedOrigin(
     MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
     MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
-    DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp),
+    DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp, scaleOriginContent = false),
 
     /** 三级页面：全部公告 / 全部教学新闻，标题与二级分区标题共享 */
     PORTAL_NOTICES_ALL("card_portal_notices_all", "title_portal_notices_all", 16.dp),
@@ -163,6 +165,34 @@ fun SharedCardOriginContainer(
             with(sharedScope) {
                 val containerModifier = if (suppressShared) {
                     Modifier
+                } else if (!origin.scaleOriginContent) {
+                    // 图标型入口（如底栏 AI 圆形插画按钮）：
+                    // 保留与目标页的共享边界展开/收折轨迹，但源图标始终保持 1.0x 原尺寸不放大，
+                    // 展开时快速原位淡出、收起落位时柔和淡入，彻底避免小图标被拉伸成整屏巨图。
+                    Modifier.sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = origin.containerKey),
+                        animatedVisibilityScope = this@AnimatedContent,
+                        enter = fadeIn(
+                            animationSpec = tween(
+                                durationMillis = 140,
+                                delayMillis = 80,
+                                easing = AppMotion.EmphasizedDecelerate
+                            )
+                        ),
+                        exit = fadeOut(
+                            animationSpec = tween(
+                                durationMillis = 70,
+                                easing = AppMotion.EmphasizedAccelerate
+                            )
+                        ),
+                        boundsTransform = AppMotion.sharedBoundsTransform,
+                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                            contentScale = ContentScale.None,
+                            alignment = Alignment.Center
+                        ),
+                        clipInOverlayDuringTransition = OverlayClip(shape),
+                        zIndexInOverlay = 0f
+                    )
                 } else {
                     Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(key = origin.containerKey),

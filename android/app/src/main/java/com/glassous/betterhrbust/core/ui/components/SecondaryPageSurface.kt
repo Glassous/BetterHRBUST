@@ -101,18 +101,28 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
             // 1) 目标页只在全屏尺寸下测量一次，进出缩放全程 GPU 矩阵变换，彻底消除从 60dp 圆形按钮展开/收起时的逐帧重排卡顿；
             // 2) OverlayClip 仅在转场叠加期生效，引用稳定不会在动画中途反复失效。
             val overlayClip = remember(origin) { OverlayClip(RoundedCornerShape(origin.cornerRadius)) }
+            val surfaceEnter = if (origin.scaleOriginContent) {
+                fadeIn(animationSpec = AppMotion.sharedFadeInSpec)
+            } else {
+                fadeIn(animationSpec = tween(durationMillis = 120, easing = AppMotion.EmphasizedDecelerate))
+            }
+            val surfaceExit = if (origin.scaleOriginContent) {
+                fadeOut(animationSpec = AppMotion.sharedFadeOutSpec)
+            } else {
+                fadeOut(animationSpec = tween(durationMillis = 140, easing = AppMotion.EmphasizedAccelerate))
+            }
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = origin.containerKey),
                 animatedVisibilityScope = this@SecondaryPageSurface,
-                enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-                exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+                enter = surfaceEnter,
+                exit = surfaceExit,
                 boundsTransform = AppMotion.sharedBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter
                 ),
                 clipInOverlayDuringTransition = overlayClip,
-                zIndexInOverlay = 0f
+                zIndexInOverlay = 0.5f
             )
         }
     } else {
