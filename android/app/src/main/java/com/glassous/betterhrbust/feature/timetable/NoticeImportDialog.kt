@@ -90,6 +90,7 @@ import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
@@ -613,11 +614,18 @@ fun NoticeImportScreen(
         }
     }
 
-    Box(
+    PageBackdropBox(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .imePadding()
+            .imePadding(),
+        topBar = {
+            FixedPageTopBar(
+                title = "AI 通知导入",
+                onBack = { if (!vm.isSaving) onBack() },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -1074,12 +1082,6 @@ fun NoticeImportScreen(
                 }
             }
         }
-
-        FixedPageTopBar(
-            title = "AI 通知导入",
-            onBack = { if (!vm.isSaving) onBack() },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
     }
 
     if (showKeyDialog) {

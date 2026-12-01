@@ -49,6 +49,7 @@ import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -101,10 +102,11 @@ fun CourseLibraryScreen(
         }
     }
 
-    Box(
+    PageBackdropBox(
         modifier = modifier
             .fillMaxSize()
-            .clearFocusOnTapOutside()
+            .clearFocusOnTapOutside(),
+        topBar = { FixedPageTopBar(title = "课程库检索", onBack = onBack) }
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -264,8 +266,6 @@ fun CourseLibraryScreen(
                 )
             }
         }
-
-        FixedPageTopBar(title = "课程库检索", onBack = onBack)
 
         selected?.let { course ->
             CourseInfoSheet(

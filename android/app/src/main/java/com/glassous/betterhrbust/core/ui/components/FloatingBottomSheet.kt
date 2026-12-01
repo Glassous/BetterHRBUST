@@ -46,14 +46,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -183,6 +186,54 @@ data class FloatingSheetConcentricMetrics(
 val LocalFloatingSheetMetrics = compositionLocalOf { FloatingSheetConcentricMetrics() }
 
 private val LocalFloatingSheetDragging = compositionLocalOf { false }
+
+/**
+ * 同窗口内悬浮 BottomSheet 宿主状态：
+ * 让 [FloatingBottomSheet] 在主窗口顶层渲染，从而能够通过 `LocalRootBackdrop` 采样底层页面内容。
+ */
+@Stable
+class FloatingBottomSheetHostState {
+    internal data class Entry(
+        val id: Any,
+        val contentState: MutableState<@Composable () -> Unit>,
+    )
+
+    internal val entries = mutableStateListOf<Entry>()
+
+    internal fun attach(id: Any, contentState: MutableState<@Composable () -> Unit>) {
+        if (entries.none { it.id == id }) {
+            entries.add(Entry(id, contentState))
+        }
+    }
+
+    internal fun detach(id: Any) {
+        entries.removeAll { it.id == id }
+    }
+}
+
+@Composable
+fun rememberFloatingBottomSheetHostState(): FloatingBottomSheetHostState =
+    remember { FloatingBottomSheetHostState() }
+
+val LocalFloatingBottomSheetHost = compositionLocalOf<FloatingBottomSheetHostState?> { null }
+
+/**
+ * 放置在根布局最顶层的悬浮 BottomSheet 宿主容器。
+ */
+@Composable
+fun FloatingBottomSheetHost(
+    hostState: FloatingBottomSheetHostState,
+    modifier: Modifier = Modifier,
+) {
+    if (hostState.entries.isEmpty()) return
+    Box(modifier = modifier.fillMaxSize()) {
+        hostState.entries.forEach { entry ->
+            androidx.compose.runtime.key(entry.id) {
+                entry.contentState.value.invoke()
+            }
+        }
+    }
+}
 
 /**
  * 控制 [FloatingBottomSheet] 的展开/收起状态。
@@ -399,18 +450,10 @@ fun FloatingBottomSheet(
     val layoutDirection = LocalLayoutDirection.current
     val isDark = LocalDarkTheme.current
     val isTablet = isTabletDevice()
+    val hostState = LocalFloatingBottomSheetHost.current
 
-    Dialog(
-        onDismissRequest = { /* 由内部动画与 PredictiveBackHandler 接管 */ },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false
-        )
-    ) {
+    val sheetOverlay: @Composable (dialogWindow: android.view.Window?) -> Unit = { dialogWindow ->
         val view = LocalView.current
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
 
         // 探测真机屏幕物理底部圆角（API 31+）
         var detectedScreenBottomCornerDp by remember { mutableStateOf<Dp?>(null) }
@@ -879,13 +922,28 @@ fun FloatingBottomSheet(
                         )
                         .nestedScroll(nestedScrollConnection)
                 ) {
+                    val rootBackdrop = LocalRootBackdrop.current
+                    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+                    val translucentContainerColor = if (containerColor == Color.Transparent) {
+                        Color.Transparent
+                    } else {
+                        containerColor.copy(alpha = if (isDark) 0.76f else 0.80f)
+                    }
                     Surface(
                         modifier = modifier
                             .fillMaxWidth()
                             .heightIn(max = currentMaxCardHeight)
-                            .border(width = 1.dp, color = outlineColor, shape = resolvedShape),
+                            .glassSurface(
+                                backdrop = rootBackdrop,
+                                shape = { resolvedShape },
+                                tintColor = translucentContainerColor,
+                                blurRadius = 26.dp,
+                                refractionHeight = 16.dp,
+                                refractionAmount = 32.dp,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                            ),
                         shape = resolvedShape,
-                        color = containerColor,
+                        color = Color.Transparent,
                         contentColor = contentColor
                     ) {
                         CompositionLocalProvider(
@@ -911,6 +969,32 @@ fun FloatingBottomSheet(
                     }
                 }
             }
+        }
+    }
+
+    if (hostState != null) {
+        val entryId = remember { Any() }
+        val overlayContentState = remember { mutableStateOf<@Composable () -> Unit>({}) }
+        overlayContentState.value = { sheetOverlay(null) }
+        DisposableEffect(hostState) {
+            hostState.attach(entryId, overlayContentState)
+            onDispose {
+                hostState.detach(entryId)
+            }
+        }
+    } else {
+        Dialog(
+            onDismissRequest = { /* 由内部动画与 PredictiveBackHandler 接管 */ },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            val view = LocalView.current
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            sheetOverlay(dialogWindow)
         }
     }
 }

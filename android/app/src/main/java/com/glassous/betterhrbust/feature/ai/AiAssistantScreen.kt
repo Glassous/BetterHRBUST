@@ -95,6 +95,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -138,15 +139,21 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.betterhrbust.core.ui.components.GlassTopBarIconButton
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
+import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
 import com.glassous.betterhrbust.core.ui.components.PageTopBarHeight
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.glassSurface
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.text.SimpleDateFormat
 import java.time.LocalTime
 import java.util.Date
@@ -260,15 +267,19 @@ fun AiAssistantScreen(
         112.dp
     }
 
+    val aiContentBackdrop = rememberLayerBackdrop()
+
     // 页面底色由外层 SecondaryPageSurface 统一绘制，这里不再重复铺一层不透明 background，
     // 否则输入胶囊背后的容器会被这层二次填充挡住，透明胶囊也无法真正穿透到页面底色。
     Box(
         modifier = modifier.fillMaxSize()
     ) {
         // 内容层铺满整屏，不再为输入区预留布局高度：输入区以悬浮方式叠加在其之上，
-        // 只有 1dp 描边可见、背后无任何填充容器，滚动时内容可真正从输入区背后穿过。
+        // 滚动时内容可真正从输入区与顶栏按钮背后穿过并参与高斯模糊/液态玻璃采样。
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(aiContentBackdrop),
             contentAlignment = Alignment.TopCenter
         ) {
             if (vm.messages.isEmpty()) {
@@ -327,65 +338,66 @@ fun AiAssistantScreen(
             }
         }
 
-        // 悬浮多模态输入区（严格对齐 ime ∪ navigationBars）：
-        // 作为内容层之上的浮层绘制，自身不含任何填充，只有 1dp 描边可见。
-        AiComposerDock(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .onSizeChanged { composerHeightPx = it.height },
-            inputText = vm.inputText,
-            onInputChange = {
-                vm.inputText = it
-                if (voiceNoticeTip.isNotBlank() && it.isNotEmpty()) voiceNoticeTip = ""
-            },
-            inputFocusRequester = inputFocusRequester,
-            isResponding = vm.isResponding,
-            isDecodingImage = vm.isDecodingImage,
-            pendingBitmap = vm.pendingBitmap,
-            hasCrop = vm.pendingCropRange.start > 0.01f || vm.pendingCropRange.endInclusive < 0.99f,
-            voiceController = voiceController,
-            voiceNoticeTip = voiceNoticeTip,
-            onDismissVoiceTip = { voiceNoticeTip = "" },
-            onTriggerVoice = triggerVoiceInput,
-            onCancelVoice = {
-                voiceNoticeTip = ""
-                voiceController.cancelListening()
-            },
-            onPickImage = {
-                imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            },
-            onOpenCrop = { showCropSheet = true },
-            onClearImage = { vm.clearPendingImage() },
-            onSend = {
-                voiceNoticeTip = ""
-                if (voiceController.isListening || voiceController.isTranscribing) {
-                    voiceController.stopListening()
-                }
-                vm.sendMessage()
-            },
-            onStop = { vm.stopGeneration() }
-        )
+        CompositionLocalProvider(LocalPageContentBackdrop provides aiContentBackdrop) {
+            // 悬浮多模态输入区（严格对齐 ime ∪ navigationBars）
+            AiComposerDock(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { composerHeightPx = it.height },
+                inputText = vm.inputText,
+                onInputChange = {
+                    vm.inputText = it
+                    if (voiceNoticeTip.isNotBlank() && it.isNotEmpty()) voiceNoticeTip = ""
+                },
+                inputFocusRequester = inputFocusRequester,
+                isResponding = vm.isResponding,
+                isDecodingImage = vm.isDecodingImage,
+                pendingBitmap = vm.pendingBitmap,
+                hasCrop = vm.pendingCropRange.start > 0.01f || vm.pendingCropRange.endInclusive < 0.99f,
+                voiceController = voiceController,
+                voiceNoticeTip = voiceNoticeTip,
+                onDismissVoiceTip = { voiceNoticeTip = "" },
+                onTriggerVoice = triggerVoiceInput,
+                onCancelVoice = {
+                    voiceNoticeTip = ""
+                    voiceController.cancelListening()
+                },
+                onPickImage = {
+                    imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onOpenCrop = { showCropSheet = true },
+                onClearImage = { vm.clearPendingImage() },
+                onSend = {
+                    voiceNoticeTip = ""
+                    if (voiceController.isListening || voiceController.isTranscribing) {
+                        voiceController.stopListening()
+                    }
+                    vm.sendMessage()
+                },
+                onStop = { vm.stopGeneration() }
+            )
 
-        // 顶部渐隐固定顶栏（固定贴齐状态栏下方，键盘弹出时绝不被顶出屏幕）
-        AiAssistantTopBar(
-            hasConversation = vm.messages.isNotEmpty(),
-            historyCount = vm.historySessions.size,
-            onBack = {
-                if (voiceController.isListening || voiceController.isTranscribing) {
-                    voiceController.stopListening()
-                }
-                onBack()
-            },
-            onOpenHistory = { showHistorySheet = true },
-            onNewChat = {
-                voiceNoticeTip = ""
-                if (voiceController.isListening || voiceController.isTranscribing) {
-                    voiceController.stopListening()
-                }
-                vm.startNewChat()
-            },
-            onOpenSettings = { showSettingsSheet = true }
-        )
+            // 顶部渐隐固定顶栏（固定贴齐状态栏下方，键盘弹出时绝不被顶出屏幕）
+            AiAssistantTopBar(
+                hasConversation = vm.messages.isNotEmpty(),
+                historyCount = vm.historySessions.size,
+                onBack = {
+                    if (voiceController.isListening || voiceController.isTranscribing) {
+                        voiceController.stopListening()
+                    }
+                    onBack()
+                },
+                onOpenHistory = { showHistorySheet = true },
+                onNewChat = {
+                    voiceNoticeTip = ""
+                    if (voiceController.isListening || voiceController.isTranscribing) {
+                        voiceController.stopListening()
+                    }
+                    vm.startNewChat()
+                },
+                onOpenSettings = { showSettingsSheet = true }
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -456,9 +468,9 @@ private fun AiAssistantTopBar(
     val backgroundColor = MaterialTheme.colorScheme.background
     val barFadeBrush = remember(backgroundColor) {
         Brush.verticalGradient(
-            0.00f to backgroundColor,
-            0.70f to backgroundColor,
-            0.86f to backgroundColor.copy(alpha = 0.72f),
+            0.00f to backgroundColor.copy(alpha = 0.88f),
+            0.55f to backgroundColor.copy(alpha = 0.72f),
+            0.84f to backgroundColor.copy(alpha = 0.36f),
             1.00f to backgroundColor.copy(alpha = 0f)
         )
     }
@@ -468,7 +480,7 @@ private fun AiAssistantTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LocalTopContentInset.current)
-                .background(backgroundColor)
+                .background(backgroundColor.copy(alpha = 0.88f))
         )
         Box(
             modifier = Modifier
@@ -483,10 +495,9 @@ private fun AiAssistantTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FilledTonalIconButton(
+                GlassTopBarIconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(42.dp),
-                    shape = AppShapes.Pill
+                    size = 42.dp
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -505,10 +516,9 @@ private fun AiAssistantTopBar(
                     )
                 }
 
-                FilledTonalIconButton(
+                GlassTopBarIconButton(
                     onClick = onOpenHistory,
-                    modifier = Modifier.size(40.dp),
-                    shape = AppShapes.Pill
+                    size = 40.dp
                 ) {
                     Icon(
                         imageVector = Icons.Default.History,
@@ -518,10 +528,9 @@ private fun AiAssistantTopBar(
                 }
 
                 if (hasConversation) {
-                    FilledTonalIconButton(
+                    GlassTopBarIconButton(
                         onClick = onNewChat,
-                        modifier = Modifier.size(40.dp),
-                        shape = AppShapes.Pill
+                        size = 40.dp
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -531,10 +540,9 @@ private fun AiAssistantTopBar(
                     }
                 }
 
-                FilledTonalIconButton(
+                GlassTopBarIconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.size(40.dp),
-                    shape = AppShapes.Pill
+                    size = 40.dp
                 ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
@@ -1520,12 +1528,22 @@ private fun AiComposerDock(
             // 这里用 Box + shape 感知的 background/border，填充与描边都严格贴合 26dp 圆角。
             // 整条胶囊登记为 registerInputField()：点击输入框、麦克风、选图或发送按钮时，
             // 全局 clearFocusOnTapOutside 不会在按下瞬间收起键盘导致按钮下移失灵。
+            val contentBackdrop = LocalPageContentBackdrop.current
+            val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+            val translucentDockSurface = dockSurface.copy(alpha = if (isDark) 0.72f else 0.76f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .registerInputField()
-                    .background(dockSurface, RoundedCornerShape(26.dp))
-                    .border(1.dp, borderColor, RoundedCornerShape(26.dp))
+                    .glassSurface(
+                        backdrop = contentBackdrop,
+                        shape = { RoundedCornerShape(26.dp) },
+                        tintColor = translucentDockSurface,
+                        blurRadius = 22.dp,
+                        refractionHeight = 14.dp,
+                        refractionAmount = 26.dp,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                    )
                     .clip(RoundedCornerShape(26.dp))
             ) {
                 Row(

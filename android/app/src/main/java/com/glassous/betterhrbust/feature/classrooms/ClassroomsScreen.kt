@@ -47,6 +47,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.ErrorView
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
@@ -368,7 +369,10 @@ fun ClassroomsScreen(
     // ---------------- 页面 ----------------
 
     val listState = rememberLazyListState()
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "自习空教室", onBack = onBack) }
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -579,8 +583,6 @@ fun ClassroomsScreen(
                 }
             }
         }
-
-        FixedPageTopBar(title = "自习空教室", onBack = onBack)
 
         // 原地快捷登录：登录成功后关闭弹窗并重新拉取本页数据
         if (showLoginDialog) {

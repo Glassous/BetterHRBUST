@@ -25,6 +25,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
@@ -155,7 +156,10 @@ fun CoursesScreen(
     }
 
     val listState = rememberLazyListState()
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "我的课程名录", onBack = onBack) }
+    ) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing || isSyncing,
             onRefresh = { refreshAll() },
@@ -306,7 +310,6 @@ fun CoursesScreen(
                 }
             }
         }
-        FixedPageTopBar(title = "我的课程名录", onBack = onBack)
     }
 }
 

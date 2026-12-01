@@ -19,6 +19,7 @@ jsoup = "1.18.3"
 room = "2.8.5"
 datastore = "1.1.2"
 glance = "1.2.0"
+backdrop = "2.0.1"
 
 [libraries]
 # Core
@@ -62,6 +63,9 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 
 # Widget: Glance（Compose 风格的 AppWidget 框架）
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+
+# Liquid Glass & Blur Backdrop
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

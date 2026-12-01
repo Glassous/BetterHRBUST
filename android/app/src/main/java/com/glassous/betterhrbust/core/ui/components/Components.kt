@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,9 @@ import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
  * 页面大标题。
@@ -108,6 +113,65 @@ fun pageTopBarTopPadding(extra: Dp = 8.dp): Dp =
  * 使用方式：把列表 `contentPadding.top` 设为 [pageTopBarTopPadding]，
  * 顶栏与本页内容同处一个 `Box`（顶栏后放置即可覆盖在内容之上）。
  */
+/**
+ * 次级页面顶栏图标按钮：支持半透明高斯模糊与液态玻璃效果，采样 [LocalPageContentBackdrop]。
+ */
+@Composable
+fun GlassTopBarIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    content: @Composable () -> Unit,
+) {
+    val backdrop = LocalPageContentBackdrop.current
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val isDark = LocalDarkTheme.current
+    val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.66f else 0.72f)
+
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(size)
+            .glassSurface(
+                backdrop = backdrop,
+                shape = { AppShapes.Pill },
+                tintColor = tintColor,
+                blurRadius = 18.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 20.dp,
+                liquidGlassEnabled = liquidGlassEnabled,
+            ),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        content = content,
+    )
+}
+
+/**
+ * 为包含 [FixedPageTopBar] 的次级页面提供内容层 Backdrop 录制与注入。
+ */
+@Composable
+fun PageBackdropBox(
+    modifier: Modifier = Modifier,
+    topBar: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val contentBackdrop = rememberLayerBackdrop()
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(contentBackdrop),
+            content = content,
+        )
+        CompositionLocalProvider(LocalPageContentBackdrop provides contentBackdrop) {
+            topBar()
+        }
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FixedPageTopBar(
@@ -117,9 +181,9 @@ fun FixedPageTopBar(
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val barFadeBrush = Brush.verticalGradient(
-        0.00f to backgroundColor,
-        0.66f to backgroundColor,
-        0.84f to backgroundColor.copy(alpha = 0.72f),
+        0.00f to backgroundColor.copy(alpha = 0.88f),
+        0.55f to backgroundColor.copy(alpha = 0.72f),
+        0.84f to backgroundColor.copy(alpha = 0.36f),
         1.00f to backgroundColor.copy(alpha = 0f)
     )
     val sharedScope = LocalSharedTransitionScope.current
@@ -146,12 +210,12 @@ fun FixedPageTopBar(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 状态栏区域始终保持 100% 不透明，与顶栏上半部分无缝衔接
+        // 状态栏区域与顶栏上半部分平滑衔接
         Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LocalTopContentInset.current)
-                .background(backgroundColor)
+                .background(backgroundColor.copy(alpha = 0.88f))
         )
         Row(
             modifier = Modifier
@@ -162,14 +226,9 @@ fun FixedPageTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
-                FilledTonalIconButton(
+                GlassTopBarIconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(44.dp),
-                    shape = AppShapes.Pill,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = defaultTonalCardColor(),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                    size = 44.dp
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,

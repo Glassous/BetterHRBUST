@@ -20,6 +20,7 @@ import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -86,7 +87,10 @@ fun ProfileScreen(
 
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "学籍档案", onBack = onBack) }
+    ) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing || isSyncing,
             onRefresh = { refreshAll() },
@@ -242,7 +246,6 @@ fun ProfileScreen(
                 }
             }
         }
-        FixedPageTopBar(title = "学籍档案", onBack = onBack)
     }
 }
 

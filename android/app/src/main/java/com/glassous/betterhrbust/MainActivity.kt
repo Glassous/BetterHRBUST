@@ -74,7 +74,14 @@ import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
+import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetHost
+import com.glassous.betterhrbust.core.ui.components.LocalFloatingBottomSheetHost
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
+import com.glassous.betterhrbust.core.ui.components.LocalRootBackdrop
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOrigin
+import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetHostState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginState
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
@@ -184,30 +191,51 @@ class MainActivity : ComponentActivity() {
 
             // 固定使用与 Web 端一致的中性色板，不启用系统动态取色（Material You）
             BetterHRBUSTTheme(darkTheme = useDarkTheme) {
-                val resolvedAuthState = authState
-                if (resolvedAuthState == null || prefs == null) {
-                    // 首帧占位：仅渲染与主题一致的底色，等会话状态与偏好就绪后再决定落地页
-                    // （偏好需先到位，导航坞才能按持久化的折叠态首帧落位，避免可见的二次跳动）
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                    )
-                } else {
-                    // 只在「账号」变化时重建主界面：
-                    // 同一账号的重新登录（会话恢复）不重建，否则会把用户从二级页面
-                    // （如「更多 → 意见反馈」）踢回概览页，丢失页面状态。
-                    // 重新登录后的数据同步由 MainAppScaffold 内的会话恢复逻辑单独负责。
-                    key((resolvedAuthState as? AuthState.Authenticated)?.studentId) {
-                    MainAppScaffold(
-                        authState = resolvedAuthState,
-                        isSessionExpired = isSessionExpired,
-                        shouldPromptReLogin = shouldPromptReLogin,
-                        sessionPromptDismissed = sessionPromptDismissed,
-                        dockCollapsed = prefs?.navigationDockCollapsed ?: false,
-                        pendingTab = requestedTab,
-                        onPendingTabHandled = ::consumePendingTab
-                    )
+                val rootBackdrop = rememberLayerBackdrop()
+                val sheetHostState = rememberFloatingBottomSheetHostState()
+                val liquidGlassEnabled = prefs?.liquidGlassEnabled ?: true
+
+                CompositionLocalProvider(
+                    LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                    LocalFloatingBottomSheetHost provides sheetHostState,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(rootBackdrop)
+                        ) {
+                            val resolvedAuthState = authState
+                            if (resolvedAuthState == null || prefs == null) {
+                                // 首帧占位：仅渲染与主题一致的底色，等会话状态与偏好就绪后再决定落地页
+                                // （偏好需先到位，导航坞才能按持久化的折叠态首帧落位，避免可见的二次跳动）
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.background)
+                                )
+                            } else {
+                                // 只在「账号」变化时重建主界面：
+                                // 同一账号的重新登录（会话恢复）不重建，否则会把用户从二级页面
+                                // （如「更多 → 意见反馈」）踢回概览页，丢失页面状态。
+                                // 重新登录后的数据同步由 MainAppScaffold 内的会话恢复逻辑单独负责。
+                                key((resolvedAuthState as? AuthState.Authenticated)?.studentId) {
+                                    MainAppScaffold(
+                                        authState = resolvedAuthState,
+                                        isSessionExpired = isSessionExpired,
+                                        shouldPromptReLogin = shouldPromptReLogin,
+                                        sessionPromptDismissed = sessionPromptDismissed,
+                                        dockCollapsed = prefs?.navigationDockCollapsed ?: false,
+                                        pendingTab = requestedTab,
+                                        onPendingTabHandled = ::consumePendingTab
+                                    )
+                                }
+                            }
+                        }
+
+                        CompositionLocalProvider(LocalRootBackdrop provides rootBackdrop) {
+                            FloatingBottomSheetHost(hostState = sheetHostState)
+                        }
                     }
                 }
             }
@@ -1163,11 +1191,13 @@ fun MainPagerScreen(
         // 平板端：内容左让位随折叠进度收缩，折叠后页面可用宽度随之增大
         .navigationDockStartPadding(dockCollapseState)
 
+    val dockBackdrop = rememberLayerBackdrop()
+
     Box(modifier = containerModifier) {
         HorizontalPager(
             state = pagerState,
             key = { page -> page },
-            modifier = pagerModifier,
+            modifier = pagerModifier.layerBackdrop(dockBackdrop),
             beyondViewportPageCount = 3,
             userScrollEnabled = false,
         ) { page ->
@@ -1196,29 +1226,31 @@ fun MainPagerScreen(
             }
         }
 
-        NavigationDock(
-            destinations = dockDestinations,
-            selectedIndex = currentTab,
-            onSelected = onDockSelected,
-            collapseState = if (isTablet) dockCollapseState else null,
-            vertical = isTablet,
-            leadingAction = dockLeadingAction,
-            // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
-            // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
-            onManualCollapseChange = if (isTablet) {
-                { collapsed: Boolean ->
-                    dockCollapseState.markUserControlled()
-                    coroutineScope.launch {
-                        preferencesManager.setNavigationDockCollapsed(collapsed)
+        CompositionLocalProvider(LocalRootBackdrop provides dockBackdrop) {
+            NavigationDock(
+                destinations = dockDestinations,
+                selectedIndex = currentTab,
+                onSelected = onDockSelected,
+                collapseState = if (isTablet) dockCollapseState else null,
+                vertical = isTablet,
+                leadingAction = dockLeadingAction,
+                // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
+                // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
+                onManualCollapseChange = if (isTablet) {
+                    { collapsed: Boolean ->
+                        dockCollapseState.markUserControlled()
+                        coroutineScope.launch {
+                            preferencesManager.setNavigationDockCollapsed(collapsed)
+                        }
                     }
-                }
-            } else {
-                null
-            },
-            modifier = Modifier.align(
-                if (isTablet) Alignment.CenterStart else Alignment.BottomCenter
+                } else {
+                    null
+                },
+                modifier = Modifier.align(
+                    if (isTablet) Alignment.CenterStart else Alignment.BottomCenter
+                )
             )
-        )
+        }
     }
 }
 

@@ -34,6 +34,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
@@ -168,10 +169,11 @@ fun PortalNewsScreen(
 
 
 
-    Box(
+    PageBackdropBox(
         modifier = modifier
             .fillMaxSize()
-            .clearFocusOnTapOutside()
+            .clearFocusOnTapOutside(),
+        topBar = { FixedPageTopBar(title = "教务动态", onBack = onBack) }
     ) {
         AppPullToRefreshBox(
             isRefreshing = refreshing,
@@ -346,8 +348,6 @@ fun PortalNewsScreen(
                 }
             }
         }
-
-        FixedPageTopBar(title = "教务动态", onBack = onBack)
 
         if (articleVisible) {
             PortalArticleSheet(

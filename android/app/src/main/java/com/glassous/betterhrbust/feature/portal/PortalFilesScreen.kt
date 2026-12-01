@@ -25,6 +25,7 @@ import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.PortalCatalog
@@ -156,7 +157,10 @@ fun PortalFilesScreen(
 
     LaunchedEffect(Unit) { loadAll() }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "教务资料", onBack = onBack) }
+    ) {
         AppPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { loadAll(force = true) },
@@ -209,8 +213,6 @@ fun PortalFilesScreen(
                 }
             }
         }
-
-        FixedPageTopBar(title = "教务资料", onBack = onBack)
 
         if (articleVisible) {
             PortalArticleSheet(

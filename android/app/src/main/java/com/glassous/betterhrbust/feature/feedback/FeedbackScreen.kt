@@ -28,6 +28,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.Amber500
@@ -154,7 +155,10 @@ fun FeedbackScreen(
 
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "意见反馈", onBack = onBack) }
+    ) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -212,7 +216,6 @@ fun FeedbackScreen(
 
         item { PrivacyCard() }
     }
-        FixedPageTopBar(title = "意见反馈", onBack = onBack)
     }
 }
 

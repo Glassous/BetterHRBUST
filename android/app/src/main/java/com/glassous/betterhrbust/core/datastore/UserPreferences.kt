@@ -51,6 +51,8 @@ data class AppPreferences(
     val lastUpdateCheckAt: Long = 0L,
     /** 导航坞折叠态（用户手动在坞内展开 / 折叠后持久化，冷启动沿用） */
     val navigationDockCollapsed: Boolean = false,
+    /** 液态玻璃效果开关（默认开启；关闭后回退为纯高斯模糊，透明度保持一致） */
+    val liquidGlassEnabled: Boolean = true,
     /** 上课提示：课前 20 分钟提醒课程与教室，默认开启；全设备生效，小米呈现为超级岛，其余为实况 / 普通通知 */
     val classIslandReminder: Boolean = true,
     /** 「记住密码」保存的凭证（`学号\n混淆后的密码`），为空表示未保存 */
@@ -103,6 +105,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_SAVED_PASSWORD = stringPreferencesKey("saved_password")
         private val KEY_LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         private val KEY_NAVIGATION_DOCK_COLLAPSED = booleanPreferencesKey("navigation_dock_collapsed")
+        private val KEY_LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
         private val KEY_CLASS_ISLAND_REMINDER = booleanPreferencesKey("class_island_reminder")
         /**
          * 「记住密码」保存的凭证（`学号\n混淆后的密码`）。
@@ -160,6 +163,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             realName = prefs[KEY_REAL_NAME] ?: "",
             lastUpdateCheckAt = prefs[KEY_LAST_UPDATE_CHECK_AT] ?: 0L,
             navigationDockCollapsed = prefs[KEY_NAVIGATION_DOCK_COLLAPSED] ?: false,
+            liquidGlassEnabled = prefs[KEY_LIQUID_GLASS_ENABLED] ?: true,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
             savedCredential = prefs[KEY_SAVED_CREDENTIAL] ?: "",
             classroomDefaultAreaId = prefs[KEY_CLASSROOM_DEFAULT_AREA] ?: "",
@@ -284,6 +288,13 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     suspend fun setNavigationDockCollapsed(collapsed: Boolean) {
         store.edit { prefs ->
             prefs[KEY_NAVIGATION_DOCK_COLLAPSED] = collapsed
+        }
+    }
+
+    /** 切换液态玻璃效果（关闭后回退为纯高斯模糊） */
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        store.edit { prefs ->
+            prefs[KEY_LIQUID_GLASS_ENABLED] = enabled
         }
     }
 

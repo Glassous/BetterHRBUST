@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -67,7 +68,10 @@ fun NativeEntriesScreen(
         MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.primary
     )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "教务原生功能", onBack = onBack) }
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -193,8 +197,6 @@ fun NativeEntriesScreen(
                 )
             }
         }
-
-        FixedPageTopBar(title = "教务原生功能", onBack = onBack)
     }
 }
 

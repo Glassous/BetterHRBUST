@@ -94,6 +94,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.ui.isTabletDevice
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -466,12 +469,17 @@ fun NavigationDock(
     val tintColor = colorScheme.onPrimaryContainer
     val lensColor = colorScheme.primaryContainer
     val lensLiftColor = colorScheme.onPrimaryContainer
+    val rootBackdrop = LocalRootBackdrop.current
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val dockExportedBackdrop = rememberLayerBackdrop()
+
     val isDarkDock = colorScheme.surface.luminance() < 0.5f
-    val dockSurfaceColor = if (isDarkDock) Color(0xFF222836) else Color.White
+    val dockSurfaceColor = (if (isDarkDock) Color(0xFF222836) else Color.White)
+        .copy(alpha = if (isDarkDock) 0.68f else 0.72f)
     val dockBorderColor = if (isDarkDock) {
-        Color.White.copy(alpha = 0.08f)
+        Color.White.copy(alpha = 0.12f)
     } else {
-        colorScheme.outlineVariant.copy(alpha = 0.65f)
+        colorScheme.outlineVariant.copy(alpha = 0.55f)
     }
 
     val shadowColor = Color.Black
@@ -614,8 +622,6 @@ fun NavigationDock(
                     ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                     spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                 )
-                .background(color = dockSurfaceColor, shape = shape)
-                .border(width = 1.dp, color = dockBorderColor, shape = shape)
                 .onGloballyPositioned { coordinates ->
                     dockTopInWindow[0] = coordinates.positionInWindow().y
                 }
@@ -803,6 +809,21 @@ fun NavigationDock(
                     }
                 }
         ) {
+            // 外层胶囊玻璃背景置于独立子层，避免 drawBackdrop 裁切导致按压/拖拽时的选中大胶囊无法溢出轮廓
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .glassSurface(
+                        backdrop = rootBackdrop,
+                        shape = { shape },
+                        tintColor = dockSurfaceColor,
+                        blurRadius = 22.dp,
+                        refractionHeight = 14.dp,
+                        refractionAmount = 28.dp,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        exportedBackdrop = dockExportedBackdrop,
+                    )
+            )
             // 内容不裁剪：按压缩放 / 果冻拉伸的选中块允许溢出轮廓（交互反馈），
             // 静置态的圆角统一由同心几何保证（外层半径 = 内部胶囊半径 + 内边距）
             BoxWithConstraints(
@@ -851,20 +872,29 @@ fun NavigationDock(
                     15f / fontScale
                 ).sp
 
-                // ① 选中胶囊（lens）：绘制在内容之下
+                // ① 选中胶囊（lens）：独立层级，叠加在导航坞外层胶囊之上
+                val lensBackdrop = if (rootBackdrop != null) {
+                    rememberCombinedBackdrop(rootBackdrop, dockExportedBackdrop)
+                } else {
+                    null
+                }
+                val resolvedLensColor = lerp(
+                    lensColor,
+                    lensLiftColor,
+                    0.08f * lift.value.coerceIn(0f, 1f),
+                ).copy(alpha = if (isDarkDock) 0.56f else 0.64f)
                 Box(
                     modifier = Modifier
                         .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
-                        .drawBehind {
-                            drawRoundRect(
-                                color = lerp(
-                                    lensColor,
-                                    lensLiftColor,
-                                    0.08f * lift.value.coerceIn(0f, 1f),
-                                ),
-                                cornerRadius = CornerRadius(minOf(size.width, size.height) / 2f),
-                            )
-                        }
+                        .glassSurface(
+                            backdrop = lensBackdrop,
+                            shape = { CircleShape },
+                            tintColor = resolvedLensColor,
+                            blurRadius = 14.dp,
+                            refractionHeight = 10.dp,
+                            refractionAmount = 22.dp,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                        )
                 )
 
                 // ② 各目的地（图标 + 标签），被 lens 覆盖的部分渲染为主色
@@ -925,6 +955,8 @@ fun NavigationDock(
                         shadowColor = shadowColor,
                         shadowStrength = shadowStrength,
                         isDarkDock = isDarkDock,
+                        backdrop = rootBackdrop,
+                        liquidGlassEnabled = liquidGlassEnabled,
                     )
                     capsuleContent()
                 }
@@ -941,6 +973,8 @@ fun NavigationDock(
                         shadowColor = shadowColor,
                         shadowStrength = shadowStrength,
                         isDarkDock = isDarkDock,
+                        backdrop = rootBackdrop,
+                        liquidGlassEnabled = liquidGlassEnabled,
                     )
                     capsuleContent()
                 }
@@ -963,6 +997,8 @@ private fun DockLeadingCircleButton(
     shadowColor: Color,
     shadowStrength: Float,
     isDarkDock: Boolean,
+    backdrop: Backdrop? = null,
+    liquidGlassEnabled: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -1035,8 +1071,15 @@ private fun DockLeadingCircleButton(
                         ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                         spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                     )
-                    .background(color = surfaceColor, shape = CircleShape)
-                    .border(width = 1.dp, color = borderColor, shape = CircleShape)
+                    .glassSurface(
+                        backdrop = backdrop,
+                        shape = { CircleShape },
+                        tintColor = surfaceColor,
+                        blurRadius = 22.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 24.dp,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                    )
                     .clip(CircleShape)
                     .semantics {
                         contentDescription = action.contentDescription

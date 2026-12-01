@@ -41,6 +41,7 @@ import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
@@ -86,7 +87,10 @@ fun TeachingProcessScreen(
         loading = false
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "教学进程", onBack = onBack) }
+    ) {
         val loaded = data
         when {
             loading -> LoadingView(message = "正在读取教学进程…")
@@ -97,8 +101,6 @@ fun TeachingProcessScreen(
 
             else -> TeachingProcessContent(loaded)
         }
-        // 二级页面固定顶栏：标题与返回按钮不随内容滚动
-        FixedPageTopBar(title = "教学进程", onBack = onBack)
     }
 }
 

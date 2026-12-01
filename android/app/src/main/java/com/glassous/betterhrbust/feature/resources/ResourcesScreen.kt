@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -48,7 +49,10 @@ fun ResourcesScreen(onBack: () -> Unit) {
     }
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = Modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = "资料查找", onBack = onBack) }
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -133,6 +137,5 @@ fun ResourcesScreen(onBack: () -> Unit) {
             }
             item { TextButton(onClick = { open("http://jwzx.hrbust.edu.cn/homepage/info.do?columnId=344") }, shape = AppShapes.Pill) { Text("打开教务处资料下载原站") } }
         }
-        FixedPageTopBar(title = "资料查找", onBack = onBack)
     }
 }

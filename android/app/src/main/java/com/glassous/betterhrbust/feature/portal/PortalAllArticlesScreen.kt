@@ -41,6 +41,7 @@ import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.model.PortalPager
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -166,7 +167,10 @@ fun PortalAllArticlesScreen(
         openArticleById(item.articleId)
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PageBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        topBar = { FixedPageTopBar(title = column.title, onBack = onBack) }
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -292,8 +296,6 @@ fun PortalAllArticlesScreen(
                 PortalFootnote()
             }
         }
-
-        FixedPageTopBar(title = column.title, onBack = onBack)
 
         if (articleVisible) {
             PortalArticleSheet(
