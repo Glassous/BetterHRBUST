@@ -71,9 +71,16 @@ data object PortalAllNewsRoute
 @Serializable
 data object CourseLibraryRoute
 
-/** 教务原生功能入口（选课 / 等级考试报名 / 重修报名 / 改密，跳转教务原站） */
+/** 教务原生功能入口（选课 / 等级考试报名 / 重修报名 / 改密，跳转内置 Web 容器） */
 @Serializable
 data object NativeEntriesRoute
+
+/** 内置 Web 容器页面（用于承接教务原站业务页，自动携带登录状态） */
+@Serializable
+data class WebContainerRoute(
+    val url: String,
+    val title: String = "教务原站"
+)
 
 @Serializable
 data object FeedbackRoute

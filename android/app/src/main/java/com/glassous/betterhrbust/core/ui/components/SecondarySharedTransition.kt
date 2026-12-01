@@ -62,7 +62,13 @@ enum class SecondarySharedOrigin(
 
     /** 三级页面：全部公告 / 全部教学新闻，标题与二级分区标题共享 */
     PORTAL_NOTICES_ALL("card_portal_notices_all", "title_portal_notices_all", 16.dp),
-    PORTAL_NEWS_ALL("card_portal_news_all", "title_portal_news_all", 16.dp)
+    PORTAL_NEWS_ALL("card_portal_news_all", "title_portal_news_all", 16.dp),
+
+    /** 三级页面：教务原生功能入口 → 内置 Web 容器 */
+    NATIVE_ENTRY_COURSE("card_native_course", "title_native_course", 28.dp),
+    NATIVE_ENTRY_EXAM("card_native_exam", "title_native_exam", 28.dp),
+    NATIVE_ENTRY_RETAKE("card_native_retake", "title_native_retake", 28.dp),
+    NATIVE_ENTRY_PASSWORD("card_native_password", "title_native_password", 28.dp)
 }
 
 /** 顶层 [androidx.compose.animation.SharedTransitionLayout] 提供的共享作用域。 */

@@ -121,6 +121,7 @@ import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
+import com.glassous.betterhrbust.feature.webcontainer.WebContainerScreen
 import com.glassous.betterhrbust.navigation.*
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import kotlinx.coroutines.CancellationException
@@ -578,36 +579,38 @@ private enum class SecondaryPageId {
     PORTAL_ALL_NEWS,
     COURSE_LIBRARY,
     NATIVE_ENTRIES,
-    FEEDBACK
+    FEEDBACK,
+    WEB_CONTAINER
 }
 
 /** 当前打开的次级页面实例（携带共享元素来源与独立会话 ID，用于 ViewModelStore 生命周期隔离）。 */
 private data class SecondaryDestination(
     val id: SecondaryPageId,
     val origin: SecondarySharedOrigin?,
-    val sessionKey: Long
+    val sessionKey: Long,
+    val webUrl: String = "",
+    val webTitle: String = ""
 )
 
 /**
  * 二级 / 三级页面栈的持久化。
- *
- * 每层保存三个标量（id、origin、sessionKey），与单页时代的三元素格式完全兼容，
- * 升级后旧状态可直接恢复为一层栈。
  */
 private val SecondaryStackSaver = listSaver<MutableList<SecondaryDestination>, Any>(
     save = { stack ->
-        stack.flatMap { listOf(it.id.name, it.origin?.name ?: "", it.sessionKey) }
+        stack.flatMap { listOf(it.id.name, it.origin?.name ?: "", it.sessionKey, it.webUrl, it.webTitle) }
     },
     restore = { flat ->
         mutableStateListOf<SecondaryDestination>().apply {
-            flat.chunked(3).forEach { chunk ->
+            flat.chunked(5).forEach { chunk ->
                 if (chunk.size < 3) return@forEach
                 runCatching {
                     SecondaryDestination(
                         id = SecondaryPageId.valueOf(chunk[0] as String),
                         origin = (chunk[1] as String).takeIf { it.isNotEmpty() }
                             ?.let { SecondarySharedOrigin.valueOf(it) },
-                        sessionKey = (chunk[2] as Number).toLong()
+                        sessionKey = (chunk[2] as Number).toLong(),
+                        webUrl = chunk.getOrNull(3) as? String ?: "",
+                        webTitle = chunk.getOrNull(4) as? String ?: ""
                     )
                 }.getOrNull()?.let { add(it) }
             }
@@ -656,6 +659,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is CourseLibraryRoute, CourseLibraryRoute -> SecondaryPageId.COURSE_LIBRARY
     is NativeEntriesRoute, NativeEntriesRoute -> SecondaryPageId.NATIVE_ENTRIES
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
+    is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
     else -> null
 }
 
@@ -718,19 +722,41 @@ private fun MainPagerWithSecondaryHost(
     }
 
     /** 从主页打开二级页面：重置栈，避免上一次未关闭的层级残留。 */
-    fun openSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+    fun openSecondary(
+        id: SecondaryPageId,
+        origin: SecondarySharedOrigin?,
+        webUrl: String = "",
+        webTitle: String = ""
+    ) {
         resetPredictive()
         secondaryStack.clear()
         secondaryStack.add(
-            SecondaryDestination(id = id, origin = origin, sessionKey = nextSessionKey++)
+            SecondaryDestination(
+                id = id,
+                origin = origin,
+                sessionKey = nextSessionKey++,
+                webUrl = webUrl,
+                webTitle = webTitle
+            )
         )
     }
 
     /** 从二级页面打开三级页面：压栈，返回时回到上一级。 */
-    fun pushSecondary(id: SecondaryPageId, origin: SecondarySharedOrigin?) {
+    fun pushSecondary(
+        id: SecondaryPageId,
+        origin: SecondarySharedOrigin?,
+        webUrl: String = "",
+        webTitle: String = ""
+    ) {
         resetPredictive()
         secondaryStack.add(
-            SecondaryDestination(id = id, origin = origin, sessionKey = nextSessionKey++)
+            SecondaryDestination(
+                id = id,
+                origin = origin,
+                sessionKey = nextSessionKey++,
+                webUrl = webUrl,
+                webTitle = webTitle
+            )
         )
     }
 
@@ -775,10 +801,26 @@ private fun MainPagerWithSecondaryHost(
     val secondaryNavigator = remember {
         SecondaryPageNavigator(
             push = { route, origin ->
-                routeToSecondaryPageId(route)?.let { pushSecondary(it, origin) }
+                val webRoute = route as? WebContainerRoute
+                routeToSecondaryPageId(route)?.let {
+                    pushSecondary(
+                        id = it,
+                        origin = origin,
+                        webUrl = webRoute?.url.orEmpty(),
+                        webTitle = webRoute?.title.orEmpty()
+                    )
+                }
             },
             replace = { route, origin ->
-                routeToSecondaryPageId(route)?.let { openSecondary(it, origin) }
+                val webRoute = route as? WebContainerRoute
+                routeToSecondaryPageId(route)?.let {
+                    openSecondary(
+                        id = it,
+                        origin = origin,
+                        webUrl = webRoute?.url.orEmpty(),
+                        webTitle = webRoute?.title.orEmpty()
+                    )
+                }
             },
             pop = { closeSecondary() }
         )
@@ -948,6 +990,11 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.FEEDBACK -> FeedbackScreen(
                             onBack = { closeSecondary() },
                             onGoLogin = onGoLogin
+                        )
+                        SecondaryPageId.WEB_CONTAINER -> WebContainerScreen(
+                            url = page.webUrl,
+                            title = page.webTitle,
+                            onBack = { closeSecondary() }
                         )
                     }
                 }

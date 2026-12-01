@@ -120,9 +120,8 @@ fn create_window(
 }
 
 /// 导航守卫判定：仅允许停留在应用源内（其余 http(s) 由调用方转系统浏览器）。
-/// 纵深防御：应用源内也拒绝文档导航进入 /academic 与 /__app 端点路径——
-/// 这些路径是给页面内 fetch/XHR 用的程序化端点，没有可展示的页面内容，
-/// 混入恶意文档导航只会扩大攻击面（fetch/XHR 不受本守卫影响）。
+/// 纵深防御：应用源内拒绝文档导航进入 `/__app` 内部端点路径（仅作 fetch/XHR 使用）；
+/// `/academic` 路径允许作为内置弹窗 `<iframe>` 容器加载教务原站页面（同源复用会话 Cookie）。
 fn navigation_allowed(target: &str, allowed_origin: &str) -> bool {
     let same_origin = target.starts_with(allowed_origin)
         && (target.len() == allowed_origin.len()
@@ -139,7 +138,7 @@ fn navigation_allowed(target: &str, allowed_origin: &str) -> bool {
     let is_endpoint_path = |prefix: &str| {
         path_only == prefix || path_only.starts_with(&format!("{prefix}/"))
     };
-    !(is_endpoint_path("/academic") || is_endpoint_path("/__app"))
+    !is_endpoint_path("/__app")
 }
 
 #[cfg(test)]
@@ -154,6 +153,7 @@ mod tests {
         assert!(navigation_allowed("http://127.0.0.1:1950/index.html", ORIGIN));
         assert!(navigation_allowed("http://127.0.0.1:1950/assets/app.js?v=1", ORIGIN));
         assert!(navigation_allowed("http://127.0.0.1:1950?tab=1", ORIGIN));
+        assert!(navigation_allowed("http://127.0.0.1:1950/academic/accessModule.do?moduleId=155", ORIGIN));
     }
 
     #[test]
@@ -166,8 +166,6 @@ mod tests {
 
     #[test]
     fn rejects_endpoint_document_navigation() {
-        assert!(!navigation_allowed("http://127.0.0.1:1950/academic/index.jsp", ORIGIN));
-        assert!(!navigation_allowed("http://127.0.0.1:1950/academic", ORIGIN));
         assert!(!navigation_allowed("http://127.0.0.1:1950/__app/storage", ORIGIN));
         assert!(!navigation_allowed("http://127.0.0.1:1950/__app/storage?key=k", ORIGIN));
         // 前缀相似但不是端点路径的正常页面不误伤

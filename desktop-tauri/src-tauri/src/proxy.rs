@@ -171,6 +171,9 @@ fn rewrite_response(mut res: Response<Incoming>, upstream: &Upstream) -> Respons
     }
     // 让 hyper 按流式 body 重新分帧
     headers.remove(header::CONTENT_LENGTH);
+    // 允许客户端内置超大弹窗 <iframe> 嵌入同源代理页面
+    headers.remove(header::X_FRAME_OPTIONS);
+    headers.remove(header::CONTENT_SECURITY_POLICY);
 
     // Set-Cookie: 剥离 Domain 属性，并给无过期属性的会话 Cookie 注入 Max-Age——
     // 教务 JSESSIONID 是无 Expires/Max-Age 的会话 Cookie，WebView2 默认不跨重启保存，会导致

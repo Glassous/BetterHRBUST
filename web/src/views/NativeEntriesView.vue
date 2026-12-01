@@ -15,9 +15,10 @@
         v-for="entry in entries"
         :key="entry.moduleId"
         :href="entryUrl(entry.moduleId)"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="native-card group"
+        :target="useInAppContainer ? undefined : '_blank'"
+        :rel="useInAppContainer ? undefined : 'noopener noreferrer'"
+        class="native-card group cursor-pointer"
+        @click="onEntryClick($event, entry)"
       >
         <span class="native-card__icon">
           <Icon :name="entry.icon" customClass="w-5 h-5" />
@@ -54,19 +55,41 @@
         </li>
       </ul>
     </UiCard>
+
+    <NativeWebModal
+      v-model="modalOpen"
+      :url="modalUrl"
+      :title="modalTitle"
+    />
   </div>
 </template>
 
 <script setup>
+import { ref } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
+import NativeWebModal from '@/components/common/NativeWebModal.vue';
 import { NATIVE_ENTRIES, nativeEntryUrl } from '@/services/portal/columns.js';
+import { isDesktopApp } from '@/utils/platform.js';
 
 const entries = NATIVE_ENTRIES;
+const useInAppContainer = isDesktopApp;
+
+const modalOpen = ref(false);
+const modalUrl = ref('');
+const modalTitle = ref('');
 
 function entryUrl(moduleId) {
   return nativeEntryUrl(moduleId);
+}
+
+function onEntryClick(event, entry) {
+  if (!useInAppContainer) return;
+  event.preventDefault();
+  modalUrl.value = entryUrl(entry.moduleId);
+  modalTitle.value = entry.name;
+  modalOpen.value = true;
 }
 </script>
 

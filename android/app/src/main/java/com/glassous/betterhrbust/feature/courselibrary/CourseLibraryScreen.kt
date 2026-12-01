@@ -49,7 +49,9 @@ import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
+import com.glassous.betterhrbust.navigation.WebContainerRoute
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -74,6 +76,7 @@ fun CourseLibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val secondaryNavigator = LocalSecondaryPageNavigator.current
     val repository = remember { BetterHrbustApp.instance.academicRepository }
     val scope = rememberCoroutineScope()
 
@@ -181,7 +184,13 @@ fun CourseLibraryScreen(
                         )
                         TextButton(
                             onClick = {
-                                ExternalLinks.open(context, "academic/manager/querycourse/index.jsdo")
+                                val nav = secondaryNavigator
+                                val url = ExternalLinks.absoluteUrl("academic/manager/querycourse/index.jsdo")
+                                if (nav != null) {
+                                    nav.push(WebContainerRoute(url = url, title = "全校开课查询"), null)
+                                } else {
+                                    ExternalLinks.open(context, "academic/manager/querycourse/index.jsdo")
+                                }
                             }
                         ) {
                             Icon(
@@ -272,7 +281,14 @@ fun CourseLibraryScreen(
                 course = course,
                 onDismiss = { selected = null },
                 onOpenOfficial = {
-                    ExternalLinks.open(context, "academic/manager/querycourse/index.jsdo")
+                    val nav = secondaryNavigator
+                    val url = ExternalLinks.absoluteUrl("academic/manager/querycourse/index.jsdo")
+                    if (nav != null) {
+                        selected = null
+                        nav.push(WebContainerRoute(url = url, title = "全校开课查询"), null)
+                    } else {
+                        ExternalLinks.open(context, "academic/manager/querycourse/index.jsdo")
+                    }
                 }
             )
         }

@@ -13,9 +13,18 @@
     @pointerdown="onPointerDown"
     @pointerup="onPointerUp"
   >
-    <div v-if="rendered" class="flex flex-col max-h-[calc(100dvh-2rem)]">
+    <div
+      v-if="rendered"
+      :class="[
+        'flex flex-col max-h-[calc(100dvh-2rem)]',
+        maxWidth === 'full' ? 'h-[88dvh]' : ''
+      ]"
+    >
       <div class="px-6 pt-5 pb-2 flex items-center justify-between gap-3 shrink-0">
-        <h3 :id="titleId" class="text-[18px] leading-7 font-semibold tracking-tight truncate">{{ title }}</h3>
+        <div class="min-w-0 flex items-center gap-2.5 flex-1">
+          <h3 :id="titleId" class="text-[18px] leading-7 font-semibold tracking-tight truncate">{{ title }}</h3>
+          <slot name="header-actions" />
+        </div>
         <button
           type="button"
           aria-label="关闭弹窗"
@@ -25,7 +34,12 @@
           <Icon name="x" customClass="w-4 h-4" />
         </button>
       </div>
-      <div v-overlay-scroll class="px-6 pb-6 pt-2 max-h-[75vh] overflow-y-auto text-[var(--ink-primary)]">
+      <div
+        v-overlay-scroll="!flush"
+        :class="flush
+          ? 'flex-1 min-h-0 overflow-hidden text-[var(--ink-primary)]'
+          : 'px-6 pb-6 pt-2 max-h-[75vh] overflow-y-auto text-[var(--ink-primary)]'"
+      >
         <slot />
       </div>
       <div
@@ -54,7 +68,11 @@ const props = defineProps({
   },
   maxWidth: {
     type: String,
-    default: 'md' // 'sm' | 'md' | 'lg' | 'xl'
+    default: 'md' // 'sm' | 'md' | 'lg' | 'xl' | 'full'
+  },
+  flush: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -70,6 +88,7 @@ const maxWidthClass = computed(() => {
     case 'sm': return 'max-w-sm';
     case 'lg': return 'max-w-2xl';
     case 'xl': return 'max-w-4xl';
+    case 'full': return 'max-w-[min(94vw,1240px)]';
     default: return 'max-w-lg';
   }
 });

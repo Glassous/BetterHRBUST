@@ -32,14 +32,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
+import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.PortalCatalog
+import com.glassous.betterhrbust.navigation.WebContainerRoute
 
 /**
  * 教务原生功能入口。
@@ -53,6 +57,7 @@ fun NativeEntriesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val secondaryNavigator = LocalSecondaryPageNavigator.current
     val icons = remember {
         mapOf(
             2050 to Icons.Outlined.School,
@@ -106,68 +111,102 @@ fun NativeEntriesScreen(
             }
 
             item(key = "entries") {
+                val origins = remember {
+                    mapOf(
+                        2050 to SecondarySharedOrigin.NATIVE_ENTRY_COURSE,
+                        2090 to SecondarySharedOrigin.NATIVE_ENTRY_EXAM,
+                        2010 to SecondarySharedOrigin.NATIVE_ENTRY_RETAKE,
+                        155 to SecondarySharedOrigin.NATIVE_ENTRY_PASSWORD
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PortalCatalog.NATIVE_ENTRIES.forEachIndexed { index, entry ->
                         val (container, content) = badgeColors[index % badgeColors.size]
                         val icon: ImageVector = icons[entry.moduleId] ?: Icons.Outlined.OpenInNew
-                        TonalSurfaceCard(
-                            contentPadding = PaddingValues(16.dp),
-                            onClick = {
-                                ExternalLinks.open(
-                                    context,
-                                    PortalCatalog.nativeEntryUrl(entry.moduleId),
-                                    failureHint = "无法打开教务系统，请检查是否安装了浏览器"
-                                )
-                            }
-                        ) {
-                            Row(verticalAlignment = Alignment.Top) {
-                                OrganicIconBadge(
-                                    icon = icon,
-                                    containerColor = container,
-                                    contentColor = content,
-                                    shape = AppShapes.IconTile,
-                                    size = 42.dp,
-                                    iconSize = 20.dp
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = entry.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                        val origin = origins[entry.moduleId]
+                        val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
+                            TonalSurfaceCard(
+                                contentPadding = PaddingValues(16.dp),
+                                onClick = {
+                                    val targetUrl = PortalCatalog.nativeEntryUrl(entry.moduleId)
+                                    val navigator = secondaryNavigator
+                                    if (navigator != null) {
+                                        navigator.push(
+                                            WebContainerRoute(
+                                                url = ExternalLinks.absoluteUrl(targetUrl),
+                                                title = entry.name
+                                            ),
+                                            origin
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        MetricPill(
-                                            text = "教务原站",
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            shape = AppShapes.BentoTag
+                                    } else {
+                                        ExternalLinks.open(
+                                            context,
+                                            targetUrl,
+                                            failureHint = "无法打开教务系统，请检查是否安装了浏览器"
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = entry.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            ) {
+                                Row(verticalAlignment = Alignment.Top) {
+                                    OrganicIconBadge(
+                                        icon = icon,
+                                        containerColor = container,
+                                        contentColor = content,
+                                        shape = AppShapes.IconTile,
+                                        size = 42.dp,
+                                        iconSize = 20.dp
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = entry.note,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = entry.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = titleModifier
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            MetricPill(
+                                                text = "教务原站",
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                shape = AppShapes.BentoTag
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = entry.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = entry.note,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Outlined.OpenInNew,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(start = 6.dp)
+                                            .size(16.dp)
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Outlined.OpenInNew,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(start = 6.dp)
-                                        .size(16.dp)
-                                )
                             }
+                        }
+                        if (origin != null) {
+                            SharedCardOriginContainer(
+                                origin = origin,
+                                shape = AppShapes.Card
+                            ) { titleModifier ->
+                                cardContent(titleModifier)
+                            }
+                        } else {
+                            cardContent(Modifier)
                         }
                     }
                 }

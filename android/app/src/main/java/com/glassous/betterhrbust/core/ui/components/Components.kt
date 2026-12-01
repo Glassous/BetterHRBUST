@@ -179,7 +179,8 @@ fun PageBackdropBox(
 fun FixedPageTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val barFadeBrush = Brush.verticalGradient(
@@ -240,18 +241,21 @@ fun FixedPageTopBar(
                 }
                 Spacer(modifier = Modifier.width(14.dp))
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 26.sp,
-                    letterSpacing = (-0.5).sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = sharedTitleModifier
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 26.sp,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = sharedTitleModifier
+                )
+            }
+            actions()
         }
     }
 }
