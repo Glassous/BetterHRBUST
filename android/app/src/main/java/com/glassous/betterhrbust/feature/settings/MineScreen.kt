@@ -154,6 +154,7 @@ fun MineScreen(
     if (showAiSettingsSheet) {
         AiSettingsBottomSheet(
             settings = aiSettings,
+            showLoginAssist = true,
             onDismiss = { showAiSettingsSheet = false },
             onSave = { apiKey, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 if (clearKey) {
@@ -865,7 +866,7 @@ fun MineScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 18.dp)
+                        .padding(top = handleTopInset, bottom = 18.dp)
                 ) {
                     Text(
                         text = "全部教务通知 (${notices.size})",
@@ -944,7 +945,7 @@ fun MineScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 4.dp, bottom = 18.dp)
+                            .padding(top = handleTopInset + 4.dp, bottom = 18.dp)
                     ) {
                         Text(text = n.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (n.date.isNotBlank()) {

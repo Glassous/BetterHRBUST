@@ -411,6 +411,7 @@ fun rememberFloatingBottomSheetState(
 @Stable
 class FloatingBottomSheetScope internal constructor(
     val sheetMetrics: FloatingSheetConcentricMetrics,
+    val handleTopInset: Dp,
     private val onDismissWithAnimation: () -> Unit
 ) {
     /** 触发平滑退场动画并在完成后执行 `onDismissRequest`。 */
@@ -418,6 +419,9 @@ class FloatingBottomSheetScope internal constructor(
         onDismissWithAnimation()
     }
 }
+
+/** 当前悬浮面板顶部拖拽把手预留高度（供内部滚动列表做首屏避让，滚动时内容可穿透把手区）。 */
+val LocalFloatingSheetTopInset = compositionLocalOf { 0.dp }
 
 /**
  * 自定义悬浮卡片 Bottom Sheet 配置参数。
@@ -464,6 +468,9 @@ object FloatingBottomSheetDefaults {
     /** 悬浮投影高度。 */
     val ShadowElevation = 18.dp
 
+    /** 拖拽把手高度（内容区域首屏避让该高度，滚动时可穿透该区域）。 */
+    val DragHandleHeight = 34.dp
+
     /** 默认容器底色（与项目表面层规范一致）。 */
     val containerColor: Color
         @Composable get() = defaultTonalCardColor()
@@ -507,7 +514,7 @@ object FloatingBottomSheetDefaults {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(DragHandleHeight)
                 .semantics {
                     contentDescription = "拖动把手"
                     if (onClick != null) role = Role.Button
@@ -1149,25 +1156,34 @@ private fun FloatingBottomSheetOverlay(
                             color = Color.Transparent,
                             contentColor = contentColor
                         ) {
+                            val handleTopInset = if (dragHandle != null) FloatingBottomSheetDefaults.DragHandleHeight else 0.dp
                             CompositionLocalProvider(
                                 LocalFloatingSheetMetrics provides sheetMetrics,
                                 LocalFloatingSheetDragging provides isDraggingSheet,
                                 LocalFloatingSheetBackdrop provides if (liquidGlassEnabled) sheetExportedBackdrop else null,
+                                LocalFloatingSheetTopInset provides handleTopInset,
                                 LocalBottomContentInset provides 0.dp
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (dragHandle != null) {
-                                        dragHandle()
-                                    }
-                                    val scope = remember(sheetMetrics) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    val scope = remember(sheetMetrics, handleTopInset) {
                                         FloatingBottomSheetScope(
                                             sheetMetrics = sheetMetrics,
+                                            handleTopInset = handleTopInset,
                                             onDismissWithAnimation = {
                                                 coroutineScope.launch { performDismiss() }
                                             }
                                         )
                                     }
                                     scope.content()
+                                    if (dragHandle != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .align(Alignment.TopCenter)
+                                        ) {
+                                            dragHandle()
+                                        }
+                                    }
                                 }
                             }
                         }

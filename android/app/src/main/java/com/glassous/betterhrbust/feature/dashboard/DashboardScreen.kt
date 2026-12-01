@@ -485,7 +485,7 @@ fun DashboardScreen(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp)
-                        .padding(bottom = 22.dp)
+                        .padding(top = handleTopInset, bottom = 22.dp)
                 ) {
                     MetricPill(
                         text = selectedNotice.date.ifBlank { "教务公告" },

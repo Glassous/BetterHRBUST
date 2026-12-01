@@ -1431,11 +1431,12 @@ private fun ClassPickerSheet(
         (if (keyword.isEmpty()) list else list.filter { it.name.lowercase().contains(keyword) }).take(80)
     }
 
+    val topInset = com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetTopInset.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 20.dp)
+            .padding(top = topInset, bottom = 20.dp)
     ) {
         Text("指定我的班级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(12.dp))

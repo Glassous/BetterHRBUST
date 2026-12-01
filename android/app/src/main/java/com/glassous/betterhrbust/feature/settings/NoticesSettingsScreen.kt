@@ -667,7 +667,7 @@ fun NoticesSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 4.dp, bottom = 18.dp)
+                            .padding(top = handleTopInset + 4.dp, bottom = 18.dp)
                     ) {
                         Text(text = n.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (n.date.isNotBlank()) {

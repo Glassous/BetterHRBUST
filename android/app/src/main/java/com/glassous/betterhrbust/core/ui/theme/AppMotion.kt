@@ -65,7 +65,7 @@ object AppMotion {
     val sharedFadeInSpec = tween<Float>(durationMillis = 220, easing = EmphasizedDecelerate)
 
     /** 共享元素交叉淡出规格。 */
-    val sharedFadeOutSpec = tween<Float>(durationMillis = 160, easing = EmphasizedAccelerate)
+    val sharedFadeOutSpec = tween<Float>(durationMillis = 120, easing = EmphasizedAccelerate)
 
     /** 预测性返回拖拽阻尼曲线：前段跟手、后段渐增阻力（对齐 Android 15/16 系统手感）。 */
     fun predictiveBackDecelerate(rawProgress: Float): Float {

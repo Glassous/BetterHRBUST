@@ -695,9 +695,9 @@ fun ScoresScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 20.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(top = handleTopInset, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
@@ -806,8 +806,11 @@ private fun ScoreDetailContent(
     var contentVisible by remember(item) { mutableStateOf(false) }
     LaunchedEffect(item) { contentVisible = true }
 
+    val topInset = if (inSheet) com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetTopInset.current else 0.dp
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(top = topInset),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DetailSection(visible = contentVisible, index = 0) {

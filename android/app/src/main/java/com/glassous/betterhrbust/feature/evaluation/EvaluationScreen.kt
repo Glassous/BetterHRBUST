@@ -328,7 +328,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 22.dp),
+                    .padding(top = handleTopInset, bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(

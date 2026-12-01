@@ -1663,6 +1663,7 @@ private fun AiComposerDock(
 @Composable
 fun AiSettingsBottomSheet(
     settings: AiAssistantSettings,
+    showLoginAssist: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         apiKey: String,
@@ -1698,7 +1699,8 @@ fun AiSettingsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .padding(horizontal = 18.dp)
+                .padding(top = handleTopInset + 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 顶部语义头卡
@@ -1781,7 +1783,7 @@ fun AiSettingsBottomSheet(
                 }
             }
 
-            if (aiEnabled) {
+            if (showLoginAssist && aiEnabled) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1974,7 +1976,8 @@ private fun ImageCropBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .padding(horizontal = 18.dp)
+                .padding(top = handleTopInset + 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -2202,7 +2205,8 @@ private fun AiHistoryBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .padding(horizontal = 18.dp)
+                .padding(top = handleTopInset + 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
