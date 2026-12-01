@@ -22,14 +22,49 @@ const (
 	RoleTool      = "tool"
 )
 
+// ImageURL 是多模态消息中的图片链接或 DataURL。
+type ImageURL struct {
+	URL string `json:"url"`
+}
+
+// ContentPart 是多模态消息的分片（文本或图片）。
+type ContentPart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *ImageURL `json:"image_url,omitempty"`
+}
+
 // Message 是对话消息（OpenAI 兼容形状）。
 type Message struct {
 	Role    string `json:"role"`
-	Content string `json:"content,omitempty"`
+	Content string `json:"-"`
+	// Parts 非空时以多模态数组形式序列化 content。
+	Parts []ContentPart `json:"-"`
 	// ToolCalls 仅 assistant 消息使用。
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 	// ToolCallID 仅 tool 消息使用，对应被回答的那次调用。
 	ToolCallID string `json:"tool_call_id,omitempty"`
+}
+
+// MarshalJSON 保持纯文本消息向后兼容，同时支持多模态 Parts 数组。
+func (m Message) MarshalJSON() ([]byte, error) {
+	type wireMessage struct {
+		Role       string     `json:"role"`
+		Content    any        `json:"content,omitempty"`
+		ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+		ToolCallID string     `json:"tool_call_id,omitempty"`
+	}
+	wire := wireMessage{
+		Role:       m.Role,
+		ToolCalls:  m.ToolCalls,
+		ToolCallID: m.ToolCallID,
+	}
+	if len(m.Parts) > 0 {
+		wire.Content = m.Parts
+	} else if m.Content != "" {
+		wire.Content = m.Content
+	}
+	return json.Marshal(wire)
 }
 
 // ToolCall 是模型发起的一次函数调用。

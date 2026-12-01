@@ -132,7 +132,9 @@ class AiAssistantViewModel : ViewModel() {
         clearKey: Boolean,
         baseUrl: String,
         model: String,
-        sendMaskedProfile: Boolean
+        sendMaskedProfile: Boolean,
+        autoFillCaptcha: Boolean = settings.autoFillCaptcha,
+        silentLogin: Boolean = settings.silentLogin
     ) {
         if (clearKey) {
             configStore.clearApiKey()
@@ -142,7 +144,9 @@ class AiAssistantViewModel : ViewModel() {
         settings = configStore.savePreferences(
             baseUrl = baseUrl,
             model = model,
-            sendMaskedProfile = sendMaskedProfile
+            sendMaskedProfile = sendMaskedProfile,
+            autoFillCaptcha = autoFillCaptcha,
+            silentLogin = silentLogin
         )
         // 隐私开关或模型变更时更新 system prompt
         if (wireHistory.isNotEmpty()) {

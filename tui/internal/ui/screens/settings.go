@@ -200,6 +200,18 @@ func (s *Settings) buildRows() []settingRow {
 			apply: func(c config.Config) config.Config { c.LLM.SendProfile = !c.LLM.SendProfile; return c },
 			hint:  "关闭时模型看不到学籍；即使打开，证件号与手机号也已打码",
 		},
+		{
+			label: "自动填充验证码", kind: settingToggle,
+			value: func(c config.Config) string { return onOff(c.LLM.AutoFillCaptcha) },
+			apply: func(c config.Config) config.Config { c.LLM.AutoFillCaptcha = !c.LLM.AutoFillCaptcha; return c },
+			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；仅在进入登录与同步页时自动填充（最多 5 次）",
+		},
+		{
+			label: "静默登录", kind: settingConfirm,
+			value: func(c config.Config) string { return onOff(c.LLM.SilentLogin) },
+			apply: func(c config.Config) config.Config { c.LLM.SilentLogin = !c.LLM.SilentLogin; return c },
+			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示",
+		},
 	}
 }
 
@@ -281,6 +293,9 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 		if row.label == "恢复默认教务地址" {
 			return s, s.confirmResetAcademicBase(current)
 		}
+		if row.label == "静默登录" {
+			return s, s.confirmToggleSilentLogin(current)
+		}
 		// 打开 AI 需要显式确认数据会离开本机。
 		if current.LLM.Enabled {
 			updated := current
@@ -304,6 +319,29 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 	default:
 		updated := row.apply(current)
 		return s, s.save(updated, "已更新："+row.label)
+	}
+}
+
+// confirmToggleSilentLogin 在开启静默登录前弹窗说明并要求用户确认。
+func (s *Settings) confirmToggleSilentLogin(current config.Config) tea.Cmd {
+	if current.LLM.SilentLogin {
+		updated := current
+		updated.LLM.SilentLogin = false
+		return s.save(updated, "已关闭静默登录")
+	}
+	text := "开启静默登录后，每次进入终端若检测到上次登录已过期（且本机已记住学号和密码），\n" +
+		"将自动在后台获取验证码并调用 AI 识别完成登录，全程不弹窗提示；\n" +
+		"若连续失败 5 次将自动放弃。\n\n" +
+		"注意：仅支持图片上传（视觉识别）的 API 可用（DeepSeek 支持）。确定开启吗？"
+	return func() tea.Msg {
+		return ui.ConfirmMsg{
+			Text: text,
+			Action: func() tea.Msg {
+				updated := current
+				updated.LLM.SilentLogin = true
+				return ui.ApplyConfigMsg{Config: updated, Toast: "静默登录已开启"}
+			},
+		}
 	}
 }
 

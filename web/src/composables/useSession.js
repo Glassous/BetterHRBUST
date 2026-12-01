@@ -3,7 +3,9 @@ import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
 import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/storage.js';
-import { saveCredential, clearCredential } from '@/services/savedCredential.js';
+import { saveCredential, clearCredential, readSavedCredential } from '@/services/savedCredential.js';
+import { aiReadiness, loadAiConfig, supportsVision } from '@/services/ai/config.js';
+import { MAX_CAPTCHA_ATTEMPTS, recognizeCaptchaFromDataUrl } from '@/services/ai/captchaSolver.js';
 
 const SESSION_FLAG_KEY = 'better_hrbust_has_session';
 const SESSION_CACHE_KEY = 'better_hrbust_cached_profile';
@@ -401,6 +403,53 @@ function closeLoginModal() {
   }
 }
 
+const NON_RETRYABLE_LOGIN_ERROR = /学号|密码|账号|不存在|锁定|不一致/;
+
+/**
+ * 静默自动登录：仅在开启静默登录、AI 就绪且支持视觉、存在已保存账号密码时触发；
+ * 最多尝试 3 次，失败 3 次即静默放弃（不弹窗提示）。
+ */
+async function trySilentLogin() {
+  if (isLoggingIn.value || isPreparingAccount.value) return false;
+  const saved = readSavedCredential();
+  if (!saved?.username || !saved?.password) return false;
+
+  let view;
+  try {
+    view = await loadAiConfig();
+  } catch {
+    return false;
+  }
+  if (!view?.config?.silent_login || !aiReadiness(view).ready || !supportsVision(view.config)) {
+    return false;
+  }
+
+  for (let attempt = 1; attempt <= MAX_CAPTCHA_ATTEMPTS; attempt += 1) {
+    try {
+      const { dataUrl } = await academicApi.loadCaptchaImageData();
+      const captcha = await recognizeCaptchaFromDataUrl(dataUrl, { view });
+      const validCaptcha = await academicApi.checkCaptcha(captcha);
+      if (!validCaptcha) continue;
+      const res = await login({
+        username: saved.username,
+        password: saved.password,
+        captcha,
+        remember: true
+      });
+      if (res.success) {
+        return true;
+      }
+      if (NON_RETRYABLE_LOGIN_ERROR.test(res.message || '')) {
+        break;
+      }
+    } catch {
+      // 网络或识别异常计入失败次数，最多 3 次
+    }
+  }
+  loginError.value = '';
+  return false;
+}
+
 export function useSession() {
   return {
     activeTab,
@@ -433,6 +482,7 @@ export function useSession() {
     checkAuth,
     login,
     prepareLoginAccount,
+    trySilentLogin,
     logout,
     markSessionExpired,
     setWeek,

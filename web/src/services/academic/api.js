@@ -7,6 +7,7 @@ import {
   request,
   getCaptchaUrl,
   loadCaptchaImage,
+  loadCaptchaImageData,
   captchaUsesProxy,
   checkCaptcha,
   postLogin,
@@ -61,6 +62,7 @@ async function postClassroomQueryPage(body) {
 export const academicApi = {
   getCaptchaUrl,
   loadCaptchaImage,
+  loadCaptchaImageData,
   captchaUsesProxy,
   checkCaptcha,
   login: postLogin,

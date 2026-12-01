@@ -164,6 +164,9 @@
             </div>
           </button>
         </div>
+        <p v-if="autoFillHint" class="text-[12px] text-[var(--ink-muted)] mt-1.5">
+          {{ autoFillHint }}
+        </p>
       </div>
 
       <!-- Remember & Network info -->
@@ -214,6 +217,7 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
 import { academicApi } from '@/services/academic/api.js';
 import { readSavedCredential, clearCredential } from '@/services/savedCredential.js';
+import { useCaptchaAutoFill } from '@/composables/useCaptchaAutoFill.js';
 
 // 教务地址可配置：标题下方展示当前实际连接的站点，避免"文案写官方、请求打镜像"的误解
 const { effective: academicBase } = useAcademicBase();
@@ -278,6 +282,7 @@ async function prepareAccount() {
 }
 
 async function refreshCaptcha() {
+  cancelAutoFill();
   captchaLoading.value = true;
   captchaError.value = false;
   releaseCaptchaImage();
@@ -305,6 +310,7 @@ function onCaptchaLoadError() {
 }
 
 async function handleLoginSubmit() {
+  cancelAutoFill();
   if (isLoggingIn.value) return;
   if (!form.username.trim()) {
     errorMessage.value = '请输入教务学号';
@@ -342,11 +348,32 @@ async function handleLoginSubmit() {
   }
 }
 
-onMounted(() => {
-  refreshCaptcha();
+const { autoFillHint, cancelAutoFill, initCaptchaWithAutoFill } = useCaptchaAutoFill({
+  form,
+  prepareAccount: () => prepareLoginAccount(form.username),
+  onCaptchaImage: (objectUrl) => {
+    releaseCaptchaImage();
+    captchaError.value = false;
+    captchaImgUrl.value = objectUrl;
+    if (String(objectUrl).startsWith('blob:')) captchaObjectUrl = objectUrl;
+  },
+  onLoadingChange: (loading) => {
+    captchaLoading.value = loading;
+  },
+  onError: (err) => {
+    errorMessage.value = err?.message || '无法准备新账号的验证码，请重试';
+    captchaError.value = true;
+  }
 });
 
-onUnmounted(releaseCaptchaImage);
+onMounted(() => {
+  initCaptchaWithAutoFill(refreshCaptcha);
+});
+
+onUnmounted(() => {
+  cancelAutoFill();
+  releaseCaptchaImage();
+});
 </script>
 
 <style scoped>

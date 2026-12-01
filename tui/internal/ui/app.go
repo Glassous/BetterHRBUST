@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -10,7 +11,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
 	"github.com/Glassous/BetterHRBUST/tui/internal/config"
+	"github.com/Glassous/BetterHRBUST/tui/internal/llm"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
 )
@@ -146,7 +149,80 @@ func (a *App) Init() tea.Cmd {
 		tea.RequestBackgroundColor,
 		a.enter(a.active),
 		scheduleCacheWatch(),
+		a.silentLoginCmd(),
 	)
+}
+
+type silentLoginDoneMsg struct {
+	ok bool
+}
+
+func (a *App) silentLoginCmd() tea.Cmd {
+	cfg := a.deps.Config
+	if !cfg.LLM.SilentLogin || !cfg.SupportsVision() {
+		return nil
+	}
+	if ready, _ := cfg.Ready(nil); !ready {
+		return nil
+	}
+	syncSvc := a.deps.Sync
+	dataSvc := a.deps.Service
+	if syncSvc == nil || dataSvc == nil {
+		return nil
+	}
+	username, password, hasCred := syncSvc.SavedCredential(dataSvc.Snapshot)
+	if !hasCred || strings.TrimSpace(username) == "" || strings.TrimSpace(password) == "" {
+		return nil
+	}
+	apiKey := cfg.ResolvedAPIKey(nil)
+	llmClient := llm.NewClient(
+		cfg.LLM.BaseURL,
+		apiKey,
+		cfg.LLM.Model,
+		0,
+		time.Duration(cfg.LLM.TimeoutSecond)*time.Second,
+	)
+
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+
+		// 已处于有效登录状态（未过期）时跳过静默登录
+		if syncSvc.CheckSession(ctx) {
+			return nil
+		}
+
+		for attempt := 0; attempt < llm.MaxCaptchaAttempts; attempt++ {
+			imgBytes, err := syncSvc.Captcha(ctx)
+			if err != nil {
+				continue
+			}
+			code, err := llm.SolveCaptcha(ctx, llmClient, imgBytes)
+			if err != nil || !syncSvc.CheckCaptcha(ctx, code) {
+				continue
+			}
+			_, err = syncSvc.Login(ctx, campus.LoginRequest{
+				Username: username,
+				Password: password,
+				Captcha:  code,
+				Remember: true,
+			})
+			if err == nil {
+				_, _ = syncSvc.Sync(ctx, campus.SyncOptions{})
+				return silentLoginDoneMsg{ok: true}
+			}
+			msg := err.Error()
+			if strings.Contains(msg, "学号") ||
+				strings.Contains(msg, "密码") ||
+				strings.Contains(msg, "账号") ||
+				strings.Contains(msg, "不存在") ||
+				strings.Contains(msg, "锁定") ||
+				strings.Contains(msg, "不一致") {
+				return nil
+			}
+		}
+		return nil
+	}
 }
 
 // Update 实现 tea.Model。
@@ -405,6 +481,11 @@ func (a *App) stepData(msg tea.Msg) (bool, tea.Cmd) {
 		return true, a.goBack()
 	case ReloadMsg:
 		return true, a.reload()
+	case silentLoginDoneMsg:
+		if typed.ok {
+			return true, a.reload()
+		}
+		return true, nil
 	case ReloadedMsg:
 		a.deps = typed.Deps
 		// 重建所有页面：重新读盘后每条数据都可能变化，

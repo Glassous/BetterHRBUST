@@ -13,7 +13,9 @@ data class AiAssistantSettings(
     val apiKeyConfigured: Boolean = false,
     val baseUrl: String = DEFAULT_BASE_URL,
     val model: String = DEFAULT_MODEL,
-    val sendMaskedProfile: Boolean = true
+    val sendMaskedProfile: Boolean = true,
+    val autoFillCaptcha: Boolean = false,
+    val silentLogin: Boolean = false
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://api.deepseek.com/chat/completions"
@@ -42,7 +44,9 @@ class AiAssistantConfigStore(context: Context) {
             apiKeyConfigured = keyStore.configured,
             baseUrl = baseUrl,
             model = model,
-            sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true)
+            sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true),
+            autoFillCaptcha = prefs.getBoolean(KEY_AUTO_FILL_CAPTCHA, false),
+            silentLogin = prefs.getBoolean(KEY_SILENT_LOGIN, false)
         ).also { cachedSettings = it }
     }
 
@@ -61,7 +65,9 @@ class AiAssistantConfigStore(context: Context) {
     fun savePreferences(
         baseUrl: String,
         model: String,
-        sendMaskedProfile: Boolean
+        sendMaskedProfile: Boolean,
+        autoFillCaptcha: Boolean = prefs.getBoolean(KEY_AUTO_FILL_CAPTCHA, false),
+        silentLogin: Boolean = prefs.getBoolean(KEY_SILENT_LOGIN, false)
     ): AiAssistantSettings {
         val normalizedUrl = normalizeChatEndpoint(baseUrl)
         val normalizedModel = normalizeModel(normalizedUrl, model)
@@ -69,6 +75,8 @@ class AiAssistantConfigStore(context: Context) {
             .putString(KEY_BASE_URL, normalizedUrl)
             .putString(KEY_MODEL, normalizedModel)
             .putBoolean(KEY_SEND_PROFILE, sendMaskedProfile)
+            .putBoolean(KEY_AUTO_FILL_CAPTCHA, autoFillCaptcha)
+            .putBoolean(KEY_SILENT_LOGIN, silentLogin)
             .apply()
         return loadSettings()
     }
@@ -78,6 +86,8 @@ class AiAssistantConfigStore(context: Context) {
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_MODEL = "model"
         private const val KEY_SEND_PROFILE = "send_masked_profile"
+        private const val KEY_AUTO_FILL_CAPTCHA = "auto_fill_captcha"
+        private const val KEY_SILENT_LOGIN = "silent_login"
 
         @Volatile
         private var cachedSettings: AiAssistantSettings? = null

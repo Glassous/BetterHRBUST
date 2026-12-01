@@ -432,13 +432,15 @@ fun AiAssistantScreen(
         AiSettingsBottomSheet(
             settings = vm.settings,
             onDismiss = { showSettingsSheet = false },
-            onSave = { key, clearKey, baseUrl, model, sendProfile ->
+            onSave = { key, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 vm.saveSettings(
                     apiKeyInput = key,
                     clearKey = clearKey,
                     baseUrl = baseUrl,
                     model = model,
-                    sendMaskedProfile = sendProfile
+                    sendMaskedProfile = sendProfile,
+                    autoFillCaptcha = autoFillCaptcha,
+                    silentLogin = silentLogin
                 )
                 showSettingsSheet = false
             }
@@ -1662,13 +1664,28 @@ private fun AiComposerDock(
 fun AiSettingsBottomSheet(
     settings: AiAssistantSettings,
     onDismiss: () -> Unit,
-    onSave: (apiKey: String, clearKey: Boolean, baseUrl: String, model: String, sendProfile: Boolean) -> Unit
+    onSave: (
+        apiKey: String,
+        clearKey: Boolean,
+        baseUrl: String,
+        model: String,
+        sendProfile: Boolean,
+        autoFillCaptcha: Boolean,
+        silentLogin: Boolean
+    ) -> Unit
 ) {
     val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
     var keyInput by remember { mutableStateOf("") }
     var baseUrlInput by remember { mutableStateOf(settings.baseUrl) }
     var sendProfile by remember { mutableStateOf(settings.sendMaskedProfile) }
+    var autoFillCaptcha by remember { mutableStateOf(settings.autoFillCaptcha) }
+    var silentLogin by remember { mutableStateOf(settings.silentLogin) }
+    var showSilentLoginConfirm by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(!settings.isDeepSeekOfficial) }
+    val aiEnabled = settings.apiKeyConfigured || keyInput.isNotBlank()
+    val visionSupported = remember(baseUrlInput, settings.model) {
+        settings.copy(baseUrl = baseUrlInput).supportsVision
+    }
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
@@ -1764,6 +1781,77 @@ fun AiSettingsBottomSheet(
                 }
             }
 
+            if (aiEnabled) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("登录辅助", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "两项开关相互独立；仅支持图片上传（视觉识别）的 API 可用，DeepSeek 官方支持。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!visionSupported) {
+                                Text(
+                                    "当前模型（${settings.model}）可能不支持图片上传，请使用支持视觉识别的模型或接口。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("自动填充验证码", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "仅在手动进入登录或重新登录时自动识别并填入（最多 5 次）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = autoFillCaptcha, onCheckedChange = { autoFillCaptcha = it })
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("静默登录", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "每次进入 App 若登录已过期（需已记住密码），自动在后台完成登录且不提示",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = silentLogin,
+                                onCheckedChange = { next ->
+                                    if (next) {
+                                        showSilentLoginConfirm = true
+                                    } else {
+                                        silentLogin = false
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             TextButton(
                 onClick = { showAdvanced = !showAdvanced },
                 contentPadding = PaddingValues(horizontal = 4.dp)
@@ -1802,7 +1890,9 @@ fun AiSettingsBottomSheet(
                                     true,
                                     baseUrlInput,
                                     AiAssistantSettings.DEFAULT_MODEL,
-                                    sendProfile
+                                    sendProfile,
+                                    autoFillCaptcha,
+                                    silentLogin
                                 )
                                 dismiss()
                             }
@@ -1821,7 +1911,9 @@ fun AiSettingsBottomSheet(
                                 false,
                                 baseUrlInput,
                                 AiAssistantSettings.DEFAULT_MODEL,
-                                sendProfile
+                                sendProfile,
+                                autoFillCaptcha,
+                                silentLogin
                             )
                             dismiss()
                         }
@@ -1831,6 +1923,33 @@ fun AiSettingsBottomSheet(
                 }
             }
         }
+    }
+
+    if (showSilentLoginConfirm) {
+        GlassAlertDialog(
+            onDismissRequest = { showSilentLoginConfirm = false },
+            title = { Text("确认开启静默登录？") },
+            text = {
+                Text(
+                    "开启静默登录后，每次进入 App 若检测到上次登录已过期（且本机已记住学号和密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        silentLogin = true
+                        showSilentLoginConfirm = false
+                    }
+                ) {
+                    Text("确认开启")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSilentLoginConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 

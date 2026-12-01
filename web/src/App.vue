@@ -18,6 +18,7 @@ import AppLayout from '@/components/layout/AppLayout.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useUpdate } from '@/composables/useUpdate.js';
+import { loadAiConfig } from '@/services/ai/config.js';
 import { TAB_TITLES } from '@/utils/tabTitles.js';
 import PortalView from '@/views/PortalView.vue';
 import CourseSearchView from '@/views/CourseSearchView.vue';
@@ -39,7 +40,7 @@ import EvaluationView from '@/views/EvaluationView.vue';
 import ResourcesView from '@/views/ResourcesView.vue';
 import FeedbackView from '@/views/FeedbackView.vue';
 
-const { activeTab, navigateTo, isLoggedIn, authChecked, checkAuth } = useSession();
+const { activeTab, navigateTo, isLoggedIn, authChecked, checkAuth, trySilentLogin } = useSession();
 const { ensureDailySync, needsDailySync, syncAll } = useAcademicData();
 const { maybeAutoCheck } = useUpdate();
 
@@ -51,10 +52,20 @@ onMounted(async () => {
   maybeAutoCheck();
 
   try {
-    // 首次安装或扩展缓存没有会话标记时，检查浏览器已有的教务 Cookie。
-    // 无论认证成功与否都结束初始校验，避免概览永远停在加载状态。
-    if (!isLoggedIn.value) {
-      await checkAuth({ light: true });
+    let silentLoginEnabled = false;
+    try {
+      const aiView = await loadAiConfig();
+      silentLoginEnabled = !!aiView?.config?.silent_login;
+    } catch {
+      silentLoginEnabled = false;
+    }
+
+    // 首次安装/未标记登录态，或开启了静默登录时：先轻量校验服务端会话是否仍有效
+    if (!isLoggedIn.value || silentLoginEnabled) {
+      const valid = await checkAuth({ light: true });
+      if (!valid && silentLoginEnabled) {
+        await trySilentLogin();
+      }
     } else {
       authChecked.value = true;
     }

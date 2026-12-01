@@ -127,6 +127,60 @@
         </div>
       </div>
 
+      <!-- 登录辅助（仅对已启用 AI 的用户展示） -->
+      <div v-if="form.enabled" class="pt-3 border-t border-[var(--border-hairline)] space-y-3.5">
+        <div>
+          <div class="text-[13.5px] font-semibold text-[var(--ink-primary)]">登录辅助</div>
+          <p class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+            两项开关相互独立；仅支持具备图片上传（视觉识别）能力的 API 才能使用，DeepSeek 官方（如 <code class="text-[11.5px]">deepseek-flash</code>）支持。
+          </p>
+          <p v-if="!visionSupported" class="text-[12px] text-[var(--sem-warning)] mt-1 leading-relaxed">
+            当前模型（{{ form.model }}）可能不支持图片上传，请使用支持视觉识别的模型或接口。
+          </p>
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--ink-primary)]">自动填充验证码</div>
+            <div class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+              仅在手动进入登录或重新登录页面时自动识别并填入（最多尝试 5 次）
+            </div>
+          </div>
+          <UiSwitch
+            :modelValue="form.auto_fill_captcha"
+            aria-labelledby="ai-auto-captcha-label"
+            @update:modelValue="save({ auto_fill_captcha: $event })"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--ink-primary)]">静默登录</div>
+            <div class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+              每次进入应用时若登录已失效（需已记住密码），自动在后台完成登录且不提示
+            </div>
+          </div>
+          <UiSwitch
+            :modelValue="form.silent_login"
+            aria-labelledby="ai-silent-login-label"
+            @update:modelValue="requestToggleSilentLogin"
+          />
+        </div>
+
+        <div
+          v-if="silentLoginConfirmOpen"
+          class="rounded-[var(--radius-panel)] border border-[var(--sem-warning)]/45 bg-[var(--sem-warning)]/8 p-3.5 space-y-2.5"
+        >
+          <p class="text-[13px] leading-relaxed text-[var(--ink-primary)]">
+            <strong>确认开启静默登录？</strong>开启后，每次进入应用若检测到上次登录已过期（且本机已记住学号与密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。
+          </p>
+          <div class="flex items-center gap-2">
+            <UiButton variant="primary" size="sm" @click="confirmEnableSilentLogin">确认开启</UiButton>
+            <UiButton variant="ghost" size="sm" @click="silentLoginConfirmOpen = false">取消</UiButton>
+          </div>
+        </div>
+      </div>
+
       <!-- 状态与操作 -->
       <div class="pt-1 border-t border-[var(--border-hairline)] space-y-3">
         <p v-if="!ready" class="text-[12.5px] text-[var(--ink-muted)]">{{ readiness.reason }}</p>
@@ -163,7 +217,7 @@ import UiInput from '@/components/ui/UiInput.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import { useAiChat } from '@/composables/useAiChat.js';
-import { DEFAULT_AI_CONFIG, TEMPERATURE_OPTIONS, TIMEOUT_OPTIONS, TOOL_ROUND_OPTIONS } from '@/services/ai/config.js';
+import { DEFAULT_AI_CONFIG, TEMPERATURE_OPTIONS, TIMEOUT_OPTIONS, TOOL_ROUND_OPTIONS, supportsVision } from '@/services/ai/config.js';
 
 const { view, readiness, ready, provider, applyConfig, clearConfig, refreshConfig } = useAiChat();
 
@@ -174,6 +228,7 @@ const apiKeyId = useId();
 const saving = ref(false);
 const errorMessage = ref('');
 const confirmOpen = ref(false);
+const silentLoginConfirmOpen = ref(false);
 
 const form = reactive({
   enabled: false,
@@ -184,8 +239,12 @@ const form = reactive({
   temperature: DEFAULT_AI_CONFIG.temperature,
   max_tool_rounds: DEFAULT_AI_CONFIG.max_tool_rounds,
   timeout_seconds: DEFAULT_AI_CONFIG.timeout_seconds,
-  send_profile: false
+  send_profile: false,
+  auto_fill_captcha: false,
+  silent_login: false
 });
+
+const visionSupported = computed(() => supportsVision(form));
 
 const temperatureItems = TEMPERATURE_OPTIONS.map(value => ({ label: String(value), value }));
 const roundItems = TOOL_ROUND_OPTIONS.map(value => ({ label: String(value), value }));
@@ -209,6 +268,8 @@ function syncForm(source) {
   form.max_tool_rounds = config.max_tool_rounds;
   form.timeout_seconds = config.timeout_seconds;
   form.send_profile = !!config.send_profile;
+  form.auto_fill_captcha = !!config.auto_fill_captcha;
+  form.silent_login = !!config.silent_login;
 }
 
 watch(view, value => syncForm(value), { immediate: true });
@@ -251,6 +312,20 @@ function requestToggleEnabled(next) {
 function confirmEnable() {
   confirmOpen.value = false;
   save({ enabled: true, consent: true });
+}
+
+function requestToggleSilentLogin(next) {
+  if (!next) {
+    silentLoginConfirmOpen.value = false;
+    save({ silent_login: false });
+    return;
+  }
+  silentLoginConfirmOpen.value = true;
+}
+
+function confirmEnableSilentLogin() {
+  silentLoginConfirmOpen.value = false;
+  save({ silent_login: true });
 }
 
 function clearKey() {

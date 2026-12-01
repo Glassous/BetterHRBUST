@@ -86,6 +86,15 @@ func (s *Service) CheckCaptcha(ctx context.Context, code string) bool {
 	return strings.EqualFold(strings.TrimSpace(response.HTML), "true")
 }
 
+// CheckSession 检测当前教务会话是否仍然有效（未过期）。
+func (s *Service) CheckSession(ctx context.Context) bool {
+	if !s.session.HasCookies() {
+		return false
+	}
+	info, err := s.studentContext(ctx)
+	return err == nil && info.StudentID != ""
+}
+
 // Login 完成一次登录并写回共享缓存。
 func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult, error) {
 	username := strings.TrimSpace(request.Username)

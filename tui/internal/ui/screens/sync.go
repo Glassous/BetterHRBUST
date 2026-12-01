@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
+	"github.com/Glassous/BetterHRBUST/tui/internal/llm"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -50,6 +51,9 @@ type Sync struct {
 	// zoom 是验证码放大倍数（1 / 2 / 3），ctrl+g 循环。
 	zoom int
 
+	autoFillActive   bool
+	autoFillAttempts int
+
 	notice      string
 	noticeLevel string
 	log         []string
@@ -78,6 +82,10 @@ func (s *Sync) Init() tea.Cmd {
 	}
 	s.refreshStatus()
 	s.prefill()
+	if ready, _ := s.deps.Config.Ready(nil); ready && s.deps.Config.LLM.AutoFillCaptcha && s.deps.Config.SupportsVision() {
+		s.autoFillActive = true
+		s.autoFillAttempts = 0
+	}
 	return s.captchaCmd()
 }
 
@@ -115,11 +123,12 @@ func (s *Sync) refreshStatus() {
 
 // syncEventMsg 是登录 / 同步 / 验证码任务的回执。
 type syncEventMsg struct {
-	kind   string
-	err    error
-	image  []byte
-	login  campus.LoginResult
-	result campus.SyncResult
+	kind        string
+	err         error
+	image       []byte
+	captchaCode string
+	login       campus.LoginResult
+	result      campus.SyncResult
 }
 
 // Target 让外壳把回执投递回本页（用户可能已经切到别的页面）。
@@ -136,6 +145,30 @@ func (s *Sync) captchaCmd() tea.Cmd {
 		defer cancel()
 		data, err := service.Captcha(ctx)
 		return syncEventMsg{kind: "captcha", image: data, err: err}
+	}
+}
+
+// solveCaptchaCmd 调用 AI 识别当前验证码图片，并通过 CheckCaptcha 校验。
+func (s *Sync) solveCaptchaCmd(imageBytes []byte) tea.Cmd {
+	cfg := s.deps.Config
+	service := s.deps.Sync
+	apiKey := cfg.ResolvedAPIKey(nil)
+	client := llm.NewClient(
+		cfg.LLM.BaseURL,
+		apiKey,
+		cfg.LLM.Model,
+		0,
+		time.Duration(cfg.LLM.TimeoutSecond)*time.Second,
+	)
+	copied := append([]byte(nil), imageBytes...)
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		code, err := llm.SolveCaptcha(ctx, client, copied)
+		if err == nil && service != nil && !service.CheckCaptcha(ctx, code) {
+			err = errors.New("验证码校验未通过")
+		}
+		return syncEventMsg{kind: "captcha_ocr", captchaCode: code, err: err}
 	}
 }
 
@@ -239,6 +272,7 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		if s.deps.Sync == nil {
 			return s, nil
 		}
+		s.autoFillActive = false
 		s.captchaHint = ""
 		return s, s.captchaCmd()
 	case "ctrl+o":
@@ -372,6 +406,29 @@ func (s *Sync) handleEvent(event syncEventMsg) (ui.Screen, tea.Cmd) {
 		s.captchaRaw = event.image
 		s.captchaFormat = format
 		s.captchaHint = ""
+		if s.autoFillActive && strings.TrimSpace(s.fields[2].value) == "" {
+			s.autoFillAttempts++
+			s.setNotice("正在调用 AI 自动识别验证码…", "info")
+			return s, s.solveCaptchaCmd(event.image)
+		}
+		s.autoFillActive = false
+		return s, nil
+	case "captcha_ocr":
+		if event.err == nil && event.captchaCode != "" {
+			s.autoFillActive = false
+			if strings.TrimSpace(s.fields[2].value) == "" {
+				s.fields[2].value = event.captchaCode
+				s.setNotice("已通过 AI 自动填充验证码", "ok")
+			}
+			return s, nil
+		}
+		if s.autoFillActive && strings.TrimSpace(s.fields[2].value) == "" {
+			if s.autoFillAttempts < llm.MaxCaptchaAttempts {
+				return s, s.captchaCmd()
+			}
+			s.autoFillActive = false
+			s.setNotice("AI 自动识别验证码失败（已尝试 5 次），请手动输入", "warn")
+		}
 		return s, nil
 	case "login":
 		if event.err != nil && event.login.StudentNumber == "" {

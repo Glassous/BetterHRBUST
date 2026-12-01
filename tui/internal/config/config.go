@@ -59,6 +59,10 @@ type LLMSettings struct {
 	TimeoutSecond int     `json:"timeout_seconds"`
 	// SendProfile 控制是否把（已打码的）学籍放进上下文。
 	SendProfile bool `json:"send_profile"`
+	// AutoFillCaptcha 控制是否在手动进入登录页时自动用 AI 识别并填充验证码。
+	AutoFillCaptcha bool `json:"auto_fill_captcha"`
+	// SilentLogin 控制是否在每次进入终端且登录已过期时自动静默登录。
+	SilentLogin bool `json:"silent_login"`
 }
 
 // AcademicSettings 是教务在线地址配置。
@@ -103,8 +107,10 @@ func Default() Config {
 			APIKeyEnv:     "BETTERHRBUST_LLM_KEY",
 			Temperature:   0.3,
 			MaxToolRounds: 8,
-			TimeoutSecond: 120,
-			SendProfile:   false,
+			TimeoutSecond:   120,
+			SendProfile:     false,
+			AutoFillCaptcha: false,
+			SilentLogin:     false,
 		},
 		// 留空 = 官方教务在线；只有用户在设置页显式填写后才会落盘
 		Academic: AcademicSettings{BaseURL: ""},
@@ -175,6 +181,8 @@ func merge(base, loaded Config) Config {
 	base.LLM.Enabled = llm.Enabled
 	base.LLM.Consent = llm.Consent
 	base.LLM.SendProfile = llm.SendProfile
+	base.LLM.AutoFillCaptcha = llm.AutoFillCaptcha
+	base.LLM.SilentLogin = llm.SilentLogin
 	base.LLM.APIKey = llm.APIKey
 
 	// 教务地址：留空即"跟随官方默认"，因此只在非空时覆盖
@@ -215,6 +223,15 @@ func (c Config) EffectiveAcademicBase() string {
 // AcademicBaseIsCustom 表示当前是否指向非官方地址（设置页展示用）。
 func (c Config) AcademicBaseIsCustom() bool {
 	return strings.TrimSpace(c.Academic.BaseURLOverride) != "" || strings.TrimSpace(c.Academic.BaseURL) != ""
+}
+
+// SupportsVision 判断当前配置的模型是否支持图片上传（视觉识别）。
+// DeepSeek 官方仅 deepseek-flash 支持，其他 OpenAI 兼容端点默认视为支持。
+func (c Config) SupportsVision() bool {
+	if !strings.Contains(strings.ToLower(c.LLM.BaseURL), "api.deepseek.com") {
+		return true
+	}
+	return strings.Contains(strings.ToLower(c.LLM.Model), "flash")
 }
 
 // Validate 修正非法取值并返回提示文本。

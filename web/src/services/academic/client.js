@@ -476,18 +476,37 @@ export function captchaUsesProxy() {
  * 表现为"验证码永远错误"。改用业务请求通道（油猴 GM 通道会自动携带真实会话），
  * 与登录、查成绩走同一条连接。调用方负责在替换时 URL.revokeObjectURL。
  */
-export async function loadCaptchaImage() {
+function arrayBufferToDataUrl(buffer, mimeType) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `data:${mimeType};base64,${btoa(binary)}`;
+}
+
+/**
+ * 经同一请求通道抓取验证码图片，同时返回 Blob URL（供 <img> 展示）与 Base64 DataURL（供 AI 识别）。
+ */
+export async function loadCaptchaImageData() {
   const url = absoluteUrl(`getCaptcha.do?_t=${Date.now()}`);
   const response = await executeRequest(url, {
     method: 'GET',
     headers: { 'X-Requested-With': 'XMLHttpRequest' }
   });
   if (!response.ok) throw new Error(`验证码加载失败（HTTP ${response.status}）`);
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-    return String(url);
-  }
   const type = String(response.contentType || '').split(';')[0].trim() || 'image/jpeg';
-  return URL.createObjectURL(new Blob([response.buffer], { type }));
+  const dataUrl = arrayBufferToDataUrl(response.buffer, type);
+  const objectUrl =
+    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(new Blob([response.buffer], { type }))
+      : String(url);
+  return { objectUrl, dataUrl };
+}
+
+export async function loadCaptchaImage() {
+  const { objectUrl } = await loadCaptchaImageData();
+  return objectUrl;
 }
 
 /**

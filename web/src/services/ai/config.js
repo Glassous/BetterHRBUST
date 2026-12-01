@@ -30,7 +30,9 @@ export const DEFAULT_AI_CONFIG = {
   temperature: 0.3,
   max_tool_rounds: 8,
   timeout_seconds: 120,
-  send_profile: false
+  send_profile: false,
+  auto_fill_captcha: false,
+  silent_login: false
 };
 
 /** 温度 / 工具轮次 / 超时的可选档位（与 TUI 设置页一致） */
@@ -78,7 +80,9 @@ export function normalizeAiConfig(raw) {
     timeout_seconds: Math.round(
       clampNumber(source.timeout_seconds, 5, 1800, DEFAULT_AI_CONFIG.timeout_seconds)
     ),
-    send_profile: !!source.send_profile
+    send_profile: !!source.send_profile,
+    auto_fill_captcha: !!source.auto_fill_captcha,
+    silent_login: !!source.silent_login
   };
 }
 
@@ -232,6 +236,8 @@ export async function resetAiConfig() {
           max_tool_rounds: DEFAULT_AI_CONFIG.max_tool_rounds,
           timeout_seconds: DEFAULT_AI_CONFIG.timeout_seconds,
           send_profile: false,
+          auto_fill_captcha: false,
+          silent_login: false,
           clear_key: true
         })
       });

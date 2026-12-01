@@ -155,6 +155,9 @@
                 </div>
               </div>
             </div>
+            <p v-if="autoFillHint" class="text-[12px] text-[var(--ink-muted)] mt-1.5">
+              {{ autoFillHint }}
+            </p>
           </div>
 
           <!-- Remember Password -->
@@ -202,6 +205,7 @@ import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
 import { academicApi } from '@/services/academic/api.js';
 import { readSavedCredential, clearCredential } from '@/services/savedCredential.js';
+import { useCaptchaAutoFill } from '@/composables/useCaptchaAutoFill.js';
 
 const {
   isLoggedIn,
@@ -258,6 +262,7 @@ async function prepareAccount() {
 }
 
 async function refreshCaptcha() {
+  cancelAutoFill();
   captchaLoading.value = true;
   captchaError.value = false;
   releaseCaptchaImage();
@@ -284,6 +289,7 @@ function onCaptchaLoadError() {
 }
 
 async function handleLoginSubmit() {
+  cancelAutoFill();
   if (!canSubmit.value || isLoggingIn.value) return;
   errorMessage.value = '';
 
@@ -308,14 +314,35 @@ async function handleLoginSubmit() {
   }
 }
 
-onMounted(() => {
-  refreshCaptcha();
-  if (studentNumber.value && !form.username) {
-    form.username = studentNumber.value;
+const { autoFillHint, cancelAutoFill, initCaptchaWithAutoFill } = useCaptchaAutoFill({
+  form,
+  prepareAccount: () => prepareLoginAccount(form.username),
+  onCaptchaImage: (objectUrl) => {
+    releaseCaptchaImage();
+    captchaError.value = false;
+    captchaImgUrl.value = objectUrl;
+    if (String(objectUrl).startsWith('blob:')) captchaObjectUrl = objectUrl;
+  },
+  onLoadingChange: (loading) => {
+    captchaLoading.value = loading;
+  },
+  onError: (err) => {
+    errorMessage.value = err?.message || '无法准备新账号的验证码，请重试';
+    captchaError.value = true;
   }
 });
 
-onUnmounted(releaseCaptchaImage);
+onMounted(() => {
+  if (studentNumber.value && !form.username) {
+    form.username = studentNumber.value;
+  }
+  initCaptchaWithAutoFill(refreshCaptcha);
+});
+
+onUnmounted(() => {
+  cancelAutoFill();
+  releaseCaptchaImage();
+});
 </script>
 
 <style scoped>

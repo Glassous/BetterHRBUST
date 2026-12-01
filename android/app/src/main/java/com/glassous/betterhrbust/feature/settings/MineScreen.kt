@@ -155,7 +155,7 @@ fun MineScreen(
         AiSettingsBottomSheet(
             settings = aiSettings,
             onDismiss = { showAiSettingsSheet = false },
-            onSave = { apiKey, clearKey, baseUrl, model, sendProfile ->
+            onSave = { apiKey, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 if (clearKey) {
                     aiConfigStore.clearApiKey()
                 } else if (apiKey.isNotBlank()) {
@@ -164,7 +164,9 @@ fun MineScreen(
                 aiSettings = aiConfigStore.savePreferences(
                     baseUrl = baseUrl,
                     model = model,
-                    sendMaskedProfile = sendProfile
+                    sendMaskedProfile = sendProfile,
+                    autoFillCaptcha = autoFillCaptcha,
+                    silentLogin = silentLogin
                 )
             }
         )

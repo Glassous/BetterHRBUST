@@ -50,6 +50,7 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -199,6 +200,7 @@ fun ReLoginOverlay(
     val prefsManager = remember { BetterHrbustApp.instance.preferencesManager }
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val focusManager = LocalFocusManager.current
 
     val initialUsername = prefs?.username ?: ""
@@ -214,8 +216,14 @@ fun ReLoginOverlay(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var captchaErrorMessage by remember { mutableStateOf<String?>(null) }
+    var autoFillHint by remember { mutableStateOf<String?>(null) }
+    var userInteracted by remember { mutableStateOf(false) }
 
-    fun refreshCaptcha() {
+    fun refreshCaptcha(fromUser: Boolean = true) {
+        if (fromUser) {
+            userInteracted = true
+            autoFillHint = null
+        }
         if (isCaptchaLoading || isLoading) return
         isCaptchaLoading = true
         captchaBytes = null
@@ -242,7 +250,40 @@ fun ReLoginOverlay(
     }
 
     LaunchedEffect(Unit) {
-        refreshCaptcha()
+        val aiSettings = runCatching { AiAssistantConfigStore(context).loadSettings() }.getOrNull()
+        val canAutoFill = aiSettings != null &&
+            aiSettings.autoFillCaptcha &&
+            aiSettings.apiKeyConfigured &&
+            aiSettings.supportsVision
+        if (!canAutoFill) {
+            refreshCaptcha()
+        } else {
+            isCaptchaLoading = true
+            autoFillHint = "正在调用 AI 自动识别验证码…"
+            val outcome = CaptchaAiSolver.solveWithRetry(
+                context = context,
+                fetchCaptcha = { authRepo.getCaptcha() },
+                verifyCaptcha = { authRepo.checkCaptcha(it) },
+                shouldStop = { captcha.isNotEmpty() || userInteracted },
+                onImageReady = { bytes ->
+                    if (!userInteracted) {
+                        captchaBytes = bytes
+                        captchaErrorMessage = null
+                        isCaptchaLoading = false
+                    }
+                }
+            )
+            isCaptchaLoading = false
+            if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
+                captcha = outcome.code
+                autoFillHint = "已通过 AI 自动填充验证码"
+            } else if (outcome.code == null && captcha.isEmpty() && !userInteracted) {
+                autoFillHint = "AI 自动识别失败（已尝试 5 次），请手动输入"
+                if (outcome.lastBytes == null) refreshCaptcha(fromUser = false)
+            } else {
+                autoFillHint = null
+            }
+        }
     }
 
     // 回填「记住密码」凭证（仅首次生效，不覆盖用户正在输入的内容）
@@ -260,6 +301,7 @@ fun ReLoginOverlay(
     }
 
     fun submitLogin() {
+        userInteracted = true
         if (isLoading || isCaptchaLoading) return
         if (captchaBytes == null) {
             errorMessage = "请先获取验证码"
@@ -450,6 +492,16 @@ fun ReLoginOverlay(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (autoFillHint != null) {
+                Text(
+                    text = autoFillHint!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             // 记住密码：勾选后账号密码保存在本机，下次打开自动填入；取消勾选立即清除
             Row(

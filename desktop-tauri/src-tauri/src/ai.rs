@@ -64,6 +64,8 @@ pub struct AiConfig {
     pub max_tool_rounds: u32,
     pub timeout_seconds: u32,
     pub send_profile: bool,
+    pub auto_fill_captcha: bool,
+    pub silent_login: bool,
 }
 
 impl Default for AiConfig {
@@ -78,6 +80,8 @@ impl Default for AiConfig {
             max_tool_rounds: 8,
             timeout_seconds: 120,
             send_profile: false,
+            auto_fill_captcha: false,
+            silent_login: false,
         }
     }
 }
@@ -134,6 +138,8 @@ pub struct AiPatch {
     pub max_tool_rounds: Option<u32>,
     pub timeout_seconds: Option<u32>,
     pub send_profile: Option<bool>,
+    pub auto_fill_captcha: Option<bool>,
+    pub silent_login: Option<bool>,
     /// 显式清除已保存的 key（前端"清除"按钮），与 api_key="" 的语义区分开
     pub clear_key: Option<bool>,
 }
@@ -178,6 +184,8 @@ impl AiStore {
             "max_tool_rounds": config.max_tool_rounds,
             "timeout_seconds": config.timeout_seconds,
             "send_profile": config.send_profile,
+            "auto_fill_captcha": config.auto_fill_captcha,
+            "silent_login": config.silent_login,
             "has_key": config.has_key(),
             "api_key_masked": if config.has_key() { "已设置（已隐藏）" } else { "未设置" },
             "path": self.path.display().to_string(),
@@ -210,6 +218,12 @@ impl AiStore {
         }
         if let Some(value) = patch.send_profile {
             guard.send_profile = value;
+        }
+        if let Some(value) = patch.auto_fill_captcha {
+            guard.auto_fill_captcha = value;
+        }
+        if let Some(value) = patch.silent_login {
+            guard.silent_login = value;
         }
         // key 的三态：clear_key=true 清除；api_key 非空则覆盖；空串表示"保持原值"
         if patch.clear_key.unwrap_or(false) {
