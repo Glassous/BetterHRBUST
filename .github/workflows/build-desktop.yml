@@ -93,6 +93,54 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path desktop-tauri/src-tauri/Cargo.toml
 
+      # 上游 nsis-3.11.zip（约 2.3MB）偶发被 CDN 截断/篡改，tauri-bundler 只下载一次、
+      # 校验不过就整轮失败（日志：Info validating hash → hash mismatch of downloaded file），
+      # 与仓库代码无关。这里带重试地把它和 tauri 插件 DLL 预置进 bundler 的工具缓存目录
+      # （%LOCALAPPDATA%\tauri\NSIS，清单见 tauri-bundler 的 NSIS_REQUIRED_FILES）；
+      # 缓存命中后 bundler 不再联网，缺失/哈希不符时仍会照常重新下载。
+      # 失败不阻断构建：直接回退到 bundler 的自动下载行为。
+      - name: Prefetch NSIS toolchain
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nsisUrl = 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip'
+          $nsisSha1 = 'EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D'
+          $pluginUrl = 'https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.5.3/nsis_tauri_utils.dll'
+          $pluginSha1 = '75197FEE3C6A814FE035788D1C34EAD39349B860'
+          $tools = Join-Path $env:LOCALAPPDATA 'tauri'
+          $nsis = Join-Path $tools 'NSIS'
+          $dll = Join-Path $nsis 'Plugins\x86-unicode\additional\nsis_tauri_utils.dll'
+
+          if (Test-Path $dll) {
+            Write-Host 'NSIS 工具链已就绪，跳过预置'
+            exit 0
+          }
+
+          function Get-Verified([string] $url, [string] $sha1, [string] $out) {
+            for ($i = 1; $i -le 5; $i++) {
+              try {
+                Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+                if ((Get-FileHash $out -Algorithm SHA1).Hash -eq $sha1) { return }
+                Write-Warning "第 $i 次下载校验不通过，重试：$url"
+              } catch {
+                Write-Warning "第 $i 次下载失败，重试：$($_.Exception.Message)"
+              }
+              Start-Sleep -Seconds 5
+            }
+            throw "已重试 5 次仍校验失败：$url"
+          }
+
+          $zip = Join-Path $env:RUNNER_TEMP 'nsis-3.11.zip'
+          Get-Verified $nsisUrl $nsisSha1 $zip
+          if (Test-Path $nsis) { Remove-Item $nsis -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $tools -Force
+          Move-Item -Path (Join-Path $tools 'nsis-3.11') -Destination $nsis -Force
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $dll) | Out-Null
+          Get-Verified $pluginUrl $pluginSha1 $dll
+          Write-Host 'NSIS 工具链已预置到 bundler 缓存目录'
+
       # 注意：tauri build 会构建 crate 里的全部 bin，因此安装包内自动包含
       # BetterHRBUSTCLI.exe（命令行），无需额外的 sidecar 步骤
       - name: Build bundles

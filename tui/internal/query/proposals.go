@@ -14,7 +14,7 @@ import (
 // TimetableProposal 是 AI 生成的课表变更提案，需用户确认后写入 storage.json。
 type TimetableProposal struct {
 	ID           string                           `json:"id"`
-	Type         string                           `json:"type"`   // add_course | move_course | delete_or_restore
+	Type         string                           `json:"type"` // add_course | move_course | delete_or_restore
 	Action       string                           `json:"action,omitempty"`
 	Status       string                           `json:"status"` // pending | applied | cancelled
 	Title        string                           `json:"title"`

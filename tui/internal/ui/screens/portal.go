@@ -32,12 +32,12 @@ type Portal struct {
 	ui.Base
 	deps ui.Deps
 
-	colIdx   int
-	page     int
-	items    []campus.PortalArticleItem
-	cursor   int
-	loading  bool
-	listErr  string
+	colIdx  int
+	page    int
+	items   []campus.PortalArticleItem
+	cursor  int
+	loading bool
+	listErr string
 
 	articleLoading bool
 	articleErr     string
