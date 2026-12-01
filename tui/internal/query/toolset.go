@@ -85,6 +85,15 @@ func (t *Toolset) Definitions() []Tool {
 			"检查本地缓存是否完整可用：文件可读性、会话状态、数据量、同步报错、缓存新鲜度。"+
 				"当用户怀疑「数据不准 / 查不到数据」时先用它排查。",
 			`{"type":"object","properties":{"strict":{"type":"boolean","description":"严格模式：注意项也计为问题"}},"additionalProperties":false}`),
+		functionTool("propose_add_course",
+			"在对话中生成「新增课程 / 补课 / 实验课」确认卡片，由用户确认后写入本地课表。",
+			`{"type":"object","required":["course_name"],"properties":{"course_name":{"type":"string","description":"课程名称（必填）"},"date":{"type":"string","description":"上课日期 YYYY-MM-DD"},"week":{"type":"integer","description":"教学周 1..26"},"weeks":{"type":"array","items":{"type":"integer"},"description":"多周批量添加"},"day":{"type":"integer","description":"星期 1..7"},"combine_section":{"type":"integer","description":"第几大节 1..6"},"base_section":{"type":"integer","description":"起始小节 1..12"},"base_span":{"type":"integer","description":"连续小节数 1..4"},"start_time":{"type":"string","description":"开始时间 HH:mm"},"end_time":{"type":"string","description":"结束时间 HH:mm"},"location":{"type":"string","description":"教室"},"teacher":{"type":"string","description":"教师"},"category":{"type":"string","description":"custom 或 lab"},"note":{"type":"string","description":"备注"}},"additionalProperties":false}`),
+		functionTool("propose_move_course",
+			"在对话中生成「调课 / 跨周调课 / 换教室」确认卡片，调用前先用 query_timetable 查清原课。",
+			`{"type":"object","required":["course_name"],"properties":{"course_name":{"type":"string","description":"原课程名称（必填）"},"source_cell_id":{"type":"string","description":"原课程 cellId"},"source_week":{"type":"integer","description":"原课教学周 1..26"},"source_day":{"type":"integer","description":"原课星期 1..7"},"source_combine_section":{"type":"integer","description":"原课第几大节 1..6"},"target_date":{"type":"string","description":"目标日期 YYYY-MM-DD"},"target_week":{"type":"integer","description":"目标教学周 1..26"},"target_day":{"type":"integer","description":"目标星期 1..7"},"target_combine_section":{"type":"integer","description":"目标第几大节 1..6"},"target_base_section":{"type":"integer","description":"目标小节 1..12"},"location":{"type":"string","description":"目标教室"},"teacher":{"type":"string","description":"目标教师"},"note":{"type":"string","description":"调课备注"}},"additionalProperties":false}`),
+		functionTool("propose_delete_or_restore_course",
+			"在对话中生成「删除自定义课 / 停课 / 还原调课或停课」确认卡片。",
+			`{"type":"object","required":["action","course_name"],"properties":{"action":{"type":"string","description":"delete_custom | cancel_scheduled | restore_reschedule | restore_cancelled"},"course_name":{"type":"string","description":"课程名称"},"target_id":{"type":"string","description":"目标记录 ID"},"week":{"type":"integer","description":"教学周 1..26"},"day":{"type":"integer","description":"星期 1..7"},"combine_section":{"type":"integer","description":"第几大节 1..6"},"reason":{"type":"string","description":"原因备注"}},"additionalProperties":false}`),
 	}
 }
 
@@ -166,6 +175,12 @@ func (t *Toolset) Invoke(ctx context.Context, name string, args json.RawMessage)
 	case "query_check":
 		data := service.Check(options)
 		return service.wrap(data, len(data.Checks), false), nil
+	case "propose_add_course":
+		return service.proposeAddCourse(parsed)
+	case "propose_move_course":
+		return service.proposeMoveCourse(parsed)
+	case "propose_delete_or_restore_course":
+		return service.proposeDeleteOrRestoreCourse(parsed)
 	default:
 		return nil, fmt.Errorf("未知工具：%s（可用：%s）", name, strings.Join(t.Names(), "、"))
 	}

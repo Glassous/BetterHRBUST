@@ -48,6 +48,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.MetricPill
@@ -553,30 +554,30 @@ fun MineScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            val liquidGlassEnabled = prefs?.liquidGlassEnabled ?: true
+                            val powerSavingMode = prefs?.powerSavingMode ?: false
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "液态玻璃",
+                                        text = "节能模式",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "开启后底部栏、弹窗与悬浮按钮呈现液态玻璃折射效果，关闭则使用高斯模糊",
+                                        text = "关闭高级材质",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Switch(
-                                    checked = liquidGlassEnabled,
+                                    checked = powerSavingMode,
                                     onCheckedChange = { checked ->
                                         coroutineScope.launch {
-                                            prefsManager.setLiquidGlassEnabled(checked)
+                                            prefsManager.setPowerSavingMode(checked)
                                         }
                                     }
                                 )
@@ -970,7 +971,7 @@ fun MineScreen(
         }
 
         if (showClearCacheDialog) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showClearCacheDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("确认清理缓存？") },
@@ -1005,7 +1006,7 @@ fun MineScreen(
         }
 
         if (showLogoutDialog) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showLogoutDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("退出登录") },

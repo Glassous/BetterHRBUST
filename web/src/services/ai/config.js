@@ -44,14 +44,33 @@ function clampNumber(value, low, high, fallback) {
   return number;
 }
 
+export function isDeepSeekOfficial(baseUrl) {
+  return String(baseUrl || '').trim().toLowerCase().includes('api.deepseek.com');
+}
+
+export function normalizeModel(baseUrl, rawModel) {
+  const trimmed = String(rawModel || '').trim() || DEFAULT_AI_CONFIG.model;
+  if (isDeepSeekOfficial(baseUrl) && trimmed.toLowerCase() === 'deepseek-chat') {
+    return DEFAULT_AI_CONFIG.model;
+  }
+  return trimmed;
+}
+
+export function supportsVision(config) {
+  if (!config) return false;
+  if (!isDeepSeekOfficial(config.base_url)) return true;
+  return String(config.model || '').trim().toLowerCase().includes('flash');
+}
+
 /** 区间与兜底校验（与 Rust 侧 normalized() 同一套范围） */
 export function normalizeAiConfig(raw) {
   const source = raw || {};
+  const baseUrl = String(source.base_url || '').trim() || DEFAULT_AI_CONFIG.base_url;
   return {
     enabled: !!source.enabled,
     consent: !!source.consent,
-    base_url: String(source.base_url || '').trim() || DEFAULT_AI_CONFIG.base_url,
-    model: String(source.model || '').trim() || DEFAULT_AI_CONFIG.model,
+    base_url: baseUrl,
+    model: normalizeModel(baseUrl, source.model),
     temperature: clampNumber(source.temperature, 0, 2, DEFAULT_AI_CONFIG.temperature),
     max_tool_rounds: Math.round(
       clampNumber(source.max_tool_rounds, 1, 32, DEFAULT_AI_CONFIG.max_tool_rounds)

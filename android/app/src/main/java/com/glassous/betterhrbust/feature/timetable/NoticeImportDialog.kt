@@ -90,6 +90,7 @@ import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
@@ -120,7 +121,7 @@ internal fun NoticeKeyDialog(onDismiss: () -> Unit) {
     val store = remember { NoticeKeyStore(context) }
     var value by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("DeepSeek API Key") },
         text = {

@@ -21,6 +21,7 @@ const (
 	ScreenExams     ID = "exams"
 	ScreenPlan      ID = "plan"
 	ScreenNotices   ID = "notices"
+	ScreenPortal    ID = "portal"
 	ScreenProfile   ID = "profile"
 	ScreenCourses   ID = "courses"
 	ScreenSync      ID = "sync"

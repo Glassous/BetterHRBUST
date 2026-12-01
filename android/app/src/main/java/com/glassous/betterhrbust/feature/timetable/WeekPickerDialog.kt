@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.betterhrbust.core.ui.components.sheetInnerGlass
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
 /** 每行展示的周次数量（5 列，增大单手点击热区）。 */
@@ -71,9 +73,10 @@ internal fun WeekPickerSheet(
                 }
 
                 if (selectedWeek != currentWeek) {
-                    Surface(
+                    SheetGlassSurface(
                         shape = AppShapes.Pill,
                         color = MaterialTheme.colorScheme.primaryContainer,
+                        glassAlpha = 0.68f,
                         modifier = Modifier
                             .clip(AppShapes.Pill)
                             .clickable { onSelect(currentWeek) }
@@ -150,8 +153,12 @@ private fun WeekChip(
 
     Column(
         modifier = modifier
+            .sheetInnerGlass(
+                shape = chipShape,
+                tintColor = container,
+                alpha = if (isSelected) 0.78f else if (isCurrent) 0.66f else null
+            )
             .clip(chipShape)
-            .background(container)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

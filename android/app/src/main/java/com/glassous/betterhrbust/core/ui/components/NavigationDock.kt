@@ -818,10 +818,11 @@ fun NavigationDock(
                         shape = { shape },
                         tintColor = dockSurfaceColor,
                         blurRadius = 22.dp,
-                        refractionHeight = 14.dp,
-                        refractionAmount = 28.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 26.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
                         exportedBackdrop = dockExportedBackdrop,
+                        depthEffect = true,
                     )
             )
             // 内容不裁剪：按压缩放 / 果冻拉伸的选中块允许溢出轮廓（交互反馈），
@@ -878,10 +879,11 @@ fun NavigationDock(
                 } else {
                     null
                 }
+                val liftFraction = lift.value.coerceIn(0f, 1f)
                 val resolvedLensColor = lerp(
                     lensColor,
                     lensLiftColor,
-                    0.08f * lift.value.coerceIn(0f, 1f),
+                    0.08f * liftFraction,
                 ).copy(alpha = if (isDarkDock) 0.56f else 0.64f)
                 Box(
                     modifier = Modifier
@@ -891,9 +893,11 @@ fun NavigationDock(
                             shape = { CircleShape },
                             tintColor = resolvedLensColor,
                             blurRadius = 14.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 22.dp,
+                            refractionHeight = (10f + 4f * liftFraction).dp,
+                            refractionAmount = (24f + 10f * liftFraction).dp,
                             liquidGlassEnabled = liquidGlassEnabled,
+                            depthEffect = true,
+                            chromaticAberration = true,
                         )
                 )
 
@@ -1076,9 +1080,10 @@ private fun DockLeadingCircleButton(
                         shape = { CircleShape },
                         tintColor = surfaceColor,
                         blurRadius = 22.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 24.dp,
+                        refractionHeight = 10.dp,
+                        refractionAmount = 22.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
+                        depthEffect = true,
                     )
                     .clip(CircleShape)
                     .semantics {

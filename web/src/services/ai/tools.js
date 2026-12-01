@@ -15,6 +15,15 @@ import { useSession } from '@/composables/useSession.js';
 import { buildAcademicStats, computeCreditsProgress, dedupeScores, isCountedCourse } from '@/services/academic/stats.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
+import {
+  buildRescheduleSourceMatch,
+  formatDaySectionLabel,
+  normalizeCancelledCourse,
+  normalizeCustomCourse,
+  normalizeTimetableReschedule,
+  resolveCustomTimeAnchor
+} from '@/utils/timetableOverrides.js';
+import { semesterOn } from '@/utils/schoolCalendar.js';
 import { maskProfile } from './mask.js';
 
 /** 单次工具结果的记录上限（与 TUI 一致） */
@@ -113,15 +122,17 @@ function timetableData({ week, base }, context) {
     week: activeWeek,
     viewMode: base ? 'base' : 'combine',
     reschedules: context.timetableReschedules || [],
-    customCourses: context.timetableCustomCourses || []
+    customCourses: context.timetableCustomCourses || [],
+    cancelledCourses: context.timetableCancelledCourses || []
   });
-  const cells = merged.filter(cell => !cell.isMovedOut && isCourseActiveInWeek(cell, activeWeek));
+  const cells = merged.filter(cell => !cell.isMovedOut && !cell.isCancelled && isCourseActiveInWeek(cell, activeWeek));
 
   const days = new Map();
   for (const cell of cells) {
     const day = Number(cell.day) || 0;
     if (!days.has(day)) days.set(day, []);
     days.get(day).push({
+      cellId: cell.id || '',
       section: cell.sectionIndex || 0,
       sectionLabel: cell.sectionLabel || '',
       name: cell.courseName || '',
@@ -131,6 +142,8 @@ function timetableData({ week, base }, context) {
       hoursType: cell.hoursType || '',
       customTime: cell.customTimeText || undefined,
       rescheduled: cell.isRescheduled || undefined,
+      rescheduleId: cell.rescheduleId || undefined,
+      customCourseId: cell.isCustomCourse ? cell.id : undefined,
       category: cell.category || undefined
     });
   }
@@ -361,6 +374,95 @@ export function buildToolset(options = {}) {
           }
         }
       }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'propose_add_course',
+        description:
+          '在对话中生成「新增课程 / 补课 / 实验课」确认卡片，由用户点击确认后写入本地课表。支持按日期或周次+星期、按大节/小节或 HH:mm 起止时间（连续两小节如 1-2/3-4 节请传 combine_section）。',
+        parameters: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['course_name'],
+          properties: {
+            course_name: { type: 'string', description: '课程名称（必填）' },
+            date: { type: 'string', description: '具体上课日期 YYYY-MM-DD（与 week/day 二选一）' },
+            week: { type: 'integer', description: '教学周 1..26' },
+            weeks: {
+              type: 'array',
+              items: { type: 'integer' },
+              description: '多周批量添加时的教学周数组，如 [14, 15]'
+            },
+            day: { type: 'integer', description: '星期几 1=周一..7=周日' },
+            combine_section: { type: 'integer', description: '第几大节 1..6（常规 2 小节大课优先使用）' },
+            base_section: { type: 'integer', description: '起始小节 1..12（单小节或跨 3 小节时使用）' },
+            base_span: { type: 'integer', description: '连续小节数 1..4，默认 2' },
+            start_time: { type: 'string', description: '开始时间 HH:mm（可选）' },
+            end_time: { type: 'string', description: '结束时间 HH:mm（可选）' },
+            location: { type: 'string', description: '上课教室/地点，未知可留空' },
+            teacher: { type: 'string', description: '任课教师，未知可留空' },
+            category: { type: 'string', description: 'custom 或 lab，默认 custom' },
+            note: { type: 'string', description: '备注说明，可选' }
+          }
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'propose_move_course',
+        description:
+          '在对话中生成「调课 / 跨周调课 / 换教室」确认卡片。调用前必须先用 query_timetable 查到原课程信息与 cellId。',
+        parameters: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['course_name'],
+          properties: {
+            course_name: { type: 'string', description: '原课程名称（必填）' },
+            source_cell_id: { type: 'string', description: '原课程 cellId（推荐）' },
+            source_date: { type: 'string', description: '原课日期 YYYY-MM-DD，可选' },
+            source_week: { type: 'integer', description: '原课所在教学周 1..26' },
+            source_day: { type: 'integer', description: '原课星期 1..7' },
+            source_combine_section: { type: 'integer', description: '原课第几大节 1..6' },
+            target_date: { type: 'string', description: '调整后日期 YYYY-MM-DD' },
+            target_week: { type: 'integer', description: '调整后教学周 1..26' },
+            target_day: { type: 'integer', description: '调整后星期 1..7' },
+            target_combine_section: { type: 'integer', description: '调整后第几大节 1..6' },
+            target_base_section: { type: 'integer', description: '调整后精确小节 1..12' },
+            target_start_time: { type: 'string', description: '调整后开始时间 HH:mm，可选' },
+            location: { type: 'string', description: '调整后教室，未变更可留空' },
+            teacher: { type: 'string', description: '调整后教师，未变更可留空' },
+            note: { type: 'string', description: '调课备注，可选' }
+          }
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'propose_delete_or_restore_course',
+        description:
+          '在对话中生成「删除自定义课 / 取消某周排课（停课）/ 还原已调课或已停课」确认卡片。调用前必须先用 query_timetable 查出目标课程。',
+        parameters: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['action', 'course_name'],
+          properties: {
+            action: {
+              type: 'string',
+              description: 'delete_custom | cancel_scheduled | restore_reschedule | restore_cancelled'
+            },
+            course_name: { type: 'string', description: '课程名称' },
+            target_id: { type: 'string', description: '目标记录 ID（customCourseId / cellId / rescheduleId / cancelledId）' },
+            date: { type: 'string', description: '目标日期 YYYY-MM-DD，可选' },
+            week: { type: 'integer', description: '目标教学周 1..26' },
+            day: { type: 'integer', description: '目标星期 1..7，可选' },
+            combine_section: { type: 'integer', description: '目标第几大节 1..6，可选' },
+            reason: { type: 'string', description: '删除/停课原因备注，可选' }
+          }
+        }
+      }
     }
   ];
 
@@ -385,6 +487,7 @@ export function buildToolset(options = {}) {
       timetableBase: data.timetableBase.value,
       timetableReschedules: data.timetableReschedules?.value || [],
       timetableCustomCourses: data.timetableCustomCourses?.value || [],
+      timetableCancelledCourses: data.timetableCancelledCourses?.value || [],
       stats: buildAcademicStats(data.scores.value),
       semester: semesterInfo(session)
     };
@@ -549,6 +652,15 @@ export function buildToolset(options = {}) {
         }
         return wrap(payload, ctx);
       }
+      case 'propose_add_course': {
+        return proposeAddCourse(input, ctx);
+      }
+      case 'propose_move_course': {
+        return proposeMoveCourse(input, ctx);
+      }
+      case 'propose_delete_or_restore_course': {
+        return proposeDeleteOrRestoreCourse(input, ctx);
+      }
       default:
         throw new Error(`未知工具：${name}（可用：${definitions.map(d => d.function.name).join('、')}）`);
     }
@@ -559,4 +671,304 @@ export function buildToolset(options = {}) {
     invoke,
     names: definitions.map(item => item.function.name)
   };
+}
+
+function resolveDateToWeekDay(isoDate, fallbackWeek) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return null;
+  const day = date.getDay() || 7;
+  const sem = semesterOn(date);
+  if (sem?.startDate) {
+    const [sy, sm, sd] = sem.startDate.split('-').map(Number);
+    const start = new Date(sy, sm - 1, sd);
+    const diffDays = Math.floor((date - start) / (24 * 60 * 60 * 1000));
+    const week = clampInt(Math.floor(diffDays / 7) + 1, 1, sem.teachingWeeks || 26, fallbackWeek || 1);
+    return { week, day };
+  }
+  return { week: fallbackWeek || 1, day };
+}
+
+function proposeAddCourse(input, ctx) {
+  const courseName = String(input.course_name || '').trim();
+  if (!courseName) throw new Error('请提供课程名称 course_name');
+  const resolved = input.date ? resolveDateToWeekDay(input.date, ctx.semester.week || 1) : null;
+  const baseWeeks = Array.isArray(input.weeks) && input.weeks.length
+    ? input.weeks.map(w => clampInt(w, 1, 26, ctx.semester.week || 1))
+    : [clampInt(input.week ?? resolved?.week ?? ctx.semester.week ?? 1, 1, 26, 1)];
+  const day = clampInt(input.day ?? resolved?.day ?? 1, 1, 7, 1);
+
+  let timeMode = 'slot';
+  let slotType = 'combine';
+  let slotPeriod = 1;
+  let slotSpan = 1;
+  let startTime = String(input.start_time || '').trim();
+  let endTime = String(input.end_time || '').trim();
+
+  if (input.combine_section) {
+    slotType = 'combine';
+    slotPeriod = clampInt(input.combine_section, 1, 6, 1);
+  } else if (input.base_section) {
+    const bs = clampInt(input.base_section, 1, 12, 1);
+    const span = clampInt(input.base_span, 1, 4, 2);
+    if (bs % 2 === 1 && span === 2) {
+      slotType = 'combine';
+      slotPeriod = Math.ceil(bs / 2);
+    } else {
+      slotType = 'base';
+      slotPeriod = bs;
+      slotSpan = span;
+    }
+  } else if (startTime) {
+    if (endTime) {
+      timeMode = 'custom';
+      const anchor = resolveCustomTimeAnchor(startTime, endTime);
+      slotType = 'combine';
+      slotPeriod = anchor.combineSection;
+    } else {
+      const anchor = resolveCustomTimeAnchor(startTime, startTime);
+      slotType = 'combine';
+      slotPeriod = anchor.combineSection;
+    }
+  }
+
+  const entries = [...new Set(baseWeeks)].map(w => normalizeCustomCourse({
+    courseName,
+    category: input.category === 'lab' ? 'lab' : 'custom',
+    week: w,
+    day,
+    timeMode,
+    slotType,
+    slotPeriod,
+    slotSpan,
+    startTime,
+    endTime,
+    location: String(input.location || '').trim(),
+    teacher: String(input.teacher || '').trim(),
+    note: String(input.note || '').trim()
+  }));
+
+  const first = entries[0];
+  const weekLabel = entries.length > 1
+    ? `第 ${entries.map(e => e.week).join(', ')} 周`
+    : `第 ${first.week} 周`;
+  const slotLabel = timeMode === 'custom'
+    ? `${startTime}-${endTime}`
+    : formatDaySectionLabel(day, slotPeriod, slotType);
+
+  const proposal = {
+    id: `prop_add_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: 'add_course',
+    status: 'pending',
+    title: `新增${first.category === 'lab' ? '实验课' : '课程'}：${courseName}`,
+    summary: `${weekLabel} · ${slotLabel}${first.location ? ` · ${first.location}` : ''}`,
+    entries
+  };
+
+  return {
+    ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx),
+    _proposal: proposal
+  };
+}
+
+function proposeMoveCourse(input, ctx) {
+  const courseName = String(input.course_name || '').trim();
+  if (!courseName) throw new Error('请提供原课程名称 course_name');
+  const srcResolved = input.source_date ? resolveDateToWeekDay(input.source_date, ctx.semester.week || 1) : null;
+  const sourceWeek = clampInt(input.source_week ?? srcResolved?.week ?? ctx.semester.week ?? 1, 1, 26, 1);
+
+  const rawCells = ctx.timetableCombine?.cells || [];
+  let matchedCell = null;
+  if (input.source_cell_id) {
+    matchedCell = rawCells.find(c => c && c.id === input.source_cell_id);
+  }
+  if (!matchedCell) {
+    matchedCell = rawCells.find(c =>
+      c &&
+      String(c.courseName || '').includes(courseName) &&
+      (!input.source_day || Number(c.day) === Number(input.source_day)) &&
+      (!input.source_combine_section || Number(c.sectionIndex) === Number(input.source_combine_section)) &&
+      isCourseActiveInWeek(c, sourceWeek)
+    );
+  }
+  if (!matchedCell) {
+    throw new Error(`未在第 ${sourceWeek} 周课表中找到「${courseName}」，请先调用 query_timetable 确认`);
+  }
+
+  const tgtResolved = input.target_date ? resolveDateToWeekDay(input.target_date, sourceWeek) : null;
+  const targetWeek = clampInt(input.target_week ?? tgtResolved?.week ?? sourceWeek, 1, 26, sourceWeek);
+  const targetDay = clampInt(input.target_day ?? tgtResolved?.day ?? matchedCell.day, 1, 7, matchedCell.day);
+  let targetMode = 'combine';
+  let targetCombineSection = clampInt(input.target_combine_section ?? matchedCell.sectionIndex, 1, 6, 1);
+  let targetBaseSection = (targetCombineSection - 1) * 2 + 1;
+
+  if (input.target_base_section) {
+    targetMode = 'base';
+    targetBaseSection = clampInt(input.target_base_section, 1, 12, 1);
+    targetCombineSection = Math.ceil(targetBaseSection / 2);
+  } else if (input.target_start_time && !input.target_combine_section) {
+    const anchor = resolveCustomTimeAnchor(input.target_start_time, input.target_start_time);
+    targetCombineSection = anchor.combineSection;
+    targetBaseSection = anchor.baseSection;
+  }
+
+  const sourceMatch = buildRescheduleSourceMatch(matchedCell, 'combine');
+  const record = normalizeTimetableReschedule({
+    week: sourceWeek,
+    targetWeek,
+    sourceMatch,
+    targetDay,
+    targetSectionMode: targetMode,
+    targetCombineSection,
+    targetBaseSection,
+    location: input.location !== undefined ? String(input.location).trim() : (matchedCell.location || ''),
+    teacher: input.teacher !== undefined ? String(input.teacher).trim() : (matchedCell.teacher || ''),
+    note: String(input.note || '').trim()
+  });
+
+  const targetSlotLabel = formatDaySectionLabel(
+    record.targetDay,
+    targetMode === 'base' ? record.targetBaseSection : record.targetCombineSection,
+    targetMode
+  );
+  const weekDesc = targetWeek !== sourceWeek ? `第 ${sourceWeek}→${targetWeek} 周` : `第 ${sourceWeek} 周`;
+  const proposal = {
+    id: `prop_move_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: 'move_course',
+    status: 'pending',
+    title: `调课：${sourceMatch.courseName}`,
+    summary: `${weekDesc} · 调至 ${targetSlotLabel}${record.location ? ` · ${record.location}` : ''}`,
+    record
+  };
+
+  return {
+    ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx),
+    _proposal: proposal
+  };
+}
+
+function proposeDeleteOrRestoreCourse(input, ctx) {
+  const action = String(input.action || '').trim();
+  const courseName = String(input.course_name || '').trim();
+  if (!action || !courseName) throw new Error('请提供 action 与 course_name');
+  const resolved = input.date ? resolveDateToWeekDay(input.date, ctx.semester.week || 1) : null;
+  const week = clampInt(input.week ?? resolved?.week ?? ctx.semester.week ?? 1, 1, 26, 1);
+
+  if (action === 'delete_custom') {
+    const custom = (ctx.timetableCustomCourses || []).find(c =>
+      (input.target_id && c.id === input.target_id) ||
+      (c.courseName.includes(courseName) && Number(c.week) === week)
+    );
+    if (!custom) throw new Error(`未找到自定义课程「${courseName}」`);
+    const proposal = {
+      id: `prop_del_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'delete_or_restore',
+      action,
+      status: 'pending',
+      title: `删除自定义课程：${custom.courseName}`,
+      summary: `第 ${custom.week} 周 · ${formatDaySectionLabel(custom.day, custom.slotPeriod, custom.slotType)}`,
+      targetId: custom.id
+    };
+    return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };
+  }
+
+  if (action === 'restore_reschedule') {
+    const rec = (ctx.timetableReschedules || []).find(r =>
+      (input.target_id && r.id === input.target_id) ||
+      (r.sourceMatch?.courseName?.includes(courseName) && Number(r.week) === week)
+    );
+    if (!rec) throw new Error(`未找到第 ${week} 周「${courseName}」的调课记录`);
+    const proposal = {
+      id: `prop_rest_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'delete_or_restore',
+      action,
+      status: 'pending',
+      title: `还原调课：${rec.sourceMatch.courseName}`,
+      summary: `第 ${rec.week} 周调课记录将被还原为原排课`,
+      targetId: rec.id
+    };
+    return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };
+  }
+
+  if (action === 'restore_cancelled') {
+    const rec = (ctx.timetableCancelledCourses || []).find(c =>
+      (input.target_id && c.id === input.target_id) ||
+      (c.sourceMatch?.courseName?.includes(courseName) && Number(c.week) === week)
+    );
+    if (!rec) throw new Error(`未找到第 ${week} 周「${courseName}」的停课记录`);
+    const proposal = {
+      id: `prop_uncancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'delete_or_restore',
+      action,
+      status: 'pending',
+      title: `恢复已停课课程：${rec.sourceMatch.courseName}`,
+      summary: `第 ${rec.week} 周 · ${formatDaySectionLabel(rec.sourceMatch.originDay, rec.sourceMatch.originCombineSection, 'combine')}`,
+      targetId: rec.id
+    };
+    return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };
+  }
+
+  if (action === 'cancel_scheduled') {
+    const rawCells = ctx.timetableCombine?.cells || [];
+    const matchedCell = rawCells.find(c =>
+      c &&
+      ((input.target_id && c.id === input.target_id) ||
+        (String(c.courseName || '').includes(courseName) &&
+          (!input.day || Number(c.day) === Number(input.day)) &&
+          (!input.combine_section || Number(c.sectionIndex) === Number(input.combine_section)) &&
+          isCourseActiveInWeek(c, week)))
+    );
+    if (!matchedCell) throw new Error(`未在第 ${week} 周找到排课「${courseName}」`);
+    const record = normalizeCancelledCourse({
+      week,
+      sourceMatch: buildRescheduleSourceMatch(matchedCell, 'combine'),
+      reason: String(input.reason || '停课').trim()
+    });
+    const proposal = {
+      id: `prop_cancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'delete_or_restore',
+      action,
+      status: 'pending',
+      title: `停课：${matchedCell.courseName}`,
+      summary: `第 ${week} 周 · ${formatDaySectionLabel(matchedCell.day, matchedCell.sectionIndex, 'combine')}${record.reason ? ` (${record.reason})` : ''}`,
+      record
+    };
+    return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };
+  }
+
+  throw new Error(`不支持的操作类型：${action}`);
+}
+
+export function applyTimetableProposal(proposal, academicData) {
+  if (!proposal || !academicData) return false;
+  if (proposal.type === 'add_course' && Array.isArray(proposal.entries)) {
+    for (const entry of proposal.entries) {
+      academicData.upsertCustomCourse(entry);
+    }
+    return true;
+  }
+  if (proposal.type === 'move_course' && proposal.record) {
+    academicData.upsertTimetableReschedule(proposal.record);
+    return true;
+  }
+  if (proposal.type === 'delete_or_restore') {
+    if (proposal.action === 'delete_custom' && proposal.targetId) {
+      academicData.removeCustomCourse(proposal.targetId);
+      return true;
+    }
+    if (proposal.action === 'restore_reschedule' && proposal.targetId) {
+      academicData.removeTimetableReschedule(proposal.targetId);
+      return true;
+    }
+    if (proposal.action === 'restore_cancelled' && proposal.targetId) {
+      academicData.removeTimetableCancelledCourse(proposal.targetId);
+      return true;
+    }
+    if (proposal.action === 'cancel_scheduled' && proposal.record) {
+      academicData.addTimetableCancelledCourse(proposal.record);
+      return true;
+    }
+  }
+  return false;
 }

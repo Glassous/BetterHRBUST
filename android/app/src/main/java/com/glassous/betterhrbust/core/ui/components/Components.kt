@@ -138,8 +138,9 @@ fun GlassTopBarIconButton(
                 tintColor = tintColor,
                 blurRadius = 18.dp,
                 refractionHeight = 10.dp,
-                refractionAmount = 20.dp,
+                refractionAmount = 22.dp,
                 liquidGlassEnabled = liquidGlassEnabled,
+                depthEffect = true,
             ),
         colors = IconButtonDefaults.iconButtonColors(
             containerColor = Color.Transparent,

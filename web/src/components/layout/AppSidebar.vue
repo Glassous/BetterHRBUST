@@ -41,16 +41,21 @@
       </div>
     </div>
 
-    <!-- Navigation List：折叠时分类标题让出高度，图标放大并与相邻项贴合 -->
-    <nav
-      v-overlay-scroll
-      aria-label="主导航"
-      :class="[
-        'flex-1 overflow-y-auto overflow-x-hidden pb-4 transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
-        isCollapsedState ? 'px-3.5' : 'px-3'
-      ]"
-      @scroll.passive="hideTooltipNow"
+    <!-- Navigation List：折叠时隐藏滚动条，展开时使用内收细滚动条，不占布局宽度 -->
+    <div
+      class="relative flex-1 min-h-0 overflow-hidden"
+      @pointerenter="onNavEnter"
+      @pointerleave="onNavLeave"
     >
+      <nav
+        ref="navRef"
+        aria-label="主导航"
+        :class="[
+          'sidebar-nav-scroll h-full w-full overflow-y-auto overflow-x-hidden pb-4 transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
+          isCollapsedState ? 'px-3.5' : 'px-3'
+        ]"
+        @scroll.passive="onNavScroll"
+      >
       <div
         v-for="group in navGroups"
         :key="group.title"
@@ -110,7 +115,29 @@
           </button>
         </div>
       </div>
-    </nav>
+      </nav>
+
+      <!-- 展开态专属内收细滚动条（绝对定位，不增加宽度；折叠态完全不渲染） -->
+      <div
+        v-if="!isCollapsedState && navScroll.scrollable"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-1 right-[3px] w-[6px] z-20 transition-opacity duration-200"
+        :class="navScroll.visible ? 'opacity-100' : 'opacity-0'"
+      >
+        <div
+          class="pointer-events-auto absolute right-0 rounded-full cursor-grab active:cursor-grabbing transition-[width,opacity,background-color] duration-150"
+          :class="[
+            navScroll.dragging
+              ? 'w-[4px] opacity-85 bg-[var(--md-primary)]'
+              : navScroll.active
+                ? 'w-[3px] opacity-55 bg-[var(--md-outline)] hover:w-[4px] hover:opacity-80'
+                : 'w-[3px] opacity-25 bg-[var(--md-outline)] hover:w-[4px] hover:opacity-75'
+          ]"
+          :style="{ top: `${navScroll.top}px`, height: `${navScroll.height}px` }"
+          @pointerdown.prevent="onThumbDown"
+        />
+      </div>
+    </div>
 
     <!-- Bottom User Area：用户身份 + AI 入口 -->
     <div class="p-3 shrink-0 flex items-center gap-1.5 overflow-hidden">
@@ -153,16 +180,16 @@
         :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
         :aria-hidden="isCollapsedState ? 'true' : undefined"
         :tabindex="isCollapsedState ? -1 : 0"
-        class="hidden lg:flex shrink-0 h-10 rounded-full items-center justify-center text-[11.5px] font-semibold cursor-pointer overflow-hidden transition-[max-width,opacity,background-color,color] duration-300 ease-[cubic-bezier(0.2,0,0,1)]"
+        class="hidden lg:flex shrink-0 h-10 rounded-full items-center justify-center cursor-pointer overflow-hidden transition-[max-width,opacity,transform,box-shadow] duration-300 ease-[cubic-bezier(0.2,0,0,1)] active:scale-95 group"
         :class="[
           isCollapsedState ? 'max-w-0 opacity-0' : 'max-w-[40px] opacity-100',
           aiOpen
-            ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
-            : 'bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-highest)] hover:text-[var(--ink-primary)]'
+            ? 'ring-2 ring-[var(--md-primary)] ring-offset-2 ring-offset-[var(--md-surface-container-low)]'
+            : 'hover:scale-105'
         ]"
         @click="handleAiToggle"
       >
-        <span class="w-10 h-10 flex items-center justify-center shrink-0">AI</span>
+        <img :src="aiCopilotUrl" alt="AI 助手" class="w-10 h-10 rounded-full object-cover shrink-0" />
       </button>
     </div>
 
@@ -186,6 +213,7 @@
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/BetterHRBUST.png';
+import aiCopilotUrl from '@/assets/ai-copilot.webp';
 import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAiChat } from '@/composables/useAiChat.js';
@@ -293,12 +321,127 @@ function hideTooltipNow() {
   tooltip.visible = false;
 }
 
-// 展开侧栏后不再需要名称提示
+// 展开侧栏后不再需要名称提示；同步刷新内收细滚动条位置
 watch(isCollapsedState, (collapsed) => {
   if (!collapsed) {
     window.clearTimeout(tooltipTimer);
     tooltip.visible = false;
   }
+  nextTick(() => updateNavScroll());
+});
+
+const navRef = ref(null);
+const navScroll = reactive({
+  scrollable: false,
+  visible: false,
+  active: false,
+  dragging: false,
+  hovering: false,
+  top: 0,
+  height: 32
+});
+let navHideTimer = 0;
+let navDragStartY = 0;
+let navDragStartTop = 0;
+let navResizeObserver = null;
+
+function updateNavScroll() {
+  const el = navRef.value;
+  if (!el) return;
+  const scrollable = el.scrollHeight > el.clientHeight + 1;
+  navScroll.scrollable = scrollable;
+  if (!scrollable) {
+    navScroll.visible = false;
+    return;
+  }
+  const trackHeight = Math.max(0, el.clientHeight - 8);
+  const ratio = Math.min(1, el.clientHeight / el.scrollHeight);
+  const height = Math.max(28, Math.round(trackHeight * ratio));
+  const maxTop = Math.max(0, trackHeight - height);
+  const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+  navScroll.height = height;
+  navScroll.top = Math.round(maxTop * (el.scrollTop / maxScroll));
+}
+
+function scheduleNavHide() {
+  if (navScroll.dragging || navScroll.hovering) return;
+  window.clearTimeout(navHideTimer);
+  navHideTimer = window.setTimeout(() => {
+    if (!navScroll.dragging && !navScroll.hovering) {
+      navScroll.visible = false;
+      navScroll.active = false;
+    }
+  }, 850);
+}
+
+function onNavEnter() {
+  navScroll.hovering = true;
+  updateNavScroll();
+  if (navScroll.scrollable) {
+    navScroll.visible = true;
+  }
+}
+
+function onNavLeave() {
+  navScroll.hovering = false;
+  scheduleNavHide();
+}
+
+function onNavScroll() {
+  hideTooltipNow();
+  updateNavScroll();
+  if (!navScroll.scrollable) return;
+  navScroll.visible = true;
+  navScroll.active = true;
+  window.clearTimeout(navHideTimer);
+  navHideTimer = window.setTimeout(() => {
+    navScroll.active = false;
+    if (!navScroll.dragging && !navScroll.hovering) {
+      navScroll.visible = false;
+    }
+  }, 850);
+}
+
+function onThumbMove(event) {
+  const el = navRef.value;
+  if (!navScroll.dragging || !el) return;
+  const trackHeight = Math.max(1, el.clientHeight - 8);
+  const maxTop = Math.max(1, trackHeight - navScroll.height);
+  const nextTop = Math.max(0, Math.min(maxTop, navDragStartTop + (event.clientY - navDragStartY)));
+  const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+  el.scrollTop = (nextTop / maxTop) * maxScroll;
+}
+
+function onThumbUp() {
+  if (!navScroll.dragging) return;
+  navScroll.dragging = false;
+  window.removeEventListener('pointermove', onThumbMove);
+  window.removeEventListener('pointerup', onThumbUp);
+  scheduleNavHide();
+}
+
+function onThumbDown(event) {
+  navScroll.dragging = true;
+  navScroll.visible = true;
+  navDragStartY = event.clientY;
+  navDragStartTop = navScroll.top;
+  window.addEventListener('pointermove', onThumbMove);
+  window.addEventListener('pointerup', onThumbUp);
+}
+
+onMounted(() => {
+  updateNavScroll();
+  if (typeof ResizeObserver === 'function' && navRef.value) {
+    navResizeObserver = new ResizeObserver(() => updateNavScroll());
+    navResizeObserver.observe(navRef.value);
+  }
+});
+
+onUnmounted(() => {
+  window.clearTimeout(navHideTimer);
+  window.removeEventListener('pointermove', onThumbMove);
+  window.removeEventListener('pointerup', onThumbUp);
+  navResizeObserver?.disconnect();
 });
 
 const navGroups = [

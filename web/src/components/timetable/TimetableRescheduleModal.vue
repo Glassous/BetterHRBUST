@@ -1,7 +1,7 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    :title="existingId ? '编辑单周临时调课' : '确认单周临时调课'"
+    :title="existingId ? '编辑临时调课' : '确认临时调课'"
     max-width="md"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -10,7 +10,7 @@
       <div class="rounded-[var(--shape-lg)] bg-[var(--md-surface-container)] p-3.5 border border-[var(--border-hairline)] space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm font-semibold text-[var(--ink-primary)] truncate">{{ sourceMatch.courseName }}</span>
-          <UiBadge size="sm" variant="accent">第 {{ week }} 周临时调课</UiBadge>
+          <UiBadge size="sm" variant="accent">第 {{ week }} 周调出</UiBadge>
         </div>
         <div class="text-xs text-[var(--ink-secondary)] flex flex-wrap gap-x-3 gap-y-1">
           <span>原位置：{{ originPositionLabel }}</span>
@@ -18,8 +18,24 @@
         </div>
       </div>
 
-      <!-- 调整后位置 -->
-      <div class="grid grid-cols-2 gap-3">
+      <!-- 调整后位置（支持跨周） -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="space-y-1">
+          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--ink-secondary)]">调整到教学周</label>
+          <select
+            :id="`${uid}-week`"
+            v-model.number="form.targetWeek"
+            name="targetWeek"
+            :aria-invalid="positionError ? 'true' : 'false'"
+            class="tt-form-input"
+            @change="validatePosition"
+          >
+            <option v-for="w in maxWeeks" :key="w" :value="w">
+              第 {{ w }} 周{{ w === week ? '（本周）' : '' }}
+            </option>
+          </select>
+        </div>
+
         <div class="space-y-1">
           <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--ink-secondary)]">调整到星期</label>
           <select
@@ -158,9 +174,11 @@ import {
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   week: { type: Number, default: 1 },
+  maxWeeks: { type: Number, default: 26 },
   viewMode: { type: String, default: 'combine' },
   sourceMatch: { type: Object, default: null },
   existingId: { type: String, default: '' },
+  initialTargetWeek: { type: Number, default: 0 },
   initialTargetDay: { type: Number, default: 1 },
   initialTargetPeriod: { type: Number, default: 1 },
   initialLocation: { type: String, default: '' },
@@ -176,6 +194,7 @@ const daySelectRef = ref(null);
 const locationInputRef = ref(null);
 
 const form = reactive({
+  targetWeek: 1,
   targetDay: 1,
   targetPeriod: 1,
   location: '',
@@ -198,9 +217,10 @@ const originPositionLabel = computed(() => {
 });
 
 watch(
-  () => [props.modelValue, props.sourceMatch, props.initialTargetDay, props.initialTargetPeriod],
+  () => [props.modelValue, props.sourceMatch, props.initialTargetWeek, props.initialTargetDay, props.initialTargetPeriod],
   ([open]) => {
     if (!open || !props.sourceMatch) return;
+    form.targetWeek = Number(props.initialTargetWeek) || Number(props.week) || 1;
     form.targetDay = Number(props.initialTargetDay) || props.sourceMatch.originDay || 1;
     form.targetPeriod = Number(props.initialTargetPeriod) || 1;
     form.location = String(props.initialLocation ?? props.sourceMatch.originLocation ?? '');
@@ -213,8 +233,8 @@ watch(
 
 function validatePosition() {
   if (!props.sourceMatch) return false;
-  if (!isDifferentRescheduleTarget(props.sourceMatch, form.targetDay, form.targetPeriod, props.viewMode)) {
-    positionError.value = '调整后的课所在位置必须与原有位置不同，请选择其它星期或节次';
+  if (!isDifferentRescheduleTarget(props.sourceMatch, form.targetDay, form.targetPeriod, props.viewMode, props.week, form.targetWeek)) {
+    positionError.value = '调整后的课所在位置必须与原有位置不同，请选择其它周次、星期或节次';
     return false;
   }
   positionError.value = '';
@@ -229,6 +249,7 @@ function onSubmit() {
   const payload = normalizeTimetableReschedule({
     id: props.existingId || undefined,
     week: props.week,
+    targetWeek: form.targetWeek,
     sourceMatch: props.sourceMatch,
     targetDay: form.targetDay,
     targetSectionMode: props.viewMode === 'base' ? 'base' : 'combine',

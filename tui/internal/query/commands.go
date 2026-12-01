@@ -113,6 +113,14 @@ func (s *Service) Timetable(options Options) TimetableData {
 	}
 
 	table := academic.NormalizeTimetable(s.Snapshot.Timetable(options.Base))
+	effectiveCells := academic.BuildEffectiveTimetableCells(
+		table.Cells,
+		week,
+		options.Base,
+		s.Snapshot.Reschedules(),
+		s.Snapshot.CustomCourses(),
+		s.Snapshot.CancelledCourses(),
+	)
 	days := make([]DayBlock, 0, 7)
 	for day := 1; day <= 7; day++ {
 		block := DayBlock{
@@ -123,8 +131,8 @@ func (s *Service) Timetable(options Options) TimetableData {
 		if hasWeek {
 			block.Date = academic.TimetableDayDate(currentWeek, week, day, today)
 		}
-		for _, cell := range table.Cells {
-			if cell.Day != day {
+		for _, cell := range effectiveCells {
+			if cell.Day != day || cell.IsMovedOut || cell.IsCancelled {
 				continue
 			}
 			if !academic.IsCourseActiveInWeek(cell.Weeks, week) {

@@ -16,7 +16,7 @@ const THUMB_MIN = 32;
 const HIDE_DELAY = 900;
 const registry = new WeakMap();
 
-function attach(el) {
+function attach(el, initialEnabled = true) {
   if (!el || registry.has(el)) return;
   const parent = el.parentElement;
   if (!parent) return;
@@ -35,6 +35,7 @@ function attach(el) {
   track.appendChild(thumb);
   parent.appendChild(track);
 
+  let enabled = initialEnabled !== false;
   let hideTimer = 0;
   let dragging = false;
   let dragStartY = 0;
@@ -42,7 +43,7 @@ function attach(el) {
   let hovering = false;
 
   function isScrollable() {
-    return el.scrollHeight > el.clientHeight + 1;
+    return enabled && el.scrollHeight > el.clientHeight + 1;
   }
 
   function layout() {
@@ -170,18 +171,33 @@ function attach(el) {
       el.classList.remove('overlay-scroll');
       track.remove();
     },
-    refresh: layout
+    refresh: layout,
+    setEnabled(next) {
+      enabled = next !== false;
+      if (!enabled) {
+        track.classList.remove('is-visible', 'is-faint', 'is-dragging');
+        track.style.display = 'none';
+      } else {
+        layout();
+      }
+    }
   });
 
   requestAnimationFrame(layout);
 }
 
 export const overlayScroll = {
-  mounted(el) {
-    attach(el);
+  mounted(el, binding) {
+    attach(el, binding?.value);
   },
-  updated(el) {
-    registry.get(el)?.refresh();
+  updated(el, binding) {
+    const entry = registry.get(el);
+    if (!entry) return;
+    if (binding && binding.value !== binding.oldValue) {
+      entry.setEnabled(binding.value);
+    } else {
+      entry.refresh();
+    }
   },
   unmounted(el) {
     registry.get(el)?.cleanup();

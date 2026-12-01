@@ -53,7 +53,7 @@ fun GpaCalculationHelp(
     } else {
         TextButton(onClick = { open = true }) { Text("GPA 计算说明") }
     }
-    if (open) AlertDialog(
+    if (open) GlassAlertDialog(
         onDismissRequest = { open = false },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("GPA 计算说明") },

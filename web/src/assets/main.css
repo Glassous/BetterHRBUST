@@ -738,20 +738,22 @@ dialog.ui-native-dialog::backdrop {
 }
 
 /* 覆盖式滚动条：隐藏原生滚动条，滑块绝对定位在内容内侧 */
-.overlay-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+.overlay-scroll,
+.sidebar-nav-scroll {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
-.overlay-scroll::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+.overlay-scroll::-webkit-scrollbar,
+.sidebar-nav-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 .ov-scroll-track {
   position: absolute;
-  width: 10px;
+  width: 8px;
   z-index: 40;
   opacity: 0;
   pointer-events: none;
@@ -764,10 +766,10 @@ dialog.ui-native-dialog::backdrop {
 
 .ov-scroll-thumb {
   position: absolute;
-  right: 3px;
-  width: 4px;
+  right: 2px;
+  width: 3px;
   border-radius: var(--shape-full);
-  background: var(--md-outline);
+  background: color-mix(in srgb, var(--md-outline) 72%, transparent);
   opacity: 0;
   pointer-events: auto;
   cursor: grab;
@@ -787,20 +789,19 @@ dialog.ui-native-dialog::backdrop {
 
 /* 鼠标进入容器：淡淡显示 */
 .ov-scroll-track.is-visible.is-faint .ov-scroll-thumb {
-  opacity: 0.34;
+  opacity: 0.24;
 }
 
 /* 正在滚动 / 刚滚动过：清晰显示 */
 .ov-scroll-track.is-visible:not(.is-faint) .ov-scroll-thumb {
-  opacity: 0.85;
+  opacity: 0.56;
 }
 
-/* 鼠标真正放在滑块上或拖动：完全显示并加粗 */
+/* 鼠标真正放在滑块上或拖动：完全显示并略加粗 */
 .ov-scroll-thumb:hover,
 .ov-scroll-track.is-dragging .ov-scroll-thumb {
-  right: 2px;
-  width: 6px;
-  opacity: 1;
+  width: 4px;
+  opacity: 0.82;
 }
 
 .ov-scroll-track.is-dragging .ov-scroll-thumb {

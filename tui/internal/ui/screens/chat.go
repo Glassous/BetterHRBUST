@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"charm.land/glamour/v2"
 
 	"github.com/Glassous/BetterHRBUST/tui/internal/llm"
+	"github.com/Glassous/BetterHRBUST/tui/internal/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -25,6 +27,7 @@ const (
 	roleTool
 	roleError
 	roleNotice
+	roleProposal
 )
 
 // chatEntry 是一条对话记录。
@@ -34,7 +37,8 @@ type chatEntry struct {
 	// rendered 是最终渲染结果（Markdown 已格式化）。
 	rendered string
 	// pending 表示仍在流式输出。
-	pending bool
+	pending  bool
+	proposal *query.TimetableProposal
 }
 
 // Chat 是 AI 对话抽屉。
@@ -55,13 +59,19 @@ type Chat struct {
 	offset    int
 	lastErr   string
 
+	sessions        []llm.StoredSession
+	activeSessionID string
+	showHistory     bool
+	historyCursor   int
+
 	cancel context.CancelFunc
 
 	keys struct {
-		Send   key.Binding
-		Clear  key.Binding
-		Cancel key.Binding
-		Scroll key.Binding
+		Send    key.Binding
+		Clear   key.Binding
+		History key.Binding
+		Cancel  key.Binding
+		Scroll  key.Binding
 	}
 }
 
@@ -72,8 +82,15 @@ func NewChat(deps ui.Deps) ui.Screen {
 	chat.ScreenTitle = "AI 对话"
 	chat.keys.Send = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "发送"))
 	chat.keys.Clear = key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "新对话"))
+	chat.keys.History = key.NewBinding(key.WithKeys("ctrl+h"), key.WithHelp("ctrl+h", "历史"))
 	chat.keys.Cancel = key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "中断"))
 	chat.keys.Scroll = key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "翻看"))
+	if deps.Service != nil && deps.Service.Snapshot != nil {
+		chat.sessions = llm.LoadChatSessions(deps.Service.Snapshot.Dir)
+		if len(chat.sessions) > 0 {
+			chat.loadStoredSession(chat.sessions[0])
+		}
+	}
 	return chat
 }
 
@@ -132,6 +149,14 @@ func (s *Chat) ensureClient() bool {
 
 	s.session = llm.NewSession(s.client, s.deps.Toolset, tools,
 		llm.DefaultSystemPrompt, settings.MaxToolRounds)
+	if s.activeSessionID != "" {
+		for _, item := range s.sessions {
+			if item.ID == s.activeSessionID && len(item.History) > 0 {
+				s.session.LoadHistory(item.History)
+				break
+			}
+		}
+	}
 	return true
 }
 
@@ -169,6 +194,15 @@ func (s *Chat) applyEvent(event llm.Event) {
 				s.entries[index].pending = false
 				break
 			}
+		}
+	case llm.EventProposal:
+		var prop query.TimetableProposal
+		if json.Unmarshal(event.ProposalJSON, &prop) == nil && prop.ID != "" {
+			s.entries = append(s.entries, chatEntry{
+				role:     roleProposal,
+				text:     prop.Title,
+				proposal: &prop,
+			})
 		}
 	}
 	s.scrollToBottom()
@@ -225,16 +259,189 @@ func (s *Chat) finish(err error) {
 				s.entries[index].text, s.markdownWidth(), dark)
 		}
 	}
+	s.persistActiveSession()
 	s.scrollToBottom()
+}
+
+func (s *Chat) dataDir() string {
+	if s.deps.Service != nil && s.deps.Service.Snapshot != nil {
+		return s.deps.Service.Snapshot.Dir
+	}
+	return ""
+}
+
+func (s *Chat) persistActiveSession() {
+	dir := s.dataDir()
+	if dir == "" || len(s.entries) == 0 {
+		return
+	}
+	storedEntries := make([]llm.StoredChatEntry, 0, len(s.entries))
+	title := "新对话"
+	foundTitle := false
+	for _, e := range s.entries {
+		if e.role == roleNotice {
+			continue
+		}
+		if !foundTitle && e.role == roleUser && strings.TrimSpace(e.text) != "" {
+			t := strings.Join(strings.Fields(e.text), " ")
+			if len([]rune(t)) > 24 {
+				t = string([]rune(t)[:24]) + "…"
+			}
+			title = t
+			foundTitle = true
+		}
+		var propRaw json.RawMessage
+		if e.proposal != nil {
+			propRaw, _ = json.Marshal(e.proposal)
+		}
+		storedEntries = append(storedEntries, llm.StoredChatEntry{
+			Role:         roleToStr(e.role),
+			Text:         e.text,
+			ProposalJSON: propRaw,
+		})
+	}
+	if len(storedEntries) == 0 {
+		return
+	}
+	if s.activeSessionID == "" {
+		s.activeSessionID = fmt.Sprintf("tui_%d", time.Now().UnixNano())
+	}
+	var history []llm.Message
+	if s.session != nil {
+		history = s.session.History()
+	}
+	rec := llm.StoredSession{
+		ID:        s.activeSessionID,
+		Title:     title,
+		UpdatedAt: time.Now().UnixMilli(),
+		Entries:   storedEntries,
+		History:   history,
+	}
+	next := make([]llm.StoredSession, 0, len(s.sessions)+1)
+	next = append(next, rec)
+	for _, old := range s.sessions {
+		if old.ID != s.activeSessionID {
+			next = append(next, old)
+		}
+	}
+	s.sessions = next
+	_ = llm.SaveChatSessions(dir, next)
+}
+
+func (s *Chat) loadStoredSession(item llm.StoredSession) {
+	s.activeSessionID = item.ID
+	s.session = nil
+	s.entries = make([]chatEntry, 0, len(item.Entries))
+	dark := false
+	if s.deps.Themes != nil {
+		dark = s.deps.Themes.Get().Dark
+	}
+	for _, se := range item.Entries {
+		r := strToRole(se.Role)
+		ce := chatEntry{role: r, text: se.Text}
+		if r == roleAssistant {
+			ce.rendered = renderMarkdown(se.Text, s.markdownWidth(), dark)
+		}
+		if len(se.ProposalJSON) > 0 {
+			var p query.TimetableProposal
+			if json.Unmarshal(se.ProposalJSON, &p) == nil {
+				ce.proposal = &p
+			}
+		}
+		s.entries = append(s.entries, ce)
+	}
+	s.scrollToBottom()
+}
+
+func roleToStr(r chatRole) string {
+	switch r {
+	case roleUser:
+		return "user"
+	case roleAssistant:
+		return "assistant"
+	case roleTool:
+		return "tool"
+	case roleError:
+		return "error"
+	case roleProposal:
+		return "proposal"
+	default:
+		return "notice"
+	}
+}
+
+func strToRole(s string) chatRole {
+	switch s {
+	case "user":
+		return roleUser
+	case "assistant":
+		return roleAssistant
+	case "tool":
+		return roleTool
+	case "error":
+		return roleError
+	case "proposal":
+		return roleProposal
+	default:
+		return roleNotice
+	}
 }
 
 // handleKey 处理按键。
 func (s *Chat) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if s.showHistory {
+		switch msg.String() {
+		case "ctrl+h", "esc":
+			s.showHistory = false
+			return s, nil
+		case "up", "k":
+			if s.historyCursor > 0 {
+				s.historyCursor--
+			}
+			return s, nil
+		case "down", "j":
+			if s.historyCursor < len(s.sessions)-1 {
+				s.historyCursor++
+			}
+			return s, nil
+		case "enter":
+			if s.historyCursor >= 0 && s.historyCursor < len(s.sessions) {
+				s.loadStoredSession(s.sessions[s.historyCursor])
+				s.showHistory = false
+			}
+			return s, nil
+		case "d", "delete":
+			if s.historyCursor >= 0 && s.historyCursor < len(s.sessions) {
+				delID := s.sessions[s.historyCursor].ID
+				next := make([]llm.StoredSession, 0, len(s.sessions)-1)
+				for _, item := range s.sessions {
+					if item.ID != delID {
+						next = append(next, item)
+					}
+				}
+				s.sessions = next
+				_ = llm.SaveChatSessions(s.dataDir(), next)
+				if s.historyCursor >= len(s.sessions) && s.historyCursor > 0 {
+					s.historyCursor--
+				}
+				if s.activeSessionID == delID {
+					s.reset()
+				}
+			}
+			return s, nil
+		}
+		return s, nil
+	}
+
 	switch msg.String() {
 	case "enter":
 		return s.send()
 	case "ctrl+n":
 		s.reset()
+		return s, nil
+	case "ctrl+h":
+		s.showHistory = !s.showHistory
+		s.historyCursor = 0
 		return s, nil
 	case "ctrl+x":
 		if s.cancel != nil {
@@ -242,6 +449,14 @@ func (s *Chat) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 			s.cancel = nil
 		}
 		return s, nil
+	case "y":
+		if s.input == "" && s.confirmPendingProposal(true) {
+			return s, nil
+		}
+	case "n":
+		if s.input == "" && s.confirmPendingProposal(false) {
+			return s, nil
+		}
 	case "pgup":
 		s.offset -= maxInt(1, s.Height/2)
 		if s.offset < 0 {
@@ -301,18 +516,41 @@ func (s *Chat) send() (ui.Screen, tea.Cmd) {
 	}
 }
 
-// reset 清空对话。
+// reset 清空对话并开启新会话。
 func (s *Chat) reset() {
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
 	}
+	s.activeSessionID = ""
 	s.entries = nil
 	s.session = nil
 	s.client = nil
 	s.streaming = false
 	s.offset = 0
 	s.lastErr = ""
+}
+
+func (s *Chat) confirmPendingProposal(accept bool) bool {
+	for idx := len(s.entries) - 1; idx >= 0; idx-- {
+		p := s.entries[idx].proposal
+		if s.entries[idx].role == roleProposal && p != nil && p.Status == "pending" {
+			if accept {
+				if err := query.ApplyTimetableProposal(p, s.deps.Service.Snapshot); err != nil {
+					s.entries = append(s.entries, chatEntry{role: roleError, text: "写入课表失败：" + err.Error()})
+					return true
+				}
+				p.Status = "applied"
+				s.entries = append(s.entries, chatEntry{role: roleNotice, text: "已写入课表：" + p.Title})
+			} else {
+				p.Status = "cancelled"
+			}
+			s.persistActiveSession()
+			s.scrollToBottom()
+			return true
+		}
+	}
+	return false
 }
 
 // scrollToBottom 取消滚动偏移，跟随最新内容。
@@ -332,7 +570,7 @@ func (s *Chat) WantsInput() bool { return true }
 
 // Keys 返回抽屉按键。
 func (s *Chat) Keys() []key.Binding {
-	return []key.Binding{s.keys.Send, s.keys.Clear, s.keys.Cancel}
+	return []key.Binding{s.keys.Send, s.keys.Clear, s.keys.History, s.keys.Cancel}
 }
 
 // View 渲染抽屉。
@@ -388,13 +626,38 @@ func (s *Chat) renderInput(th theme.Theme) string {
 	}
 	prompt := " " + th.Title().Render(th.Glyphs.Prompt+" ")
 	if s.input == "" {
-		return prompt + th.SubtleStyle().Render("输入问题，enter 发送；ctrl+n 新对话")
+		return prompt + th.SubtleStyle().Render("enter 发送 · ctrl+n 新对话 · ctrl+h 历史")
 	}
 	return components.Truncate(prompt+th.Body().Render(s.input)+th.Title().Render(th.Glyphs.Cursor), s.Width)
 }
 
 // renderEntries 渲染对话记录，并应用滚动偏移。
 func (s *Chat) renderEntries(th theme.Theme) []string {
+	if s.showHistory {
+		out := []string{
+			" " + th.Title().Render("历史对话") + th.SubtleStyle().Render("  (↑/↓ 选择 · enter 切换 · d 删除 · esc 关闭)"),
+			"",
+		}
+		if len(s.sessions) == 0 {
+			out = append(out, "  "+th.MutedStyle().Render("暂无历史对话"))
+			return out
+		}
+		for i, item := range s.sessions {
+			prefix := "  "
+			style := th.Body()
+			if i == s.historyCursor {
+				prefix = "> "
+				style = th.SelectedRow()
+			}
+			activeMark := ""
+			if item.ID == s.activeSessionID {
+				activeMark = " [当前]"
+			}
+			out = append(out, " "+style.Render(components.Truncate(prefix+item.Title+activeMark, maxInt(16, s.Width-4))))
+		}
+		return out
+	}
+
 	if len(s.entries) == 0 {
 		return []string{
 			"",
@@ -465,6 +728,25 @@ func (s *Chat) renderEntry(th theme.Theme, entry chatEntry) []string {
 		return out
 	case roleNotice:
 		return []string{" " + th.SubtleStyle().Render("· "+entry.text)}
+	case roleProposal:
+		if entry.proposal == nil {
+			return nil
+		}
+		p := entry.proposal
+		statusLabel := "[y] 确认写入课表  [n] 取消"
+		level := "info"
+		if p.Status == "applied" {
+			statusLabel = "✓ 已写入课表"
+			level = "ok"
+		} else if p.Status == "cancelled" {
+			statusLabel = "已取消"
+			level = "warn"
+		}
+		return []string{
+			" " + th.Heading().Render("┌ 课表变更确认 · "+p.Title),
+			" " + th.Body().Render("│ "+components.Truncate(p.Summary, maxInt(16, s.Width-6))),
+			" " + th.LevelColorStyle(level).Render("└ "+statusLabel),
+		}
 	default:
 		head := " " + th.Heading().Render("助手")
 		if entry.pending {

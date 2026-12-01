@@ -11,6 +11,7 @@
  */
 
 import { isDesktopApp } from '@/utils/platform.js';
+import { isDeepSeekOfficial } from './config.js';
 import {
   applyChunk,
   createAccumulator,
@@ -120,7 +121,8 @@ export async function chatStream({
       stream: true,
       stream_options: { include_usage: true },
       ...(tools.length ? { tools } : {}),
-      ...(temperature > 0 ? { temperature } : {})
+      ...(temperature > 0 ? { temperature } : {}),
+      ...(isDeepSeekOfficial(config.base_url) ? { thinking: { type: 'disabled' } } : {})
     };
   }
 

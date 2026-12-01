@@ -139,6 +139,7 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.GlassTopBarIconButton
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
@@ -1541,8 +1542,9 @@ private fun AiComposerDock(
                         tintColor = translucentDockSurface,
                         blurRadius = 22.dp,
                         refractionHeight = 14.dp,
-                        refractionAmount = 26.dp,
+                        refractionAmount = 24.dp,
                         liquidGlassEnabled = liquidGlassEnabled,
+                        depthEffect = true,
                     )
                     .clip(RoundedCornerShape(26.dp))
             ) {
@@ -2185,7 +2187,7 @@ private fun AiHistoryBottomSheet(
 
     val deleting = pendingDelete
     if (deleting != null) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             title = { Text("删除这条对话？") },

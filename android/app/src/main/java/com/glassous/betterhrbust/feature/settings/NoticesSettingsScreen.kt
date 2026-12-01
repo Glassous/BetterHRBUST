@@ -49,6 +49,7 @@ import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
@@ -692,7 +693,7 @@ fun NoticesSettingsScreen(
 
         // Clear Cache Confirmation Dialog
         if (showClearCacheDialog) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showClearCacheDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("确认清理缓存？") },
@@ -730,7 +731,7 @@ fun NoticesSettingsScreen(
 
         // Logout Confirmation Dialog
         if (showLogoutDialog) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showLogoutDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("退出登录") },

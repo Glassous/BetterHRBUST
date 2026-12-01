@@ -234,10 +234,20 @@ export function buildRescheduleSourceMatch(cell, viewMode = 'combine') {
 }
 
 /**
- * 校验调整后的目标位置必须与原排课位置不同。
+ * 校验调整后的目标位置必须与原排课位置不同（跨周调课时允许同星期同节次）。
  */
-export function isDifferentRescheduleTarget(sourceMatch, targetDay, targetPeriod, viewMode = 'combine') {
+export function isDifferentRescheduleTarget(
+  sourceMatch,
+  targetDay,
+  targetPeriod,
+  viewMode = 'combine',
+  sourceWeek = null,
+  targetWeek = null
+) {
   if (!sourceMatch) return false;
+  if (sourceWeek && targetWeek && Number(sourceWeek) !== Number(targetWeek)) {
+    return true;
+  }
   const day = clampInt(targetDay, 1, 7, 1);
   const period = clampInt(targetPeriod, 1, viewMode === 'base' ? 12 : 6, 1);
   if (day !== Number(sourceMatch.originDay)) return true;
@@ -250,7 +260,7 @@ export function isDifferentRescheduleTarget(sourceMatch, targetDay, targetPeriod
 }
 
 /**
- * 规范化待保存的单周临时调课记录。
+ * 规范化待保存的临时调课记录（支持单周与跨周）。
  */
 export function normalizeTimetableReschedule(raw = {}) {
   const sourceMatch = raw.sourceMatch || {};
@@ -261,11 +271,14 @@ export function normalizeTimetableReschedule(raw = {}) {
   const targetBaseSection = mode === 'base'
     ? clampInt(raw.targetBaseSection, 1, 12, 1)
     : (targetCombineSection - 1) * 2 + 1;
+  const week = clampInt(raw.week, 1, 26, 1);
+  const targetWeek = raw.targetWeek ? clampInt(raw.targetWeek, 1, 26, week) : week;
   const now = Date.now();
 
   return {
     id: String(raw.id || '').trim() || createId('resched'),
-    week: clampInt(raw.week, 1, 26, 1),
+    week,
+    targetWeek,
     sourceMatch: {
       cellId: String(sourceMatch.cellId || ''),
       courseId: String(sourceMatch.courseId || ''),
@@ -288,6 +301,33 @@ export function normalizeTimetableReschedule(raw = {}) {
     note: String(raw.note || '').trim(),
     createdAt: Number(raw.createdAt) || now,
     updatedAt: now
+  };
+}
+
+/**
+ * 规范化待保存的停课/取消排课记录。
+ */
+export function normalizeCancelledCourse(raw = {}) {
+  const sourceMatch = raw.sourceMatch || {};
+  const now = Date.now();
+  return {
+    id: String(raw.id || '').trim() || createId('cancel'),
+    week: clampInt(raw.week, 1, 26, 1),
+    sourceMatch: {
+      cellId: String(sourceMatch.cellId || ''),
+      courseId: String(sourceMatch.courseId || ''),
+      courseName: String(sourceMatch.courseName || ''),
+      courseSeq: String(sourceMatch.courseSeq || ''),
+      originDay: clampInt(sourceMatch.originDay, 1, 7, 1),
+      originCombineSection: clampInt(sourceMatch.originCombineSection, 1, 6, 1),
+      originBaseSections: Array.isArray(sourceMatch.originBaseSections) && sourceMatch.originBaseSections.length > 0
+        ? sourceMatch.originBaseSections.map(n => clampInt(n, 1, 12, 1))
+        : [1, 2],
+      originLocation: String(sourceMatch.originLocation || ''),
+      originTeacher: String(sourceMatch.originTeacher || '')
+    },
+    reason: String(raw.reason || '').trim(),
+    createdAt: Number(raw.createdAt) || now
   };
 }
 
@@ -322,7 +362,8 @@ export function matchesRescheduleSource(cell, sourceMatch, viewMode = 'combine')
  * 计算指定教学周与视图模式下的最终有效课表单元格列表。
  *
  * - 教务原单元格若在该周被调出：原位置变为 `isMovedOut: true` 占位卡（小节连堂只发一张占位），
- *   并在目标位置插入 `isRescheduled: true` 调课卡；
+ *   并在目标教学周的目标位置插入 `isRescheduled: true` 调课卡（支持单周与跨周）；
+ * - 教务原单元格若在该周被取消（停课）：原位置变为 `isCancelled: true` 占位卡；
  * - 属于该周的手动实验/自定义课程会一并并入。
  */
 export function buildEffectiveTimetableCells({
@@ -330,21 +371,44 @@ export function buildEffectiveTimetableCells({
   week,
   viewMode = 'combine',
   reschedules = [],
-  customCourses = []
+  customCourses = [],
+  cancelledCourses = []
 }) {
   const targetWeek = Number(week);
-  const weekReschedules = (reschedules || []).filter(r => r && Number(r.week) === targetWeek);
+  const movedOutReschedules = (reschedules || []).filter(r => r && Number(r.week) === targetWeek);
+  const movedInReschedules = (reschedules || []).filter(r => r && Number(r.targetWeek || r.week) === targetWeek);
+  const weekCancelled = (cancelledCourses || []).filter(c => c && Number(c.week) === targetWeek);
   const weekCustomCourses = (customCourses || []).filter(c => c && Number(c.week) === targetWeek);
 
-  const triggeredReschedules = new Map();
+  const triggeredMovedOut = new Map();
+  const triggeredCancelled = new Set();
   const matchedSourceCells = new Map();
   const cells = [];
 
   for (const cell of rawCells || []) {
     if (!cell) continue;
     const activeThisWeek = isCourseActiveInWeek(cell, targetWeek);
+    const matchedCancel = activeThisWeek
+      ? weekCancelled.find(c => matchesRescheduleSource(cell, c.sourceMatch, viewMode))
+      : null;
+
+    if (matchedCancel) {
+      if (!triggeredCancelled.has(matchedCancel.id)) {
+        triggeredCancelled.add(matchedCancel.id);
+        cells.push({
+          ...cell,
+          id: `${cell.id || cell.courseName}__cancelled__${matchedCancel.id}`,
+          isCancelled: true,
+          cancelledId: matchedCancel.id,
+          cancelledRecord: matchedCancel,
+          note: matchedCancel.reason || '已停课'
+        });
+      }
+      continue;
+    }
+
     const matched = activeThisWeek
-      ? weekReschedules.find(r => matchesRescheduleSource(cell, r.sourceMatch, viewMode))
+      ? movedOutReschedules.find(r => matchesRescheduleSource(cell, r.sourceMatch, viewMode))
       : null;
 
     if (!matched) {
@@ -352,28 +416,34 @@ export function buildEffectiveTimetableCells({
       continue;
     }
 
-    if (!triggeredReschedules.has(matched.id)) {
-      triggeredReschedules.set(matched.id, matched);
+    if (!triggeredMovedOut.has(matched.id)) {
+      triggeredMovedOut.set(matched.id, matched);
       matchedSourceCells.set(matched.id, cell);
       const targetPeriod = viewMode === 'base' ? matched.targetBaseSection : matched.targetCombineSection;
+      const destWeek = Number(matched.targetWeek || matched.week);
+      const daySecLabel = formatDaySectionLabel(matched.targetDay, targetPeriod, viewMode);
       cells.push({
         ...cell,
         id: `${cell.id || cell.courseName}__moved_out__${matched.id}`,
         isMovedOut: true,
         rescheduleId: matched.id,
         rescheduleRecord: matched,
-        movedToLabel: formatDaySectionLabel(matched.targetDay, targetPeriod, viewMode)
+        movedToLabel: destWeek !== targetWeek ? `第 ${destWeek} 周 · ${daySecLabel}` : daySecLabel
       });
     }
     // 小节视图里一门大节可能占两行：第一行发占位卡，后续同源行隐藏
   }
 
-  for (const record of triggeredReschedules.values()) {
-    const originCell = matchedSourceCells.get(record.id);
+  for (const record of movedInReschedules) {
+    const originCell = matchedSourceCells.get(record.id)
+      || (rawCells || []).find(cell => cell && matchesRescheduleSource(cell, record.sourceMatch, viewMode));
     const targetSection = viewMode === 'base' ? record.targetBaseSection : record.targetCombineSection;
     const originPeriod = viewMode === 'base'
       ? (record.sourceMatch.originBaseSections?.[0] || (record.sourceMatch.originCombineSection - 1) * 2 + 1)
       : record.sourceMatch.originCombineSection;
+    const originDaySec = formatDaySectionLabel(record.sourceMatch.originDay, originPeriod, viewMode);
+    const destWeek = Number(record.targetWeek || record.week);
+    const crossWeekPrefix = destWeek !== Number(record.week) ? `第 ${record.week} 周 ` : '';
 
     cells.push({
       ...(originCell || {}),
@@ -386,12 +456,12 @@ export function buildEffectiveTimetableCells({
       sectionLabel: viewMode === 'base' ? `第 ${targetSection} 节` : `第 ${targetSection} 大节`,
       location: record.location,
       teacher: record.teacher || originCell?.teacher || record.sourceMatch.originTeacher || '',
-      weeks: `第${record.week}周`,
+      weeks: `第${destWeek}周`,
       hoursType: originCell?.hoursType || '临时调课',
       isRescheduled: true,
       rescheduleId: record.id,
       rescheduleRecord: record,
-      originSummary: `${formatDaySectionLabel(record.sourceMatch.originDay, originPeriod, viewMode)} · ${record.sourceMatch.originLocation || '待定教室'}`,
+      originSummary: `${crossWeekPrefix}${originDaySec} · ${record.sourceMatch.originLocation || '待定教室'}`,
       note: record.note || ''
     });
   }

@@ -45,6 +45,76 @@ type TimetableCell struct {
 	HoursType    string `json:"hoursType"`
 	// RawLines 是单元格未拆解的原始行；旧缓存可能只有它没有上面几个字段。
 	RawLines []string `json:"rawLines,omitempty"`
+	// 以下字段由本地覆盖（调课/自定义课/停课）投影填充，不来自教务原始缓存。
+	IsMovedOut    bool   `json:"isMovedOut,omitempty"`
+	IsRescheduled bool   `json:"isRescheduled,omitempty"`
+	IsCustom      bool   `json:"isCustomCourse,omitempty"`
+	IsCancelled   bool   `json:"isCancelled,omitempty"`
+	Category      string `json:"category,omitempty"`
+	CustomTime    string `json:"customTimeText,omitempty"`
+	RescheduleID  string `json:"rescheduleId,omitempty"`
+	CancelledID   string `json:"cancelledId,omitempty"`
+	Note          string `json:"note,omitempty"`
+}
+
+// RescheduleSourceMatch 是调课/停课匹配原教务排课的指纹。
+type RescheduleSourceMatch struct {
+	CellID               string `json:"cellId"`
+	CourseID             string `json:"courseId"`
+	CourseName           string `json:"courseName"`
+	CourseSeq            string `json:"courseSeq"`
+	OriginDay            int    `json:"originDay"`
+	OriginCombineSection int    `json:"originCombineSection"`
+	OriginBaseSections   []int  `json:"originBaseSections"`
+	OriginLocation       string `json:"originLocation"`
+	OriginTeacher        string `json:"originTeacher"`
+}
+
+// TimetableRescheduleRecord 是一条临时调课记录（支持跨周）。
+type TimetableRescheduleRecord struct {
+	ID                   string                `json:"id"`
+	Week                 int                   `json:"week"`
+	TargetWeek           int                   `json:"targetWeek"`
+	SourceMatch          RescheduleSourceMatch `json:"sourceMatch"`
+	TargetDay            int                   `json:"targetDay"`
+	TargetSectionMode    string                `json:"targetSectionMode"`
+	TargetCombineSection int                   `json:"targetCombineSection"`
+	TargetBaseSection    int                   `json:"targetBaseSection"`
+	Location             string                `json:"location"`
+	Teacher              string                `json:"teacher"`
+	Note                 string                `json:"note"`
+	CreatedAt            int64                 `json:"createdAt"`
+	UpdatedAt            int64                 `json:"updatedAt"`
+}
+
+// CustomCourseRecord 是一条手动实验/自定义课程。
+type CustomCourseRecord struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Category   string `json:"category"`
+	CourseName string `json:"courseName"`
+	Location   string `json:"location"`
+	Teacher    string `json:"teacher"`
+	Week       int    `json:"week"`
+	Day        int    `json:"day"`
+	TimeMode   string `json:"timeMode"`
+	SlotType   string `json:"slotType"`
+	SlotPeriod int    `json:"slotPeriod"`
+	SlotSpan   int    `json:"slotSpan"`
+	StartTime  string `json:"startTime"`
+	EndTime    string `json:"endTime"`
+	Note       string `json:"note"`
+	CreatedAt  int64  `json:"createdAt"`
+	UpdatedAt  int64  `json:"updatedAt"`
+}
+
+// CancelledCourseRecord 是一条停课/取消排课记录。
+type CancelledCourseRecord struct {
+	ID          string                `json:"id"`
+	Week        int                   `json:"week"`
+	SourceMatch RescheduleSourceMatch `json:"sourceMatch"`
+	Reason      string                `json:"reason"`
+	CreatedAt   int64                 `json:"createdAt"`
 }
 
 // UnarrangedCourse 是「未安排时间」的课程（课程设计、实习等）。

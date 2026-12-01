@@ -46,6 +46,7 @@ import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
+import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetMetrics
@@ -382,6 +383,10 @@ fun ScoresScreen(
                                         }
                                     },
                                     singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = defaultTonalCardColor(),
+                                        unfocusedContainerColor = defaultTonalCardColor(),
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .registerInputField(),
@@ -408,6 +413,9 @@ fun ScoresScreen(
                                 }
                             }
 
+                            val chipColors = FilterChipDefaults.filterChipColors(
+                                containerColor = defaultTonalCardColor()
+                            )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
@@ -415,6 +423,7 @@ fun ScoresScreen(
                                         onClick = { showFilterSheet = true },
                                         label = { Text(if (selectedSemester == "全部") "学期: 全部" else selectedSemester) },
                                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        colors = chipColors,
                                         shape = AppShapes.Pill
                                     )
                                 }
@@ -427,6 +436,7 @@ fun ScoresScreen(
                                             selectedProperty = propOptions[next]
                                         },
                                         label = { Text(if (selectedProperty == "全部") "性质: 全部" else selectedProperty) },
+                                        colors = chipColors,
                                         shape = AppShapes.Pill
                                     )
                                 }
@@ -439,6 +449,7 @@ fun ScoresScreen(
                                             selectedPassStatus = statusOptions[next]
                                         },
                                         label = { Text(if (selectedPassStatus == "全部") "状态: 全部" else selectedPassStatus) },
+                                        colors = chipColors,
                                         shape = AppShapes.Pill
                                     )
                                 }
@@ -451,6 +462,9 @@ fun ScoresScreen(
                                                 selectedPassStatus = "全部"
                                             },
                                             label = { Text("重置") },
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = defaultTonalCardColor()
+                                            ),
                                             shape = AppShapes.Pill
                                         )
                                     }
@@ -495,7 +509,8 @@ fun ScoresScreen(
                             items = filteredScores,
                             key = { it.courseId.ifEmpty { it.courseName } }
                         ) { item ->
-                            val isSelected = selectedItem == item
+                            // 仅平板分栏视图保留列表选中态；手机端使用弹窗展示详情，不让底层卡片停留在选中高亮色
+                            val isSelected = isTablet && selectedItem == item
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -911,14 +926,15 @@ private fun ScoreMetricTile(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false
 ) {
-    Surface(
+    SheetGlassSurface(
         modifier = modifier,
         shape = AppShapes.InnerCard,
         color = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+        },
+        glassAlpha = if (highlighted) 0.68f else null
     ) {
         Column(
             modifier = Modifier.padding(vertical = 14.dp),
@@ -955,7 +971,7 @@ private fun DetailGroup(
     shape: androidx.compose.ui.graphics.Shape = AppShapes.Card,
     content: @Composable () -> Unit
 ) {
-    Surface(
+    SheetGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer

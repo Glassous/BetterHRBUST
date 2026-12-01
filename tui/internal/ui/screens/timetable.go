@@ -35,31 +35,35 @@ type Timetable struct {
 	data  query.TimetableData
 	focus components.Focus
 
-	week       int
-	base       bool
-	showUn     bool
-	cursorDay  int
-	cursorSlot int
+	week        int
+	base        bool
+	dayView     bool
+	hideWeekend bool
+	showUn      bool
+	cursorDay   int
+	cursorSlot  int
 
 	keys struct {
-		PrevWeek key.Binding
-		NextWeek key.Binding
-		ThisWeek key.Binding
-		Base     key.Binding
-		Unarr    key.Binding
-		Open     key.Binding
-		Left     key.Binding
-		Right    key.Binding
-		Up       key.Binding
-		Down     key.Binding
-		Next     key.Binding
-		Prev     key.Binding
+		PrevWeek    key.Binding
+		NextWeek    key.Binding
+		ThisWeek    key.Binding
+		Base        key.Binding
+		DayView     key.Binding
+		HideWeekend key.Binding
+		Unarr       key.Binding
+		Open        key.Binding
+		Left        key.Binding
+		Right       key.Binding
+		Up          key.Binding
+		Down        key.Binding
+		Next        key.Binding
+		Prev        key.Binding
 	}
 }
 
 // NewTimetable 构造课表页。
 func NewTimetable(deps ui.Deps) ui.Screen {
-	screen := &Timetable{deps: deps, cursorDay: 1, cursorSlot: 1, showUn: true}
+	screen := &Timetable{deps: deps, cursorDay: 1, cursorSlot: 1, showUn: true, hideWeekend: false}
 	screen.ScreenID = ui.ScreenTimetable
 	screen.ScreenTitle = "课程表"
 	screen.state = components.State{Loading: true}
@@ -68,6 +72,8 @@ func NewTimetable(deps ui.Deps) ui.Screen {
 	screen.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", "下周"))
 	screen.keys.ThisWeek = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "本周"))
 	screen.keys.Base = key.NewBinding(key.WithKeys("b"), key.WithHelp("b", "大/小节"))
+	screen.keys.DayView = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "周/日视图"))
+	screen.keys.HideWeekend = key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "隐周末"))
 	screen.keys.Unarr = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "未安排"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	screen.keys.Left = key.NewBinding(key.WithKeys("left"))
@@ -139,6 +145,13 @@ func (s *Timetable) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.base = !s.base
 		s.cursorSlot = 1
 		return s, s.load()
+	case key.Matches(msg, s.keys.DayView):
+		s.dayView = !s.dayView
+		return s, nil
+	case key.Matches(msg, s.keys.HideWeekend):
+		s.hideWeekend = !s.hideWeekend
+		s.clampCursor()
+		return s, nil
 	case key.Matches(msg, s.keys.Unarr):
 		s.showUn = !s.showUn
 		return s, nil
@@ -192,8 +205,9 @@ func (s *Timetable) clampCursor() {
 	if s.cursorDay < 1 {
 		s.cursorDay = 1
 	}
-	if s.cursorDay > 7 {
-		s.cursorDay = 7
+	maxDay := s.visibleDayCount()
+	if s.cursorDay > maxDay {
+		s.cursorDay = maxDay
 	}
 	slots := s.slotCount()
 	if s.cursorSlot < 1 {
@@ -240,7 +254,7 @@ func (s *Timetable) FocusCount() int { return int(timetablePaneCount) }
 func (s *Timetable) Keys() []key.Binding {
 	return []key.Binding{
 		s.keys.PrevWeek, s.keys.NextWeek, s.keys.ThisWeek,
-		s.keys.Base, s.keys.Unarr, s.keys.Open,
+		s.keys.Base, s.keys.DayView, s.keys.HideWeekend, s.keys.Unarr, s.keys.Open,
 	}
 }
 
@@ -459,6 +473,53 @@ func (s *Timetable) renderDayCard(th theme.Theme, width, height int) string {
 	}.Render(th)
 }
 
+func (s *Timetable) renderFullDayTimeline(th theme.Theme, width, height int) string {
+	var block query.DayBlock
+	if s.cursorDay-1 >= 0 && s.cursorDay-1 < len(s.data.Days) {
+		block = s.data.Days[s.cursorDay-1]
+	}
+	header := fmt.Sprintf("%s %s（共 %d 门课 · ←/→ 切换星期 · d 返回周网格）",
+		query.WeekdayNames[s.cursorDay], block.Date, len(block.Courses))
+	lines := []string{th.Heading().Render(components.Truncate(header, width)), ""}
+
+	bySection := map[int][]model.TimetableCell{}
+	for _, cell := range block.Courses {
+		bySection[cell.SectionIndex] = append(bySection[cell.SectionIndex], cell)
+	}
+
+	slots := s.slotCount()
+	for slot := 1; slot <= slots; slot++ {
+		timeRange := academic.CombineSlotTime(slot)
+		if s.base && slot-1 < len(academic.BaseSlots) {
+			timeRange = academic.BaseSlots[slot-1]
+		}
+		slotLabel := fmt.Sprintf("第%2d大节 %-13s", slot, timeRange)
+		if s.base {
+			slotLabel = fmt.Sprintf("第%2d小节 %-13s", slot, timeRange)
+		}
+		cells := bySection[slot]
+		if len(cells) == 0 {
+			lines = append(lines, th.SubtleStyle().Render(slotLabel+" · 空闲"))
+			continue
+		}
+		for _, cell := range cells {
+			style := th.Body()
+			if slot == s.cursorSlot {
+				style = th.SelectedRow()
+			}
+			extra := strings.TrimSpace(cell.Location + " " + cell.Teacher)
+			if extra != "" {
+				extra = " · " + extra
+			}
+			lines = append(lines, style.Render(components.Truncate(slotLabel+" "+cell.CourseName+extra, width)))
+		}
+	}
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	return strings.Join(lines, "\n")
+}
+
 // renderDetailCard 渲染当前格详情。
 func (s *Timetable) renderDetailCard(th theme.Theme, width, height int) string {
 	cell := s.cellAt(s.cursorDay, s.cursorSlot)
@@ -513,16 +574,34 @@ func (s *Timetable) renderUnarrangedBody(th theme.Theme, width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// renderGridBody 渲染周网格主体（不含卡片边框）。
+func (s *Timetable) weekendEmpty() bool {
+	if len(s.data.Days) < 7 {
+		return false
+	}
+	return len(s.data.Days[5].Courses) == 0 && len(s.data.Days[6].Courses) == 0
+}
+
+func (s *Timetable) visibleDayCount() int {
+	if !s.dayView && s.hideWeekend && s.weekendEmpty() {
+		return 5
+	}
+	return 7
+}
+
+// renderGridBody 渲染周网格主体（或日视图时间轴，不含卡片边框）。
 func (s *Timetable) renderGridBody(th theme.Theme, width, height int) string {
+	if s.dayView {
+		return s.renderFullDayTimeline(th, width, height)
+	}
 	slots := s.slotCount()
 	linesPerSlot := s.linesPerSlot(width)
+	dayCount := s.visibleDayCount()
 
 	gutterWidth := 9
 	if width < 70 {
 		gutterWidth = 7
 	}
-	dayWidth := (width - 1 - 7 - gutterWidth) / 7
+	dayWidth := (width - 1 - dayCount - gutterWidth) / dayCount
 	if dayWidth < 4 {
 		dayWidth = 4
 	}
@@ -540,11 +619,11 @@ func (s *Timetable) renderGridBody(th theme.Theme, width, height int) string {
 		}
 	}
 
-	columns := make([][]string, 0, 8)
-	widths := make([]int, 0, 8)
+	columns := make([][]string, 0, dayCount+1)
+	widths := make([]int, 0, dayCount+1)
 	columns = append(columns, gutter)
 	widths = append(widths, gutterWidth)
-	for day := 1; day <= 7; day++ {
+	for day := 1; day <= dayCount; day++ {
 		columns = append(columns, s.renderDayColumn(th, day, slots, linesPerSlot, dayWidth))
 		widths = append(widths, dayWidth)
 	}

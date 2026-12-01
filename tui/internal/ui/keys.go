@@ -18,6 +18,7 @@ type KeyMap struct {
 	Sync      key.Binding
 	Doctor    key.Binding
 	Settings  key.Binding
+	Portal    key.Binding
 
 	Palette key.Binding
 	AI      key.Binding
@@ -42,6 +43,7 @@ func DefaultKeyMap() KeyMap {
 		Sync:      key.NewBinding(key.WithKeys("9"), key.WithHelp("9", "登录/同步")),
 		Doctor:    key.NewBinding(key.WithKeys("0"), key.WithHelp("0", "诊断")),
 		Settings:  key.NewBinding(key.WithKeys(","), key.WithHelp(",", "设置")),
+		Portal:    key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "门户")),
 
 		Palette: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", "命令面板")),
 		AI:      key.NewBinding(key.WithKeys("ctrl+j"), key.WithHelp("ctrl+j", "AI 对话")),
@@ -64,7 +66,7 @@ func (k KeyMap) GlobalBindings() []key.Binding {
 func (k KeyMap) NavBindings() []key.Binding {
 	return []key.Binding{
 		k.Dashboard, k.Timetable, k.Scores, k.Exams, k.Plan,
-		k.Notices, k.Profile, k.Courses, k.Sync, k.Doctor, k.Settings,
+		k.Notices, k.Profile, k.Courses, k.Sync, k.Doctor, k.Settings, k.Portal,
 	}
 }
 

@@ -50,6 +50,12 @@ type Snapshot struct {
 	syncMeta      SyncMeta
 	classroomOnce sync.Once
 	classroom     []string
+	reschedOnce   sync.Once
+	reschedules   []TimetableRescheduleRecord
+	customOnce    sync.Once
+	customCourses []CustomCourseRecord
+	cancelOnce    sync.Once
+	cancelled     []CancelledCourseRecord
 }
 
 // New 构造快照。raw 为解码后的键值表，可为 nil。
@@ -265,6 +271,39 @@ func (s *Snapshot) ClassroomOptions() []string {
 		})
 	})
 	return s.classroom
+}
+
+// Reschedules 返回本地临时调课记录。
+func (s *Snapshot) Reschedules() []TimetableRescheduleRecord {
+	s.reschedOnce.Do(func() {
+		raw := s.raw[KeyTimetableReschedules]
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &s.reschedules)
+		}
+	})
+	return s.reschedules
+}
+
+// CustomCourses 返回本地手动实验/自定义课程。
+func (s *Snapshot) CustomCourses() []CustomCourseRecord {
+	s.customOnce.Do(func() {
+		raw := s.raw[KeyTimetableCustom]
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &s.customCourses)
+		}
+	})
+	return s.customCourses
+}
+
+// CancelledCourses 返回本地停课记录。
+func (s *Snapshot) CancelledCourses() []CancelledCourseRecord {
+	s.cancelOnce.Do(func() {
+		raw := s.raw[KeyTimetableCancelled]
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &s.cancelled)
+		}
+	})
+	return s.cancelled
 }
 
 // HasData 与前端 `hasCachedData` 同口径：

@@ -173,8 +173,16 @@ func (s *Service) dayCourses(date academic.Date, dropEnded bool) []model.Timetab
 
 	cells := make([]model.TimetableCell, 0, 8)
 	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
-	for _, cell := range table.Cells {
-		if cell.Day != weekday || !academic.IsCourseActiveInWeek(cell.Weeks, week) {
+	effectiveCells := academic.BuildEffectiveTimetableCells(
+		table.Cells,
+		week,
+		false,
+		s.Snapshot.Reschedules(),
+		s.Snapshot.CustomCourses(),
+		s.Snapshot.CancelledCourses(),
+	)
+	for _, cell := range effectiveCells {
+		if cell.IsMovedOut || cell.IsCancelled || cell.Day != weekday || !academic.IsCourseActiveInWeek(cell.Weeks, week) {
 			continue
 		}
 		if dropEnded && academic.HasCombineSlotEnded(cell.SectionIndex, minutes) {

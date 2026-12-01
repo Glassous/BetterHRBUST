@@ -82,15 +82,28 @@ impl Default for AiConfig {
     }
 }
 
+fn is_deepseek_official(base_url: &str) -> bool {
+    base_url.trim().to_ascii_lowercase().contains("api.deepseek.com")
+}
+
+fn normalize_model(base_url: &str, raw_model: &str) -> String {
+    let trimmed = raw_model.trim();
+    if trimmed.is_empty() {
+        return DEFAULT_MODEL.to_string();
+    }
+    if is_deepseek_official(base_url) && trimmed.eq_ignore_ascii_case("deepseek-chat") {
+        return DEFAULT_MODEL.to_string();
+    }
+    trimmed.to_string()
+}
+
 impl AiConfig {
     /// 区间校验与兜底：损坏/手改的配置不应该让请求带着 0 超时或 100 轮工具跑飞
     fn normalized(mut self) -> Self {
         if self.base_url.trim().is_empty() {
             self.base_url = DEFAULT_BASE_URL.to_string();
         }
-        if self.model.trim().is_empty() {
-            self.model = DEFAULT_MODEL.to_string();
-        }
+        self.model = normalize_model(&self.base_url, &self.model);
         if !(0.0..=2.0).contains(&self.temperature) {
             self.temperature = 0.3;
         }
@@ -333,7 +346,7 @@ pub async fn handle_chat(
     let model = if payload.model.trim().is_empty() {
         saved.model.clone()
     } else {
-        payload.model.trim().to_string()
+        normalize_model(&base_url, &payload.model)
     };
     let endpoint = match endpoint_for(&base_url) {
         Ok(uri) => uri,
@@ -349,6 +362,9 @@ pub async fn handle_chat(
         "stream_options".into(),
         serde_json::json!({ "include_usage": true }),
     );
+    if is_deepseek_official(&base_url) {
+        upstream.insert("thinking".into(), serde_json::json!({ "type": "disabled" }));
+    }
     // 与 TUI 一致：0 表示不下发该字段
     let temperature = if payload.temperature > 0.0 && payload.temperature <= 2.0 {
         payload.temperature
@@ -501,6 +517,65 @@ fn json_response(status: StatusCode, value: &serde_json::Value) -> Response<AppB
 
 /// 错误响应：统一 OpenAI 形状的 `{"error":{"message":...}}`，
 /// 前端因此可以同时处理"本代理的错误"和"服务商的错误"
+/// `POST /__app/ai/asr`：转发音频 multipart/form-data 到 DeepSeek 语音转写接口
+pub async fn handle_asr(
+    client: &AiClient,
+    store: &AiStore,
+    req: Request<Incoming>,
+) -> Response<AppBody> {
+    if *req.method() != Method::POST {
+        return plain_response(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed");
+    }
+    let content_type = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    if content_type.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "缺少 Content-Type");
+    }
+    let bytes = match read_limited(req).await {
+        Ok(bytes) => bytes,
+        Err(response) => return response,
+    };
+    let key = store.resolved_key("");
+    if key.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "缺少 DeepSeek API Key");
+    }
+    let Ok(auth) = HeaderValue::from_str(&format!("Bearer {key}")) else {
+        return error_response(StatusCode::BAD_REQUEST, "API Key 含有非法字符");
+    };
+    let Ok(ct) = HeaderValue::from_str(&content_type) else {
+        return error_response(StatusCode::BAD_REQUEST, "无效的 Content-Type");
+    };
+    let upstream_req = match Request::builder()
+        .method(Method::POST)
+        .uri("https://api.deepseek.com/v1/tools/asr")
+        .header(header::AUTHORIZATION, auth)
+        .header(header::CONTENT_TYPE, ct)
+        .body(full_body(bytes))
+    {
+        Ok(r) => r,
+        Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "构造请求失败"),
+    };
+    let upstream_resp = match tokio::time::timeout(Duration::from_secs(60), client.request(upstream_req)).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return error_response(StatusCode::BAD_GATEWAY, &format!("连接语音服务失败：{e}")),
+        Err(_) => return error_response(StatusCode::GATEWAY_TIMEOUT, "语音转写超时"),
+    };
+    let status = upstream_resp.status();
+    let body_bytes = match upstream_resp.into_body().collect().await {
+        Ok(c) => c.to_bytes(),
+        Err(_) => return error_response(StatusCode::BAD_GATEWAY, "读取语音响应失败"),
+    };
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(full_body(body_bytes))
+        .unwrap_or_else(|_| plain_response(StatusCode::INTERNAL_SERVER_ERROR, "response build failed"))
+}
+
 fn error_response(status: StatusCode, message: &str) -> Response<AppBody> {
     json_response(status, &serde_json::json!({ "error": { "message": message } }))
 }

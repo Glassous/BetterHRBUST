@@ -345,7 +345,7 @@ async fn handle(state: AppState, req: Request<Incoming>) -> Result<Response<AppB
             return Ok(plain_response(StatusCode::FORBIDDEN, "forbidden origin"));
         }
         Ok(cli_response(&state, path, req.method()))
-    } else if path == "/__app/ai/config" || path == "/__app/ai/chat" {
+    } else if path == "/__app/ai/config" || path == "/__app/ai/chat" || path == "/__app/ai/asr" {
         // 与 storage 同级防护：这两个端点能读到配置、能让本机向外发请求，
         // 任意网页不该有入口（Host 已校验，这里再挡跨源页面）
         if !browser_origin_allowed(req.headers(), state.port) {
@@ -356,6 +356,8 @@ async fn handle(state: AppState, req: Request<Incoming>) -> Result<Response<AppB
         };
         if path == "/__app/ai/config" {
             Ok(crate::ai::handle_config(store, req).await)
+        } else if path == "/__app/ai/asr" {
+            Ok(crate::ai::handle_asr(&state.ai_client, store, req).await)
         } else {
             Ok(crate::ai::handle_chat(&state.ai_client, store, req).await)
         }

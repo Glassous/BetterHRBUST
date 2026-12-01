@@ -48,6 +48,10 @@ func (c *Client) endpoint() string {
 	return base + "/chat/completions"
 }
 
+type thinkingConfig struct {
+	Type string `json:"type"`
+}
+
 // chatRequest 是请求体。
 type chatRequest struct {
 	Model       string    `json:"model"`
@@ -56,7 +60,8 @@ type chatRequest struct {
 	Stream      bool      `json:"stream"`
 	Temperature float64   `json:"temperature,omitempty"`
 	// StreamOptions 让支持的服务在流末尾回传 usage；不支持的服务通常会忽略。
-	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+	StreamOptions *streamOptions  `json:"stream_options,omitempty"`
+	Thinking      *thinkingConfig `json:"thinking,omitempty"`
 }
 
 type streamOptions struct {
@@ -171,6 +176,9 @@ func (c *Client) ChatStream(
 		Stream:        true,
 		Temperature:   c.Temperature,
 		StreamOptions: &streamOptions{IncludeUsage: true},
+	}
+	if strings.Contains(strings.ToLower(c.BaseURL), "api.deepseek.com") {
+		payload.Thinking = &thinkingConfig{Type: "disabled"}
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

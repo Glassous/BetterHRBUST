@@ -158,7 +158,7 @@ func merge(base, loaded Config) Config {
 		base.LLM.BaseURL = llm.BaseURL
 	}
 	if llm.Model != "" {
-		base.LLM.Model = llm.Model
+		base.LLM.Model = normalizeModel(base.LLM.BaseURL, llm.Model)
 	}
 	if llm.APIKeyEnv != "" {
 		base.LLM.APIKeyEnv = llm.APIKeyEnv
@@ -182,6 +182,17 @@ func merge(base, loaded Config) Config {
 		base.Academic.BaseURL = academic
 	}
 	return base
+}
+
+func normalizeModel(baseURL, rawModel string) string {
+	trimmed := strings.TrimSpace(rawModel)
+	if trimmed == "" {
+		return "deepseek-flash"
+	}
+	if strings.Contains(strings.ToLower(baseURL), "api.deepseek.com") && strings.EqualFold(trimmed, "deepseek-chat") {
+		return "deepseek-flash"
+	}
+	return trimmed
 }
 
 // EffectiveAcademicBase 返回实际生效的教务地址。

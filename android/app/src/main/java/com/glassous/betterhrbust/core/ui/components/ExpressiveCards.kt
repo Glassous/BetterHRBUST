@@ -58,7 +58,7 @@ fun TonalSurfaceCard(
         modifier
     }
 
-    Surface(
+    SheetGlassSurface(
         modifier = interactiveModifier,
         shape = shape,
         color = containerColor,
@@ -104,7 +104,7 @@ fun BentoAccentCard(
         modifier
     }
 
-    Surface(
+    SheetGlassSurface(
         modifier = interactiveModifier,
         shape = shape,
         color = containerColor,

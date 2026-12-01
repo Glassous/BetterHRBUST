@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.glassous.betterhrbust.core.ui.components.GlassDialog
+import com.glassous.betterhrbust.core.ui.components.GlassDialogSurface
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
@@ -32,11 +34,11 @@ fun UpdateDialog(
     onDownload: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        GlassDialogSurface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier

@@ -105,6 +105,8 @@ const (
 	EventToolEnd
 	// EventRound 表示开始新一轮。
 	EventRound
+	// EventProposal 表示工具返回了需要用户确认的课表变更提案。
+	EventProposal
 )
 
 // Event 是对话过程中推给 UI 的事件。
@@ -112,7 +114,8 @@ type Event struct {
 	Kind EventKind
 	Text string
 	// Round 是从 1 开始轮次号。
-	Round int
+	Round        int
+	ProposalJSON json.RawMessage
 }
 
 // ErrorKind 区分可重试与不可重试的错误。

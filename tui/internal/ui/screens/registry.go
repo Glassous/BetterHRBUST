@@ -77,5 +77,11 @@ func Registry() []ui.Entry {
 			Hint:    "主题 · 界面 · AI 对话配置",
 			New:     NewSettings,
 		},
+		{
+			ID: ui.ScreenPortal, Title: "教务门户", Key: "p",
+			Aliases: []string{"portal", "menhu", "news", "门户", "新闻"},
+			Hint:    "免登录浏览教务公告 · 教学新闻 · 成果 · 双创",
+			New:     NewPortal,
+		},
 	}
 }

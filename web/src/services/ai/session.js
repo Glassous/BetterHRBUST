@@ -78,85 +78,126 @@ export function createSession({ view, toolset, systemPrompt = DEFAULT_SYSTEM_PRO
   /**
    * 提一个问题，流式推进直到模型给出最终回答。
    * @param {string} prompt
-   * @param {{signal?: AbortSignal, onEvent?: (event: object) => void}} [options]
+   * @param {{signal?: AbortSignal, onEvent?: (event: object) => void, imageDataUrl?: string}} [options]
    */
-  async function ask(prompt, { signal, onEvent } = {}) {
+  async function ask(prompt, { signal, onEvent, imageDataUrl } = {}) {
     const text = String(prompt || '').trim();
-    if (!text) return;
-    push({ role: 'user', content: text });
+    if (!text && !imageDataUrl) return;
+    const displayPrompt = text || '请分析这张图片中的教务或课表信息。';
+    const userMessage = imageDataUrl
+      ? {
+          role: 'user',
+          content: [
+            { type: 'text', text: displayPrompt },
+            { type: 'image_url', image_url: { url: imageDataUrl } }
+          ]
+        }
+      : { role: 'user', content: displayPrompt };
+    push(userMessage);
     turns += 1;
 
     const rounds = Math.max(1, Math.min(32, Number(maxToolRounds) || 8));
 
-    for (let round = 1; round <= rounds; round += 1) {
-      onEvent?.({ kind: 'round', round });
+    try {
+      for (let round = 1; round <= rounds; round += 1) {
+        onEvent?.({ kind: 'round', round });
 
-      const { message } = await chatStream({
-        view,
-        messages: outgoingMessages(),
-        tools: toolset.definitions,
-        temperature: Number(view?.config?.temperature) || 0,
-        signal,
-        onDelta: delta => onEvent?.({ kind: 'text', text: delta }),
-        onReasoning: delta => onEvent?.({ kind: 'reasoning', text: delta })
-      });
-
-      const assistant = { role: 'assistant', content: message.content || '' };
-      if (Array.isArray(message.tool_calls) && message.tool_calls.length) {
-        assistant.tool_calls = message.tool_calls;
-      }
-      push(assistant);
-
-      if (!assistant.tool_calls?.length) return;
-
-      if (!toolset.definitions.length) {
-        throw new Error('模型请求调用工具，但当前没有可用工具');
-      }
-
-      for (const call of assistant.tool_calls) {
-        if (signal?.aborted) {
-          throw new AiRequestError('已取消本次提问', 'canceled');
-        }
-        const name = call?.function?.name || '';
-        const argsText = call?.function?.arguments || '{}';
-        onEvent?.({ kind: 'tool_start', text: describeCall(name, argsText) });
-
-        let result;
-        try {
-          if (typeof toolset.invoke !== 'function') throw new Error('工具集不可用');
-          // 参数可能是空串 / 非法 JSON：明确回填而不是抛给上层
-          let args = {};
-          if (argsText && argsText !== 'null') {
-            try {
-              args = JSON.parse(argsText);
-            } catch {
-              throw new Error(`参数不是合法 JSON：${argsText.slice(0, 120)}`);
-            }
-          }
-          result = await toolset.invoke(name, args || {});
-          if (result === undefined) result = { ok: true };
-          onEvent?.({ kind: 'tool_end', text: summarizeResult(result) });
-        } catch (err) {
-          result = { ok: false, error: String(err?.message || err) };
-          onEvent?.({ kind: 'tool_end', text: `失败：${String(err?.message || err).slice(0, 80)}` });
-        }
-
-        push({
-          role: 'tool',
-          tool_call_id: call.id || '',
-          content: JSON.stringify(result)
+        const { message } = await chatStream({
+          view,
+          messages: outgoingMessages(),
+          tools: toolset.definitions,
+          temperature: Number(view?.config?.temperature) || 0,
+          signal,
+          onDelta: delta => onEvent?.({ kind: 'text', text: delta }),
+          onReasoning: delta => onEvent?.({ kind: 'reasoning', text: delta })
         });
+
+        const assistant = { role: 'assistant', content: message.content || '' };
+        if (Array.isArray(message.tool_calls) && message.tool_calls.length) {
+          assistant.tool_calls = message.tool_calls;
+        }
+        push(assistant);
+
+        if (!assistant.tool_calls?.length) return;
+
+        if (!toolset.definitions.length) {
+          throw new Error('模型请求调用工具，但当前没有可用工具');
+        }
+
+        for (const call of assistant.tool_calls) {
+          if (signal?.aborted) {
+            throw new AiRequestError('已取消本次提问', 'canceled');
+          }
+          const name = call?.function?.name || '';
+          const argsText = call?.function?.arguments || '{}';
+          onEvent?.({ kind: 'tool_start', text: describeCall(name, argsText) });
+
+          let result;
+          try {
+            if (typeof toolset.invoke !== 'function') throw new Error('工具集不可用');
+            // 参数可能是空串 / 非法 JSON：明确回填而不是抛给上层
+            let args = {};
+            if (argsText && argsText !== 'null') {
+              try {
+                args = JSON.parse(argsText);
+              } catch {
+                throw new Error(`参数不是合法 JSON：${argsText.slice(0, 120)}`);
+              }
+            }
+            result = await toolset.invoke(name, args || {});
+            if (result === undefined) result = { ok: true };
+            if (result && typeof result === 'object' && result._proposal) {
+              const proposal = result._proposal;
+              const { _proposal, ...rest } = result;
+              result = rest;
+              onEvent?.({ kind: 'proposal', proposal });
+            }
+            onEvent?.({ kind: 'tool_end', text: summarizeResult(result) });
+          } catch (err) {
+            result = { ok: false, error: String(err?.message || err) };
+            onEvent?.({ kind: 'tool_end', text: `失败：${String(err?.message || err).slice(0, 80)}` });
+          }
+
+          push({
+            role: 'tool',
+            tool_call_id: call.id || '',
+            content: JSON.stringify(result)
+          });
+        }
+      }
+
+      // 到达轮次上限：明确告诉用户"结果可能不完整"，不要假装已经查全
+      const notice = toolRoundLimitNotice(rounds);
+      push({ role: 'assistant', content: notice });
+      onEvent?.({ kind: 'text', text: notice });
+    } finally {
+      // 剥离历史中的 base64 图片，避免后续轮次上下文爆炸
+      for (const msg of messages) {
+        if (msg.role === 'user' && Array.isArray(msg.content)) {
+          const textPart = msg.content.find(p => p.type === 'text')?.text || '';
+          msg.content = `[附带图片] ${textPart}`.trim();
+        }
       }
     }
-
-    // 到达轮次上限：明确告诉用户"结果可能不完整"，不要假装已经查全
-    const notice = toolRoundLimitNotice(rounds);
-    push({ role: 'assistant', content: notice });
-    onEvent?.({ kind: 'text', text: notice });
   }
 
   return {
     ask,
+    getMessages() {
+      return messages.slice(1).map(m => ({ ...m }));
+    },
+    loadMessages(saved) {
+      messages.length = 1;
+      if (Array.isArray(saved)) {
+        for (const item of saved) {
+          if (item && item.role && item.role !== 'system') {
+            messages.push({ ...item });
+          }
+        }
+        trimHistory();
+      }
+      turns = messages.filter(m => m.role === 'user').length;
+    },
     clear() {
       messages.length = 1;
       turns = 0;

@@ -19,6 +19,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
@@ -287,7 +288,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
         }
     }
     if (confirming) template?.let { form ->
-        AlertDialog(onDismissRequest = { confirming = false },
+        GlassAlertDialog(onDismissRequest = { confirming = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("确认批量教学评价") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {

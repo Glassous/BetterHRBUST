@@ -47,6 +47,8 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.ErrorView
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
+import com.glassous.betterhrbust.core.ui.components.GlassDialog
+import com.glassous.betterhrbust.core.ui.components.GlassDialogSurface
 import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
@@ -1257,14 +1259,13 @@ private fun ClassroomQuickLoginDialog(
         }
     }
 
-    Dialog(
+    GlassDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        GlassDialogSurface(
             shape = AppShapes.Hero,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 6.dp,
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 420.dp)

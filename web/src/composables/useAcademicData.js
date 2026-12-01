@@ -15,6 +15,7 @@ import { registerDataCacheCleaner, clearRegisteredDataCaches } from '@/composabl
 import { registerCourseColors } from '@/utils/courseColors.js';
 import { splitCourseCellFields } from '@/utils/courseCell.js';
 import {
+  normalizeCancelledCourse,
   normalizeCustomCourse,
   normalizeTimetableReschedule
 } from '@/utils/timetableOverrides.js';
@@ -29,6 +30,7 @@ const CACHE_KEYS = {
   timetableBase: 'better_hrbust_cache_timetable_base',
   timetableReschedules: 'better_hrbust_cache_timetable_reschedules',
   timetableCustomCourses: 'better_hrbust_cache_timetable_custom',
+  timetableCancelledCourses: 'better_hrbust_cache_timetable_cancelled',
   exams: 'better_hrbust_cache_exams',
   notices: 'better_hrbust_cache_notices',
   noticeWeeks: 'better_hrbust_cache_notices_weeks',
@@ -95,6 +97,7 @@ const timetableCombine = ref({ cells: [], unarranged: [] });
 const timetableBase = ref({ cells: [], unarranged: [] });
 const timetableReschedules = ref([]);
 const timetableCustomCourses = ref([]);
+const timetableCancelledCourses = ref([]);
 const exams = ref([]);
 const notices = ref([]);
 const currentCourses = ref([]);
@@ -121,6 +124,10 @@ function loadCache() {
   const rawCustomCourses = readJson(CACHE_KEYS.timetableCustomCourses, []);
   timetableCustomCourses.value = Array.isArray(rawCustomCourses)
     ? rawCustomCourses.filter(Boolean).map(normalizeCustomCourse)
+    : [];
+  const rawCancelled = readJson(CACHE_KEYS.timetableCancelledCourses, []);
+  timetableCancelledCourses.value = Array.isArray(rawCancelled)
+    ? rawCancelled.filter(Boolean).map(normalizeCancelledCourse)
     : [];
   exams.value = readJson(CACHE_KEYS.exams, []);
   notices.value = sanitizeNotices(readJson(CACHE_KEYS.notices, []));
@@ -418,6 +425,10 @@ function persistCustomCourses() {
   writeJson(CACHE_KEYS.timetableCustomCourses, timetableCustomCourses.value);
 }
 
+function persistCancelledCourses() {
+  writeJson(CACHE_KEYS.timetableCancelledCourses, timetableCancelledCourses.value);
+}
+
 /** 新增或更新一条单周临时调课记录 */
 function upsertTimetableReschedule(raw) {
   const record = normalizeTimetableReschedule(raw);
@@ -463,6 +474,30 @@ function removeCustomCourse(id) {
   persistCustomCourses();
 }
 
+/** 新增一条停课/取消排课记录 */
+function addTimetableCancelledCourse(raw) {
+  const record = normalizeCancelledCourse(raw);
+  const exists = timetableCancelledCourses.value.some(
+    item =>
+      item.week === record.week &&
+      item.sourceMatch?.courseName === record.sourceMatch?.courseName &&
+      item.sourceMatch?.originDay === record.sourceMatch?.originDay &&
+      item.sourceMatch?.originCombineSection === record.sourceMatch?.originCombineSection
+  );
+  if (!exists) {
+    timetableCancelledCourses.value = [...timetableCancelledCourses.value, record];
+    persistCancelledCourses();
+  }
+  return record;
+}
+
+/** 还原一条停课/取消排课记录 */
+function removeTimetableCancelledCourse(id) {
+  if (!id) return;
+  timetableCancelledCourses.value = timetableCancelledCourses.value.filter(item => item.id !== id);
+  persistCancelledCourses();
+}
+
 /** 清空全部本地数据缓存（退出登录 / 切换账号时调用） */
 function clearDataCache() {
   ++cacheGeneration;
@@ -481,6 +516,7 @@ function clearDataCache() {
   timetableBase.value = { cells: [], unarranged: [] };
   timetableReschedules.value = [];
   timetableCustomCourses.value = [];
+  timetableCancelledCourses.value = [];
   exams.value = [];
   notices.value = [];
   currentCourses.value = [];
@@ -503,6 +539,7 @@ export function useAcademicData() {
     timetableBase,
     timetableReschedules,
     timetableCustomCourses,
+    timetableCancelledCourses,
     exams,
     notices,
     currentCourses,
@@ -521,6 +558,8 @@ export function useAcademicData() {
     removeTimetableReschedule,
     upsertCustomCourse,
     removeCustomCourse,
+    addTimetableCancelledCourse,
+    removeTimetableCancelledCourse,
     clearDataCache
   };
 }

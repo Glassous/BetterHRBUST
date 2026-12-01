@@ -53,6 +53,13 @@ func (s *Session) History() []Message {
 	return out
 }
 
+// LoadHistory 从持久化存储恢复对话历史。
+func (s *Session) LoadHistory(messages []Message) {
+	s.history = make([]Message, len(messages))
+	copy(s.history, messages)
+	s.trim()
+}
+
 // Turns 返回用户提问的轮数。
 func (s *Session) Turns() int {
 	count := 0
@@ -123,9 +130,25 @@ func (s *Session) Ask(ctx context.Context, prompt string, emit func(Event)) erro
 					"error": invokeErr.Error(),
 				}
 			}
+			var proposalJSON json.RawMessage
+			if invokeErr == nil {
+				if rawBytes, mErr := json.Marshal(result); mErr == nil {
+					var wrapper struct {
+						Data map[string]json.RawMessage `json:"data"`
+					}
+					if json.Unmarshal(rawBytes, &wrapper) == nil && wrapper.Data != nil {
+						if p, ok := wrapper.Data["_proposal"]; ok && len(p) > 0 {
+							proposalJSON = p
+						}
+					}
+				}
+			}
 			summary := summarizeResult(call.Function.Name, result)
 			if emit != nil {
 				emit(Event{Kind: EventToolEnd, Text: summary, Round: round})
+				if len(proposalJSON) > 0 {
+					emit(Event{Kind: EventProposal, Round: round, ProposalJSON: proposalJSON})
+				}
 			}
 
 			payload, marshalErr := json.Marshal(result)

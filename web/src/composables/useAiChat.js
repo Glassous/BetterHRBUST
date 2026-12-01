@@ -10,26 +10,61 @@
 
 import { computed, ref } from 'vue';
 import { aiReadiness, loadAiConfig, providerHost, resetAiConfig, saveAiConfig } from '@/services/ai/config.js';
-import { buildToolset } from '@/services/ai/tools.js';
+import { applyTimetableProposal, buildToolset } from '@/services/ai/tools.js';
 import { createSession } from '@/services/ai/session.js';
+import { useAcademicData } from '@/composables/useAcademicData.js';
+import { storageGetItem, storageSetItem } from '@/services/storage.js';
+
+const SESSIONS_KEY = 'better_hrbust_ai_sessions';
+const MAX_SAVED_SESSIONS = 30;
+
+function loadStoredSessions() {
+  try {
+    const raw = storageGetItem(SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredSessions(list) {
+  try {
+    storageSetItem(SESSIONS_KEY, JSON.stringify(list.slice(0, MAX_SAVED_SESSIONS)));
+  } catch {
+    // 忽略存储配额错误
+  }
+}
 
 /** 抽屉开关 */
 const open = ref(false);
 /** 配置视图（{config, hasKey, mode, apiKey, apiKeyMasked, path}） */
 const view = ref(null);
-/** 对话条目：role = user / assistant / tool / error / notice；pending 表示流式中 */
+/** 对话条目：role = user / assistant / tool / error / notice / proposal；pending 表示流式中 */
 const entries = ref([]);
 const streaming = ref(false);
 const round = ref(0);
 const input = ref('');
+const pendingImage = ref('');
 const lastError = ref('');
 /** 流式期间用于展示"思考中"的占位条目标记 */
 const reasoningEntryId = ref(0);
+/** 多会话历史列表 */
+const sessions = ref(loadStoredSessions());
+const activeSessionId = ref(sessions.value[0]?.id || '');
 
 let session = null;
 let toolsetSignature = '';
 let controller = null;
 let entryCounter = 0;
+
+if (activeSessionId.value) {
+  const initial = sessions.value.find(s => s.id === activeSessionId.value);
+  if (initial && Array.isArray(initial.entries)) {
+    entries.value = initial.entries.map(e => ({ ...e, id: ++entryCounter, pending: false }));
+  }
+}
 
 const readiness = computed(() => aiReadiness(view.value));
 const ready = computed(() => readiness.value.ready);
@@ -105,6 +140,36 @@ async function clearConfig() {
   return view.value;
 }
 
+function persistActiveSession() {
+  const cleanEntries = entries.value
+    .filter(e => !e.reasoning && e.role !== 'notice')
+    .map(e => ({
+      role: e.role,
+      text: e.text,
+      hadImage: !!e.hadImage,
+      proposal: e.proposal ? { ...e.proposal } : undefined
+    }));
+  if (cleanEntries.length === 0) return;
+
+  const firstUser = cleanEntries.find(e => e.role === 'user')?.text || '新对话';
+  const title = firstUser.replace(/\s+/g, ' ').trim().slice(0, 28) || '新对话';
+  const wireMessages = session ? session.getMessages() : [];
+
+  if (!activeSessionId.value) {
+    activeSessionId.value = `ai_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+  const record = {
+    id: activeSessionId.value,
+    title,
+    updatedAt: Date.now(),
+    entries: cleanEntries,
+    wireMessages
+  };
+  const next = [record, ...sessions.value.filter(s => s.id !== activeSessionId.value)].slice(0, MAX_SAVED_SESSIONS);
+  sessions.value = next;
+  saveStoredSessions(next);
+}
+
 function ensureSession() {
   const config = view.value?.config || {};
   const signature = `${config.send_profile ? '1' : '0'}:${config.max_tool_rounds}`;
@@ -115,8 +180,58 @@ function ensureSession() {
     toolset,
     maxToolRounds: Number(config.max_tool_rounds) || 8
   });
+  if (activeSessionId.value) {
+    const saved = sessions.value.find(s => s.id === activeSessionId.value);
+    if (saved && Array.isArray(saved.wireMessages)) {
+      session.loadMessages(saved.wireMessages);
+    }
+  }
   toolsetSignature = signature;
   return session;
+}
+
+function newSession() {
+  cancel();
+  session = null;
+  toolsetSignature = '';
+  activeSessionId.value = '';
+  entries.value = [];
+  streaming.value = false;
+  round.value = 0;
+  lastError.value = '';
+  reasoningEntryId.value = 0;
+  input.value = '';
+  pendingImage.value = '';
+}
+
+function switchSession(id) {
+  if (!id || id === activeSessionId.value) return;
+  cancel();
+  const target = sessions.value.find(s => s.id === id);
+  if (!target) return;
+  session = null;
+  toolsetSignature = '';
+  activeSessionId.value = target.id;
+  entries.value = (target.entries || []).map(e => ({ ...e, id: entryId(), pending: false }));
+  streaming.value = false;
+  round.value = 0;
+  lastError.value = '';
+  reasoningEntryId.value = 0;
+  pendingImage.value = '';
+}
+
+function deleteSession(id) {
+  if (!id) return;
+  const next = sessions.value.filter(s => s.id !== id);
+  sessions.value = next;
+  saveStoredSessions(next);
+  if (activeSessionId.value === id) {
+    if (next.length > 0) {
+      switchSession(next[0].id);
+    } else {
+      newSession();
+    }
+  }
 }
 
 function cancel() {
@@ -126,17 +241,9 @@ function cancel() {
   }
 }
 
-/** 清空对话（同时丢弃会话历史与在飞请求） */
+/** 清空当前对话（开启新会话） */
 function reset() {
-  cancel();
-  session = null;
-  toolsetSignature = '';
-  entries.value = [];
-  streaming.value = false;
-  round.value = 0;
-  lastError.value = '';
-  reasoningEntryId.value = 0;
-  input.value = '';
+  newSession();
 }
 
 /** 打开/关闭抽屉 */
@@ -151,7 +258,8 @@ async function toggle(next) {
 /** 发一条提问 */
 async function send() {
   const prompt = String(input.value || '').trim();
-  if (!prompt || streaming.value) return;
+  const imageDataUrl = String(pendingImage.value || '').trim();
+  if ((!prompt && !imageDataUrl) || streaming.value) return;
 
   const current = await ensureConfig().catch(() => null);
   const state = aiReadiness(current);
@@ -161,8 +269,12 @@ async function send() {
   }
 
   input.value = '';
+  pendingImage.value = '';
   lastError.value = '';
-  pushEntry('user', prompt);
+  pushEntry('user', prompt || '请分析这张图片', {
+    hadImage: !!imageDataUrl,
+    imagePreview: imageDataUrl || undefined
+  });
   streaming.value = true;
   round.value = 0;
 
@@ -171,6 +283,7 @@ async function send() {
 
   try {
     await active.ask(prompt, {
+      imageDataUrl,
       signal: controller.signal,
       onEvent: event => {
         // 抽屉关闭时也照常写入 entries：否则重开会看到残缺回答
@@ -185,6 +298,11 @@ async function send() {
         }
         if (event.kind === 'reasoning') {
           markReasoning();
+          return;
+        }
+        if (event.kind === 'proposal' && event.proposal) {
+          dropReasoningPlaceholder();
+          pushEntry('proposal', event.proposal.title, { proposal: event.proposal });
           return;
         }
         if (event.kind === 'tool_start') {
@@ -213,7 +331,27 @@ async function send() {
     streaming.value = false;
     round.value = 0;
     controller = null;
+    persistActiveSession();
   }
+}
+
+function confirmProposal(id) {
+  const entry = entries.value.find(e => e.id === id && e.role === 'proposal' && e.proposal);
+  if (!entry || entry.proposal.status !== 'pending') return false;
+  const academicData = useAcademicData();
+  const ok = applyTimetableProposal(entry.proposal, academicData);
+  if (ok) {
+    entry.proposal = { ...entry.proposal, status: 'applied' };
+    persistActiveSession();
+  }
+  return ok;
+}
+
+function rejectProposal(id) {
+  const entry = entries.value.find(e => e.id === id && e.role === 'proposal' && e.proposal);
+  if (!entry || entry.proposal.status !== 'pending') return;
+  entry.proposal = { ...entry.proposal, status: 'cancelled' };
+  persistActiveSession();
 }
 
 export function useAiChat() {
@@ -225,16 +363,24 @@ export function useAiChat() {
     streaming,
     round,
     input,
+    pendingImage,
     lastError,
     readiness,
     ready,
     provider,
     canChat,
+    sessions,
+    activeSessionId,
     // 行为
     toggle,
     send,
     cancel,
     reset,
+    newSession,
+    switchSession,
+    deleteSession,
+    confirmProposal,
+    rejectProposal,
     refreshConfig,
     applyConfig,
     clearConfig

@@ -141,6 +141,10 @@
               添加实验/课程
             </UiButton>
 
+            <UiButton size="sm" variant="outline" @click="showNoticeImportModal = true">
+              AI 导入调课
+            </UiButton>
+
             <UiButton
               size="sm"
               :variant="rescheduleMode ? 'primary' : 'outline'"
@@ -162,13 +166,26 @@
             />
 
             <UiTabs
-              class="md:hidden"
               :items="[
-                { label: '按日', value: 'day' },
-                { label: '整周', value: 'week' }
+                { label: '整周', value: 'week' },
+                { label: '按日', value: 'day' }
               ]"
-              v-model="mobileLayout"
+              v-model="layoutMode"
             />
+
+            <button
+              v-if="layoutMode === 'week' && canHideWeekend"
+              type="button"
+              :class="[
+                'h-9 px-3.5 text-[13px] font-medium rounded-full cursor-pointer transition-colors duration-200 active:scale-[0.98]',
+                hideEmptyWeekend
+                  ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                  : 'bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)]'
+              ]"
+              @click="toggleHideEmptyWeekend"
+            >
+              {{ hideEmptyWeekend ? '已隐周末' : '隐藏无课周末' }}
+            </button>
 
             <UiButton size="sm" variant="outline" @click="exportIcs">
               <template #prefix>
@@ -256,8 +273,8 @@
       </div>
 
       <template v-else>
-        <!-- 移动端日视图（默认 < md 显示，免除手机端 980px 横拖墙） -->
-        <div v-if="mobileLayout === 'day'" class="md:hidden space-y-3.5">
+        <!-- 日视图时间轴（按日模式在全端可用） -->
+        <div v-if="layoutMode === 'day'" class="space-y-3.5">
           <!-- 星期选择条 -->
           <div class="grid grid-cols-7 gap-1 p-1.5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)]">
             <button
@@ -292,11 +309,20 @@
               :key="slot.period"
               class="flex items-stretch min-h-[56px]"
             >
-              <div class="w-20 shrink-0 px-2.5 py-2.5 border-r border-[var(--border-hairline)] bg-[var(--md-surface-container)]/60 flex flex-col justify-center text-center num-tabular">
+              <div class="w-24 shrink-0 px-2.5 py-2.5 border-r border-[var(--border-hairline)] bg-[var(--md-surface-container)]/60 flex flex-col justify-center items-center text-center num-tabular">
                 <span class="text-xs font-semibold text-[var(--ink-primary)]">
                   {{ viewMode === 'combine' ? `第${slot.period}大节` : `第${slot.period}节` }}
                 </span>
                 <span class="text-xs text-[var(--ink-muted)] font-mono mt-0.5">{{ slot.time }}</span>
+                <span
+                  v-if="daySlotStatus(slot)"
+                  :class="[
+                    'mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium leading-none',
+                    daySlotStatus(slot).cls
+                  ]"
+                >
+                  {{ daySlotStatus(slot).label }}
+                </span>
               </div>
               <div
                 :class="[
@@ -378,14 +404,12 @@
           </div>
         </div>
 
-        <!-- 桌面整周课表矩阵（md+ 默认展示，或手机端切换整周） -->
+        <!-- 整周课表矩阵 -->
         <div
-          :class="[
-            'rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] overflow-x-auto',
-            mobileLayout === 'day' ? 'hidden md:block' : 'block'
-          ]"
+          v-else
+          class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] overflow-x-auto"
         >
-          <div class="min-w-[980px]">
+          <div :class="visibleDayColumns.length <= 5 ? 'min-w-[720px]' : 'min-w-[980px]'">
             <!-- 星期表头 -->
             <div
               class="grid bg-[var(--md-surface-container)] text-[13px] font-semibold text-[var(--ink-secondary)]"
@@ -395,20 +419,20 @@
                 节次 / 时间
               </div>
               <div
-                v-for="(dayName, dIdx) in daysOfWeek"
-                :key="dayName"
+                v-for="dayCol in visibleDayColumns"
+                :key="dayCol.dayName"
                 :class="[
                   'p-2.5 text-center border-r border-[var(--border-hairline)] last:border-r-0 transition-colors relative',
-                  isTodayColumn(dIdx + 1) ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' : ''
+                  isTodayColumn(dayCol.dayNum) ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' : ''
                 ]"
               >
                 <div class="flex items-center justify-center gap-1.5 text-sm font-semibold">
-                  <span>{{ dayName }}</span>
-                  <span v-if="isTodayColumn(dIdx + 1)" class="w-1.5 h-1.5 rounded-full bg-[var(--md-primary)]"></span>
+                  <span>{{ dayCol.dayName }}</span>
+                  <span v-if="isTodayColumn(dayCol.dayNum)" class="w-1.5 h-1.5 rounded-full bg-[var(--md-primary)]"></span>
                 </div>
-                <div class="mt-0.5 text-xs font-normal num-tabular opacity-80">{{ dateForDay(dIdx + 1) }}</div>
+                <div class="mt-0.5 text-xs font-normal num-tabular opacity-80">{{ dateForDay(dayCol.dayNum) }}</div>
                 <span
-                  v-if="isTodayColumn(dIdx + 1)"
+                  v-if="isTodayColumn(dayCol.dayNum)"
                   class="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--md-primary)]"
                 />
               </div>
@@ -436,9 +460,9 @@
                 </span>
               </div>
 
-              <!-- 7 天单元格 -->
+              <!-- 星期单元格（支持隐藏无课周末） -->
               <div
-                v-for="dayNum in 7"
+                v-for="{ dayNum } in visibleDayColumns"
                 :key="dayNum"
                 :class="[
                   'tt-grid-cell group p-1.5 border-r border-[var(--border-hairline)] last:border-r-0 flex flex-col gap-1.5 relative min-w-0 transition-colors',
@@ -555,13 +579,15 @@
         @delete="onDeleteCustomCourseById"
       />
 
-      <!-- 单周临时调课弹窗 -->
+      <!-- 临时调课弹窗（支持跨周） -->
       <TimetableRescheduleModal
         v-model="showRescheduleModal"
         :week="selectedWeek"
+        :max-weeks="semesterTeachingWeeks"
         :view-mode="viewMode"
         :source-match="rescheduleModalState.sourceMatch"
         :existing-id="rescheduleModalState.existingId"
+        :initial-target-week="rescheduleModalState.targetWeek"
         :initial-target-day="rescheduleModalState.targetDay"
         :initial-target-period="rescheduleModalState.targetPeriod"
         :initial-location="rescheduleModalState.location"
@@ -569,6 +595,14 @@
         :initial-note="rescheduleModalState.note"
         @save="onSaveReschedule"
         @restore="onRestoreRescheduleById"
+      />
+
+      <!-- AI 通知调课/补课导入弹窗 -->
+      <TimetableNoticeImportModal
+        v-model="showNoticeImportModal"
+        :current-week="selectedWeek"
+        :raw-cells="timetableCombine.cells"
+        @apply="onApplyNoticeImport"
       />
     </template>
   </div>
@@ -583,13 +617,14 @@ import UiTabs from '@/components/ui/UiTabs.vue';
 import TimetableCourseCard from '@/components/timetable/TimetableCourseCard.vue';
 import TimetableCourseEditorModal from '@/components/timetable/TimetableCourseEditorModal.vue';
 import TimetableRescheduleModal from '@/components/timetable/TimetableRescheduleModal.vue';
+import TimetableNoticeImportModal from '@/components/timetable/TimetableNoticeImportModal.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { storageGetItem, storageSetItem } from '@/services/storage.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useTeachingProcess } from '@/composables/useTeachingProcess.js';
 import { useToast } from '@/composables/useToast.js';
-import { BASE_SLOT_TIMES, COMBINE_SLOT_TIMES, getCourseTimeRange } from '@/utils/periodTimes.js';
+import { BASE_SLOT_TIMES, COMBINE_SLOT_TIMES, getCourseTimeRange, parseSlotRangeText } from '@/utils/periodTimes.js';
 import {
   buildEffectiveTimetableCells,
   buildRescheduleSourceMatch,
@@ -611,13 +646,16 @@ const {
   timetableBase,
   timetableReschedules,
   timetableCustomCourses,
+  timetableCancelledCourses,
   syncing,
   lastSyncText,
   currentCourses,
   upsertTimetableReschedule,
   removeTimetableReschedule,
   upsertCustomCourse,
-  removeCustomCourse
+  removeCustomCourse,
+  addTimetableCancelledCourse,
+  removeTimetableCancelledCourse
 } = useAcademicData();
 const { stagesOfWeek, isCurrentSemester: processIsCurrentSemester, myClassEntry: processMyClass } = useTeachingProcess();
 const { showToast } = useToast();
@@ -656,10 +694,24 @@ function toggleOnlyCurrentWeek() {
   }
 }
 
+const HIDE_WEEKEND_KEY = 'better_hrbust_timetable_hide_empty_weekend';
+const hideEmptyWeekend = ref(storageGetItem(HIDE_WEEKEND_KEY) !== 'false');
+
+function toggleHideEmptyWeekend() {
+  hideEmptyWeekend.value = !hideEmptyWeekend.value;
+  try {
+    storageSetItem(HIDE_WEEKEND_KEY, String(hideEmptyWeekend.value));
+  } catch {
+    // 忽略存储错误
+  }
+}
+
 const viewMode = ref('combine'); // 'combine' | 'base'
 const currentDayIndex = ref(new Date().getDay() || 7);
 const mobileSelectedDay = ref(new Date().getDay() || 7);
-const mobileLayout = ref('day'); // 'day' | 'week'
+const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+const layoutMode = ref(isNarrowViewport ? 'day' : 'week'); // 'day' | 'week'
+const mobileLayout = layoutMode;
 
 const loading = computed(() => syncing.value && activeTimetable.value.cells.length === 0);
 
@@ -673,7 +725,8 @@ const courses = computed(() =>
     week: selectedWeek.value,
     viewMode: viewMode.value,
     reschedules: timetableReschedules.value,
-    customCourses: timetableCustomCourses.value
+    customCourses: timetableCustomCourses.value,
+    cancelledCourses: timetableCancelledCourses.value
   })
 );
 const unarrangedCourses = computed(() => activeTimetable.value.unarranged || []);
@@ -775,6 +828,25 @@ function isTodayColumn(dayNum) {
   return !isSchoolHoliday.value && selectedWeek.value === currentWeek.value && dayNum === currentDayIndex.value;
 }
 
+function daySlotStatus(slot) {
+  if (!isTodayColumn(mobileSelectedDay.value)) return null;
+  if (getVisibleCoursesForSlot(mobileSelectedDay.value, slot.period).length === 0) return null;
+  const range = parseSlotRangeText(slot?.time);
+  if (!range) return null;
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  if (nowMinutes >= range.startMinutes && nowMinutes <= range.endMinutes) {
+    return { label: '进行中', cls: 'bg-[var(--sem-success-soft)] text-[var(--sem-success)]' };
+  }
+  if (nowMinutes < range.startMinutes && range.startMinutes - nowMinutes <= 45) {
+    return { label: '即将开始', cls: 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' };
+  }
+  if (nowMinutes > range.endMinutes) {
+    return { label: '已结束', cls: 'bg-[var(--md-surface-container-highest)] text-[var(--ink-muted)]' };
+  }
+  return null;
+}
+
 
 const visibleCourses = computed(() =>
   courses.value.filter(c => !onlyCurrentWeek.value || isCourseActiveThisWeek(c))
@@ -796,9 +868,21 @@ function isDayOccupied(day) {
   return !hasAnyCourse.value || occupiedDays.value.has(day);
 }
 
+const canHideWeekend = computed(() =>
+  hasAnyCourse.value && !dayHasCourses(6) && !dayHasCourses(7)
+);
+
+const visibleDayColumns = computed(() => {
+  const all = daysOfWeek.map((dayName, idx) => ({ dayName, dayNum: idx + 1 }));
+  if (hideEmptyWeekend.value && canHideWeekend.value) {
+    return all.slice(0, 5);
+  }
+  return all;
+});
+
 const gridTemplate = computed(() => {
-  const dayCols = daysOfWeek.map((_, idx) =>
-    isDayOccupied(idx + 1) ? 'minmax(124px, 1fr)' : 'minmax(56px, 0.28fr)'
+  const dayCols = visibleDayColumns.value.map(col =>
+    isDayOccupied(col.dayNum) ? 'minmax(124px, 1fr)' : 'minmax(56px, 0.28fr)'
   );
   return `96px ${dayCols.join(' ')}`;
 });
@@ -825,6 +909,7 @@ const rescheduleMode = ref(false);
 const rescheduleSource = ref(null);
 const dragOverTarget = ref(null);
 const showEditorModal = ref(false);
+const showNoticeImportModal = ref(false);
 const editorInitialData = ref(null);
 
 const showRescheduleModal = ref(false);
@@ -975,6 +1060,7 @@ function openRescheduleModalWithSource(course) {
     : (course.sectionIndex === 1 ? 2 : 1);
   rescheduleModalState.sourceMatch = match;
   rescheduleModalState.existingId = course.rescheduleRecord?.id || '';
+  rescheduleModalState.targetWeek = course.rescheduleRecord?.targetWeek || selectedWeek.value;
   rescheduleModalState.targetDay = course.day;
   rescheduleModalState.targetPeriod = defaultPeriod;
   rescheduleModalState.location = course.location || match.originLocation || '';
@@ -993,6 +1079,7 @@ function onOpenMovedOut(course) {
   if (!record) return;
   rescheduleModalState.sourceMatch = record.sourceMatch;
   rescheduleModalState.existingId = record.id;
+  rescheduleModalState.targetWeek = record.targetWeek || record.week;
   rescheduleModalState.targetDay = record.targetDay;
   rescheduleModalState.targetPeriod = viewMode.value === 'base' ? record.targetBaseSection : record.targetCombineSection;
   rescheduleModalState.location = record.location;
@@ -1022,9 +1109,11 @@ function onSaveReschedule(payload) {
 
   upsertTimetableReschedule(payload);
   rescheduleSource.value = null;
+  const destWeek = payload.targetWeek || payload.week;
+  const weekPrefix = destWeek !== payload.week ? `第 ${payload.week}→${destWeek} 周` : `第 ${payload.week} 周`;
   showToast({
-    title: '单周临时调课已保存',
-    message: `第 ${payload.week} 周 · ${formatDaySectionLabel(payload.targetDay, viewMode.value === 'base' ? payload.targetBaseSection : payload.targetCombineSection, viewMode.value)}`,
+    title: destWeek !== payload.week ? '跨周临时调课已保存' : '单周临时调课已保存',
+    message: `${weekPrefix} · ${formatDaySectionLabel(payload.targetDay, viewMode.value === 'base' ? payload.targetBaseSection : payload.targetCombineSection, viewMode.value)}`,
     type: 'success'
   });
 }
@@ -1040,6 +1129,21 @@ function onRestoreRescheduleById(id) {
   showRescheduleModal.value = false;
   rescheduleSource.value = null;
   showToast({ title: '已还原原排课', type: 'success' });
+}
+
+function onApplyNoticeImport(result) {
+  if (!result) return;
+  if (result.action === 'add' && result.entry) {
+    upsertCustomCourse(result.entry);
+    selectedWeek.value = result.entry.week;
+  } else if (result.action === 'move' && result.record) {
+    upsertTimetableReschedule(result.record);
+    selectedWeek.value = result.record.targetWeek || result.record.week;
+  } else if (result.action === 'cancel' && result.record) {
+    addTimetableCancelledCourse(result.record);
+    selectedWeek.value = result.record.week;
+  }
+  showToast({ title: '已导入调课通知', message: result.summary || result.courseName, type: 'success' });
 }
 
 function openQuickAdd(day = null, period = null) {

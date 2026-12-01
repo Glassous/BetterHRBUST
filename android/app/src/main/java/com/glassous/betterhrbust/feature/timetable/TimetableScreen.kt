@@ -65,9 +65,11 @@ import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
+import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.betterhrbust.core.ui.components.sheetInnerGlass
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -1314,7 +1316,7 @@ private fun TimetableControlBar(
                 )
 
                 // 显示偏好分组卡片
-                Surface(
+                SheetGlassSurface(
                     shape = topOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth()
@@ -1411,7 +1413,7 @@ private fun TimetableControlBar(
                 }
 
                 // AI 通知调课 / 补课导入
-                Surface(
+                SheetGlassSurface(
                     shape = middleOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
@@ -1457,13 +1459,14 @@ private fun TimetableControlBar(
                 }
 
                 // 调课模式
-                Surface(
+                SheetGlassSurface(
                     shape = middleOptionShape,
                     color = if (rescheduleMode) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     },
+                    glassAlpha = if (rescheduleMode) 0.68f else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(middleOptionShape)
@@ -1523,7 +1526,7 @@ private fun TimetableControlBar(
                 }
 
                 // 添加实验 / 自定义课程
-                Surface(
+                SheetGlassSurface(
                     shape = bottomOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
@@ -2144,8 +2147,12 @@ private fun CourseDetailBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .sheetInnerGlass(
+                        shape = heroShape,
+                        tintColor = colors.container,
+                        alpha = if (isDark) 0.62f else 0.68f
+                    )
                     .clip(heroShape)
-                    .background(colors.container)
             ) {
                 Box(
                     modifier = Modifier
@@ -2238,7 +2245,7 @@ private fun CourseDetailBottomSheet(
             }
 
             // 结构化信息面板
-            Surface(
+            SheetGlassSurface(
                 shape = infoShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
@@ -2401,8 +2408,12 @@ private fun UnarrangedDetailBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .sheetInnerGlass(
+                        shape = heroShape,
+                        tintColor = colors.container,
+                        alpha = if (isDark) 0.62f else 0.68f
+                    )
                     .clip(heroShape)
-                    .background(colors.container)
             ) {
                 Box(
                     modifier = Modifier
@@ -2482,7 +2493,7 @@ private fun UnarrangedDetailBottomSheet(
                 }
             }
 
-            Surface(
+            SheetGlassSurface(
                 shape = infoShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()

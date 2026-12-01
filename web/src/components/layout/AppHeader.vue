@@ -68,15 +68,15 @@
         type="button"
         :aria-label="aiOpen ? '关闭 AI 对话' : '打开 AI 对话'"
         :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
-        class="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-[11.5px] font-semibold cursor-pointer transition-all duration-200 active:scale-95 shrink-0"
+        class="lg:hidden w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 active:scale-95 shrink-0 overflow-hidden"
         :class="
           aiOpen
-            ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
-            : 'bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-highest)] hover:text-[var(--ink-primary)]'
+            ? 'ring-2 ring-[var(--md-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+            : 'hover:scale-105'
         "
         @click="toggleAi"
       >
-        AI
+        <img :src="aiCopilotUrl" alt="AI 助手" class="w-full h-full object-cover" />
       </button>
 
       <button
@@ -100,6 +100,7 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useToast } from '@/composables/useToast.js';
 import { useAiChat } from '@/composables/useAiChat.js';
+import aiCopilotUrl from '@/assets/ai-copilot.webp';
 import { TAB_TITLES } from '@/utils/tabTitles.js';
 
 const { isDark, toggleTheme } = useTheme();
