@@ -967,10 +967,12 @@ private fun DockLeadingCircleButton(
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         label = "dockLeadingActionPress",
     )
+    // 提前缓存插画 painter，避免 SharedCardOriginContainer 进出切换分支时重复解码 PNG
+    val cachedImagePainter = action.imageRes?.let { painterResource(it) }
     val accentBg = if (isDarkDock) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
     } else {
@@ -978,16 +980,16 @@ private fun DockLeadingCircleButton(
     }
 
     val buttonContent: @Composable () -> Unit = {
-        val imageRes = action.imageRes
-        if (imageRes != null) {
+        if (cachedImagePainter != null) {
             // 图片按钮：插画本身即按钮造型（PNG 自带透明背景），
             // 不叠加圆形底色 / 描边 / 投影，仅保留按压缩放与点击语义
             Box(
                 modifier = Modifier
                     .size(size)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        val s = scaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
                     .semantics {
                         contentDescription = action.contentDescription
@@ -1004,7 +1006,7 @@ private fun DockLeadingCircleButton(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(imageRes),
+                    painter = cachedImagePainter,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -1015,8 +1017,9 @@ private fun DockLeadingCircleButton(
                 modifier = Modifier
                     .size(size)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        val s = scaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
                     .shadow(
                         elevation = 8.dp,

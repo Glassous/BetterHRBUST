@@ -1,12 +1,9 @@
 package com.glassous.betterhrbust.feature.timetable
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,6 +48,10 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private val AgendaMonthDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
+private val AgendaCardShape = RoundedCornerShape(20.dp)
+private val AgendaMovedOutDashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
 
 /**
  * 日视图时间轴日程页：
@@ -107,7 +107,7 @@ internal fun TimetableDayAgenda(
     val dateLabel = remember(date, day) {
         val dayText = DayNames.getOrNull(day - 1).orEmpty()
         if (date != null) {
-            "${date.format(DateTimeFormatter.ofPattern("M月d日"))} · $dayText"
+            "${date.format(AgendaMonthDayFormatter)} · $dayText"
         } else {
             dayText
         }
@@ -519,11 +519,6 @@ private fun ActiveAgendaCard(
     val colors = remember(key, isDark, active) {
         CourseColorPalette.cardColors(key = key, dark = isDark, muted = !active)
     }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, label = "agendaCardPress")
-    val shape = RoundedCornerShape(20.dp)
-
     val cardAlpha = when {
         rescheduleMode && !active -> 0.45f
         timeStatus == CourseTimeStatus.FINISHED -> 0.72f
@@ -534,20 +529,19 @@ private fun ActiveAgendaCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(cardAlpha)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(shape)
+            .then(
+                if (cardAlpha < 1f) Modifier.graphicsLayer { alpha = cardAlpha } else Modifier
+            )
+            .clip(AgendaCardShape)
             .background(colors.container)
             .then(
                 when {
-                    selectedForReschedule -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                    timeStatus == CourseTimeStatus.ONGOING -> Modifier.border(1.5.dp, colors.accent, shape)
+                    selectedForReschedule -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, AgendaCardShape)
+                    timeStatus == CourseTimeStatus.ONGOING -> Modifier.border(1.5.dp, colors.accent, AgendaCardShape)
                     else -> Modifier
                 }
             )
             .combinedClickable(
-                interactionSource = interactions,
-                indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick
             )

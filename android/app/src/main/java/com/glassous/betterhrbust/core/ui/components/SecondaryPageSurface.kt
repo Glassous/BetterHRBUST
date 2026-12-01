@@ -9,17 +9,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
@@ -55,22 +59,24 @@ private const val PredictiveBackHorizontalPushFraction = 0.065f
 @Composable
 fun AnimatedVisibilityScope.SecondaryPageSurface(
     origin: SecondarySharedOrigin? = null,
-    predictiveProgress: Float = 0f,
+    predictiveProgress: () -> Float = { 0f },
     predictiveSwipeEdge: Int = 0,
-    predictiveTouchYOffsetPx: Float = 0f,
+    predictiveTouchYOffsetPx: () -> Float = { 0f },
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
 
-    val enterProgress by transition.animateFloat(
+    // 动画进度以 State<Float> 形式持有，仅在 graphicsLayer / drawWithContent（绘制阶段）读取，
+    // 彻底避免进出转场及预测性返回拖拽时每帧重组整页内容与重建 RoundedCornerShape。
+    val enterProgressState = transition.animateFloat(
         transitionSpec = {
             tween(AppMotion.SecondaryEnterMillis, easing = AppMotion.EmphasizedDecelerate)
         },
         label = "secondaryPageEnterCornerProgress"
     ) { state -> if (state == EnterExitState.PreEnter) 1f else 0f }
 
-    val exitProgress by transition.animateFloat(
+    val exitProgressState = transition.animateFloat(
         transitionSpec = {
             tween(AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
         },
@@ -78,32 +84,33 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
 
     val density = LocalDensity.current
-    val baseEnterCorner = origin?.cornerRadius ?: SecondaryPageEnterCorner
-    val baseExitCorner = origin?.cornerRadius ?: SecondaryPageExitCorner
-    val enterCornerPx = with(density) { baseEnterCorner.toPx() } * enterProgress
-    val exitCornerPx = with(density) { baseExitCorner.toPx() } * exitProgress
-    val predictiveCornerPx = with(density) { SecondaryPageExitCorner.toPx() } * predictiveProgress
-    val cornerPx = maxOf(enterCornerPx, exitCornerPx, predictiveCornerPx)
-    val cornerShape = if (cornerPx > 0.5f) RoundedCornerShape(cornerPx) else RectangleShape
-
-    val predictiveScale = 1f - PredictiveBackMaxScaleDelta * predictiveProgress
+    val baseEnterCornerPx = with(density) { (origin?.cornerRadius ?: SecondaryPageEnterCorner).toPx() }
+    val baseExitCornerPx = with(density) { (origin?.cornerRadius ?: SecondaryPageExitCorner).toPx() }
+    val predictiveExitCornerPx = with(density) { SecondaryPageExitCorner.toPx() }
+    val maxElevationPx = with(density) { SecondaryPageExitElevation.toPx() }
+    val outlineStrokePx = with(density) { 1.dp.toPx() }
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
     // 左边缘右滑（swipeEdge == 0）向右侧推移（+1）；右边缘左滑（swipeEdge == 1）向左侧推移（-1）
     val pushDirection = if (predictiveSwipeEdge == 1) -1f else 1f
-    val elevationPx = with(density) { SecondaryPageExitElevation.toPx() } *
-        maxOf(predictiveProgress, if (origin == null) exitProgress else 0f)
-    val outlineAlpha = (maxOf(predictiveProgress, if (origin == null) exitProgress else 0f) * 0.45f)
-        .coerceIn(0f, 0.45f)
+    val hasOrigin = origin != null
 
     val sharedContainerModifier = if (origin != null && sharedScope != null) {
         with(sharedScope) {
+            // 使用稳定的 OverlayClip + scaleToBounds：
+            // 1) 目标页只在全屏尺寸下测量一次，进出缩放全程 GPU 矩阵变换，彻底消除从 60dp 圆形按钮展开/收起时的逐帧重排卡顿；
+            // 2) OverlayClip 仅在转场叠加期生效，引用稳定不会在动画中途反复失效。
+            val overlayClip = remember(origin) { OverlayClip(RoundedCornerShape(origin.cornerRadius)) }
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = origin.containerKey),
                 animatedVisibilityScope = this@SecondaryPageSurface,
                 enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
                 exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
                 boundsTransform = AppMotion.sharedBoundsTransform,
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-                clipInOverlayDuringTransition = OverlayClip(cornerShape),
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter
+                ),
+                clipInOverlayDuringTransition = overlayClip,
                 zIndexInOverlay = 0f
             )
         }
@@ -116,26 +123,55 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
             .fillMaxSize()
             .then(sharedContainerModifier)
             .graphicsLayer {
+                val pred = predictiveProgress()
+                // 绑定了共享来源且未处于预测性返回拖拽时，转场裁切完全交给 sharedBounds 的 OverlayClip，
+                // 不再每帧对整屏 RenderNode 重复设置 RoundedCornerShape 裁切（避免双层轮廓光栅化开销）。
+                val cornerPx = if (hasOrigin) {
+                    predictiveExitCornerPx * pred
+                } else {
+                    maxOf(
+                        baseEnterCornerPx * enterProgressState.value,
+                        baseExitCornerPx * exitProgressState.value,
+                        predictiveExitCornerPx * pred
+                    )
+                }
+                val predictiveScale = 1f - PredictiveBackMaxScaleDelta * pred
                 scaleX = predictiveScale
                 scaleY = predictiveScale
-                translationX = size.width * PredictiveBackHorizontalPushFraction * pushDirection * predictiveProgress
-                translationY = predictiveTouchYOffsetPx
-                shape = cornerShape
-                clip = cornerPx > 0.5f
-                shadowElevation = elevationPx
+                translationX = size.width * PredictiveBackHorizontalPushFraction * pushDirection * pred
+                translationY = predictiveTouchYOffsetPx()
+                if (cornerPx > 0.5f) {
+                    shape = RoundedCornerShape(cornerPx)
+                    clip = true
+                } else {
+                    shape = RectangleShape
+                    clip = false
+                }
+                shadowElevation = maxElevationPx * maxOf(pred, if (hasOrigin) 0f else exitProgressState.value)
             }
             .background(MaterialTheme.colorScheme.background)
-            .then(
+            .drawWithContent {
+                drawContent()
+                val pred = predictiveProgress()
+                val exit = if (hasOrigin) 0f else exitProgressState.value
+                val outlineAlpha = (maxOf(pred, exit) * 0.45f).coerceIn(0f, 0.45f)
                 if (outlineAlpha > 0.01f) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = outlineAlpha),
-                        shape = cornerShape
+                    val cornerPx = if (hasOrigin) {
+                        predictiveExitCornerPx * pred
+                    } else {
+                        maxOf(
+                            baseEnterCornerPx * enterProgressState.value,
+                            baseExitCornerPx * exit,
+                            predictiveExitCornerPx * pred
+                        )
+                    }
+                    drawRoundRect(
+                        color = outlineColor.copy(alpha = outlineAlpha),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = Stroke(width = outlineStrokePx)
                     )
-                } else {
-                    Modifier
                 }
-            )
+            }
     ) {
         CompositionLocalProvider(
             LocalSecondaryPageOrigin provides origin,

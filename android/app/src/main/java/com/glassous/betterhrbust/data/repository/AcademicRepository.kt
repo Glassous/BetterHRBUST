@@ -945,6 +945,38 @@ class AcademicRepository(
         }.getOrNull()
     }
 
+    suspend fun getCachedScoresOnce(studentId: String): ScoreResult? {
+        if (studentId.isBlank()) return null
+        val entity = database.scoreDao().getScoresOnce(studentId) ?: return null
+        return runCatching { json.decodeFromString<ScoreResult>(entity.json) }.getOrNull()
+    }
+
+    suspend fun getCachedExamsOnce(studentId: String): List<ExamItem>? {
+        if (studentId.isBlank()) return null
+        val entity = database.examDao().getExamsOnce(studentId) ?: return null
+        return runCatching { json.decodeFromString<List<ExamItem>>(entity.json) }.getOrNull()
+    }
+
+    suspend fun getCachedCurriculumOnce(studentId: String): CurriculumPlanResult? {
+        if (studentId.isBlank()) return null
+        val entity = database.curriculumDao().getPlanOnce(studentId) ?: return null
+        return runCatching { json.decodeFromString<CurriculumPlanResult>(entity.json) }.getOrNull()
+    }
+
+    suspend fun getCachedCurrentCoursesOnce(studentId: String): List<CurrentCourseItem>? {
+        if (studentId.isBlank()) return null
+        val entity = database.currentCoursesDao().getCurrentCoursesOnce(studentId) ?: return null
+        return runCatching { json.decodeFromString<List<CurrentCourseItem>>(entity.json) }.getOrNull()
+    }
+
+    suspend fun getCachedNoticesOnce(): List<NoticeItem> {
+        return runCatching {
+            database.noticeDao().getNoticesOnce().map {
+                NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun getTimetableOverridesSnapshot(studentId: String): TimetableOverridesPayload {
         if (studentId.isBlank()) return TimetableOverridesPayload()
         val entity = database.timetableOverrideDao().getOverridesOnce(studentId) ?: return TimetableOverridesPayload()
@@ -1002,6 +1034,36 @@ class AcademicRepository(
         saveTimetableOverrides(
             studentId,
             current.copy(customCourses = current.customCourses.filterNot { it.id == customCourseId })
+        )
+    }
+
+    suspend fun upsertCancelledCourse(studentId: String, raw: CancelledCourseEntry): CancelledCourseEntry {
+        val now = System.currentTimeMillis()
+        val entry = raw.copy(
+            id = raw.id.ifBlank { com.glassous.betterhrbust.core.util.TimetableOverrides.newId("cancel") },
+            week = raw.week.coerceIn(1, 26),
+            reason = raw.reason.trim(),
+            createdAt = if (raw.createdAt > 0L) raw.createdAt else now
+        )
+        val current = getTimetableOverridesSnapshot(studentId)
+        val updated = current.cancelledCourses.toMutableList()
+        val idx = updated.indexOfFirst {
+            it.id == entry.id || (it.week == entry.week &&
+                it.sourceMatch.originDay == entry.sourceMatch.originDay &&
+                it.sourceMatch.originCombineSection == entry.sourceMatch.originCombineSection &&
+                it.sourceMatch.courseName == entry.sourceMatch.courseName)
+        }
+        if (idx >= 0) updated[idx] = entry else updated.add(entry)
+        saveTimetableOverrides(studentId, current.copy(cancelledCourses = updated))
+        return entry
+    }
+
+    suspend fun removeCancelledCourse(studentId: String, cancelledId: String) {
+        if (cancelledId.isBlank()) return
+        val current = getTimetableOverridesSnapshot(studentId)
+        saveTimetableOverrides(
+            studentId,
+            current.copy(cancelledCourses = current.cancelledCourses.filterNot { it.id == cancelledId })
         )
     }
 }
