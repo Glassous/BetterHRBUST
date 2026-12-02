@@ -752,8 +752,11 @@ private fun MainPagerWithSecondaryHost(
             return
         }
         resetPredictive()
+        // 若上一页面的返回弹簧仍在收尾且本次打开的是不同来源，立刻将旧返回来源脱离叠加层，
+        // 避免旧卡片标题（zIndex = 1f）在新页面不透明表面（zIndex = 0.5f）上方短暂残留。
+        val previousReturning = returningOrigin
         returningOrigin = null
-        suppressedReturnOriginState.value = null
+        suppressedReturnOriginState.value = previousReturning?.takeIf { it != origin }
         secondaryStack.clear()
         secondaryStack.add(
             SecondaryDestination(
@@ -784,8 +787,9 @@ private fun MainPagerWithSecondaryHost(
             return
         }
         resetPredictive()
+        val previousReturning = returningOrigin
         returningOrigin = null
-        suppressedReturnOriginState.value = null
+        suppressedReturnOriginState.value = previousReturning?.takeIf { it != origin }
         secondaryStack.add(
             SecondaryDestination(
                 id = id,
