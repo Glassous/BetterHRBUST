@@ -1,0 +1,949 @@
+package ui
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/egoist/mygo/ui"
+	md3e "github.com/imicola/mygo-md3e"
+	"github.com/imicola/mygo-md3e/shape"
+	"github.com/imicola/mygo-md3e/symbols"
+	"github.com/imicola/mygo-md3e/tokens"
+
+	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
+)
+
+func buildTimetableView(c *ui.Context, s *app.State) {
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+
+	today := s.Clock.Today
+	curWeek, hasWeek := academic.TeachingWeekOn(today)
+	totalWeeks := academic.TeachingWeeks(today)
+	if totalWeeks < 1 {
+		totalWeeks = 20
+	}
+	if s.Timetable.Week < 1 {
+		s.Timetable.Week = 1
+	}
+	if s.Timetable.Week > totalWeeks {
+		s.Timetable.Week = totalWeeks
+	}
+	if s.Timetable.SelectedDay < 1 || s.Timetable.SelectedDay > 7 {
+		s.Timetable.SelectedDay = today.Weekday()
+	}
+
+	cells, unarranged := s.EffectiveWeekCells(s.Timetable.Week, s.Timetable.BaseMode, s.Timetable.ActiveOnly)
+	// 对齐上游 6f59b53：将所选教学周内的考试安排投影入课表网格与当日日程
+	cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
+
+	pageContainer(c, &s.TimetableScroll, func() {
+		// 顶部标题与周次/模式工具栏 + 课表操作区（收整为统一卡片层级）
+		theme.TonalSurfaceCard(c.Key("tt-toolbar-card"), func() {
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+						md3e.HeadlineText(c, "智能课程表", md3e.TextOptions{
+							Role:       tokens.HeadlineSmall,
+							Emphasized: true,
+							Color:      cs.OnSurface,
+						})
+
+						if md3e.IconButton(c.Key("tt-prev-week"), "上一周", symbols.ChevronLeft.Draw, md3e.IconButtonOptions{
+							Variant:  md3e.IconButtonTonal,
+							Size:     tokens.SizeXS,
+							Disabled: s.Timetable.Week <= 1,
+						}).Clicked() {
+							s.Timetable.Week--
+						}
+
+						weekLabel := fmt.Sprintf("第 %d 周", s.Timetable.Week)
+						if hasWeek && s.Timetable.Week == curWeek {
+							weekLabel += " · 本周"
+						}
+						weekBtn := md3e.Button(c.Key("tt-week-picker-btn"), weekLabel, md3e.ButtonOptions{
+							Variant:      md3e.ButtonTonal,
+							Size:         tokens.SizeXS,
+							TrailingIcon: symbols.ArrowDropDown.Draw,
+							Label:        "选择教学周",
+						})
+						if weekBtn.Clicked() {
+							s.Timetable.WeekPopoverOpen = !s.Timetable.WeekPopoverOpen
+						}
+
+						md3e.Popover(c.Key("tt-week-popover"), weekBtn, &s.Timetable.WeekPopoverOpen, func() {
+							buildWeekPickerPopover(c, s, cs, curWeek, hasWeek, totalWeeks)
+						}, md3e.PopoverOptions{
+							Label:    "选择教学周",
+							MinWidth: 280,
+						})
+
+						if md3e.IconButton(c.Key("tt-next-week"), "下一周", symbols.ChevronRight.Draw, md3e.IconButtonOptions{
+							Variant:  md3e.IconButtonTonal,
+							Size:     tokens.SizeXS,
+							Disabled: s.Timetable.Week >= totalWeeks,
+						}).Clicked() {
+							s.Timetable.Week++
+						}
+					})
+
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+						// 大节 / 小节切换
+						secIdx := 0
+						if s.Timetable.BaseMode {
+							secIdx = 1
+						}
+						md3e.SegmentedTabs(c.Key("tt-section-mode"), []md3e.TabItem{
+							{Key: "combine", Label: "大节 (6)"},
+							{Key: "base", Label: "小节 (12)"},
+						}, md3e.PillTabsOptions{
+							Selected: &secIdx,
+							Label:    "节次模式",
+							Changed: func(i int) {
+								s.Timetable.BaseMode = i == 1
+							},
+						})
+
+						// 周网格 / 当日日程切换
+						viewIdx := 0
+						if s.Timetable.AgendaMode {
+							viewIdx = 1
+						}
+						md3e.SegmentedTabs(c.Key("tt-view-mode"), []md3e.TabItem{
+							{Key: "grid", Label: "周网格", Icon: symbols.ViewModule.Draw},
+							{Key: "agenda", Label: "当日日程", Icon: symbols.ViewList.Draw},
+						}, md3e.PillTabsOptions{
+							Selected: &viewIdx,
+							Label:    "课表视图模式",
+							Changed: func(i int) {
+								s.Timetable.AgendaMode = i == 1
+							},
+						})
+
+						md3e.FilterChip(c.Key("tt-active-only"), &s.Timetable.ActiveOnly, "仅看本周", md3e.FilterChipOptions{
+							LeadingIcon: symbols.FilterList.Draw,
+						})
+
+						md3e.FilterChip(c.Key("tt-hide-weekend"), &s.Timetable.HideEmptyWeekend, "智能隐藏无课周末", md3e.FilterChipOptions{
+							LeadingIcon: symbols.VisibilityOff.Draw,
+							OnChanged: func(selected bool) {
+								s.SetHideEmptyWeekend(selected)
+							},
+						})
+					})
+				})
+
+				ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
+				buildTimetableActions(c, s)
+			})
+		}, theme.TonalSurfaceCardOptions{
+			Padding: 16,
+			Radius:  theme.RadiusCard,
+		})
+
+		md3e.AnimatedContent(c.Key("tt-view-content"), s.Timetable.AgendaMode, func() {
+			if s.Timetable.AgendaMode {
+				buildTimetableAgenda(c, s, th, cells, curWeek, hasWeek)
+			} else {
+				buildTimetableWeekGrid(c, s, th, cells, curWeek, hasWeek)
+			}
+		}, md3e.TransitionOptions{Mode: md3e.TransitionFadeThrough})
+
+		// 本周已停课课程快速恢复卡（对齐上游 TimetableView.vue d1542c6）
+		var weekCancelled []model.CancelledCourseRecord
+		for _, item := range s.Snapshot.CancelledCourses() {
+			if item.Week == s.Timetable.Week {
+				weekCancelled = append(weekCancelled, item)
+			}
+		}
+		if len(weekCancelled) > 0 {
+			theme.TonalSurfaceCard(c.Key("tt-cancelled-card"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+						md3e.TitleText(c, fmt.Sprintf("第 %d 周已停课课程（%d 门）", s.Timetable.Week, len(weekCancelled)), md3e.TextOptions{
+							Role:       tokens.TitleSmall,
+							Emphasized: true,
+						})
+						theme.StatusPill(c, "按周停课", theme.StatusDanger, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+					})
+					for i, item := range weekCancelled {
+						itemCopy := item
+						ui.Row(c.Key(fmt.Sprintf("tt-can-row-%d", i))).
+							FillWidth().
+							Background(cs.SurfaceContainerLow).
+							Radius(theme.RadiusLarge).
+							Padding(10, 12, 10, 12).
+							Gap(10).
+							AlignItems(ui.Center).
+							Children(func() {
+								ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+									md3e.TitleText(c, itemCopy.SourceMatch.CourseName, md3e.TextOptions{
+										Role:       tokens.LabelLarge,
+										Emphasized: true,
+									})
+									md3e.LabelText(c, fmt.Sprintf("第 %d 周 · %s第 %d 大节", itemCopy.Week, query.WeekdayNames[itemCopy.SourceMatch.OriginDay], itemCopy.SourceMatch.OriginCombineSection), md3e.TextOptions{
+										Role:        tokens.LabelSmall,
+										Color:       cs.OnSurfaceVariant,
+										TabularNums: true,
+									})
+								})
+								if md3e.Button(c.Key(fmt.Sprintf("tt-can-restore-%d", i)), "恢复显示", md3e.ButtonOptions{
+									Variant:     md3e.ButtonTonal,
+									Size:        tokens.SizeXS,
+									LeadingIcon: symbols.Replay.Draw,
+								}).Clicked() {
+									s.RemoveTimetableOverride(app.TimetableCancel, itemCopy.ID)
+								}
+							})
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{
+				Padding: 16,
+				Radius:  theme.RadiusBentoCard,
+			})
+		}
+
+		// 未安排时间的课程（实习、课程设计等）
+		if len(unarranged) > 0 {
+			theme.TonalSurfaceCard(c.Key("tt-unarranged-card"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					md3e.TextWith(c, fmt.Sprintf("未安排上课时间的课程（%d 门）", len(unarranged)), md3e.TextOptions{
+						Role:       tokens.TitleSmall,
+						Emphasized: true,
+					})
+					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+						for i, u := range unarranged {
+							ui.Column(c.Key(fmt.Sprintf("tt-unarr-%d", i))).
+								Background(cs.SurfaceContainerLow).
+								Radius(theme.RadiusLarge).
+								Padding(10, 12, 10, 12).
+								Gap(2).
+								Children(func() {
+									md3e.TextWith(c, u.CourseName, md3e.TextOptions{
+										Role:       tokens.LabelLarge,
+										Emphasized: true,
+									})
+									meta := strings.TrimSpace(u.Teacher)
+									if u.Weeks != "" {
+										if meta != "" {
+											meta += " · "
+										}
+										meta += u.Weeks
+									}
+									if meta != "" {
+										md3e.TextWith(c, meta, md3e.TextOptions{
+											Role:  tokens.LabelSmall,
+											Color: cs.OnSurfaceVariant,
+										})
+									}
+								})
+						}
+					})
+				})
+			}, theme.TonalSurfaceCardOptions{
+				Padding: 16,
+				Radius:  theme.RadiusBentoCard,
+			})
+		}
+	})
+}
+
+func buildWeekPickerPopover(c *ui.Context, s *app.State, cs tokens.ColorScheme, curWeek int, hasWeek bool, totalWeeks int) {
+	ui.Column(c).FillWidth().Padding(12).Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			md3e.TextWith(c, "切换教学周", md3e.TextOptions{
+				Role:       tokens.TitleSmall,
+				Emphasized: true,
+			})
+			if hasWeek && curWeek >= 1 && curWeek <= totalWeeks {
+				if md3e.Button(c.Key("tt-jump-cur-week"), fmt.Sprintf("回到本周（第 %d 周）", curWeek), md3e.ButtonOptions{
+					Variant: md3e.ButtonText,
+					Size:    tokens.SizeXS,
+				}).Clicked() {
+					s.Timetable.Week = curWeek
+					s.Timetable.WeekPopoverOpen = false
+				}
+			}
+		})
+
+		ui.Grid(c).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(6).Children(func() {
+			for w := 1; w <= totalWeeks; w++ {
+				w := w
+				variant := md3e.ButtonOutlined
+				if w == s.Timetable.Week {
+					variant = md3e.ButtonFilled
+				} else if hasWeek && w == curWeek {
+					variant = md3e.ButtonTonal
+				}
+				if md3e.Button(c.Key(fmt.Sprintf("tt-pick-w-%d", w)), fmt.Sprintf("%d", w), md3e.ButtonOptions{
+					Variant: variant,
+					Size:    tokens.SizeXS,
+					Label:   fmt.Sprintf("第 %d 周", w),
+				}).Clicked() {
+					s.Timetable.Week = w
+					s.Timetable.WeekPopoverOpen = false
+				}
+			}
+		})
+	})
+}
+
+// slotPlacement 表示网格中的一个放置单元（支持跨行与同格冲突堆叠）。
+type slotPlacement struct {
+	startRow int // 1-based
+	span     int
+	cells    []model.TimetableCell
+}
+
+func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells []model.TimetableCell, curWeek int, hasWeek bool) {
+	cs := th.Colors
+	totalRows := 6
+	if s.Timetable.BaseMode {
+		totalRows = 12
+	}
+	todayWeekday := s.Clock.Today.Weekday()
+	isCurrentWeek := hasWeek && s.Timetable.Week == curWeek
+
+	// 按 day -> row -> []TimetableCell 索引，并在小节模式下自动合并相邻同课双节为 RowSpan=2
+	byDayRow := make(map[[2]int][]model.TimetableCell)
+	for _, cell := range cells {
+		if cell.Day < 1 || cell.Day > 7 {
+			continue
+		}
+		sec := cell.SectionIndex
+		if sec < 1 || sec > totalRows {
+			continue
+		}
+		key := [2]int{cell.Day, sec}
+		byDayRow[key] = append(byDayRow[key], cell)
+	}
+
+	// 计算每一天每一行的跨行与跳过标记
+	visibleDays := app.VisibleWeekDays(cells, totalRows, s.Timetable.HideEmptyWeekend)
+	placements := make(map[[2]int]slotPlacement)
+	skipped := make(map[[2]int]bool)
+	for day := 1; day <= visibleDays; day++ {
+		for row := 1; row <= totalRows; row++ {
+			if skipped[[2]int{day, row}] {
+				continue
+			}
+			cur := byDayRow[[2]int{day, row}]
+			if len(cur) == 0 {
+				continue
+			}
+			span := 1
+			// 小节模式下，若当前格与下一行只有同一门课且相邻，合并跨 2 行显示
+			if s.Timetable.BaseMode && len(cur) == 1 && row < totalRows {
+				next := byDayRow[[2]int{day, row + 1}]
+				if len(next) == 1 && sameCourseBlock(cur[0], next[0]) {
+					span = 2
+					skipped[[2]int{day, row + 1}] = true
+				}
+			}
+			placements[[2]int{day, row}] = slotPlacement{
+				startRow: row,
+				span:     span,
+				cells:    cur,
+			}
+		}
+	}
+
+	colTracks := make([]ui.Track, 0, 1+visibleDays)
+	colTracks = append(colTracks, ui.Fixed(68))
+	for range visibleDays {
+		colTracks = append(colTracks, ui.Fr(1))
+	}
+
+	theme.TonalSurfaceCard(c.Key("tt-grid-container"), func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+			// 5 列或 7 列 + 1 时间列表头（支持智能隐藏无课周末）
+			ui.Grid(c.Key("tt-grid-header")).
+				FillWidth().
+				MinWidth(0).
+				ColumnTracks(colTracks...).
+				Gap(6).
+				Children(func() {
+					ui.Box(c).ColumnStart(1).AlignItems(ui.Center).Justify(ui.Center).Padding(6).Children(func() {
+						md3e.TextWith(c, fmt.Sprintf("W%d", s.Timetable.Week), md3e.TextOptions{
+							Role:        tokens.LabelLarge,
+							Emphasized:  true,
+							Color:       cs.Primary,
+							TabularNums: true,
+						})
+					})
+					for day := 1; day <= visibleDays; day++ {
+						isToday := isCurrentWeek && day == todayWeekday
+						dateText := ""
+						if hasWeek {
+							dateText = academic.TimetableDayDate(curWeek, s.Timetable.Week, day, s.Clock.Today)
+						}
+						colBg := cs.SurfaceContainerLow
+						dayColor := cs.OnSurface
+						dateColor := cs.OnSurfaceVariant
+						if isToday {
+							colBg = cs.PrimaryContainer
+							dayColor = cs.OnPrimaryContainer
+							dateColor = cs.Primary
+						}
+						ui.Column(c.Key(fmt.Sprintf("tt-hdr-%d", day))).
+							ColumnStart(day+1).
+							Background(colBg).
+							Radius(theme.RadiusMedium).
+							Padding(6, 4, 6, 4).
+							AlignItems(ui.Center).
+							Gap(1).
+							Children(func() {
+								md3e.TextWith(c, query.WeekdayNames[day], md3e.TextOptions{
+									Role:       tokens.LabelMedium,
+									Emphasized: true,
+									Color:      dayColor,
+								})
+								if dateText != "" {
+									md3e.TextWith(c, dateText, md3e.TextOptions{
+										Role:        tokens.LabelSmall,
+										Color:       dateColor,
+										TabularNums: true,
+									})
+								}
+							})
+					}
+				})
+
+			// 网格主体（行数为 6 或 12）
+			rowTracks := make([]ui.Track, totalRows)
+			minRowH := float32(94)
+			if s.Timetable.BaseMode {
+				minRowH = 54
+			}
+			for i := range totalRows {
+				rowTracks[i] = ui.FitContent().Min(minRowH)
+			}
+
+			ui.Grid(c.Key("tt-grid-body")).
+				FillWidth().
+				MinWidth(0).
+				ColumnTracks(colTracks...).
+				RowTracks(rowTracks...).
+				Gap(6).
+				Children(func() {
+					// 左侧时间列
+					for row := 1; row <= totalRows; row++ {
+						slot := app.SlotTimeText(row, s.Timetable.BaseMode)
+						parts := strings.Split(slot, "-")
+						startT, endT := "", ""
+						if len(parts) == 2 {
+							startT = strings.TrimSpace(parts[0])
+							endT = strings.TrimSpace(parts[1])
+						}
+						ui.Column(c.Key(fmt.Sprintf("tt-slot-%d", row))).
+							ColumnStart(1).
+							RowStart(row).
+							Background(cs.SurfaceContainerLow).
+							Radius(theme.RadiusMedium).
+							Padding(6, 4, 6, 4).
+							Justify(ui.Center).
+							AlignItems(ui.Center).
+							Gap(2).
+							Children(func() {
+								md3e.TextWith(c, fmt.Sprintf("%d", row), md3e.TextOptions{
+									Role:        tokens.LabelLarge,
+									Emphasized:  true,
+									Color:       cs.OnSurface,
+									TabularNums: true,
+								})
+								if startT != "" {
+									md3e.TextWith(c, startT, md3e.TextOptions{
+										Role:        tokens.LabelSmall,
+										Color:       cs.OnSurfaceVariant,
+										TabularNums: true,
+									})
+								}
+								if endT != "" {
+									md3e.TextWith(c, endT, md3e.TextOptions{
+										Role:        tokens.LabelSmall,
+										Color:       cs.OnSurfaceVariant.Alpha(0.75),
+										TabularNums: true,
+									})
+								}
+							})
+					}
+
+					// 课程块与空格占位（5 列或 7 列）
+					for day := 1; day <= visibleDays; day++ {
+						for row := 1; row <= totalRows; row++ {
+							coord := [2]int{day, row}
+							if skipped[coord] {
+								continue
+							}
+							pl, has := placements[coord]
+							if !has {
+								ui.Box(c.Key(fmt.Sprintf("tt-empty-%d-%d", day, row))).
+									ColumnStart(day + 1).
+									RowStart(row).
+									Background(cs.SurfaceContainerLow.Alpha(0.45)).
+									Radius(theme.RadiusBentoTag)
+								continue
+							}
+							ui.Column(c.Key(fmt.Sprintf("tt-cell-%d-%d", day, row))).
+								ColumnStart(day + 1).
+								RowStart(row).
+								RowSpan(pl.span).
+								MinWidth(0).
+								Gap(3).
+								Children(func() {
+									for idx, cell := range pl.cells {
+										buildCourseGridBlock(c, s, th, cell, fmt.Sprintf("tt-blk-%d-%d-%d", day, row, idx), len(pl.cells) > 1)
+									}
+								})
+						}
+					}
+				})
+		})
+	}, theme.TonalSurfaceCardOptions{
+		Padding: 14,
+		Radius:  theme.RadiusCard,
+	})
+}
+
+func sameCourseBlock(a, b model.TimetableCell) bool {
+	return a.CourseName == b.CourseName &&
+		a.Location == b.Location &&
+		a.Weeks == b.Weeks &&
+		a.IsCancelled == b.IsCancelled &&
+		a.IsMovedOut == b.IsMovedOut &&
+		a.IsRescheduled == b.IsRescheduled
+}
+
+func buildCourseGridBlock(c *ui.Context, s *app.State, th *md3e.Theme, cell model.TimetableCell, key string, stacked bool) {
+	isExam := cell.Category == "exam"
+	active := isExam || cell.IsRescheduled || cell.IsCustom || academic.IsCourseActiveInWeek(cell.Weeks, s.Timetable.Week)
+	muted := !active || cell.IsMovedOut || cell.IsCancelled
+	ckey := academic.CourseKeyOfCell(cell)
+	cc := s.Palette.CardColors(ckey, th.Dark, muted)
+	if isExam {
+		cs := th.Colors
+		cc = theme.CourseCardColors{
+			Container: cs.ErrorContainer,
+			Content:   cs.OnErrorContainer,
+			Border:    cs.Error.Alpha(0.45),
+			Accent:    cs.Error,
+		}
+	}
+
+	cellCopy := cell
+	card := md3e.Card(c.Key(key), func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+			// 状态角标（调课 / 停课 / 调出 / 自定义 / 非本周）
+			statusTag, statusTone := courseStatusBadgeWithTone(cellCopy, active)
+			if statusTag != "" {
+				theme.StatusPill(c, statusTag, statusTone, theme.StatusPillOptions{
+					Radius: 5,
+				})
+			}
+
+			maxNameLines := 2
+			if stacked {
+				maxNameLines = 1
+			}
+			md3e.TextWith(c, cellCopy.CourseName, md3e.TextOptions{
+				Role:       tokens.LabelMedium,
+				Emphasized: true,
+				Color:      cc.Content,
+				MaxLines:   maxNameLines,
+			})
+			if cellCopy.Location != "" {
+				md3e.TextWith(c, "@"+cellCopy.Location, md3e.TextOptions{
+					Role:     tokens.LabelSmall,
+					Color:    cc.Content.Alpha(0.84),
+					MaxLines: 1,
+				})
+			}
+			if !stacked && cellCopy.Teacher != "" {
+				md3e.TextWith(c, cellCopy.Teacher, md3e.TextOptions{
+					Role:     tokens.LabelSmall,
+					Color:    cc.Content.Alpha(0.72),
+					MaxLines: 1,
+				})
+			}
+		})
+	}, md3e.CardOptions{
+		Variant:        md3e.CardFilled,
+		ContainerColor: cc.Container,
+		ContentColor:   cc.Content,
+		Hairline:       true,
+		HairlineColor:  cc.Border,
+		Padding:        6,
+		Radius:         theme.RadiusBentoTag,
+		PressedScale:   0.975,
+		Label:          cellCopy.CourseName + " " + cellCopy.Location,
+		OnClick: func() {
+			picked := cellCopy
+			s.Timetable.SelectedCell = &picked
+			s.Timetable.DetailActiveWeek = active
+			s.Timetable.DetailOpen = true
+		},
+	})
+	card.Grow(1)
+}
+
+func courseStatusBadgeWithTone(cell model.TimetableCell, active bool) (string, theme.StatusTone) {
+	switch {
+	case cell.Category == "exam":
+		return "考试", theme.StatusDanger
+	case cell.IsCancelled:
+		return "已停课", theme.StatusDanger
+	case cell.IsMovedOut:
+		return "已调出", theme.StatusNeutral
+	case cell.IsRescheduled:
+		return "临时调课", theme.StatusWarning
+	case cell.IsCustom:
+		if cell.Category == "lab" {
+			return "实验课", theme.StatusInfo
+		}
+		return "自定义", theme.StatusPrimary
+	case !active:
+		return "非本周", theme.StatusNeutral
+	default:
+		return "", theme.StatusNeutral
+	}
+}
+
+func buildTimetableAgenda(c *ui.Context, s *app.State, th *md3e.Theme, cells []model.TimetableCell, curWeek int, hasWeek bool) {
+	cs := th.Colors
+	ui.Column(c).FillWidth().Gap(12).Children(func() {
+		// 周一~周日快捷选择条
+		ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+			for day := 1; day <= 7; day++ {
+				day := day
+				dateTag := ""
+				if hasWeek {
+					dateTag = " " + academic.TimetableDayDate(curWeek, s.Timetable.Week, day, s.Clock.Today)
+				}
+				variant := md3e.ButtonOutlined
+				if s.Timetable.SelectedDay == day {
+					variant = md3e.ButtonFilled
+				}
+				if md3e.Button(c.Key(fmt.Sprintf("tt-agenda-day-%d", day)), query.WeekdayNames[day]+dateTag, md3e.ButtonOptions{
+					Variant: variant,
+					Size:    tokens.SizeXS,
+				}).Clicked() {
+					s.Timetable.SelectedDay = day
+				}
+			}
+		})
+
+		dayCells := make([]model.TimetableCell, 0, 8)
+		for _, cell := range cells {
+			if cell.Day == s.Timetable.SelectedDay {
+				dayCells = append(dayCells, cell)
+			}
+		}
+		sort.SliceStable(dayCells, func(i, j int) bool {
+			return dayCells[i].SectionIndex < dayCells[j].SectionIndex
+		})
+
+		if len(dayCells) == 0 {
+			theme.TonalSurfaceCard(c.Key("tt-agenda-empty"), func() {
+				ui.Box(c).FillWidth().Padding(24).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					md3e.TextWith(c, fmt.Sprintf("第 %d 周 %s 暂无排课", s.Timetable.Week, query.WeekdayNames[s.Timetable.SelectedDay]), md3e.TextOptions{
+						Role:  tokens.BodyLarge,
+						Color: cs.OnSurfaceVariant,
+					})
+				})
+			})
+			return
+		}
+
+		for i, cell := range dayCells {
+			cellCopy := cell
+			isExam := cellCopy.Category == "exam"
+			active := isExam || cellCopy.IsRescheduled || cellCopy.IsCustom || academic.IsCourseActiveInWeek(cellCopy.Weeks, s.Timetable.Week)
+			muted := !active || cellCopy.IsMovedOut || cellCopy.IsCancelled
+			cc := s.Palette.CardColors(academic.CourseKeyOfCell(cellCopy), th.Dark, muted)
+			if isExam {
+				cc = theme.CourseCardColors{
+					Container: cs.ErrorContainer,
+					Content:   cs.OnErrorContainer,
+					Border:    cs.Error.Alpha(0.45),
+					Accent:    cs.Error,
+				}
+			}
+			slot := app.SlotTimeText(cellCopy.SectionIndex, s.Timetable.BaseMode)
+			if cellCopy.CustomTime != "" {
+				slot = cellCopy.CustomTime
+			}
+
+			theme.TonalSurfaceCard(c.Key(fmt.Sprintf("tt-agenda-item-%d", i)), func() {
+				ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(6, 44).Radius(3).Background(cc.Accent).Shrink(0)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							md3e.TextWith(c, cellCopy.CourseName, md3e.TextOptions{
+								Role:       tokens.TitleMedium,
+								Emphasized: true,
+								Color:      cc.Content,
+							})
+							if tag, tone := courseStatusBadgeWithTone(cellCopy, active); tag != "" {
+								theme.StatusPill(c, tag, tone, theme.StatusPillOptions{
+									Radius: theme.RadiusBentoTag,
+								})
+							}
+						})
+						meta := fmt.Sprintf("%s · %s · %s", cellCopy.Location, cellCopy.Teacher, cellCopy.Weeks)
+						md3e.TextWith(c, strings.Trim(meta, " ·"), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cc.Content.Alpha(0.84),
+						})
+					})
+					if slot != "" {
+						theme.MetricPill(c, fmt.Sprintf("第%d节 %s", cellCopy.SectionIndex, slot), theme.MetricPillOptions{
+							ContainerColor: cs.SurfaceContainer,
+							ContentColor:   cs.OnSurface,
+							TabularNums:    true,
+						})
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{
+				ContainerColor: cc.Container,
+				ContentColor:   cc.Content,
+				Padding:        14,
+				Radius:         theme.RadiusLargeIncreased,
+				Label:          cellCopy.CourseName,
+				OnClick: func() {
+					picked := cellCopy
+					s.Timetable.SelectedCell = &picked
+					s.Timetable.DetailActiveWeek = active
+					s.Timetable.DetailOpen = true
+				},
+			})
+		}
+	})
+}
+
+func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
+	if s.Timetable.SelectedCell == nil {
+		return
+	}
+	cell := *s.Timetable.SelectedCell
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+	isExam := cell.Category == "exam"
+	slot := app.SlotTimeText(cell.SectionIndex, s.Timetable.BaseMode)
+	if cell.CustomTime != "" {
+		slot = cell.CustomTime
+	}
+
+	muted := !isExam && (!s.Timetable.DetailActiveWeek || cell.IsMovedOut || cell.IsCancelled)
+	cc := s.Palette.CardColors(academic.CourseKeyOfCell(cell), th.Dark, muted)
+	if isExam {
+		cc = theme.CourseCardColors{
+			Container: cs.ErrorContainer,
+			Content:   cs.OnErrorContainer,
+			Border:    cs.Error.Alpha(0.45),
+			Accent:    cs.Error,
+		}
+	}
+
+	// 对齐上游 62f14ea：按 课程名+课序号 -> 课程号 -> 唯一课程名 回填课程学分
+	credit, hasCredit := lookupCourseCredit(s.Snapshot.CurrentCourses(), cell)
+
+	md3e.AlertDialog(c.Key("tt-course-detail-dialog"), &s.Timetable.DetailOpen, md3e.AlertDialogOptions{
+		Headline:       nonEmptyText(cell.CourseName, "课程详情"),
+		DismissOnScrim: true,
+		Width:          460,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
+				// 1. 顶部彩色课程 Hero 卡片（对齐上游 TimetableCourseCard.vue d1542c6）
+				theme.BentoAccentCard(c.Key("tt-detail-hero"), func() {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						if tag, tone := courseStatusBadgeWithTone(cell, s.Timetable.DetailActiveWeek); tag != "" {
+							theme.StatusPill(c, tag, tone, theme.StatusPillOptions{Dot: true, Radius: theme.RadiusBentoTag})
+						}
+						md3e.TitleText(c, cell.CourseName, md3e.TextOptions{
+							Role:       tokens.TitleMedium,
+							Emphasized: true,
+							Color:      cc.Content,
+						})
+						if cell.Location != "" {
+							md3e.BodyText(c, "@"+cell.Location, md3e.TextOptions{
+								Role:       tokens.BodySmall,
+								Emphasized: true,
+								Color:      cc.Content.Alpha(0.90),
+							})
+						}
+						if cell.Teacher != "" {
+							md3e.LabelText(c, cell.Teacher, md3e.TextOptions{
+								Role:  tokens.LabelSmall,
+								Color: cc.Content.Alpha(0.78),
+							})
+						}
+					})
+				}, theme.BentoAccentCardOptions{
+					ContainerColor: cc.Container,
+					ContentColor:   cc.Content,
+					WatermarkColor: cc.Accent.Alpha(0.14),
+					Shape:          theme.OrganicSoftBurst,
+					Corner:         shape.CornerTopRight,
+					ShapeScale:     0.72,
+					Padding:        16,
+					Radius:         theme.RadiusLargeIncreased,
+				})
+
+				// 2. 下方独立常规背景明细卡（无分割线堆砌）
+				ui.Column(c).
+					FillWidth().
+					Background(cs.SurfaceContainerLow).
+					Radius(theme.RadiusLargeIncreased).
+					Padding(14, 16, 14, 16).
+					Gap(8).
+					Children(func() {
+						detailRow(c, cs, "时间", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
+						detailRow(c, cs, "教室", nonEmptyText(cell.Location, "未指定"))
+						detailRow(c, cs, "教师", nonEmptyText(cell.Teacher, "未指定"))
+						detailRow(c, cs, "周次", nonEmptyText(cell.Weeks, "全学期"))
+						if hasCredit {
+							detailRow(c, cs, "学分", app.FormatCredits(credit)+" 学分")
+						}
+						if cell.CourseID != "" {
+							detailRow(c, cs, "课程号", cell.CourseID)
+						}
+						if cell.HoursType != "" {
+							detailRow(c, cs, "类型", cell.HoursType)
+						}
+						if cell.Note != "" {
+							detailRow(c, cs, "备注", cell.Note)
+						}
+					})
+
+				if !isExam {
+					buildCourseEditActions(c, s, cell)
+				}
+			})
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "知道了",
+		},
+	})
+}
+
+func buildExamTimetableCells(exams []model.ExamRecord, targetWeek int, baseMode bool) []model.TimetableCell {
+	if len(exams) == 0 || targetWeek <= 0 {
+		return nil
+	}
+	var out []model.TimetableCell
+	for idx, exam := range exams {
+		parsed, ok := academic.ParseExamTime(exam.Time)
+		if !ok {
+			continue
+		}
+		examWeek, inTerm := academic.TeachingWeekOn(parsed.Date)
+		if !inTerm || examWeek != targetWeek {
+			continue
+		}
+		startTime, endTime := "08:00", "10:00"
+		customTime := "时间待定"
+		if parsed.HasStart && parsed.HasEnd {
+			startTime = fmt.Sprintf("%02d:%02d", parsed.StartHour, parsed.StartMinute)
+			endTime = fmt.Sprintf("%02d:%02d", parsed.EndHour, parsed.EndMinute)
+			customTime = startTime + " - " + endTime
+		}
+		combSec, baseSec := academic.ResolveCustomTimeAnchor(startTime, endTime)
+		secIdx := combSec
+		secLabel := fmt.Sprintf("第 %d 大节", secIdx)
+		if baseMode {
+			secIdx = baseSec
+			secLabel = fmt.Sprintf("第 %d 节", secIdx)
+		}
+		out = append(out, model.TimetableCell{
+			ID:           fmt.Sprintf("exam_%s_%d", exam.CourseID, idx),
+			CourseID:     exam.CourseID,
+			Day:          parsed.Date.Weekday(),
+			SectionIndex: secIdx,
+			SectionLabel: secLabel,
+			CourseName:   nonEmptyText(exam.CourseName, "考试"),
+			Location:     nonEmptyText(exam.Location, "考场待定"),
+			Teacher:      nonEmptyText(exam.Property, "考试"),
+			Weeks:        fmt.Sprintf("第 %d 周", targetWeek),
+			HoursType:    "考试",
+			Category:     "exam",
+			CustomTime:   customTime,
+			Note:         exam.Time,
+		})
+	}
+	return out
+}
+
+func lookupCourseCredit(courses []model.CurrentCourse, cell model.TimetableCell) (float64, bool) {
+	if len(courses) == 0 {
+		return 0, false
+	}
+	name := strings.TrimSpace(cell.CourseName)
+	seq := strings.TrimSpace(cell.CourseSeq)
+	id := strings.TrimSpace(cell.CourseID)
+
+	byKey := map[float64]bool{}
+	byID := map[float64]bool{}
+	byName := map[float64]bool{}
+	for _, c := range courses {
+		if c.Credit <= 0 {
+			continue
+		}
+		cn := strings.TrimSpace(c.CourseName)
+		cs := strings.TrimSpace(c.CourseSeq)
+		cid := strings.TrimSpace(c.CourseID)
+		if cn == name && cs == seq {
+			byKey[c.Credit] = true
+		}
+		if id != "" && cid == id {
+			byID[c.Credit] = true
+		}
+		if cn == name {
+			byName[c.Credit] = true
+		}
+	}
+	if len(byKey) == 1 {
+		for k := range byKey {
+			return k, true
+		}
+	}
+	if len(byID) == 1 {
+		for k := range byID {
+			return k, true
+		}
+	}
+	if seq == "" && len(byName) == 1 {
+		for k := range byName {
+			return k, true
+		}
+	}
+	return 0, false
+}
+
+func detailRow(c *ui.Context, cs tokens.ColorScheme, label, value string) {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
+		ui.Box(c).Width(72).Shrink(0).Children(func() {
+			md3e.TextWith(c, label, md3e.TextOptions{
+				Role:  tokens.LabelMedium,
+				Color: cs.OnSurfaceVariant,
+			})
+		})
+		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+			md3e.TextWith(c, value, md3e.TextOptions{
+				Role:  tokens.BodyMedium,
+				Color: cs.OnSurface,
+			})
+		})
+	})
+}
+
+func nonEmptyText(v, fallback string) string {
+	if strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(v)
+}

@@ -1,0 +1,71 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"runtime"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	desktopui "github.com/Glassous/BetterHRBUST/desktop/internal/ui"
+)
+
+func main() {
+	mygo.App.SetName("BetterHRBUST")
+	mygo.App.SetVersion(app.AppVersion)
+
+	// 单实例锁：重复启动时唤醒并聚焦已有主窗口。
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	state := app.New(app.Options{})
+
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		state.Dispatch(func() {
+			if state.Win != nil && !state.Win.IsDestroyed() {
+				state.Win.Restore()
+				state.Win.Show()
+				state.Win.Focus()
+			}
+		})
+	})
+
+	var offTheme func()
+	mygo.App.WhenReady(func() {
+		state.SystemDark = mygo.Theme.IsDark()
+		offTheme = mygo.Theme.OnUpdated(func() {
+			dark := mygo.Theme.IsDark()
+			state.Dispatch(func() {
+				state.SystemDark = dark
+			})
+		})
+
+		initTheme := state.CurrentTheme()
+		bg := initTheme.Colors.Surface
+		initBgHex := fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B)
+
+		state.Win = mygo.NewWindow(mygo.WindowOptions{
+			Title:             "BetterHRBUST",
+			Width:             1280,
+			Height:            820,
+			MinWidth:          440,
+			MinHeight:         580,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: runtime.GOOS != "darwin",
+			BackgroundColor:   initBgHex,
+			Content:           ui.View(desktopui.BuildView(state)),
+		})
+		state.SyncWindowTheme(initTheme)
+	})
+
+	err := mygo.App.Run()
+	if offTheme != nil {
+		offTheme()
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
