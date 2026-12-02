@@ -7,9 +7,9 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/academic"
-	"github.com/Glassous/BetterHRBUST/tui/internal/model"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -51,6 +51,7 @@ type Timetable struct {
 		DayView     key.Binding
 		HideWeekend key.Binding
 		Unarr       key.Binding
+		Export      key.Binding
 		Open        key.Binding
 		Left        key.Binding
 		Right       key.Binding
@@ -75,6 +76,7 @@ func NewTimetable(deps ui.Deps) ui.Screen {
 	screen.keys.DayView = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "周/日视图"))
 	screen.keys.HideWeekend = key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "隐周末"))
 	screen.keys.Unarr = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "未安排"))
+	screen.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "导出ICS"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	screen.keys.Left = key.NewBinding(key.WithKeys("left"))
 	screen.keys.Right = key.NewBinding(key.WithKeys("right"))
@@ -155,6 +157,8 @@ func (s *Timetable) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 	case key.Matches(msg, s.keys.Unarr):
 		s.showUn = !s.showUn
 		return s, nil
+	case key.Matches(msg, s.keys.Export):
+		return s, s.exportICS()
 	case key.Matches(msg, s.keys.Open):
 		s.focus.Set(int(paneDetail))
 		return s, nil
@@ -254,8 +258,34 @@ func (s *Timetable) FocusCount() int { return int(timetablePaneCount) }
 func (s *Timetable) Keys() []key.Binding {
 	return []key.Binding{
 		s.keys.PrevWeek, s.keys.NextWeek, s.keys.ThisWeek,
-		s.keys.Base, s.keys.DayView, s.keys.HideWeekend, s.keys.Unarr, s.keys.Open,
+		s.keys.Base, s.keys.DayView, s.keys.HideWeekend, s.keys.Unarr, s.keys.Export, s.keys.Open,
 	}
+}
+
+func (s *Timetable) exportICS() tea.Cmd {
+	var cells []model.TimetableCell
+	for _, block := range s.data.Days {
+		cells = append(cells, block.Courses...)
+	}
+	if len(cells) == 0 {
+		return func() tea.Msg {
+			return ui.ToastMsg{Text: "本周课表暂无课程可导出", Level: "warn"}
+		}
+	}
+	today := s.deps.Clock.Today
+	if today.Year <= 0 {
+		today = academic.Date{Year: 2026, Month: 9, Day: 1}
+	}
+	events := academic.BuildTimetableIcsEvents(
+		cells, s.data.CurrentWeek, s.week, s.base, today, clockLocation(s.deps.Clock),
+	)
+	if len(events) == 0 {
+		return func() tea.Msg {
+			return ui.ToastMsg{Text: "未匹配到第 " + fmt.Sprintf("%d", s.week) + " 周对应校历日期，无法导出 ICS", Level: "warn"}
+		}
+	}
+	content := academic.BuildIcsCalendar(events, "-//BetterHRBUST//Timetable//ZH", clockTimestamp(s.deps.Clock))
+	return exportIcsCmd(fmt.Sprintf("hrbust-week%d.ics", s.week), content)
 }
 
 // View 渲染课表。

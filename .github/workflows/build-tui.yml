@@ -1,18 +1,20 @@
 name: Build TUI
 
-# 终端界面三件套：格式/静态检查/测试，加五目标交叉编译。
-# 只在改动 tui/ 或共享数据时触发，避免无关 PR 也跑一遍。
+# 终端界面三件套：格式/静态检查/测试（覆盖 core/ 与 tui/），加五目标交叉编译。
+# 只在改动 core/、tui/ 或共享数据时触发，避免无关 PR 也跑一遍。
 
 on:
   push:
     branches: [main]
     paths:
+      - 'core/**'
       - 'tui/**'
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-tui.yml'
   pull_request:
     paths:
+      - 'core/**'
       - 'tui/**'
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
@@ -30,9 +32,6 @@ jobs:
   check:
     name: 检查与测试
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tui
     steps:
       - name: 检出代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,21 +40,33 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tui/go.mod
-          cache-dependency-path: tui/go.sum
+          cache-dependency-path: |
+            core/go.sum
+            tui/go.sum
 
       - name: 校验格式
         run: |
-          unformatted="$(gofmt -l .)"
+          unformatted="$(gofmt -l core tui)"
           if [ -n "$unformatted" ]; then
-            echo "以下文件未格式化，请执行 gofmt -w . ："
+            echo "以下文件未格式化，请执行 gofmt -w core tui ："
             echo "$unformatted"
             exit 1
           fi
 
-      - name: 静态检查
+      - name: 静态检查（core）
+        working-directory: core
         run: go vet ./...
 
-      - name: 单元测试与一致性向量
+      - name: 单元测试与一致性向量（core）
+        working-directory: core
+        run: go test ./... -count=1
+
+      - name: 静态检查（tui）
+        working-directory: tui
+        run: go vet ./...
+
+      - name: 单元测试（tui）
+        working-directory: tui
         run: go test ./... -count=1
 
   build:
@@ -84,7 +95,9 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tui/go.mod
-          cache-dependency-path: tui/go.sum
+          cache-dependency-path: |
+            core/go.sum
+            tui/go.sum
 
       - name: 计算版本号
         id: version

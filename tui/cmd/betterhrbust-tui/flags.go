@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/academic"
-	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
-	"github.com/Glassous/BetterHRBUST/tui/internal/store"
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
 )
 
 // Flags 是命令行参数。

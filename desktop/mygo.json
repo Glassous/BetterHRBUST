@@ -1,0 +1,20 @@
+{
+  "name": "BetterHRBUST",
+  "slug": "betterhrbust",
+  "identifier": "edu.hrbust.betterhrbust",
+  "copyright": "© 2026 Glassous",
+  "license": "MIT",
+  "main": "./cmd/betterhrbust",
+  "icon": "resources/icon.png",
+  "resourcesExclude": ["icon.png"],
+  "out": "dist",
+  "windows": {
+    "displayName": "BetterHRBUST"
+  },
+  "linux": {
+    "webview": false,
+    "command": "betterhrbust",
+    "categories": ["Education", "Utility"],
+    "comment": "哈尔滨理工大学教务在线原生桌面端"
+  }
+}

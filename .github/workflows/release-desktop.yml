@@ -19,10 +19,13 @@ permissions:
   actions: read
 
 jobs:
+  # 仅处理 Tauri 稳定版 Release，绝不因纯 Go 原生桌面端 Beta / Nightly（tag 以 native- 开头）而误触发。
   build:
+    if: "!startsWith(github.event.release.tag_name, 'native-') && !startsWith(inputs.tag, 'native-')"
     uses: ./.github/workflows/build-desktop.yml
 
   upload:
+    if: "!startsWith(github.event.release.tag_name, 'native-') && !startsWith(inputs.tag, 'native-')"
     needs: build
     runs-on: ubuntu-22.04
     env:

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/config"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
-	"github.com/Glassous/BetterHRBUST/tui/internal/store"
+	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
 	"github.com/Glassous/BetterHRBUST/tui/internal/version"
 )
 

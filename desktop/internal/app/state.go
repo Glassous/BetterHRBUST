@@ -1,0 +1,1019 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/core/feedback"
+	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
+	"github.com/Glassous/BetterHRBUST/core/update"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	md3e "github.com/imicola/mygo-md3e"
+
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/version"
+)
+
+// ResolveVersion 解析当前原生桌面端版本号：
+// 优先采用链接期注入的 version.Version；若仍为 "dev" 且 mygo.App.Version()
+// 非空非 "dev"，则平滑衔接返回 mygo 打包元信息中的版本号。
+func ResolveVersion() string {
+	v := strings.TrimSpace(version.String())
+	if v != "" && v != "dev" {
+		return v
+	}
+	if mv := strings.TrimSpace(mygo.App.Version()); mv != "" && mv != "dev" {
+		return mv
+	}
+	return "dev"
+}
+
+// AppVersion 为当前运行实例的桌面端版本号（供窗口、设置页与更新检测共用）。
+var AppVersion = ResolveVersion()
+
+// 路由路径常量。
+const (
+	RouteDashboard  = "/dashboard"
+	RouteTimetable  = "/timetable"
+	RouteAcademic   = "/academic"
+	RoutePlan       = "/plan"
+	RouteCourses    = "/courses"
+	RoutePortal     = "/portal"
+	RouteNotices    = "/notices"
+	RouteProfile    = "/profile"
+	RouteSettings   = "/settings"
+	RouteLogin      = "/login"
+	RouteClassrooms = "/classrooms"
+	RouteEvaluation = "/evaluation"
+	RouteProcess    = "/process"
+	RouteResources  = "/resources"
+)
+
+// ThemeMode 表示外观主题模式。
+type ThemeMode int
+
+const (
+	ThemeModeAuto ThemeMode = iota
+	ThemeModeLight
+	ThemeModeDark
+)
+
+// Options 配置 State 构造（测试时可注入临时目录、模拟快照与固定时钟）。
+type Options struct {
+	DataDir      string
+	ConfigPath   string
+	Snapshot     *model.Snapshot
+	Clock        *query.Clock
+	SystemDark   bool
+	ReduceMotion bool
+	DisableIO    bool
+	RunAsync     func(func())
+}
+
+// LoginFormState 持有登录页的表单与异步状态。
+type LoginFormState struct {
+	Username       string
+	Password       string
+	ShowPassword   bool
+	Captcha        string
+	Remember       bool
+	CustomBaseURL  string
+	ShowAdvanced   bool
+	CaptchaBytes   []byte
+	CaptchaBitmap  *ui.Bitmap
+	CaptchaLoading bool
+	CaptchaError   string
+	SolvingCaptcha bool
+	Submitting     bool
+	SyncingAfter   bool
+	Error          string
+	StatusText     string
+}
+
+// TimetableUIState 持有课程表页面的筛选与视图状态。
+type TimetableUIState struct {
+	Week             int
+	WeekInitialized  bool
+	BaseMode         bool // false=大节(6), true=小节(12)
+	ActiveOnly       bool // 仅看本周
+	HideEmptyWeekend bool // 智能隐藏无课周末（默认开启）
+	AgendaMode       bool // false=周网格, true=当日日程
+	SelectedDay      int  // 1..7（当日日程模式）
+	WeekPopoverOpen  bool
+	DetailOpen       bool
+	SelectedCell     *model.TimetableCell
+	DetailActiveWeek bool
+}
+
+// AcademicUIState 持有学业中心（成绩单 & 考试日程）的筛选状态。
+type AcademicUIState struct {
+	SubTab         int // 0=成绩单, 1=考试日程
+	ScoreQuery     string
+	PropertyFilter int // 0=全部, 1=必修, 2=限选, 3=任选
+	FailedOnly     bool
+	MergedScores   bool
+	ExamsAll       bool
+	ExamQuery      string
+}
+
+// PlanCoursesUIState 持有培养方案与我的课程搜索状态。
+type PlanCoursesUIState struct {
+	PlanQuery   string
+	CourseQuery string
+}
+
+// PortalUIState 持有教务门户与公告校历页面状态。
+type PortalUIState struct {
+	Section        int
+	Keyword        string
+	Search         LoadState[[]campus.PortalArticleItem]
+	ColumnIdx      int
+	Page           int
+	Loading        bool
+	Error          string
+	Articles       []campus.PortalArticleItem
+	LoadedKey      string
+	DetailOpen     bool
+	DetailLoading  bool
+	DetailError    string
+	ActiveArticle  *campus.PortalArticleDetail
+	ActiveURL      string
+	NoticesSubTab  int // 0=教学公告, 1=校历
+	NoticeWeek     int // 0=全部
+	NoticeQuery    string
+	NoticeOpen     bool
+	SelectedNotice *model.Notice
+}
+
+// SettingsDraft 持有设置页可编辑表单草稿。
+type SettingsDraft struct {
+	AcademicBaseURL string
+	AIEnabled       bool
+	AIConsent       bool
+	AIBaseURL       string
+	AIModel         string
+	AIAPIKey        string
+	AIAPIKeyEnv     string
+	ShowAPIKey      bool
+	AutoFillCaptcha bool
+	TestingAI       bool
+	AITestMessage   string
+	AITestOK        bool
+	SaveMessage     string
+}
+
+// State 是桌面端根状态模型（不持有任何 ui.Element 或 *ui.Context）。
+type State struct {
+	mu sync.Mutex
+
+	Win               *mygo.Window
+	SaveFile          func(mygo.SaveDialogOptions) (string, error)
+	OpenFile          func(mygo.OpenDialogOptions) ([]string, error)
+	ExportingCalendar bool
+	Services          ui.Services
+
+	DataDir    string
+	DirSource  store.DirSource
+	ConfigPath string
+	DisableIO  bool
+
+	Config   config.Config
+	Snapshot *model.Snapshot
+	Clock    query.Clock
+	Query    *query.Service
+	Campus   *campus.Service
+	Writer   *store.Writer
+	Palette  *theme.CoursePalette
+
+	// 主题状态
+	ThemeMode    ThemeMode
+	SystemDark   bool
+	ReduceMotion bool
+	cachedTheme  *md3e.Theme
+	themeDark    bool
+	themeReduce  bool
+	hasSyncedWin bool
+	syncedDark   bool
+	syncedBg     ui.Color
+
+	// 外壳导航与抽屉
+	Router          *ui.Router
+	NavID           string
+	SidebarExpanded bool
+	AISheetOpen     bool
+	AISheetWidth    float32
+	Pinned          bool
+	PendingToasts   []md3e.SnackbarOptions
+	OpenExternalFn  func(url string) error
+
+	// 同步状态
+	Syncing              bool
+	SyncError            string
+	LastSyncNote         string
+	DashboardGpaHelpOpen bool
+
+	// 各页面状态
+	Login          LoginFormState
+	Timetable      TimetableUIState
+	TimetableEdit  TimetableEditState
+	Overrides      TimetableOverridesState
+	NoticeImport   NoticeState
+	Academic       AcademicUIState
+	PlanCourses    PlanCoursesUIState
+	Portal         PortalUIState
+	Settings       SettingsDraft
+	AI             AIState
+	Classroom      ClassroomState
+	Evaluation     EvaluationState
+	Process        ProcessState
+	Resources      ResourceState
+	CourseSearch   CatalogSearchState
+	SkillTests     LoadState[campus.SkillTestScores]
+	Feedback       FeedbackState
+	Update         LoadState[update.CheckResult]
+	FeedbackClient *feedback.Client
+	UpdateClient   *update.Client
+	runAsync       func(func())
+
+	// 页面级滚动状态（跨帧稳定保留）
+	ClassroomScroll  ui.ScrollState
+	EvaluationScroll ui.ScrollState
+	ProcessScroll    ui.ScrollState
+	ResourcesScroll  ui.ScrollState
+	DashboardScroll  ui.ScrollState
+	TimetableScroll  ui.ScrollState
+	AcademicScroll   ui.ScrollState
+	PlanScroll       ui.ScrollState
+	CoursesScroll    ui.ScrollState
+	PortalScroll     ui.ScrollState
+	NoticesScroll    ui.ScrollState
+	ProfileScroll    ui.ScrollState
+	SettingsScroll   ui.ScrollState
+	LoginScroll      ui.ScrollState
+}
+
+// New 初始化桌面端应用状态并加载共享数据目录缓存。
+func New(opts Options) *State {
+	env := store.SystemEnv()
+	dataDir := opts.DataDir
+	dirSource := store.SourceFlag
+	if dataDir == "" {
+		dataDir, dirSource = store.ResolveDataDir("", env)
+	}
+	configPath := opts.ConfigPath
+	if configPath == "" {
+		configPath, _ = store.ResolveConfigPath(env)
+	}
+
+	var cfg config.Config
+	if opts.DisableIO {
+		cfg = config.Default()
+		cfg.Path = configPath
+	} else {
+		cfg = config.Load(configPath)
+		if _, err := os.Stat(filepath.Join(dataDir, "ai-config.json")); err == nil {
+			if shared, err := config.ReadDesktopAI(dataDir); err == nil {
+				cfg.LLM = llmFromDesktop(shared, cfg.LLM.APIKeyEnv)
+			}
+		}
+		if base, err := config.ReadDesktopAcademicBase(dataDir); err == nil && base.IsCustom {
+			cfg.Academic.BaseURL = base.Custom
+		}
+		if theme, err := config.ReadDesktopTheme(dataDir); err == nil && theme != "system" {
+			cfg.UI.Theme = theme
+		}
+	}
+
+	var snap *model.Snapshot
+	if opts.Snapshot != nil {
+		snap = opts.Snapshot
+	} else if opts.DisableIO {
+		snap = model.NewFromPairs(dataDir, map[string]string{})
+	} else {
+		snap = store.ReadSnapshot(dataDir)
+	}
+
+	clk := query.SystemClock()
+	if opts.Clock != nil {
+		clk = *opts.Clock
+	}
+
+	campusSvc := campus.NewService(dataDir, nil)
+	writer := store.NewWriter(dataDir)
+	if !opts.DisableIO {
+		campusSvc.SetWriter(func(patch campus.Patch) (campus.WriteReport, error) {
+			rep, err := writer.Apply(store.Patch{Set: patch.Set, Delete: patch.Delete})
+			return campus.WriteReport{
+				Written:     rep.Written,
+				StoragePath: rep.Path,
+				BridgePort:  rep.BridgePort,
+				BridgeError: rep.BridgeError,
+			}, err
+		})
+	}
+	_ = campusSvc.SetBaseURL(cfg.EffectiveAcademicBase())
+
+	qSvc := query.New(snap, clk, AppVersion)
+	pal := theme.NewCoursePalette()
+
+	initialRoute := RouteDashboard
+	initialNav := "dashboard"
+	if !snap.LoggedIn() && !snap.HasData() {
+		initialRoute = RouteLogin
+		initialNav = "login"
+	}
+
+	curWeek, hasWeek := academic.TeachingWeekOn(clk.Today)
+	if !hasWeek || curWeek <= 0 {
+		curWeek = 1
+	}
+
+	runAsync := opts.RunAsync
+	if runAsync == nil {
+		runAsync = func(work func()) { go work() }
+	}
+	s := &State{
+		runAsync:        runAsync,
+		Classroom:       ClassroomState{MinSpan: academic.ClassroomMinFreeSpan},
+		Feedback:        FeedbackState{Draft: feedback.Payload{Anonymous: true}},
+		FeedbackClient:  feedback.NewClient(""),
+		UpdateClient:    update.NewClient(""),
+		DataDir:         dataDir,
+		DirSource:       dirSource,
+		ConfigPath:      configPath,
+		DisableIO:       opts.DisableIO,
+		Config:          cfg,
+		Snapshot:        snap,
+		Clock:           clk,
+		Query:           qSvc,
+		Campus:          campusSvc,
+		Writer:          writer,
+		Palette:         pal,
+		ThemeMode:       themeModeFromConfig(cfg.UI.Theme),
+		SystemDark:      opts.SystemDark,
+		ReduceMotion:    opts.ReduceMotion,
+		Router:          ui.NewRouter(initialRoute),
+		NavID:           initialNav,
+		SidebarExpanded: cfg.UI.Sidebar,
+		AISheetWidth:    400,
+		OpenExternalFn:  mygo.Shell.OpenExternal,
+		SaveFile:        mygo.Dialog.Save,
+		OpenFile:        mygo.Dialog.Open,
+		Timetable: TimetableUIState{
+			Week:             curWeek,
+			WeekInitialized:  true,
+			HideEmptyWeekend: readHideEmptyWeekend(snap, writer, opts.DisableIO),
+			SelectedDay:      clk.Today.Weekday(),
+		},
+		Portal: PortalUIState{
+			Page: 1,
+		},
+	}
+
+	// 预填记住的账号/密码与当前教务地址
+	if u, p, ok := campusSvc.SavedCredential(snap); ok {
+		s.Login.Username = u
+		s.Login.Password = p
+		s.Login.Remember = true
+	} else if u := campusSvc.SavedNumber(snap); u != "" {
+		s.Login.Username = u
+	}
+	s.Login.CustomBaseURL = cfg.EffectiveAcademicBase()
+
+	s.syncSettingsDraftFromConfig()
+	s.registerPaletteFromSnapshot()
+	if !opts.DisableIO {
+		s.Classroom.Preferred, _, _ = s.Writer.ReadKey(model.KeyClassroomDefaultBuilding)
+	}
+	s.initOfflinePages()
+	s.initAI()
+	return s
+}
+
+func themeModeFromConfig(raw string) ThemeMode {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case config.ThemeLight:
+		return ThemeModeLight
+	case config.ThemeDark:
+		return ThemeModeDark
+	default:
+		return ThemeModeAuto
+	}
+}
+
+func (m ThemeMode) configValue() string {
+	switch m {
+	case ThemeModeLight:
+		return config.ThemeLight
+	case ThemeModeDark:
+		return config.ThemeDark
+	default:
+		return config.ThemeAuto
+	}
+}
+
+// IsDark 返回当前实际生效的深浅模式。
+func (s *State) IsDark() bool {
+	switch s.ThemeMode {
+	case ThemeModeLight:
+		return false
+	case ThemeModeDark:
+		return true
+	default:
+		return s.SystemDark
+	}
+}
+
+// CurrentTheme 返回缓存的 BetterHRBUST 精确 MD3E 主题。
+func (s *State) CurrentTheme() *md3e.Theme {
+	dark := s.IsDark()
+	if s.cachedTheme != nil && s.themeDark == dark && s.themeReduce == s.ReduceMotion {
+		return s.cachedTheme
+	}
+	s.cachedTheme = theme.BuildTheme(dark, s.ReduceMotion)
+	s.themeDark = dark
+	s.themeReduce = s.ReduceMotion
+	return s.cachedTheme
+}
+
+// SetThemeMode 切换主题模式并按需落盘。
+func (s *State) SetThemeMode(mode ThemeMode) {
+	s.ThemeMode = mode
+	s.Config.UI.Theme = mode.configValue()
+	if s.DisableIO {
+		return
+	}
+	if _, _, err := config.WriteDesktopTheme(s.DataDir, s.Config.UI.Theme); err != nil {
+		s.Toast("保存主题失败：" + err.Error())
+		return
+	}
+	if s.Config.Path != "" {
+		if err := s.Config.Save(); err != nil {
+			s.Toast("保存本地配置失败：" + err.Error())
+		}
+	}
+}
+
+func readHideEmptyWeekend(snap *model.Snapshot, writer *store.Writer, disableIO bool) bool {
+	if snap != nil {
+		if raw, ok := snap.Get(model.KeyTimetableHideEmptyWeekend); ok {
+			return !strings.EqualFold(strings.TrimSpace(raw), "false")
+		}
+	}
+	if !disableIO && writer != nil {
+		if raw, ok, err := writer.ReadKey(model.KeyTimetableHideEmptyWeekend); err == nil && ok {
+			return !strings.EqualFold(strings.TrimSpace(raw), "false")
+		}
+	}
+	return true
+}
+
+// SetHideEmptyWeekend 切换「智能隐藏无课周末」开关并持久化到共享 storage.json。
+func (s *State) SetHideEmptyWeekend(enabled bool) {
+	s.Timetable.HideEmptyWeekend = enabled
+	if s.DisableIO || s.Writer == nil {
+		return
+	}
+	val := "true"
+	if !enabled {
+		val = "false"
+	}
+	if _, err := s.Writer.Apply(store.Patch{
+		Set: map[string]string{model.KeyTimetableHideEmptyWeekend: val},
+	}); err != nil {
+		s.Toast("保存课表设置失败：" + err.Error())
+	}
+}
+
+// SyncWindowTheme 把主题色同步到原生窗口背景与系统标题栏主题源。
+func (s *State) SyncWindowTheme(th *md3e.Theme) {
+	if s.Win == nil || s.Win.IsDestroyed() || th == nil {
+		return
+	}
+	bg := th.Colors.Surface
+	if !s.hasSyncedWin || s.syncedBg != bg {
+		s.Win.SetBackgroundColor(fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B))
+		s.syncedBg = bg
+	}
+	if !s.hasSyncedWin || s.syncedDark != th.Dark {
+		src := mygo.ThemeLight
+		if th.Dark {
+			src = mygo.ThemeDark
+		}
+		mygo.Theme.SetSource(src)
+		s.syncedDark = th.Dark
+	}
+	s.hasSyncedWin = true
+}
+
+// Dispatch 在主线程安全执行 UI 状态变更并触发重绘。
+func (s *State) Dispatch(fn func()) {
+	if fn == nil {
+		return
+	}
+	if s.Win != nil && !s.Win.IsDestroyed() {
+		s.Win.Update(fn)
+		return
+	}
+	fn()
+	if s.Services != (ui.Services{}) {
+		s.Services.Invalidate()
+	}
+}
+
+// Toast 入队一条底部提示消息。
+func (s *State) Toast(msg string) {
+	if strings.TrimSpace(msg) == "" {
+		return
+	}
+	s.PendingToasts = append(s.PendingToasts, md3e.SnackbarOptions{
+		Message:  msg,
+		Duration: 3500 * time.Millisecond,
+	})
+}
+
+// Navigate 切换主内容区路由并同步侧栏激活项。
+func (s *State) Navigate(navID string) {
+	if navID == "course-lib" {
+		navID = "courses"
+		s.CourseSearch.Mode = 1
+	}
+	route := RouteForNav(navID)
+	s.NavID = navID
+	if s.Router.Path() != route {
+		s.Router.Push(route)
+	}
+	if navID == "portal" && !s.Portal.Loading && len(s.Portal.Articles) == 0 && s.Portal.Error == "" && !s.DisableIO {
+		s.LoadPortalColumn(s.Portal.ColumnIdx, s.Portal.Page)
+	}
+	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
+		s.RefreshCaptcha()
+	}
+}
+
+// RouteForNav 将侧栏 ID 映射到 Router 路径。
+func RouteForNav(navID string) string {
+	switch navID {
+	case "classrooms":
+		return RouteClassrooms
+	case "evaluation":
+		return RouteEvaluation
+	case "process":
+		return RouteProcess
+	case "resources":
+		return RouteResources
+	case "timetable":
+		return RouteTimetable
+	case "academic":
+		return RouteAcademic
+	case "plan":
+		return RoutePlan
+	case "courses":
+		return RouteCourses
+	case "portal":
+		return RoutePortal
+	case "notices":
+		return RouteNotices
+	case "profile":
+		return RouteProfile
+	case "settings":
+		return RouteSettings
+	case "login":
+		return RouteLogin
+	default:
+		return RouteDashboard
+	}
+}
+
+// NavTitle 返回页面中文标题。
+func NavTitle(navID string) string {
+	switch navID {
+	case "classrooms":
+		return "空教室查询"
+	case "evaluation":
+		return "教学评教"
+	case "process":
+		return "本科教学进程"
+	case "resources":
+		return "资料查找"
+	case "timetable":
+		return "智能课程表"
+	case "academic":
+		return "学业中心"
+	case "plan":
+		return "培养方案"
+	case "courses":
+		return "我的课程"
+	case "portal":
+		return "教务门户"
+	case "notices":
+		return "教学公告与校历"
+	case "profile":
+		return "学籍档案"
+	case "settings":
+		return "设置"
+	case "login":
+		return "登录教务系统"
+	default:
+		return "概览"
+	}
+}
+
+// OpenExternal 通过原生系统浏览器打开外部链接（严禁内置 WebView）。
+func (s *State) OpenExternal(rawURL string) {
+	target := strings.TrimSpace(rawURL)
+	if target == "" {
+		return
+	}
+	parsed, err := url.Parse(target)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		s.Toast("仅可打开有效的 HTTP 或 HTTPS 链接")
+		return
+	}
+	if s.OpenExternalFn != nil {
+		if err := s.OpenExternalFn(target); err != nil {
+			s.Toast("打开外部浏览器失败：" + err.Error())
+		}
+	}
+}
+
+// ReloadSnapshot 重新从磁盘加载共享 storage.json 并刷新查询服务与课程色板。
+func (s *State) ReloadSnapshot() {
+	if s.DisableIO {
+		return
+	}
+	previousAccount := s.Snapshot.Account()
+	snap := store.ReadSnapshot(s.DataDir)
+	s.Snapshot = snap
+	if snap.Account() != previousAccount {
+		s.MatchProcessClass()
+	}
+	s.Query = query.New(snap, s.Clock, AppVersion)
+	s.registerPaletteFromSnapshot()
+}
+
+func (s *State) registerPaletteFromSnapshot() {
+	if s.Snapshot == nil || s.Palette == nil {
+		return
+	}
+	keys := make([]string, 0, 32)
+	for _, base := range []bool{false, true} {
+		tb := academic.NormalizeTimetable(s.Snapshot.Timetable(base))
+		for _, cell := range tb.Cells {
+			if k := academic.CourseKeyOfCell(cell); k != "" {
+				keys = append(keys, k)
+			}
+		}
+	}
+	for _, custom := range s.Snapshot.CustomCourses() {
+		keys = append(keys, academic.CourseKeyOfCustom(custom))
+	}
+	for _, c := range s.Snapshot.CurrentCourses() {
+		if k := academic.CourseKeyOf(c.CourseName, c.CourseSeq, c.CourseID, ""); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	s.Palette.Register(keys)
+}
+
+func (s *State) syncSettingsDraftFromConfig() {
+	s.Settings.AcademicBaseURL = s.Config.EffectiveAcademicBase()
+	s.Settings.AIEnabled = s.Config.LLM.Enabled
+	s.Settings.AIConsent = s.Config.LLM.Consent
+	s.Settings.AIBaseURL = s.Config.LLM.BaseURL
+	s.Settings.AIModel = s.Config.LLM.Model
+	s.Settings.AIAPIKey = s.Config.LLM.APIKey
+	s.Settings.AIAPIKeyEnv = s.Config.LLM.APIKeyEnv
+	s.Settings.AutoFillCaptcha = s.Config.LLM.AutoFillCaptcha
+}
+
+// RefreshCaptcha 异步从教务系统拉取新验证码图片并解码为位图。
+func (s *State) RefreshCaptcha() {
+	if s.Login.CaptchaLoading {
+		return
+	}
+	if rawBase := strings.TrimSpace(s.Login.CustomBaseURL); rawBase != "" {
+		if err := s.Campus.SetBaseURL(rawBase); err != nil {
+			s.Login.CaptchaError = err.Error()
+			return
+		}
+	}
+	s.Login.CaptchaLoading = true
+	s.Login.CaptchaError = ""
+	s.Login.Captcha = ""
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		raw, err := s.Campus.Captcha(ctx)
+		var bmp *ui.Bitmap
+		var decodeErr error
+		if err == nil {
+			bmp, decodeErr = ui.DecodeBitmap(raw)
+		}
+		s.Dispatch(func() {
+			s.Login.CaptchaLoading = false
+			if err != nil {
+				s.Login.CaptchaError = err.Error()
+				return
+			}
+			if decodeErr != nil {
+				s.Login.CaptchaError = "验证码图片解码失败：" + decodeErr.Error()
+				return
+			}
+			s.Login.CaptchaBytes = raw
+			s.Login.CaptchaBitmap = bmp
+			s.Login.CaptchaError = ""
+			if s.Config.LLM.AutoFillCaptcha && s.CanUseAI() {
+				s.SolveLoginCaptcha()
+			}
+		})
+	}()
+}
+
+// SubmitLogin 异步执行教务登录，成功后自动触发全量数据同步。
+func (s *State) SubmitLogin() {
+	if s.Login.Submitting {
+		return
+	}
+	if rawBase := strings.TrimSpace(s.Login.CustomBaseURL); rawBase != "" {
+		if err := s.Campus.SetBaseURL(rawBase); err != nil {
+			s.Login.Error = "教务地址无效：" + err.Error()
+			return
+		}
+	}
+	req := campus.LoginRequest{
+		Username: strings.TrimSpace(s.Login.Username),
+		Password: strings.TrimSpace(s.Login.Password),
+		Captcha:  strings.TrimSpace(s.Login.Captcha),
+		Remember: s.Login.Remember,
+	}
+	if req.Username == "" || req.Password == "" || req.Captcha == "" {
+		s.Login.Error = "请完整填写学号、密码和验证码"
+		return
+	}
+
+	s.resetCampusPages()
+	s.Login.Submitting = true
+	s.Login.SyncingAfter = false
+	s.Login.Error = ""
+	s.Login.StatusText = "正在验证教务登录…"
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		res, err := s.Campus.Login(ctx, req)
+		if err != nil {
+			s.Dispatch(func() {
+				s.Login.Submitting = false
+				s.Login.StatusText = ""
+				s.Login.Error = err.Error()
+				s.RefreshCaptcha()
+			})
+			return
+		}
+		s.Dispatch(func() {
+			s.Login.SyncingAfter = true
+			s.Login.StatusText = "登录成功，正在全量同步课表与成绩…"
+			s.ReloadSnapshot()
+		})
+		syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer syncCancel()
+		syncRes, syncErr := s.Campus.Sync(syncCtx, campus.SyncOptions{Account: res.StudentNumber})
+		s.Dispatch(func() {
+			s.Login.Submitting = false
+			s.Login.SyncingAfter = false
+			s.Login.StatusText = ""
+			s.Login.Captcha = ""
+			s.ReloadSnapshot()
+			if syncErr != nil {
+				s.Toast("登录成功，但部分同步失败：" + syncErr.Error())
+			} else if len(syncRes.Failures) > 0 {
+				s.Toast("同步完成（部分项告警）：" + strings.Join(syncRes.Failures, "；"))
+			} else {
+				s.Toast("登录并同步完成")
+			}
+			s.Navigate("dashboard")
+		})
+	}()
+}
+
+// TriggerSync 异步执行一次全量同步。
+func (s *State) TriggerSync() {
+	if s.Syncing {
+		return
+	}
+	s.Syncing = true
+	s.SyncError = ""
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		res, err := s.Campus.Sync(ctx, campus.SyncOptions{Account: s.Snapshot.Account()})
+		s.Dispatch(func() {
+			s.Syncing = false
+			s.ReloadSnapshot()
+			if err != nil {
+				s.SyncError = err.Error()
+				if res.Expired {
+					s.Toast("教务会话已过期，请重新登录")
+				} else {
+					s.Toast("同步失败：" + err.Error())
+				}
+				return
+			}
+			if len(res.Failures) > 0 {
+				s.LastSyncNote = "同步完成，部分失败：" + strings.Join(res.Failures, "；")
+				s.Toast(s.LastSyncNote)
+				return
+			}
+			s.LastSyncNote = "已更新至最新教务数据"
+			s.Toast("教务数据同步成功")
+		})
+	}()
+}
+
+// Logout 结束教务会话（保留本地缓存可供离线浏览）。
+func (s *State) Logout() {
+	s.resetCampusPages()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		err := s.Campus.Logout(ctx)
+		s.Dispatch(func() {
+			s.ReloadSnapshot()
+			if err != nil {
+				s.Toast("退出登录时出现告警：" + err.Error())
+			} else {
+				s.Toast("已退出教务登录（本地缓存已保留）")
+			}
+			s.Navigate("login")
+		})
+	}()
+}
+
+// LoadPortalColumn 异步拉取教务处门户栏目文章列表。
+func (s *State) LoadPortalColumn(colIdx, page int) {
+	if colIdx < 0 || colIdx >= len(campus.PortalColumns) {
+		colIdx = 0
+	}
+	if page < 1 {
+		page = 1
+	}
+	col := campus.PortalColumns[colIdx]
+	key := fmt.Sprintf("%s#%d", col.ID, page)
+	s.Portal.ColumnIdx = colIdx
+	s.Portal.Page = page
+	s.Portal.Loading = true
+	s.Portal.Error = ""
+	s.Portal.LoadedKey = key
+
+	base := s.Config.EffectiveAcademicBase()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		items, err := campus.FetchPortalColumn(ctx, base, col.ID, page)
+		s.Dispatch(func() {
+			if s.Portal.LoadedKey != key {
+				return
+			}
+			s.Portal.Loading = false
+			if err != nil {
+				s.Portal.Error = err.Error()
+				return
+			}
+			s.Portal.Articles = items
+		})
+	}()
+}
+
+// OpenPortalArticle 异步拉取门户文章详情并展示弹窗。
+func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
+	s.Portal.DetailOpen = true
+	s.Portal.DetailLoading = true
+	s.Portal.DetailError = ""
+	s.Portal.ActiveArticle = &campus.PortalArticleDetail{
+		ID:    item.ID,
+		Title: item.Title,
+		Meta:  item.Date,
+	}
+	s.Portal.ActiveURL = item.URL
+
+	base := s.Config.EffectiveAcademicBase()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		detail, err := campus.FetchPortalArticle(ctx, base, item.ID)
+		s.Dispatch(func() {
+			s.Portal.DetailLoading = false
+			if err != nil {
+				s.Portal.DetailError = err.Error()
+				return
+			}
+			s.Portal.ActiveArticle = &detail
+		})
+	}()
+}
+
+// SaveSettings persists the shared desktop settings and the local environment-key preference.
+func (s *State) SaveSettings() (err error) {
+	defer func() {
+		if err != nil {
+			s.Settings.SaveMessage = "保存设置失败：" + err.Error()
+		}
+	}()
+
+	base, err := campus.NormalizeBase(s.Settings.AcademicBaseURL)
+	if err != nil {
+		return err
+	}
+
+	next := s.Config
+	next.Academic.BaseURL = base
+	if base == campus.OfficialBaseURL {
+		next.Academic.BaseURL = ""
+	}
+	next.LLM.Enabled = s.Settings.AIEnabled
+	next.LLM.Consent = s.Settings.AIConsent
+	next.LLM.BaseURL = strings.TrimSpace(s.Settings.AIBaseURL)
+	next.LLM.Model = strings.TrimSpace(s.Settings.AIModel)
+	next.LLM.APIKey = strings.TrimSpace(s.Settings.AIAPIKey)
+	next.LLM.APIKeyEnv = strings.TrimSpace(s.Settings.AIAPIKeyEnv)
+	next.LLM.AutoFillCaptcha = s.Settings.AutoFillCaptcha
+	next.UI.Theme = s.ThemeMode.configValue()
+	next.UI.Sidebar = s.SidebarExpanded
+	next = next.Normalized()
+
+	if !s.DisableIO {
+		if err := s.saveSharedAI(next.LLM); err != nil {
+			return err
+		}
+		if next.Academic.BaseURL == "" {
+			_, _, err = config.ResetDesktopAcademicBase(s.DataDir)
+		} else {
+			_, _, err = config.WriteDesktopAcademicBase(s.DataDir, next.Academic.BaseURL)
+		}
+		if err != nil {
+			return err
+		}
+		if _, _, err = config.WriteDesktopTheme(s.DataDir, next.UI.Theme); err != nil {
+			return err
+		}
+		if next.Path != "" {
+			if err := next.Save(); err != nil {
+				return err
+			}
+		}
+	}
+	if s.Campus.BaseURL() != base {
+		s.resetCampusPages()
+		s.Portal.LoadedKey = ""
+		s.Portal.Articles = nil
+		s.Portal.Loading = false
+		resetLoad(&s.Portal.Search)
+	}
+	if err := s.Campus.SetBaseURL(base); err != nil {
+		return err
+	}
+	if s.Login.CustomBaseURL != base {
+		s.Login.CaptchaBytes, s.Login.CaptchaBitmap = nil, nil
+		s.Login.Captcha = ""
+	}
+	s.Config = next
+	s.Login.CustomBaseURL = base
+	s.syncSettingsDraftFromConfig()
+	s.Settings.SaveMessage = "设置已保存"
+	s.Toast("设置已保存")
+	return nil
+}
+
+func llmFromDesktop(d config.DesktopAIFile, keyEnv string) config.LLMSettings {
+	return config.LLMSettings{
+		Enabled: d.Enabled, Consent: d.Consent, BaseURL: d.BaseURL, Model: d.Model,
+		APIKey: d.APIKey, APIKeyEnv: keyEnv, Temperature: d.Temperature,
+		MaxToolRounds: d.MaxToolRounds, TimeoutSecond: d.TimeoutSeconds,
+		SendProfile: d.SendProfile, AutoFillCaptcha: d.AutoFillCaptcha, SilentLogin: d.SilentLogin,
+	}
+}
+
+func (s *State) saveSharedAI(cfg config.LLMSettings) error {
+	clear := cfg.APIKey == ""
+	_, err := config.ApplyDesktopAIPatch(s.DataDir, config.DesktopAIPatch{
+		Enabled: &cfg.Enabled, Consent: &cfg.Consent, BaseURL: &cfg.BaseURL, Model: &cfg.Model,
+		APIKey: &cfg.APIKey, ClearKey: &clear, Temperature: &cfg.Temperature,
+		MaxToolRounds: &cfg.MaxToolRounds, TimeoutSeconds: &cfg.TimeoutSecond,
+		SendProfile: &cfg.SendProfile, AutoFillCaptcha: &cfg.AutoFillCaptcha, SilentLogin: &cfg.SilentLogin,
+	})
+	return err
+}

@@ -8,12 +8,15 @@ package screens
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
+	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -194,5 +197,48 @@ func examLevel(status string) string {
 		return "fail"
 	default:
 		return "ok"
+	}
+}
+
+func clockLocation(c query.Clock) *time.Location {
+	if c.Location != nil {
+		return c.Location
+	}
+	return time.Local
+}
+
+func clockTimestamp(c query.Clock) time.Time {
+	loc := clockLocation(c)
+	if c.Today.Year > 0 && c.Today.Month > 0 && c.Today.Day > 0 {
+		h := c.MinuteOfDay / 60
+		m := c.MinuteOfDay % 60
+		return time.Date(c.Today.Year, time.Month(c.Today.Month), c.Today.Day, h, m, 0, 0, loc)
+	}
+	return time.Now().In(loc)
+}
+
+// resolveExportDir 选择合适的本地导出目录（优先 ~/Downloads，其次用户主目录，再回退当前目录）。
+func resolveExportDir() string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		downloads := filepath.Join(home, "Downloads")
+		if info, statErr := os.Stat(downloads); statErr == nil && info.IsDir() {
+			return downloads
+		}
+		return home
+	}
+	if wd, err := os.Getwd(); err == nil && wd != "" {
+		return wd
+	}
+	return "."
+}
+
+func exportIcsCmd(filename, content string) tea.Cmd {
+	return func() tea.Msg {
+		dir := resolveExportDir()
+		target := filepath.Join(dir, filename)
+		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+			return ui.ToastMsg{Text: "导出 ICS 失败：" + err.Error(), Level: "fail"}
+		}
+		return ui.ToastMsg{Text: fmt.Sprintf("已导出 %s（%s）", filename, target), Level: "ok"}
 	}
 }

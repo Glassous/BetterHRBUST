@@ -1,0 +1,382 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/egoist/mygo/ui"
+	md3e "github.com/imicola/mygo-md3e"
+	"github.com/imicola/mygo-md3e/shape"
+	"github.com/imicola/mygo-md3e/symbols"
+	"github.com/imicola/mygo-md3e/tokens"
+
+	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
+)
+
+func buildProfileView(c *ui.Context, s *app.State) {
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+	// 始终通过 Query.Profile() 读取，保证 idCard / phone / email / address 强制脱敏打码
+	data := s.Query.Profile()
+	p := data.Profile
+
+	pageContainer(c, &s.ProfileScroll, func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			md3e.TextWith(c, "学籍档案", md3e.TextOptions{
+				Role:       tokens.HeadlineMedium,
+				Emphasized: true,
+				Color:      cs.OnBackground,
+			})
+			theme.MetricPill(c, "敏感证件与联系方式已固定打码", theme.MetricPillOptions{
+				ContainerColor: cs.SecondaryContainer,
+				ContentColor:   cs.OnSecondaryContainer,
+				Icon:           symbols.Shield.Draw,
+			})
+		})
+
+		// 顶部身份卡
+		theme.BentoAccentCard(c.Key("profile-hero"), func() {
+			ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+				md3e.Avatar(c.Key("profile-avatar"), md3e.AvatarOptions{
+					Text:  nonEmptyText(p.RealName, "学生"),
+					Size:  60,
+					Shape: theme.OrganicPolygon(theme.OrganicCookie9Sided),
+					Tone:  md3e.TonePrimary,
+				})
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+						md3e.TextWith(c, nonEmptyText(p.RealName, "未同步姓名"), md3e.TextOptions{
+							Role:       tokens.HeadlineSmall,
+							Emphasized: true,
+							Color:      cs.OnPrimaryContainer,
+						})
+						if p.Status != "" {
+							theme.MetricPill(c, p.Status, theme.MetricPillOptions{
+								ContainerColor: cs.Primary,
+								ContentColor:   cs.OnPrimary,
+							})
+						}
+					})
+					md3e.TextWith(c, fmt.Sprintf("学号：%s · %s", nonEmptyText(p.StudentNumber, "未登录"), nonEmptyText(p.StudentType, "本科生")), md3e.TextOptions{
+						Role:        tokens.BodyMedium,
+						Color:       cs.OnPrimaryContainer.Alpha(0.85),
+						TabularNums: true,
+					})
+					org := strings.Trim(strings.Join([]string{p.College, p.Major, p.ClassName}, " · "), " ·")
+					if org != "" {
+						md3e.TextWith(c, org, md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnPrimaryContainer.Alpha(0.76),
+						})
+					}
+				})
+			})
+		}, theme.BentoAccentCardOptions{
+			ContainerColor: cs.PrimaryContainer,
+			ContentColor:   cs.OnPrimaryContainer,
+			Shape:          theme.OrganicCookie9Sided,
+			Corner:         shape.CornerTopRight,
+			Radius:         theme.RadiusHero,
+			Padding:        22,
+		})
+
+		// 基本信息与隐私脱敏信息双栏
+		md3e.BentoGrid(c.Key("profile-info-grid"), func() {
+			theme.TonalSurfaceCard(c.Key("profile-academic-info"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					md3e.TextWith(c, "院系与培养信息", md3e.TextOptions{
+						Role:       tokens.TitleSmall,
+						Emphasized: true,
+					})
+					detailRow(c, cs, "学院", nonEmptyText(p.College, "—"))
+					detailRow(c, cs, "专业", nonEmptyText(p.Major, "—"))
+					detailRow(c, cs, "专业方向", nonEmptyText(p.Direction, "—"))
+					detailRow(c, cs, "年级", nonEmptyText(p.Grade, "—"))
+					detailRow(c, cs, "行政班级", nonEmptyText(p.ClassName, "—"))
+					detailRow(c, cs, "学生类别", nonEmptyText(p.StudentType, "—"))
+				})
+			}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusBentoCard})
+
+			theme.TonalSurfaceCard(c.Key("profile-private-info"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+						md3e.TextWith(c, "证件与联系信息（打码保护）", md3e.TextOptions{
+							Role:       tokens.TitleSmall,
+							Emphasized: true,
+						})
+						theme.MetricPill(c, "只读脱敏", theme.MetricPillOptions{
+							ContainerColor: cs.SurfaceContainerHigh,
+							ContentColor:   cs.OnSurfaceVariant,
+							Radius:         theme.RadiusBentoTag,
+						})
+					})
+					detailRow(c, cs, "证件号码", nonEmptyText(p.IDCard, "—"))
+					detailRow(c, cs, "手机号码", nonEmptyText(p.Phone, "—"))
+					detailRow(c, cs, "电子邮箱", nonEmptyText(p.Email, "—"))
+					detailRow(c, cs, "通讯地址", nonEmptyText(p.Address, "—"))
+					detailRow(c, cs, "邮政编码", nonEmptyText(p.PostalCode, "—"))
+				})
+			}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusBentoCard})
+		}, md3e.BentoGridOptions{
+			CompactColumns:  1,
+			MediumColumns:   2,
+			ExpandedColumns: 2,
+			Gap:             14,
+		})
+
+		if len(p.Changes) > 0 {
+			theme.TonalSurfaceCard(c.Key("profile-changes"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					md3e.TextWith(c, "学籍异动记录", md3e.TextOptions{
+						Role:       tokens.TitleSmall,
+						Emphasized: true,
+					})
+					for i, ch := range p.Changes {
+						ui.Row(c.Key(fmt.Sprintf("prof-chg-%d", i))).
+							FillWidth().
+							Background(cs.SurfaceContainerLow).
+							Radius(theme.RadiusLarge).
+							Padding(10, 12, 10, 12).
+							Gap(10).
+							Children(func() {
+								theme.MetricPill(c, nonEmptyText(ch.Kind, "异动"), theme.MetricPillOptions{
+									ContainerColor: cs.PrimaryContainer,
+									ContentColor:   cs.OnPrimaryContainer,
+									Radius:         theme.RadiusBentoTag,
+								})
+								ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+									md3e.TextWith(c, nonEmptyText(ch.Date, "未知日期")+" · "+nonEmptyText(ch.Reason, ""), md3e.TextOptions{
+										Role: tokens.BodySmall,
+									})
+									if ch.Remark != "" {
+										md3e.TextWith(c, ch.Remark, md3e.TextOptions{
+											Role:  tokens.LabelSmall,
+											Color: cs.OnSurfaceVariant,
+										})
+									}
+								})
+							})
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusBentoCard})
+		}
+	})
+}
+
+func buildSettingsView(c *ui.Context, s *app.State) {
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+
+	pageContainer(c, &s.SettingsScroll, func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			md3e.TextWith(c, "设置", md3e.TextOptions{
+				Role:       tokens.HeadlineMedium,
+				Emphasized: true,
+				Color:      cs.OnBackground,
+			})
+			if md3e.Button(c.Key("settings-save-top"), "保存全部设置", md3e.ButtonOptions{
+				Variant:     md3e.ButtonFilled,
+				Size:        tokens.SizeS,
+				LeadingIcon: symbols.Save.Draw,
+			}).Clicked() {
+				_ = s.SaveSettings()
+			}
+		})
+
+		// 1. 外观与动态效果
+		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
+			ui.Column(c).FillWidth().Gap(14).Children(func() {
+				md3e.TextWith(c, "外观与主题（Android MD3E 配色）", md3e.TextOptions{
+					Role:       tokens.TitleMedium,
+					Emphasized: true,
+				})
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+					md3e.TextWith(c, "深浅外观模式", md3e.TextOptions{Role: tokens.BodyMedium})
+					modeIdx := int(s.ThemeMode)
+					md3e.SegmentedTabs(c.Key("settings-theme-mode"), []md3e.TabItem{
+						{Key: "auto", Label: "跟随系统", Icon: symbols.Contrast.Draw},
+						{Key: "light", Label: "浅色", Icon: symbols.LightMode.Draw},
+						{Key: "dark", Label: "深色", Icon: symbols.DarkMode.Draw},
+					}, md3e.PillTabsOptions{
+						Selected: &modeIdx,
+						Label:    "主题模式切换",
+						Changed: func(i int) {
+							s.SetThemeMode(app.ThemeMode(i))
+						},
+					})
+				})
+
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Gap(2).Children(func() {
+						md3e.TextWith(c, "减少动态效果（ReduceMotion）", md3e.TextOptions{Role: tokens.BodyMedium})
+						md3e.TextWith(c, "开启后弹簧动效与波浪进度条立即收敛，降低 GPU 帧率开销", md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+					md3e.Switch(c.Key("settings-reduce-motion"), &s.ReduceMotion, md3e.SwitchOptions{
+						Label: "减少动态效果",
+					})
+				})
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		// 2. 教务连接与共享目录
+		theme.TonalSurfaceCard(c.Key("settings-campus-card"), func() {
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
+				md3e.TextWith(c, "教务系统连接与账号", md3e.TextOptions{
+					Role:       tokens.TitleMedium,
+					Emphasized: true,
+				})
+				md3e.TextField(c.Key("settings-academic-base"), &s.Settings.AcademicBaseURL, md3e.TextFieldOptions{
+					Variant:        md3e.TextFieldOutlined,
+					Label:          "教务在线地址",
+					Placeholder:    campus.OfficialBaseURL,
+					LeadingIcon:    symbols.Lan.Draw,
+					SupportingText: "留空自动使用官方默认地址；支持校外 VPN 或反向代理地址",
+				})
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					if md3e.Button(c.Key("settings-base-reset"), "恢复官方默认", md3e.ButtonOptions{
+						Variant: md3e.ButtonOutlined,
+						Size:    tokens.SizeXS,
+					}).Clicked() {
+						s.Settings.AcademicBaseURL = campus.OfficialBaseURL
+					}
+					if s.Snapshot.LoggedIn() {
+						if md3e.Button(c.Key("settings-logout"), "退出当前教务登录", md3e.ButtonOptions{
+							Variant:     md3e.ButtonTonal,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.PowerSettingsNew.Draw,
+						}).Clicked() {
+							s.Logout()
+						}
+					} else {
+						if md3e.Button(c.Key("settings-goto-login"), "前往登录页", md3e.ButtonOptions{
+							Variant:     md3e.ButtonTonal,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.VpnKey.Draw,
+						}).Clicked() {
+							s.Navigate("login")
+						}
+					}
+				})
+				md3e.TextWith(c, fmt.Sprintf("共享数据目录（%s）：%s", s.DirSource, s.DataDir), md3e.TextOptions{
+					Role:  tokens.LabelSmall,
+					Color: cs.OnSurfaceVariant,
+				})
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		// 3. AI 助手配置与测试
+		theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+					md3e.TextWith(c, "AI 学业助手配置（OpenAI 兼容接口）", md3e.TextOptions{
+						Role:       tokens.TitleMedium,
+						Emphasized: true,
+					})
+					md3e.Switch(c.Key("settings-ai-enabled"), &s.Settings.AIEnabled, md3e.SwitchOptions{
+						Label: "启用 AI 助手",
+					})
+				})
+
+				// 数据出网与隐私同意开关
+				pal := theme.WarningBannerColors(th.Dark)
+				ui.Row(c).FillWidth().Background(pal.Container).Border(1, pal.Border).Radius(theme.RadiusLarge).Padding(12, 14, 12, 14).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						md3e.TextWith(c, "数据出网与隐私同意", md3e.TextOptions{
+							Role:       tokens.LabelLarge,
+							Emphasized: true,
+							Color:      pal.Content,
+						})
+						md3e.TextWith(c, "开启后对话提问与只读工具查询结果（学籍证件已强制打码）会发送到您配置的模型服务商。", md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: pal.Content.Alpha(0.90),
+						})
+					})
+					md3e.Switch(c.Key("settings-ai-consent"), &s.Settings.AIConsent, md3e.SwitchOptions{
+						Label: "同意数据出网",
+					})
+				})
+
+				md3e.TextField(c.Key("settings-ai-base"), &s.Settings.AIBaseURL, md3e.TextFieldOptions{
+					Variant:     md3e.TextFieldOutlined,
+					Label:       "接口地址（Base URL，含 /v1）",
+					Placeholder: "https://api.deepseek.com/v1",
+					LeadingIcon: symbols.Link.Draw,
+				})
+				md3e.TextField(c.Key("settings-ai-model"), &s.Settings.AIModel, md3e.TextFieldOptions{
+					Variant:     md3e.TextFieldOutlined,
+					Label:       "模型名称（Model）",
+					Placeholder: "deepseek-flash",
+					LeadingIcon: symbols.AutoAwesome.Draw,
+				})
+
+				keyIcon := symbols.Visibility.Draw
+				keyLabel := "显示密钥"
+				if s.Settings.ShowAPIKey {
+					keyIcon = symbols.VisibilityOff.Draw
+					keyLabel = "隐藏密钥"
+				}
+				md3e.TextField(c.Key("settings-ai-key"), &s.Settings.AIAPIKey, md3e.TextFieldOptions{
+					Variant:       md3e.TextFieldOutlined,
+					Label:         "API Key（同步保存至本地 0600 权限 ai-config.json）",
+					Placeholder:   "sk-...",
+					LeadingIcon:   symbols.VpnKey.Draw,
+					TrailingIcon:  keyIcon,
+					TrailingLabel: keyLabel,
+					Password:      !s.Settings.ShowAPIKey,
+					OnTrailing: func() {
+						s.Settings.ShowAPIKey = !s.Settings.ShowAPIKey
+					},
+				})
+
+				md3e.Checkbox(c.Key("settings-ai-captcha"), &s.Settings.AutoFillCaptcha, md3e.CheckboxOptions{
+					Label: "登录页加载验证码后自动调用视觉模型识码",
+				})
+
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+					if md3e.Button(c.Key("settings-save-btn"), "保存配置", md3e.ButtonOptions{
+						Variant:     md3e.ButtonFilled,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Save.Draw,
+					}).Clicked() {
+						_ = s.SaveSettings()
+					}
+					testLabel := "测试 AI 连接"
+					if s.Settings.TestingAI {
+						testLabel = "测试中…"
+					}
+					if md3e.Button(c.Key("settings-test-ai-btn"), testLabel, md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Bolt.Draw,
+						Disabled:    s.Settings.TestingAI,
+					}).Clicked() {
+						s.TestAIConnection()
+					}
+					if s.Settings.SaveMessage != "" {
+						md3e.TextWith(c, s.Settings.SaveMessage, md3e.TextOptions{
+							Role:  tokens.LabelMedium,
+							Color: cs.Primary,
+						})
+					}
+				})
+
+				if s.Settings.AITestMessage != "" {
+					msgCol := cs.Error
+					if s.Settings.AITestOK {
+						msgCol = theme.SuccessColors(th.Dark).Accent
+					}
+					md3e.TextWith(c, s.Settings.AITestMessage, md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: msgCol,
+					})
+				}
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+		buildSettingsServices(c, s)
+	})
+}

@@ -1,0 +1,443 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/feedback"
+	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/core/store"
+	"github.com/Glassous/BetterHRBUST/core/update"
+)
+
+type LoadState[T any] struct {
+	Value   T
+	Error   string
+	Busy    bool
+	Ready   bool
+	request *context.CancelFunc
+}
+
+func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(context.Context) (T, error), receive func(T)) {
+	if dst.request != nil {
+		(*dst.request)()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	dst.request = &cancel
+	dst.Busy, dst.Ready, dst.Error = true, false, ""
+	s.runAsync(func() {
+		defer cancel()
+		value, err := work(ctx)
+		s.Dispatch(func() {
+			if dst.request != &cancel {
+				return
+			}
+			dst.request = nil
+			dst.Busy = false
+			if err != nil {
+				dst.Error = err.Error()
+				if errors.Is(err, campus.ErrSessionExpired) {
+					dst.Error = "教务会话已过期，请重新登录"
+				}
+				return
+			}
+			dst.Value, dst.Ready = value, true
+			if receive != nil {
+				receive(value)
+			}
+		})
+	})
+}
+
+func resetLoad[T any](dst *LoadState[T]) {
+	if dst.request != nil {
+		(*dst.request)()
+	}
+	*dst = LoadState[T]{}
+}
+
+func (s *State) resetCampusPages() {
+	preferred := s.Classroom.Preferred
+	resetLoad(&s.Classroom.Options)
+	resetLoad(&s.Classroom.Buildings)
+	resetLoad(&s.Classroom.Schedule)
+	resetLoad(&s.Evaluation.Tasks)
+	resetLoad(&s.Evaluation.Form)
+	resetLoad(&s.Evaluation.Result)
+	resetLoad(&s.Evaluation.Submission)
+	resetLoad(&s.CourseSearch.Results)
+	resetLoad(&s.SkillTests)
+	s.Classroom = ClassroomState{Preferred: preferred, MinSpan: academic.ClassroomMinFreeSpan}
+	s.Evaluation = EvaluationState{}
+}
+
+type ClassroomState struct {
+	Options                            LoadState[campus.ClassroomQueryOptions]
+	Buildings                          LoadState[campus.ClassroomQueryOptions]
+	Schedule                           LoadState[campus.ClassroomWeekSchedule]
+	Area, Building, Week, Day, MinSpan int
+	RoomQuery                          string
+	FreeOnly                           bool
+	DetailOpen                         bool
+	Selected                           academic.ClassroomRoom
+	Preferred                          string
+}
+
+func (s *State) FetchClassroomOptions() {
+	cs := &s.Classroom
+	resetLoad(&cs.Buildings)
+	resetLoad(&cs.Schedule)
+	load(s, &cs.Options, 30*time.Second, s.Campus.ClassroomQueryOptions, func(result campus.ClassroomQueryOptions) {
+		cs.Area = 0
+		cs.Week = 0
+		week, _ := academic.TeachingWeekOn(s.Clock.Today)
+		for i, option := range result.Weeks {
+			if option.ID == week {
+				cs.Week = i
+				break
+			}
+		}
+		if len(result.Areas) != 0 {
+			s.fetchClassroomBuildings(0, true)
+		}
+	})
+}
+
+func (s *State) FetchClassroomBuildings(index int) {
+	s.fetchClassroomBuildings(index, false)
+}
+
+func (s *State) fetchClassroomBuildings(index int, findPreferredCampus bool) {
+	cs := &s.Classroom
+	areas := cs.Options.Value.Areas
+	if index < 0 || index >= len(areas) {
+		return
+	}
+	cs.Area, cs.Building = index, 0
+	resetLoad(&cs.Schedule)
+	preferred := cs.Preferred
+	selectedArea := index
+	findBuilding := func(result campus.ClassroomQueryOptions) int {
+		for i, building := range result.Buildings {
+			if building.ID == preferred {
+				return i
+			}
+		}
+		return -1
+	}
+	load(s, &cs.Buildings, 30*time.Second, func(ctx context.Context) (campus.ClassroomQueryOptions, error) {
+		first, err := s.Campus.ClassroomBuildings(ctx, areas[index].ID)
+		if err != nil || !findPreferredCampus || preferred == "" || findBuilding(first) >= 0 {
+			return first, err
+		}
+		for i, area := range areas {
+			if i == index || ctx.Err() != nil {
+				continue
+			}
+			result, err := s.Campus.ClassroomBuildings(ctx, area.ID)
+			if err == nil && findBuilding(result) >= 0 {
+				selectedArea = i
+				return result, nil
+			}
+		}
+		return first, nil
+	}, func(result campus.ClassroomQueryOptions) {
+		cs.Area, cs.Building = selectedArea, max(0, findBuilding(result))
+		if len(result.Buildings) != 0 {
+			s.FetchClassroomWeek()
+		}
+	})
+}
+
+func (s *State) FetchClassroomWeek() {
+	cs := &s.Classroom
+	options := cs.Options.Value
+	buildings := cs.Buildings.Value.Buildings
+	if cs.Buildings.Busy || len(options.Areas) == 0 || len(options.Weeks) == 0 || len(buildings) == 0 {
+		return
+	}
+	area, building, week := options.Areas[cs.Area].ID, buildings[cs.Building].ID, options.Weeks[cs.Week].ID
+	load(s, &cs.Schedule, 90*time.Second, func(ctx context.Context) (campus.ClassroomWeekSchedule, error) {
+		return s.Campus.ClassroomWeekSchedule(ctx, area, building, week)
+	}, nil)
+}
+
+func (s *State) SaveClassroomBuilding() {
+	buildings := s.Classroom.Buildings.Value.Buildings
+	if s.Classroom.Buildings.Busy || len(buildings) == 0 {
+		return
+	}
+	id := buildings[s.Classroom.Building].ID
+	if !s.DisableIO {
+		if _, err := s.Writer.Apply(store.Patch{Set: map[string]string{model.KeyClassroomDefaultBuilding: id}}); err != nil {
+			s.Toast("保存默认教学楼失败：" + err.Error())
+			return
+		}
+	}
+	s.Classroom.Preferred = id
+	s.Toast("已设为默认教学楼")
+}
+
+type EvaluationState struct {
+	Tasks                   LoadState[[]campus.EvaluationTask]
+	Form                    LoadState[campus.EvaluationForm]
+	Result                  LoadState[campus.EvaluationResultTable]
+	Submission              LoadState[int]
+	Selected                map[string]bool
+	Settings                campus.EvaluationSettings
+	ResultOpen, ConfirmOpen bool
+	ShowCompleted           bool
+	Rating                  int
+	Comment                 string
+	Progress                string
+	Message                 string
+}
+
+func (s *State) FetchEvaluations() {
+	load(s, &s.Evaluation.Tasks, 30*time.Second, s.Campus.EvaluationTasks, nil)
+}
+
+func (s *State) FetchEvaluationForm(task campus.EvaluationTask) {
+	es := &s.Evaluation
+	load(s, &es.Form, 30*time.Second, func(ctx context.Context) (campus.EvaluationForm, error) {
+		return s.Campus.EvaluationForm(ctx, task.URL)
+	}, func(form campus.EvaluationForm) {
+		es.Settings = campus.EvaluationSettings{
+			Ratings: make([]int, len(form.Groups)), Comments: make([]string, len(form.Comments)),
+		}
+		for i := range es.Settings.Ratings {
+			es.Settings.Ratings[i] = -1
+		}
+		if es.Selected == nil {
+			es.Selected = make(map[string]bool)
+		}
+		es.Selected[task.Key] = true
+		es.Comment, es.Message = "", ""
+		es.Rating = 0
+	})
+}
+
+func (s *State) OpenEvaluationResult(task campus.EvaluationTask) {
+	s.Evaluation.ResultOpen = true
+	load(s, &s.Evaluation.Result, 30*time.Second, func(ctx context.Context) (campus.EvaluationResultTable, error) {
+		return s.Campus.EvaluationResult(ctx, task.ResultURL)
+	}, nil)
+}
+
+func (s *State) SelectedEvaluations() []campus.EvaluationTask {
+	var tasks []campus.EvaluationTask
+	for _, task := range s.Evaluation.Tasks.Value {
+		if task.Pending && s.Evaluation.Selected[task.Key] {
+			tasks = append(tasks, task)
+		}
+	}
+	return tasks
+}
+
+func (s *State) ConfirmEvaluations() {
+	es := &s.Evaluation
+	es.Message = ""
+	if !es.Form.Ready || len(s.SelectedEvaluations()) == 0 {
+		es.Message = "请选择待评任务并加载问卷模板"
+		return
+	}
+	if _, err := campus.BuildEvaluationBody(es.Form.Value, es.Settings); err != nil {
+		es.Message = err.Error()
+		return
+	}
+	es.ConfirmOpen = true
+}
+
+func (s *State) SubmitEvaluations() {
+	es := &s.Evaluation
+	if !es.ConfirmOpen || es.Submission.Busy {
+		return
+	}
+	es.ConfirmOpen = false
+	tasks, form := s.SelectedEvaluations(), es.Form.Value
+	settings := campus.EvaluationSettings{
+		Ratings: append([]int(nil), es.Settings.Ratings...), Comments: append([]string(nil), es.Settings.Comments...),
+	}
+	es.Progress = "正在核验任务与问卷"
+	load(s, &es.Submission, 5*time.Minute, func(ctx context.Context) (int, error) {
+		count, err := s.Campus.SubmitEvaluationBatch(ctx, tasks, form, settings, func(task campus.EvaluationTask, stage string) {
+			s.Dispatch(func() {
+				if ctx.Err() == nil {
+					es.Progress = task.Course + " · " + task.Teacher + " · " + stage
+				}
+			})
+		})
+		if err != nil {
+			err = fmt.Errorf("已完成 %d 项，请刷新任务核对：%w", count, err)
+		}
+		return count, err
+	}, func(count int) {
+		es.Selected = nil
+		es.Progress = fmt.Sprintf("已完成 %d 项评教", count)
+		s.FetchEvaluations()
+	})
+}
+
+type ProcessState struct {
+	Data                 academic.TeachingProcessData
+	Error                string
+	Semester, Campus     int
+	ClassName, Filter    string
+	GuessedClass         string
+	GuessedCampus        string
+	GuessConfirmed       bool
+	ShowSame, ShowLegend bool
+	ShowAllClasses       bool
+	PickerOpen           bool
+}
+
+type ResourceState struct {
+	Catalog        academic.ResourceCatalog
+	Error          string
+	Category, Page int
+	Keyword        string
+	DetailOpen     bool
+	Selected       academic.ResourceItem
+}
+
+func (s *State) initOfflinePages() {
+	data, err := academic.LoadTeachingProcess()
+	s.Process.Data = data
+	if err != nil {
+		s.Process.Error = err.Error()
+	}
+	for i, semester := range data.Semesters {
+		if _, ok := academic.ProcessWeekIndexOn(semester.Weeks, s.Clock.Today); ok {
+			s.Process.Semester = i
+			break
+		}
+	}
+	s.MatchProcessClass()
+	catalog, err := academic.LoadResources()
+	s.Resources.Catalog = catalog
+	if err != nil {
+		s.Resources.Error = err.Error()
+	}
+}
+
+func (s *State) MatchProcessClass() {
+	p := &s.Process
+	if len(p.Data.Semesters) == 0 {
+		return
+	}
+	p.Campus, p.ClassName, p.Filter = 0, "", ""
+	p.GuessedClass, p.GuessedCampus, p.GuessConfirmed = "", "", false
+	semester := p.Data.Semesters[p.Semester]
+	profile := s.Snapshot.Profile()
+	match, ok := academic.PickBestClass(&profile, academic.SemesterClassCandidates(semester))
+	if !ok || !match.Confident {
+		return
+	}
+	for i, campus := range semester.Campuses {
+		if campus.Name == match.Campus {
+			p.Campus, p.ClassName = i, match.Name
+			p.GuessedClass, p.GuessedCampus = match.Name, match.Campus
+			break
+		}
+	}
+}
+
+type CatalogSearchState struct {
+	Mode, KeywordType int
+	Keyword           string
+	Results           LoadState[campus.CourseSearchResult]
+	Selected          *campus.CourseSearchItem
+	DetailOpen        bool
+}
+
+func (s *State) SearchCourses() {
+	draft := &s.CourseSearch
+	keyword := strings.TrimSpace(draft.Keyword)
+	if keyword == "" {
+		draft.Results.Error = "请输入课程名称或课程号"
+		return
+	}
+	kind := campus.CourseKeywordName
+	if draft.KeywordType == 1 {
+		kind = campus.CourseKeywordID
+	}
+	load(s, &draft.Results, 30*time.Second, func(ctx context.Context) (campus.CourseSearchResult, error) {
+		return s.Campus.SearchCourses(ctx, keyword, kind)
+	}, nil)
+}
+
+func (s *State) FetchSkillTests() {
+	load(s, &s.SkillTests, 30*time.Second, s.Campus.SkillTestScores, nil)
+}
+
+type FeedbackState struct {
+	Open    bool
+	Draft   feedback.Payload
+	Receipt LoadState[feedback.Receipt]
+}
+
+func (s *State) SubmitFeedback() {
+	draft := s.Feedback.Draft
+	if draft.Anonymous {
+		draft.Contact, draft.Signature = "", ""
+	}
+	if s.Feedback.Receipt.Busy {
+		return
+	}
+	if err := feedback.ValidatePayload(draft); err != nil {
+		s.Feedback.Receipt.Error = err.Error()
+		return
+	}
+	load(s, &s.Feedback.Receipt, 30*time.Second, func(ctx context.Context) (feedback.Receipt, error) {
+		return s.FeedbackClient.Submit(ctx, draft)
+	}, func(feedback.Receipt) {
+		s.Feedback.Draft = feedback.Payload{Anonymous: true}
+	})
+}
+
+func (s *State) CheckUpdate() {
+	load(s, &s.Update, 30*time.Second, func(ctx context.Context) (update.CheckResult, error) {
+		return s.UpdateClient.CheckUpdate(ctx, AppVersion)
+	}, nil)
+}
+
+func (s *State) SearchPortal() {
+	keyword := strings.TrimSpace(s.Portal.Keyword)
+	if keyword == "" {
+		s.Portal.Search.Error = "请输入搜索关键词"
+		return
+	}
+	base := s.Config.EffectiveAcademicBase()
+	load(s, &s.Portal.Search, 30*time.Second, func(ctx context.Context) ([]campus.PortalArticleItem, error) {
+		return campus.SearchPortal(ctx, base, keyword, "")
+	}, nil)
+}
+
+func (s *State) OpenPortalPage(page campus.PortalPage) {
+	base := s.Config.EffectiveAcademicBase()
+	s.Portal.ActiveArticle = nil
+	s.Portal.ActiveURL = campus.HomepageBaseFromAcademic(base) + "info.do?columnId=" + strconv.Itoa(page.ColumnID)
+	s.Portal.DetailOpen = true
+	s.Portal.DetailLoading, s.Portal.DetailError = true, ""
+	s.runAsync(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		result, err := campus.FetchPortalColumnPage(ctx, base, strconv.Itoa(page.ColumnID))
+		s.Dispatch(func() {
+			s.Portal.DetailLoading = false
+			if err != nil {
+				s.Portal.DetailError = err.Error()
+			} else if result.Article == nil {
+				s.Portal.DetailError = "此栏目请在浏览器查看"
+			} else {
+				s.Portal.ActiveArticle = result.Article
+			}
+		})
+	})
+}

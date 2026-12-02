@@ -1,0 +1,198 @@
+name: Build Desktop (Native Go)
+
+# 纯 Go 原生桌面端（Zero WebView · 零 CGO）门禁与五目标交叉编译验证：
+#   check job → gofmt + 无本地 replace 校验 + core/desktop vet + go tool mygo vet + 单元测试
+#   build job → 覆盖 windows/amd64、linux/amd64、linux/arm64、darwin/amd64、darwin/arm64
+# 与现有 Tauri 构建（build-desktop.yml）完全隔离，仅在改动相关目录时触发。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'core/**'
+      - 'desktop/**'
+      - 'shared/school-calendar.json'
+      - '.github/workflows/build-desktop-native.yml'
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'desktop/**'
+      - 'shared/school-calendar.json'
+      - '.github/workflows/build-desktop-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 检查与测试
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            desktop/go.sum
+
+      - name: 校验格式
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l core desktop)"
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未格式化，请执行 gofmt -w core desktop ："
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: 校验桌面模块无本地绝对路径 replace
+        run: |
+          set -euo pipefail
+          if grep -Eq 'replace[[:space:]]+github\.com/imicola/mygo-md3e[[:space:]]*=>' desktop/go.mod; then
+            echo "::error::desktop/go.mod 仍包含本地 mygo-md3e replace，请移除并锁定远端版本"
+            exit 1
+          fi
+
+      - name: 静态检查与单元测试（core）
+        working-directory: core
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: 静态检查与单元测试（desktop）
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go tool mygo vet
+          go test -count=1 ./...
+
+  build:
+    name: 构建 ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            desktop/go.sum
+
+      - name: 计算注入版本号与打包版本号
+        id: version
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          raw="$(git describe --tags --always 2>/dev/null || echo dev)"
+          mygo_ver="${raw#native-v}"
+          mygo_ver="${mygo_ver#v}"
+          if [[ ! "$mygo_ver" =~ ^[0-9] ]]; then
+            mygo_ver="0.0.0-ci.${mygo_ver}"
+          fi
+          echo "app=${raw}" >> "$GITHUB_OUTPUT"
+          echo "mygo=${mygo_ver}" >> "$GITHUB_OUTPUT"
+
+      - name: 纯 Go 交叉编译与 MyGo 打包验证
+        working-directory: desktop
+        env:
+          CGO_ENABLED: '0'
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          app_ver="${{ steps.version.outputs.app }}"
+          mygo_ver="${{ steps.version.outputs.mygo }}"
+
+          # 1. 原生 go tool mygo build 验证（不在 step env 导出 GOOS/GOARCH，避免 go tool 交叉编译 mygo CLI 自身导致 exec format error）
+          MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${app_ver}" \
+            go tool mygo build \
+              -platform "${TARGET_GOOS}/${TARGET_GOARCH}" \
+              -skip-installer \
+              -skip-dmg \
+              -version "${mygo_ver}"
+
+          # 2. 纯 Go 交叉编译单二进制验证并校验 Zero WebView / 零 CGO
+          mkdir -p "dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}"
+          bin="dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}/BetterHRBUST"
+          ldflags="-s -w -X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${app_ver}"
+          if [ "$TARGET_GOOS" = "windows" ]; then
+            bin="${bin}.exe"
+            ldflags="${ldflags} -H windowsgui"
+          fi
+          GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$ldflags" -o "$bin" ./cmd/betterhrbust
+
+          echo "=== 产物清单与体积（${TARGET_GOOS}/${TARGET_GOARCH}） ==="
+          ls -lh "$bin"
+          ls -lh "dist/${TARGET_GOOS}-${TARGET_GOARCH}"
+
+          echo "=== Zero WebView 与零 CGO 校验 ==="
+          python3 -c 'import json; cfg=json.load(open("mygo.json")); assert cfg["linux"]["webview"] is False, cfg'
+          echo "mygo.json linux.webview = false (OK)"
+
+          deps="$(GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}' ./cmd/betterhrbust)"
+          if grep -qx 'runtime/cgo' <<<"$deps"; then
+            echo "::error::检测到 runtime/cgo 依赖，违反纯 Go 零 CGO 约束"
+            exit 1
+          fi
+          echo "Go 依赖图零 runtime/cgo (OK)"
+
+          if [ "$TARGET_GOOS" = "linux" ]; then
+            deb_file="$(ls dist/${TARGET_GOOS}-${TARGET_GOARCH}/*.deb | head -n1)"
+            deb_deps="$(dpkg-deb -f "$deb_file" Depends)"
+            echo "DEB Depends: $deb_deps"
+            if echo "$deb_deps" | grep -qi 'webkit'; then
+              echo "::error::DEB 依赖意外包含 WebKit: $deb_deps"
+              exit 1
+            fi
+            if [ "$TARGET_GOARCH" = "amd64" ]; then
+              file "$bin"
+              ldd "$bin" || true
+              if ldd "$bin" 2>&1 | grep -qiE 'webkit|javascriptcore'; then
+                echo "::error::Linux 二进制存在非预期的 WebKit/WebView 依赖"
+                exit 1
+              fi
+            fi
+          fi
+
+      - name: 上传原生构建产物
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-native-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            desktop/dist/${{ matrix.goos }}-${{ matrix.goarch }}
+            desktop/dist/ci-bin/${{ matrix.goos }}-${{ matrix.goarch }}
+          if-no-files-found: error
+          retention-days: 14
