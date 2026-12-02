@@ -3,20 +3,39 @@ package com.glassous.betterhrbust.core.ui.components
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Refresh
@@ -26,22 +45,28 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -586,12 +611,27 @@ private fun <T> SolidSegmentedControl(
     }
 }
 
+private object SegmentedLensDefaults {
+    const val JellySpeed = 8f
+    const val JellyStretch = 0.25f
+    const val OverDrag = 0.35f
+    const val PullLimitRatio = 7f / 32f
+    const val PullStretch = 0.5f
+    val TrackSpring = DockSpringSpec(stiffness = 12_000f, dampingRatio = 1f)
+    val SettleSpring = DockSpringSpec(stiffness = 380f, dampingRatio = 0.66f)
+}
+
+private fun segmentedRubberBand(overshoot: Float, limit: Float): Float {
+    val pull = 1f - 1f / (abs(overshoot) * 0.55f / limit + 1f)
+    return limit * pull * if (overshoot < 0f) -1f else 1f
+}
+
 /**
- * 液态玻璃分段控件：半透明玻璃轨道 + 可滑动的玻璃透镜选中块。
+ * 液态玻璃分段控件：半透明玻璃轨道 + 可按住拖动/点击的玻璃透镜选中块。
  *
  * - 轨道与透镜各自独立采样 [backdrop]，均不嵌套玻璃，避免二次模糊发灰；
- * - 透镜宽度恒为一个选项槽位，切换时用空间动效平移，不改变任何布局；
- * - 文字层保持 `weight(1f)` 等分并承载点击，透镜仅作视觉层。
+ * - 物理手感与底部导航坞一致（弹簧追踪/回弹、快速滑动速度预测、果冻拉伸、越界橡皮筋、触感反馈与文字逐像素染色），
+ *   按压/拖动时不放大。
  */
 @Composable
 private fun <T> GlassSegmentedControl(
@@ -602,6 +642,7 @@ private fun <T> GlassSegmentedControl(
     backdrop: LayerBackdrop
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val inset = 4.dp
     val insetPx = with(density) { inset.toPx() }
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -613,21 +654,141 @@ private fun <T> GlassSegmentedControl(
         .copy(alpha = if (isDarkSurface) 0.34f else 0.38f)
 
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    // 控件整体宽度在首次布局后测得（含内边距）；未测前不绘制透镜，避免从 0 位置滑入
-    var trackWidthPx by remember { mutableIntStateOf(0) }
-    val slotWidth = if (trackWidthPx > 0) {
-        val slotPx = ((trackWidthPx - insetPx * 2f) / options.size).coerceAtLeast(0f)
-        with(density) { slotPx.toDp() }
-    } else {
-        0.dp
-    }
-    val lensOffset by animateDpAsState(
-        targetValue = slotWidth * selectedIndex,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "segmentedLensOffset"
-    )
+    val lens = rememberResettableSpring(selectedIndex.toFloat())
+    val stretch = rememberResettableSpring(0f)
+    var pressedIndex = remember { mutableListOf<Int?>(null) }
 
-    Box(modifier = modifier.onSizeChanged { trackWidthPx = it.width }) {
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOptions by rememberUpdatedState(options)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(selectedIndex) {
+        if (pressedIndex[0] == null && lens.target != selectedIndex.toFloat()) {
+            lens.springTo(selectedIndex.toFloat(), SegmentedLensDefaults.SettleSpring)
+        }
+    }
+
+    val unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
+                val pull = stretch.value
+                scaleX = 1f + abs(pull) / size.width * SegmentedLensDefaults.PullStretch
+                translationX = pull
+            }
+            .pointerInput(options.size) {
+                val count = options.size
+                val lastIndex = count - 1
+
+                fun indexAt(position: Float): Int = position.roundToInt().coerceIn(0, lastIndex)
+
+                fun positionAt(x: Float, width: Float): Float {
+                    val extent = ((width - insetPx * 2f) / count).coerceAtLeast(1f)
+                    val raw = (x - insetPx) / extent - 0.5f
+                    return when {
+                        raw < 0f -> segmentedRubberBand(raw, SegmentedLensDefaults.OverDrag)
+                        raw > lastIndex ->
+                            lastIndex + segmentedRubberBand(raw - lastIndex, SegmentedLensDefaults.OverDrag)
+                        else -> raw
+                    }
+                }
+
+                fun settleReleasedLens(commit: Boolean) {
+                    val index = pressedIndex[0] ?: return
+                    pressedIndex[0] = null
+                    stretch.springTo(0f, SegmentedLensDefaults.SettleSpring)
+                    if (!commit) {
+                        lens.springTo(currentSelectedIndex.toFloat(), SegmentedLensDefaults.SettleSpring)
+                        return
+                    }
+                    lens.springTo(index.toFloat(), SegmentedLensDefaults.SettleSpring)
+                    if (index != currentSelectedIndex) {
+                        currentOnSelect(currentOptions[index].first)
+                    }
+                }
+
+                awaitPointerEventScope {
+                    while (true) {
+                        val down: PointerInputChange = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val barWidth = size.width.toFloat()
+                        val downX = down.position.x
+                        val tracker = VelocityTracker()
+                        tracker.addPosition(down.uptimeMillis, down.position)
+                        var wasDragging = false
+
+                        val pressIndex = indexAt(positionAt(downX, barWidth))
+                        pressedIndex[0] = pressIndex
+                        lens.springTo(pressIndex.toFloat(), SegmentedLensDefaults.SettleSpring)
+
+                        var released = false
+                        while (!released) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                settleReleasedLens(commit = false)
+                                break
+                            }
+                            if (change.changedToUpIgnoreConsumed()) {
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                if (wasDragging) {
+                                    val anchor = pressedIndex[0] ?: pressIndex
+                                    val extent = ((barWidth - insetPx * 2f) / count).coerceAtLeast(1f)
+                                    val velocityX = tracker.calculateVelocity().x
+                                    val lead = velocityX / extent * 0.1f
+                                    val projected = (lens.target + lead)
+                                        .roundToInt()
+                                        .coerceIn(anchor - 1, anchor + 1)
+                                        .coerceIn(0, lastIndex)
+                                    if (projected != pressedIndex[0]) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pressedIndex[0] = projected
+                                    }
+                                } else {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                settleReleasedLens(commit = true)
+                                change.consume()
+                                released = true
+                                break
+                            }
+                            if (!change.pressed) {
+                                settleReleasedLens(commit = false)
+                                released = true
+                                break
+                            }
+                            val positionX = change.position.x
+                            val deltaX = positionX - downX
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            if (!wasDragging && abs(deltaX) > viewConfiguration.touchSlop) {
+                                wasDragging = true
+                            }
+                            if (wasDragging) {
+                                val overshoot = positionX - positionX.coerceIn(0f, barWidth)
+                                stretch.springTo(
+                                    segmentedRubberBand(
+                                        overshoot,
+                                        minOf(size.width, size.height) * SegmentedLensDefaults.PullLimitRatio,
+                                    ),
+                                    SegmentedLensDefaults.TrackSpring,
+                                )
+                                val position = positionAt(positionX, barWidth)
+                                lens.springTo(position, SegmentedLensDefaults.TrackSpring)
+                                val index = indexAt(position)
+                                if (index != pressedIndex[0]) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pressedIndex[0] = index
+                                }
+                            }
+                            change.consume()
+                        }
+                    }
+                }
+            }
+    ) {
         // ① 玻璃轨道
         Box(
             modifier = Modifier
@@ -643,55 +804,117 @@ private fun <T> GlassSegmentedControl(
                     chromaticAberration = true
                 )
         )
-        // ② 玻璃透镜（独立层级，直接采样内容层）
-        if (slotWidth > 0.dp) {
-            Box(modifier = Modifier.matchParentSize().padding(inset)) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = lensOffset)
-                        .width(slotWidth)
-                        .fillMaxHeight()
-                        .glassSurface(
-                            backdrop = backdrop,
-                            shape = { AppShapes.Pill },
-                            tintColor = lensTintColor,
-                            blurRadius = 6.dp,
-                            refractionHeight = 12.dp,
-                            refractionAmount = 28.dp,
-                            depthEffect = true,
-                            chromaticAberration = true
+        // ② 玻璃透镜（独立层级，跟随弹簧位置与速度果冻形变，不放大）
+        Box(modifier = Modifier.matchParentSize().padding(inset)) {
+            Box(
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val slotWidthPx = constraints.maxWidth.toFloat() / options.size.coerceAtLeast(1)
+                        val heightPx = constraints.maxHeight.toFloat()
+                        val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
+                            .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
+                        val width = slotWidthPx * (1f + jelly)
+                        val height = heightPx * (1f - jelly / 2f)
+                        val left = (lens.value + 0.5f) * slotWidthPx - width / 2f
+                        val top = (heightPx - height) / 2f
+                        val placeable = measurable.measure(
+                            Constraints.fixed(
+                                width = width.roundToInt().coerceAtLeast(0),
+                                height = height.roundToInt().coerceAtLeast(0),
+                            )
                         )
-                )
-            }
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.placeRelative(left.roundToInt(), top.roundToInt())
+                        }
+                    }
+                    .glassSurface(
+                        backdrop = backdrop,
+                        shape = { AppShapes.Pill },
+                        tintColor = lensTintColor,
+                        blurRadius = 6.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 28.dp,
+                        depthEffect = true,
+                        chromaticAberration = true
+                    )
+            )
         }
-        // ③ 文字与命中层
+        // ③ 文字层：透镜外渲染未选中色，透镜内逐像素裁剪染色为主容器色
         Row(
             modifier = Modifier.padding(inset),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            options.forEach { (value, label) ->
+            options.forEachIndexed { index, (value, label) ->
                 val isSelected = value == selected
-                val content by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                    label = "segmentedContent"
-                )
+                val tintPaint = remember { Paint() }
+                val tintFilter = remember(selectedTextColor) {
+                    ColorFilter.tint(selectedTextColor, BlendMode.SrcIn)
+                }
+                val lensPath = remember { Path() }
+                val outsidePath = remember { Path() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(AppShapes.Pill)
-                        .clickable { if (!isSelected) onSelect(value) }
+                        .semantics {
+                            role = Role.Tab
+                            semanticsSelected = isSelected
+                        }
+                        .drawWithContent {
+                            val width = size.width
+                            val height = size.height
+                            if (width <= 0f || height <= 0f) {
+                                drawContent()
+                                return@drawWithContent
+                            }
+                            val position = lens.value - index
+                            val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
+                                .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
+                            val lensWidth = width * (1f + jelly)
+                            val lensHeight = height * (1f - jelly / 2f)
+                            val lensLeft = (position + 0.5f) * width - lensWidth / 2f
+                            val lensTop = (height - lensHeight) / 2f
+
+                            if (lensLeft >= width || lensLeft + lensWidth <= 0f) {
+                                drawContent()
+                                return@drawWithContent
+                            }
+
+                            lensPath.reset()
+                            lensPath.addRoundRect(
+                                RoundRect(
+                                    rect = Rect(
+                                        lensLeft,
+                                        lensTop,
+                                        lensLeft + lensWidth,
+                                        lensTop + lensHeight,
+                                    ),
+                                    cornerRadius = CornerRadius(minOf(lensWidth, lensHeight) / 2f),
+                                )
+                            )
+
+                            outsidePath.reset()
+                            outsidePath.fillType = PathFillType.EvenOdd
+                            outsidePath.addRect(Rect(Offset.Zero, size))
+                            outsidePath.addPath(lensPath)
+                            clipPath(outsidePath) {
+                                this@drawWithContent.drawContent()
+                            }
+
+                            tintPaint.colorFilter = tintFilter
+                            val canvas = drawContext.canvas
+                            canvas.saveLayer(Rect(Offset.Zero, size), tintPaint)
+                            clipPath(lensPath) {
+                                this@drawWithContent.drawContent()
+                            }
+                            canvas.restore()
+                        }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = content,
+                        color = unselectedTextColor,
                         maxLines = 1
                     )
                 }

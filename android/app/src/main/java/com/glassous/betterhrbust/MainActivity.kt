@@ -72,6 +72,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.glassous.betterhrbust.core.model.AuthState
+import com.glassous.betterhrbust.data.repository.AccountSwitchedException
+import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
@@ -1228,6 +1230,8 @@ fun MainPagerScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val preferencesManager = remember { BetterHrbustApp.instance.preferencesManager }
+    val academicRepo = remember { BetterHrbustApp.instance.academicRepository }
+    val prefs by preferencesManager.preferencesFlow.collectAsState(initial = null)
     val initialPage = (pendingTab ?: 0).coerceIn(0, TopLevelDestination.entries.lastIndex)
     val pagerState = rememberPagerState(
         initialPage = initialPage,
@@ -1235,8 +1239,22 @@ fun MainPagerScreen(
     )
     var tabIndex by rememberSaveable { mutableStateOf(initialPage) }
     var academicSubTab by rememberSaveable { mutableStateOf(0) }
+    var academicSubTabUserSelected by rememberSaveable { mutableStateOf(false) }
     var timetableOpenRequest by remember { mutableStateOf(0) }
     val currentTab = tabIndex
+
+    // 初始进入「学业」页时：若当前有待考日程则默认进入「考试日程」，否则显示「成绩单」
+    LaunchedEffect(prefs?.studentId) {
+        val studentId = prefs?.studentId ?: return@LaunchedEffect
+        try {
+            academicRepo.getExams(studentId, cacheOnly = true).collect { res ->
+                if (!academicSubTabUserSelected && res is Resource.Success) {
+                    academicSubTab = if (res.data.any { it.isUpcoming }) 1 else 0
+                }
+            }
+        } catch (_: AccountSwitchedException) {
+        }
+    }
 
     // 平板端：导航坞竖排在左侧，页面内容让位其宽度 + 左侧安全距离（见 pagerModifier）
     val isTablet = isTabletDevice()
@@ -1291,10 +1309,12 @@ fun MainPagerScreen(
                 is TimetableRoute, TimetableRoute -> 1
                 is AcademicHubRoute, AcademicHubRoute -> 2
                 is ScoresRoute, ScoresRoute -> {
+                    academicSubTabUserSelected = true
                     academicSubTab = 0
                     2
                 }
                 is ExamsRoute, ExamsRoute -> {
+                    academicSubTabUserSelected = true
                     academicSubTab = 1
                     2
                 }
@@ -1310,7 +1330,12 @@ fun MainPagerScreen(
         }
     }
     val onTimetableOpenNotice = remember { { latestOnOpenNoticeImport(null) } }
-    val onAcademicSubTabChange = remember { { idx: Int -> academicSubTab = idx } }
+    val onAcademicSubTabChange = remember {
+        { idx: Int ->
+            academicSubTabUserSelected = true
+            academicSubTab = idx
+        }
+    }
     val onMineProfile = remember { { latestOnOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) } }
     val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) } }
     val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) } }

@@ -367,7 +367,7 @@ fun ExamsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "已结束考试 (${finishedExams.size} 门)",
+                                            text = "全部考试 (${examList.size} 门)",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -375,7 +375,7 @@ fun ExamsScreen(
                                         )
                                         Icon(
                                             Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = "查看历史考试",
+                                            contentDescription = "查看全部考试",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )

@@ -99,7 +99,7 @@ fun ExamHistoryScreen(
 
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "已结束考试与筛选", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = "全部考试", onBack = onBack) }
     ) {
         when {
             isLoading -> LoadingView(message = "正在加载考试记录...")
