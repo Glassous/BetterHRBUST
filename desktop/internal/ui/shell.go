@@ -300,11 +300,7 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 				PressedScale:   0.975,
 				Label:          "用户账号状态",
 				OnClick: func() {
-					if s.Snapshot.LoggedIn() {
-						s.Navigate("profile")
-					} else {
-						s.Navigate("login")
-					}
+					s.Navigate("login")
 				},
 			}).FillWidth()
 
@@ -358,11 +354,7 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 				Variant: md3e.IconButtonStandard,
 				Size:    tokens.SizeXS,
 			}).Clicked() {
-				if s.Snapshot.LoggedIn() {
-					s.Navigate("profile")
-				} else {
-					s.Navigate("login")
-				}
+				s.Navigate("login")
 			}
 			if md3e.IconButton(c.Key("sidebar-expand-btn"), "展开导航栏", symbols.Menu.Draw, md3e.IconButtonOptions{
 				Variant: md3e.IconButtonStandard,

@@ -1,0 +1,2 @@
+; 请求管理员权限，避免安装到受保护目录或写入相关位置时因权限不足导致失败
+RequestExecutionLevel admin

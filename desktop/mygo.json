@@ -6,10 +6,11 @@
   "license": "MIT",
   "main": "./cmd/betterhrbust",
   "icon": "resources/icon.png",
-  "resourcesExclude": ["icon.png"],
+  "resourcesExclude": ["icon.png", "windows/**"],
   "out": "dist",
   "windows": {
-    "displayName": "BetterHRBUST"
+    "displayName": "BetterHRBUST",
+    "installerInclude": "resources/windows/installer.nsh"
   },
   "linux": {
     "webview": false,

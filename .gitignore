@@ -50,6 +50,7 @@ staging/
 desktop/bin/
 desktop/dist/
 desktop/.mygo/
+desktop/release-out/
 
 # ---------- 编辑器与 IDE ----------
 .vscode/*
