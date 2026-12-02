@@ -46,6 +46,11 @@ desktop-tauri/.tmp-all-platforms/
 # CI 汇总 job 存放两个平台产物的中转目录
 staging/
 
+# 纯 Go 原生桌面端（desktop/）构建与 MyGo 打包产物
+desktop/bin/
+desktop/dist/
+desktop/.mygo/
+
 # ---------- 编辑器与 IDE ----------
 .vscode/*
 !.vscode/extensions.json
