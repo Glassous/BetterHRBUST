@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ScoreItem
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ScoresScreen(
     embedded: Boolean = false,
+    embeddedTopPadding: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -234,13 +236,15 @@ fun ScoresScreen(
             AppPullToRefreshBox(
                 isRefreshing = isRefreshing || isSyncing,
                 onRefresh = { refreshAll() },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                // 嵌入学业页时指示器需落在悬浮页头下方
+                indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
-                        top = if (embedded) 8.dp else LocalTopContentInset.current + 32.dp,
+                        top = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 32.dp,
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {

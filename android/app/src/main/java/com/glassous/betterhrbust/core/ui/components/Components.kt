@@ -3,6 +3,7 @@ package com.glassous.betterhrbust.core.ui.components
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -27,9 +28,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +46,7 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -95,6 +102,18 @@ fun PageHeaderTitle(
 
 /** 固定顶栏内容区高度（不含状态栏安全区）。 */
 val PageTopBarHeight = 56.dp
+
+/**
+ * 固定顶栏 / 悬浮页头的边缘过渡笔刷：
+ * 顶部保持接近不透明（0.88），向下平滑衰减到完全透明，
+ * 让上滑的内容自然羽化融入页头，避免出现硬切边。
+ */
+fun topBarFadeBrush(backgroundColor: Color): Brush = Brush.verticalGradient(
+    0.00f to backgroundColor.copy(alpha = 0.88f),
+    0.55f to backgroundColor.copy(alpha = 0.72f),
+    0.84f to backgroundColor.copy(alpha = 0.36f),
+    1.00f to backgroundColor.copy(alpha = 0f)
+)
 
 /**
  * 固定顶栏占用的上边距：给滚动列表的 `contentPadding.top` 用。
@@ -185,12 +204,7 @@ fun FixedPageTopBar(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
-    val barFadeBrush = Brush.verticalGradient(
-        0.00f to backgroundColor.copy(alpha = 0.88f),
-        0.55f to backgroundColor.copy(alpha = 0.72f),
-        0.84f to backgroundColor.copy(alpha = 0.36f),
-        1.00f to backgroundColor.copy(alpha = 0f)
-    )
+    val barFadeBrush = remember(backgroundColor) { topBarFadeBrush(backgroundColor) }
     val sharedScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalSecondaryAnimatedVisibilityScope.current
     val pageOrigin = LocalSecondaryPageOrigin.current
@@ -480,11 +494,41 @@ private fun StatEntryCell(
 /**
  * MD3E 单选分段控件：胶囊轨道 + 内嵌胶囊滑块。
  *
- * 选中项以 `primary` 实心胶囊表达，未选中项在 `surfaceContainerHighest`
- * 轨道上保持低对比；切换只改变颜色（Effects 动效），不改变布局。
+ * 默认使用实心材质（`surfaceContainerHighest` 轨道 + `primary` 实心选中块），
+ * 传 [liquidGlass] = true 时改为液态玻璃轨道 + 玻璃透镜滑块：
+ * 直接采样 [LocalPageContentBackdrop]（即其下方可滚动内容），
+ * 模糊与折射参数与底部导航坞保持一致。
  */
 @Composable
 fun <T> SegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    liquidGlass: Boolean = false
+) {
+    val contentBackdrop = if (liquidGlass) LocalPageContentBackdrop.current else null
+    if (options.isNotEmpty() && contentBackdrop != null && liquidGlassSurfaceAvailable(contentBackdrop)) {
+        GlassSegmentedControl(
+            options = options,
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier,
+            backdrop = contentBackdrop
+        )
+    } else {
+        SolidSegmentedControl(
+            options = options,
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier
+        )
+    }
+}
+
+/** 实心分段控件：材质色轨道 + 主色实心选中块（默认外观，其余页面沿用）。 */
+@Composable
+private fun <T> SolidSegmentedControl(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
@@ -542,17 +586,131 @@ fun <T> SegmentedControl(
     }
 }
 
+/**
+ * 液态玻璃分段控件：半透明玻璃轨道 + 可滑动的玻璃透镜选中块。
+ *
+ * - 轨道与透镜各自独立采样 [backdrop]，均不嵌套玻璃，避免二次模糊发灰；
+ * - 透镜宽度恒为一个选项槽位，切换时用空间动效平移，不改变任何布局；
+ * - 文字层保持 `weight(1f)` 等分并承载点击，透镜仅作视觉层。
+ */
+@Composable
+private fun <T> GlassSegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: LayerBackdrop
+) {
+    val density = LocalDensity.current
+    val inset = 4.dp
+    val insetPx = with(density) { inset.toPx() }
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    // 与底部导航坞护栏色保持一致：深色 #222836 @0.48 / 浅色 White @0.52
+    val trackTintColor = (if (isDarkSurface) Color(0xFF222836) else Color.White)
+        .copy(alpha = if (isDarkSurface) 0.48f else 0.52f)
+    // 选中透镜与导航坞选中块同源：primaryContainer 半透明
+    val lensTintColor = MaterialTheme.colorScheme.primaryContainer
+        .copy(alpha = if (isDarkSurface) 0.34f else 0.38f)
+
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    // 控件整体宽度在首次布局后测得（含内边距）；未测前不绘制透镜，避免从 0 位置滑入
+    var trackWidthPx by remember { mutableIntStateOf(0) }
+    val slotWidth = if (trackWidthPx > 0) {
+        val slotPx = ((trackWidthPx - insetPx * 2f) / options.size).coerceAtLeast(0f)
+        with(density) { slotPx.toDp() }
+    } else {
+        0.dp
+    }
+    val lensOffset by animateDpAsState(
+        targetValue = slotWidth * selectedIndex,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "segmentedLensOffset"
+    )
+
+    Box(modifier = modifier.onSizeChanged { trackWidthPx = it.width }) {
+        // ① 玻璃轨道
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .glassSurface(
+                    backdrop = backdrop,
+                    shape = { AppShapes.Pill },
+                    tintColor = trackTintColor,
+                    blurRadius = 6.dp,
+                    refractionHeight = 12.dp,
+                    refractionAmount = 28.dp,
+                    depthEffect = true,
+                    chromaticAberration = true
+                )
+        )
+        // ② 玻璃透镜（独立层级，直接采样内容层）
+        if (slotWidth > 0.dp) {
+            Box(modifier = Modifier.matchParentSize().padding(inset)) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = lensOffset)
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .glassSurface(
+                            backdrop = backdrop,
+                            shape = { AppShapes.Pill },
+                            tintColor = lensTintColor,
+                            blurRadius = 6.dp,
+                            refractionHeight = 12.dp,
+                            refractionAmount = 28.dp,
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                )
+            }
+        }
+        // ③ 文字与命中层
+        Row(
+            modifier = Modifier.padding(inset),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selected
+                val content by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "segmentedContent"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(AppShapes.Pill)
+                        .clickable { if (!isSelected) onSelect(value) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = content,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppPullToRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    // 指示器下移，避免与穿透后的状态栏 / 悬浮页头重叠
+    indicatorTopPadding: Dp = LocalTopContentInset.current,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
-    // 指示器下移，避免与穿透后的状态栏区域重叠
-    val indicatorTopPadding = LocalTopContentInset.current
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,

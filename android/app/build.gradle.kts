@@ -27,6 +27,8 @@ val hasReleaseSigning = releaseKeystoreFile != null && releaseKeystorePassword !
 android {
     namespace = "com.glassous.betterhrbust"
     compileSdk = 37
+    // backdrop 2.0.2（及其传递的 Compose 1.13.0）要求至少编译到 Android 37.2
+    compileSdkMinor = 2
 
     signingConfigs {
         if (hasReleaseSigning) {

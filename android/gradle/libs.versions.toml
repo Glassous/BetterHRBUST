@@ -19,7 +19,7 @@ jsoup = "1.18.3"
 room = "2.8.5"
 datastore = "1.1.2"
 glance = "1.2.0"
-backdrop = "2.0.1"
+backdrop = "2.0.2"
 
 [libraries]
 # Core

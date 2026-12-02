@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 fun ExamsScreen(
     embedded: Boolean = false,
     onOpenHistory: () -> Unit = {},
+    embeddedTopPadding: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -118,7 +120,9 @@ fun ExamsScreen(
         AppPullToRefreshBox(
             isRefreshing = isRefreshing || isSyncing,
             onRefresh = { refreshAll() },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            // 嵌入学业页时指示器需落在悬浮页头下方
+            indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current
         ) {
             if (examList.isEmpty() && (isRefreshing || isSyncing)) {
                 LoadingView(message = "正在获取考试安排...")
@@ -132,7 +136,7 @@ fun ExamsScreen(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
-                        top = if (embedded) 8.dp else LocalTopContentInset.current + 32.dp,
+                        top = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 32.dp,
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {

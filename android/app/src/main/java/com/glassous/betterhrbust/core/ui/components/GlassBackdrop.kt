@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -44,6 +45,17 @@ val LocalPageContentBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 val LocalFloatingSheetBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
+ * 液态玻璃是否真正可用：液态玻璃开关打开、提供有效 [backdrop]，且系统版本支持 Backdrop 采样。
+ *
+ * 供需要「玻璃态 / 实心态」两套完全不同外观的组件统一判定，
+ * 避免各自重复 `Build.VERSION` 与 CompositionLocal 判断导致降级口径不一致。
+ */
+@Composable
+fun liquidGlassSurfaceAvailable(backdrop: Backdrop?): Boolean =
+    LocalLiquidGlassEnabled.current && backdrop != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/**
  * 统一的液态玻璃表面修饰符：
  * - 开启液态玻璃（未开启节能模式）且 API 31+、提供有效 [backdrop] 时：
  *   使用 `drawBackdrop` 渲染半透明 [tintColor]、高斯模糊，并在 API 33+ 叠加 `vibrancy()` 与 `lens(...)` 折射；
@@ -79,7 +91,10 @@ fun Modifier.glassSurface(
                 vibrancy()
             }
             blur(blurRadius.toPx())
-            if (canUseLens) {
+            // backdrop 的 lens 只接受圆角矩形类形状（CornerBasedShape / RoundedRectangularShape），
+            // 其它形状（如 RectangleShape）会直接抛 UnsupportedOperationException，
+            // 这里统一兜底为「仅模糊」，避免任何调用点因形状不被支持而崩溃。
+            if (canUseLens && shape() is CornerBasedShape) {
                 lens(
                     refractionHeight = refractionHeight.toPx(),
                     refractionAmount = refractionAmount.toPx(),
