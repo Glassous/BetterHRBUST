@@ -1,40 +1,67 @@
 # BetterHRBUST 发布页
 
-Vue 3 + Vite 静态发布页。提供功能介绍、Android/Windows/油猴下载、使用指南、主题切换与移动端布局，不使用个人教务截图或数据。
+Vue 3 + Vite 静态发布页。提供全端功能介绍、Windows / Linux / Android / TUI / 油猴下载（含 macOS 即将推出展示）、使用指南、FAQ、主题切换、响应式全屏目录与备案信息展示。
 
 ## 本地开发与构建
 
-在 landing 目录运行 npm ci、npm run dev。npm run build 生成 dist，npm run preview 可预览构建结果。图片和脚本使用相对路径，支持 GitHub Pages 的 /BetterHRBUST/ 子路径。
+```bash
+cd landing
+npm ci
+npm run dev       # 启动开发服务器（端口 5174）
+npm run build     # 生成 dist 生产产物
+npm run preview   # 预览构建结果
+```
 
-页面读取原仓库 GitHub Releases 的最新公开版本与附件地址。API 不可用或尚无匹配附件时，按钮仍能打开原仓库的正式发行页，不猜测版本化文件名。新版源码功能需对应版本发布后才在正式下载包中可用。
+图片和脚本均使用相对路径（`base: './'`），支持部署在任意子路径下。
 
-展示顺序为概览、01 课表、02 GPA 分析、03 资料查找、04 手机端。前四块使用静态 CSS 组件，直接复用客户端的 UiCard、Icon、学业统计函数和课程配色，布局依据真实客户端页面精简；不提供演示切换或编辑交互。姓名、学号和成绩为明确标注的示例，资料条目来自公开目录。第 04 项保留原有设备示意。所有组件随页面主题自动切换，不使用用户个人截图。
-## 自动部署
+页面通过 GitHub Releases API 读取原仓库最新公开版本与附件地址（自动匹配 Windows 安装版/便携版、Linux `.deb`/`.rpm`、全平台整合包及 Android APK）。API 不可用或尚无匹配附件时，按钮会平滑回退到正式 Releases 页面。
 
-`.github/workflows/deploy-landing.yml` 负责介绍页的自动构建与部署：
+## 页面结构与预览机制
 
-- **触发**：向 `main` 推送 `landing/**`（或该工作流文件本身）的改动；也可在 Actions 页面手动触发（`workflow_dispatch`）。
-- **构建**：全程在 GitHub 云端运行器（`ubuntu-latest`，Node 22）执行 `npm ci && npm run build`，**不在服务器上构建**。
-- **部署**：`rsync -avz --delete` 将 `landing/dist/` 内容全量同步到服务器
-  `/opt/1panel/www/sites/betterhrbust/index/dist`（`--delete` 会清理历史哈希产物，注意该目录应专用于本页面）。
+- **Web / 桌面端实时视图**：`ClientDemo.vue` 缩放独立预览框（`1440×900` PC 宽度），在 `ActualClientPreview.vue` 中直接复用 `web/` 的 `AppLayout`、`DashboardView`、`TimetableView`、`ScoreView`、`ProgramView`、`ResourcesView` 与 `AiChatDrawer` 等真实组件；示例数据与时间仅在 `?client-preview=` 路由内注入，所有教务请求均在本地拦截。
+- **CLI 模拟输出**：「06 / 终端工作台与命令行」的上方窗口采用纯前端绘制的 `BetterHRBUSTCLI` 终端输出模拟（含 `summary` 与 `exams --json`）。
+- **Android / TUI 双主题截图**：每个功能均同步展示 Android 原生端与 TUI 终端界面截图，点击可打开原生 `<dialog>` 放大预览，且随页面浅色/深色主题自动切换。
+- **响应式目录**：宽屏（`> 1460px`）在右侧固定显示目录；窄屏（`<= 1460px`）在右下角显示悬浮「目录」按钮，点击后以平滑过渡展开全屏覆盖式目录。首屏 Hero 区域自动隐藏目录。
 
-需要在仓库 **Settings → Secrets and variables → Actions → Secrets** 中配置：
+## 截图采集工具链（可复用）
 
-| Secret | 必填 | 说明 |
-| --- | --- | --- |
-| `SERVER_HOST` | 是 | 服务器地址（域名或 IP） |
-| `SERVER_USER` | 是 | SSH 登录用户，需对目标目录有写权限 |
-| `SERVER_SSH_KEY` | 是 | SSH 私钥全文（对应公钥需已加入服务器 `~/.ssh/authorized_keys`） |
-| `SERVER_PORT` | 否 | SSH 端口，默认 `22` |
+`landing/public/screenshots/` 下的 Android 与 TUI 素材均使用完全虚构且脱敏的示例数据（如学号 `2401234567`、`林同学`、虚拟课程与考场）自动采集，严禁混入个人真实教务数据。
 
-要求服务器已安装 `rsync`（1Panel 环境通常已内置），且目标目录的父级 `index/` 已存在。
+### 1. 采集 TUI 终端截图（无需真实终端窗口）
 
-同步参数使用 `--omit-dir-times --no-owner --no-group`：1Panel 站点目录通常属 root 或其他用户，非属主无法写目录时间戳/属主属性，忽略它们可避免 `rsync: failed to set times ... Operation not permitted`（退出码 23）。若希望完整保留属性，可在服务器上把目录交给部署用户：`chown -R <SERVER_USER> /opt/1panel/www/sites/betterhrbust/index/dist`（注意 1Panel 可能会重置该权限）。
+依赖 Go 与 Playwright（Edge/Chromium）：
 
-## 说明
+```powershell
+cd landing
+npm run capture:tui
+```
 
-动效复用已有 GSAP 依赖：首屏文字依次入场，低对比度背景文字轮换，几何图形轻微漂浮；功能区与下载卡片随滚动进入，精细指针设备支持轻微背景视差。遵循 prefers-reduced-motion，减少动态效果时所有内容直接呈现。浏览器回归同时检查正常动效和减少动态效果模式。
+原理：脚本调用 `tui/cmd/preview-render`（使用内存中的虚构 `storage.json` 与 `ai-chat-sessions.json`），直接渲染 `dark` 与 `light` 两套主题的真实 Bubble Tea ANSI 帧，再由 Playwright 导出高清 PNG 至 `public/screenshots/tui-*.png`。
 
-发布页的 `ClientDemo.vue` 只负责缩放独立预览框，预览框中直接使用 `web/` 的 AppLayout、DashboardView、TimetableView、ScoreView、ResourcesView、EvaluationView 与实际 CSS。示例数据与时间仅在预览路由内注入，教务请求被限定为本地展示响应，不会提交真实教学评价。
+### 2. 采集 Android 真机截图（隔离预览包，不影响日常数据）
 
-多端区域的 `public/screenshots/desktop-*.png` 由 `scripts/capture-clients.cjs` 从实际客户端视图截图；`android-*.png` 来自 Android 独立调试包的 `NativePreviewTest`，为模拟器实际画面。更新界面后需重新截图两套主题，不用手绘占位界面。贡献者链接进入 GitHub 完整贡献列表，MIT 链接进入 Open Source Initiative 的 MIT 许可证介绍页。
+依赖已连接 `adb` 的 Android 设备与 Android SDK：
+
+```powershell
+# 1) 构建并安装独立预览包（包名后缀 .debug.widgetpreview，与 debug/release 完全隔离）
+cd android
+.\gradlew.bat -PlocalWidgetPreview=true :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r -t app\build\outputs\apk\debug\BetterHRBUST-1.7.0-android-debug.apk
+adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+
+# 2) 运行自动化采集脚本（注入脱敏数据 + 切换浅/深双主题并拉取全部页面截图）
+cd ..\landing
+npm run capture:android
+```
+
+说明：`NativePreviewTest`、`MainActivity.kt` 与 `AiAssistantScreen.kt` 中的预览跳转逻辑均严格限定在 `packageName.endsWith(".widgetpreview")` 时才生效，不会对正式版（`release`）与常规调试版（`debug`）产生任何影响。
+
+### 3. 一键全量采集与回归验证
+
+```powershell
+cd landing
+npm run capture:all    # 重新采集 TUI + Android 全部截图（需已安装 widgetpreview 包）
+npm run build
+npm run test:build     # 静态资源与相对路径校验
+npm run test:browser   # Playwright 1440px / 390px 双视口、双主题、动效与无障碍回归
+```

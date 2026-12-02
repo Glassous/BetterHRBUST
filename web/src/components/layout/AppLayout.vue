@@ -89,16 +89,20 @@ function onGlobalKeydown(event) {
   }
 }
 
-defineProps({
+const props = defineProps({
   activeTab: {
     type: String,
     default: 'dashboard'
+  },
+  initialCollapsed: {
+    type: Boolean,
+    default: false
   }
 });
 
 const emit = defineEmits(['update:activeTab']);
 
-const isCollapsed = ref(false);
+const isCollapsed = ref(props.initialCollapsed);
 const mobileOpen = ref(false);
 
 function handleToggleSidebar() {

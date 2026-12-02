@@ -2,138 +2,945 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { GITHUB_REPO, RELEASES, USERSCRIPT } from './links.js'
+import {
+  ANDROID_APK,
+  DESKTOP_ALL,
+  GITHUB_REPO,
+  LINUX_DEB,
+  LINUX_RPM,
+  RELEASES,
+  USERSCRIPT,
+  WINDOWS_PORTABLE,
+  WINDOWS_SETUP
+} from './links.js'
 import ClientDemo from './ClientDemo.vue'
-const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
-const asset = name => `${import.meta.env.BASE_URL}${name}`
-const pageRoot = ref(null)
-const letters = Array.from('BetterHRBUST')
-const ghostLines = ['校园日常，清晰有序', '一周安排，一眼看清', '把注意力，留给学习']
+
 gsap.registerPlugin(ScrollTrigger)
+
+const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
+const asset = (name) => `${import.meta.env.BASE_URL}${name}`
+
+const pageRoot = ref(null)
+const lightboxRef = ref(null)
+const lightboxData = ref({ title: '', src: '', alt: '' })
+const letters = Array.from('BetterHRBUST')
+const ghostLines = ['校园日常，清晰有序', '五端同源，本地优先', '把注意力，留给学习']
+
 let motion
+let tocObserver
+let heroObserver
+let revealObserver
+
 const dark = ref(false)
 const release = ref(null)
+const activeSection = ref('overview')
+const showToc = ref(false)
+const tocOpen = ref(false)
+const taglineRevealed = ref(false)
+
 const version = computed(() => release.value?.tag_name || 'GitHub 最新发行版')
-const platforms = [
-  { name: 'Android', key: 'android', logo: 'Android_logo.svg', description: '原生移动体验，课表随身查看。', requirement: 'Android 11 及以上', pattern: /android.*\.apk$/i },
-  { name: 'Windows', key: 'windows', logo: 'Windows_logo.svg', description: '独立桌面窗口，学习时随手打开。', requirement: 'Windows 10 / 11', pattern: /windows.*setup\.exe$/i },
-  { name: '油猴脚本', key: 'userscript', logo: 'Tampermonkey_logo.svg', description: '在原教务网站中，换一种清晰的体验。', requirement: 'Edge / Chrome + Tampermonkey' }
+
+const tocItems = [
+  { id: 'overview', label: '概览工作台' },
+  { id: 'feat-timetable', label: '01 智能课表' },
+  { id: 'feat-gpa', label: '02 成绩与 GPA' },
+  { id: 'feat-plan', label: '03 方案与考试' },
+  { id: 'feat-resources', label: '04 资料与公告' },
+  { id: 'feat-ai', label: '05 AI 教务助手' },
+  { id: 'feat-tui', label: '06 TUI 与命令行' },
+  { id: 'downloads', label: '下载客户端' },
+  { id: 'faq', label: '常见问题' },
+  { id: 'guide', label: '使用指南' }
 ]
-function download(platform) {
-  if (platform.key === 'userscript') return USERSCRIPT
-  return release.value?.assets?.find(asset => platform.pattern.test(asset.name))?.browser_download_url || `${RELEASES}/latest`
+
+const features = [
+  {
+    id: 'feat-timetable',
+    number: '01 / 智能课表',
+    title: '一周节奏，心中有数。',
+    desc: '按周次切换课程安排，区分单双周与实验学时，标注未排课课程。打开课表，就知道今天该去哪栋教学楼。',
+    tags: ['单双周过滤', '当日时间轴', '桌面小组件'],
+    webView: 'timetable',
+    webLabel: 'Web / 桌面端 · 课表视图',
+    androidShot: (isDark) => `screenshots/android-timetable-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · 原生课表',
+    tuiShot: (isDark) => `screenshots/tui-timetable-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · 终端课表',
+    reverse: true
+  },
+  {
+    id: 'feat-gpa',
+    number: '02 / 成绩与 GPA 分析',
+    title: '每一份努力，都有清晰的刻度。',
+    desc: '采用哈理工官方五分制绩点口径，必修课独立统计，自动合并重修与补考记录，并提供学位绩点、推免资格自检与挂科学分预警。',
+    tags: ['五分制 GPA', '学位绩点算法', '必修课口径'],
+    webView: 'gpa',
+    webLabel: 'Web / 桌面端 · 成绩分析',
+    androidShot: (isDark) => `screenshots/android-scores-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · 成绩与明细',
+    tuiShot: (isDark) => `screenshots/tui-scores-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · 成绩分布',
+    reverse: false
+  },
+  {
+    id: 'feat-plan',
+    number: '03 / 培养方案与考试倒计时',
+    title: '毕业进度与考场座位，一并掌握。',
+    desc: '与教务培养方案课组对齐，按已通过课程实时归集学分进度；临近考试自动计算倒计时，考场与座号清晰展示。',
+    tags: ['课组学分核对', '考试倒计时', '考场与座号'],
+    webView: 'plan',
+    webLabel: 'Web / 桌面端 · 培养方案',
+    androidShot: (isDark) => `screenshots/android-exams-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · 考试日程',
+    tuiShot: (isDark) => `screenshots/tui-plan-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · 培养方案',
+    reverse: true
+  },
+  {
+    id: 'feat-resources',
+    number: '04 / 资料查找与教学公告',
+    title: '常用表格与教务公告，离线也能查。',
+    desc: '收录教务处公开下载栏目的 97 条资料索引，支持分类与标题搜索；同步展示教学公告与通知详情，重要安排不错过。',
+    tags: ['9 个资料分类', '教务公告同步', '离线索引'],
+    webView: 'resources',
+    webLabel: 'Web / 桌面端 · 资料查找',
+    androidShot: (isDark) => `screenshots/android-notices-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · 教学公告',
+    tuiShot: (isDark) => `screenshots/tui-notices-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · 教学公告',
+    reverse: false
+  },
+  {
+    id: 'feat-ai',
+    number: '05 / 对话式 AI 教务助手',
+    title: '用自然语言提问，也能安全改写课表。',
+    desc: 'Android 端支持语音、打字与通知截图识别，生成确认卡片后写入本地覆盖层；Web、桌面端与 TUI 共用只读工具集，学籍字段在离开进程前固定打码。',
+    tags: ['只读函数调用', '截图识别加课', '学籍本地打码'],
+    webView: 'ai',
+    webLabel: 'Web / 桌面端 · AI 对话助手',
+    androidShot: (isDark) => `screenshots/android-ai-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · AI 对话助手',
+    tuiShot: (isDark) => `screenshots/tui-chat-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · AI 对话抽屉',
+    reverse: true
+  },
+  {
+    id: 'feat-tui',
+    number: '06 / 终端工作台与命令行',
+    title: '不打开浏览器，也能完成全流程。',
+    desc: '基于 Go 与 Charm 构建的 11 页卡片栅格终端客户端，支持半块真彩色验证码独立登录、三套主题与三档字形，并与桌面端共用本地缓存与 --json 命令行输出。',
+    tags: ['独立登录同步', '半块字符验证码', '--json CLI'],
+    cliMock: true,
+    webLabel: 'BetterHRBUSTCLI · 命令行模式',
+    androidShot: (isDark) => `screenshots/android-scores-${isDark ? 'dark' : 'light'}.png`,
+    androidLabel: 'Android · 移动学业',
+    tuiShot: (isDark) => `screenshots/tui-exams-${isDark ? 'dark' : 'light'}.png`,
+    tuiLabel: 'TUI · 考试倒计时',
+    reverse: false
+  }
+]
+
+const taglineTokens = [
+  '100%',
+  '真实教务直连，',
+  '数据只存本机。',
+  '五端同一口径，',
+  '从浏览器到终端都一样顺手。'
+]
+
+const platforms = [
+  {
+    name: 'Windows 桌面版',
+    key: 'windows',
+    logo: 'Windows_logo.svg',
+    description: '独立桌面应用，内置本地反向代理与 BetterHRBUSTCLI / TUI，离线可查。',
+    requirement: 'Windows 10 / 11 (x64)',
+    primaryLabel: '下载安装版',
+    pattern: /windows.*setup\.exe$/i,
+    fallbackHref: WINDOWS_SETUP,
+    subLinks: [
+      { label: '便携版 ZIP', pattern: /windows.*portable\.zip$/i, fallback: WINDOWS_PORTABLE },
+      { label: '全平台整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
+    ]
+  },
+  {
+    name: 'Linux 桌面版',
+    key: 'linux',
+    logo: 'Linux_logo.svg',
+    description: '提供 deb 与 rpm 双格式安装包，内置同源内核、本地代理与终端程序。',
+    requirement: 'Debian / Ubuntu / Fedora / openSUSE',
+    primaryLabel: '下载全平台整合包',
+    pattern: /desktop-all\.zip$/i,
+    fallbackHref: DESKTOP_ALL,
+    subLinks: [
+      { label: '.deb 安装包', pattern: /linux.*\.deb$/i, fallback: LINUX_DEB },
+      { label: '.rpm 安装包', pattern: /linux.*\.rpm$/i, fallback: LINUX_RPM }
+    ]
+  },
+  {
+    name: 'macOS 桌面版',
+    key: 'macos',
+    logo: 'Apple_logo.svg',
+    description: 'macOS 原生桌面客户端正在适配中，敬请期待后续版本发布。',
+    requirement: 'macOS (Apple Silicon)',
+    primaryLabel: '即将推出',
+    soon: true,
+    subLinks: []
+  },
+  {
+    name: 'Android 客户端',
+    key: 'android',
+    logo: 'Android_logo.svg',
+    description: 'Kotlin + Compose 原生实现，支持实况上课提示、桌面小组件与对话式 AI 助手。',
+    requirement: 'Android 11 及以上',
+    primaryLabel: '下载 Android',
+    pattern: /android.*\.apk$/i,
+    fallbackHref: ANDROID_APK,
+    subLinks: []
+  },
+  {
+    name: '终端界面 (TUI)',
+    key: 'tui',
+    logo: 'Terminal_logo.svg',
+    description: '11 页卡片栅格全屏终端与 --json CLI，随 Windows / Linux 桌面包附带或从源码构建。',
+    requirement: '支持 24 位真彩色的现代终端',
+    primaryLabel: '查看 TUI 构建与用法',
+    isRepoDoc: true,
+    fallbackHref: `${GITHUB_REPO}/tree/main/tui#readme`,
+    subLinks: [
+      { label: '含 TUI 桌面整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
+    ]
+  },
+  {
+    name: '油猴脚本',
+    key: 'userscript',
+    logo: 'Tampermonkey_logo.svg',
+    description: '无需额外安装程序，在原教务网站中自动接管界面并切换为现代工作台。',
+    requirement: 'Edge / Chrome + Tampermonkey',
+    primaryLabel: '安装脚本',
+    fallbackHref: USERSCRIPT,
+    subLinks: []
+  }
+]
+
+const faqs = [
+  {
+    q: '校外无法直接访问教务在线怎么办？',
+    a: 'BetterHRBUST 直接连接学校官方教务系统，不经过第三方中转服务器。在校外使用时，请先连接哈尔滨理工大学校园 VPN 或校园 WebVPN。'
+  },
+  {
+    q: '我的学号、密码和成绩数据会上传到哪里吗？',
+    a: '不会。所有教务凭据与缓存数据仅保存在你的本机设备中（如桌面端与 TUI 共用的 storage.json）。即使启用自选 AI 助手，学籍敏感字段也会在离开进程前进行本地打码。'
+  },
+  {
+    q: 'Linux 用户应该下载哪个安装包？',
+    a: 'Debian、Ubuntu 及衍生发行版可下载 .deb 安装包；Fedora、RHEL 或 openSUSE 可下载 .rpm 安装包。也可以直接下载全平台整合包，解压后按需安装。'
+  },
+  {
+    q: 'TUI 终端界面需要重新登录吗？',
+    a: '不需要记住先后顺序。TUI 与桌面端共用同一份本地缓存与会话状态；也可以直接在终端第 9 页通过半块真彩色验证码独立登录并全量同步。'
+  },
+  {
+    q: '为什么桌面端和网页版需要单独接入 AI API Key？',
+    a: '项目本身不提供公共模型代理服务，你可以填入 DeepSeek、OpenAI 或本地 Ollama 等兼容接口。桌面端通过本地同源代理转发，密钥不会暴露给前端脚本。'
+  },
+  {
+    q: '教学评价助手会自动盲目提交吗？',
+    a: '不会。所有评分等级与评语均由你预先配置并确认后才逐门提交；每门课都会重新抓取隐藏字段并核对返回结果，出现结构异常或重复记录会立即停止。'
+  }
+]
+
+function resolveAssetUrl(pattern, fallback) {
+  const matched = release.value?.assets?.find((item) => pattern.test(item.name))
+  if (matched?.browser_download_url) return matched.browser_download_url
+  if (!release.value) return `${RELEASES}/latest`
+  return fallback
 }
+
+function downloadPrimary(platform) {
+  if (platform.key === 'userscript') return USERSCRIPT
+  if (platform.isRepoDoc) return platform.fallbackHref
+  return resolveAssetUrl(platform.pattern, `${RELEASES}/latest`)
+}
+
+function downloadSub(link) {
+  return resolveAssetUrl(link.pattern, link.fallback)
+}
+
 function toggleTheme() {
   dark.value = !dark.value
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
-  try { localStorage.setItem('betterhrbust-site-theme', dark.value ? 'dark' : 'light') } catch {}
+  try {
+    localStorage.setItem('betterhrbust-site-theme', dark.value ? 'dark' : 'light')
+  } catch {}
 }
+
+function openLightbox(title, src, alt) {
+  lightboxData.value = { title, src: asset(src), alt }
+  lightboxRef.value?.showModal()
+}
+
+function closeLightbox() {
+  lightboxRef.value?.close()
+}
+
+function openTocOverlay() {
+  tocOpen.value = true
+}
+
+function closeTocOverlay() {
+  tocOpen.value = false
+}
+
+function onTocKeydown(event) {
+  if (event.key === 'Escape' && tocOpen.value) {
+    closeTocOverlay()
+  }
+}
+
+function onDialogClick(event) {
+  const dialog = lightboxRef.value
+  if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return
+  if (event.target !== dialog) return
+  const rect = dialog.getBoundingClientRect()
+  const inside =
+    rect.top <= event.clientY &&
+    event.clientY <= rect.top + rect.height &&
+    rect.left <= event.clientX &&
+    event.clientX <= rect.left + rect.width
+  if (!inside) dialog.close()
+}
+
 onMounted(async () => {
   try {
     dark.value = localStorage.getItem('betterhrbust-site-theme') === 'dark'
     document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   } catch {}
   try {
-    const response = await fetch('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', { signal: AbortSignal.timeout(8000) })
+    const response = await fetch('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', {
+      signal: AbortSignal.timeout(8000)
+    })
     if (response.ok) release.value = await response.json()
-  } catch { /* API 不可用时保留发行页入口。 */ }
+  } catch {
+    /* API 不可用时保留发行页入口。 */
+  }
 })
+
 onMounted(() => {
-  motion = gsap.matchMedia()
-  motion.add({ animate: '(prefers-reduced-motion: no-preference)', finePointer: '(hover: hover) and (pointer: fine)' }, context => {
-    if (!context.conditions.animate) return
-    const root = pageRoot.value
-    const hero = root.querySelector('.hero')
-    gsap.timeline({ defaults: { ease: 'power3.out' } })
-      .from('.hero-content > .eyebrow', { y: 15, opacity: 0, duration: .65 })
-      .from('.hero-letter', { y: 55, opacity: 0, rotationX: 30, duration: .9, stagger: .035 }, '-=.4')
-      .from('.hero-tagline, .hero-description', { y: 24, opacity: 0, duration: .8, stagger: .12 }, '-=.65')
-      .from('.hero-actions, .hero-meta', { y: 18, opacity: 0, duration: .65, stagger: .1 }, '-=.55')
-    gsap.to('.shape', { y: i => (i % 2 ? -1 : 1) * (14 + i * 2), rotation: i => i % 3 ? 6 : -5,
-      duration: i => 7 + i * .8, repeat: -1, yoyo: true, ease: 'sine.inOut', stagger: .2 })
-    const words = root.querySelectorAll('.ghost-line')
-    gsap.set(words, { opacity: 0 })
-    const cycle = gsap.timeline({ repeat: -1 })
-    words.forEach(word => {
-      cycle.fromTo(word, { opacity: 0, y: 35 }, { opacity: 1, y: 0, duration: 1.8, ease: 'sine.out' })
-        .to(word, { opacity: 0, y: -25, duration: 1.5, ease: 'sine.in' }, '+=4')
+  window.addEventListener('keydown', onTocKeydown)
+  if (typeof IntersectionObserver !== 'undefined') {
+    tocObserver = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
+        if (visible.length > 0) {
+          activeSection.value = visible[0].target.id
+        }
+      },
+      { rootMargin: '-20% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] }
+    )
+    tocItems.forEach(({ id }) => {
+      const el = document.getElementById(id)
+      if (el) tocObserver.observe(el)
     })
-    gsap.to('.scroll-cue .mouse', { y: 5, duration: 1.2, repeat: -1, yoyo: true, ease: 'sine.inOut' })
-    gsap.to('.hero-content', { y: -45, opacity: .15, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 1 } })
-    gsap.to('.hero-ghost', { y: -70, x: -65, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: .8 } })
-    gsap.from('.section-heading > *', { y: 30, opacity: 0, stagger: .12, duration: .8,
-      scrollTrigger: { trigger: '.section-heading', start: 'top 85%', once: true } })
-    gsap.from('.workspace-preview', { y: 55, opacity: 0, duration: 1,
-      scrollTrigger: { trigger: '.workspace-preview', start: 'top 85%', once: true } })
-    root.querySelectorAll('.feature-row').forEach(row => {
-      const copy = row.querySelector('.feature-copy')
-      const preview = row.querySelector('.app-preview, .visual-panel')
-      const reveal = gsap.timeline({ scrollTrigger: { trigger: row, start: 'top 82%', once: true } })
-      reveal.from(copy.children, { y: 32, opacity: 0, duration: .85, stagger: .1, ease: 'power3.out' })
-      if (preview) {
-        reveal.from(preview, { y: 65, rotation: row.classList.contains('reverse') ? -2 : 2,
-          scale: .96, opacity: 0, duration: 1.15, ease: 'power3.out' }, .15)
-        gsap.fromTo(preview.firstElementChild, { y: 6 }, { y: -6, ease: 'none',
-          scrollTrigger: { trigger: row, start: 'top bottom', end: 'bottom top', scrub: 1 }, immediateRender: false })
-      }
-    })
-    gsap.from('.download-card', { y: 35, opacity: 0, stagger: .12, duration: .75,
-      scrollTrigger: { trigger: '.download-grid', start: 'top 85%', once: true } })
-    gsap.from('.guide-section li', { y: 25, opacity: 0, stagger: .12, duration: .7,
-      scrollTrigger: { trigger: '.guide-section ol', start: 'top 85%', once: true } })
-    if (context.conditions.finePointer) {
-      const x = gsap.quickTo(root.querySelector('.geometry'), 'x', { duration: 1.4, ease: 'power3.out' })
-      const y = gsap.quickTo(root.querySelector('.geometry'), 'y', { duration: 1.4, ease: 'power3.out' })
-      const move = event => { const box = hero.getBoundingClientRect(); x((event.clientX - box.left - box.width / 2) * .012); y((event.clientY - box.top - box.height / 2) * .012) }
-      const leave = () => { x(0); y(0) }
-      hero.addEventListener('pointermove', move, { passive: true }); hero.addEventListener('pointerleave', leave)
-      return () => { hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', leave) }
+
+    const heroEl = pageRoot.value?.querySelector('.hero')
+    if (heroEl) {
+      heroObserver = new IntersectionObserver(
+        (entries) => {
+          showToc.value = !entries[0].isIntersecting
+        },
+        { threshold: 0.15 }
+      )
+      heroObserver.observe(heroEl)
+    } else {
+      showToc.value = true
     }
-  }, pageRoot.value)
+
+    const taglineEl = document.getElementById('tagline-reveal')
+    if (taglineEl) {
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        taglineRevealed.value = true
+      } else {
+        revealObserver = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              taglineRevealed.value = true
+              revealObserver?.disconnect()
+            }
+          },
+          { threshold: 0.35 }
+        )
+        revealObserver.observe(taglineEl)
+      }
+    }
+  } else {
+    taglineRevealed.value = true
+  }
+
+  motion = gsap.matchMedia()
+  motion.add(
+    { animate: '(prefers-reduced-motion: no-preference)', finePointer: '(hover: hover) and (pointer: fine)' },
+    (context) => {
+      if (!context.conditions.animate) return
+      const root = pageRoot.value
+      const hero = root.querySelector('.hero')
+      gsap
+        .timeline({ defaults: { ease: 'power3.out' } })
+        .from('.hero-content > .eyebrow', { y: 15, opacity: 0, duration: 0.65 })
+        .from('.hero-letter', { y: 55, opacity: 0, rotationX: 30, duration: 0.9, stagger: 0.035 }, '-=.4')
+        .from('.hero-tagline, .hero-description', { y: 24, opacity: 0, duration: 0.8, stagger: 0.12 }, '-=.65')
+        .from('.hero-actions, .hero-meta', { y: 18, opacity: 0, duration: 0.65, stagger: 0.1 }, '-=.55')
+      gsap.to('.shape', {
+        y: (i) => (i % 2 ? -1 : 1) * (14 + i * 2),
+        rotation: (i) => (i % 3 ? 6 : -5),
+        duration: (i) => 7 + i * 0.8,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+        stagger: 0.2
+      })
+      const words = root.querySelectorAll('.ghost-line')
+      gsap.set(words, { opacity: 0 })
+      const cycle = gsap.timeline({ repeat: -1 })
+      words.forEach((word) => {
+        cycle
+          .fromTo(word, { opacity: 0, y: 35 }, { opacity: 1, y: 0, duration: 1.8, ease: 'sine.out' })
+          .to(word, { opacity: 0, y: -25, duration: 1.5, ease: 'sine.in' }, '+=4')
+      })
+      gsap.to('.scroll-cue .mouse', { y: 5, duration: 1.2, repeat: -1, yoyo: true, ease: 'sine.inOut' })
+      gsap.to('.hero-content', {
+        y: -45,
+        opacity: 0.15,
+        ease: 'none',
+        scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 1 }
+      })
+      gsap.to('.hero-ghost', {
+        y: -70,
+        x: -65,
+        ease: 'none',
+        scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 0.8 }
+      })
+      gsap.from('.section-heading > *', {
+        y: 30,
+        opacity: 0,
+        stagger: 0.12,
+        duration: 0.8,
+        scrollTrigger: { trigger: '.section-heading', start: 'top 85%', once: true }
+      })
+      gsap.from('.workspace-preview', {
+        y: 55,
+        opacity: 0,
+        duration: 1,
+        scrollTrigger: { trigger: '.workspace-preview', start: 'top 85%', once: true }
+      })
+      root.querySelectorAll('.feature-row').forEach((row) => {
+        const copy = row.querySelector('.feature-copy')
+        const preview = row.querySelector('.tri-preview')
+        const reveal = gsap.timeline({ scrollTrigger: { trigger: row, start: 'top 85%', once: true } })
+        reveal.from(copy.children, { y: 28, opacity: 0, duration: 0.75, stagger: 0.08, ease: 'power3.out' })
+        if (preview) {
+          reveal.from(preview, { y: 48, opacity: 0, duration: 0.85, ease: 'power3.out' }, 0.12)
+        }
+      })
+      gsap.from('.download-card', {
+        y: 32,
+        opacity: 0,
+        stagger: 0.1,
+        duration: 0.7,
+        scrollTrigger: { trigger: '.download-grid', start: 'top 85%', once: true }
+      })
+      gsap.from('.guide-section li', {
+        y: 24,
+        opacity: 0,
+        stagger: 0.1,
+        duration: 0.7,
+        scrollTrigger: { trigger: '.guide-section ol', start: 'top 85%', once: true }
+      })
+      if (context.conditions.finePointer) {
+        const x = gsap.quickTo(root.querySelector('.geometry'), 'x', { duration: 1.4, ease: 'power3.out' })
+        const y = gsap.quickTo(root.querySelector('.geometry'), 'y', { duration: 1.4, ease: 'power3.out' })
+        const move = (event) => {
+          const box = hero.getBoundingClientRect()
+          x((event.clientX - box.left - box.width / 2) * 0.012)
+          y((event.clientY - box.top - box.height / 2) * 0.012)
+        }
+        const leave = () => {
+          x(0)
+          y(0)
+        }
+        hero.addEventListener('pointermove', move, { passive: true })
+        hero.addEventListener('pointerleave', leave)
+        return () => {
+          hero.removeEventListener('pointermove', move)
+          hero.removeEventListener('pointerleave', leave)
+        }
+      }
+    },
+    pageRoot.value
+  )
 })
-onUnmounted(() => motion?.revert())
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onTocKeydown)
+  motion?.revert()
+  tocObserver?.disconnect()
+  heroObserver?.disconnect()
+  revealObserver?.disconnect()
+})
 </script>
 
 <template>
   <a class="skip-link" href="#main">跳转到内容</a>
+
   <header class="site-header">
-    <a class="brand" href="#"><img :src="logo" alt="" width="28" height="28" />BetterHRBUST</a>
-    <nav aria-label="主要导航"><a href="#features">功能</a><a href="#downloads">下载</a><a href="#guide">使用指南</a><a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a><button class="theme-toggle" :aria-label="dark ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">{{ dark ? '☾' : '☼' }}</button></nav>
+    <a class="brand" href="#">
+      <img :src="logo" alt="BetterHRBUST 图标" width="28" height="28" />
+      BetterHRBUST
+    </a>
+    <nav aria-label="主要导航">
+      <a href="#features" class="hide-mobile">功能</a>
+      <a href="#downloads">下载</a>
+      <a href="#faq" class="hide-mobile">FAQ</a>
+      <a href="#guide" class="hide-mobile">使用指南</a>
+      <a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a>
+      <button
+        class="theme-toggle"
+        :aria-label="dark ? '切换浅色主题' : '切换深色主题'"
+        @click="toggleTheme"
+      >
+        {{ dark ? '☾' : '☼' }}
+      </button>
+    </nav>
   </header>
+
+  <!-- 宽屏右侧悬浮目录 -->
+  <aside class="page-toc" :class="{ 'is-visible': showToc }" aria-label="页面目录">
+    <div class="toc-heading">页面目录</div>
+    <ul class="toc-list">
+      <li v-for="item in tocItems" :key="item.id">
+        <a
+          :href="`#${item.id}`"
+          class="toc-link"
+          :class="{ active: activeSection === item.id }"
+          :aria-current="activeSection === item.id ? 'location' : undefined"
+        >
+          <span class="toc-dot" aria-hidden="true"></span>
+          <span>{{ item.label }}</span>
+        </a>
+      </li>
+    </ul>
+  </aside>
+
+  <!-- 窄屏/中屏悬浮目录触发按钮（首屏隐藏） -->
+  <button
+    type="button"
+    class="toc-fab"
+    :class="{ 'is-visible': showToc && !tocOpen }"
+    aria-label="打开页面目录"
+    :aria-expanded="tocOpen ? 'true' : 'false'"
+    @click="openTocOverlay"
+  >
+    <span class="toc-fab-icon" aria-hidden="true">
+      <i></i><i></i><i></i>
+    </span>
+    <span>目录</span>
+  </button>
+
+  <!-- 响应式全屏覆盖式目录浮层 -->
+  <div
+    class="toc-overlay"
+    :class="{ 'is-open': tocOpen }"
+    :aria-hidden="tocOpen ? 'false' : 'true'"
+    role="dialog"
+    aria-modal="true"
+    aria-label="页面目录导航"
+    @click.self="closeTocOverlay"
+  >
+    <div class="toc-overlay-panel">
+      <div class="toc-overlay-head">
+        <span class="toc-overlay-title">页面目录</span>
+        <button
+          type="button"
+          class="toc-overlay-close"
+          aria-label="关闭页面目录"
+          @click="closeTocOverlay"
+        >
+          关闭
+        </button>
+      </div>
+      <ul class="toc-overlay-list">
+        <li
+          v-for="(item, idx) in tocItems"
+          :key="item.id"
+          class="toc-overlay-item"
+          :style="{ transitionDelay: tocOpen ? `${Math.min(idx * 35, 320)}ms` : '0ms' }"
+        >
+          <a
+            :href="`#${item.id}`"
+            class="toc-overlay-link"
+            :class="{ active: activeSection === item.id }"
+            :aria-current="activeSection === item.id ? 'location' : undefined"
+            @click="closeTocOverlay"
+          >
+            <span class="toc-dot" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+
   <main id="main" ref="pageRoot">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="geometry" aria-hidden="true"><i v-for="n in 12" :key="n" :class="`shape shape-${n}`"></i></div>
-      <div class="hero-ghost" aria-hidden="true"><span v-for="line in ghostLines" :key="line" class="ghost-line">{{ line }}</span></div>
-      <div class="hero-content"><span class="eyebrow">为哈理工的每一天</span><h1 id="hero-title" aria-label="BetterHRBUST"><span v-for="(letter, index) in letters" :key="index" class="hero-letter" aria-hidden="true">{{ letter }}</span></h1><p class="hero-tagline">教务日常，清晰有序。</p><p class="hero-description">课表、成绩与考试安排，都在你熟悉的地方。<br />让校园生活多一点从容。</p><div class="hero-actions"><a class="button primary" href="#downloads">立即下载 ↗</a><a class="button quiet" href="#guide">使用指南</a><a class="button quiet" :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub 仓库 ↗</a></div><div class="hero-meta"><span>开源 · MIT</span><span>Android / Windows / 浏览器</span></div></div>
-      <a class="scroll-cue" href="#features"><span class="mouse"></span>向下探索</a>
+      <div class="geometry" aria-hidden="true">
+        <i v-for="n in 12" :key="n" :class="`shape shape-${n}`"></i>
+      </div>
+      <div class="hero-ghost" aria-hidden="true">
+        <span v-for="line in ghostLines" :key="line" class="ghost-line">{{ line }}</span>
+      </div>
+      <div class="hero-content">
+        <span class="eyebrow">为哈理工的每一天</span>
+        <h1 id="hero-title" aria-label="BetterHRBUST">
+          <span v-for="(letter, index) in letters" :key="index" class="hero-letter" aria-hidden="true">{{ letter }}</span>
+        </h1>
+        <p class="hero-tagline">教务日常，清晰有序。</p>
+        <p class="hero-description">
+          课表、成绩 GPA、考试日程与 AI 教务助手，都在你熟悉的地方。<br />
+          覆盖 Web、油猴、Windows 与 Linux 桌面端、Android 及终端界面。
+        </p>
+        <div class="hero-actions">
+          <a class="button primary" href="#downloads">立即下载 ↗</a>
+          <a class="button quiet" href="#guide">使用指南</a>
+          <a class="button quiet" :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
+        </div>
+        <div class="hero-meta">
+          <span>开源 · MIT</span>
+          <span>Web / 油猴 / Windows · Linux / Android / TUI</span>
+        </div>
+      </div>
+      <a class="scroll-cue" href="#features">
+        <span class="mouse"></span>
+        向下探索
+      </a>
     </section>
+
     <section id="features" class="features section-container">
-      <div class="overview-row"><div class="section-heading"><span class="eyebrow">概览</span><h2>重要的事，<br />一眼就看清。</h2><p>GPA、学分进度与今日课程，一屏掌握。<br />从概览开始，安排你的校园日常。</p><small class="section-subtitle">下方直接展示实际客户端视图，数据为演示数据。</small></div>
-      <div class="workspace-preview app-preview"><ClientDemo view="dashboard" compact :dark="dark" /></div></div>
-      <article class="feature-row reverse">
-        <div class="feature-copy"><span class="feature-number">01 / 课表</span><h3>一周节奏，<br />心中有数。</h3><p>按周查看课程、教师和地点，区分单双周。打开课表，就知道今天该去哪里。</p></div>
-        <div class="app-preview"><ClientDemo view="timetable" compact :dark="dark" /></div>
-      </article>
-      <article class="feature-row">
-        <div class="feature-copy"><span class="feature-number">02 / GPA 分析</span><h3>每一份努力，<br />都有清晰的刻度。</h3><p>汇总课程成绩、学分与五分制 GPA。必修课加权统计，成绩明细与学分进度放在一起，让学业情况更容易理解。</p></div>
-        <div class="app-preview"><ClientDemo view="gpa" compact :dark="dark" /></div>
-      </article>
-      <article class="feature-row reverse">
-        <div class="feature-copy"><span class="feature-number">03 / 资料查找</span><h3>需要的资料，<br />不必翻来翻去。</h3><p>收录教务处公开下载栏目，按标题和分类搜索，直达学校原文与附件。学生证补办、缓考、四六级等表格，可以从这里查找。</p><div class="tags"><span>9 个分类</span><span>标题搜索</span><span>原站附件</span></div></div>
-        <div class="app-preview"><ClientDemo view="resources" compact :dark="dark" /></div>
-      </article>
-      <article class="feature-row">
-        <div class="feature-copy"><span class="feature-number">04 / 一键评教</span><h3>先确认选择，<br />再逐门处理。</h3><p>在教学评价助手中读取问卷，配置评分与评语，确认后批量提交。每门课程重新获取问卷并核对学校返回的结果，异常时停止，可随时取消。</p></div>
-        <div class="app-preview"><ClientDemo view="evaluation" compact :dark="dark" /></div>
-      </article>
-      <article class="feature-row reverse">
-        <div class="feature-copy"><span class="feature-number">05 / 手机端与多端使用</span><h3>换个设备，<br />还是熟悉的日常。</h3><p>手机随身查看，桌面专注学习，浏览器直接使用。登录后同步数据，之后从本地缓存读取；每日首次打开或手动刷新时更新。教学评价助手按你配置的选项逐门处理，并核对学校返回的结果。</p><div class="tags"><span>离线缓存</span><span>原生 Android</span><span>教学评价</span></div></div>
-        <div class="devices-demo visual-panel"><img class="actual-desktop-shot" :src="asset(dark ? 'screenshots/desktop-dark.png' : 'screenshots/desktop-light.png')" alt="实际客户端概览，使用示例数据" /><img class="actual-phone-shot" :src="asset(dark ? 'screenshots/android-dark.png' : 'screenshots/android-light.png')" alt="Android 实际客户端课表，使用示例数据" /></div>
+      <!-- 概览：三端同屏 -->
+      <div id="overview" class="overview-row">
+        <div class="section-heading">
+          <span class="eyebrow">概览工作台</span>
+          <h2>重要的事，<br />一眼就看清。</h2>
+          <p>
+            GPA、培养方案学分进度、今日剩余课程与近期考试一屏掌握。
+            Web 与桌面端由实时组件渲染，Android 与终端界面使用脱敏示例数据实机采集。
+          </p>
+          <div class="tags">
+            <span>五端同一口径</span>
+            <span>本地缓存优先</span>
+            <span>虚构示例数据</span>
+          </div>
+        </div>
+        <div class="workspace-preview tri-preview">
+          <div class="platform-frame app-preview">
+            <div class="frame-label">
+              <span>Web / Windows · Linux 桌面端</span>
+            </div>
+            <ClientDemo view="dashboard" compact :dark="dark" />
+          </div>
+          <div class="tri-subgrid">
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>Android 原生端</span>
+                <span class="frame-badge">Compose</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                aria-label="放大查看 Android 概览截图"
+                @click="openLightbox('Android 原生端 · 概览工作台', `screenshots/android-dashboard-${dark ? 'dark' : 'light'}.png`, 'Android 概览工作台示例截图')"
+              >
+                <div class="shot-media phone-media">
+                  <img
+                    :src="asset(`screenshots/android-dashboard-${dark ? 'dark' : 'light'}.png`)"
+                    alt="Android 概览工作台，使用虚构示例数据"
+                    loading="lazy"
+                  />
+                </div>
+              </button>
+            </div>
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>TUI 终端界面</span>
+                <span class="frame-badge">Bubble Tea</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                aria-label="放大查看 TUI 概览截图"
+                @click="openLightbox('TUI 终端界面 · 概览工作台', `screenshots/tui-dashboard-${dark ? 'dark' : 'light'}.png`, 'TUI 终端概览工作台示例截图')"
+              >
+                <div class="shot-media tui-media">
+                  <img
+                    :src="asset(`screenshots/tui-dashboard-${dark ? 'dark' : 'light'}.png`)"
+                    alt="TUI 终端概览工作台，使用虚构示例数据"
+                    loading="lazy"
+                  />
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 01 - 07 功能行：每个功能展示 Web / Android / TUI 三张视图 -->
+      <article
+        v-for="feat in features"
+        :id="feat.id"
+        :key="feat.id"
+        class="feature-row"
+        :class="{ reverse: feat.reverse }"
+      >
+        <div class="feature-copy">
+          <span class="feature-number">{{ feat.number }}</span>
+          <h3>{{ feat.title }}</h3>
+          <p>{{ feat.desc }}</p>
+          <div class="tags">
+            <span v-for="tag in feat.tags" :key="tag">{{ tag }}</span>
+          </div>
+        </div>
+
+        <div class="tri-preview">
+          <div class="platform-frame app-preview">
+            <div class="frame-label">
+              <span>{{ feat.webLabel }}</span>
+            </div>
+            <div v-if="feat.cliMock" class="cli-mock" aria-label="BetterHRBUSTCLI 命令行模拟输出">
+              <div class="cli-titlebar" aria-hidden="true">
+                <i class="cli-dot cli-dot-r"></i>
+                <i class="cli-dot cli-dot-y"></i>
+                <i class="cli-dot cli-dot-g"></i>
+                <span class="cli-title">Windows PowerShell — BetterHRBUSTCLI</span>
+              </div>
+              <div class="cli-screen">
+                <div class="cli-mock-line"><span class="cli-prompt">PS D:\&gt;</span> BetterHRBUSTCLI summary</div>
+                <div class="cli-mock-out">学号 2401234567 · 林同学 · 第 6 周 (2026 秋)</div>
+                <div class="cli-mock-out">必修 GPA: 4.12   加权均分: 91.20   学位绩点: 4.16 (达标)</div>
+                <div class="cli-mock-line cli-gap"><span class="cli-prompt">PS D:\&gt;</span> BetterHRBUSTCLI exams --json</div>
+                <pre class="cli-json">{
+  <span class="cli-key">"ok"</span>: <span class="cli-bool">true</span>,
+  <span class="cli-key">"command"</span>: <span class="cli-str">"exams"</span>,
+  <span class="cli-key">"upcoming"</span>: [
+    { <span class="cli-key">"course"</span>: <span class="cli-str">"计算机网络"</span>, <span class="cli-key">"daysLeft"</span>: <span class="cli-num">10</span>, <span class="cli-key">"location"</span>: <span class="cli-str">"示例楼B-203 · 18号"</span> },
+    { <span class="cli-key">"course"</span>: <span class="cli-str">"操作系统"</span>, <span class="cli-key">"daysLeft"</span>: <span class="cli-num">16</span>, <span class="cli-key">"location"</span>: <span class="cli-str">"示例楼A-205 · 07号"</span> }
+  ]
+}</pre>
+                <div class="cli-mock-line cli-gap"><span class="cli-prompt">PS D:\&gt;</span> <span class="cli-cursor" aria-hidden="true"></span></div>
+              </div>
+            </div>
+            <ClientDemo v-else :view="feat.webView" compact :dark="dark" />
+          </div>
+          <div class="tri-subgrid">
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>{{ feat.androidLabel }}</span>
+                <span class="frame-badge">Android</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                :aria-label="`放大查看 ${feat.androidLabel}`"
+                @click="openLightbox(feat.androidLabel, feat.androidShot(dark), `${feat.androidLabel} 示例截图`)"
+              >
+                <div class="shot-media phone-media">
+                  <img
+                    :src="asset(feat.androidShot(dark))"
+                    :alt="`${feat.androidLabel}，使用虚构示例数据`"
+                    loading="lazy"
+                  />
+                </div>
+              </button>
+            </div>
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>{{ feat.tuiLabel }}</span>
+                <span class="frame-badge">TUI</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                :aria-label="`放大查看 ${feat.tuiLabel}`"
+                @click="openLightbox(feat.tuiLabel, feat.tuiShot(dark), `${feat.tuiLabel} 示例截图`)"
+              >
+                <div class="shot-media tui-media">
+                  <img
+                    :src="asset(feat.tuiShot(dark))"
+                    :alt="`${feat.tuiLabel}，使用虚构示例数据`"
+                    loading="lazy"
+                  />
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
       </article>
     </section>
-    <section id="downloads" class="download-section section-container"><span class="eyebrow">从这里开始</span><h2>选一个你习惯的方式。</h2><p class="section-subtitle">{{ version }} · 下载来自原仓库的正式发行版</p><div class="download-grid"><article v-for="platform in platforms" :key="platform.key" class="download-card"><img class="platform-icon" :src="asset(platform.logo)" alt="" width="34" height="34" /><h3>{{ platform.name }}</h3><p>{{ platform.description }}</p><small>{{ platform.requirement }}</small><a class="button secondary" :href="download(platform)" target="_blank" rel="noopener">{{ platform.key === 'userscript' ? '安装脚本' : '下载 ' + platform.name }} ↗</a></article></div><p class="download-note">便携版、历史版本和更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版 ↗</a></p></section>
-    <section id="guide" class="guide-section section-container"><span class="eyebrow">第一次使用</span><h2>三步，回到你的校园日常。</h2><ol><li><span>01</span><div><h3>选择客户端</h3><p>下载 Android 或 Windows 版本。浏览器用户先安装 Tampermonkey，再安装油猴脚本。</p></div></li><li><span>02</span><div><h3>连接并登录</h3><p>使用教务学号、密码与验证码登录。网络无法访问学校教务时，需连接校园网或学校 VPN。</p></div></li><li><span>03</span><div><h3>同步后，轻松查看</h3><p>登录后同步，日常使用本地缓存。评教需学校开放评价，再由你配置和确认提交。</p></div></li></ol><a class="text-link" :href="`${GITHUB_REPO}#readme`" target="_blank" rel="noopener">阅读完整使用说明 ↗</a></section>
-    <section class="closing section-container"><h2>把注意力，留给学习。</h2><p>BetterHRBUST 是开源的第三方教务客户端，非学校官方产品。<br />欢迎一起改进，也欢迎反馈你遇到的问题。</p><a class="button primary" :href="`${GITHUB_REPO}/issues`" target="_blank" rel="noopener">反馈与建议 ↗</a></section>
+
+    <!-- B11 强制核心主张逐词揭示区 -->
+    <section id="tagline-reveal" class="tagline-reveal" aria-label="核心主张">
+      <div class="tagline-reveal-inner">
+        <span class="eyebrow">设计原则</span>
+        <p class="tagline-reveal-text">
+          <span
+            v-for="(token, idx) in taglineTokens"
+            :key="idx"
+            class="reveal-word"
+            :class="{ 'is-visible': taglineRevealed }"
+            :style="{ transitionDelay: taglineRevealed ? `${idx * 70}ms` : '0ms' }"
+          >
+            {{ token }}
+          </span>
+        </p>
+      </div>
+    </section>
+
+    <!-- 下载区（覆盖 Windows / Linux / Android / TUI / 油猴） -->
+    <section id="downloads" class="download-section section-container">
+      <span class="eyebrow">从这里开始</span>
+      <h2>选一个你习惯的方式。</h2>
+      <p class="section-subtitle">{{ version }} · 下载来自原仓库的正式发行版</p>
+
+      <div class="download-grid">
+        <article v-for="platform in platforms" :key="platform.key" class="download-card">
+          <img class="platform-icon" :src="asset(platform.logo)" alt="" width="36" height="36" />
+          <h3>{{ platform.name }}</h3>
+          <p>{{ platform.description }}</p>
+          <small>{{ platform.requirement }}</small>
+
+          <div class="download-card-actions">
+            <span v-if="platform.soon" class="button soon-badge" aria-disabled="true">
+              {{ platform.primaryLabel }}
+            </span>
+            <a
+              v-else
+              class="button secondary"
+              :href="downloadPrimary(platform)"
+              target="_blank"
+              rel="noopener"
+            >
+              {{ platform.primaryLabel }} ↗
+            </a>
+            <div v-if="platform.subLinks.length" class="download-sub-links">
+              <a
+                v-for="sub in platform.subLinks"
+                :key="sub.label"
+                class="download-sub-link"
+                :href="downloadSub(sub)"
+                target="_blank"
+                rel="noopener"
+              >
+                {{ sub.label }}
+              </a>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <p class="download-note">
+        便携版、历史版本和更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版 ↗</a>
+      </p>
+    </section>
+
+    <!-- 常见问题 FAQ -->
+    <section id="faq" class="faq-section section-container">
+      <span class="eyebrow">常见问题</span>
+      <h2>使用前你可能想了解的事。</h2>
+      <div class="faq-grid">
+        <details v-for="item in faqs" :key="item.q" class="faq-item">
+          <summary>{{ item.q }}</summary>
+          <p>{{ item.a }}</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- 三步使用指南 -->
+    <section id="guide" class="guide-section section-container">
+      <span class="eyebrow">第一次使用</span>
+      <h2>三步，回到你的校园日常。</h2>
+      <ol>
+        <li>
+          <span>01</span>
+          <div>
+            <h3>选择客户端</h3>
+            <p>下载 Windows、Linux（deb / rpm）或 Android 版本；终端用户可直接使用随桌面包附带的 TUI，浏览器用户安装油猴脚本。</p>
+          </div>
+        </li>
+        <li>
+          <span>02</span>
+          <div>
+            <h3>连接并登录</h3>
+            <p>使用教务学号、密码与验证码登录（TUI 支持半块真彩色验证码直接渲染）。校外访问时请先连接校园网或学校 VPN。</p>
+          </div>
+        </li>
+        <li>
+          <span>03</span>
+          <div>
+            <h3>同步后，离线查看</h3>
+            <p>登录成功后一次性同步数据并保存在本地，日常切换页面零等待；评教与 AI 助手均需你主动确认后执行。</p>
+          </div>
+        </li>
+      </ol>
+      <a class="text-link" :href="`${GITHUB_REPO}#readme`" target="_blank" rel="noopener">阅读完整使用说明 ↗</a>
+    </section>
+
+    <section class="closing section-container">
+      <h2>把注意力，留给学习。</h2>
+      <p>
+        BetterHRBUST 是开源的第三方教务客户端，非学校官方产品。<br />
+        欢迎一起改进，也欢迎反馈你遇到的问题。
+      </p>
+      <a class="button primary" :href="`${GITHUB_REPO}/issues`" target="_blank" rel="noopener">反馈与建议 ↗</a>
+    </section>
   </main>
-  <footer class="site-footer"><span>BetterHRBUST</span><a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT License ↗</a><a href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1" target="_blank" rel="noopener">项目贡献者 ↗</a><a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a><a href="#">回到顶部 ↑</a></footer>
+
+  <footer class="site-footer">
+    <div class="footer-main">
+      <span>BetterHRBUST</span>
+      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT License ↗</a>
+      <a href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1" target="_blank" rel="noopener">项目贡献者 ↗</a>
+      <a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a>
+      <a href="#">回到顶部 ↑</a>
+    </div>
+    <div class="footer-beian">
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+        粤ICP备2026170015号
+      </a>
+      <a
+        href="https://beian.mps.gov.cn/#/query/webSearch"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="beian-gongan"
+      >
+        <img :src="asset('beian-gongan.png')" alt="公安联网备案图标" width="16" height="16" />
+        <span>粤公网安备 4401xxxxxxxxxx号</span>
+      </a>
+    </div>
+  </footer>
+
+  <dialog
+    ref="lightboxRef"
+    class="lightbox"
+    closedby="any"
+    :aria-label="lightboxData.title || '客户端截图预览'"
+    @click="onDialogClick"
+  >
+    <div class="lightbox-head">
+      <span>{{ lightboxData.title }}</span>
+      <button type="button" class="lightbox-close" @click="closeLightbox">关闭</button>
+    </div>
+    <div class="lightbox-body">
+      <img v-if="lightboxData.src" :src="lightboxData.src" :alt="lightboxData.alt" />
+    </div>
+  </dialog>
 </template>

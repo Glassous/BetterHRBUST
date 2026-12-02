@@ -1329,6 +1329,26 @@ fun MainPagerScreen(
             }
         }
     }
+
+    val previewContext = androidx.compose.ui.platform.LocalContext.current
+    if (previewContext.packageName.endsWith(".widgetpreview")) {
+        LaunchedEffect(pendingTab) {
+            val activity = previewContext as? android.app.Activity ?: return@LaunchedEffect
+            val sub = activity.intent?.getIntExtra("com.glassous.betterhrbust.extra.PREVIEW_SUB_TAB", -1) ?: -1
+            if (sub >= 0) {
+                academicSubTabUserSelected = true
+                academicSubTab = sub
+            }
+            if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_AI", false) == true) {
+                activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_AI")
+                latestOnOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT)
+            }
+            if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES", false) == true) {
+                activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES")
+                onDashboardNavigate(PortalAllNoticesRoute, null)
+            }
+        }
+    }
     val onTimetableOpenNotice = remember { { latestOnOpenNoticeImport(null) } }
     val onAcademicSubTabChange = remember {
         { idx: Int ->

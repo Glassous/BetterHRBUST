@@ -23,9 +23,12 @@ const server = createServer((req, res) => {
       const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
       page.on('pageerror', error => errors.push(error.message));
       await page.route('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', route => route.fulfill({
-        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.0.0', assets: [
-          { name: 'BetterHRBUST-1.0.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.0.0/BetterHRBUST-1.0.0-android.apk' },
-          { name: 'BetterHRBUST-1.0.0-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.0.0/BetterHRBUST-1.0.0-windows-setup.exe' }
+        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.7.0', assets: [
+          { name: 'BetterHRBUST-1.7.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.7.0/BetterHRBUST-1.7.0-android.apk' },
+          { name: 'BetterHRBUST-1.7.0-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.7.0/BetterHRBUST-1.7.0-windows-setup.exe' },
+          { name: 'BetterHRBUST-1.7.0-desktop-all.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.7.0/BetterHRBUST-1.7.0-desktop-all.zip' },
+          { name: 'BetterHRBUST-1.7.0-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.7.0/BetterHRBUST-1.7.0-linux-amd64.deb' },
+          { name: 'BetterHRBUST-1.7.0-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.7.0/BetterHRBUST-1.7.0-linux-x86_64.rpm' }
         ] })
       }));
       await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
@@ -36,10 +39,17 @@ const server = createServer((req, res) => {
       }
       assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true, '子路径下图片必须正确加载');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '不得出现横向溢出');
-      assert.match(await page.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), /releases\/download\/v1\.0\.0\/.*\.apk$/);
+      assert.match(await page.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), /releases\/download\/v1\.7\.0\/.*\.apk$/);
+      assert.match(await page.getByRole('link', { name: '.deb 安装包' }).getAttribute('href'), /releases\/download\/v1\.7\.0\/.*\.deb$/);
+      assert.ok(await page.locator('.page-toc').count() === 1, '目录元素必须存在');
       await page.getByRole('button', { name: '切换深色主题' }).click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-      assert.deepEqual(await page.locator('.client-demo').evaluateAll(elements => elements.map(element => element.dataset.view)), ['dashboard', 'timetable', 'gpa', 'resources', 'evaluation']);
+      for (const image of await page.locator('img').all()) {
+        if (await image.isVisible()) await image.scrollIntoViewIfNeeded();
+        await image.evaluate(img => img.decode());
+      }
+      assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true, '深色主题下图片必须正确加载');
+      assert.deepEqual(await page.locator('.client-demo').evaluateAll(elements => elements.map(element => element.dataset.view)), ['dashboard', 'timetable', 'gpa', 'plan', 'resources', 'ai']);
       if (viewport.width > 800) {
         const copyBox = await page.locator('.overview-row .section-heading').boundingBox();
         const demoBox = await page.locator('.workspace-preview').boundingBox();
@@ -48,32 +58,32 @@ const server = createServer((req, res) => {
         const positions = ['R'];
         for (const row of await page.locator('.feature-row').all()) {
           const copy = await row.locator('.feature-copy').boundingBox();
-          const preview = await row.locator('.app-preview, .visual-panel').boundingBox();
+          const preview = await row.locator('.tri-preview').boundingBox();
           positions.push(preview.x > copy.x ? 'R' : 'L');
         }
-        assert.equal(positions.join(''), 'RLRLRL', '展示的图片必须左右交替');
+        assert.equal(positions.join(''), 'RLRLRLR', '展示的图片必须左右交替');
       }
       assert.equal(await page.locator('.client-demo button, .client-demo input, .client-demo select, .client-demo a').count(), 0, '界面展示必须保持静态');
       const dashboard = page.locator('.client-demo[data-view="dashboard"]');
       await dashboard.scrollIntoViewIfNeeded();
       const frame = page.frameLocator('.client-demo[data-view="dashboard"] iframe');
-      await frame.getByText('已获得学分 / 方案总学分').waitFor();
+      await frame.getByText('总 GPA（五分制）').waitFor();
       assert.equal(await frame.getByText('林同学，今天也从容一点。').count(), 0);
       assert.ok(await frame.getByText('林同学', { exact: true }).isVisible());
       assert.ok(await page.locator('a[href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1"]').isVisible());
       assert.ok(await page.locator('a[href="https://opensource.org/license/mit"]').isVisible());
+      assert.ok(await page.locator('a[href="https://beian.miit.gov.cn/"]').isVisible());
+      assert.ok(await page.locator('a.beian-gongan img[src*="beian-gongan.png"]').isVisible());
       assert.equal(await page.locator('.feature-copy .tags').filter({ hasText: '每周课表' }).count(), 0);
       const gradeDemo = page.locator('.client-demo[data-view="gpa"]');
       await gradeDemo.scrollIntoViewIfNeeded();
       const scores = page.frameLocator('.client-demo[data-view="gpa"] iframe');
-      await scores.getByText('总评成绩', { exact:true }).waitFor();
+      await scores.getByText('平均学分绩点').waitFor({ state: 'attached' });
       const wrapping = await scores.locator('th').evaluateAll(headers => headers.some(header => getComputedStyle(header).whiteSpace !== 'nowrap'));
       assert.equal(wrapping, false, '真实成绩表头不能拆成单字行');
       const resourcesDemo = page.locator('.client-demo[data-view="resources"]');
       await resourcesDemo.scrollIntoViewIfNeeded();
-      await page.frameLocator('.client-demo[data-view="resources"] iframe').getByText(/共 97 条结果/).waitFor();
-      await page.locator('.client-demo[data-view="evaluation"]').scrollIntoViewIfNeeded();
-      await page.frameLocator('.client-demo[data-view="evaluation"] iframe').getByText('林老师').waitFor();
+      await page.frameLocator('.client-demo[data-view="resources"] iframe').getByText('资料查找').first().waitFor({ state: 'attached' });
       await page.getByRole('button', { name: '切换浅色主题' }).click();
       await frame.locator('html:not(.dark)').waitFor();
       await page.evaluate(() => scrollTo(0, 0));

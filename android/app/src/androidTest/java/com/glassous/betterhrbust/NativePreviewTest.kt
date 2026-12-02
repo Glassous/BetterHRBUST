@@ -3,7 +3,13 @@ package com.glassous.betterhrbust
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ActivityScenario
+import com.glassous.betterhrbust.core.database.AiChatSessionEntity
+import com.glassous.betterhrbust.core.database.CurriculumPlanEntity
+import com.glassous.betterhrbust.core.database.CurrentCoursesEntity
+import com.glassous.betterhrbust.core.database.ExamEntity
+import com.glassous.betterhrbust.core.database.NoticeEntity
 import com.glassous.betterhrbust.core.database.ProfileEntity
+import com.glassous.betterhrbust.core.database.ScoreEntity
 import com.glassous.betterhrbust.core.database.TimetableEntity
 import com.glassous.betterhrbust.core.model.*
 import kotlinx.coroutines.runBlocking
@@ -133,6 +139,271 @@ class NativePreviewTest {
             app.preferencesManager.saveAuth(old.username,"",old.year,old.term,old.realName)
             app.preferencesManager.clearSession();app.preferencesManager.setDarkTheme(when(old.darkTheme){true->"dark";false->"light";null->"system"})
             app.database.profileDao().clear(number);app.database.timetableDao().clear(sid)
+        }
+    }
+
+    @Test fun seedLandingLight() = seedLandingData("light")
+
+    @Test fun seedLandingDark() = seedLandingData("dark")
+
+    private fun seedLandingData(mode: String) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.packageName.endsWith(".widgetpreview"))
+        val app = context.applicationContext as BetterHrbustApp
+        val number = "2401234567"
+        val sid = "native-preview-only"
+        val names = listOf("数据结构", "计算机网络", "软件工程", "高等数学", "操作系统")
+        val cells = (1..7).flatMap { day ->
+            listOf(1, 3).mapIndexed { index, section ->
+                TimetableCell(
+                    "$day-$section",
+                    "DEMO${(day + index) % names.size}",
+                    day,
+                    section,
+                    "第${section}大节",
+                    names[(day + index) % names.size],
+                    "1",
+                    if (index == 0) "示例楼A-110" else "示例楼B-203",
+                    if (index == 0) "教师庚" else "陈老师",
+                    "1-18周",
+                    "讲课学时"
+                )
+            }
+        }
+        val scores = listOf(
+            ScoreItem("2024", "秋", "DEMO00", "C 语言程序设计", "1", "学科基础课程", "91", 3.5, 56, "必修", "", "正常考试", "60", true),
+            ScoreItem("2024", "春", "DEMO10", "线性代数", "1", "学科基础课程", "87", 3.0, 48, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "秋", "DEMO01", "高等数学", "1", "学科基础课程", "93", 4.0, 64, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "秋", "DEMO02", "数据结构", "1", "学科基础课程", "95", 4.0, 64, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "秋", "DEMO03", "离散数学", "1", "学科基础课程", "89", 3.0, 48, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "春", "DEMO04", "计算机网络", "1", "专业核心课程", "90", 3.0, 48, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "春", "DEMO05", "操作系统", "1", "专业核心课程", "88", 3.0, 48, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "春", "DEMO06", "软件工程", "1", "专业核心课程", "92", 3.0, 48, "必修", "", "正常考试", "60", true),
+            ScoreItem("2025", "春", "DEMO11", "工程伦理与实践", "1", "专业核心课程", "优秀", 2.0, 32, "必修", "", "正常考试", "及格", true),
+            ScoreItem("2026", "秋", "DEMO07", "算法设计与分析", "1", "专业选修课", "96", 2.0, 32, "限选", "", "正常考试", "60", true),
+            ScoreItem("2026", "秋", "DEMO08", "人机交互导论", "1", "通识选修E类", "94", 2.0, 32, "任选", "", "正常考试", "60", true)
+        )
+        val exams = listOf(
+            ExamItem("DEMO04", "计算机网络", "2026-12-12 09:00-11:00", "示例楼B-203 · 18号", "正常考试", 10, true),
+            ExamItem("DEMO05", "操作系统", "2026-12-18 14:00-16:00", "示例楼A-205 · 07号", "正常考试", 16, true)
+        )
+        val plan = CurriculumPlanResult(
+            groups = listOf(
+                CurriculumGroup("1", "学科基础课程", "必修", 38.0, 10, 24.0, 6),
+                CurriculumGroup("2", "专业核心课程", "必修", 32.0, 9, 18.0, 5),
+                CurriculumGroup("3", "专业选修课", "限选", 10.0, 4, 6.0, 3)
+            ),
+            totalRequiredCredits = 160.0
+        )
+        val currentCourses = listOf(
+            CurrentCourseItem("DEMO02", "1", "数据结构", "教师庚", 4.0, "必修", "闭卷", "正常考试", "周一 1-2节 示例楼A-110"),
+            CurrentCourseItem("DEMO04", "1", "计算机网络", "陈老师", 3.0, "必修", "闭卷", "正常考试", "周一 5-6节 示例楼B-203")
+        )
+        val aiMessagesJson = """
+            [
+              {"type":"user","id":"u1","text":"我目前的必修课 GPA 和学位绩点是多少？近期还有哪些考试？","hadImage":false},
+              {"type":"assistant","id":"a1","markdown":"根据本地缓存统计（必修课口径）：\n\n- **平均学分绩点 GPA**：4.12（加权平均分 91.20）\n- **学位绩点**：4.16（已达标 ≥ 1.50）\n- **推免资格自检**：必修课全部合格，补考重修 0 / 2 门\n\n近期共有 2 场待考：\n1. **计算机网络**（10 天后 · 12-12 09:00 · 示例楼B-203 18号）\n2. **操作系统**（16 天后 · 12-18 14:00 · 示例楼A-205 07号）","toolTraces":[{"id":"t1","toolName":"query_gpa","label":"查询学业成绩与 GPA","summary":"必修 9 门 · GPA 4.12","isError":false},{"id":"t2","toolName":"query_exams","label":"查询近期考试日程","summary":"共 2 场待考","isError":false}],"proposals":[]}
+            ]
+        """.trimIndent()
+        app.database.profileDao().insert(
+            ProfileEntity(number, Json.encodeToString(PersonalInfo(studentNumber = number, realName = "林同学", college = "计算机科学与技术学院", major = "软件工程", grade = "2024级", className = "软件24-1")))
+        )
+        app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells))))
+        app.database.scoreDao().insert(ScoreEntity(sid, Json.encodeToString(ScoreResult(scores = scores))))
+        app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams)))
+        app.database.curriculumDao().insert(CurriculumPlanEntity(sid, Json.encodeToString(plan)))
+        app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses)))
+        app.database.noticeDao().insertAll(listOf(NoticeEntity("demo-1", "关于开展本学期期中教学检查的通知", "请各学院按教学进程表做好自查。", "2026-10-08", false)))
+        app.database.aiChatSessionDao().upsert(AiChatSessionEntity("demo-ai-session-1", sid, "GPA 统计与近期考试查询", aiMessagesJson, "[]", 1))
+        app.preferencesManager.saveAuth(number, sid, "2026", "1", "林同学")
+        app.preferencesManager.setCurrentWeek(6, teachingWeeks = 20)
+        app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
+        app.preferencesManager.setDarkTheme(mode)
+    }
+
+    @Test fun captureLandingFeatureScreenshots() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assumeTrue(context.packageName.endsWith(".widgetpreview"))
+        val app = context.applicationContext as BetterHrbustApp
+        val old = app.preferencesManager.preferencesFlow.first()
+        assumeTrue(old.username.isBlank() || old.username == "2401234567" || old.studentId == "native-preview-only")
+        val number = "2401234567"
+        val sid = "native-preview-only"
+        val directory = File(context.getExternalFilesDir(null), "native-previews").apply { mkdirs() }
+        val names = listOf("数据结构", "计算机网络", "软件工程", "高等数学", "操作系统")
+
+        fun tap(x: Float, y: Float) {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0)
+                instrumentation.uiAutomation.injectInputEvent(event, true)
+                event.recycle()
+                Thread.sleep(70)
+            }
+        }
+        fun screenshot(name: String) {
+            android.util.Log.i("NativePreview", "Taking screenshot $name")
+            val outFile = File(directory, name)
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            if (bitmap != null) {
+                outFile.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            } else {
+                instrumentation.uiAutomation.executeShellCommand("screencap -p ${outFile.absolutePath}").close()
+            }
+        }
+        fun findNode(node: android.view.accessibility.AccessibilityNodeInfo?, query: String): android.view.accessibility.AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.text?.toString()?.contains(query) == true || node.contentDescription?.toString()?.contains(query) == true) return node
+            for (index in 0 until node.childCount) {
+                val found = findNode(node.getChild(index), query)
+                if (found != null) return found
+            }
+            return null
+        }
+        fun clickNode(query: String, waitMs: Long = 1100): Boolean {
+            val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
+            val node = findNode(root, query) ?: return false
+            var target: android.view.accessibility.AccessibilityNodeInfo? = node
+            while (target != null && !target.isClickable) {
+                target = target.parent
+            }
+            val ok = (target ?: node).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            Thread.sleep(waitMs)
+            return ok
+        }
+
+        try {
+            val cells = (1..7).flatMap { day ->
+                listOf(1, 3).mapIndexed { index, section ->
+                    TimetableCell(
+                        "$day-$section",
+                        "DEMO${(day + index) % names.size}",
+                        day,
+                        section,
+                        "第${section}大节",
+                        names[(day + index) % names.size],
+                        "1",
+                        if (index == 0) "示例楼A-110" else "示例楼B-203",
+                        if (index == 0) "教师庚" else "陈老师",
+                        "1-18周",
+                        "讲课学时"
+                    )
+                }
+            }
+            val scores = listOf(
+                ScoreItem("2024", "秋", "DEMO00", "C 语言程序设计", "1", "学科基础课程", "91", 3.5, 56, "必修", "", "正常考试", "60", true),
+                ScoreItem("2024", "春", "DEMO10", "线性代数", "1", "学科基础课程", "87", 3.0, 48, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "秋", "DEMO01", "高等数学", "1", "学科基础课程", "93", 4.0, 64, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "秋", "DEMO02", "数据结构", "1", "学科基础课程", "95", 4.0, 64, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "秋", "DEMO03", "离散数学", "1", "学科基础课程", "89", 3.0, 48, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "春", "DEMO04", "计算机网络", "1", "专业核心课程", "90", 3.0, 48, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "春", "DEMO05", "操作系统", "1", "专业核心课程", "88", 3.0, 48, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "春", "DEMO06", "软件工程", "1", "专业核心课程", "92", 3.0, 48, "必修", "", "正常考试", "60", true),
+                ScoreItem("2025", "春", "DEMO11", "工程伦理与实践", "1", "专业核心课程", "优秀", 2.0, 32, "必修", "", "正常考试", "及格", true),
+                ScoreItem("2026", "秋", "DEMO07", "算法设计与分析", "1", "专业选修课", "96", 2.0, 32, "限选", "", "正常考试", "60", true),
+                ScoreItem("2026", "秋", "DEMO08", "人机交互导论", "1", "通识选修E类", "94", 2.0, 32, "任选", "", "正常考试", "60", true)
+            )
+            val exams = listOf(
+                ExamItem("DEMO04", "计算机网络", "2026-12-12 09:00-11:00", "示例楼B-203 · 18号", "正常考试", 10, true),
+                ExamItem("DEMO05", "操作系统", "2026-12-18 14:00-16:00", "示例楼A-205 · 07号", "正常考试", 16, true)
+            )
+            val plan = CurriculumPlanResult(
+                groups = listOf(
+                    CurriculumGroup("1", "学科基础课程", "必修", 38.0, 10, 24.0, 6),
+                    CurriculumGroup("2", "专业核心课程", "必修", 32.0, 9, 18.0, 5),
+                    CurriculumGroup("3", "专业选修课", "限选", 10.0, 4, 6.0, 3)
+                ),
+                totalRequiredCredits = 160.0
+            )
+            val currentCourses = listOf(
+                CurrentCourseItem("DEMO02", "1", "数据结构", "教师庚", 4.0, "必修", "闭卷", "正常考试", "周一 1-2节 示例楼A-110"),
+                CurrentCourseItem("DEMO04", "1", "计算机网络", "陈老师", 3.0, "必修", "闭卷", "正常考试", "周一 5-6节 示例楼B-203")
+            )
+
+            app.database.profileDao().insert(
+                ProfileEntity(
+                    number,
+                    Json.encodeToString(
+                        PersonalInfo(
+                            studentNumber = number,
+                            realName = "林同学",
+                            college = "计算机科学与技术学院",
+                            major = "软件工程",
+                            grade = "2024级",
+                            className = "软件24-1"
+                        )
+                    )
+                )
+            )
+            app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells))))
+            app.database.scoreDao().insert(ScoreEntity(sid, Json.encodeToString(ScoreResult(scores = scores))))
+            app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams)))
+            app.database.curriculumDao().insert(CurriculumPlanEntity(sid, Json.encodeToString(plan)))
+            app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses)))
+            app.database.noticeDao().insertAll(
+                listOf(
+                    NoticeEntity("demo-1", "关于开展本学期期中教学检查的通知", "请各学院按教学进程表做好自查。", "2026-10-08", false)
+                )
+            )
+            val aiMessagesJson = """
+                [
+                  {"type":"user","id":"u1","text":"我目前的必修课 GPA 和学位绩点是多少？近期还有哪些考试？","hadImage":false},
+                  {"type":"assistant","id":"a1","markdown":"根据本地缓存统计（必修课口径）：\n\n- **平均学分绩点 GPA**：4.12（加权平均分 91.20）\n- **学位绩点**：4.16（已达标 ≥ 1.50）\n- **推免资格自检**：必修课全部合格，补考重修 0 / 2 门\n\n近期共有 2 场待考：\n1. **计算机网络**（9 天后 · 10-18 09:00 · 示例楼B-203 18号）\n2. **操作系统**（15 天后 · 10-24 14:00 · 示例楼A-205 07号）","toolTraces":[{"id":"t1","toolName":"query_gpa","label":"查询学业成绩与 GPA","summary":"必修 9 门 · GPA 4.12","isError":false},{"id":"t2","toolName":"query_exams","label":"查询近期考试日程","summary":"共 2 场待考","isError":false}],"proposals":[]}
+                ]
+            """.trimIndent()
+            app.database.aiChatSessionDao().upsert(
+                AiChatSessionEntity(
+                    id = "demo-ai-session-1",
+                    studentId = sid,
+                    title = "GPA 统计与近期考试查询",
+                    messagesJson = aiMessagesJson,
+                    wireHistoryJson = "[]",
+                    turnCount = 1
+                )
+            )
+            app.preferencesManager.saveAuth(number, sid, "2026", "1", "林同学")
+            app.preferencesManager.setCurrentWeek(6, teachingWeeks = 20)
+            app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
+
+            for (mode in listOf("light", "dark")) {
+                android.util.Log.i("NativePreview", "Starting mode=$mode")
+                app.preferencesManager.setDarkTheme(mode)
+                Thread.sleep(1600)
+
+                clickNode("概览", 1100)
+                screenshot("android-dashboard-$mode.png")
+
+                clickNode("课表", 1100)
+                screenshot("android-$mode.png")
+                screenshot("android-timetable-$mode.png")
+
+                clickNode("学业", 1100)
+                screenshot("android-scores-$mode.png")
+
+                clickNode("考试", 1000)
+                screenshot("android-exams-$mode.png")
+
+                clickNode("打开 AI 教务助手", 1200)
+                if (clickNode("对话历史", 900)) {
+                    clickNode("GPA 统计", 1000)
+                }
+                screenshot("android-ai-$mode.png")
+                clickNode("返回", 900)
+            }
+        } finally {
+            app.preferencesManager.saveAuth(old.username, "", old.year, old.term, old.realName)
+            app.preferencesManager.clearSession()
+            app.preferencesManager.setDarkTheme(when (old.darkTheme) { true -> "dark"; false -> "light"; null -> "system" })
+            app.database.profileDao().clear(number)
+            app.database.timetableDao().clear(sid)
+            app.database.scoreDao().clear(sid)
+            app.database.examDao().clear(sid)
+            app.database.curriculumDao().clear(sid)
+            app.database.currentCoursesDao().clear(sid)
+            app.database.noticeDao().clearAll()
+            app.database.aiChatSessionDao().clearForStudent(sid)
         }
     }
 }

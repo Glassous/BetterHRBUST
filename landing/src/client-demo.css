@@ -1,5 +1,18 @@
-.client-demo { position:relative; width:100%; aspect-ratio:1200/880; overflow:hidden; background:#f6f7f9; }
-.client-demo iframe { position:absolute; left:0; top:0; width:1200px; height:880px; border:0; transform-origin:top left; pointer-events:none; }
-.devices-demo .actual-desktop-shot { width:78%; border-radius:16px; border:1px solid var(--line); box-shadow:0 20px 60px #0002; }
-.devices-demo .actual-phone-shot { width:27%; position:absolute; right:5%; bottom:3%; border-radius:22px; border:5px solid #202124; box-shadow:0 20px 60px #0003; }
-.devices-demo { position:relative; padding:32px 24px 50px; }
+.client-demo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1440 / 900;
+  overflow: hidden;
+  background: var(--wash);
+}
+
+.client-demo iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  border: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}

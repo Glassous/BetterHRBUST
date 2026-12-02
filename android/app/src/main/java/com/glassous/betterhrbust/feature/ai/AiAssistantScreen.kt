@@ -353,6 +353,14 @@ fun AiAssistantScreen(
                 onStop = { vm.stopGeneration() }
             )
 
+            if (context.packageName.endsWith(".widgetpreview")) {
+                LaunchedEffect(vm.historySessions.size) {
+                    if (vm.messages.isEmpty() && vm.historySessions.isNotEmpty()) {
+                        vm.loadHistorySession(vm.historySessions.first().id)
+                    }
+                }
+            }
+
             // 顶部渐隐固定顶栏（固定贴齐状态栏下方，键盘弹出时绝不被顶出屏幕）
             AiAssistantTopBar(
                 hasConversation = vm.messages.isNotEmpty(),
