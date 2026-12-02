@@ -844,33 +844,12 @@ fun TimetableScreen(
                         com.glassous.betterhrbust.core.model.CancelledCourseEntry(
                             id = "",
                             week = selectedWeek,
-                            allWeeks = false,
-                            allSlots = false,
                             sourceMatch = match,
-                            reason = "手动停课"
+                            reason = "本周停课"
                         )
                     )
                     syncWidgetsAndReminders()
-                    notifyMessage("已屏蔽第 $selectedWeek 周该节课程")
-                }
-            },
-            onHideAllWeeks = {
-                closeCourse()
-                coroutineScope.launch {
-                    val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
-                    academicRepo.upsertCancelledCourse(
-                        studentId,
-                        com.glassous.betterhrbust.core.model.CancelledCourseEntry(
-                            id = "",
-                            week = selectedWeek,
-                            allWeeks = true,
-                            allSlots = true,
-                            sourceMatch = match,
-                            reason = "手动减课屏蔽"
-                        )
-                    )
-                    syncWidgetsAndReminders()
-                    notifyMessage("已全学期屏蔽「${currentDetail.courseName}」，可在课表设置中恢复")
+                    notifyMessage("已停课第 $selectedWeek 周该节课程")
                 }
             },
             onDismiss = { closeCourse() }
@@ -1660,17 +1639,13 @@ private fun TimetableControlBar(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "已屏蔽课程（减课 ${cancelledCourses.size} 项）",
+                                    text = "已停课课程 (${cancelledCourses.size} 项)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             cancelledCourses.forEach { entry ->
-                                val scopeText = if (entry.allWeeks) {
-                                    if (entry.allSlots) "全学期屏蔽" else "全学期 · 周${entry.sourceMatch.originDay}第${entry.sourceMatch.originCombineSection}大节"
-                                } else {
-                                    "第 ${entry.week} 周 · 周${entry.sourceMatch.originDay}第${entry.sourceMatch.originCombineSection}大节"
-                                }
+                                val scopeText = "第 ${entry.week} 周 · 周${entry.sourceMatch.originDay}第${entry.sourceMatch.originCombineSection}大节"
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2244,7 +2219,6 @@ private fun CourseDetailBottomSheet(
     onReschedule: () -> Unit,
     onRestoreReschedule: () -> Unit,
     onHideThisWeek: () -> Unit,
-    onHideAllWeeks: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colorKey = remember(cell) {
@@ -2516,16 +2490,6 @@ private fun CourseDetailBottomSheet(
                                 )
                             }
                         }
-                    }
-                    if (active && !cell.isCustomCourse && !cell.isRescheduled) {
-                        DetailActionChip(
-                            label = "减课：全学期屏蔽该课程",
-                            icon = Icons.Default.VisibilityOff,
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            onClick = onHideAllWeeks,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }

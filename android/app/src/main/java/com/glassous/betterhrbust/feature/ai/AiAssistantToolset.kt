@@ -216,16 +216,14 @@ object AiAssistantToolset {
             name = "propose_delete_or_restore_course",
             description = "在对话中生成「删除自定义课 / 取消某周排课（停课）/ 还原已调课或已停课」确认卡片。调用前必须先用 query_timetable 查出目标课程。",
             properties = buildJsonObject {
-                put("action", strProp("操作类型：delete_custom（删除手动添加的课）| cancel_scheduled（取消某周排课/停课，或全学期减课屏蔽）| restore_reschedule（还原已调课）| restore_cancelled（恢复已取消或已屏蔽的课）"))
+                put("action", strProp("操作类型：delete_custom（删除手动添加的课）| cancel_scheduled（取消某周某次教务排课/停课）| restore_reschedule（还原已调课）| restore_cancelled（恢复已取消的课）"))
                 put("course_name", strProp("课程名称"))
                 put("target_id", strProp("目标记录 ID（customCourseId / cellId / rescheduleId / cancelledId）"))
                 put("date", strProp("目标日期 YYYY-MM-DD，可选"))
                 put("week", intProp("目标教学周 1..26"))
                 put("day", intProp("目标星期 1..7，可选"))
                 put("combine_section", intProp("目标第几大节 1..6，可选"))
-                put("all_weeks", boolProp("是否全学期屏蔽（减课），默认 false；用户说把某门课屏蔽/减课/以后都不上时传 true"))
-                put("all_slots", boolProp("是否屏蔽该课程在课表中的所有时段，默认 false；全学期减课通常传 true"))
-                put("reason", strProp("删除/停课/减课原因备注，可选"))
+                put("reason", strProp("删除/停课原因备注，可选"))
             },
             required = listOf("action", "course_name")
         ))
@@ -966,8 +964,6 @@ object AiAssistantToolset {
         val week = args.intArg("week")?.coerceIn(1, snap.maxTeachingWeeks) ?: weekDay?.first ?: snap.currentWeek
         val day = args.intArg("day")?.coerceIn(1, 7) ?: weekDay?.second
         val combineSec = args.intArg("combine_section")?.coerceIn(1, CombineSlots.size)
-        val allWeeks = args.boolArg("all_weeks") ?: false
-        val allSlots = args.boolArg("all_slots") ?: allWeeks
         val reason = args.strArg("reason").orEmpty().trim()
 
         val kind = when (actionRaw) {
@@ -1010,38 +1006,26 @@ object AiAssistantToolset {
             DeleteRestoreKind.CANCEL_SCHEDULED -> {
                 val rawTable = snap.timetable
                     ?: return ToolExecutionResult(errorJson("本地暂无课表缓存"), "暂无课表缓存", isError = true)
-                val searchPool = if (allWeeks) rawTable.cells else rawTable.cells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
-                val matched = findSourceCandidates(searchPool, targetId, courseName, day, combineSec)
+                val activeRaw = rawTable.cells.filter { AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+                val matched = findSourceCandidates(activeRaw, targetId, courseName, day, combineSec)
                 val cell = matched.firstOrNull()
                     ?: return ToolExecutionResult(
-                        errorJson(if (allWeeks) "课表中未找到「$courseName」，请先调用 query_timetable 确认课程名" else "第 $week 周课表中未找到「$courseName」，请先调用 query_timetable 确认课程名与周次"),
+                        errorJson("第 $week 周课表中未找到「$courseName」，请先调用 query_timetable 确认课程名与周次"),
                         "未找到目标课程",
                         isError = true
                     )
                 val slotText = CombineSlots.getOrNull(cell.sectionIndex - 1)?.let { "第 ${cell.sectionIndex} 大节 ${slotRangeText(it)}" }
                     ?: "第 ${cell.sectionIndex} 大节"
-                val timeDesc = when {
-                    allWeeks && allSlots -> "全学期所有周次与时段"
-                    allWeeks -> "全学期 ${AiAssistantPrompt.weekdayCn(cell.day)} · $slotText"
-                    else -> "第 $week 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · $slotText"
-                }
-                val detailDesc = if (allWeeks) {
-                    "全学期屏蔽该课程（减课，教务原始课表保留，随时可在减课管理中恢复）"
-                } else {
-                    "仅隐藏第 $week 周这一次排课（教务原始课表保留，随时可恢复）"
-                }
                 TimetableActionProposal.DeleteOrRestore(
                     kind = kind,
                     courseName = cell.courseName,
                     week = week,
                     day = cell.day,
-                    timeSummary = timeDesc,
-                    detailSummary = detailDesc,
+                    timeSummary = "第 $week 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · $slotText",
+                    detailSummary = "仅隐藏第 $week 周这一次排课（教务原始课表保留，随时可恢复）",
                     targetId = cell.id,
                     sourceMatch = TimetableOverrides.buildRescheduleSourceMatch(cell),
-                    reason = reason.ifBlank { if (allWeeks) "减课屏蔽" else "停课/取消" },
-                    allWeeks = allWeeks,
-                    allSlots = allSlots
+                    reason = reason.ifBlank { "停课/取消" }
                 )
             }
 
@@ -1070,24 +1054,19 @@ object AiAssistantToolset {
             DeleteRestoreKind.RESTORE_CANCELLED -> {
                 val found = snap.overrides.cancelledCourses.firstOrNull { c ->
                     (targetId.isNotBlank() && c.id == targetId) ||
-                        ((c.allWeeks || c.week == week) && normalizeCourseName(c.sourceMatch.courseName).contains(normalizeCourseName(courseName)))
+                        (c.week == week && normalizeCourseName(c.sourceMatch.courseName).contains(normalizeCourseName(courseName)))
                 } ?: return ToolExecutionResult(
-                    errorJson("未找到「$courseName」的停课/减课屏蔽记录"),
+                    errorJson("未找到「$courseName」在第 $week 周的停课/取消记录"),
                     "未找到停课记录",
                     isError = true
                 )
-                val timeDesc = if (found.allWeeks) {
-                    "恢复全学期屏蔽的「${found.sourceMatch.courseName}」"
-                } else {
-                    "恢复第 ${found.week} 周 ${AiAssistantPrompt.weekdayCn(found.sourceMatch.originDay)} 第 ${found.sourceMatch.originCombineSection} 大节"
-                }
                 TimetableActionProposal.DeleteOrRestore(
                     kind = kind,
                     courseName = found.sourceMatch.courseName,
                     week = found.week,
                     day = found.sourceMatch.originDay,
-                    timeSummary = timeDesc,
-                    detailSummary = "恢复此前取消或屏蔽的排课",
+                    timeSummary = "恢复第 ${found.week} 周 ${AiAssistantPrompt.weekdayCn(found.sourceMatch.originDay)} 第 ${found.sourceMatch.originCombineSection} 大节",
+                    detailSummary = "恢复此前取消的排课",
                     targetId = found.id,
                     reason = reason
                 )

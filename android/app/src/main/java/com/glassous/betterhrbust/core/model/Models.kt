@@ -167,8 +167,6 @@ data class TimetableRescheduleEntry(
 data class CancelledCourseEntry(
     val id: String,
     val week: Int = 1,
-    val allWeeks: Boolean = false,
-    val allSlots: Boolean = false,
     val sourceMatch: RescheduleSourceMatch,
     val reason: String = "",
     val createdAt: Long = 0L

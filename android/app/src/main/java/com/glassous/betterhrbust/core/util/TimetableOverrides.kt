@@ -293,16 +293,6 @@ object TimetableOverrides {
         return true
     }
 
-    fun matchesCancelledEntry(cell: TimetableCell, entry: CancelledCourseEntry): Boolean {
-        if (!entry.allSlots) return matchesRescheduleSource(cell, entry.sourceMatch)
-        val match = entry.sourceMatch
-        if (cell.courseName != match.courseName) return false
-        if (match.courseId.isNotEmpty() && cell.courseId.isNotEmpty() && cell.courseId != match.courseId) {
-            return false
-        }
-        return true
-    }
-
     /**
      * 将考试安排投影为指定教学周的课表单元格（非破坏性，不修改原始课表缓存）。
      */
@@ -367,14 +357,14 @@ object TimetableOverrides {
         val movedOutReschedules = overrides.reschedules.filter { it.week == week }
         val movedInReschedules = overrides.reschedules.filter { effectiveTargetWeek(it) == week }
         val weekCustomCourses = overrides.customCourses.filter { it.week == week }
-        val weekCancelled = overrides.cancelledCourses.filter { it.allWeeks || it.week == week }
+        val weekCancelled = overrides.cancelledCourses.filter { it.week == week }
 
         val triggeredMovedOut = LinkedHashSet<String>()
         val result = ArrayList<TimetableCell>(rawCells.size + movedInReschedules.size + weekCustomCourses.size)
 
         for (cell in rawCells) {
             val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
-            if (activeThisWeek && weekCancelled.any { matchesCancelledEntry(cell, it) }) {
+            if (activeThisWeek && weekCancelled.any { matchesRescheduleSource(cell, it.sourceMatch) }) {
                 continue
             }
             val matchedOut = if (activeThisWeek) {

@@ -314,8 +314,6 @@ export function normalizeCancelledCourse(raw = {}) {
   return {
     id: String(raw.id || '').trim() || createId('cancel'),
     week: clampInt(raw.week, 1, 26, 1),
-    allWeeks: Boolean(raw.allWeeks),
-    allSlots: Boolean(raw.allSlots),
     sourceMatch: {
       cellId: String(sourceMatch.cellId || ''),
       courseId: String(sourceMatch.courseId || ''),
@@ -358,15 +356,6 @@ export function matchesRescheduleSource(cell, sourceMatch, viewMode = 'combine')
   if (sourceMatch.courseId && cell.courseId) {
     return String(cell.courseId) === String(sourceMatch.courseId);
   }
-  return true;
-}
-
-export function matchesCancelledEntry(cell, entry, viewMode = 'combine') {
-  if (!cell || !entry) return false;
-  if (!entry.allSlots) return matchesRescheduleSource(cell, entry.sourceMatch, viewMode);
-  const match = entry.sourceMatch || {};
-  if (cell.courseName !== match.courseName) return false;
-  if (match.courseId && cell.courseId && String(cell.courseId) !== String(match.courseId)) return false;
   return true;
 }
 
@@ -443,7 +432,7 @@ export function buildEffectiveTimetableCells({
   const targetWeek = Number(week);
   const movedOutReschedules = (reschedules || []).filter(r => r && Number(r.week) === targetWeek);
   const movedInReschedules = (reschedules || []).filter(r => r && Number(r.targetWeek || r.week) === targetWeek);
-  const weekCancelled = (cancelledCourses || []).filter(c => c && (c.allWeeks || Number(c.week) === targetWeek));
+  const weekCancelled = (cancelledCourses || []).filter(c => c && Number(c.week) === targetWeek);
   const weekCustomCourses = (customCourses || []).filter(c => c && Number(c.week) === targetWeek);
 
   const triggeredMovedOut = new Map();
@@ -455,7 +444,7 @@ export function buildEffectiveTimetableCells({
     if (!cell) continue;
     const activeThisWeek = isCourseActiveInWeek(cell, targetWeek);
     const matchedCancel = activeThisWeek
-      ? weekCancelled.find(c => matchesCancelledEntry(cell, c, viewMode))
+      ? weekCancelled.find(c => matchesRescheduleSource(cell, c.sourceMatch, viewMode))
       : null;
 
     if (matchedCancel) {

@@ -479,14 +479,10 @@ function addTimetableCancelledCourse(raw) {
   const record = normalizeCancelledCourse(raw);
   const exists = timetableCancelledCourses.value.some(
     item =>
-      Boolean(item.allWeeks) === Boolean(record.allWeeks) &&
-      Boolean(item.allSlots) === Boolean(record.allSlots) &&
-      (record.allWeeks || item.week === record.week) &&
+      item.week === record.week &&
       item.sourceMatch?.courseName === record.sourceMatch?.courseName &&
-      (record.allSlots || (
-        item.sourceMatch?.originDay === record.sourceMatch?.originDay &&
-        item.sourceMatch?.originCombineSection === record.sourceMatch?.originCombineSection
-      ))
+      item.sourceMatch?.originDay === record.sourceMatch?.originDay &&
+      item.sourceMatch?.originCombineSection === record.sourceMatch?.originCombineSection
   );
   if (!exists) {
     timetableCancelledCourses.value = [...timetableCancelledCourses.value, record];

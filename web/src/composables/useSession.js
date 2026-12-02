@@ -6,6 +6,13 @@ import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/st
 import { saveCredential, clearCredential, readSavedCredential } from '@/services/savedCredential.js';
 import { aiReadiness, loadAiConfig, supportsVision } from '@/services/ai/config.js';
 import { MAX_CAPTCHA_ATTEMPTS, recognizeCaptchaFromDataUrl } from '@/services/ai/captchaSolver.js';
+import {
+  DEFAULT_TAB,
+  isValidTab,
+  resolveInitialTab,
+  subscribeRouteChange,
+  syncBrowserUrl
+} from '@/utils/router.js';
 
 const SESSION_FLAG_KEY = 'better_hrbust_has_session';
 const SESSION_CACHE_KEY = 'better_hrbust_cached_profile';
@@ -66,13 +73,27 @@ let authGeneration = 0;
 let accountPreparation = null;
 let loginPreparationFailed = false;
 
-const activeTab = ref('dashboard');
+const initialTab = typeof resolveInitialTab === 'function' ? resolveInitialTab() : 'dashboard';
+const activeTab = ref(initialTab);
 const previousTab = ref('dashboard');
 
-function navigateTo(tab) {
-  if (activeTab.value !== tab) {
+if (typeof subscribeRouteChange === 'function') {
+  subscribeRouteChange((tab) => {
+    if (activeTab.value !== tab) {
+      previousTab.value = activeTab.value;
+      activeTab.value = tab;
+    }
+  });
+}
+
+function navigateTo(tab, { replace = false } = {}) {
+  const target = typeof isValidTab === 'function' ? (isValidTab(tab) ? tab : DEFAULT_TAB) : tab;
+  if (activeTab.value !== target) {
     previousTab.value = activeTab.value;
-    activeTab.value = tab;
+    activeTab.value = target;
+  }
+  if (typeof syncBrowserUrl === 'function') {
+    syncBrowserUrl(target, { replace });
   }
 }
 
@@ -399,7 +420,7 @@ function openLoginModal() {
 
 function closeLoginModal() {
   if (activeTab.value === 'login') {
-    activeTab.value = previousTab.value || 'dashboard';
+    navigateTo(previousTab.value || 'dashboard');
   }
 }
 

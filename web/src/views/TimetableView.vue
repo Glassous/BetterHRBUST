@@ -355,7 +355,6 @@
                     @restore="onRestoreReschedule"
                     @delete="onDeleteCustomCourse"
                     @hide-week="onHideCourseThisWeek"
-                    @hide-all="onHideCourseAllWeeks"
                   />
                   <button
                     v-if="rescheduleMode && rescheduleSource && isValidRescheduleTarget(mobileSelectedDay, slot.period)"
@@ -522,7 +521,6 @@
                   @restore="onRestoreReschedule"
                   @delete="onDeleteCustomCourse"
                   @hide-week="onHideCourseThisWeek"
-                  @hide-all="onHideCourseAllWeeks"
                 />
 
                 <!-- 快捷加课按钮（悬停/聚焦显示，触屏设备常驻可见） -->
@@ -546,8 +544,8 @@
         </div>
       </template>
 
-      <!-- 已屏蔽课程（减课管理） -->
-      <UiCard v-if="timetableCancelledCourses.length > 0" title="已屏蔽课程（减课管理）" bodyClass="p-0">
+      <!-- 已停课课程 -->
+      <UiCard v-if="timetableCancelledCourses.length > 0" title="已停课课程" bodyClass="p-0">
         <div class="divide-y divide-[var(--border-hairline)] text-[13px]">
           <div
             v-for="item in timetableCancelledCourses"
@@ -557,7 +555,7 @@
             <div>
               <span class="text-[14px] font-medium text-[var(--ink-primary)]">{{ item.sourceMatch?.courseName }}</span>
               <span class="text-[var(--ink-muted)] ml-2 num-tabular">
-                {{ item.allWeeks ? (item.allSlots ? '全学期屏蔽' : `全学期 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节`) : `第 ${item.week} 周 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节` }}
+                {{ `第 ${item.week} 周 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节` }}
               </span>
             </div>
             <UiButton size="sm" variant="ghost" @click="onRestoreCancelledCourse(item.id)">恢复显示</UiButton>
@@ -1174,24 +1172,10 @@ function onHideCourseThisWeek(course) {
   if (!course) return;
   addTimetableCancelledCourse({
     week: selectedWeek.value,
-    allWeeks: false,
-    allSlots: false,
     sourceMatch: buildRescheduleSourceMatch(course, viewMode.value),
-    reason: '手动停课'
+    reason: '本周停课'
   });
-  showToast({ title: `已屏蔽第 ${selectedWeek.value} 周「${course.courseName}」`, type: 'success' });
-}
-
-function onHideCourseAllWeeks(course) {
-  if (!course) return;
-  addTimetableCancelledCourse({
-    week: selectedWeek.value,
-    allWeeks: true,
-    allSlots: true,
-    sourceMatch: buildRescheduleSourceMatch(course, viewMode.value),
-    reason: '手动减课屏蔽'
-  });
-  showToast({ title: `已全学期屏蔽「${course.courseName}」`, message: '可在课表下方「已屏蔽课程」中随时恢复', type: 'success' });
+  showToast({ title: `已停课第 ${selectedWeek.value} 周「${course.courseName}」`, type: 'success' });
 }
 
 function onRestoreCancelledCourse(id) {

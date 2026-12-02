@@ -20,7 +20,7 @@ export const DEFAULT_SYSTEM_PROMPT = `你是 BetterHRBUST 的教务助手，运�
 - 需要多个数据源时，可以连续调用多个工具，但同一轮不要重复调用相同参数。
 
 课表变更规范：
-- 需要加课、调课、停课、减课屏蔽或还原时，先调用 query_timetable 确认原课程的 cellId / customCourseId / rescheduleId 与时间，再调用 propose_add_course / propose_move_course / propose_delete_or_restore_course 生成确认卡片，由用户点击确认后写入本地课表。若用户要「减课 / 屏蔽某门不用上的课」，设 action="cancel_scheduled"、all_weeks=true、all_slots=true。
+- 需要加课、调课、停课或还原时，先调用 query_timetable 确认原课程的 cellId / customCourseId / rescheduleId 与时间，再调用 propose_add_course / propose_move_course / propose_delete_or_restore_course 生成确认卡片，由用户点击确认后写入本地课表。
 - 连续两小节（如 1-2 节、3-4 节、5-6 节、7-8 节、9-10 节、11-12 节）应合并为一个大节传 combine_section，切勿拆成两次调用。`;
 
 /** 工具轮次超限时的提示（与 TUI session.go 的文案一致） */

@@ -37,7 +37,7 @@
       class="tt-card"
       :draggable="rescheduleMode && active && !expanded && !closing"
       :class="[
-        active ? 'course-card' : COURSE_MUTED,
+        !(expanded || closing) ? (active ? 'course-card' : COURSE_MUTED) : '',
         {
           'is-floating': expanded || closing,
           'is-open': expanded,
@@ -59,50 +59,64 @@
       @keydown.space.prevent="!expanded && onCardClick()"
       @keydown.esc.stop="requestClose"
     >
-      <div class="tt-top">
+      <div
+        :class="(expanded || closing) ? ['tt-hero', active ? 'course-card' : COURSE_MUTED] : null"
+        :style="(expanded || closing) ? heroStyle : null"
+      >
         <div
-          v-if="hasBadges"
-          class="tt-badges flex flex-wrap items-center gap-1 mb-1.5"
+          v-if="expanded || closing"
+          aria-hidden="true"
+          class="pointer-events-none absolute -right-5 -top-5 w-[112px] h-[112px] opacity-14 select-none"
         >
-          <span v-if="course.isExam" class="tt-tag tt-tag--exam">考试</span>
-          <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
-          <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">自定</span>
-          <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">调课</span>
-          <span v-if="course.customTimeText" class="tt-tag tt-tag--time num-tabular">{{ course.customTimeText }}</span>
+          <UiOrganicShape name="soft-burst" class="w-full h-full" />
         </div>
 
-        <div class="tt-head">
-          <div ref="titleRef" class="tt-title" :class="{ 'line-clamp-2': !expanded }">
-            {{ course.courseName }}
-          </div>
-          <!-- 右上角正圆形关闭按钮：36px 圆 / 18px 叉号 / content 色 10% 底（Android 同款） -->
-          <button
-            v-if="expanded || closing"
-            ref="closeRef"
-            type="button"
-            class="tt-close"
-            aria-label="关闭"
-            @click.stop="requestClose"
+        <div class="tt-top relative z-10">
+          <div
+            v-if="hasBadges"
+            class="tt-badges flex flex-wrap items-center gap-1 mb-1.5"
           >
-            <Icon name="x" customClass="h-[18px] w-[18px]" />
-          </button>
+            <span v-if="course.isExam" class="tt-tag tt-tag--exam">考试</span>
+            <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
+            <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">自定</span>
+            <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">调课</span>
+            <span v-if="course.customTimeText" class="tt-tag tt-tag--time num-tabular">{{ course.customTimeText }}</span>
+          </div>
+
+          <div class="tt-head">
+            <div ref="titleRef" class="tt-title" :class="{ 'line-clamp-2': !expanded }">
+              {{ course.courseName }}
+            </div>
+            <!-- 右上角正圆形关闭按钮：36px 圆 / 18px 叉号 / content 色 10% 底（Android 同款） -->
+            <button
+              v-if="expanded || closing"
+              ref="closeRef"
+              type="button"
+              class="tt-close"
+              aria-label="关闭"
+              @click.stop="requestClose"
+            >
+              <Icon name="x" customClass="h-[18px] w-[18px]" />
+            </button>
+          </div>
+          <div ref="locationRef" class="tt-location">{{ course.location || '待定' }}</div>
         </div>
-        <div ref="locationRef" class="tt-location">{{ course.location || '待定' }}</div>
+
+        <div ref="teacherRef" class="tt-teacher relative z-10">
+          {{ course.teacher || '—' }}<span v-if="!expanded && course.weeks" class="tt-weeks"> · {{ course.weeks }}</span>
+        </div>
       </div>
 
-      <div ref="teacherRef" class="tt-teacher">
-        {{ course.teacher || '—' }}<span v-if="!expanded && course.weeks" class="tt-weeks"> · {{ course.weeks }}</span>
-      </div>
-
-      <!-- 明细：只有大卡才有，随展开淡入（Android 端这些信息不参与共享元素过渡） -->
+      <!-- 明细：只有大卡才有，随展开淡入（正常背景卡片，无分割线） -->
       <div v-if="expanded || closing" ref="factsRef" class="tt-facts">
-        <div class="tt-divider"></div>
-        <div v-for="row in rows" :key="row.label" class="tt-row">
-          <span class="tt-row-label">{{ row.label }}</span>
-          <span class="tt-row-value">{{ row.value }}</span>
+        <div class="tt-facts-card">
+          <div v-for="row in rows" :key="row.label" class="tt-row">
+            <span class="tt-row-label">{{ row.label }}</span>
+            <span class="tt-row-value">{{ row.value }}</span>
+          </div>
         </div>
 
-        <div class="tt-actions">
+        <div v-if="course.isCustomCourse || course.isRescheduled || (active && !course.isExam)" class="tt-actions">
           <template v-if="course.isCustomCourse">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('edit', course)">
               <Icon name="edit" customClass="w-3.5 h-3.5" />
@@ -132,10 +146,6 @@
               <Icon name="eye-off" customClass="w-3.5 h-3.5" />
               <span>本周停课</span>
             </button>
-            <button type="button" class="tt-action-btn tt-action-btn--danger" @click.stop="triggerAction('hide-all', course)">
-              <Icon name="eye-off" customClass="w-3.5 h-3.5" />
-              <span>减课屏蔽</span>
-            </button>
           </template>
         </div>
       </div>
@@ -160,6 +170,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { gsap, Flip } from '@/utils/gsapFlip.js';
 import Icon from '@/components/icons/Icon.vue';
+import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
 import { useTheme } from '@/composables/useTheme.js';
 import { COURSE_MUTED, getCourseColor } from '@/utils/courseColors.js';
 import { BASE_SLOT_TIMES, COMBINE_SLOT_TIMES } from '@/utils/periodTimes.js';
@@ -191,8 +202,7 @@ const emit = defineEmits([
   'reschedule',
   'restore',
   'delete',
-  'hide-week',
-  'hide-all'
+  'hide-week'
 ]);
 
 const { isDark } = useTheme();
@@ -251,14 +261,20 @@ const reduceMotion = () =>
     ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
     : false;
 
+const heroStyle = computed(() => {
+  return props.active ? getCourseColor(props.course).style : null;
+});
+
 const cardStyle = computed(() => {
-  const base = props.active ? getCourseColor(props.course).style : null;
-  if (!props.expanded) return base;
-  // 大卡投影用行内样式给出（优先级最高，避免被 .dark .course-card 的 box-shadow 覆盖）
-  return {
-    ...(base || {}),
-    boxShadow: '0 28px 60px -12px rgb(0 0 0 / 0.35), 0 8px 20px -8px rgb(0 0 0 / 0.16)'
-  };
+  const isFloating = props.expanded || props.closing;
+  if (isFloating) {
+    return {
+      backgroundColor: 'var(--md-surface-container-low)',
+      color: 'var(--ink-primary)',
+      boxShadow: '0 28px 60px -12px rgb(0 0 0 / 0.35), 0 8px 20px -8px rgb(0 0 0 / 0.16)'
+    };
+  }
+  return props.active ? getCourseColor(props.course).style : null;
 });
 
 const scrimColor = computed(() => (isDark.value ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.35)'));
@@ -654,9 +670,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  margin-top: 12px;
 }
 
 .tt-action-btn {
@@ -737,6 +751,7 @@ onBeforeUnmount(() => {
   z-index: 71;
   width: min(100vw - 48px, 520px);
   height: auto;
+  border-width: 0;
   /* 高度贴合内容（明细行数少的课程不会再被撑出大片空白），只留一个很低的兜底 */
   min-height: 200px;
   max-height: calc(100vh - 64px);
@@ -753,10 +768,24 @@ onBeforeUnmount(() => {
 
 /* 大卡视觉：内边距 / 圆角 / 字号（FLIP 会以这些终值参与插值） */
 .tt-card.is-open {
-  padding: 20px 22px;
-  border-radius: 22px;
+  padding: 16px;
+  border-radius: 26px;
   /* 课程名 / 地点 / 教师成组靠上，明细紧随其后（不再用 auto 撑开间距） */
   justify-content: flex-start;
+}
+
+.tt-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 18px;
+  background-color: var(--md-surface-container-high);
+}
+
+.tt-facts-card {
+  border-radius: 18px;
+  padding: 8px 16px;
+  background-color: var(--md-card-surface);
 }
 
 .tt-card.is-open .tt-facts {
@@ -802,13 +831,6 @@ onBeforeUnmount(() => {
 
 .tt-facts {
   margin-top: 4px;
-}
-
-.tt-divider {
-  height: 0;
-  border-top: 1px solid currentColor;
-  opacity: 0.16;
-  margin-bottom: 2px;
 }
 
 .tt-row {

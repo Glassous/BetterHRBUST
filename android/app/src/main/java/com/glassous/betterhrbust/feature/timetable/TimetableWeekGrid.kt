@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -480,96 +480,22 @@ internal fun TimetableGrid(
         return null
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-            // 吸顶星期表头：向下滚动查看晚课或未排课时始终固定在顶部，并与下方网格 1:1 对齐
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GridHorizontalPadding)
-                    .heightIn(min = HeaderHeight),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(TimeColumnWidth)
-                        .heightIn(min = HeaderHeight),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (weekStart != null) {
-                        Text(
-                            text = "${weekStart.monthValue}月",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                days.forEach { day ->
-                    val isToday = highlightToday && day == todayDay
-                    val cellDate = weekStart?.plusDays((day - 1).toLong())
-                    val dateText = when {
-                        cellDate == null -> "—"
-                        cellDate.dayOfMonth == 1 -> cellDate.format(DateMonthDayFormatter)
-                        else -> cellDate.format(DateDayFormatter)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(dayColumnWidth)
-                            .heightIn(min = HeaderHeight)
-                            .padding(horizontal = 2.dp, vertical = 4.dp)
-                            .clip(DayHeaderShape)
-                            .background(
-                                if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = DayNames[day - 1],
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isToday) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                text = dateText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isToday) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
+    val pageBackground = MaterialTheme.colorScheme.background
+    val headerFeatherBrush = remember(pageBackground) {
+        Brush.verticalGradient(
+            0.00f to pageBackground,
+            0.45f to pageBackground.copy(alpha = 0.72f),
+            1.00f to pageBackground.copy(alpha = 0f)
+        )
+    }
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                thickness = 0.5.dp
-            )
-
-            // 可纵向滚动的课表网格体 + 底部未排课区
+    Box(modifier = modifier.fillMaxSize()) {
+            // 可纵向滚动的课表网格体 + 底部未排课区（从吸顶日期区下方穿过并羽化衔接）
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 6.dp, bottom = LocalBottomContentInset.current + 18.dp)
+                    .padding(top = HeaderHeight + 10.dp, bottom = LocalBottomContentInset.current + 18.dp)
             ) {
                 // 无边框 M3E 色调容器
                 Box(
@@ -1062,6 +988,97 @@ internal fun TimetableGrid(
                 }
 
                 footerContent()
+            }
+
+            // 吸顶星期表头 + 底部羽化过渡带：向下滚动时表格从日期区下方平滑渐隐融入
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(pageBackground)
+                        .padding(horizontal = GridHorizontalPadding)
+                        .heightIn(min = HeaderHeight),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(TimeColumnWidth)
+                            .heightIn(min = HeaderHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (weekStart != null) {
+                            Text(
+                                text = "${weekStart.monthValue}月",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    days.forEach { day ->
+                        val isToday = highlightToday && day == todayDay
+                        val cellDate = weekStart?.plusDays((day - 1).toLong())
+                        val dateText = when {
+                            cellDate == null -> "—"
+                            cellDate.dayOfMonth == 1 -> cellDate.format(DateMonthDayFormatter)
+                            else -> cellDate.format(DateDayFormatter)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(dayColumnWidth)
+                                .heightIn(min = HeaderHeight)
+                                .padding(horizontal = 2.dp, vertical = 4.dp)
+                                .clip(DayHeaderShape)
+                                .background(
+                                    if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = DayNames[day - 1],
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isToday) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = dateText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isToday) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                        .background(headerFeatherBrush)
+                )
             }
         }
 }

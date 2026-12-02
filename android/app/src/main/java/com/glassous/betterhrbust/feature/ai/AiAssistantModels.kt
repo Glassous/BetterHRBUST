@@ -139,8 +139,6 @@ sealed interface TimetableActionProposal {
         val targetId: String,
         val sourceMatch: RescheduleSourceMatch? = null,
         val reason: String = "",
-        val allWeeks: Boolean = false,
-        val allSlots: Boolean = false,
         override val status: ProposalStatus = ProposalStatus.PENDING,
         override val statusMessage: String = ""
     ) : TimetableActionProposal {
