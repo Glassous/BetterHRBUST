@@ -23,6 +23,7 @@ import com.glassous.betterhrbust.feature.scores.ScoresScreen
 fun AcademicHubScreen(
     subTab: Int,
     onSubTabChange: (Int) -> Unit,
+    onOpenExamHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeTab = subTab.coerceIn(0, 1)
@@ -58,7 +59,7 @@ fun AcademicHubScreen(
         ) { tab ->
             when (tab) {
                 0 -> ScoresScreen(embedded = true)
-                else -> ExamsScreen(embedded = true)
+                else -> ExamsScreen(embedded = true, onOpenHistory = onOpenExamHistory)
             }
         }
     }

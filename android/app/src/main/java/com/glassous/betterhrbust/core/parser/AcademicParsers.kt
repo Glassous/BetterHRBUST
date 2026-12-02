@@ -4,6 +4,8 @@ import com.glassous.betterhrbust.core.model.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
@@ -703,31 +705,77 @@ object AcademicParsers {
         return refreshExamCountdown(exams)
     }
 
-    /**
-     * 依据当前日期重算考试倒计时与「是否未考」。
-     *
-     * 考试缓存会在本地保存数天，若直接复用落库时的 countdownDays，隔天后就会出现
-     * 「还有 N 天」过期、已考考试仍按未考排序等问题，因此读取缓存时必须重算。
-     */
-    fun refreshExamCountdown(exams: List<ExamItem>): List<ExamItem> {
-        if (exams.isEmpty()) return exams
-        val today = LocalDate.now()
-        val dateRegex = Regex("""(\d{4}-\d{2}-\d{2})""")
+    data class ParsedExamDateTime(
+        val date: LocalDate,
+        val start: LocalDateTime?,
+        val end: LocalDateTime?
+    )
 
-        return exams.map { exam ->
-            val dateMatch = dateRegex.find(exam.time)
-            if (dateMatch == null) {
-                exam
+    private val examDateRegex = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})""")
+    private val examTimeRangeRegex = Regex("""(\d{1,2}):(\d{2})\s*(?:[-–—~～]|至|to)\s*(\d{1,2}):(\d{2})""")
+
+    /**
+     * 解析教务考试时间文本（支持 `2026-01-05 14:00-16:00`、`2026年1月5日 14:00~16:00` 等格式）。
+     */
+    fun parseExamDateTime(timeText: String?): ParsedExamDateTime? {
+        val text = timeText.orEmpty()
+        val dm = examDateRegex.find(text) ?: return null
+        val date = runCatching {
+            LocalDate.of(
+                dm.groupValues[1].toInt(),
+                dm.groupValues[2].toInt(),
+                dm.groupValues[3].toInt()
+            )
+        }.getOrNull() ?: return null
+
+        val tm = examTimeRangeRegex.find(text) ?: return ParsedExamDateTime(date, null, null)
+        val start = runCatching {
+            date.atTime(LocalTime.of(tm.groupValues[1].toInt(), tm.groupValues[2].toInt()))
+        }.getOrNull()
+        val end = runCatching {
+            date.atTime(LocalTime.of(tm.groupValues[3].toInt(), tm.groupValues[4].toInt()))
+        }.getOrNull()
+        return ParsedExamDateTime(date, start, end)
+    }
+
+    /**
+     * 依据当前时刻重算考试倒计时与「是否未考」，并按时间先后排序：
+     * - 未结束考试排在前面，按开考时间升序（越近越靠前，无时间信息排在未考末尾）；
+     * - 已结束考试排在后面，按时间降序（刚考完的在前）。
+     */
+    fun refreshExamCountdown(
+        exams: List<ExamItem>,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<ExamItem> {
+        if (exams.isEmpty()) return exams
+        val today = now.toLocalDate()
+
+        val withSortKey = exams.map { exam ->
+            val parsed = parseExamDateTime(exam.time)
+            if (parsed == null) {
+                exam to LocalDateTime.MAX
             } else {
-                try {
-                    val examDate = LocalDate.parse(dateMatch.value, DateTimeFormatter.ISO_LOCAL_DATE)
-                    val diff = ChronoUnit.DAYS.between(today, examDate).toInt()
-                    exam.copy(countdownDays = diff, isUpcoming = diff >= 0)
-                } catch (_: Exception) {
-                    exam
+                val diff = ChronoUnit.DAYS.between(today, parsed.date).toInt()
+                val upcoming = when {
+                    diff > 0 -> true
+                    diff < 0 -> false
+                    else -> parsed.end == null || !parsed.end.isBefore(now)
                 }
+                val sortTime = parsed.start ?: parsed.date.atTime(23, 59)
+                exam.copy(countdownDays = diff, isUpcoming = upcoming) to sortTime
             }
         }
+
+        val upcoming = withSortKey
+            .filter { it.first.isUpcoming }
+            .sortedBy { it.second }
+            .map { it.first }
+        val finished = withSortKey
+            .filterNot { it.first.isUpcoming }
+            .sortedByDescending { it.second }
+            .map { it.first }
+
+        return upcoming + finished
     }
 
     /**

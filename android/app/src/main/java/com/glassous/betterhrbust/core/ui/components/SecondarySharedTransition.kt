@@ -70,7 +70,10 @@ enum class SecondarySharedOrigin(
     NATIVE_ENTRY_COURSE("card_native_course", "title_native_course", 28.dp),
     NATIVE_ENTRY_EXAM("card_native_exam", "title_native_exam", 28.dp),
     NATIVE_ENTRY_RETAKE("card_native_retake", "title_native_retake", 28.dp),
-    NATIVE_ENTRY_PASSWORD("card_native_password", "title_native_password", 28.dp)
+    NATIVE_ENTRY_PASSWORD("card_native_password", "title_native_password", 28.dp),
+
+    /** 二级页面：已结束考试与全部考试筛选 */
+    EXAM_HISTORY("card_exam_history", "title_exam_history", 24.dp)
 }
 
 /** 顶层 [androidx.compose.animation.SharedTransitionLayout] 提供的共享作用域。 */

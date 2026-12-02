@@ -248,14 +248,16 @@ fun DashboardScreen(
         academicRepo.observeTimetableOverrides(studentId)
     }.collectAsState(initial = TimetableOverridesPayload())
 
-    val todayCourses = remember(timetable, timetableOverrides, todayDayOfWeek, currentWeek, clock) {
+    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, currentWeek, clock) {
         if (prefs?.teachingWeekOn(today) == null) emptyList()
         else {
             val effective = TimetableOverrides.buildEffectiveTimetableCells(
                 rawCells = timetable?.cells.orEmpty(),
                 week = currentWeek,
                 sectionMode = SectionMode.COMBINE,
-                overrides = timetableOverrides
+                overrides = timetableOverrides,
+                exams = exams,
+                weekForDate = prefs?.let { p -> p::teachingWeekOn }
             )
             effective
                 .filter { cell ->

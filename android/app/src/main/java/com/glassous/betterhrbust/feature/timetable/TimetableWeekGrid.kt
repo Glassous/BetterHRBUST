@@ -1142,7 +1142,7 @@ private fun CourseBlock(
         CourseColorPalette.cardColors(key = key, dark = isDark, muted = !active)
     }
 
-    val hasBadge = cell.isCustomCourse || cell.isRescheduled
+    val hasBadge = cell.isCustomCourse || cell.isRescheduled || cell.isExam
     val nameLines = when {
         !active -> (nameMaxLines - 1).coerceAtLeast(1)
         hasBadge && dense -> (nameMaxLines - 1).coerceAtLeast(1)
@@ -1193,6 +1193,7 @@ private fun CourseBlock(
         ) {
             if (hasBadge) {
                 val badgeLabel = when {
+                    cell.isExam -> "考试"
                     cell.customCategory == "lab" -> "实验"
                     cell.isCustomCourse -> "自定"
                     cell.isRescheduled -> "调课"

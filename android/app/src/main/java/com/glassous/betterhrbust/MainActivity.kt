@@ -572,6 +572,7 @@ private const val SecondaryHostMaxDepth = 2
 private enum class SecondaryPageId {
     NOTICE_IMPORT,
     TEACHING_PROCESS,
+    EXAM_HISTORY,
     PROGRAM,
     CLASSROOMS,
     COURSES,
@@ -651,6 +652,7 @@ internal class SecondarySessionViewModelHost : ViewModel() {
 private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) {
     is NoticeImportRoute, NoticeImportRoute -> SecondaryPageId.NOTICE_IMPORT
     is TeachingProcessRoute, TeachingProcessRoute -> SecondaryPageId.TEACHING_PROCESS
+    is ExamHistoryRoute, ExamHistoryRoute -> SecondaryPageId.EXAM_HISTORY
     is ProgramRoute, ProgramRoute -> SecondaryPageId.PROGRAM
     is ClassroomsRoute, ClassroomsRoute -> SecondaryPageId.CLASSROOMS
     is CoursesRoute, CoursesRoute -> SecondaryPageId.COURSES
@@ -1026,6 +1028,9 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.TEACHING_PROCESS -> TeachingProcessScreen(
                             onBack = { closeSecondary() }
                         )
+                        SecondaryPageId.EXAM_HISTORY -> com.glassous.betterhrbust.feature.exams.ExamHistoryScreen(
+                            onBack = { closeSecondary() }
+                        )
                         SecondaryPageId.PROGRAM -> ProgramScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1352,7 +1357,8 @@ fun MainPagerScreen(
                 )
                 2 -> AcademicHubScreen(
                     subTab = academicSubTab,
-                    onSubTabChange = onAcademicSubTabChange
+                    onSubTabChange = onAcademicSubTabChange,
+                    onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, SecondarySharedOrigin.EXAM_HISTORY) }
                 )
                 3 -> MineScreen(
                     onProfile = onMineProfile,

@@ -593,6 +593,8 @@ class AiAssistantViewModel : ViewModel() {
                                         CancelledCourseEntry(
                                             id = "",
                                             week = currentProp.week,
+                                            allWeeks = currentProp.allWeeks,
+                                            allSlots = currentProp.allSlots,
                                             sourceMatch = match,
                                             reason = currentProp.reason
                                         )

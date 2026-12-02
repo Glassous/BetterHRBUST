@@ -1,6 +1,8 @@
 package com.glassous.betterhrbust.core.util
 
+import com.glassous.betterhrbust.core.model.CancelledCourseEntry
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
+import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
@@ -12,6 +14,7 @@ import com.glassous.betterhrbust.feature.timetable.DayNames
 import com.glassous.betterhrbust.feature.timetable.SectionMode
 import com.glassous.betterhrbust.feature.timetable.TimeSlot
 import com.glassous.betterhrbust.feature.timetable.slotRangeText
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 import kotlin.math.abs
@@ -290,6 +293,62 @@ object TimetableOverrides {
         return true
     }
 
+    fun matchesCancelledEntry(cell: TimetableCell, entry: CancelledCourseEntry): Boolean {
+        if (!entry.allSlots) return matchesRescheduleSource(cell, entry.sourceMatch)
+        val match = entry.sourceMatch
+        if (cell.courseName != match.courseName) return false
+        if (match.courseId.isNotEmpty() && cell.courseId.isNotEmpty() && cell.courseId != match.courseId) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * 将考试安排投影为指定教学周的课表单元格（非破坏性，不修改原始课表缓存）。
+     */
+    fun buildExamTimetableCells(
+        exams: List<ExamItem>,
+        week: Int,
+        weekForDate: (LocalDate) -> Int?
+    ): List<TimetableCell> {
+        if (exams.isEmpty()) return emptyList()
+        val result = ArrayList<TimetableCell>()
+        for ((index, exam) in exams.withIndex()) {
+            val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: continue
+            val examWeek = weekForDate(parsed.date) ?: continue
+            if (examWeek != week) continue
+
+            val startTime = parsed.start?.toLocalTime()?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "08:00"
+            val endTime = parsed.end?.toLocalTime()?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "10:00"
+            val anchor = resolveCustomTimeAnchor(startTime, endTime)
+            val timeRangeText = if (parsed.start != null && parsed.end != null) "$startTime - $endTime" else "时间待定"
+
+            result.add(
+                TimetableCell(
+                    id = "exam_${exam.courseId.ifBlank { exam.courseName }}_${parsed.date}_$index",
+                    courseId = exam.courseId,
+                    day = parsed.date.dayOfWeek.value,
+                    sectionIndex = anchor.combineSection,
+                    sectionLabel = "第 ${anchor.combineSection} 大节",
+                    courseName = exam.courseName,
+                    courseSeq = "",
+                    location = exam.location.ifBlank { "考场待定" },
+                    teacher = exam.property.ifBlank { "考试" },
+                    weeks = "第${week}周",
+                    hoursType = "考试",
+                    customTimeText = timeRangeText,
+                    customStartTime = startTime,
+                    customEndTime = endTime,
+                    note = exam.property.ifBlank { "正常考试" },
+                    isExam = true,
+                    examProperty = exam.property,
+                    examTimeText = exam.time
+                )
+            )
+        }
+        return result
+    }
+
     /**
      * 计算指定教学周与节次模式下的最终课表单元格列表。
      *
@@ -301,19 +360,21 @@ object TimetableOverrides {
         rawCells: List<TimetableCell>,
         week: Int,
         sectionMode: SectionMode = SectionMode.COMBINE,
-        overrides: TimetableOverridesPayload
+        overrides: TimetableOverridesPayload,
+        exams: List<ExamItem> = emptyList(),
+        weekForDate: ((LocalDate) -> Int?)? = null
     ): List<TimetableCell> {
         val movedOutReschedules = overrides.reschedules.filter { it.week == week }
         val movedInReschedules = overrides.reschedules.filter { effectiveTargetWeek(it) == week }
         val weekCustomCourses = overrides.customCourses.filter { it.week == week }
-        val weekCancelled = overrides.cancelledCourses.filter { it.week == week }
+        val weekCancelled = overrides.cancelledCourses.filter { it.allWeeks || it.week == week }
 
         val triggeredMovedOut = LinkedHashSet<String>()
         val result = ArrayList<TimetableCell>(rawCells.size + movedInReschedules.size + weekCustomCourses.size)
 
         for (cell in rawCells) {
             val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
-            if (activeThisWeek && weekCancelled.any { matchesRescheduleSource(cell, it.sourceMatch) }) {
+            if (activeThisWeek && weekCancelled.any { matchesCancelledEntry(cell, it) }) {
                 continue
             }
             val matchedOut = if (activeThisWeek) {
@@ -410,6 +471,10 @@ object TimetableOverrides {
         for (custom in weekCustomCourses) {
             // Android 网格坐标始终按 sectionIndex (1..6) 定位；若在小节模式且是单小节，通过 customStartTime/EndTime 展示精确时间
             result.add(customCourseToCell(custom, SectionMode.COMBINE))
+        }
+
+        if (exams.isNotEmpty() && weekForDate != null) {
+            result.addAll(buildExamTimetableCells(exams, week, weekForDate))
         }
 
         return result

@@ -80,19 +80,25 @@ object ClassIslandNotifier {
         }
 
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
-        val title = "$minutes 分钟后上课"
+        val title = if (upcoming.isExam) "$minutes 分钟后开考" else "$minutes 分钟后上课"
         // 展开态保留完整教室原文，胶囊右侧使用去除括号备注的精简教室名
-        val fullRoom = upcoming.location.ifBlank { "地点待公布" }
+        val fullRoom = upcoming.location.ifBlank { if (upcoming.isExam) "考场待定" else "地点待公布" }
         val compactRoom = HyperIslandParams.compactRoomForIsland(fullRoom)
-        val detail = listOf(upcoming.courseName, upcoming.teacher)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
+        val detail = if (upcoming.isExam) {
+            listOf("[考试] ${upcoming.courseName}", upcoming.examProperty)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        } else {
+            listOf(upcoming.courseName, upcoming.teacher)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        }
         val expandedBody = listOf(fullRoom, detail).filter { it.isNotBlank() }.joinToString("\n")
         val text = IslandNotificationText(
             title = title,
             content = fullRoom,
-            ticker = "${upcoming.courseName} · $title",
-            aodTitle = "${upcoming.courseName} $compactRoom".trim(),
+            ticker = if (upcoming.isExam) "[考试] ${upcoming.courseName} · $title" else "${upcoming.courseName} · $title",
+            aodTitle = if (upcoming.isExam) "考 ${upcoming.courseName} $compactRoom".trim() else "${upcoming.courseName} $compactRoom".trim(),
             countdownNumber = minutes.toString(),
             countdownUnit = "分",
             room = compactRoom,

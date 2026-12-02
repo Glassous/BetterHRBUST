@@ -7,9 +7,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.database.ExamEntity
 import com.glassous.betterhrbust.core.database.TimetableEntity
 import com.glassous.betterhrbust.core.database.TimetableOverrideEntity
 import com.glassous.betterhrbust.core.datastore.AppPreferences
+import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.model.TimetableResult
@@ -193,13 +195,16 @@ object ClassReminderTicker {
 
     private suspend fun loadSnapshotFromStorage(app: BetterHrbustApp): Snapshot {
         val prefs = app.preferencesManager.preferencesFlow.first()
-        val (cells, overrides) = if (!prefs.classIslandReminder || prefs.studentId.isBlank()) {
-            emptyList<TimetableCell>() to TimetableOverridesPayload()
+        val (cells, overrides, exams) = if (!prefs.classIslandReminder || prefs.studentId.isBlank()) {
+            Triple(emptyList<TimetableCell>(), TimetableOverridesPayload(), emptyList<ExamItem>())
         } else {
-            decode(app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull()) to
-                decodeOverrides(app.database.timetableOverrideDao().getOverrides(prefs.studentId).firstOrNull())
+            Triple(
+                decode(app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull()),
+                decodeOverrides(app.database.timetableOverrideDao().getOverrides(prefs.studentId).firstOrNull()),
+                decodeExams(app.database.examDao().getExams(prefs.studentId).firstOrNull())
+            )
         }
-        return Snapshot(prefs = prefs, cells = cells, overrides = overrides, mock = mockCourse.value)
+        return Snapshot(prefs = prefs, cells = cells, overrides = overrides, exams = exams, mock = mockCourse.value)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -218,9 +223,10 @@ object ClassReminderTicker {
                 } else {
                     combine(
                         app.database.timetableDao().getTimetable(prefs.studentId),
-                        app.database.timetableOverrideDao().getOverrides(prefs.studentId)
-                    ) { entity, overrideEntity ->
-                        Snapshot(prefs, decode(entity), decodeOverrides(overrideEntity))
+                        app.database.timetableOverrideDao().getOverrides(prefs.studentId),
+                        app.database.examDao().getExams(prefs.studentId)
+                    ) { entity, overrideEntity, examEntity ->
+                        Snapshot(prefs, decode(entity), decodeOverrides(overrideEntity), decodeExams(examEntity))
                     }
                 }
             }
@@ -237,6 +243,13 @@ object ClassReminderTicker {
         return runCatching {
             json.decodeFromString<TimetableOverridesPayload>(raw)
         }.getOrDefault(TimetableOverridesPayload())
+    }
+
+    private fun decodeExams(entity: ExamEntity?): List<ExamItem> {
+        val raw = entity?.json ?: return emptyList()
+        return runCatching {
+            AcademicParsers.refreshExamCountdown(json.decodeFromString<List<ExamItem>>(raw))
+        }.getOrDefault(emptyList())
     }
 
     private suspend fun evaluateLocked(
@@ -272,12 +285,20 @@ object ClassReminderTicker {
         val date = now.toLocalDate()
         val time = now.toLocalTime()
         val week = prefs.teachingWeekOn(date)
-        val upcoming = UpcomingClassResolver.resolve(snapshot.cells, date, week, time, overrides = snapshot.overrides)
+        val upcoming = UpcomingClassResolver.resolve(
+            cells = snapshot.cells,
+            date = date,
+            week = week,
+            now = time,
+            overrides = snapshot.overrides,
+            exams = snapshot.exams
+        )
         val nextWakeup = UpcomingClassResolver.nextReminderWakeup(
             cells = snapshot.cells,
             now = now,
             weekForDate = prefs::teachingWeekOn,
-            overrides = snapshot.overrides
+            overrides = snapshot.overrides,
+            exams = snapshot.exams
         )
         ClassReminderScheduler.schedule(app, nextWakeup, force = forceReschedule)
 
@@ -362,6 +383,7 @@ object ClassReminderTicker {
         val prefs: AppPreferences,
         val cells: List<TimetableCell>,
         val overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
+        val exams: List<ExamItem> = emptyList(),
         /** 调试用模拟课（非空时代替真实课表） */
         val mock: UpcomingClass? = null
     )

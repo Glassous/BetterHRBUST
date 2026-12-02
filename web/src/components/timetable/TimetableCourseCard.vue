@@ -64,7 +64,8 @@
           v-if="hasBadges"
           class="tt-badges flex flex-wrap items-center gap-1 mb-1.5"
         >
-          <span v-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
+          <span v-if="course.isExam" class="tt-tag tt-tag--exam">考试</span>
+          <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
           <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">自定</span>
           <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">调课</span>
           <span v-if="course.customTimeText" class="tt-tag tt-tag--time num-tabular">{{ course.customTimeText }}</span>
@@ -122,10 +123,18 @@
               <span>还原原排课</span>
             </button>
           </template>
-          <template v-else-if="active">
+          <template v-else-if="active && !course.isExam">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('reschedule', course)">
               <Icon name="swap" customClass="w-3.5 h-3.5" />
               <span>本周调课</span>
+            </button>
+            <button type="button" class="tt-action-btn" @click.stop="triggerAction('hide-week', course)">
+              <Icon name="eye-off" customClass="w-3.5 h-3.5" />
+              <span>本周停课</span>
+            </button>
+            <button type="button" class="tt-action-btn tt-action-btn--danger" @click.stop="triggerAction('hide-all', course)">
+              <Icon name="eye-off" customClass="w-3.5 h-3.5" />
+              <span>减课屏蔽</span>
             </button>
           </template>
         </div>
@@ -181,7 +190,9 @@ const emit = defineEmits([
   'edit',
   'reschedule',
   'restore',
-  'delete'
+  'delete',
+  'hide-week',
+  'hide-all'
 ]);
 
 const { isDark } = useTheme();

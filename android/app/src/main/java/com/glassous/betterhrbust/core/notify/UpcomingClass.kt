@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.core.notify
 
+import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.parser.AcademicParsers
@@ -17,7 +18,9 @@ data class UpcomingClass(
     val teacher: String,
     val sectionLabel: String,
     val start: LocalDateTime,
-    val end: LocalDateTime
+    val end: LocalDateTime,
+    val isExam: Boolean = false,
+    val examProperty: String = ""
 ) {
     /**
      * 距上课的分钟数，向上取整：11 分 01 秒 → 12。
@@ -33,11 +36,34 @@ data class UpcomingClass(
  * 纯函数：不读磁盘、不碰系统时间，便于单元测试；时间源由调用方注入。
  */
 object UpcomingClassResolver {
-    /** 提醒窗口：上课前 20 分钟内 */
+    /** 课程提醒窗口：上课前 20 分钟内 */
     const val WINDOW_MINUTES = 20L
 
-    /** 窗口外跨天查找下一节课的最大前瞻天数（覆盖整周课表循环） */
+    /** 考试提醒窗口：开考前 30 分钟内 */
+    const val EXAM_WINDOW_MINUTES = 30L
+
+    /** 窗口外跨天查找下一节课/考试的最大前瞻天数 */
     private const val LOOKAHEAD_DAYS = 7L
+
+    private fun examsOnDate(exams: List<ExamItem>, date: LocalDate): List<UpcomingClass> {
+        if (exams.isEmpty()) return emptyList()
+        return exams.mapNotNull { exam ->
+            val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: return@mapNotNull null
+            if (parsed.date != date) return@mapNotNull null
+            val start = parsed.start ?: return@mapNotNull null
+            val end = parsed.end ?: start.plusHours(2)
+            UpcomingClass(
+                courseName = exam.courseName,
+                location = exam.location.ifBlank { "考场待定" },
+                teacher = exam.property.ifBlank { "考试" },
+                sectionLabel = "考试",
+                start = start,
+                end = end,
+                isExam = true,
+                examProperty = exam.property
+            )
+        }.sortedBy { it.start }
+    }
 
     fun resolve(
         cells: List<TimetableCell>,
@@ -45,35 +71,47 @@ object UpcomingClassResolver {
         week: Int?,
         now: LocalTime,
         windowMinutes: Long = WINDOW_MINUTES,
-        overrides: TimetableOverridesPayload = TimetableOverridesPayload()
+        overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
+        exams: List<ExamItem> = emptyList(),
+        examWindowMinutes: Long = EXAM_WINDOW_MINUTES
     ): UpcomingClass? {
-        // 教学周未知（假期 / 尚未同步）时不做任何猜测性提醒
-        if (week == null || (cells.isEmpty() && overrides.customCourses.isEmpty())) return null
-        val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells = cells,
-            week = week,
-            sectionMode = SectionMode.COMBINE,
-            overrides = overrides
-        )
-        val today = date.dayOfWeek.value
-        val candidates = effectiveCells.asSequence()
-            .filter { !it.isMovedOut && it.day == today && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
-            .mapNotNull { cell -> cell.toSchedule() }
-            .sortedBy { it.first }
-            .toList()
-        // 只关心「还没开始」的最近一节；已开始的课不再提醒（连堂课由下一节自己进入窗口）
-        val next = candidates.firstOrNull { it.first.isAfter(now) } ?: return null
-        val (start, end, cell) = next
-        // 用秒比较而非分钟取整，保证「恰好 20 分钟」仍提醒、「20 分 01 秒」不提醒
-        if (Duration.between(now, start).seconds > windowMinutes * 60) return null
-        return UpcomingClass(
-            courseName = cell.courseName,
-            location = cell.location.ifBlank { "地点待公布" },
-            teacher = cell.teacher,
-            sectionLabel = cell.sectionLabel,
-            start = date.atTime(start),
-            end = date.atTime(end)
-        )
+        val nowDateTime = date.atTime(now)
+        val examCandidate = examsOnDate(exams, date)
+            .firstOrNull { it.start.isAfter(nowDateTime) && Duration.between(nowDateTime, it.start).seconds <= examWindowMinutes * 60 }
+
+        // 教学周未知（假期 / 尚未同步）时不做课程猜测性提醒，但仍可提醒当天考试
+        val classCandidate = if (week != null && (cells.isNotEmpty() || overrides.customCourses.isNotEmpty())) {
+            val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
+                rawCells = cells,
+                week = week,
+                sectionMode = SectionMode.COMBINE,
+                overrides = overrides
+            )
+            val today = date.dayOfWeek.value
+            val next = effectiveCells.asSequence()
+                .filter { !it.isMovedOut && it.day == today && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+                .mapNotNull { cell -> cell.toSchedule() }
+                .sortedBy { it.first }
+                .firstOrNull { it.first.isAfter(now) }
+            if (next != null && Duration.between(now, next.first).seconds <= windowMinutes * 60) {
+                val (start, end, cell) = next
+                UpcomingClass(
+                    courseName = cell.courseName,
+                    location = cell.location.ifBlank { "地点待公布" },
+                    teacher = cell.teacher,
+                    sectionLabel = cell.sectionLabel,
+                    start = date.atTime(start),
+                    end = date.atTime(end)
+                )
+            } else null
+        } else null
+
+        return when {
+            examCandidate != null && classCandidate != null ->
+                if (!examCandidate.start.isAfter(classCandidate.start)) examCandidate else classCandidate
+            examCandidate != null -> examCandidate
+            else -> classCandidate
+        }
     }
 
     /**
@@ -105,43 +143,57 @@ object UpcomingClassResolver {
         now: LocalDateTime,
         weekForDate: (LocalDate) -> Int?,
         windowMinutes: Long = WINDOW_MINUTES,
-        overrides: TimetableOverridesPayload = TimetableOverridesPayload()
+        overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
+        exams: List<ExamItem> = emptyList(),
+        examWindowMinutes: Long = EXAM_WINDOW_MINUTES
     ): LocalDateTime? {
-        if (cells.isEmpty() && overrides.customCourses.isEmpty()) return null
+        if (cells.isEmpty() && overrides.customCourses.isEmpty() && exams.isEmpty()) return null
         val today = now.toLocalDate()
-        val activeNow = resolve(cells, today, weekForDate(today), now.toLocalTime(), windowMinutes, overrides)
+        val activeNow = resolve(cells, today, weekForDate(today), now.toLocalTime(), windowMinutes, overrides, exams, examWindowMinutes)
         if (activeNow != null) {
             return nextActiveBoundary(activeNow, now)
         }
         for (offset in 0L..LOOKAHEAD_DAYS) {
             val candidateDate = today.plusDays(offset)
-            val week = weekForDate(candidateDate) ?: continue
-            val dayOfWeek = candidateDate.dayOfWeek.value
-            val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells = cells,
-                week = week,
-                sectionMode = SectionMode.COMBINE,
-                overrides = overrides
-            )
-            val earliest = effectiveCells.asSequence()
-                .filter { !it.isMovedOut && it.day == dayOfWeek && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
-                .mapNotNull { it.toSchedule() }
-                .sortedBy { it.first }
-                .map { (startTime, endTime, cell) ->
-                    UpcomingClass(
-                        courseName = cell.courseName,
-                        location = cell.location.ifBlank { "地点待公布" },
-                        teacher = cell.teacher,
-                        sectionLabel = cell.sectionLabel,
-                        start = candidateDate.atTime(startTime),
-                        end = candidateDate.atTime(endTime)
-                    )
-                }
+            val earliestExam = examsOnDate(exams, candidateDate)
                 .firstOrNull { it.start.isAfter(now) }
-            if (earliest != null) {
-                val windowStart = earliest.start.minusMinutes(windowMinutes)
-                return if (windowStart.isAfter(now)) windowStart else nextActiveBoundary(earliest, now)
+
+            val week = weekForDate(candidateDate)
+            val earliestClass = if (week != null && (cells.isNotEmpty() || overrides.customCourses.isNotEmpty())) {
+                val dayOfWeek = candidateDate.dayOfWeek.value
+                val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
+                    rawCells = cells,
+                    week = week,
+                    sectionMode = SectionMode.COMBINE,
+                    overrides = overrides
+                )
+                effectiveCells.asSequence()
+                    .filter { !it.isMovedOut && it.day == dayOfWeek && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+                    .mapNotNull { it.toSchedule() }
+                    .sortedBy { it.first }
+                    .map { (startTime, endTime, cell) ->
+                        UpcomingClass(
+                            courseName = cell.courseName,
+                            location = cell.location.ifBlank { "地点待公布" },
+                            teacher = cell.teacher,
+                            sectionLabel = cell.sectionLabel,
+                            start = candidateDate.atTime(startTime),
+                            end = candidateDate.atTime(endTime)
+                        )
+                    }
+                    .firstOrNull { it.start.isAfter(now) }
+            } else null
+
+            val examWake = earliestExam?.let {
+                val w = it.start.minusMinutes(examWindowMinutes)
+                if (w.isAfter(now)) w else nextActiveBoundary(it, now)
             }
+            val classWake = earliestClass?.let {
+                val w = it.start.minusMinutes(windowMinutes)
+                if (w.isAfter(now)) w else nextActiveBoundary(it, now)
+            }
+            val chosen = listOfNotNull(examWake, classWake).minOrNull()
+            if (chosen != null) return chosen
         }
         return today.plusDays(1).atTime(0, 5)
     }

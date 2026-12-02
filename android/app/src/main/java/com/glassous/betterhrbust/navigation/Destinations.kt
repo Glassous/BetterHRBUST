@@ -31,6 +31,9 @@ data object ScoresRoute
 data object ExamsRoute
 
 @Serializable
+data object ExamHistoryRoute
+
+@Serializable
 data object ProgramRoute
 
 @Serializable

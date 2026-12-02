@@ -564,19 +564,26 @@ class AcademicParsersTest {
         // 缓存跨天后必须按当前日期重算倒计时，避免"还有 N 天"失效
         val today = java.time.LocalDate.now()
         val past = today.minusDays(3).toString()
-        val future = today.plusDays(5).toString()
+        val sooner = today.plusDays(2).toString()
+        val later = today.plusDays(5).toString()
 
         val exams = listOf(
             ExamItem(courseId = "A", courseName = "已考", time = "$past 08:10--09:50", location = "L1", property = "正常考试"),
-            ExamItem(courseId = "B", courseName = "未考", time = "$future 08:10--09:50", location = "L2", property = "正常考试")
+            ExamItem(courseId = "B", courseName = "较晚未考", time = "$later 08:10--09:50", location = "L2", property = "正常考试"),
+            ExamItem(courseId = "C", courseName = "较近未考", time = "$sooner 08:10--09:50", location = "L3", property = "正常考试")
         )
 
         val refreshed = AcademicParsers.refreshExamCountdown(exams)
 
-        assertEquals(-3, refreshed[0].countdownDays)
-        assertFalse(refreshed[0].isUpcoming)
+        assertEquals("较近未考", refreshed[0].courseName)
+        assertEquals(2, refreshed[0].countdownDays)
+        assertTrue(refreshed[0].isUpcoming)
+        assertEquals("较晚未考", refreshed[1].courseName)
         assertEquals(5, refreshed[1].countdownDays)
         assertTrue(refreshed[1].isUpcoming)
+        assertEquals("已考", refreshed[2].courseName)
+        assertEquals(-3, refreshed[2].countdownDays)
+        assertFalse(refreshed[2].isUpcoming)
     }
 
     @Test

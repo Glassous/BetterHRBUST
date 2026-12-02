@@ -652,24 +652,25 @@ const todayCourses = computed(() => {
     });
 });
 
-function isRecentExam(exam) {
+function isUpcomingExam(exam) {
   if (!exam.time) return true;
   const parsed = parseExamDateTime(exam.time);
   if (!parsed) return true;
 
   const today = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate());
-  const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-
-  // 严格只显示未来的考试和过去 7 天以内的考试
-  return parsed.date >= sevenDaysAgo;
+  if (parsed.date > today) return true;
+  if (parsed.date < today) return false;
+  return !parsed.end || parsed.end.getTime() >= now.value.getTime();
 }
 
 const upcomingExams = computed(() => {
   return (exams.value || [])
-    .filter(isRecentExam)
+    .filter(isUpcomingExam)
     .toSorted((a, b) => {
-      const ta = parseExamDateTime(a.time)?.date.getTime() || 0;
-      const tb = parseExamDateTime(b.time)?.date.getTime() || 0;
+      const pa = parseExamDateTime(a.time);
+      const pb = parseExamDateTime(b.time);
+      const ta = pa ? (pa.start || pa.date).getTime() : Number.MAX_SAFE_INTEGER;
+      const tb = pb ? (pb.start || pb.date).getTime() : Number.MAX_SAFE_INTEGER;
       return ta - tb;
     });
 });
@@ -679,7 +680,8 @@ const nextExamDays = computed(() => {
   if (!first?.time) return 0;
   const parsed = parseExamDateTime(first.time);
   if (!parsed) return 0;
-  return Math.ceil((parsed.date.getTime() - now.value.getTime()) / (1000 * 3600 * 24));
+  const today = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate());
+  return Math.max(0, Math.round((parsed.date.getTime() - today.getTime()) / (1000 * 3600 * 24)));
 });
 
 const examCardTone = computed(() => {

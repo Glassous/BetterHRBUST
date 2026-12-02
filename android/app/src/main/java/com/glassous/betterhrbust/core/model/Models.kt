@@ -107,7 +107,10 @@ data class TimetableCell(
     val rescheduleId: String = "",
     val originSummary: String = "",
     val isMovedOut: Boolean = false,
-    val movedToLabel: String = ""
+    val movedToLabel: String = "",
+    val isExam: Boolean = false,
+    val examProperty: String = "",
+    val examTimeText: String = ""
 )
 
 @Serializable
@@ -164,6 +167,8 @@ data class TimetableRescheduleEntry(
 data class CancelledCourseEntry(
     val id: String,
     val week: Int = 1,
+    val allWeeks: Boolean = false,
+    val allSlots: Boolean = false,
     val sourceMatch: RescheduleSourceMatch,
     val reason: String = "",
     val createdAt: Long = 0L

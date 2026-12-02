@@ -160,13 +160,19 @@ internal object TimetableWidgetLoader {
             app.database.timetableOverrideDao().getOverrides(prefs.studentId).firstOrNull()?.json
                 ?.let { json.decodeFromString<TimetableOverridesPayload>(it) }
         }.getOrNull() ?: TimetableOverridesPayload()
+        val exams = runCatching {
+            app.database.examDao().getExams(prefs.studentId).firstOrNull()?.json
+                ?.let { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it)) }
+        }.getOrNull().orEmpty()
 
         val week = (snapshot.week ?: return TimetableWidgetData.empty(todayDay)).coerceIn(1, prefs.semesterTeachingWeeks)
         val mergedCells = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = timetable.cells,
             week = week,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            exams = exams,
+            weekForDate = prefs::teachingWeekOn
         ).filterNot { it.isMovedOut }
 
         // CourseColorPalette 约定仅主线程访问（与 App 内取色共用同一张槽位表），故在 Main 上取色

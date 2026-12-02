@@ -354,6 +354,8 @@
                     @reschedule="openRescheduleModalWithSource"
                     @restore="onRestoreReschedule"
                     @delete="onDeleteCustomCourse"
+                    @hide-week="onHideCourseThisWeek"
+                    @hide-all="onHideCourseAllWeeks"
                   />
                   <button
                     v-if="rescheduleMode && rescheduleSource && isValidRescheduleTarget(mobileSelectedDay, slot.period)"
@@ -519,6 +521,8 @@
                   @reschedule="openRescheduleModalWithSource"
                   @restore="onRestoreReschedule"
                   @delete="onDeleteCustomCourse"
+                  @hide-week="onHideCourseThisWeek"
+                  @hide-all="onHideCourseAllWeeks"
                 />
 
                 <!-- 快捷加课按钮（悬停/聚焦显示，触屏设备常驻可见） -->
@@ -541,6 +545,25 @@
           </div>
         </div>
       </template>
+
+      <!-- 已屏蔽课程（减课管理） -->
+      <UiCard v-if="timetableCancelledCourses.length > 0" title="已屏蔽课程（减课管理）" bodyClass="p-0">
+        <div class="divide-y divide-[var(--border-hairline)] text-[13px]">
+          <div
+            v-for="item in timetableCancelledCourses"
+            :key="item.id"
+            class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div>
+              <span class="text-[14px] font-medium text-[var(--ink-primary)]">{{ item.sourceMatch?.courseName }}</span>
+              <span class="text-[var(--ink-muted)] ml-2 num-tabular">
+                {{ item.allWeeks ? (item.allSlots ? '全学期屏蔽' : `全学期 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节`) : `第 ${item.week} 周 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节` }}
+              </span>
+            </div>
+            <UiButton size="sm" variant="ghost" @click="onRestoreCancelledCourse(item.id)">恢复显示</UiButton>
+          </div>
+        </div>
+      </UiCard>
 
       <!-- 未固定节次课程 -->
       <UiCard v-if="unarrangedCourses.length > 0" title="未安排固定节次 / 地点的课程（实践 / 实验 / 重修）" bodyClass="p-0">
@@ -633,6 +656,7 @@ import {
 } from '@/utils/timetableOverrides.js';
 
 import { timetableDayDate } from '@/utils/timetableDates.js';
+import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 import { stageDotClass, stageDotStyle } from '@/utils/teachingProcessSymbols.js';
@@ -647,6 +671,7 @@ const {
   timetableReschedules,
   timetableCustomCourses,
   timetableCancelledCourses,
+  exams,
   syncing,
   lastSyncText,
   currentCourses,
@@ -726,7 +751,9 @@ const courses = computed(() =>
     viewMode: viewMode.value,
     reschedules: timetableReschedules.value,
     customCourses: timetableCustomCourses.value,
-    cancelledCourses: timetableCancelledCourses.value
+    cancelledCourses: timetableCancelledCourses.value,
+    exams: exams.value,
+    weekForDate: teachingWeekOn
   })
 );
 const unarrangedCourses = computed(() => activeTimetable.value.unarranged || []);
@@ -1129,6 +1156,36 @@ function onRestoreRescheduleById(id) {
   showRescheduleModal.value = false;
   rescheduleSource.value = null;
   showToast({ title: '已还原原排课', type: 'success' });
+}
+
+function onHideCourseThisWeek(course) {
+  if (!course) return;
+  addTimetableCancelledCourse({
+    week: selectedWeek.value,
+    allWeeks: false,
+    allSlots: false,
+    sourceMatch: buildRescheduleSourceMatch(course, viewMode.value),
+    reason: '手动停课'
+  });
+  showToast({ title: `已屏蔽第 ${selectedWeek.value} 周「${course.courseName}」`, type: 'success' });
+}
+
+function onHideCourseAllWeeks(course) {
+  if (!course) return;
+  addTimetableCancelledCourse({
+    week: selectedWeek.value,
+    allWeeks: true,
+    allSlots: true,
+    sourceMatch: buildRescheduleSourceMatch(course, viewMode.value),
+    reason: '手动减课屏蔽'
+  });
+  showToast({ title: `已全学期屏蔽「${course.courseName}」`, message: '可在课表下方「已屏蔽课程」中随时恢复', type: 'success' });
+}
+
+function onRestoreCancelledCourse(id) {
+  if (!id) return;
+  removeTimetableCancelledCourse(id);
+  showToast({ title: '已恢复课程显示', type: 'success' });
 }
 
 function onApplyNoticeImport(result) {

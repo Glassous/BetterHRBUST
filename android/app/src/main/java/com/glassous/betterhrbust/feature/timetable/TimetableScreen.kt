@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.CurrentCourseItem
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
+import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
@@ -173,6 +175,7 @@ fun TimetableScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var timetableResult by remember { mutableStateOf<TimetableResult?>(null) }
     var currentCourses by remember { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
+    var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
     var cacheError by remember { mutableStateOf("") }
 
     val studentId = prefs?.studentId.orEmpty()
@@ -555,6 +558,9 @@ fun TimetableScreen(
                 academicRepo.getCurrentCourses(currentPrefs.studentId, cacheOnly = true).collect { res ->
                     if (res is Resource.Success) currentCourses = res.data
                 }
+                academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
+                    if (res is Resource.Success) exams = res.data
+                }
             } catch (switched: AccountSwitchedException) {
                 // 账号已切换：旧页面缓存读取作废，新页面会自行加载
             }
@@ -601,14 +607,16 @@ fun TimetableScreen(
                 maxWeeks = maxTeachingWeek
             )
     }
-    val selectedWeekActiveCells = remember(timetableResult, timetableOverrides, selectedWeek, sectionMode) {
+    val selectedWeekActiveCells = remember(timetableResult, timetableOverrides, exams, selectedWeek, sectionMode, prefs) {
         val raw = timetableResult?.cells.orEmpty()
-        if (raw.isEmpty() && timetableOverrides.customCourses.isEmpty()) emptyList()
+        if (raw.isEmpty() && timetableOverrides.customCourses.isEmpty() && exams.isEmpty()) emptyList()
         else TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = raw,
             week = selectedWeek,
             sectionMode = sectionMode,
-            overrides = timetableOverrides
+            overrides = timetableOverrides,
+            exams = exams,
+            weekForDate = prefs?.let { p -> p::teachingWeekOn }
         ).filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
     }
     val daysWithCoursesInSelectedWeek = remember(selectedWeekActiveCells) {
@@ -716,6 +724,14 @@ fun TimetableScreen(
                     },
                     onQuickAdd = { openQuickAdd() },
                     onImportNotice = onOpenNoticeImport,
+                    cancelledCourses = timetableOverrides.cancelledCourses,
+                    onRestoreCancelled = { cancelledId ->
+                        coroutineScope.launch {
+                            academicRepo.removeCancelledCourse(studentId, cancelledId)
+                            syncWidgetsAndReminders()
+                            notifyMessage("已恢复课程显示")
+                        }
+                    },
                     selectedWeek = dragTargetWeek ?: selectedWeek,
                     currentWeek = currentWeek,
                     selectedWeekStart = selectedWeekStart,
@@ -756,6 +772,8 @@ fun TimetableScreen(
                         else -> TimetableContent(
                             result = result,
                             overrides = timetableOverrides,
+                            exams = exams,
+                            weekForDate = prefs?.let { p -> p::teachingWeekOn },
                             semesterWeeks = maxTeachingWeek,
                             referenceWeek = prefs?.currentWeek ?: 1,
                             referenceDate = prefs?.currentWeekReferenceDate.orEmpty(),
@@ -814,6 +832,44 @@ fun TimetableScreen(
                     academicRepo.removeTimetableReschedule(studentId, currentDetail.rescheduleId)
                     syncWidgetsAndReminders()
                     notifyMessage("已还原原排课")
+                }
+            },
+            onHideThisWeek = {
+                closeCourse()
+                coroutineScope.launch {
+                    val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
+                    academicRepo.upsertCancelledCourse(
+                        studentId,
+                        com.glassous.betterhrbust.core.model.CancelledCourseEntry(
+                            id = "",
+                            week = selectedWeek,
+                            allWeeks = false,
+                            allSlots = false,
+                            sourceMatch = match,
+                            reason = "手动停课"
+                        )
+                    )
+                    syncWidgetsAndReminders()
+                    notifyMessage("已屏蔽第 $selectedWeek 周该节课程")
+                }
+            },
+            onHideAllWeeks = {
+                closeCourse()
+                coroutineScope.launch {
+                    val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
+                    academicRepo.upsertCancelledCourse(
+                        studentId,
+                        com.glassous.betterhrbust.core.model.CancelledCourseEntry(
+                            id = "",
+                            week = selectedWeek,
+                            allWeeks = true,
+                            allSlots = true,
+                            sourceMatch = match,
+                            reason = "手动减课屏蔽"
+                        )
+                    )
+                    syncWidgetsAndReminders()
+                    notifyMessage("已全学期屏蔽「${currentDetail.courseName}」，可在课表设置中恢复")
                 }
             },
             onDismiss = { closeCourse() }
@@ -969,6 +1025,8 @@ private fun TimetableControlBar(
     onPickTargetFromBanner: () -> Unit,
     onQuickAdd: () -> Unit,
     onImportNotice: () -> Unit,
+    cancelledCourses: List<com.glassous.betterhrbust.core.model.CancelledCourseEntry>,
+    onRestoreCancelled: (String) -> Unit,
     selectedWeek: Int,
     currentWeek: Int,
     selectedWeekStart: LocalDate?,
@@ -1535,11 +1593,11 @@ private fun TimetableControlBar(
 
                 // 添加实验 / 自定义课程
                 SheetGlassSurface(
-                    shape = bottomOptionShape,
+                    shape = if (cancelledCourses.isEmpty()) bottomOptionShape else middleOptionShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(bottomOptionShape)
+                        .clip(if (cancelledCourses.isEmpty()) bottomOptionShape else middleOptionShape)
                         .clickable {
                             showOptionsSheet = false
                             onQuickAdd()
@@ -1575,6 +1633,67 @@ private fun TimetableControlBar(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+
+                // 已屏蔽课程（减课管理）
+                if (cancelledCourses.isNotEmpty()) {
+                    SheetGlassSurface(
+                        shape = bottomOptionShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "已屏蔽课程（减课 ${cancelledCourses.size} 项）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            cancelledCourses.forEach { entry ->
+                                val scopeText = if (entry.allWeeks) {
+                                    if (entry.allSlots) "全学期屏蔽" else "全学期 · 周${entry.sourceMatch.originDay}第${entry.sourceMatch.originCombineSection}大节"
+                                } else {
+                                    "第 ${entry.week} 周 · 周${entry.sourceMatch.originDay}第${entry.sourceMatch.originCombineSection}大节"
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.sourceMatch.courseName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = scopeText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(onClick = { onRestoreCancelled(entry.id) }) {
+                                        Text("恢复")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1775,6 +1894,8 @@ private fun <T> SegmentedToggle(
 private fun TimetableContent(
     result: TimetableResult,
     overrides: TimetableOverridesPayload,
+    exams: List<ExamItem>,
+    weekForDate: ((LocalDate) -> Int?)?,
     semesterWeeks: Int,
     referenceWeek: Int,
     referenceDate: String,
@@ -1837,12 +1958,14 @@ private fun TimetableContent(
         ) { page ->
             val pageWeek = weekOfPage(viewMode, page)
             val displayWeek = if (!isDayView && dragTargetWeek != null) dragTargetWeek else pageWeek
-            val mergedCells = remember(result.cells, overrides, displayWeek, sectionMode) {
+            val mergedCells = remember(result.cells, overrides, exams, weekForDate, displayWeek, sectionMode) {
                 TimetableOverrides.buildEffectiveTimetableCells(
                     rawCells = result.cells,
                     week = displayWeek,
                     sectionMode = sectionMode,
-                    overrides = overrides
+                    overrides = overrides,
+                    exams = exams,
+                    weekForDate = weekForDate
                 )
             }
             val pageCells = remember(mergedCells, displayWeek, onlyCurrentWeek) {
@@ -2115,6 +2238,8 @@ private fun CourseDetailBottomSheet(
     onDeleteCustom: () -> Unit,
     onReschedule: () -> Unit,
     onRestoreReschedule: () -> Unit,
+    onHideThisWeek: () -> Unit,
+    onHideAllWeeks: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colorKey = remember(cell) {
@@ -2137,7 +2262,7 @@ private fun CourseDetailBottomSheet(
         sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        val hasBottomActions = cell.isCustomCourse || cell.isRescheduled || active
+        val hasBottomActions = !cell.isExam && (cell.isCustomCourse || cell.isRescheduled || active)
         val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
         val infoShape = sheetMetrics.concentricCardShape(
             if (hasBottomActions) FloatingSheetSectionPosition.Middle else FloatingSheetSectionPosition.Bottom,
@@ -2182,11 +2307,16 @@ private fun CourseDetailBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DetailStatusBadge(
-                            text = if (active) "第 $selectedWeek 周开设" else "非本周课程",
+                            text = when {
+                                cell.isExam -> "第 $selectedWeek 周考试"
+                                active -> "第 $selectedWeek 周开设"
+                                else -> "非本周课程"
+                            },
                             containerColor = if (active) colors.accent.copy(alpha = 0.22f) else colors.content.copy(alpha = 0.10f),
                             contentColor = colors.content
                         )
                         val extraBadge = when {
+                            cell.isExam -> cell.examProperty.ifBlank { "考试" }
                             cell.customCategory == "lab" -> "实验课"
                             cell.isCustomCourse -> "自定义"
                             cell.isRescheduled -> "已调课"
@@ -2316,58 +2446,81 @@ private fun CourseDetailBottomSheet(
             }
 
             // 底部操作入口
-            if (cell.isCustomCourse || cell.isRescheduled || active) {
-                Row(
+            if (hasBottomActions) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when {
-                        cell.isCustomCourse -> {
-                            DetailActionChip(
-                                label = "编辑课程",
-                                icon = Icons.Default.Edit,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                onClick = onEditCustom,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailActionChip(
-                                label = "删除",
-                                icon = Icons.Default.DeleteOutline,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                onClick = onDeleteCustom,
-                                modifier = Modifier.weight(1f)
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        when {
+                            cell.isCustomCourse -> {
+                                DetailActionChip(
+                                    label = "编辑课程",
+                                    icon = Icons.Default.Edit,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    onClick = onEditCustom,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DetailActionChip(
+                                    label = "删除",
+                                    icon = Icons.Default.DeleteOutline,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    onClick = onDeleteCustom,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            cell.isRescheduled -> {
+                                DetailActionChip(
+                                    label = "修改调课",
+                                    icon = Icons.Default.SwapHoriz,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = onReschedule,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DetailActionChip(
+                                    label = "还原原排课",
+                                    icon = Icons.Default.Refresh,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    onClick = onRestoreReschedule,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            active -> {
+                                DetailActionChip(
+                                    label = "本周调课",
+                                    icon = Icons.Default.SwapHoriz,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = onReschedule,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DetailActionChip(
+                                    label = "本周停课",
+                                    icon = Icons.Default.VisibilityOff,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    onClick = onHideThisWeek,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
-                        cell.isRescheduled -> {
-                            DetailActionChip(
-                                label = "修改调课",
-                                icon = Icons.Default.SwapHoriz,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onReschedule,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailActionChip(
-                                label = "还原原排课",
-                                icon = Icons.Default.Refresh,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = onRestoreReschedule,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        active -> {
-                            DetailActionChip(
-                                label = "本周调课",
-                                icon = Icons.Default.SwapHoriz,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onReschedule,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    }
+                    if (active && !cell.isCustomCourse && !cell.isRescheduled) {
+                        DetailActionChip(
+                            label = "减课：全学期屏蔽该课程",
+                            icon = Icons.Default.VisibilityOff,
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            onClick = onHideAllWeeks,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

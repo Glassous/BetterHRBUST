@@ -565,8 +565,9 @@ private fun ActiveAgendaCard(
             )
 
             val badgeText = when {
-                timeStatus == CourseTimeStatus.ONGOING -> "上课中"
-                timeStatus == CourseTimeStatus.UPCOMING -> "即将开始"
+                timeStatus == CourseTimeStatus.ONGOING -> if (cell.isExam) "考试中" else "上课中"
+                timeStatus == CourseTimeStatus.UPCOMING -> if (cell.isExam) "即将开考" else "即将开始"
+                cell.isExam -> "考试"
                 cell.customCategory == "lab" -> "实验"
                 cell.isCustomCourse -> "自定"
                 cell.isRescheduled -> "调课"

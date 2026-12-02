@@ -459,7 +459,9 @@ export function buildToolset(options = {}) {
             week: { type: 'integer', description: '目标教学周 1..26' },
             day: { type: 'integer', description: '目标星期 1..7，可选' },
             combine_section: { type: 'integer', description: '目标第几大节 1..6，可选' },
-            reason: { type: 'string', description: '删除/停课原因备注，可选' }
+            all_weeks: { type: 'boolean', description: '是否全学期屏蔽（减课），用户说把某门课屏蔽/减课/以后都不上时传 true' },
+            all_slots: { type: 'boolean', description: '是否屏蔽该课程在课表中的所有时段，全学期减课通常传 true' },
+            reason: { type: 'string', description: '删除/停课/减课原因备注，可选' }
           }
         }
       }
@@ -894,22 +896,26 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
   if (action === 'restore_cancelled') {
     const rec = (ctx.timetableCancelledCourses || []).find(c =>
       (input.target_id && c.id === input.target_id) ||
-      (c.sourceMatch?.courseName?.includes(courseName) && Number(c.week) === week)
+      (c.sourceMatch?.courseName?.includes(courseName) && (c.allWeeks || Number(c.week) === week))
     );
-    if (!rec) throw new Error(`未找到第 ${week} 周「${courseName}」的停课记录`);
+    if (!rec) throw new Error(`未找到「${courseName}」的停课或减课屏蔽记录`);
     const proposal = {
       id: `prop_uncancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
       status: 'pending',
-      title: `恢复已停课课程：${rec.sourceMatch.courseName}`,
-      summary: `第 ${rec.week} 周 · ${formatDaySectionLabel(rec.sourceMatch.originDay, rec.sourceMatch.originCombineSection, 'combine')}`,
+      title: `恢复已屏蔽/停课课程：${rec.sourceMatch.courseName}`,
+      summary: rec.allWeeks
+        ? `全学期屏蔽 · ${rec.sourceMatch.courseName}`
+        : `第 ${rec.week} 周 · ${formatDaySectionLabel(rec.sourceMatch.originDay, rec.sourceMatch.originCombineSection, 'combine')}`,
       targetId: rec.id
     };
     return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };
   }
 
   if (action === 'cancel_scheduled') {
+    const allWeeks = Boolean(input.all_weeks);
+    const allSlots = input.all_slots !== undefined ? Boolean(input.all_slots) : allWeeks;
     const rawCells = ctx.timetableCombine?.cells || [];
     const matchedCell = rawCells.find(c =>
       c &&
@@ -917,21 +923,26 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
         (String(c.courseName || '').includes(courseName) &&
           (!input.day || Number(c.day) === Number(input.day)) &&
           (!input.combine_section || Number(c.sectionIndex) === Number(input.combine_section)) &&
-          isCourseActiveInWeek(c, week)))
+          (allWeeks || isCourseActiveInWeek(c, week))))
     );
-    if (!matchedCell) throw new Error(`未在第 ${week} 周找到排课「${courseName}」`);
+    if (!matchedCell) throw new Error(allWeeks ? `课表中未找到「${courseName}」` : `未在第 ${week} 周找到排课「${courseName}」`);
     const record = normalizeCancelledCourse({
       week,
+      allWeeks,
+      allSlots,
       sourceMatch: buildRescheduleSourceMatch(matchedCell, 'combine'),
-      reason: String(input.reason || '停课').trim()
+      reason: String(input.reason || (allWeeks ? '减课屏蔽' : '停课')).trim()
     });
+    const summaryText = allWeeks
+      ? `全学期屏蔽${allSlots ? '（全部时段）' : ''} · ${matchedCell.courseName}${record.reason ? ` (${record.reason})` : ''}`
+      : `第 ${week} 周 · ${formatDaySectionLabel(matchedCell.day, matchedCell.sectionIndex, 'combine')}${record.reason ? ` (${record.reason})` : ''}`;
     const proposal = {
       id: `prop_cancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
       status: 'pending',
-      title: `停课：${matchedCell.courseName}`,
-      summary: `第 ${week} 周 · ${formatDaySectionLabel(matchedCell.day, matchedCell.sectionIndex, 'combine')}${record.reason ? ` (${record.reason})` : ''}`,
+      title: `${allWeeks ? '减课屏蔽' : '停课'}：${matchedCell.courseName}`,
+      summary: summaryText,
       record
     };
     return { ...wrap({ ok: true, proposalId: proposal.id, summary: proposal.summary, status: 'awaiting_user_confirmation' }, ctx), _proposal: proposal };

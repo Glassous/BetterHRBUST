@@ -1048,10 +1048,16 @@ class AcademicRepository(
         val current = getTimetableOverridesSnapshot(studentId)
         val updated = current.cancelledCourses.toMutableList()
         val idx = updated.indexOfFirst {
-            it.id == entry.id || (it.week == entry.week &&
-                it.sourceMatch.originDay == entry.sourceMatch.originDay &&
-                it.sourceMatch.originCombineSection == entry.sourceMatch.originCombineSection &&
-                it.sourceMatch.courseName == entry.sourceMatch.courseName)
+            it.id == entry.id || (
+                it.allWeeks == entry.allWeeks &&
+                    it.allSlots == entry.allSlots &&
+                    (entry.allWeeks || it.week == entry.week) &&
+                    it.sourceMatch.courseName == entry.sourceMatch.courseName &&
+                    (entry.allSlots || (
+                        it.sourceMatch.originDay == entry.sourceMatch.originDay &&
+                            it.sourceMatch.originCombineSection == entry.sourceMatch.originCombineSection
+                        ))
+                )
         }
         if (idx >= 0) updated[idx] = entry else updated.add(entry)
         saveTimetableOverrides(studentId, current.copy(cancelledCourses = updated))

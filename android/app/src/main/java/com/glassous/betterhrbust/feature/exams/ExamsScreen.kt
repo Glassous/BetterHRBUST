@@ -1,33 +1,34 @@
 package com.glassous.betterhrbust.feature.exams
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
-import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
+import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
+import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExamsScreen(
     embedded: Boolean = false,
+    onOpenHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -106,7 +108,10 @@ fun ExamsScreen(
     }
 
     val upcomingExams = remember(examList) {
-        examList.filter { (it.countdownDays ?: 0) >= 0 }
+        examList.filter { it.isUpcoming }
+    }
+    val finishedExams = remember(examList) {
+        examList.filterNot { it.isUpcoming }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -125,7 +130,7 @@ fun ExamsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
                         top = if (embedded) 8.dp else LocalTopContentInset.current + 32.dp,
                         bottom = LocalBottomContentInset.current + 24.dp
@@ -135,108 +140,197 @@ fun ExamsScreen(
                         item { PageHeaderTitle("考试日程", emphasized = true) }
                     }
 
-                    // Carousel of upcoming exams if any
-                    if (upcomingExams.isNotEmpty()) {
+                    // 顶部概览
+                    item {
+                        Text(
+                            text = "近期考试 (${upcomingExams.size} 门)",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    if (upcomingExams.isEmpty()) {
                         item {
-                            Text(
-                                text = "近期考试倒计时",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            val carouselState = rememberCarouselState { upcomingExams.size }
-                            HorizontalMultiBrowseCarousel(
-                                state = carouselState,
-                                preferredItemWidth = 280.dp,
-                                itemSpacing = 12.dp,
-                                modifier = Modifier.fillMaxWidth().height(168.dp)
-                            ) { index ->
-                                val exam = upcomingExams[index]
-                                val isUrgent = (exam.countdownDays ?: 0) <= 3
-                                val containerColor = if (isUrgent) {
-                                    MaterialTheme.colorScheme.errorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                }
-                                val contentColor = if (isUrgent) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                }
-                                BentoAccentCard(
-                                    containerColor = containerColor,
-                                    contentColor = contentColor,
-                                    shape = AppShapes.Hero,
-                                    decorShape = AppShapes.SoftBurst,
-                                    decorColor = contentColor.copy(alpha = 0.08f),
-                                    decorSize = 104.dp,
-                                    decorAlignment = Alignment.BottomEnd,
-                                    decorOffsetX = 24.dp,
-                                    decorOffsetY = 24.dp,
-                                    contentPadding = PaddingValues(20.dp),
-                                    modifier = Modifier.fillMaxSize()
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = AppShapes.BentoCard,
+                                colors = CardDefaults.cardColors(containerColor = defaultTonalCardColor())
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.SpaceBetween
+                                    Text(
+                                        text = "近期暂无待考科目",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "当前已公布的 ${finishedExams.size} 门考试均已结束，可前往二级页查看与筛选历史考试。",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // 首页主体铺开展示全部近期未来考试，齿轮倒计时随机分布于四角
+                        items(upcomingExams, key = { "${it.courseId}_${it.courseName}_${it.time}" }) { exam ->
+                            val days = exam.countdownDays
+                            val isUrgent = (days ?: 99) <= 3
+                            val containerColor = if (isUrgent) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                defaultTonalCardColor()
+                            }
+                            val contentColor = if (isUrgent) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                            val gearBgColor = if (isUrgent) {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                            }
+                            val gearTextColor = if (isUrgent) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                            val cornerIndex = remember(exam.courseId, exam.courseName, exam.time) {
+                                ("${exam.courseId}_${exam.courseName}_${exam.time}".hashCode() and 0x7fffffff) % 4
+                            }
+                            val gearAlignment = when (cornerIndex) {
+                                0 -> Alignment.TopStart
+                                1 -> Alignment.TopEnd
+                                2 -> Alignment.BottomStart
+                                else -> Alignment.BottomEnd
+                            }
+                            val gearOnLeft = cornerIndex == 0 || cornerIndex == 2
+                            val gearOnTop = cornerIndex == 0 || cornerIndex == 1
+                            val gearBleedX = 44.dp
+                            val gearBleedY = 30.dp
+                            val gearOffsetX = if (gearOnLeft) -gearBleedX else gearBleedX
+                            val gearOffsetY = if (gearOnTop) -gearBleedY else gearBleedY
+
+                            SheetGlassSurface(
+                                shape = AppShapes.BentoCard,
+                                color = containerColor,
+                                contentColor = contentColor,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    // 加大圆润齿轮（CookieBadge）并向外偏移裁切，仅露出部分于卡片角落内
+                                    Box(
+                                        modifier = Modifier
+                                            .align(gearAlignment)
+                                            .offset(x = gearOffsetX, y = gearOffsetY)
+                                            .size(156.dp)
+                                            .clip(AppShapes.CookieBadge)
+                                            .background(gearBgColor)
+                                            .padding(
+                                                start = if (gearOnLeft) gearBleedX else 0.dp,
+                                                end = if (gearOnLeft) 0.dp else gearBleedX,
+                                                top = if (gearOnTop) gearBleedY else 0.dp,
+                                                bottom = if (gearOnTop) 0.dp else gearBleedY
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
+                                        if (days == 0) {
                                             Text(
-                                                text = exam.courseName,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = contentColor,
-                                                // 允许折行完整显示科目名，超长时省略号收尾，避免硬截断
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
+                                                text = "今天",
+                                                fontSize = 28.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = gearTextColor
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Surface(
-                                                shape = AppShapes.Pill,
-                                                color = if (isUrgent) {
-                                                    MaterialTheme.colorScheme.error
-                                                } else {
-                                                    MaterialTheme.colorScheme.tertiary
-                                                }
-                                            ) {
+                                        } else if (days != null) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 Text(
-                                                    text = "还有 ${exam.countdownDays} 天",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = if (isUrgent) {
-                                                        MaterialTheme.colorScheme.onError
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onTertiary
-                                                    },
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                                    text = "$days",
+                                                    fontSize = 38.sp,
+                                                    lineHeight = 40.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = gearTextColor
+                                                )
+                                                Text(
+                                                    text = "天后",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = gearTextColor.copy(alpha = 0.85f)
                                                 )
                                             }
+                                        } else {
+                                            Text(
+                                                text = exam.property.ifEmpty { "待考" },
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = gearTextColor
+                                            )
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                start = if (gearOnLeft) 118.dp else 18.dp,
+                                                end = if (gearOnLeft) 18.dp else 118.dp,
+                                                top = 18.dp,
+                                                bottom = 18.dp
+                                            )
+                                    ) {
+                                        Text(
+                                            text = exam.courseName,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = contentColor,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+
+                                        Spacer(modifier = Modifier.height(12.dp))
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.CalendarMonth,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = if (isUrgent) contentColor else MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = exam.time.ifEmpty { "时间待定" },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = contentColor.copy(alpha = 0.9f)
+                                            )
                                         }
 
-                                        Column {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentColor)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = exam.time,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = contentColor.copy(alpha = 0.85f)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentColor)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = exam.location,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = contentColor.copy(alpha = 0.85f)
-                                                )
-                                            }
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.Place,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = if (isUrgent) contentColor else MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = exam.location.ifEmpty { "考场待定" },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = contentColor.copy(alpha = 0.9f)
+                                            )
+                                        }
+
+                                        if (exam.property.isNotEmpty() || exam.courseId.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = listOf(exam.property, exam.courseId).filter { it.isNotEmpty() }.joinToString(" · "),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = contentColor.copy(alpha = 0.72f)
+                                            )
                                         }
                                     }
                                 }
@@ -244,92 +338,44 @@ fun ExamsScreen(
                         }
                     }
 
-                    // All exams title
-                    item {
-                        Text(
-                            text = "全部考试 (${examList.size} 门)",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Exam Cards List
-                    items(examList) { exam ->
-                        val isFinished = (exam.countdownDays ?: 0) < 0
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.BentoCard,
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isFinished) MaterialTheme.colorScheme.surfaceContainerLow else defaultTonalCardColor()
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = exam.courseName,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
+                    // 已结束考试降权收纳至底部轻量入口，点击进入二级筛选页（接入共享元素转场）
+                    if (finishedExams.isNotEmpty()) {
+                        item {
+                            SharedCardOriginContainer(
+                                origin = SecondarySharedOrigin.EXAM_HISTORY,
+                                shape = AppShapes.BentoCard,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { titleModifier ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(onClick = onOpenHistory),
+                                    shape = AppShapes.BentoCard,
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        shape = AppShapes.Pill,
-                                        color = when {
-                                            isFinished -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                            (exam.countdownDays ?: 0) <= 3 -> MaterialTheme.colorScheme.errorContainer
-                                            else -> MaterialTheme.colorScheme.secondaryContainer
-                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = when {
-                                                isFinished -> "已结束"
-                                                exam.countdownDays != null -> "还有 ${exam.countdownDays} 天"
-                                                else -> exam.property
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = when {
-                                                isFinished -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                (exam.countdownDays ?: 0) <= 3 -> MaterialTheme.colorScheme.onErrorContainer
-                                                else -> MaterialTheme.colorScheme.onSecondaryContainer
-                                            },
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            text = "已结束考试 (${finishedExams.size} 门)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = titleModifier
+                                        )
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "查看历史考试",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                }
-
-                                Spacer(modifier = Modifier.height(14.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = exam.time, style = MaterialTheme.typography.bodyMedium)
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = exam.location, style = MaterialTheme.typography.bodyMedium)
-                                }
-
-                                if (exam.property.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "${exam.property} · ${exam.courseId}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }

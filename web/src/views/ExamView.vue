@@ -30,48 +30,101 @@
           <span>当前暂无近期考试安排，请关注教务在线通知。</span>
         </div>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          <UiBentoCard
+        <div v-else class="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(300px,368px))] gap-4 sm:gap-5">
+          <div
             v-for="ex in upcomingExams"
-            :key="ex.courseId + ex.time"
-            :tone="ex.countdownDays <= 3 ? 'error' : ex.countdownDays <= 7 ? 'tertiary' : 'secondary'"
-            shape="bento"
-            decor-shape="clover"
-            decor-position="bottom-right"
-            :decor-size="88"
-            custom-class="flex flex-col justify-between"
+            :key="ex.courseId + ex.courseName + ex.time"
+            :class="[
+              'relative overflow-hidden min-h-[148px] rounded-[var(--shape-bento)] transition-all duration-200',
+              ex.countdownDays <= 3
+                ? 'bg-[var(--md-error-container)] text-[var(--md-on-error-container)]'
+                : 'bg-[var(--md-surface-container-high)]/70 border border-[var(--border-hairline)] text-[var(--ink-primary)]'
+            ]"
           >
-            <div class="space-y-3">
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-2xl font-bold num-tabular">
-                  {{ ex.countdownDays <= 0 ? '今日或已考' : `${ex.countdownDays} 天` }}
+            <!-- 复刻 Android 端：加大 9 瓣曲奇齿轮并向外偏移裁切，内置大号倒计时数字 -->
+            <div
+              aria-hidden="true"
+              :class="[
+                'pointer-events-none absolute w-[148px] h-[148px] flex items-center justify-center select-none',
+                gearOnLeft(ex) ? '-left-[40px] pl-[40px]' : '-right-[40px] pr-[40px]',
+                gearOnTop(ex) ? '-top-[28px] pt-[28px]' : '-bottom-[28px] pb-[28px]'
+              ]"
+            >
+              <UiOrganicShape
+                name="cookie"
+                :class="[
+                  'absolute inset-0 w-full h-full',
+                  ex.countdownDays <= 3
+                    ? 'text-[var(--md-error)] opacity-20'
+                    : 'text-[var(--md-primary-container)] opacity-80'
+                ]"
+              />
+              <div
+                :class="[
+                  'relative z-10 flex flex-col items-center justify-center',
+                  ex.countdownDays <= 3
+                    ? 'text-[var(--md-error)]'
+                    : 'text-[var(--md-on-primary-container)]'
+                ]"
+              >
+                <span v-if="ex.timeUnknown" class="text-[14px] font-bold">
+                  {{ ex.property || '待考' }}
                 </span>
-                <span class="text-[12.5px] opacity-70 font-mono num-tabular">{{ ex.courseId }}</span>
-              </div>
-
-              <h4 class="text-[16px] font-bold leading-snug">{{ ex.courseName }}</h4>
-
-              <div class="space-y-1.5 text-[13px] opacity-85">
-                <div class="flex items-center gap-2 num-tabular">
-                  <Icon name="clock" customClass="w-4 h-4 opacity-75 shrink-0" />
-                  <span>{{ ex.time }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <Icon name="map-pin" customClass="w-4 h-4 shrink-0" />
-                  <span class="font-semibold">{{ ex.location || '考场待定' }}</span>
-                </div>
+                <span v-else-if="ex.countdownDays <= 0" class="text-[26px] font-extrabold leading-none">
+                  今天
+                </span>
+                <template v-else>
+                  <span class="text-[36px] leading-[38px] font-extrabold num-tabular">
+                    {{ ex.countdownDays }}
+                  </span>
+                  <span class="text-[12px] font-semibold opacity-85">天后</span>
+                </template>
               </div>
             </div>
 
-            <div class="mt-4 pt-3.5 border-t border-current/12 flex items-center justify-between gap-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/10">
-                {{ ex.property || '考试' }}
-              </span>
-              <UiButton size="sm" variant="secondary" @click="exportExamIcs(ex)">
-                加到日历
-              </UiButton>
+            <div
+              :class="[
+                'relative z-10 h-full flex flex-col justify-start py-[16px] text-left items-start',
+                gearOnLeft(ex) ? 'pl-[116px] pr-[18px]' : 'pl-[18px] pr-[116px]'
+              ]"
+            >
+              <h4 class="text-[17px] font-bold leading-snug line-clamp-2">{{ ex.courseName }}</h4>
+
+              <div class="mt-2.5 space-y-1.5 text-[13px] opacity-90 flex flex-col items-start">
+                <div class="flex items-center gap-1.5 num-tabular">
+                  <Icon
+                    name="clock"
+                    :customClass="[
+                      'w-4 h-4 shrink-0',
+                      ex.countdownDays <= 3 ? '' : 'text-[var(--md-primary)]'
+                    ].join(' ')"
+                  />
+                  <span>{{ ex.time || '时间待定' }}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Icon
+                    name="map-pin"
+                    :customClass="[
+                      'w-4 h-4 shrink-0',
+                      ex.countdownDays <= 3 ? '' : 'text-[var(--md-primary)]'
+                    ].join(' ')"
+                  />
+                  <span class="font-medium">{{ ex.location || '考场待定' }}</span>
+                </div>
+                <div
+                  v-if="ex.property || ex.courseId"
+                  class="text-[12px] opacity-72 num-tabular"
+                >
+                  {{ [ex.property, ex.courseId].filter(Boolean).join(' · ') }}
+                </div>
+                <div class="pt-0.5">
+                  <UiButton size="sm" variant="secondary" @click="exportExamIcs(ex)">
+                    加到日历
+                  </UiButton>
+                </div>
+              </div>
             </div>
-          </UiBentoCard>
+          </div>
         </div>
       </UiCard>
 
@@ -138,6 +191,7 @@ import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
+import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
@@ -156,30 +210,60 @@ const loading = computed(() => syncing.value && cachedExams.value.length === 0);
 
 const exams = computed(() => {
   const now = new Date();
-  return (cachedExams.value || []).map(e => {
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const mapped = (cachedExams.value || []).map(e => {
     let countdownDays = null;
     let isUpcoming = true;
     let timeUnknown = true;
+    let sortKey = Number.MAX_SAFE_INTEGER;
 
     const parsed = parseExamDateTime(e.time);
     if (parsed) {
       timeUnknown = false;
-      countdownDays = Math.ceil((parsed.date.getTime() - now.getTime()) / (1000 * 3600 * 24));
-      isUpcoming = countdownDays >= 0;
+      countdownDays = Math.round((parsed.date.getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
+      isUpcoming = countdownDays > 0 || (countdownDays === 0 && (!parsed.end || parsed.end.getTime() >= now.getTime()));
+      sortKey = (parsed.start || new Date(parsed.date.getFullYear(), parsed.date.getMonth(), parsed.date.getDate(), 23, 59)).getTime();
     }
 
     return {
       ...e,
       countdownDays: countdownDays !== null ? countdownDays : 0,
       isUpcoming,
-      timeUnknown
+      timeUnknown,
+      _sortKey: sortKey
     };
+  });
+
+  // 未开考按开考时间升序（越近越靠前），已结束按时间降序（最近结束的在前）
+  return mapped.toSorted((a, b) => {
+    if (a.isUpcoming !== b.isUpcoming) return a.isUpcoming ? -1 : 1;
+    if (a.isUpcoming) return a._sortKey - b._sortKey;
+    return b._sortKey - a._sortKey;
   });
 });
 
 const upcomingExams = computed(() => {
   return exams.value.filter(e => e.isUpcoming);
 });
+
+function gearCornerOf(ex) {
+  const str = `${ex.courseId || ''}_${ex.courseName || ''}_${ex.time || ''}`;
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (Math.imul(31, hash) + str.charCodeAt(i)) | 0;
+  }
+  return (hash & 0x7fffffff) % 4;
+}
+
+function gearOnLeft(ex) {
+  const c = gearCornerOf(ex);
+  return c === 0 || c === 2;
+}
+
+function gearOnTop(ex) {
+  const c = gearCornerOf(ex);
+  return c === 0 || c === 1;
+}
 
 const filteredExams = computed(() => {
   if (examFilter.value === 'upcoming') return exams.value.filter(e => e.isUpcoming);

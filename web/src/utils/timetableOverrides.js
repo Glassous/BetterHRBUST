@@ -9,6 +9,7 @@
  */
 
 import { isCourseActiveInWeek } from './courseWeeks.js';
+import { parseExamDateTime } from './examTime.js';
 import {
   BASE_SLOT_TIMES,
   COMBINE_SLOT_TIMES,
@@ -313,6 +314,8 @@ export function normalizeCancelledCourse(raw = {}) {
   return {
     id: String(raw.id || '').trim() || createId('cancel'),
     week: clampInt(raw.week, 1, 26, 1),
+    allWeeks: Boolean(raw.allWeeks),
+    allSlots: Boolean(raw.allSlots),
     sourceMatch: {
       cellId: String(sourceMatch.cellId || ''),
       courseId: String(sourceMatch.courseId || ''),
@@ -358,13 +361,74 @@ export function matchesRescheduleSource(cell, sourceMatch, viewMode = 'combine')
   return true;
 }
 
+export function matchesCancelledEntry(cell, entry, viewMode = 'combine') {
+  if (!cell || !entry) return false;
+  if (!entry.allSlots) return matchesRescheduleSource(cell, entry.sourceMatch, viewMode);
+  const match = entry.sourceMatch || {};
+  if (cell.courseName !== match.courseName) return false;
+  if (match.courseId && cell.courseId && String(cell.courseId) !== String(match.courseId)) return false;
+  return true;
+}
+
+function padTwo(n) {
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * 将考试安排投影为指定教学周的课表单元格
+ */
+export function buildExamTimetableCells(exams = [], week, weekForDate, viewMode = 'combine') {
+  if (!Array.isArray(exams) || exams.length === 0 || typeof weekForDate !== 'function') return [];
+  const targetWeek = Number(week);
+  const result = [];
+
+  exams.forEach((exam, index) => {
+    if (!exam) return;
+    const parsed = parseExamDateTime(exam.time);
+    if (!parsed) return;
+    const examWeek = weekForDate(parsed.date);
+    if (Number(examWeek) !== targetWeek) return;
+
+    const startTime = parsed.start ? `${padTwo(parsed.start.getHours())}:${padTwo(parsed.start.getMinutes())}` : '08:00';
+    const endTime = parsed.end ? `${padTwo(parsed.end.getHours())}:${padTwo(parsed.end.getMinutes())}` : '10:00';
+    const anchor = resolveCustomTimeAnchor(startTime, endTime);
+    const dayOfWeek = parsed.date.getDay() === 0 ? 7 : parsed.date.getDay();
+    const sectionIndex = viewMode === 'base' ? anchor.baseSection : anchor.combineSection;
+    const sectionLabel = viewMode === 'base' ? `第 ${sectionIndex} 节` : `第 ${sectionIndex} 大节`;
+    const customTimeText = parsed.start && parsed.end ? `${startTime} - ${endTime}` : '时间待定';
+
+    result.push({
+      id: `exam_${exam.courseId || exam.courseName}_${parsed.date.getTime()}_${index}`,
+      courseId: exam.courseId || '',
+      courseName: exam.courseName || '考试',
+      courseSeq: '',
+      day: dayOfWeek,
+      sectionIndex,
+      sectionLabel,
+      location: exam.location || '考场待定',
+      teacher: exam.property || '考试',
+      weeks: `第${targetWeek}周`,
+      hoursType: '考试',
+      customTimeText,
+      customStartTime: startTime,
+      customEndTime: endTime,
+      note: exam.property || '正常考试',
+      isExam: true,
+      examProperty: exam.property || '',
+      examTimeText: exam.time || ''
+    });
+  });
+
+  return result;
+}
+
 /**
  * 计算指定教学周与视图模式下的最终有效课表单元格列表。
  *
  * - 教务原单元格若在该周被调出：原位置变为 `isMovedOut: true` 占位卡（小节连堂只发一张占位），
  *   并在目标教学周的目标位置插入 `isRescheduled: true` 调课卡（支持单周与跨周）；
  * - 教务原单元格若在该周被取消（停课）：原位置变为 `isCancelled: true` 占位卡；
- * - 属于该周的手动实验/自定义课程会一并并入。
+ * - 属于该周的手动实验/自定义课程与考试安排会一并并入。
  */
 export function buildEffectiveTimetableCells({
   rawCells = [],
@@ -372,12 +436,14 @@ export function buildEffectiveTimetableCells({
   viewMode = 'combine',
   reschedules = [],
   customCourses = [],
-  cancelledCourses = []
+  cancelledCourses = [],
+  exams = [],
+  weekForDate = null
 }) {
   const targetWeek = Number(week);
   const movedOutReschedules = (reschedules || []).filter(r => r && Number(r.week) === targetWeek);
   const movedInReschedules = (reschedules || []).filter(r => r && Number(r.targetWeek || r.week) === targetWeek);
-  const weekCancelled = (cancelledCourses || []).filter(c => c && Number(c.week) === targetWeek);
+  const weekCancelled = (cancelledCourses || []).filter(c => c && (c.allWeeks || Number(c.week) === targetWeek));
   const weekCustomCourses = (customCourses || []).filter(c => c && Number(c.week) === targetWeek);
 
   const triggeredMovedOut = new Map();
@@ -389,7 +455,7 @@ export function buildEffectiveTimetableCells({
     if (!cell) continue;
     const activeThisWeek = isCourseActiveInWeek(cell, targetWeek);
     const matchedCancel = activeThisWeek
-      ? weekCancelled.find(c => matchesRescheduleSource(cell, c.sourceMatch, viewMode))
+      ? weekCancelled.find(c => matchesCancelledEntry(cell, c, viewMode))
       : null;
 
     if (matchedCancel) {
@@ -468,6 +534,10 @@ export function buildEffectiveTimetableCells({
 
   for (const custom of weekCustomCourses) {
     cells.push(customCourseToCell(custom, viewMode));
+  }
+
+  if (Array.isArray(exams) && exams.length > 0 && typeof weekForDate === 'function') {
+    cells.push(...buildExamTimetableCells(exams, targetWeek, weekForDate, viewMode));
   }
 
   return cells;

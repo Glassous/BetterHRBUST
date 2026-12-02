@@ -32,9 +32,11 @@ object WidgetDataSource {
         val table=entity?.let { runCatching { AcademicParsers.normalizeTimetableCells(json.decodeFromString<TimetableResult>(it.json)) }.getOrNull() }
         val overrideEntity=if(verified)app.database.timetableOverrideDao().getOverrides(prefs.studentId).first() else null
         val overrides=overrideEntity?.let { runCatching { json.decodeFromString<TimetableOverridesPayload>(it.json) }.getOrNull() } ?: TimetableOverridesPayload()
+        val examEntity=if(verified)app.database.examDao().getExams(prefs.studentId).first() else null
+        val exams=examEntity?.let { runCatching { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json)) }.getOrNull() }.orEmpty()
         val nextWeek=prefs.teachingWeekOn(date.plusDays(1))
-        val todayCells=if(week!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, week, SectionMode.COMBINE, overrides) else emptyList()
-        val tomorrowCells=if(nextWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, nextWeek, SectionMode.COMBINE, overrides) else emptyList()
+        val todayCells=if(week!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, week, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
+        val tomorrowCells=if(nextWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, nextWeek, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
         CourseColorPalette.register((table?.cells.orEmpty() + todayCells + tomorrowCells).map { cell->CourseColorPalette.keyOf(cell.courseName,cell.courseSeq,cell.courseId,cell.id) })
         val today=if(week!=null && table!=null)TimetableWidgetModel.dayCourses(todayCells,week,date,time) else emptyList()
         val tomorrow=if(nextWeek!=null && table!=null)TimetableWidgetModel.dayCourses(tomorrowCells,nextWeek,date.plusDays(1)) else emptyList()
