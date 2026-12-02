@@ -129,55 +129,55 @@ jobs:
         working-directory: desktop
         env:
           CGO_ENABLED: '0'
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
         run: |
           set -euo pipefail
           app_ver="${{ steps.version.outputs.app }}"
           mygo_ver="${{ steps.version.outputs.mygo }}"
 
-          # 1. 原生 go tool mygo build 验证（含 icon.png -> .ico/.icns/.desktop 打包、-H=windowsgui 与 mygo.json 生效）
+          # 1. 原生 go tool mygo build 验证（不在 step env 导出 GOOS/GOARCH，避免 go tool 交叉编译 mygo CLI 自身导致 exec format error）
           MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${app_ver}" \
             go tool mygo build \
-              -platform "${GOOS}/${GOARCH}" \
+              -platform "${TARGET_GOOS}/${TARGET_GOARCH}" \
               -skip-installer \
               -skip-dmg \
               -version "${mygo_ver}"
 
           # 2. 纯 Go 交叉编译单二进制验证并校验 Zero WebView / 零 CGO
-          mkdir -p "dist/ci-bin/${GOOS}-${GOARCH}"
-          bin="dist/ci-bin/${GOOS}-${GOARCH}/BetterHRBUST"
+          mkdir -p "dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}"
+          bin="dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}/BetterHRBUST"
           ldflags="-s -w -X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${app_ver}"
-          if [ "$GOOS" = "windows" ]; then
+          if [ "$TARGET_GOOS" = "windows" ]; then
             bin="${bin}.exe"
             ldflags="${ldflags} -H windowsgui"
           fi
-          go build -trimpath -ldflags "$ldflags" -o "$bin" ./cmd/betterhrbust
+          GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$ldflags" -o "$bin" ./cmd/betterhrbust
 
-          echo "=== 产物清单与体积（${GOOS}/${GOARCH}） ==="
+          echo "=== 产物清单与体积（${TARGET_GOOS}/${TARGET_GOARCH}） ==="
           ls -lh "$bin"
-          ls -lh "dist/${GOOS}-${GOARCH}"
+          ls -lh "dist/${TARGET_GOOS}-${TARGET_GOARCH}"
 
           echo "=== Zero WebView 与零 CGO 校验 ==="
           python3 -c 'import json; cfg=json.load(open("mygo.json")); assert cfg["linux"]["webview"] is False, cfg'
           echo "mygo.json linux.webview = false (OK)"
 
-          deps="$(go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}' ./cmd/betterhrbust)"
+          deps="$(GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}' ./cmd/betterhrbust)"
           if grep -qx 'runtime/cgo' <<<"$deps"; then
             echo "::error::检测到 runtime/cgo 依赖，违反纯 Go 零 CGO 约束"
             exit 1
           fi
           echo "Go 依赖图零 runtime/cgo (OK)"
 
-          if [ "$GOOS" = "linux" ]; then
-            deb_file="$(ls dist/${GOOS}-${GOARCH}/*.deb | head -n1)"
+          if [ "$TARGET_GOOS" = "linux" ]; then
+            deb_file="$(ls dist/${TARGET_GOOS}-${TARGET_GOARCH}/*.deb | head -n1)"
             deb_deps="$(dpkg-deb -f "$deb_file" Depends)"
             echo "DEB Depends: $deb_deps"
             if echo "$deb_deps" | grep -qi 'webkit'; then
               echo "::error::DEB 依赖意外包含 WebKit: $deb_deps"
               exit 1
             fi
-            if [ "$GOARCH" = "amd64" ]; then
+            if [ "$TARGET_GOARCH" = "amd64" ]; then
               file "$bin"
               ldd "$bin" || true
               if ldd "$bin" 2>&1 | grep -qiE 'webkit|javascriptcore'; then
