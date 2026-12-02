@@ -77,20 +77,19 @@ enum class SecondarySharedOrigin(
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
-/** 当前处于打开状态的次级页面共享来源（null 表示无次级页面打开，或本次打开未绑定源卡片）。 */
-val LocalSecondaryActiveOrigin = compositionLocalOf<SecondarySharedOrigin?> { null }
-
 /**
- * 以稳定 State 暴露当前打开的共享来源，供 [SharedCardOriginContainer] 配合 `derivedStateOf`
- * 做按源精准订阅：打开/关闭某一个二级页面时，仅对应那 1 个入口卡片重组，其余 14 个常驻卡片 0 重组。
+ * 以稳定 State 暴露当前次级页面栈中所有已打开页面的共享来源集合，供 [SharedCardOriginContainer]
+ * 配合 `derivedStateOf` 做按源精准订阅：
+ * - 打开/关闭某一个二级或三级页面时，仅对应那 1 个入口卡片重组，其余常驻卡片 0 重组；
+ * - 三级页面压栈/出栈期间，一级页面对应二级页的来源始终保留在集合中，避免一级页卡片误翻回可见并触发幽灵转场。
  */
-val LocalSecondaryActiveOriginState = staticCompositionLocalOf<State<SecondarySharedOrigin?>> {
-    mutableStateOf(null)
+val LocalSecondaryActiveOriginsState = staticCompositionLocalOf<State<Set<SecondarySharedOrigin>>> {
+    mutableStateOf(emptySet())
 }
 
 /**
  * 当前次级页面实例自身绑定的共享来源：
- * 在关闭退出动画期间 [LocalSecondaryActiveOrigin] 已置空以触发主页卡片回显，
+ * 在关闭退出动画期间 [LocalSecondaryActiveOriginsState] 已移除该来源以触发入口卡片回显，
  * 而次级页面内部（如 [FixedPageTopBar]）仍需读取自身来源以完成反向共享收折。
  */
 val LocalSecondaryPageOrigin = compositionLocalOf<SecondarySharedOrigin?> { null }
@@ -99,10 +98,23 @@ val LocalSecondaryPageOrigin = compositionLocalOf<SecondarySharedOrigin?> { null
 val LocalSecondaryAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
- * 返回收尾阶段是否因下层立即滑动而主动脱离 `sharedBounds` 接管：
- * 为 `true` 时，入口卡片与退场页均不再挂载共享边界，避免在叠加层中用弹簧追赶滚动中的坐标。
+ * 返回收尾阶段因下层开始滑动而主动脱离 `sharedBounds` 接管的单个来源：
+ * 仅当 `value == origin` 时，该入口卡片与对应退场页脱离共享边界，绝不影响其余卡片的坐标缓存。
  */
-val LocalSuppressSecondarySharedBounds = compositionLocalOf { false }
+val LocalSuppressedReturnOriginState = staticCompositionLocalOf<State<SecondarySharedOrigin?>> {
+    mutableStateOf(null)
+}
+
+/**
+ * 当前组合子树所在的次级宿主层级深度：
+ * - `0`：主页（一级页）内的入口卡片；
+ * - `1`：二级页内的入口卡片（打开三级页）；
+ * 用于按层级递增 `zIndexInOverlay`，防止多层连续转场时高一层级元素被低一层级不透明背景遮挡。
+ */
+val LocalSecondaryHostDepth = compositionLocalOf { 0 }
+
+/** 单个宿主层级在 `SharedTransitionLayout` 叠加层中占用的 zIndex 步长。 */
+internal const val SecondaryOverlayZStep = 10f
 
 /**
  * 二级页面内部打开下级页面（三级）的能力。
@@ -123,8 +135,8 @@ val LocalSecondaryPageNavigator = compositionLocalOf<SecondaryPageNavigator?> { 
 
 /**
  * 入口卡片 / 行 / 按钮的共享元素包装容器：
- * - 未打开时（`activeOrigin != origin`）：渲染真实内容并挂载容器与标题的 `sharedBounds`；
- * - 已打开时（`activeOrigin == origin`）：在原位渲染等尺寸透明占位，避免瀑布流或列表重排抖动，
+ * - 未打开时（`origin !in activeOrigins`）：渲染真实内容并挂载容器与标题的 `sharedBounds`；
+ * - 已打开时（`origin in activeOrigins`）：在原位渲染等尺寸透明占位，避免瀑布流或列表重排抖动，
  *   并在预测性返回拖拽时于下层自然露出对应卡槽；松手关闭时与次级页面无缝配对飞回。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -136,8 +148,9 @@ fun SharedCardOriginContainer(
     content: @Composable (titleModifier: Modifier) -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
-    val activeOriginState = LocalSecondaryActiveOriginState.current
-    val suppressShared = LocalSuppressSecondarySharedBounds.current
+    val activeOriginsState = LocalSecondaryActiveOriginsState.current
+    val suppressedReturnOriginState = LocalSuppressedReturnOriginState.current
+    val hostDepth = LocalSecondaryHostDepth.current
 
     if (sharedScope == null) {
         Box(modifier = modifier) {
@@ -146,9 +159,13 @@ fun SharedCardOriginContainer(
         return
     }
 
-    val isOpened by remember(origin, activeOriginState) {
-        derivedStateOf { activeOriginState.value == origin }
+    val isOpened by remember(origin, activeOriginsState) {
+        derivedStateOf { origin in activeOriginsState.value }
     }
+    val suppressShared by remember(origin, suppressedReturnOriginState) {
+        derivedStateOf { suppressedReturnOriginState.value == origin }
+    }
+    val zBase = hostDepth * SecondaryOverlayZStep
 
     AnimatedContent(
         targetState = isOpened,
@@ -163,6 +180,7 @@ fun SharedCardOriginContainer(
             }
         } else {
             with(sharedScope) {
+                val overlayClip = remember(shape) { OverlayClip(shape) }
                 val containerModifier = if (suppressShared) {
                     Modifier
                 } else if (!origin.scaleOriginContent) {
@@ -190,8 +208,8 @@ fun SharedCardOriginContainer(
                             contentScale = ContentScale.None,
                             alignment = Alignment.Center
                         ),
-                        clipInOverlayDuringTransition = OverlayClip(shape),
-                        zIndexInOverlay = 0f
+                        clipInOverlayDuringTransition = overlayClip,
+                        zIndexInOverlay = zBase
                     )
                 } else {
                     Modifier.sharedBounds(
@@ -207,8 +225,8 @@ fun SharedCardOriginContainer(
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.TopStart
                         ),
-                        clipInOverlayDuringTransition = OverlayClip(shape),
-                        zIndexInOverlay = 0f
+                        clipInOverlayDuringTransition = overlayClip,
+                        zIndexInOverlay = zBase
                     )
                 }
                 val titleModifier = if (!suppressShared && origin.titleKey != null) {
@@ -222,7 +240,7 @@ fun SharedCardOriginContainer(
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.CenterStart
                         ),
-                        zIndexInOverlay = 1f
+                        zIndexInOverlay = zBase + 1f
                     )
                 } else {
                     Modifier

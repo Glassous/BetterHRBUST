@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +61,7 @@ private const val PredictiveBackHorizontalPushFraction = 0.065f
 @Composable
 fun AnimatedVisibilityScope.SecondaryPageSurface(
     origin: SecondarySharedOrigin? = null,
+    hostLevel: Int = 0,
     predictiveProgress: () -> Float = { 0f },
     predictiveSwipeEdge: Int = 0,
     predictiveTouchYOffsetPx: () -> Float = { 0f },
@@ -66,23 +69,35 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     content: @Composable () -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
-    val suppressShared = LocalSuppressSecondarySharedBounds.current
+    val suppressedOriginState = LocalSuppressedReturnOriginState.current
+    val suppressShared by remember(origin, suppressedOriginState) {
+        derivedStateOf { origin != null && suppressedOriginState.value == origin }
+    }
 
-    // 动画进度以 State<Float> 形式持有，仅在 graphicsLayer / drawWithContent（绘制阶段）读取，
-    // 彻底避免进出转场及预测性返回拖拽时每帧重组整页内容与重建 RoundedCornerShape。
-    val enterProgressState = transition.animateFloat(
-        transitionSpec = {
-            tween(AppMotion.SecondaryEnterMillis, easing = AppMotion.EmphasizedDecelerate)
-        },
-        label = "secondaryPageEnterCornerProgress"
-    ) { state -> if (state == EnterExitState.PreEnter) 1f else 0f }
+    // 仅无共享来源时挂载独立圆角/阴影进退场动画：
+    // 绑定了共享来源时，若仍向 transition 挂入 380ms/340ms 的子动画，会强行拉长 transition.isRunning，
+    // 并在滑动抑制移除 sharedBounds 后阻止退场在 1 帧内立即结束。
+    val enterProgressState = if (origin == null) {
+        transition.animateFloat(
+            transitionSpec = {
+                tween(AppMotion.SecondaryEnterMillis, easing = AppMotion.EmphasizedDecelerate)
+            },
+            label = "secondaryPageEnterCornerProgress"
+        ) { state -> if (state == EnterExitState.PreEnter) 1f else 0f }
+    } else {
+        null
+    }
 
-    val exitProgressState = transition.animateFloat(
-        transitionSpec = {
-            tween(AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
-        },
-        label = "secondaryPageExitProgress"
-    ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
+    val exitProgressState = if (origin == null) {
+        transition.animateFloat(
+            transitionSpec = {
+                tween(AppMotion.SecondaryExitMillis, easing = AppMotion.StandardEasing)
+            },
+            label = "secondaryPageExitProgress"
+        ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
+    } else {
+        null
+    }
 
     val density = LocalDensity.current
     val baseEnterCornerPx = with(density) { (origin?.cornerRadius ?: SecondaryPageEnterCorner).toPx() }
@@ -94,6 +109,7 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     // 左边缘右滑（swipeEdge == 0）向右侧推移（+1）；右边缘左滑（swipeEdge == 1）向左侧推移（-1）
     val pushDirection = if (predictiveSwipeEdge == 1) -1f else 1f
     val hasOrigin = origin != null && !suppressShared
+    val zBase = hostLevel * SecondaryOverlayZStep
 
     val sharedContainerModifier = if (origin != null && sharedScope != null && !suppressShared) {
         with(sharedScope) {
@@ -122,7 +138,7 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
                     alignment = Alignment.TopCenter
                 ),
                 clipInOverlayDuringTransition = overlayClip,
-                zIndexInOverlay = 0.5f
+                zIndexInOverlay = zBase + 0.5f
             )
         }
     } else {
@@ -135,14 +151,16 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
             .then(sharedContainerModifier)
             .graphicsLayer {
                 val pred = predictiveProgress()
+                val enterVal = enterProgressState?.value ?: 0f
+                val exitVal = exitProgressState?.value ?: 0f
                 // 绑定了共享来源且未处于预测性返回拖拽时，转场裁切完全交给 sharedBounds 的 OverlayClip，
                 // 不再每帧对整屏 RenderNode 重复设置 RoundedCornerShape 裁切（避免双层轮廓光栅化开销）。
                 val cornerPx = if (hasOrigin) {
                     predictiveExitCornerPx * pred
                 } else {
                     maxOf(
-                        baseEnterCornerPx * enterProgressState.value,
-                        baseExitCornerPx * exitProgressState.value,
+                        baseEnterCornerPx * enterVal,
+                        baseExitCornerPx * exitVal,
                         predictiveExitCornerPx * pred
                     )
                 }
@@ -158,20 +176,21 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
                     shape = RectangleShape
                     clip = false
                 }
-                shadowElevation = maxElevationPx * maxOf(pred, if (hasOrigin) 0f else exitProgressState.value)
+                shadowElevation = maxElevationPx * maxOf(pred, if (hasOrigin) 0f else exitVal)
             }
             .background(MaterialTheme.colorScheme.background)
             .drawWithContent {
                 drawContent()
                 val pred = predictiveProgress()
-                val exit = if (hasOrigin) 0f else exitProgressState.value
+                val enterVal = enterProgressState?.value ?: 0f
+                val exit = if (hasOrigin) 0f else (exitProgressState?.value ?: 0f)
                 val outlineAlpha = (maxOf(pred, exit) * 0.45f).coerceIn(0f, 0.45f)
                 if (outlineAlpha > 0.01f) {
                     val cornerPx = if (hasOrigin) {
                         predictiveExitCornerPx * pred
                     } else {
                         maxOf(
-                            baseEnterCornerPx * enterProgressState.value,
+                            baseEnterCornerPx * enterVal,
                             baseExitCornerPx * exit,
                             predictiveExitCornerPx * pred
                         )
@@ -186,7 +205,8 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     ) {
         CompositionLocalProvider(
             LocalSecondaryPageOrigin provides origin,
-            LocalSecondaryAnimatedVisibilityScope provides this@SecondaryPageSurface
+            LocalSecondaryAnimatedVisibilityScope provides this@SecondaryPageSurface,
+            LocalSecondaryHostDepth provides hostLevel + 1
         ) {
             content()
         }

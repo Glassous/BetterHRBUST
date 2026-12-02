@@ -24,6 +24,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -78,15 +79,15 @@ import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetHost
 import com.glassous.betterhrbust.core.ui.components.LocalFloatingBottomSheetHost
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.LocalRootBackdrop
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOrigin
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetHostState
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginState
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginsState
+import com.glassous.betterhrbust.core.ui.components.LocalSecondaryHostDepth
 import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
-import com.glassous.betterhrbust.core.ui.components.LocalSuppressSecondarySharedBounds
+import com.glassous.betterhrbust.core.ui.components.LocalSuppressedReturnOriginState
 import com.glassous.betterhrbust.core.ui.components.NavigationDock
 import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
 import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
@@ -707,8 +708,8 @@ private fun MainPagerWithSecondaryHost(
             repeat(SecondaryHostMaxDepth) { add(false) }
         }
     }
-    var isReturningTransition by remember { mutableStateOf(false) }
-    var suppressReturnSharedBounds by remember { mutableStateOf(false) }
+    var returningOrigin by remember { mutableStateOf<SecondarySharedOrigin?>(null) }
+    val suppressedReturnOriginState = remember { mutableStateOf<SecondarySharedOrigin?>(null) }
 
     // 预测性返回两阶段状态：未松手时实时跟手（0f..1f），松手后与共享元素退场同步衰减至 0f
     val predictiveProgress = remember { Animatable(0f) }
@@ -732,16 +733,25 @@ private fun MainPagerWithSecondaryHost(
         }
     }
 
-    /** 从主页打开二级页面：重置栈，避免上一次未关闭的层级残留。 */
+    /** 从主页打开二级页面：重置栈，避免上一次未关闭的层级残留；忽略同页面重复双击。 */
     fun openSecondary(
         id: SecondaryPageId,
         origin: SecondarySharedOrigin?,
         webUrl: String = "",
         webTitle: String = ""
     ) {
+        val current = secondaryStack.singleOrNull()
+        if (current != null &&
+            current.id == id &&
+            current.origin == origin &&
+            current.webUrl == webUrl &&
+            current.webTitle == webTitle
+        ) {
+            return
+        }
         resetPredictive()
-        isReturningTransition = false
-        suppressReturnSharedBounds = false
+        returningOrigin = null
+        suppressedReturnOriginState.value = null
         secondaryStack.clear()
         secondaryStack.add(
             SecondaryDestination(
@@ -754,16 +764,26 @@ private fun MainPagerWithSecondaryHost(
         )
     }
 
-    /** 从二级页面打开三级页面：压栈，返回时回到上一级。 */
+    /** 从二级页面打开三级页面：压栈，返回时回到上一级；受最大栈深与防重入保护。 */
     fun pushSecondary(
         id: SecondaryPageId,
         origin: SecondarySharedOrigin?,
         webUrl: String = "",
         webTitle: String = ""
     ) {
+        if (secondaryStack.size >= SecondaryHostMaxDepth) return
+        val top = secondaryStack.lastOrNull()
+        if (top != null &&
+            top.id == id &&
+            top.origin == origin &&
+            top.webUrl == webUrl &&
+            top.webTitle == webTitle
+        ) {
+            return
+        }
         resetPredictive()
-        isReturningTransition = false
-        suppressReturnSharedBounds = false
+        returningOrigin = null
+        suppressedReturnOriginState.value = null
         secondaryStack.add(
             SecondaryDestination(
                 id = id,
@@ -778,8 +798,9 @@ private fun MainPagerWithSecondaryHost(
     /** 关闭栈顶页面：多级时回到上一级，只有一层时回到主页。 */
     fun closeSecondary(fromPredictive: Boolean = false) {
         if (secondaryStack.isEmpty()) return
-        isReturningTransition = true
-        secondaryStack.removeAt(secondaryStack.lastIndex)
+        val popped = secondaryStack.removeAt(secondaryStack.lastIndex)
+        returningOrigin = popped.origin
+        suppressedReturnOriginState.value = null
         if (fromPredictive) {
             coroutineScope.launch {
                 val fadeProgress = launch {
@@ -813,6 +834,15 @@ private fun MainPagerWithSecondaryHost(
         }
     }
 
+    /** 一次性关闭全部次级页面（用于小部件直接跳回一级 Tab）。 */
+    fun closeAllSecondary() {
+        if (secondaryStack.isEmpty()) return
+        resetPredictive()
+        returningOrigin = null
+        suppressedReturnOriginState.value = null
+        secondaryStack.clear()
+    }
+
     // 供二级页面内部打开三级页面 / 同层替换使用
     val secondaryNavigator = remember {
         SecondaryPageNavigator(
@@ -842,10 +872,10 @@ private fun MainPagerWithSecondaryHost(
         )
     }
 
-    // 桌面小部件点击跳转一级 Tab 时，自动收起当前次级页面
+    // 桌面小部件点击跳转一级 Tab 时，自动收起全部次级页面（包含三级页）
     LaunchedEffect(pendingTab) {
         if (pendingTab != null && activeSecondary != null) {
-            closeSecondary(fromPredictive = false)
+            closeAllSecondary()
         }
     }
 
@@ -874,8 +904,8 @@ private fun MainPagerWithSecondaryHost(
         }
     }
 
-    val activeOriginState = remember {
-        derivedStateOf { secondaryStack.lastOrNull()?.origin }
+    val activeOriginsState = remember {
+        derivedStateOf { secondaryStack.mapNotNull { it.origin }.toSet() }
     }
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
@@ -887,31 +917,32 @@ private fun MainPagerWithSecondaryHost(
         }
         LaunchedEffect(sharedTransitionActive, anyLevelRunning) {
             if (!sharedTransitionActive && !anyLevelRunning) {
-                isReturningTransition = false
-                suppressReturnSharedBounds = false
+                returningOrigin = null
+                suppressedReturnOriginState.value = null
             }
         }
-        val shouldSuppressOnDown by rememberUpdatedState(
-            isReturningTransition && !suppressReturnSharedBounds && (sharedTransitionActive || anyLevelRunning)
+        // 仅在返回收尾动画进行中且尚未抑制时，监听真正超过 touchSlop 的滑动意图：
+        // - 普通点击（ACTION_DOWN → ACTION_UP，未拖动）绝不触发抑制，保证连续快速点击卡片开启动画 100% 生效；
+        // - 一旦开始滑动列表，仅将正在返回的那 1 个 origin 脱离 sharedBounds，1 帧内结束退场并立刻自动复位。
+        val activeReturningOrigin by rememberUpdatedState(
+            returningOrigin.takeIf {
+                it != null && suppressedReturnOriginState.value == null && (sharedTransitionActive || anyLevelRunning)
+            }
         )
 
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
-            LocalSecondaryActiveOriginState provides activeOriginState,
+            LocalSecondaryActiveOriginsState provides activeOriginsState,
             LocalSecondaryPageNavigator provides secondaryNavigator,
-            LocalSuppressSecondarySharedBounds provides suppressReturnSharedBounds
+            LocalSuppressedReturnOriginState provides suppressedReturnOriginState,
+            LocalSecondaryHostDepth provides 0
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (shouldSuppressOnDown && event.changes.any { it.pressed }) {
-                                    suppressReturnSharedBounds = true
-                                }
-                            }
+                    .detectDragWithoutConsuming {
+                        activeReturningOrigin?.let { targetOrigin ->
+                            suppressedReturnOriginState.value = targetOrigin
                         }
                     }
             ) {
@@ -968,10 +999,16 @@ private fun MainPagerWithSecondaryHost(
                         // 松手确认：触发共享元素反向收折并平滑衰减拖拽变换
                         closeSecondary(fromPredictive = true)
                     } catch (_: CancellationException) {
-                        // 划回取消：弹性恢复全屏
+                        // 划回取消：弹性恢复全屏，并在回弹结束后释放手势归属
+                        val cancelledOwner = predictiveOwner
                         coroutineScope.launch {
-                            launch { predictiveProgress.animateTo(0f, AppMotion.springGentle) }
-                            launch { predictiveTouchY.animateTo(0f, AppMotion.springGentle) }
+                            val resetProgress = launch { predictiveProgress.animateTo(0f, AppMotion.springGentle) }
+                            val resetTouch = launch { predictiveTouchY.animateTo(0f, AppMotion.springGentle) }
+                            resetProgress.join()
+                            resetTouch.join()
+                            if (predictiveOwner == cancelledOwner) {
+                                predictiveOwner = null
+                            }
                         }
                     }
                 }
@@ -1051,19 +1088,24 @@ private fun MainPagerWithSecondaryHost(
                 // 返回时重新组合（滚动位置丢失、数据重新加载），退场期间叠层半透明还会透出主页。
                 // 按栈位分层后，父页面常驻在下方且 target 不变，只有新栈位播放进入 / 退出动画。
                 repeat(SecondaryHostMaxDepth) { level ->
-                    AnimatedContent(
+                    val levelTransition = updateTransition(
                         targetState = secondaryStack.getOrNull(level),
+                        label = "secondaryPageHost$level"
+                    )
+                    LaunchedEffect(levelTransition.isRunning) {
+                        levelTransitionRunning[level] = levelTransition.isRunning
+                    }
+
+                    levelTransition.AnimatedContent(
                         transitionSpec = {
                             // 每层独立转场：null → page 进入，page → null 退出。
-                            // 上一级始终常驻在下方、不参与本层转场，因此退场时不会透出主页。
+                            // 绑定共享来源时，外层不再叠额外的 fadeIn/fadeOut，交叉淡入淡出与形变完全由 sharedBounds 统一驱动；
+                            // 这样既避免双重 Alpha 叠加，也确保在滑动抑制移除 sharedBounds 时能在 1 帧内立即结束退场。
                             val entering = targetState
                             val exiting = initialState
 
                             val enterAnim = when {
-                                entering == null -> EnterTransition.None
-                                entering.origin != null -> fadeIn(
-                                    animationSpec = tween(180, easing = LinearEasing)
-                                )
+                                entering == null || entering.origin != null -> EnterTransition.None
                                 else -> scaleIn(
                                     initialScale = 0.92f,
                                     transformOrigin = TransformOrigin(0.5f, 0.45f),
@@ -1082,10 +1124,7 @@ private fun MainPagerWithSecondaryHost(
                             }
 
                             val exitAnim = when {
-                                exiting == null -> ExitTransition.None
-                                exiting.origin != null -> fadeOut(
-                                    animationSpec = tween(120, easing = LinearEasing)
-                                )
+                                exiting == null || exiting.origin != null -> ExitTransition.None
                                 else -> scaleOut(
                                     targetScale = 0.90f,
                                     transformOrigin = TransformOrigin(0.5f, 0.5f),
@@ -1103,12 +1142,8 @@ private fun MainPagerWithSecondaryHost(
 
                             enterAnim togetherWith exitAnim
                         },
-                        modifier = Modifier.fillMaxSize(),
-                        label = "secondaryPageHost$level"
+                        modifier = Modifier.fillMaxSize()
                     ) { page ->
-                        LaunchedEffect(transition.isRunning) {
-                            levelTransitionRunning[level] = transition.isRunning
-                        }
                         if (page != null) {
                             val owner = remember(page.sessionKey) {
                                 sessionVmHost.ownerFor(page.sessionKey)
@@ -1123,17 +1158,16 @@ private fun MainPagerWithSecondaryHost(
                                 }
                             }
 
+                            val isCoveredByUpperLevel = level < secondaryStack.lastIndex
                             CompositionLocalProvider(
                                 LocalBottomContentInset provides navigationBarInset,
                                 LocalViewModelStoreOwner provides owner
                             ) {
                                 SecondaryPageSurface(
-                                    // 被上层覆盖（仍在栈中但不是栈顶）时不挂共享容器，避免父页整体缩回主页卡片；
-                                    // 已从栈中弹出（正在播放退出动画）则保留 origin，才能飞回原卡片
-                                    origin = page.origin.takeIf {
-                                        secondaryStack.none { dest -> dest.sessionKey == page.sessionKey } ||
-                                            level == secondaryStack.lastIndex
-                                    },
+                                    // 始终保留 page.origin：一级页卡片通过栈级 activeOriginsState 维持已打开状态，
+                                    // 二级页被三级页覆盖/恢复时不再卸载和重挂 sharedBounds，彻底消除幽灵转场与卡片遮挡。
+                                    origin = page.origin,
+                                    hostLevel = level,
                                     // 只有本次手势归属的页面跟随位移与缩放，通过 lambda 延迟到绘制阶段读取
                                     predictiveProgress = {
                                         if (predictiveOwner == page.sessionKey) predictiveProgress.value else 0f
@@ -1141,7 +1175,8 @@ private fun MainPagerWithSecondaryHost(
                                     predictiveSwipeEdge = predictiveSwipeEdge,
                                     predictiveTouchYOffsetPx = {
                                         if (predictiveOwner == page.sessionKey) predictiveTouchY.value else 0f
-                                    }
+                                    },
+                                    modifier = if (isCoveredByUpperLevel) Modifier.blockPointerInput() else Modifier
                                 ) {
                                     renderPage(page)
                                 }
@@ -1369,6 +1404,35 @@ private fun Modifier.blockPointerInput(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
+
+/**
+ * 在 Initial 阶段非消费地监听手指拖动（位移超过系统 `touchSlop`）：
+ * 仅在检测到真实滑动意图时回调 [onDragStart]，普通点击（ACTION_DOWN → ACTION_UP）绝不触发，
+ * 同时保证所有指针事件当帧正常向下传递。
+ */
+private fun Modifier.detectDragWithoutConsuming(
+    onDragStart: () -> Unit
+): Modifier = pointerInput(Unit) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent(PointerEventPass.Initial)
+            val firstChange = down.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+            val startPos = firstChange.position
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == firstChange.id }
+                    ?: event.changes.firstOrNull()
+                    ?: break
+                if (!change.pressed) break
+                if ((change.position - startPos).getDistance() > touchSlop) {
+                    onDragStart()
+                    break
+                }
+            }
         }
     }
 }

@@ -25,7 +25,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -191,8 +193,13 @@ fun FixedPageTopBar(
     )
     val sharedScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalSecondaryAnimatedVisibilityScope.current
-    val titleKey = LocalSecondaryPageOrigin.current?.titleKey
-    val suppressShared = LocalSuppressSecondarySharedBounds.current
+    val pageOrigin = LocalSecondaryPageOrigin.current
+    val titleKey = pageOrigin?.titleKey
+    val suppressedOriginState = LocalSuppressedReturnOriginState.current
+    val suppressShared by remember(pageOrigin, suppressedOriginState) {
+        derivedStateOf { pageOrigin != null && suppressedOriginState.value == pageOrigin }
+    }
+    val titleZIndex = (LocalSecondaryHostDepth.current - 1).coerceAtLeast(0) * SecondaryOverlayZStep + 1f
 
     val sharedTitleModifier = if (sharedScope != null && animatedVisibilityScope != null && titleKey != null && !suppressShared) {
         with(sharedScope) {
@@ -206,7 +213,7 @@ fun FixedPageTopBar(
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.CenterStart
                 ),
-                zIndexInOverlay = 1f
+                zIndexInOverlay = titleZIndex
             )
         }
     } else {
