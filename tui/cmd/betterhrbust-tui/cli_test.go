@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/parity"
+	"github.com/Glassous/BetterHRBUST/core/parity"
 )
 
 // capture 运行 run 并捕获标准输出。

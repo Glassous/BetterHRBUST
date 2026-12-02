@@ -1,15 +1,16 @@
 module github.com/Glassous/BetterHRBUST/tui
 
-go 1.26.7
+go 1.27.3
 
 require (
 	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.1.1
 	charm.land/glamour/v2 v2.0.1
 	charm.land/lipgloss/v2 v2.1.0
-	golang.org/x/net v0.39.0
-	golang.org/x/text v0.24.0
+	github.com/Glassous/BetterHRBUST/core v0.0.0
 )
+
+replace github.com/Glassous/BetterHRBUST/core => ../core
 
 require (
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
@@ -33,6 +34,8 @@ require (
 	github.com/xo/terminfo v1.0.0 // indirect
 	github.com/yuin/goldmark v1.7.8 // indirect
 	github.com/yuin/goldmark-emoji v1.0.5 // indirect
+	golang.org/x/net v0.39.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/text v0.24.0 // indirect
 )

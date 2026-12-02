@@ -19,6 +19,10 @@ type KeyMap struct {
 	Doctor    key.Binding
 	Settings  key.Binding
 	Portal    key.Binding
+	Classroom key.Binding
+	SkillTest key.Binding
+	Process   key.Binding
+	Resources key.Binding
 
 	Palette key.Binding
 	AI      key.Binding
@@ -44,6 +48,10 @@ func DefaultKeyMap() KeyMap {
 		Doctor:    key.NewBinding(key.WithKeys("0"), key.WithHelp("0", "诊断")),
 		Settings:  key.NewBinding(key.WithKeys(","), key.WithHelp(",", "设置")),
 		Portal:    key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "门户")),
+		Classroom: key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "空教室")),
+		SkillTest: key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "等级考试")),
+		Process:   key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "教学进程")),
+		Resources: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "资料查找")),
 
 		Palette: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", "命令面板")),
 		AI:      key.NewBinding(key.WithKeys("ctrl+j"), key.WithHelp("ctrl+j", "AI 对话")),
@@ -67,6 +75,7 @@ func (k KeyMap) NavBindings() []key.Binding {
 	return []key.Binding{
 		k.Dashboard, k.Timetable, k.Scores, k.Exams, k.Plan,
 		k.Notices, k.Profile, k.Courses, k.Sync, k.Doctor, k.Settings, k.Portal,
+		k.Classroom, k.SkillTest, k.Process, k.Resources,
 	}
 }
 

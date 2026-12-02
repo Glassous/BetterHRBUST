@@ -4,10 +4,10 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
-	"github.com/Glassous/BetterHRBUST/tui/internal/config"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
-	"github.com/Glassous/BetterHRBUST/tui/internal/store"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
 )
 
 // ID 是页面标识。
@@ -27,6 +27,10 @@ const (
 	ScreenSync      ID = "sync"
 	ScreenDoctor    ID = "doctor"
 	ScreenSettings  ID = "settings"
+	ScreenClassroom ID = "classroom"
+	ScreenSkillTest ID = "skilltest"
+	ScreenProcess   ID = "process"
+	ScreenResources ID = "resources"
 	ScreenHelp      ID = "help"
 )
 

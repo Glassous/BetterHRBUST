@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
-	"github.com/Glassous/BetterHRBUST/tui/internal/config"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
-	"github.com/Glassous/BetterHRBUST/tui/internal/store"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
 )
 
 // syncTimeout 是命令行同步的整体上限（与交互界面一致）。

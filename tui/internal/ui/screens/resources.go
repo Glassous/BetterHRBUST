@@ -1,0 +1,270 @@
+package screens
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
+	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
+	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
+)
+
+type resourcesPane int
+
+const (
+	paneResourceList resourcesPane = iota
+	paneResourceDetail
+	resourcesPaneCount
+)
+
+type resourcesLoadedMsg struct {
+	catalog academic.ResourceCatalog
+	err     error
+}
+
+// Resources 是离线公开资料目录与检索页。
+type Resources struct {
+	ui.Base
+	deps  ui.Deps
+	focus components.Focus
+	win   components.Window
+
+	loading    bool
+	errText    string
+	catalog    academic.ResourceCatalog
+	categories []string
+	catIdx     int
+	items      []academic.ResourceItem
+	search     searchBox
+
+	keys struct {
+		PrevCat key.Binding
+		NextCat key.Binding
+		Search  key.Binding
+		Up      key.Binding
+		Down    key.Binding
+		Open    key.Binding
+	}
+}
+
+// NewResources 构造资料查找页。
+func NewResources(deps ui.Deps) ui.Screen {
+	s := &Resources{deps: deps, loading: true}
+	s.ScreenID = ui.ScreenResources
+	s.ScreenTitle = "资料查找"
+	s.focus = components.NewFocus(int(resourcesPaneCount))
+	s.keys.PrevCat = key.NewBinding(key.WithKeys("h", "left", "["), key.WithHelp("h/[", "上一分类"))
+	s.keys.NextCat = key.NewBinding(key.WithKeys("l", "right", "]"), key.WithHelp("l/]", "下一分类"))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索资料"))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "详情"))
+	return s
+}
+
+func (s *Resources) Init() tea.Cmd {
+	return func() tea.Msg {
+		catalog, err := academic.LoadResources()
+		return resourcesLoadedMsg{catalog: catalog, err: err}
+	}
+}
+
+func (s *Resources) rebuildFilter() {
+	cat := ""
+	if s.catIdx > 0 && s.catIdx < len(s.categories) {
+		cat = s.categories[s.catIdx]
+	}
+	s.items = academic.FilterResources(s.catalog, cat, s.search.text)
+	s.win.Clamp(len(s.items))
+}
+
+func (s *Resources) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
+	switch typed := msg.(type) {
+	case resourcesLoadedMsg:
+		s.loading = false
+		if typed.err != nil {
+			s.errText = typed.err.Error()
+			return s, nil
+		}
+		s.catalog = typed.catalog
+		s.categories = []string{"全部"}
+		for _, c := range typed.catalog.Categories {
+			s.categories = append(s.categories, c.Name)
+		}
+		s.catIdx = 0
+		s.rebuildFilter()
+		return s, nil
+	case tea.KeyPressMsg:
+		return s.handleKey(typed)
+	}
+	return s, nil
+}
+
+func (s *Resources) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if s.search.Active() {
+		switch msg.String() {
+		case "esc":
+			s.search.Clear()
+			s.rebuildFilter()
+			return s, nil
+		case "enter":
+			s.search.Close()
+			s.rebuildFilter()
+			return s, nil
+		case "backspace":
+			s.search.Backspace()
+			s.rebuildFilter()
+			return s, nil
+		}
+		if text := msg.String(); len([]rune(text)) == 1 {
+			s.search.Push([]rune(text)[0])
+			s.rebuildFilter()
+		}
+		return s, nil
+	}
+
+	switch {
+	case key.Matches(msg, s.keys.Search):
+		s.search.Open("搜索资料标题/附件/分类")
+		return s, nil
+	case key.Matches(msg, s.keys.PrevCat):
+		if len(s.categories) > 0 {
+			s.catIdx = (s.catIdx - 1 + len(s.categories)) % len(s.categories)
+			s.rebuildFilter()
+		}
+		return s, nil
+	case key.Matches(msg, s.keys.NextCat):
+		if len(s.categories) > 0 {
+			s.catIdx = (s.catIdx + 1) % len(s.categories)
+			s.rebuildFilter()
+		}
+		return s, nil
+	case key.Matches(msg, s.keys.Open):
+		s.focus.Set(int(paneResourceDetail))
+		return s, nil
+	}
+
+	if s.focus.Is(int(paneResourceList)) {
+		switch {
+		case key.Matches(msg, s.keys.Up):
+			s.win.Move(-1, len(s.items))
+		case key.Matches(msg, s.keys.Down):
+			s.win.Move(1, len(s.items))
+		}
+	}
+	return s, nil
+}
+
+func (s *Resources) WantsInput() bool             { return s.search.Active() }
+func (s *Resources) ConsumesKey(name string) bool { return s.search.Active() }
+func (s *Resources) CycleFocus(delta int) bool {
+	s.focus.Index = (s.focus.Index + delta + int(resourcesPaneCount)) % int(resourcesPaneCount)
+	return true
+}
+func (s *Resources) FocusCount() int { return int(resourcesPaneCount) }
+
+func (s *Resources) Keys() []key.Binding {
+	return []key.Binding{s.keys.PrevCat, s.keys.NextCat, s.keys.Search, s.keys.Open}
+}
+
+func (s *Resources) View() string {
+	th := s.deps.Themes.Get()
+	if s.Width < 64 || s.Height < 14 {
+		return s.renderList(th, s.Width, s.Height)
+	}
+	widths := components.ColumnWidths(s.Width-1, []int{5, 4})
+	return components.SplitHGap(s.Height, 1,
+		components.Part{Width: widths[0], Content: s.renderList(th, widths[0], s.Height)},
+		components.Part{Width: widths[1], Content: s.renderDetail(th, widths[1], s.Height)},
+	)
+}
+
+func (s *Resources) renderList(th theme.Theme, width, height int) string {
+	inner := maxInt(16, width-4)
+	catLabel := "全部"
+	if s.catIdx >= 0 && s.catIdx < len(s.categories) {
+		catLabel = s.categories[s.catIdx]
+	}
+	footer := s.search.Render(th, inner, "h/l 切分类 · / 搜索标题或附件")
+
+	var body string
+	switch {
+	case s.loading:
+		body = th.SubtleStyle().Render("正在加载离线资料索引…")
+	case s.errText != "":
+		body = th.LevelColorStyle("fail").Render(s.errText)
+	case len(s.items) == 0:
+		body = th.MutedStyle().Render("当前分类/关键词下没有资料条目")
+	default:
+		cols := []components.Column{
+			{Title: "标题", Flex: true},
+			{Title: "分类", Max: 12},
+			{Title: "日期", Max: 10},
+		}
+		s.win.Size = maxInt(1, height-2-3)
+		s.win.Clamp(len(s.items))
+		start, end := s.win.Range(len(s.items))
+		rows := make([][]string, 0, end-start)
+		for _, item := range s.items[start:end] {
+			rows = append(rows, []string{item.Title, item.Category, orDefault(item.Date, "—")})
+		}
+		cursor := -1
+		if s.focus.Is(int(paneResourceList)) {
+			cursor = s.win.Cursor - start
+		}
+		body = components.NewTable(cols, rows, cursor, th, inner).Render()
+	}
+
+	return components.Card{
+		Icon:     th.Glyphs.Icons.Notices,
+		Title:    "常用资料 · " + catLabel,
+		Subtitle: fmt.Sprintf("%d 条", len(s.items)),
+		Body:     body,
+		Footer:   footer,
+		Focused:  s.focus.Is(int(paneResourceList)),
+		Width:    width,
+		Height:   height,
+	}.Render(th)
+}
+
+func (s *Resources) renderDetail(th theme.Theme, width, height int) string {
+	if s.win.Cursor < 0 || s.win.Cursor >= len(s.items) {
+		return components.Card{
+			Icon: th.Glyphs.Icons.Notices, Title: "资料详情",
+			Body:    th.SubtleStyle().Render("选择左侧一条资料查看链接与附件"),
+			Focused: s.focus.Is(int(paneResourceDetail)), Width: width, Height: height,
+		}.Render(th)
+	}
+	item := s.items[s.win.Cursor]
+	inner := maxInt(14, width-4)
+	lines := []string{
+		th.Heading().Render(components.Truncate(item.Title, inner)),
+		th.SubtleStyle().Render(fmt.Sprintf("分类：%s · 日期：%s", item.Category, orDefault(item.Date, "—"))),
+		"",
+		th.Title().Render("原文地址"),
+	}
+	lines = append(lines, components.Wrap(orDefault(item.URL, "—"), inner)...)
+	if len(item.Attachments) > 0 {
+		lines = append(lines, "", th.Title().Render(fmt.Sprintf("附件清单（%d）", len(item.Attachments))))
+		for i, att := range item.Attachments {
+			lines = append(lines, components.Wrap(fmt.Sprintf("%d. %s", i+1, att.Title), inner)...)
+			if att.URL != "" {
+				lines = append(lines, components.Wrap("   "+att.URL, inner)...)
+			}
+		}
+	}
+
+	return components.Card{
+		Icon:     th.Glyphs.Icons.Notices,
+		Title:    "资料与附件详情",
+		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.items)),
+		Body:     strings.Join(lines, "\n"),
+		Focused:  s.focus.Is(int(paneResourceDetail)),
+		Width:    width,
+		Height:   height,
+	}.Render(th)
+}

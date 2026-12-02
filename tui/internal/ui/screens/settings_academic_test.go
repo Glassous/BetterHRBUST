@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/campus"
-	"github.com/Glassous/BetterHRBUST/tui/internal/config"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 )
 

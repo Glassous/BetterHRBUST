@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/config"
-	"github.com/Glassous/BetterHRBUST/tui/internal/llm"
+	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/core/llm"
 )
 
 // NavigateMsg 请求切换页面。

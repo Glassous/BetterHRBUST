@@ -1,13 +1,16 @@
 package screens
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -22,7 +25,14 @@ const (
 	coursesPaneCount
 )
 
-// Courses 是课程名录页：列表 + 详情。
+type courseSearchMsg struct {
+	keyword string
+	kwType  string
+	result  campus.CourseSearchResult
+	err     error
+}
+
+// Courses 是课程名录页：本地本学期课程名录 + 全校课程库在线检索。
 type Courses struct {
 	ui.Base
 	deps  ui.Deps
@@ -31,11 +41,21 @@ type Courses struct {
 	win   components.Window
 	focus components.Focus
 
-	limit  int
-	search searchBox
+	limit int
+
+	libraryMode bool
+	kwType      string
+	libLoading  bool
+	libErr      string
+	libNotice   string
+	libItems    []campus.CourseSearchItem
+	libSearched string
+	search      searchBox
 
 	keys struct {
 		Search key.Binding
+		Mode   key.Binding
+		KwType key.Binding
 		Up     key.Binding
 		Down   key.Binding
 		Open   key.Binding
@@ -44,28 +64,57 @@ type Courses struct {
 
 // NewCourses 构造课程名录页。
 func NewCourses(deps ui.Deps) ui.Screen {
-	screen := &Courses{deps: deps, limit: 200}
+	screen := &Courses{
+		deps:   deps,
+		limit:  200,
+		kwType: campus.CourseKeywordName,
+	}
 	screen.ScreenID = ui.ScreenCourses
 	screen.ScreenTitle = "课程名录"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(coursesPaneCount))
 	screen.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索"))
+	screen.keys.Mode = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "本学期/课程库"))
+	screen.keys.KwType = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "名/号"))
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	return screen
 }
 
-// Init 加载课程名录。
-func (s *Courses) Init() tea.Cmd { return s.load() }
+// Init 加载本学期课程名录。
+func (s *Courses) Init() tea.Cmd { return s.loadLocal() }
 
-// load 查询课程名录。
-func (s *Courses) load() tea.Cmd {
+func (s *Courses) loadLocal() tea.Cmd {
 	limit := s.limit
 	options := query.Options{Limit: &limit, Query: strings.TrimSpace(s.search.text)}
 	return loadCmd(s.deps, ui.ScreenCourses, func(service *query.Service) any {
 		return service.Courses(options)
 	})
+}
+
+func (s *Courses) searchLibrary() tea.Cmd {
+	kw := strings.TrimSpace(s.search.text)
+	if kw == "" {
+		s.libErr = "请按 / 输入课程名或课程号关键词后回车检索"
+		return nil
+	}
+	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
+		s.libErr = "全校课程库需登录后检索，请先按 9 前往登录与同步"
+		return nil
+	}
+	s.libLoading = true
+	s.libErr = ""
+	s.libNotice = ""
+	s.libSearched = kw
+	kwType := s.kwType
+	syncSvc := s.deps.Sync
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		res, err := syncSvc.SearchCourses(ctx, kw, kwType)
+		return courseSearchMsg{keyword: kw, kwType: kwType, result: res, err: err}
+	}
 }
 
 // Update 处理消息。
@@ -84,7 +133,26 @@ func (s *Courses) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.data, _ = typed.Data.(query.CoursesData)
 		s.state.Empty = len(s.data.Courses) == 0
 		s.state.EmptyText = "本地缓存中没有本学期课程名录（上下文接口未返回课程表）"
-		s.win.Clamp(len(s.data.Courses))
+		if !s.libraryMode {
+			s.win.Clamp(len(s.data.Courses))
+		}
+		return s, nil
+	case courseSearchMsg:
+		if typed.keyword != s.libSearched || typed.kwType != s.kwType {
+			return s, nil
+		}
+		s.libLoading = false
+		if typed.err != nil {
+			s.libErr = typed.err.Error()
+			return s, nil
+		}
+		s.libItems = typed.result.Items
+		s.libNotice = typed.result.Notice
+		if s.libraryMode {
+			s.win.Cursor = 0
+			s.win.Offset = 0
+			s.win.Clamp(len(s.libItems))
+		}
 		return s, nil
 	case tea.KeyPressMsg:
 		return s.handleKey(typed)
@@ -98,10 +166,16 @@ func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		switch msg.String() {
 		case "esc":
 			s.search.Clear()
-			return s, s.load()
+			if s.libraryMode {
+				return s, nil
+			}
+			return s, s.loadLocal()
 		case "enter":
 			s.search.Close()
-			return s, s.load()
+			if s.libraryMode {
+				return s, s.searchLibrary()
+			}
+			return s, s.loadLocal()
 		case "backspace":
 			s.search.Backspace()
 			return s, nil
@@ -114,18 +188,56 @@ func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("搜索课程")
+		label := "搜索课程"
+		if s.libraryMode {
+			if s.kwType == campus.CourseKeywordID {
+				label = "检索课程号"
+			} else {
+				label = "检索课程名"
+			}
+		}
+		s.search.Open(label)
+		return s, nil
+	case key.Matches(msg, s.keys.Mode):
+		s.libraryMode = !s.libraryMode
+		s.win.Cursor = 0
+		s.win.Offset = 0
+		if s.libraryMode {
+			if strings.TrimSpace(s.search.text) != "" {
+				return s, s.searchLibrary()
+			}
+			s.win.Clamp(len(s.libItems))
+			return s, nil
+		}
+		s.win.Clamp(len(s.data.Courses))
+		return s, s.loadLocal()
+	case key.Matches(msg, s.keys.KwType):
+		if s.libraryMode {
+			if s.kwType == campus.CourseKeywordID {
+				s.kwType = campus.CourseKeywordName
+			} else {
+				s.kwType = campus.CourseKeywordID
+			}
+			if strings.TrimSpace(s.search.text) != "" {
+				return s, s.searchLibrary()
+			}
+		}
 		return s, nil
 	case key.Matches(msg, s.keys.Open):
 		s.focus.Set(int(paneCourseDetail))
 		return s, nil
 	}
+
+	total := len(s.data.Courses)
+	if s.libraryMode {
+		total = len(s.libItems)
+	}
 	if s.focus.Is(int(paneCourseList)) {
 		switch {
 		case key.Matches(msg, s.keys.Up):
-			s.win.Move(-1, len(s.data.Courses))
+			s.win.Move(-1, total)
 		case key.Matches(msg, s.keys.Down):
-			s.win.Move(1, len(s.data.Courses))
+			s.win.Move(1, total)
 		}
 	}
 	return s, nil
@@ -133,6 +245,9 @@ func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 
 // WantsInput 在搜索时接管键盘。
 func (s *Courses) WantsInput() bool { return s.search.Active() }
+
+// ConsumesKey 实现 ui.KeyGuard。
+func (s *Courses) ConsumesKey(name string) bool { return s.search.Active() }
 
 // CycleFocus 实现 ui.Focusable。
 func (s *Courses) CycleFocus(delta int) bool {
@@ -145,14 +260,16 @@ func (s *Courses) FocusCount() int { return int(coursesPaneCount) }
 
 // Keys 返回页面按键。
 func (s *Courses) Keys() []key.Binding {
-	return []key.Binding{s.keys.Search, s.keys.Open}
+	return []key.Binding{s.keys.Search, s.keys.Mode, s.keys.KwType, s.keys.Open}
 }
 
-// View 渲染课程名录。
+// View 渲染课程名录或在线课程库。
 func (s *Courses) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课程名录…"); handled {
-		return content
+	if !s.libraryMode {
+		if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课程名录…"); handled {
+			return content
+		}
 	}
 	if s.Width < 64 || s.Height < 14 {
 		return s.renderList(th, s.Width, s.Height)
@@ -164,8 +281,10 @@ func (s *Courses) View() string {
 	)
 }
 
-// renderList 渲染课程表格。
 func (s *Courses) renderList(th theme.Theme, width, height int) string {
+	if s.libraryMode {
+		return s.renderLibraryList(th, width, height)
+	}
 	inner := maxInt(16, width-4)
 	if len(s.data.Courses) == 0 {
 		return components.Card{
@@ -205,6 +324,9 @@ func (s *Courses) renderList(th theme.Theme, width, height int) string {
 	if s.search.text != "" {
 		footer = "关键字：" + s.search.text
 	}
+	if s.search.Active() {
+		footer = s.search.Render(th, inner, "")
+	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
 		Title:    "本学期课程",
@@ -217,8 +339,99 @@ func (s *Courses) renderList(th theme.Theme, width, height int) string {
 	}.Render(th)
 }
 
+func (s *Courses) renderLibraryList(th theme.Theme, width, height int) string {
+	inner := maxInt(16, width-4)
+	kwModeLabel := "课程名"
+	if s.kwType == campus.CourseKeywordID {
+		kwModeLabel = "课程号"
+	}
+	footer := s.search.Render(th, inner, "输入关键词回车检索 · m 切换名/号 · t 切回本学期")
+
+	var body string
+	switch {
+	case s.libLoading:
+		body = th.SubtleStyle().Render("正在向教务课程库检索…")
+	case s.libErr != "":
+		body = th.LevelColorStyle("fail").Render(s.libErr)
+	case len(s.libItems) == 0:
+		msg := "按 / 输入课程名或课程号并回车，在线查询全校课程库"
+		if s.libNotice != "" {
+			msg = s.libNotice
+		} else if s.libSearched != "" {
+			msg = fmt.Sprintf("未找到匹配「%s」的课程", s.libSearched)
+		}
+		body = th.MutedStyle().Render(msg)
+	default:
+		columns := []components.Column{
+			{Title: "课程号", Min: 8, Max: 12},
+			{Title: "课程名称", Flex: true},
+			{Title: "开课院系", Max: 14},
+			{Title: "学分", Align: components.Right, Min: 4},
+		}
+		s.win.Size = maxInt(1, height-2-3)
+		s.win.Clamp(len(s.libItems))
+		start, end := s.win.Range(len(s.libItems))
+		rows := make([][]string, 0, end-start)
+		for _, item := range s.libItems[start:end] {
+			rows = append(rows, []string{item.Code, item.Name, item.Department, item.Credit})
+		}
+		cursor := -1
+		if s.focus.Is(int(paneCourseList)) {
+			cursor = s.win.Cursor - start
+		}
+		body = components.NewTable(columns, rows, cursor, th, inner).Render()
+	}
+
+	return components.Card{
+		Icon:     th.Glyphs.Icons.Courses,
+		Title:    "全校课程库 · 按" + kwModeLabel,
+		Subtitle: fmt.Sprintf("%d 条", len(s.libItems)),
+		Body:     body,
+		Footer:   footer,
+		Focused:  s.focus.Is(int(paneCourseList)),
+		Width:    width,
+		Height:   height,
+	}.Render(th)
+}
+
 // renderDetail 渲染课程详情。
 func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
+	if s.libraryMode {
+		if s.win.Cursor < 0 || s.win.Cursor >= len(s.libItems) {
+			return components.Card{
+				Icon: th.Glyphs.Icons.Courses, Title: "课程库详情",
+				Body:    th.SubtleStyle().Render("在左侧检索并选择一门课程"),
+				Focused: s.focus.Is(int(paneCourseDetail)), Width: width, Height: height,
+			}.Render(th)
+		}
+		item := s.libItems[s.win.Cursor]
+		inner := maxInt(10, width-4)
+		line := func(label, value string) string {
+			return th.SubtleStyle().Render(components.PadRight(label, 8)) +
+				th.Body().Render(components.Truncate(orDefault(value, "—"), maxInt(4, inner-9)))
+		}
+		lines := []string{
+			th.Heading().Render(components.Truncate(item.Name, inner)),
+			"",
+			line("课程号", item.Code),
+			line("课程ID", item.CID),
+			line("学分", item.Credit),
+			line("学时", item.Hours),
+			line("院系", item.Department),
+			line("考核", item.Exam),
+			line("教师", item.Teacher),
+		}
+		return components.Card{
+			Icon:     th.Glyphs.Icons.Courses,
+			Title:    "课程库详情",
+			Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.libItems)),
+			Body:     strings.Join(lines, "\n"),
+			Focused:  s.focus.Is(int(paneCourseDetail)),
+			Width:    width,
+			Height:   height,
+		}.Render(th)
+	}
+
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.data.Courses) {
 		return components.Card{
 			Icon: th.Glyphs.Icons.Courses, Title: "课程详情",
@@ -253,7 +466,6 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 	}.Render(th)
 }
 
-// formatFloat 去掉无意义的小数点。
 func formatFloat(value float64) string {
 	if value == float64(int64(value)) {
 		return fmt.Sprintf("%d", int64(value))

@@ -13,7 +13,8 @@ on:
       - 'desktop-tauri/**'
       - 'web/**'
       - 'shared/**'
-      # 终端界面（tui/）会被编进 Windows 安装包，改动它同样要重新打包
+      # 终端界面（tui/）会被编进 Windows 安装包，其依赖共享核心（core/），改动两者同样要重新打包
+      - 'core/**'
       - 'tui/**'
       # shared/parity 是跨端算法一致性向量，只被测试读取，不参与桌面端构建；
       # 不加这条排除，任何一次向量调整都会白跑一遍 Windows + Linux 构建。
@@ -25,7 +26,8 @@ on:
       - 'desktop-tauri/**'
       - 'web/**'
       - 'shared/**'
-      # 终端界面（tui/）会被编进 Windows 安装包，改动它同样要重新打包
+      # 终端界面（tui/）会被编进 Windows 安装包，其依赖共享核心（core/），改动两者同样要重新打包
+      - 'core/**'
       - 'tui/**'
       # shared/parity 是跨端算法一致性向量，只被测试读取，不参与桌面端构建；
       # 不加这条排除，任何一次向量调整都会白跑一遍 Windows + Linux 构建。
@@ -83,7 +85,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tui/go.mod
-          cache-dependency-path: tui/go.sum
+          cache-dependency-path: |
+            core/go.sum
+            tui/go.sum
 
       - name: Build TUI
         working-directory: desktop-tauri

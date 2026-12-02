@@ -80,8 +80,32 @@ func Registry() []ui.Entry {
 		{
 			ID: ui.ScreenPortal, Title: "教务门户", Key: "p",
 			Aliases: []string{"portal", "menhu", "news", "门户", "新闻"},
-			Hint:    "免登录浏览教务公告 · 教学新闻 · 成果 · 双创",
+			Hint:    "免登录浏览教务公告 · 教学新闻 · 机构与制度 · 常用文档",
 			New:     NewPortal,
+		},
+		{
+			ID: ui.ScreenClassroom, Title: "空教室", Key: "o",
+			Aliases: []string{"classroom", "room", "kongjiaoshi", "空教室", "自习"},
+			Hint:    "按周与教学楼查询教室占用与连堂自习空档",
+			New:     NewClassroom,
+		},
+		{
+			ID: ui.ScreenSkillTest, Title: "等级考试", Key: "e",
+			Aliases: []string{"skill", "cet", "ncre", "dengji", "四六级", "等级考试"},
+			Hint:    "英语四六级与计算机等等级考试成绩",
+			New:     NewSkillTest,
+		},
+		{
+			ID: ui.ScreenProcess, Title: "教学进程", Key: "v",
+			Aliases: []string{"process", "jiaoxue", "jincheng", "教学进程", "校历进程"},
+			Hint:    "离线本科教学进程表 · 阶段拆解 · 自动匹配班级",
+			New:     NewProcess,
+		},
+		{
+			ID: ui.ScreenResources, Title: "资料查找", Key: "z",
+			Aliases: []string{"resources", "resource", "ziliao", "资料", "下载"},
+			Hint:    "离线教务处公开资料索引 · 分类与关键字检索",
+			New:     NewResources,
 		},
 	}
 }

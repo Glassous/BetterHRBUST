@@ -7,8 +7,8 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Glassous/BetterHRBUST/tui/internal/academic"
-	"github.com/Glassous/BetterHRBUST/tui/internal/query"
+	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -41,6 +41,7 @@ type Exams struct {
 	keys struct {
 		Toggle key.Binding
 		Days   key.Binding
+		Export key.Binding
 		Up     key.Binding
 		Down   key.Binding
 		Open   key.Binding
@@ -56,6 +57,7 @@ func NewExams(deps ui.Deps) ui.Screen {
 	screen.focus = components.NewFocus(int(examsPaneCount))
 	screen.keys.Toggle = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "全部/近期"))
 	screen.keys.Days = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "时间窗口"))
+	screen.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "导出ICS"))
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
@@ -103,6 +105,8 @@ func (s *Exams) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 				s.all = false
 			}
 			return s, s.load()
+		case key.Matches(typed, s.keys.Export):
+			return s, s.exportICS()
 		case key.Matches(typed, s.keys.Open):
 			s.focus.Set(int(paneExamDetail))
 			return s, nil
@@ -140,7 +144,24 @@ func (s *Exams) FocusCount() int { return int(examsPaneCount) }
 
 // Keys 返回页面按键。
 func (s *Exams) Keys() []key.Binding {
-	return []key.Binding{s.keys.Toggle, s.keys.Days, s.keys.Open}
+	return []key.Binding{s.keys.Toggle, s.keys.Days, s.keys.Export, s.keys.Open}
+}
+
+func (s *Exams) exportICS() tea.Cmd {
+	loc := clockLocation(s.deps.Clock)
+	events := make([]academic.IcsEvent, 0, len(s.data.Exams))
+	for _, item := range s.data.Exams {
+		if ev, ok := academic.BuildExamIcsEvent(item.Exam, loc); ok {
+			events = append(events, ev)
+		}
+	}
+	if len(events) == 0 {
+		return func() tea.Msg {
+			return ui.ToastMsg{Text: "当前列表没有可导出到日历的考试时间", Level: "warn"}
+		}
+	}
+	content := academic.BuildIcsCalendar(events, "-//BetterHRBUST//Exams//ZH", clockTimestamp(s.deps.Clock))
+	return exportIcsCmd("hrbust-exams.ics", content)
 }
 
 // View 渲染考试页。
