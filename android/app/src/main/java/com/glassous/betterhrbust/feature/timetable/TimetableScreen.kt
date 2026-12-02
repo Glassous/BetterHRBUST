@@ -773,6 +773,7 @@ fun TimetableScreen(
                             result = result,
                             overrides = timetableOverrides,
                             exams = exams,
+                            currentCourses = currentCourses,
                             weekForDate = prefs?.let { p -> p::teachingWeekOn },
                             semesterWeeks = maxTeachingWeek,
                             referenceWeek = prefs?.currentWeek ?: 1,
@@ -1895,6 +1896,7 @@ private fun TimetableContent(
     result: TimetableResult,
     overrides: TimetableOverridesPayload,
     exams: List<ExamItem>,
+    currentCourses: List<CurrentCourseItem>,
     weekForDate: ((LocalDate) -> Int?)?,
     semesterWeeks: Int,
     referenceWeek: Int,
@@ -1958,14 +1960,17 @@ private fun TimetableContent(
         ) { page ->
             val pageWeek = weekOfPage(viewMode, page)
             val displayWeek = if (!isDayView && dragTargetWeek != null) dragTargetWeek else pageWeek
-            val mergedCells = remember(result.cells, overrides, exams, weekForDate, displayWeek, sectionMode) {
-                TimetableOverrides.buildEffectiveTimetableCells(
-                    rawCells = result.cells,
-                    week = displayWeek,
-                    sectionMode = sectionMode,
-                    overrides = overrides,
-                    exams = exams,
-                    weekForDate = weekForDate
+            val mergedCells = remember(result.cells, overrides, exams, currentCourses, weekForDate, displayWeek, sectionMode) {
+                AcademicParsers.enrichTimetableCredits(
+                    cells = TimetableOverrides.buildEffectiveTimetableCells(
+                        rawCells = result.cells,
+                        week = displayWeek,
+                        sectionMode = sectionMode,
+                        overrides = overrides,
+                        exams = exams,
+                        weekForDate = weekForDate
+                    ),
+                    courses = currentCourses
                 )
             }
             val pageCells = remember(mergedCells, displayWeek, onlyCurrentWeek) {

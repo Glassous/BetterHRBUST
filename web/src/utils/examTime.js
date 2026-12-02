@@ -19,7 +19,7 @@ export function parseExamDateTime(timeText) {
   const date = new Date(parseInt(dm[1], 10), parseInt(dm[2], 10) - 1, parseInt(dm[3], 10));
   if (Number.isNaN(date.getTime())) return null;
 
-  const tm = text.match(/(\d{1,2}):(\d{2})\s*(?:[-–—~～]|至|to)\s*(\d{1,2}):(\d{2})/);
+  const tm = text.match(/(\d{1,2})[:：](\d{2})\s*(?:[-–—~～]+|至|to)\s*(\d{1,2})[:：](\d{2})/);
   if (!tm) return { date, start: null, end: null };
   const start = new Date(date);
   start.setHours(parseInt(tm[1], 10), parseInt(tm[2], 10), 0, 0);

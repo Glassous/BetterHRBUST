@@ -764,26 +764,38 @@ const unarrangedCourses = computed(() => activeTimetable.value.unarranged || [])
  */
 const courseCreditIndex = computed(() => {
   const byKey = new Map();
+  const byId = new Map();
   const byName = new Map();
   for (const c of currentCourses.value || []) {
     const name = String(c.courseName || '').trim();
+    const id = String(c.courseId || '').trim();
     const credit = Number(c.credit);
     if (!name || !Number.isFinite(credit)) continue;
     const key = `${name}#${String(c.courseSeq || '').trim()}`;
     if (!byKey.has(key)) byKey.set(key, new Set());
     byKey.get(key).add(credit);
+    if (id) {
+      if (!byId.has(id)) byId.set(id, new Set());
+      byId.get(id).add(credit);
+    }
     if (!byName.has(name)) byName.set(name, new Set());
     byName.get(name).add(credit);
   }
-  return { byKey, byName };
+  return { byKey, byId, byName };
 });
 
 function creditOf(course) {
   if (!course) return null;
+  if (Number.isFinite(Number(course.credit)) && course.credit !== null) return Number(course.credit);
   const name = String(course.courseName || '').trim();
   const seq = String(course.courseSeq || '').trim();
+  const id = String(course.courseId || '').trim();
   const keyCredits = courseCreditIndex.value.byKey.get(`${name}#${seq}`);
   if (keyCredits && keyCredits.size === 1) return [...keyCredits][0];
+  if (id) {
+    const idCredits = courseCreditIndex.value.byId.get(id);
+    if (idCredits && idCredits.size === 1) return [...idCredits][0];
+  }
   const nameCredits = seq ? null : courseCreditIndex.value.byName.get(name);
   return nameCredits && nameCredits.size === 1 ? [...nameCredits][0] : null;
 }

@@ -584,6 +584,13 @@ class AcademicParsersTest {
         assertEquals("已考", refreshed[2].courseName)
         assertEquals(-3, refreshed[2].countdownDays)
         assertFalse(refreshed[2].isUpcoming)
+
+        val parsedDoubleHyphen = AcademicParsers.parseExamDateTime("2026-12-28 18:00--19:40")
+        assertNotNull(parsedDoubleHyphen)
+        assertEquals(18, parsedDoubleHyphen!!.start!!.hour)
+        assertEquals(0, parsedDoubleHyphen.start!!.minute)
+        assertEquals(19, parsedDoubleHyphen.end!!.hour)
+        assertEquals(40, parsedDoubleHyphen.end!!.minute)
     }
 
     @Test

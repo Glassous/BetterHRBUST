@@ -330,14 +330,19 @@ object AcademicParsers {
     ): List<TimetableCell> {
         if (cells.isEmpty() || courses.isEmpty()) return cells
         val byKey = courses.groupBy { courseKey(it.courseName, it.courseSeq) }
+        val byId = courses.filter { it.courseId.isNotBlank() }.groupBy { it.courseId.trim() }
         val byName = courses.groupBy { it.courseName.trim() }
         return cells.map { cell ->
             if (cell.credit != null) return@map cell
             val keyCredits = byKey[courseKey(cell.courseName, cell.courseSeq)]
                 ?.map { it.credit }
                 ?.distinct()
+            val idCredit = if (cell.courseId.isNotBlank()) {
+                byId[cell.courseId.trim()]?.map { it.credit }?.distinct()?.singleOrNull()
+            } else null
             val credit = when {
                 keyCredits?.size == 1 -> keyCredits.single()
+                idCredit != null -> idCredit
                 cell.courseSeq.isBlank() -> byName[cell.courseName.trim()]
                     ?.map { it.credit }
                     ?.distinct()
@@ -712,7 +717,7 @@ object AcademicParsers {
     )
 
     private val examDateRegex = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})""")
-    private val examTimeRangeRegex = Regex("""(\d{1,2}):(\d{2})\s*(?:[-–—~～]|至|to)\s*(\d{1,2}):(\d{2})""")
+    private val examTimeRangeRegex = Regex("""(\d{1,2})[:：](\d{2})\s*(?:[-–—~～]+|至|to)\s*(\d{1,2})[:：](\d{2})""")
 
     /**
      * 解析教务考试时间文本（支持 `2026-01-05 14:00-16:00`、`2026年1月5日 14:00~16:00` 等格式）。
