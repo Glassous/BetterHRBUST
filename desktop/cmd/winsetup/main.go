@@ -1,0 +1,145 @@
+//go:build windows
+
+// winsetup 是 BetterHRBUST 的图形化安装程序：使用 mygo 与 mygo-md3e 构建，
+// 视觉与桌面端保持一致，并内置桌面应用、CLI、TUI 与卸载器。
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
+)
+
+// version 由构建脚本通过 -ldflags -X main.version 注入。
+var version = "dev"
+
+func hasSwitch(names ...string) bool {
+	for _, arg := range os.Args[1:] {
+		for _, name := range names {
+			if strings.EqualFold(arg, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func scopeFromArgs() wininstall.Scope {
+	if hasSwitch("/ALLUSERS", "--all-users") {
+		return wininstall.ScopeAll
+	}
+	return wininstall.ScopeUser
+}
+
+func dirFromArgs() string {
+	for _, arg := range os.Args[1:] {
+		for _, prefix := range []string{"/D=", "--dir="} {
+			if len(arg) > len(prefix) && strings.EqualFold(arg[:len(prefix)], prefix) {
+				return strings.Trim(arg[len(prefix):], `"`)
+			}
+		}
+	}
+	return ""
+}
+
+func main() {
+	silent := hasSwitch("/S", "--silent")
+
+	if !wininstall.IsElevated() {
+		if err := wininstall.RelaunchElevated(); err != nil {
+			if silent {
+				os.Exit(1)
+			}
+			wininstall.MessageBoxError("需要管理员权限才能安装 BetterHRBUST。", "BetterHRBUST 安装程序")
+		}
+		return
+	}
+
+	payload, payloadErr := openPayload()
+	defer payload.Close()
+
+	if silent {
+		if runSilent(payload, payloadErr) != 0 {
+			os.Exit(1)
+		}
+		return
+	}
+
+	mygo.App.SetName("BetterHRBUST 安装程序")
+	mygo.App.SetVersion(version)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	state := newState(scopeFromArgs(), payload, payloadErr)
+
+	mygo.App.WhenReady(func() {
+		bg := state.Theme.Colors.Surface
+		state.Win = mygo.NewWindow(mygo.WindowOptions{
+			Title:             "BetterHRBUST 安装程序",
+			Width:             1080,
+			Height:            720,
+			MinWidth:          1080,
+			MinHeight:         720,
+			MaxWidth:          1080,
+			MaxHeight:         720,
+			DisableResize:     true,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: true,
+			TitleBarHeight:    48,
+			BackgroundColor:   fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B),
+			Content:           ui.View(buildView(state)),
+		})
+		state.Win.Center()
+		// 安装过程中拦截 Alt+F4 / 任务栏关闭，避免写入到一半被中断。
+		state.Win.OnClose(func(e *mygo.CloseEvent) {
+			if state.Installing {
+				e.PreventDefault()
+			}
+		})
+	})
+
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// runSilent 以默认选项完成无人值守安装（/S），返回进程退出码。
+func runSilent(p *payload, payloadErr error) int {
+	if payloadErr != nil {
+		return 1
+	}
+	scope := scopeFromArgs()
+	existing := wininstall.ExistingInstall()
+	if existing != nil {
+		scope = existing.Scope.Normalize()
+	}
+	dir := dirFromArgs()
+	if dir == "" {
+		dir = wininstall.DefaultDir(scope)
+		if existing != nil {
+			dir = existing.Dir
+		}
+	}
+	plan := installPlan{
+		Scope:           scope,
+		Dir:             dir,
+		CLI:             true,
+		TUI:             true,
+		AddPath:         true,
+		DesktopShortcut: false,
+		Legacy:          wininstall.DetectLegacy(),
+	}
+	warn := ""
+	ops := plan.ops(p, &warn)
+	if err := runOps(ops, func(int, stepStatus, float64, string) {}); err != nil {
+		return 1
+	}
+	return 0
+}

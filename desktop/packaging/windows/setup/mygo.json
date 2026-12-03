@@ -1,0 +1,13 @@
+{
+  "name": "BetterHRBUST Setup",
+  "slug": "betterhrbust-setup",
+  "identifier": "edu.hrbust.betterhrbust.setup",
+  "copyright": "© 2026 Glassous",
+  "license": "MIT",
+  "main": "github.com/Glassous/BetterHRBUST/desktop/cmd/winsetup",
+  "icon": "../../../resources/icon.png",
+  "out": "../../../dist/winsetup",
+  "windows": {
+    "displayName": "BetterHRBUST 安装程序"
+  }
+}

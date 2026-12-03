@@ -212,7 +212,7 @@ jobs:
           $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows$suffix-setup.exe"
           $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows$suffix-portable.zip"
           if (-not (Test-Path $expectedZip)) { throw "Missing portable zip: $expectedZip" }
-          if (-not (Test-Path $expectedSetup)) { throw "Missing NSIS setup: $expectedSetup" }
+          if (-not (Test-Path $expectedSetup)) { throw "Missing setup: $expectedSetup" }
           Get-ChildItem release-out | Format-Table Name, Length
 
       - name: 上传 Windows 产物

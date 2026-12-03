@@ -69,112 +69,76 @@ Write-Host "==> 打包便携版压缩包：$PortableZip"
 Compress-Archive -Path $DesktopExe, $CliExe, $TuiExe -DestinationPath $PortableZip -Force
 
 if ($SkipInstaller) {
-    Write-Host "==> 已跳过 NSIS 安装包构建（-SkipInstaller）"
+    Write-Host "==> 已跳过安装包构建（-SkipInstaller）"
     exit 0
 }
 
-function Find-MakeNSIS {
-    $cmd = Get-Command makensis -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-
-    $candidates = @(
-        (Join-Path $env:ProgramFiles "NSIS\makensis.exe"),
-        (Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"),
-        (Join-Path $env:LOCALAPPDATA "mygo\nsis-3.13\Bin\makensis.exe"),
-        (Join-Path $env:LOCALAPPDATA "mygo\nsis-3.13\makensis.exe")
-    )
-    foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path $candidate)) {
-            return $candidate
-        }
-    }
-
-    $cacheRoot = Join-Path $env:LOCALAPPDATA "mygo\nsis-3.13"
-    $expectedSha = "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
-    $urls = @(
-        "https://github.com/egoist/mygo/releases/download/nsis-3.13/nsis-3.13.zip",
-        "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip"
-    )
-    $tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) "nsis-3.13-$([Guid]::NewGuid().ToString('N')).zip"
-    $downloaded = $false
-    foreach ($url in $urls) {
-        try {
-            Write-Host "==> 下载 NSIS 3.13：$url"
-            Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 120
-            $actual = (Get-FileHash -Path $tmpZip -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actual -ne $expectedSha) {
-                throw "SHA256 校验失败：期望 $expectedSha，实际 $actual"
-            }
-            $downloaded = $true
-            break
-        } catch {
-            Write-Warning "下载 $url 失败：$($_.Exception.Message)"
-        }
-    }
-    if (-not $downloaded) {
-        throw "无法获取 NSIS 3.13（makensis.exe）"
-    }
-
-    $unpackTmp = "$cacheRoot.tmp.$([Guid]::NewGuid().ToString('N'))"
-    Expand-Archive -Path $tmpZip -DestinationPath $unpackTmp -Force
-    Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
-    # 处理解压后带一层 nsis-3.13 子目录的情况
-    $entries = @(Get-ChildItem $unpackTmp)
-    if ($entries.Count -eq 1 -and $entries[0].PSIsContainer -and (Test-Path (Join-Path $entries[0].FullName "makensis.exe"))) {
-        $srcRoot = $entries[0].FullName
-    } else {
-        $srcRoot = $unpackTmp
-    }
-    New-Item -ItemType Directory -Force -Path (Split-Path $cacheRoot -Parent) | Out-Null
-    if (Test-Path $cacheRoot) { Remove-Item $cacheRoot -Recurse -Force }
-    Move-Item $srcRoot $cacheRoot
-    if (Test-Path $unpackTmp) { Remove-Item $unpackTmp -Recurse -Force -ErrorAction SilentlyContinue }
-
-    foreach ($p in @((Join-Path $cacheRoot "Bin\makensis.exe"), (Join-Path $cacheRoot "makensis.exe"))) {
-        if (Test-Path $p) { return $p }
-    }
-    throw "NSIS 解压后未找到 makensis.exe"
-}
-
-$WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "betterhrbust-nsis-$([Guid]::NewGuid().ToString('N'))"
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+$WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "betterhrbust-setup-$([Guid]::NewGuid().ToString('N'))"
+$PayloadDir = Join-Path $WorkDir "payload"
+New-Item -ItemType Directory -Force -Path $PayloadDir | Out-Null
 try {
-    $IconIco = Join-Path $WorkDir "installer.ico"
+    Write-Host "==> 构建轻量卸载器 Uninstall.exe"
     Push-Location $DesktopDir
     try {
-        go run ./cmd/png2ico -in (Join-Path $DesktopDir "resources\icon.png") -out $IconIco
-        if ($LASTEXITCODE -ne 0) { throw "png2ico 生成图标失败" }
+        $uninstExe = Join-Path $PayloadDir "Uninstall.exe"
+        $env:GOOS = "windows"
+        $env:GOARCH = $Arch
+        go build -trimpath -ldflags "-s -w -H=windowsgui" -o $uninstExe ./cmd/winuninst
+        if ($LASTEXITCODE -ne 0) { throw "Uninstall.exe 构建失败" }
     } finally {
+        Remove-Item Env:GOOS -ErrorAction SilentlyContinue
+        Remove-Item Env:GOARCH -ErrorAction SilentlyContinue
         Pop-Location
     }
 
-    # NSIS `Unicode true` 要求脚本文件带 UTF-8 BOM，避免非中文区域 Windows Runner 误按 ANSI 解析中文
-    $SrcNsi = Join-Path $PSScriptRoot "installer.nsi"
-    $WorkNsi = Join-Path $WorkDir "installer.nsi"
-    $utf8Bom = [System.Text.UTF8Encoding]::new($true)
-    $nsiContent = [System.IO.File]::ReadAllText($SrcNsi, [System.Text.Encoding]::UTF8)
-    [System.IO.File]::WriteAllText($WorkNsi, $nsiContent, $utf8Bom)
+    Copy-Item $DesktopExe (Join-Path $PayloadDir "BetterHRBUST.exe") -Force
+    Copy-Item $CliExe (Join-Path $PayloadDir "BetterHRBUSTCLI.exe") -Force
+    Copy-Item $TuiExe (Join-Path $PayloadDir "BetterHRBUSTTUI.exe") -Force
 
-    $MakeNSIS = Find-MakeNSIS
+    $PayloadZip = Join-Path $WorkDir "payload.zip"
+    Write-Host "==> 压缩内置负载：$PayloadZip"
+    Compress-Archive -Path (Join-Path $PayloadDir "*") -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
+
+    Write-Host "==> 使用 mygo + mygo-md3e 构建图形安装程序"
+    Push-Location $DesktopDir
+    try {
+        $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
+        go tool mygo build `
+            -platform "windows/$Arch" `
+            -skip-installer `
+            -skip-dmg `
+            -version "$PackageVersion" `
+            packaging/windows/setup
+        if ($LASTEXITCODE -ne 0) { throw "安装程序构建失败，退出码 $LASTEXITCODE" }
+    } finally {
+        Remove-Item Env:MYGO_LDFLAGS -ErrorAction SilentlyContinue
+        Pop-Location
+    }
+
+    $RawSetup = Join-Path $DesktopDir "dist\winsetup\windows-$Arch\BetterHRBUST Setup.exe"
+    if (-not (Test-Path $RawSetup)) {
+        throw "未找到安装程序输出：$RawSetup"
+    }
+
+    # 安装程序自身 + 追加式 zip 负载 + 24 字节尾部索引，运行时从自身末尾读取。
     $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-setup.exe"
-    Write-Host "==> 使用 $MakeNSIS 编译管理员权限安装包：$SetupExe"
+    Write-Host "==> 生成正式安装包：$SetupExe"
+    $baseBytes = [System.IO.File]::ReadAllBytes($RawSetup)
+    $payloadBytes = [System.IO.File]::ReadAllBytes($PayloadZip)
+    $trailer = New-Object byte[] 24
+    [System.Text.Encoding]::ASCII.GetBytes("BHRBZIP1").CopyTo($trailer, 0)
+    [System.BitConverter]::GetBytes([uint64]$baseBytes.Length).CopyTo($trailer, 8)
+    [System.BitConverter]::GetBytes([uint64]$payloadBytes.Length).CopyTo($trailer, 16)
 
-    & $MakeNSIS `
-        "-V3" `
-        "-DAPP_NAME=BetterHRBUST" `
-        "-DAPP_ID=edu.hrbust.betterhrbust" `
-        "-DAPP_VERSION=$AppVersion" `
-        "-DAPP_PUBLISHER=Glassous" `
-        "-DARCH=$Arch" `
-        "-DOUT_FILE=$SetupExe" `
-        "-DDESKTOP_EXE=$DesktopExe" `
-        "-DCLI_EXE=$CliExe" `
-        "-DTUI_EXE=$TuiExe" `
-        "-DICON_FILE=$IconIco" `
-        $WorkNsi
-    if ($LASTEXITCODE -ne 0) {
-        throw "makensis 编译失败，退出码 $LASTEXITCODE"
+    $stream = [System.IO.File]::Create($SetupExe)
+    try {
+        $stream.Write($baseBytes, 0, $baseBytes.Length)
+        $stream.Write($payloadBytes, 0, $payloadBytes.Length)
+        $stream.Write($trailer, 0, $trailer.Length)
+    } finally {
+        $stream.Close()
     }
 } finally {
     Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $DesktopDir "dist\winsetup") -Recurse -Force -ErrorAction SilentlyContinue
 }
