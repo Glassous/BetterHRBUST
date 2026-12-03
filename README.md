@@ -249,6 +249,8 @@ Linux 用 `desktop/packaging/linux/install.sh` 与 `desktop/cmd/packlinux` 生�
 tar.gz / deb / rpm；macOS 用 `desktop/packaging/macos/build-pkg.sh` 生成 pkg / dmg。
 CI 的 `release-desktop.yml` 会在 Release 发布后统一构建 Windows（amd64 / arm64）、
 Linux（amd64 / arm64）与 macOS arm64，并合并为 `BetterHRBUST-<版本>-desktop-all.zip`。
+也可以在 Actions 中手动运行该工作流并把 tag 留空：只生成可下载的
+`BetterHRBUST-desktop-all` Actions 产物，不会创建或修改任何 Release。
 
 安装版与便携版都附带命令行程序（安装时自动写入用户 PATH），数据与图形界面同源：
 

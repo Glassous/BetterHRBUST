@@ -1,9 +1,12 @@
 name: Release Desktop (mygo)
 
-# mygo 原生桌面端稳定版发布工作流：
-#   - 触发：GitHub Release 发布（tag 不以 native- 开头），或手动补传
+# mygo 原生桌面端发布工作流（与 Tauri 时代一致，只发布正式 Release）：
+#   - 触发：GitHub Release 发布，或手动构建
+#   - 手动构建时 tag 留空：只构建并上传 Actions 汇总产物，不创建/修改任何 Release；
+#     填写 tag：构建后把全部产物追加到该正式 Release（不创建预发布）。
 #   - 产物：Windows amd64/arm64 安装包与便携包、Linux amd64/arm64 deb/rpm/tar.gz、
-#           macOS arm64 pkg/dmg/app.zip，以及同名 BetterHRBUST-<版本>-desktop-all.zip
+#           macOS arm64 pkg/dmg/app.zip，以及同名 BetterHRBUST-<版本>-desktop-all.zip；
+#           汇总产物同时上传 Actions Artifact 与 Release 资产，方便直接下载。
 #   - 命名沿用旧 Tauri 稳定版：windows-setup / windows-portable / linux-amd64.deb /
 #     linux-x86_64.rpm / desktop-all.zip；Windows ARM64 使用 -windows-arm64- 中缀。
 
@@ -13,8 +16,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要补充上传资产的 Release tag'
-        required: true
+        description: '要上传到的 Release tag（留空则只构建并上传 Actions 产物）'
+        required: false
 
 permissions:
   contents: write
@@ -27,12 +30,12 @@ concurrency:
 jobs:
   meta:
     name: 解析版本
-    if: "!startsWith(github.event.release.tag_name, 'native-') && !startsWith(inputs.tag, 'native-')"
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.calc.outputs.tag }}
       app_version: ${{ steps.calc.outputs.app_version }}
       package_version: ${{ steps.calc.outputs.package_version }}
+      publish: ${{ steps.calc.outputs.publish }}
     steps:
       - name: 计算版本号
         id: calc
@@ -40,23 +43,28 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ github.event.release.tag_name || inputs.tag }}"
-          if [ -z "$tag" ]; then
-            echo "::error::缺少 Release tag"
-            exit 1
-          fi
           if [[ "$tag" == native-* ]]; then
-            echo "::error::稳定版工作流不处理 native-* 标签"
+            echo "::error::正式发布工作流不处理 native-* 标签"
             exit 1
           fi
-          app_ver="${tag#v}"
-          package_ver="$app_ver"
-          if [[ ! "$package_ver" =~ ^[0-9] ]]; then
-            package_ver="0.0.0-${package_ver}"
+          publish="1"
+          if [ -z "$tag" ]; then
+            # 手动构建：不触碰 Release，只产出可下载的 Actions 汇总产物。
+            publish="0"
+            app_ver="dev"
+            package_ver="0.0.0-dev"
+          else
+            app_ver="${tag#v}"
+            package_ver="$app_ver"
+            if [[ ! "$package_ver" =~ ^[0-9] ]]; then
+              package_ver="0.0.0-${package_ver}"
+            fi
           fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "app_version=${app_ver}" >> "$GITHUB_OUTPUT"
           echo "package_version=${package_ver}" >> "$GITHUB_OUTPUT"
-          echo "发布计划：tag=${tag}, app=${app_ver}, package=${package_ver}"
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+          echo "构建计划：tag=${tag:-<仅 Actions 产物>}, app=${app_ver}, package=${package_ver}"
 
   check:
     name: 门禁检查与测试
@@ -293,7 +301,7 @@ jobs:
           retention-days: 7
 
   package:
-    name: 汇总 desktop-all.zip 并上传 Release
+    name: 汇总 desktop-all.zip、上传 Actions 与 Release
     needs: [meta, build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     env:
@@ -351,11 +359,41 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets/
 
+      - name: 上传 Actions 汇总产物
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BetterHRBUST-desktop-all
+          path: release-assets/*-desktop-all.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: 上传资产到 Release
+        if: needs.meta.outputs.publish == '1'
         run: |
           set -euo pipefail
-          if [ -z "$TAG" ]; then
-            echo "::error::缺少 Release tag"
-            exit 1
-          fi
           gh release upload "$TAG" release-assets/* --repo "$GH_REPO" --clobber
+
+      - name: 打印下载链接
+        run: |
+          set -euo pipefail
+          run_url="https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}"
+          echo "Actions 产物名称：BetterHRBUST-desktop-all"
+          echo "Actions 产物页面：${run_url}"
+          echo "### 构建产物下载（${GITHUB_RUN_ID}）" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Actions 产物名称：\`BetterHRBUST-desktop-all\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Actions 产物页面](${run_url})" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -n "${TAG:-}" ]; then
+            release_url="https://github.com/${GH_REPO}/releases/tag/${TAG}"
+            echo "发布页面：${release_url}"
+            echo "- [发布页面](${release_url})" >> "$GITHUB_STEP_SUMMARY"
+            gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' |
+              while IFS= read -r name; do
+                url="https://github.com/${GH_REPO}/releases/download/${TAG}/${name}"
+                echo "${url}"
+                echo "- [${name}](${url})" >> "$GITHUB_STEP_SUMMARY"
+              done
+          else
+            echo "未指定 Release tag：仅上传 Actions 汇总产物，未创建或修改任何 Release。"
+          fi
