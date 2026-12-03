@@ -37,6 +37,7 @@ var sidebarNavGroups = []sidebarNavGroup{
 		{id: "dashboard", label: "概览", icon: symbols.Dashboard.Draw},
 		{id: "timetable", label: "课程表", icon: symbols.CalendarToday.Draw},
 		{id: "academic", label: "学业中心", icon: symbols.Analytics.Draw},
+		{id: "exams", label: "考试日程", icon: symbols.Schedule.Draw},
 	}},
 	{label: "教务", items: []sidebarNavItem{
 		{id: "plan", label: "培养方案", icon: symbols.Checklist.Draw},

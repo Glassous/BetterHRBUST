@@ -4,9 +4,8 @@
 // `map[string]string`，其中每个值本身又是前端 `JSON.stringify` 后的字符串。
 // 结构体字段名与前端缓存逐字对应（camelCase），本包不做任何业务计算。
 //
-// 与 Rust 命令行（`desktop-tauri/src-tauri/src/cli/store.rs`）的差异只有一处，
-// 且是有意为之：Rust 用 `from_str::<Vec<T>>` 反序列化整张列表，任一条记录
-// 字段类型异常就会清空整张表；这里改为逐条解析，坏记录只丢自己。
+// 解析策略与旧 Rust 命令行不同，且是有意为之：旧实现反序列化整张列表时，
+// 任一条记录字段类型异常就会清空整张表；这里改为逐条解析，坏记录只丢自己。
 // 一条脏数据不该让成绩页整页空白。
 package model
 
@@ -54,13 +53,13 @@ const (
 // 桌面端现拉数据离线缓存键（桌面私有，值为本端 JSON 信封；不列入 AllKeys，
 // 切换教务基址或清理离线缓存时整组删除）。
 const (
-	KeyCacheClassroomOptions  = "cache_classroom_options"
+	KeyCacheClassroomOptions   = "cache_classroom_options"
 	KeyCacheClassroomBuildings = "cache_classroom_buildings"
-	KeyCacheClassroomSchedule = "cache_classroom_schedule"
-	KeyCacheEvaluationTasks   = "cache_evaluation_tasks"
-	KeyCacheSkillTests        = "cache_skill_tests"
-	KeyCacheCourseSearch      = "cache_course_search"
-	KeyCachePortal            = "cache_portal"
+	KeyCacheClassroomSchedule  = "cache_classroom_schedule"
+	KeyCacheEvaluationTasks    = "cache_evaluation_tasks"
+	KeyCacheSkillTests         = "cache_skill_tests"
+	KeyCacheCourseSearch       = "cache_course_search"
+	KeyCachePortal             = "cache_portal"
 )
 
 // DesktopCacheKeys 返回全部桌面现拉数据缓存键。

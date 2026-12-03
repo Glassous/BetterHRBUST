@@ -1,11 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
-
-// 构建期注入应用版本（桌面端更新模块的版本回退值，权威值仍取 Tauri 运行时 getVersion()）
-const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 // 教务在线地址（开发 / 自托管代理目标）：默认官方，可用 BETTER_HRBUST_ACADEMIC 覆盖。
 // 支持粘贴完整主页链接或裸域名，这里统一归一化为 origin。
@@ -132,9 +128,6 @@ function academicRuntimeProxy() {
 
 export default defineConfig({
   plugins: [vue(), tailwindcss(), academicRuntimeProxy()],
-  define: {
-    __APP_VERSION__: JSON.stringify(pkg.version)
-  },
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src')

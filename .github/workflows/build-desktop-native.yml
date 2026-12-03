@@ -2,8 +2,8 @@ name: Build Desktop (Native Go)
 
 # 纯 Go 原生桌面端（Zero WebView · 零 CGO）门禁与五目标交叉编译验证：
 #   check job → gofmt + 无本地 replace 校验 + core/desktop vet + go tool mygo vet + 单元测试
-#   build job → 覆盖 windows/amd64、linux/amd64、linux/arm64、darwin/amd64、darwin/arm64
-# 与现有 Tauri 构建（build-desktop.yml）完全隔离，仅在改动相关目录时触发。
+#   build job → 覆盖 windows/amd64、windows/arm64、linux/amd64、linux/arm64、darwin/amd64、darwin/arm64
+# 稳定版由 release-desktop.yml 使用同一套 mygo 打包步骤发布。
 
 on:
   push:
@@ -99,6 +99,8 @@ jobs:
         include:
           - goos: windows
             goarch: amd64
+          - goos: windows
+            goarch: arm64
           - goos: linux
             goarch: amd64
           - goos: linux

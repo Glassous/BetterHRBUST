@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,10 +46,10 @@ func TestChatToolProposalRequiresConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := state.ActiveAISession()
-	state.queueAIProposal(session, "", raw)
-	state.queueAIProposal(session, "", raw)
-	if len(session.Proposals) != 1 {
-		t.Fatalf("expected one deduplicated proposal, got %+v", session.Proposals)
+	state.queueAIProposal(session, "", "a-1", raw)
+	state.queueAIProposal(session, "", "a-1", raw)
+	if len(session.Proposals) != 1 || session.Proposals[0].MessageID != "a-1" {
+		t.Fatalf("expected one deduplicated proposal bound to its assistant message, got %+v", session.Proposals)
 	}
 	overrides, err := state.Writer.LoadTimetableOverrides()
 	if err != nil || len(overrides.CustomCourses) != 0 {
@@ -187,6 +188,55 @@ func TestResolveVersionPrecedence(t *testing.T) {
 	version.Version = "0.2.0-ldflags"
 	if got := ResolveVersion(); got != "0.2.0-ldflags" {
 		t.Fatalf("expected ldflags version precedence, got %q", got)
+	}
+}
+
+func TestOpenExternalFallsBackToSystemBrowser(t *testing.T) {
+	tmp := t.TempDir()
+	s := New(Options{
+		DataDir:    filepath.Join(tmp, "data"),
+		ConfigPath: filepath.Join(tmp, "config.json"),
+		DisableIO:  true,
+	})
+	var inAppCalled, browserCalled bool
+	s.OpenInAppFn = func(url, title string) error {
+		inAppCalled = true
+		return errors.New("webview unavailable")
+	}
+	s.OpenExternalFn = func(url string) error {
+		browserCalled = true
+		return nil
+	}
+	s.OpenExternal("https://example.com/article")
+	if !inAppCalled || !browserCalled {
+		t.Fatalf("expected in-app attempt then system browser fallback, inApp=%v browser=%v", inAppCalled, browserCalled)
+	}
+}
+
+func TestThemeAutoFollowsSystemDark(t *testing.T) {
+	tmp := t.TempDir()
+	s := New(Options{
+		DataDir:    filepath.Join(tmp, "data"),
+		ConfigPath: filepath.Join(tmp, "config.json"),
+		DisableIO:  true,
+		SystemDark: false,
+	})
+	s.SetThemeMode(ThemeModeAuto)
+	if s.IsDark() || s.CurrentTheme().Dark {
+		t.Fatalf("auto mode should start light while system is light")
+	}
+	s.SystemDark = true
+	if !s.IsDark() || !s.CurrentTheme().Dark {
+		t.Fatalf("auto mode should follow system dark immediately")
+	}
+	s.SetThemeMode(ThemeModeLight)
+	if s.IsDark() {
+		t.Fatalf("explicit light must ignore system dark")
+	}
+	s.SetThemeMode(ThemeModeDark)
+	s.SystemDark = false
+	if !s.IsDark() {
+		t.Fatalf("explicit dark must ignore system light")
 	}
 }
 

@@ -18,6 +18,11 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path $DesktopDir "dist\windows-$Arch"
 }
 
+$ArchSuffix = ""
+if ($Arch -ne "amd64") {
+    $ArchSuffix = "-$Arch"
+}
+
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $OutputDir = (Resolve-Path $OutputDir).Path
 $WinStage = Join-Path $DesktopDir "dist\windows-$Arch"
@@ -59,7 +64,7 @@ try {
     Pop-Location
 }
 
-$PortableZip = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows-portable.zip"
+$PortableZip = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-portable.zip"
 Write-Host "==> 打包便携版压缩包：$PortableZip"
 Compress-Archive -Path $DesktopExe, $CliExe, $TuiExe -DestinationPath $PortableZip -Force
 
@@ -151,7 +156,7 @@ try {
     [System.IO.File]::WriteAllText($WorkNsi, $nsiContent, $utf8Bom)
 
     $MakeNSIS = Find-MakeNSIS
-    $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows-setup.exe"
+    $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-setup.exe"
     Write-Host "==> 使用 $MakeNSIS 编译管理员权限安装包：$SetupExe"
 
     & $MakeNSIS `

@@ -250,12 +250,9 @@ const temperatureItems = TEMPERATURE_OPTIONS.map(value => ({ label: String(value
 const roundItems = TOOL_ROUND_OPTIONS.map(value => ({ label: String(value), value }));
 const timeoutItems = TIMEOUT_OPTIONS.map(value => ({ label: `${value}s`, value }));
 
-const keyHint = computed(() => {
-  if (view.value?.mode === 'desktop') {
-    return '保存在本机 ai-config.json（与 storage.json 分开），不会随缓存被页面全量读取';
-  }
-  return '浏览器没有等价的文件权限，Key 会以明文保存在本地存储，请仅在可信设备上使用';
-});
+const keyHint = computed(
+  () => '浏览器没有等价的文件权限，Key 会以明文保存在本地存储，请仅在可信设备上使用'
+);
 
 function syncForm(source) {
   const config = source?.config || DEFAULT_AI_CONFIG;

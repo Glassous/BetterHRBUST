@@ -22,6 +22,11 @@ func main() {
 	}
 
 	state := app.New(app.Options{})
+	state.BrowserViewBuilder = desktopui.BuildWebViewWindowView(state)
+	// Linux 保持零 WebView 打包，外链继续交给系统默认浏览器。
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		state.OpenInAppFn = state.OpenInAppBrowser
+	}
 
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
 		state.Dispatch(func() {

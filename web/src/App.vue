@@ -17,7 +17,6 @@ import { computed, onMounted, watch } from 'vue';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
-import { useUpdate } from '@/composables/useUpdate.js';
 import { loadAiConfig } from '@/services/ai/config.js';
 import { TAB_TITLES } from '@/utils/tabTitles.js';
 import PortalView from '@/views/PortalView.vue';
@@ -42,15 +41,11 @@ import FeedbackView from '@/views/FeedbackView.vue';
 
 const { activeTab, navigateTo, isLoggedIn, authChecked, checkAuth, trySilentLogin } = useSession();
 const { ensureDailySync, needsDailySync, syncAll } = useAcademicData();
-const { maybeAutoCheck } = useUpdate();
 
 // 启动阶段标记：避免启动时的自动同步与"登录成功后同步"重复触发
 let bootstrapped = false;
 
 onMounted(async () => {
-  // 桌面端（Tauri）专属：后台静默检查一次版本更新（按天节流，失败静默，不阻塞界面）
-  maybeAutoCheck();
-
   try {
     let silentLoginEnabled = false;
     try {

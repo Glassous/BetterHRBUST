@@ -153,16 +153,6 @@ assert.equal(base.setAcademicBase('ftp://bad'), '', '非法地址回退官方默
   );
 }
 
-// ---- 桌面端：即使配置了自定义地址也必须走相对路径（CSP + Cookie 归属） ----
-{
-  const { context, calls } = makeContext({ window: { desktopWindow: {} } });
-  context.setAcademicBase('https://jwzx.fiacloud.top');
-  assert.equal(context.usesAcademicProxy(), true);
-  await context.request('student/x.jsdo');
-  assert.equal(calls[0].url, 'http://jwzx.hrbust.edu.cn/academic/student/x.jsdo');
-  assert.equal(context.captchaUsesProxy(), true, '桌面端验证码继续用 <img> 直连本地反代');
-}
-
 // ---- 存储层：保存 / 恢复默认 ----
 const store = new Map();
 globalThis.localStorage = {

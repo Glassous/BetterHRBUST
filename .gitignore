@@ -35,15 +35,7 @@ web/.env
 .env
 !.env.example
 
-# Tauri 桌面端：Rust 构建产物 / 权限 schema 生成物 / 打包输出
-desktop-tauri/src-tauri/target/
-desktop-tauri/src-tauri/gen/
-desktop-tauri/release/
-# 终端界面（Go）交叉编译产物，由 npm run build:tui 生成后打进安装目录
-desktop-tauri/binaries/
-# 全平台整合包脚本的临时组装目录
-desktop-tauri/.tmp-all-platforms/
-# CI 汇总 job 存放两个平台产物的中转目录
+# CI 汇总 job 存放各平台产物的中转目录
 staging/
 
 # 纯 Go 原生桌面端（desktop/）构建与 MyGo 打包产物

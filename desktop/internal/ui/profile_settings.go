@@ -261,8 +261,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
-				md3e.TextField(c.Key("settings-academic-base"), &s.Settings.AcademicBaseURL, md3e.TextFieldOptions{
-					Variant:        md3e.TextFieldOutlined,
+				theme.TextInput(c, "settings-academic-base", &s.Settings.AcademicBaseURL, theme.TextInputOptions{
 					Label:          "教务在线地址",
 					Placeholder:    campus.OfficialBaseURL,
 					LeadingIcon:    symbols.Lan.Draw,
@@ -345,14 +344,12 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					})
 				})
 
-				md3e.TextField(c.Key("settings-ai-base"), &s.Settings.AIBaseURL, md3e.TextFieldOptions{
-					Variant:     md3e.TextFieldOutlined,
+				theme.TextInput(c, "settings-ai-base", &s.Settings.AIBaseURL, theme.TextInputOptions{
 					Label:       "接口地址（Base URL，含 /v1）",
 					Placeholder: "https://api.deepseek.com/v1",
 					LeadingIcon: symbols.Link.Draw,
 				})
-				md3e.TextField(c.Key("settings-ai-model"), &s.Settings.AIModel, md3e.TextFieldOptions{
-					Variant:     md3e.TextFieldOutlined,
+				theme.TextInput(c, "settings-ai-model", &s.Settings.AIModel, theme.TextInputOptions{
 					Label:       "模型名称（Model）",
 					Placeholder: "deepseek-flash",
 					LeadingIcon: symbols.AutoAwesome.Draw,
@@ -364,8 +361,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					keyIcon = symbols.VisibilityOff.Draw
 					keyLabel = "隐藏密钥"
 				}
-				md3e.TextField(c.Key("settings-ai-key"), &s.Settings.AIAPIKey, md3e.TextFieldOptions{
-					Variant:       md3e.TextFieldOutlined,
+				theme.TextInput(c, "settings-ai-key", &s.Settings.AIAPIKey, theme.TextInputOptions{
 					Label:         "API Key（同步保存至本地 0600 权限 ai-config.json）",
 					Placeholder:   "sk-...",
 					LeadingIcon:   symbols.VpnKey.Draw,

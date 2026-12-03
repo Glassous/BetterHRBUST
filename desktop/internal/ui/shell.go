@@ -48,8 +48,8 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 		}, md3e.SideSheetOptions{
 			Label: "AI 学业助手", Width: &s.AISheetWidth,
 			ContentMin: 580, MinWidth: 320, MaxWidth: 540,
-			Header: func() { buildAIHeader(c, s) },
-			Footer: func() { buildAIComposer(c, s) },
+			DisablePadding: true,
+			DisableScroll:  true,
 		}).Fill()
 
 	}, md3e.AppShellOptions{
@@ -64,6 +64,7 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 }
 
 func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.Element {
+	cs := md3e.CurrentTheme(c).Colors
 	var win md3e.WindowController
 	if s.Win != nil {
 		win = s.Win
@@ -73,6 +74,7 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 	opts := md3e.WindowTitleBarOptions{
 		Title:              "",
 		Height:             42,
+		Background:         cs.Surface,
 		Divider:            false,
 		Window:             win,
 		ShowWindowControls: showControls,
@@ -161,11 +163,12 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 
 func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) {
 	if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
-		ids := []string{"dashboard", "timetable", "academic", "portal", "settings"}
+		ids := []string{"dashboard", "timetable", "academic", "exams", "portal", "settings"}
 		dests := []md3e.NavigationDestination{
 			{Label: "概览", Icon: symbols.Dashboard.Draw},
 			{Label: "课程表", Icon: symbols.CalendarToday.Draw},
 			{Label: "学业", Icon: symbols.Analytics.Draw},
+			{Label: "考试", Icon: symbols.Schedule.Draw},
 			{Label: "门户", Icon: symbols.Public.Draw},
 			{Label: "设置", Icon: symbols.Settings.Draw},
 		}
@@ -212,6 +215,9 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			case r.Match(app.RouteAcademic):
 				r.Title("学业中心")
 				buildAcademicHubView(c, s)
+			case r.Match(app.RouteExams):
+				r.Title("考试日程")
+				buildExamsView(c, s)
 			case r.Match(app.RoutePlan):
 				r.Title("培养方案")
 				buildPlanView(c, s)
@@ -249,6 +255,19 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		}, md3e.RouterViewOptions{
 			Transition: &routeTrans,
 		}).Fill()
+
+		// 顶栏底部羽化：内容滚动到标题栏下方时平滑渐隐，与 Android 端吸顶表头一致。
+		ui.Box(c.Key("main-top-feather")).
+			Absolute().Top(0).Left(0).Right(0).Height(14).
+			IgnoreInput(true).
+			LinearGradient(ui.LinearGradient{
+				Angle: 180,
+				Stops: []ui.GradientStop{
+					{Color: cs.Surface, At: 0},
+					{Color: cs.Surface.Alpha(0.72), At: 0.45},
+					{Color: cs.Surface.Alpha(0), At: 1},
+				},
+			})
 	})
 }
 

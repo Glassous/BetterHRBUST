@@ -6,8 +6,6 @@
     class="h-screen max-h-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink-primary)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--ink-primary)]"
   >
     <a href="#main-content" class="visually-hidden skip-link">跳到主内容</a>
-    <!-- 桌面端自定义标题栏（浏览器环境不渲染，占位高度由 --tb 驱动） -->
-    <DesktopTitleBar />
 
     <!-- Responsive Backdrop: Click outside sidebar to close -->
     <Transition
@@ -74,7 +72,6 @@ const { refreshSchoolCalendar } = useSession();
 let calendarTimer;
 import AppSidebar from './AppSidebar.vue';
 import AppHeader from './AppHeader.vue';
-import DesktopTitleBar from './DesktopTitleBar.vue';
 import UiToast from '@/components/ui/UiToast.vue';
 import AiChatDrawer from '@/components/ai/AiChatDrawer.vue';
 import { useAiChat } from '@/composables/useAiChat.js';

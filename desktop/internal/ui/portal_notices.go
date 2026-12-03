@@ -502,8 +502,7 @@ func buildPortalSearch(c *ui.Context, s *app.State) {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			md3e.TitleText(c, "门户站内搜索", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 			ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				md3e.TextField(c.Key("portal-keyword"), &s.Portal.Keyword, md3e.TextFieldOptions{
-					Variant:     md3e.TextFieldOutlined,
+				theme.TextInput(c, "portal-keyword", &s.Portal.Keyword, theme.TextInputOptions{
 					Placeholder: "输入公告关键词，如 选课、缓考、四六级…",
 					LeadingIcon: symbols.Search.Draw,
 					Disabled:    s.Portal.Search.Busy,
@@ -669,8 +668,7 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-			nf := md3e.TextField(c.Key("notices-search"), &s.Portal.NoticeQuery, md3e.TextFieldOptions{
-				Variant:     md3e.TextFieldOutlined,
+			nf := theme.TextInput(c, "notices-search", &s.Portal.NoticeQuery, theme.TextInputOptions{
 				Placeholder: "搜索公告标题或正文…",
 				LeadingIcon: symbols.Search.Draw,
 			})

@@ -385,11 +385,10 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 					return
 				}
 
-				md3e.TextArea(c.Key("feedback-content"), &f.Draft.Content, md3e.TextFieldOptions{
+				theme.TextArea(c, "feedback-content", &f.Draft.Content, theme.TextInputOptions{
 					Label:       "反馈内容",
 					Placeholder: "例如：成绩页在筛选「限选」后，切换学期会保留上一次的筛选条件，希望可以自动重置。",
 					Height:      82,
-					Variant:     md3e.TextFieldOutlined,
 					Disabled:    f.Receipt.Busy,
 				}).FillWidth()
 
@@ -438,20 +437,18 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 							}
 						}
 						if realName {
-							md3e.TextField(c.Key("feedback-signature"), &f.Draft.Signature, md3e.TextFieldOptions{
+							theme.TextInput(c, "feedback-signature", &f.Draft.Signature, theme.TextInputOptions{
 								Label:          "姓名",
 								Placeholder:    "请输入姓名",
-								Variant:        md3e.TextFieldOutlined,
 								Disabled:       f.Receipt.Busy,
 								SupportingText: "姓名默认取自学籍缓存，可手动修改；仅随本条反馈提交",
 							}).FillWidth()
 						}
 					})
 
-				md3e.TextField(c.Key("feedback-contact"), &f.Draft.Contact, md3e.TextFieldOptions{
+				theme.TextInput(c, "feedback-contact", &f.Draft.Contact, theme.TextInputOptions{
 					Label:       "联系方式（选填）",
 					Placeholder: "邮箱、手机号或 QQ / 微信，便于我们回复你",
-					Variant:     md3e.TextFieldOutlined,
 					LeadingIcon: symbols.Mail.Draw,
 					Disabled:    f.Receipt.Busy,
 				}).FillWidth()

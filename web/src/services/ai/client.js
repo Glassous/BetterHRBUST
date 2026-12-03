@@ -1,16 +1,12 @@
 /**
  * OpenAI 兼容客户端（流式）
  *
- * 两条传输路径，协议层完全一致，只有"谁来发请求"不同：
- *  - 桌面端：`POST /__app/ai/chat`，由 Rust 进程带 key 转发。这样既满足 CSP
- *    （页面只连同源），又绕开浏览器 CORS，key 也不必进入 JS 上下文；
- *  - Web / 油猴：直接 `POST {base_url}/chat/completions`。浏览器受 CORS 约束，
- *    服务商不放行时会在错误文案里点明原因。
+ * 直接 `POST {base_url}/chat/completions`。浏览器受 CORS 约束，
+ * 服务商不放行时会在错误文案里点明原因。
  *
  * 超时三层（与 TUI 一致）：总超时（用户配置）→ 60s 空闲看门狗 → 外部 AbortSignal。
  */
 
-import { isDesktopApp } from '@/utils/platform.js';
 import { isDeepSeekOfficial } from './config.js';
 import {
   applyChunk,
@@ -90,41 +86,26 @@ export async function chatStream({
   onReasoning
 }) {
   const config = view?.config || {};
-  const desktop = isDesktopApp && view?.mode === 'desktop';
 
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream'
   };
 
-  let url;
-  let payload;
-  if (desktop) {
-    url = '/__app/ai/chat';
-    payload = {
-      base_url: config.base_url,
-      model: config.model,
-      messages,
-      tools,
-      temperature,
-      timeout_seconds: config.timeout_seconds
-    };
-  } else {
-    url = buildEndpoint(config.base_url);
-    if (!view?.apiKey) {
-      throw new AiRequestError('缺少 API Key：在设置页填写后保存', 'auth');
-    }
-    headers.Authorization = `Bearer ${view.apiKey}`;
-    payload = {
-      model: config.model,
-      messages,
-      stream: true,
-      stream_options: { include_usage: true },
-      ...(tools.length ? { tools } : {}),
-      ...(temperature > 0 ? { temperature } : {}),
-      ...(isDeepSeekOfficial(config.base_url) ? { thinking: { type: 'disabled' } } : {})
-    };
+  const url = buildEndpoint(config.base_url);
+  if (!view?.apiKey) {
+    throw new AiRequestError('缺少 API Key：在设置页填写后保存', 'auth');
   }
+  headers.Authorization = `Bearer ${view.apiKey}`;
+  const payload = {
+    model: config.model,
+    messages,
+    stream: true,
+    stream_options: { include_usage: true },
+    ...(tools.length ? { tools } : {}),
+    ...(temperature > 0 ? { temperature } : {}),
+    ...(isDeepSeekOfficial(config.base_url) ? { thinking: { type: 'disabled' } } : {})
+  };
 
   const controller = new AbortController();
   let timedOut = false;

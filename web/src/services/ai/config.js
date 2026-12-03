@@ -6,19 +6,14 @@
  *   enabled / consent / base_url / model / api_key / temperature /
  *   max_tool_rounds / timeout_seconds / send_profile
  *
- * 存储位置按环境分流：
- *  - 桌面端：Rust 的 `/__app/ai/config`，落盘在 `%APPDATA%/edu.hrbust.betterhrbust/ai-config.json`
- *    （**独立于 storage.json**：storage 会被 `/__app/storage` 全量返回给页面，
- *     把 key 混进去等于让任意同源脚本一键读走）；
- *  - Web / 油猴：浏览器 localStorage 的 `better_hrbust_ai_config`（含 key，明文——
- *    浏览器没有等价的文件权限，设置页会明确提示这一点）。
+ * 存储位置：浏览器 localStorage 的 `better_hrbust_ai_config`（含 key，明文——
+ * 浏览器没有等价的文件权限，设置页会明确提示这一点）。
  *
- * 无论哪端，GET 都**不回传明文 key**：只给 `hasKey` 与打码文案，
+ * GET 都**不回传明文 key**：只给 `hasKey` 与打码文案，
  * 前端输入框留空代表"不修改"。
  */
 
 import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/storage.js';
-import { isDesktopApp } from '@/utils/platform.js';
 
 const LOCAL_KEY = 'better_hrbust_ai_config';
 
@@ -121,33 +116,9 @@ export function aiReadiness(view) {
 /**
  * 读取配置。
  * @returns {Promise<{config: object, hasKey: boolean, apiKeyMasked: string, apiKey: string,
- *                    path: string, mode: 'desktop'|'local', available: boolean}>}
+ *                    path: string, mode: 'local', available: boolean}>}
  */
 export async function loadAiConfig() {
-  if (isDesktopApp) {
-    try {
-      const res = await fetch('/__app/ai/config', {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store'
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          config: normalizeAiConfig(data),
-          hasKey: !!data.has_key,
-          apiKeyMasked: data.api_key_masked || '',
-          // 桌面端的明文 key 只存在于 Rust 进程，前端不持有
-          apiKey: '',
-          path: data.path || '',
-          mode: 'desktop',
-          available: true
-        };
-      }
-    } catch {
-      // dev 模式（Vite 无 Rust 服务）等场景：回退浏览器存储
-    }
-  }
-
   const raw = storageGetItem(LOCAL_KEY);
   let parsed = {};
   if (raw) {
@@ -180,25 +151,6 @@ export async function saveAiConfig(patch) {
     delete payload.api_key;
   }
 
-  if (isDesktopApp) {
-    try {
-      const res = await fetch('/__app/ai/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error(`配置保存失败（HTTP ${res.status}）`);
-      return await loadAiConfig();
-    } catch (err) {
-      // 桌面端保存失败不能悄悄落到 localStorage：用户会以为已经存进安全位置
-      if (err instanceof TypeError) {
-        // 网络层失败（dev 无本地服务）才允许回退
-      } else {
-        throw err;
-      }
-    }
-  }
-
   const raw = storageGetItem(LOCAL_KEY);
   let current = {};
   if (raw) {
@@ -222,30 +174,6 @@ export async function saveAiConfig(patch) {
 
 /** 清空 AI 配置（设置页"删除配置"用） */
 export async function resetAiConfig() {
-  if (isDesktopApp) {
-    try {
-      await fetch('/__app/ai/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          enabled: false,
-          consent: false,
-          base_url: DEFAULT_AI_CONFIG.base_url,
-          model: DEFAULT_AI_CONFIG.model,
-          temperature: DEFAULT_AI_CONFIG.temperature,
-          max_tool_rounds: DEFAULT_AI_CONFIG.max_tool_rounds,
-          timeout_seconds: DEFAULT_AI_CONFIG.timeout_seconds,
-          send_profile: false,
-          auto_fill_captcha: false,
-          silent_login: false,
-          clear_key: true
-        })
-      });
-      return loadAiConfig();
-    } catch {
-      // 落到下面的本地清理
-    }
-  }
   storageRemoveItem(LOCAL_KEY);
   return loadAiConfig();
 }

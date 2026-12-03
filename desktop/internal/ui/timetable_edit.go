@@ -86,9 +86,8 @@ func buildTimetableEditDialog(c *ui.Context, s *app.State) {
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if d.Action == app.TimetableAdd {
-					md3e.TextField(c.Key("tt-edit-name"), &d.Name, md3e.TextFieldOptions{
-						Label:   "课程名称",
-						Variant: md3e.TextFieldOutlined,
+					theme.TextInput(c, "tt-edit-name", &d.Name, theme.TextInputOptions{
+						Label: "课程名称",
 					}).FillWidth()
 					selectIndex(c, "tt-edit-category", "课程类型", &d.Category, []string{"自定义课程", "实验课"}, false, nil)
 				}
@@ -121,19 +120,16 @@ func buildTimetableEditDialog(c *ui.Context, s *app.State) {
 						}
 					})
 					ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
-						md3e.TextField(c.Key("tt-edit-room"), &d.Room, md3e.TextFieldOptions{
-							Label:   "教室",
-							Variant: md3e.TextFieldOutlined,
+						theme.TextInput(c, "tt-edit-room", &d.Room, theme.TextInputOptions{
+							Label: "教室",
 						}).Grow(1)
-						md3e.TextField(c.Key("tt-edit-teacher"), &d.Teacher, md3e.TextFieldOptions{
-							Label:   "教师",
-							Variant: md3e.TextFieldOutlined,
+						theme.TextInput(c, "tt-edit-teacher", &d.Teacher, theme.TextInputOptions{
+							Label: "教师",
 						}).Grow(1)
 					})
 				}
-				md3e.TextField(c.Key("tt-edit-note"), &d.Note, md3e.TextFieldOptions{
-					Label:   "备注（选填）",
-					Variant: md3e.TextFieldOutlined,
+				theme.TextInput(c, "tt-edit-note", &d.Note, theme.TextInputOptions{
+					Label: "备注（选填）",
 				}).FillWidth()
 				if d.Error != "" {
 					theme.FeedbackBanner(c, "tt-edit-err", theme.StatusDanger, "表单校验失败", d.Error)
@@ -233,15 +229,13 @@ func buildNoticeDialog(c *ui.Context, s *app.State) {
 						Icon: symbols.AutoAwesome.Draw,
 					})
 				}
-				md3e.TextArea(c.Key("notice-import-text"), &d.Text, md3e.TextFieldOptions{
+				theme.TextArea(c, "notice-import-text", &d.Text, theme.TextInputOptions{
 					Label:    "粘贴通知正文",
-					Variant:  md3e.TextFieldOutlined,
 					Height:   90,
 					Disabled: d.Result.Busy,
 				}).FillWidth()
-				md3e.TextField(c.Key("notice-import-date"), &d.Date, md3e.TextFieldOptions{
+				theme.TextInput(c, "notice-import-date", &d.Date, theme.TextInputOptions{
 					Label:    "发布日期 YYYY-MM-DD（默认今天）",
-					Variant:  md3e.TextFieldOutlined,
 					Disabled: d.Result.Busy,
 				}).FillWidth()
 				ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {

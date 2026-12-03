@@ -24,7 +24,7 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	pageContainer(c, &s.AcademicScroll, func() {
-		// 顶部标题 + SegmentedTabs（成绩单 / 考试日程）
+		// 顶部标题 + SegmentedTabs（成绩单 / 等级考试）
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 			md3e.TextWith(c, "学业中心", md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
@@ -33,13 +33,12 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 			})
 			md3e.SegmentedTabs(c.Key("academic-sub-tabs"), []md3e.TabItem{
 				{Key: "scores", Label: "成绩单", Icon: symbols.BarChart.Draw},
-				{Key: "exams", Label: "考试日程", Icon: symbols.Schedule.Draw},
 				{Key: "skill", Label: "等级考试"},
 			}, md3e.PillTabsOptions{
 				Selected: &s.Academic.SubTab,
 				Label:    "学业中心视图切换",
 				Changed: func(i int) {
-					if i == 2 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
+					if i == 1 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
 						s.FetchSkillTests()
 					}
 				},
@@ -49,8 +48,6 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 		md3e.AnimatedContent(c.Key("academic-tab-content"), s.Academic.SubTab, func() {
 			switch s.Academic.SubTab {
 			case 1:
-				buildExamsTab(c, s, th)
-			case 2:
 				buildSkillTests(c, s)
 			default:
 				buildScoresTab(c, s, th)
@@ -276,8 +273,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		theme.TonalSurfaceCard(c.Key("scores-list-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.End).Wrap().Children(func() {
-					sf := md3e.TextField(c.Key("scores-search-input"), &s.Academic.ScoreQuery, md3e.TextFieldOptions{
-						Variant:     md3e.TextFieldOutlined,
+					sf := theme.TextInput(c, "scores-search-input", &s.Academic.ScoreQuery, theme.TextInputOptions{
 						Placeholder: "搜索课程名称或课程号…",
 						LeadingIcon: symbols.Search.Draw,
 					})
@@ -602,8 +598,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				Label:    "考试状态筛选",
 			})
 
-			ef := md3e.TextField(c.Key("exams-search"), &s.Academic.ExamQuery, md3e.TextFieldOptions{
-				Variant:     md3e.TextFieldOutlined,
+			ef := theme.TextInput(c, "exams-search", &s.Academic.ExamQuery, theme.TextInputOptions{
 				Placeholder: "搜索考试科目或地点…",
 				LeadingIcon: symbols.Search.Draw,
 			})

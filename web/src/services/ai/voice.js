@@ -5,7 +5,6 @@
  * - 否则回退到浏览器原生 Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`)。
  */
 
-import { isDesktopApp } from '@/utils/platform.js';
 import { isDeepSeekOfficial } from './config.js';
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -76,13 +75,10 @@ async function transcribeWithDeepSeekAsr(wavBlob, view, signal) {
   const form = new FormData();
   form.append('file', wavBlob, 'voice.wav');
 
-  const desktop = isDesktopApp && view?.mode === 'desktop';
-  const url = desktop ? '/__app/ai/asr' : 'https://api.deepseek.com/v1/tools/asr';
+  const url = 'https://api.deepseek.com/v1/tools/asr';
   const headers = {};
-  if (!desktop) {
-    if (!view?.apiKey) throw new Error('缺少 DeepSeek API Key');
-    headers.Authorization = `Bearer ${view.apiKey}`;
-  }
+  if (!view?.apiKey) throw new Error('缺少 DeepSeek API Key');
+  headers.Authorization = `Bearer ${view.apiKey}`;
 
   const res = await fetch(url, {
     method: 'POST',

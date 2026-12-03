@@ -433,8 +433,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					})
 
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-						md3e.TextField(c.Key("classroom-room-search"), &cs.RoomQuery, md3e.TextFieldOptions{
-							Variant:     md3e.TextFieldOutlined,
+						theme.TextInput(c, "classroom-room-search", &cs.RoomQuery, theme.TextInputOptions{
 							Placeholder: "搜索教室名称或类型…",
 							LeadingIcon: symbols.Search.Draw,
 						}).Width(210)
@@ -1014,10 +1013,9 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 								}
 							}
 							if len(form.Comments) > 0 {
-								md3e.TextField(c.Key("eval-comment-all"), &e.Comment, md3e.TextFieldOptions{
+								theme.TextInput(c, "eval-comment-all", &e.Comment, theme.TextInputOptions{
 									Label:       "统一评语",
 									Placeholder: "输入简体中文评语（不支持 Emoji）",
-									Variant:     md3e.TextFieldOutlined,
 									Disabled:    e.Submission.Busy,
 								}).Width(240)
 								if md3e.Button(c.Key("eval-comment-apply"), "应用评语", md3e.ButtonOptions{
@@ -1070,9 +1068,8 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 
 			// 评语输入区
 			for i, comment := range form.Comments {
-				md3e.TextArea(c.Key(fmt.Sprintf("eval-comment-%d", i)), &e.Settings.Comments[i], md3e.TextFieldOptions{
+				theme.TextArea(c, fmt.Sprintf("eval-comment-%d", i), &e.Settings.Comments[i], theme.TextInputOptions{
 					Label:          nonEmptyText(comment.Question, fmt.Sprintf("文字评价 %d", i+1)),
-					Variant:        md3e.TextFieldOutlined,
 					SupportingText: "教务接口使用 GBK 编码，请勿输入 Emoji 或生僻特殊符号",
 					Height:         88,
 					Disabled:       e.Submission.Busy,

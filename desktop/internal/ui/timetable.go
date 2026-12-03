@@ -758,30 +758,43 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 		Width:          460,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(12).Children(func() {
-				// 1. 顶部彩色课程 Hero 卡片（对齐上游 TimetableCourseCard.vue d1542c6）
+				// 1. 顶部课程语义色 Hero 卡（对齐 Android CourseDetailBottomSheet）
 				theme.BentoAccentCard(c.Key("tt-detail-hero"), func() {
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						if tag, tone := courseStatusBadgeWithTone(cell, s.Timetable.DetailActiveWeek); tag != "" {
-							theme.StatusPill(c, tag, tone, theme.StatusPillOptions{Dot: true, Radius: theme.RadiusBentoTag})
-						}
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
+							if tag, tone := courseStatusBadgeWithTone(cell, s.Timetable.DetailActiveWeek); tag != "" {
+								theme.StatusPill(c, tag, tone, theme.StatusPillOptions{Dot: true, Radius: theme.RadiusBentoTag})
+							}
+							if extra := timetableExtraBadge(cell); extra != "" {
+								theme.MetricPill(c, extra, theme.MetricPillOptions{
+									ContainerColor: cc.Content.Alpha(0.12),
+									ContentColor:   cc.Content,
+									Radius:         theme.RadiusBentoTag,
+								})
+							}
+						})
 						md3e.TitleText(c, cell.CourseName, md3e.TextOptions{
-							Role:       tokens.TitleMedium,
+							Role:       tokens.TitleLarge,
 							Emphasized: true,
 							Color:      cc.Content,
 						})
-						if cell.Location != "" {
-							md3e.BodyText(c, "@"+cell.Location, md3e.TextOptions{
-								Role:       tokens.BodySmall,
-								Emphasized: true,
-								Color:      cc.Content.Alpha(0.90),
+						ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
+							ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+								detailIcon(c, symbols.NearMe.Draw, cc.Content.Alpha(0.78))
+								md3e.BodyText(c, nonEmptyText(cell.Location, "地点待定"), md3e.TextOptions{
+									Role:       tokens.BodyMedium,
+									Emphasized: true,
+									Color:      cc.Content.Alpha(0.90),
+								})
 							})
-						}
-						if cell.Teacher != "" {
-							md3e.LabelText(c, cell.Teacher, md3e.TextOptions{
-								Role:  tokens.LabelSmall,
-								Color: cc.Content.Alpha(0.78),
+							ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+								detailIcon(c, symbols.Person.Draw, cc.Content.Alpha(0.78))
+								md3e.BodyText(c, nonEmptyText(cell.Teacher, "—"), md3e.TextOptions{
+									Role:  tokens.BodyMedium,
+									Color: cc.Content.Alpha(0.85),
+								})
 							})
-						}
+						})
 					})
 				}, theme.BentoAccentCardOptions{
 					ContainerColor: cc.Container,
@@ -790,33 +803,34 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 					Shape:          theme.OrganicSoftBurst,
 					Corner:         shape.CornerTopRight,
 					ShapeScale:     0.72,
-					Padding:        16,
+					Padding:        18,
 					Radius:         theme.RadiusLargeIncreased,
 				})
 
-				// 2. 下方独立常规背景明细卡（无分割线堆砌）
+				// 2. 结构化信息面板（图标 + 标签 + 值，无内部分割线）
 				ui.Column(c).
 					FillWidth().
 					Background(cs.SurfaceContainerLow).
 					Radius(theme.RadiusLargeIncreased).
-					Padding(14, 16, 14, 16).
-					Gap(8).
+					Padding(10, 16, 10, 16).
+					Gap(2).
 					Children(func() {
-						detailRow(c, cs, "时间", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
-						detailRow(c, cs, "教室", nonEmptyText(cell.Location, "未指定"))
-						detailRow(c, cs, "教师", nonEmptyText(cell.Teacher, "未指定"))
-						detailRow(c, cs, "周次", nonEmptyText(cell.Weeks, "全学期"))
+						detailIconRow(c, cs, symbols.CalendarToday.Draw, "上课周次", nonEmptyText(cell.Weeks, "全学期"))
+						detailIconRow(c, cs, symbols.Schedule.Draw, "节次安排", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
 						if hasCredit {
-							detailRow(c, cs, "学分", app.FormatCredits(credit)+" 学分")
+							detailIconRow(c, cs, symbols.Badge.Draw, "学分", app.FormatCredits(credit)+" 学分")
 						}
 						if cell.CourseID != "" {
-							detailRow(c, cs, "课程号", cell.CourseID)
+							detailIconRow(c, cs, symbols.Info.Draw, "课程号", cell.CourseID)
+						}
+						if origin := timetableOriginSummary(s, cell); origin != "" {
+							detailIconRow(c, cs, symbols.SwapHoriz.Draw, "原排课", origin)
 						}
 						if cell.HoursType != "" {
-							detailRow(c, cs, "类型", cell.HoursType)
+							detailIconRow(c, cs, symbols.Description.Draw, "课程类型", cell.HoursType)
 						}
 						if cell.Note != "" {
-							detailRow(c, cs, "备注", cell.Note)
+							detailIconRow(c, cs, symbols.Notes.Draw, "备注", cell.Note)
 						}
 					})
 
@@ -939,6 +953,75 @@ func detailRow(c *ui.Context, cs tokens.ColorScheme, label, value string) {
 			})
 		})
 	})
+}
+
+func detailIcon(c *ui.Context, icon md3e.IconDraw, color ui.Color) {
+	ui.Box(c).Size(15, 15).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+		icon(p, r, color)
+	})
+}
+
+// detailIconRow 渲染 Android 课程详情同款“图标 + 70 DIP 标签 + 值”行，不使用分割线。
+func detailIconRow(c *ui.Context, cs tokens.ColorScheme, icon md3e.IconDraw, label, value string) {
+	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Padding(7, 0, 7, 0).Children(func() {
+		detailIcon(c, icon, cs.OnSurfaceVariant)
+		ui.Box(c).Width(70).Shrink(0).Children(func() {
+			md3e.TextWith(c, label, md3e.TextOptions{
+				Role:  tokens.LabelMedium,
+				Color: cs.OnSurfaceVariant,
+			})
+		})
+		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+			md3e.TextWith(c, nonEmptyText(value, "—"), md3e.TextOptions{
+				Role:  tokens.BodyMedium,
+				Color: cs.OnSurface,
+			})
+		})
+	})
+}
+
+func timetableExtraBadge(cell model.TimetableCell) string {
+	if cell.Category == "exam" {
+		property := strings.TrimSpace(cell.Teacher)
+		if property == "" || property == "考试" {
+			return ""
+		}
+		return property
+	}
+	if cell.IsCustom || cell.IsRescheduled || cell.IsMovedOut || cell.IsCancelled {
+		return ""
+	}
+	if cell.HoursType == "实验课" {
+		return "实验课"
+	}
+	return ""
+}
+
+func timetableOriginSummary(s *app.State, cell model.TimetableCell) string {
+	if !cell.IsRescheduled || cell.RescheduleID == "" {
+		return ""
+	}
+	for _, record := range s.Snapshot.Reschedules() {
+		if record.ID != cell.RescheduleID {
+			continue
+		}
+		source := record.SourceMatch
+		parts := make([]string, 0, 4)
+		if source.OriginDay >= 1 && source.OriginDay <= len(query.WeekdayNames)-1 {
+			parts = append(parts, query.WeekdayNames[source.OriginDay])
+		}
+		if source.OriginCombineSection > 0 {
+			parts = append(parts, fmt.Sprintf("第 %d 大节", source.OriginCombineSection))
+		}
+		if source.OriginLocation != "" {
+			parts = append(parts, "@"+source.OriginLocation)
+		}
+		if source.OriginTeacher != "" {
+			parts = append(parts, source.OriginTeacher)
+		}
+		return strings.Join(parts, " · ")
+	}
+	return ""
 }
 
 func nonEmptyText(v, fallback string) string {

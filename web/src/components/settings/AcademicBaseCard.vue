@@ -80,12 +80,12 @@ import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
-import { isDesktopApp, isUserscript } from '@/utils/platform.js';
+import { isUserscript } from '@/utils/platform.js';
 
 const baseUrlId = useId();
 const { effective, isOfficial, invalidReason, hasInvalidStored, save, reset: resetBase } = useAcademicBase();
 
-const mode = computed(() => (isDesktopApp ? 'desktop' : isUserscript ? 'userscript' : 'web'));
+const mode = computed(() => (isUserscript ? 'userscript' : 'web'));
 
 const form = reactive({ baseUrl: '' });
 const errorMessage = ref('');

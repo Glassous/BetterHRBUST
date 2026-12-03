@@ -47,8 +47,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 
 				ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 					selectIndex(c, "course-library-type", "检索方式", &q.KeywordType, []string{"课程名称", "课程号"}, q.Results.Busy, nil).MinWidth(130)
-					md3e.TextField(c.Key("course-library-keyword"), &q.Keyword, md3e.TextFieldOptions{
-						Variant:     md3e.TextFieldOutlined,
+					theme.TextInput(c, "course-library-keyword", &q.Keyword, theme.TextInputOptions{
 						Placeholder: "输入课程名或课程号，例如：高等数学 / A01…",
 						LeadingIcon: symbols.Search.Draw,
 						Disabled:    q.Results.Busy,

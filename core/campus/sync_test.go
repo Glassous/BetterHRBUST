@@ -104,6 +104,11 @@ func fakeCampus(t *testing.T) *httptest.Server {
 		if !requireSession(w, r) {
 			return
 		}
+		if got := r.URL.Query().Get("pagingNumberPerVLID"); got != "100" {
+			t.Errorf("全部考试接口应一次取完历史数据（pagingNumberPerVLID=100），实际：%q", got)
+			http.Error(w, "missing pagingNumberPerVLID", http.StatusBadRequest)
+			return
+		}
 		writeHTML(w, examsHTML)
 	})
 	mux.HandleFunc("/academic/calendarinfo/viewCalendarInfo.do", func(w http.ResponseWriter, r *http.Request) {

@@ -359,12 +359,12 @@ func TestAcademicHubScoresChartsExamsAndProfileMasking(t *testing.T) {
 		t.Fatalf("expected charts cards to render")
 	}
 
-	// 切换到考试日程子页
+	// 考试日程已独立成页：点击侧栏入口后应切换到 /exams
 	if err := tt.Click("考试日程"); err != nil {
-		t.Fatalf("click exams tab: %v", err)
+		t.Fatalf("click exams nav: %v", err)
 	}
-	if s.Academic.SubTab != 1 || !tt.HasText("西区一号楼101") {
-		t.Fatalf("expected exams subtab to render exam records")
+	if s.NavID != "exams" || !tt.HasText("西区一号楼101") {
+		t.Fatalf("expected standalone exams page to render exam records, nav=%s", s.NavID)
 	}
 
 	// 验证学籍档案敏感字段强制打码，原始明文绝不出现在视图中
@@ -378,6 +378,36 @@ func TestAcademicHubScoresChartsExamsAndProfileMasking(t *testing.T) {
 	}
 	if !strings.Contains(joined, "显示完整信息") {
 		t.Fatalf("expected privacy reveal toggle in profile view")
+	}
+}
+
+func TestAIProposalsFollowTheirMessages(t *testing.T) {
+	s := newFixtureState(t, true)
+	rec := s.ActiveAISession()
+	rec.Messages = []app.ChatMessage{
+		{ID: "u-1", Role: "user", Content: "第一问"},
+		{ID: "a-1", Role: "assistant", Content: "第一答"},
+		{ID: "u-2", Role: "user", Content: "第二问"},
+		{ID: "a-2", Role: "assistant", Content: "第二答"},
+	}
+	rec.Proposals = []app.AIProposal{
+		{MessageID: "a-1", Proposal: query.TimetableProposal{ID: "p-1", Title: "第一份调课提案", Status: "pending"}},
+		{MessageID: "a-2", Proposal: query.TimetableProposal{ID: "p-2", Title: "第二份调课提案", Status: "pending"}},
+	}
+	s.AISheetOpen = true
+	tt := ui.NewTester(BuildView(s), 1280, 900)
+	tt.Frame()
+
+	joined := strings.Join(tt.Texts(), "\n")
+	answer1 := strings.Index(joined, "第一答")
+	proposal1 := strings.Index(joined, "第一份调课提案")
+	answer2 := strings.Index(joined, "第二答")
+	proposal2 := strings.Index(joined, "第二份调课提案")
+	if answer1 < 0 || proposal1 < 0 || answer2 < 0 || proposal2 < 0 {
+		t.Fatalf("expected messages and proposals to render, got:\n%s", joined)
+	}
+	if !(answer1 < proposal1 && proposal1 < answer2 && answer2 < proposal2) {
+		t.Fatalf("proposals should follow their own assistant messages, got order answer1=%d proposal1=%d answer2=%d proposal2=%d", answer1, proposal1, answer2, proposal2)
 	}
 }
 
@@ -719,8 +749,7 @@ func TestTimetableOverridesAIProposalAndCalendarExport(t *testing.T) {
 		t.Fatal("confirmed AI proposal was not written")
 	}
 	clickText(t, tt, "关闭 AI 抽屉")
-	s.Navigate("academic")
-	s.Academic.SubTab = 1
+	s.Navigate("exams")
 	tt.Frame()
 	clickText(t, tt, "导出考试日历 (.ics)")
 	raw, err = os.ReadFile(path)
@@ -960,7 +989,7 @@ func TestEvaluationRatingLabelsPortalNativeCardsAndCoursesHeader(t *testing.T) {
 
 	// 4. 学业中心 → 等级考试卡片展示
 	s.Navigate("academic")
-	s.Academic.SubTab = 2
+	s.Academic.SubTab = 1
 	tt.Frame()
 	clickText(t, tt, "刷新等级考试成绩")
 	if !tt.HasText("全国大学英语四级(CET4)") || !tt.HasText("568") {

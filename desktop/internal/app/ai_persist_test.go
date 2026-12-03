@@ -24,7 +24,7 @@ func TestAIProposalAndReasoningPersistAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := state.ActiveAISession()
-	state.queueAIProposal(session, "", raw)
+	state.queueAIProposal(session, "", "a-1", raw)
 	session.Messages = append(session.Messages, ChatMessage{Role: "assistant", Content: "答案", Reasoning: "推理过程"})
 	state.persistAISessions()
 

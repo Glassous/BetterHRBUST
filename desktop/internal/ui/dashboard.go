@@ -686,8 +686,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 			Radius:  theme.RadiusBentoCard,
 			Label:   "查看考试日程",
 			OnClick: func() {
-				s.Academic.SubTab = 1
-				s.Navigate("academic")
+				s.Navigate("exams")
 			},
 		})
 		return
@@ -776,8 +775,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 		Radius:         theme.RadiusBentoCard,
 		Label:          "查看考试日程",
 		OnClick: func() {
-			s.Academic.SubTab = 1
-			s.Navigate("academic")
+			s.Navigate("exams")
 		},
 	})
 }

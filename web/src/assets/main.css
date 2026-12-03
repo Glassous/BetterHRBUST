@@ -23,9 +23,6 @@
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
   }
-  /* 自定义标题栏占位高度：浏览器环境为 0，布局零影响 */
-  --tb: 0px;
-
   /* ---------------- MD3E 颜色角色（浅色，与 Android Color.kt 1:1 对齐） ---------------- */
   --md-primary: #4355b9;
   --md-on-primary: #ffffff;
@@ -149,11 +146,6 @@
   --duration-long: 420ms;
 
   --shadow-float: 0 18px 44px -14px rgba(23, 25, 35, 0.18), 0 3px 10px -4px rgba(23, 25, 35, 0.06);
-}
-
-/* 桌面端（Tauri）：main.js 检测到 window.desktopWindow 时挂 desktop-chrome */
-html.desktop-chrome {
-  --tb: 40px;
 }
 
 .dark {
@@ -754,7 +746,7 @@ dialog.ui-native-dialog::backdrop {
 
 .skip-link:focus-visible {
   position: fixed;
-  top: calc(var(--tb) + 12px);
+  top: 12px;
   left: 16px;
   z-index: 100;
   padding: 10px 18px;

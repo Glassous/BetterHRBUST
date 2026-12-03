@@ -4,15 +4,15 @@
 
 <h1 align="center">BetterHRBUST ✨</h1>
 
-<p align="center">现代化哈理工教务在线 · 课程表 · 成绩 GPA · 考试日程 · Web / 油猴 / Windows 与 Linux 桌面端 / Android / 终端</p>
+<p align="center">现代化哈理工教务在线 · 课程表 · 成绩 GPA · 考试日程 · Web / 油猴 / Windows · macOS · Linux 桌面端 / Android / 终端</p>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" /></a>
   <a href="./web/"><img src="https://img.shields.io/badge/Web-Vue%203-42b883.svg" alt="Web" /></a>
   <a href="./android/"><img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84.svg" alt="Android" /></a>
-  <a href="./desktop-tauri/"><img src="https://img.shields.io/badge/Desktop-Tauri%202-FFC131.svg" alt="Desktop" /></a>
-  <a href="./desktop-tauri/"><img src="https://img.shields.io/badge/Platform-Windows-0078D6.svg" alt="Platform" /></a>
-  <a href="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop.yml"><img src="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop.yml/badge.svg" alt="Desktop CI" /></a>
+  <a href="./desktop/"><img src="https://img.shields.io/badge/Desktop-mygo%20%2B%20MD3E-4355B9.svg" alt="Desktop" /></a>
+  <a href="./desktop/"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6.svg" alt="Platform" /></a>
+  <a href="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop-native.yml"><img src="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop-native.yml/badge.svg" alt="Desktop CI" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-userscript.yml"><img src="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-userscript.yml/badge.svg" alt="Userscript CI" /></a>
 </p>
 
@@ -46,7 +46,7 @@ BetterHRBUST/
 ├── android/         # Android 原生客户端（Kotlin + Jetpack Compose + Room）
 ├── tui/             # 终端界面（Go + Bubble Tea v2，可独立登录同步 + 内置 AI 对话）+ --json CLI
 ├── shared/          # 跨端共享数据（校历、资料索引、parity 一致性向量）
-└── desktop-tauri/   # 桌面端（Tauri + Rust，Windows / Linux，内置本地反向代理）+ 命令行程序
+└── desktop/         # 桌面端（Go + mygo + MD3E，Windows / macOS / Linux）+ 内置 WebView 浏览器
 ```
 
 ---
@@ -229,23 +229,25 @@ https://raw.githubusercontent.com/Glassous/BetterHRBUST/dist/better-hrbust.user.
 
 ---
 
-### 4. 桌面端 Windows / Linux (`desktop-tauri/`)
+### 4. 桌面端 Windows / macOS / Linux (`desktop/`)
 
-Tauri（Rust）封装的桌面客户端：主进程内置仅监听 `127.0.0.1` 的本地反向代理
-（与开发代理同一套规则），静态托管 `web/dist`，前端代码零改动，
-教务会话 Cookie 持久化于 WebView2 用户数据目录；教务数据缓存与会话元数据
-经 Rust 后端 `/__app/storage` 端点落盘（`storage.json` 原子写），端口漂移或
-WebView 数据被清理均不丢。体量轻量：安装包 ≤ 10MB、
-单 exe 绿色版（前端资产嵌入二进制）、主进程为 Rust 实现（无 Node 运行时）、
-渲染采用系统 WebView2，并有 mock 教务系统的 Rust 集成测试完整覆盖。
+纯 Go + [mygo](https://github.com/egoist/mygo) + MD3E 的原生桌面客户端：
+零 CGO、无 Node / Rust 运行时，界面由 mygo 直接绘制；教务请求由 Go 直连，
+本地数据与终端界面共用同一份 `storage.json`。内置 MD3E 主题、莫奈取色、
+AI 学业助手与 WebView 浏览器窗口（Windows / macOS 外链优先在应用内打开，
+Linux 保持零 WebView 依赖并回退系统浏览器）。
 
 ```powershell
-cd desktop-tauri
-npm install
-npm run dist        # Windows：构建 web + TUI + 打包 + 统一命名，产物见 desktop-tauri/release/
-npm run dist:linux  # Linux：deb + rpm（在 Ubuntu 22.04 等目标发行版上执行）
-npm run bundle:all  # 两端产物齐备后合并为 release/BetterHRBUST-<版本>-desktop-all.zip
+cd desktop
+go tool mygo build                          # 当前平台开发构建
+powershell -File .\packaging\windows\build-installer.ps1 `
+  -AppVersion 1.7.0 -PackageVersion 1.7.0 -Arch amd64   # Windows 安装包 + 便携包
 ```
+
+Linux 用 `desktop/packaging/linux/install.sh` 与 `desktop/cmd/packlinux` 生成
+tar.gz / deb / rpm；macOS 用 `desktop/packaging/macos/build-pkg.sh` 生成 pkg / dmg。
+CI 的 `release-desktop.yml` 会在 Release 发布后统一构建 Windows（amd64 / arm64）、
+Linux（amd64 / arm64）与 macOS arm64，并合并为 `BetterHRBUST-<版本>-desktop-all.zip`。
 
 安装版与便携版都附带命令行程序（安装时自动写入用户 PATH），数据与图形界面同源：
 
@@ -261,7 +263,7 @@ BetterHRBUSTCLI skill --save .          # 导出给 AI 工具使用的 SKILL
 
 命令行严格只读本地缓存、不联网；登录（图片验证码）仍需在图形界面完成。
 架构、体积/内存目标、开发与分发细节、命令与退出码语义见
-[`desktop-tauri/README.md`](./desktop-tauri/README.md)。
+桌面端源码目录 [`desktop/`](./desktop/)。
 
 ---
 
@@ -356,7 +358,7 @@ cd admin && npm run build   # 产物：admin/dist
 
 | 端 | 更新检测入口 | 当前版本来源 |
 | --- | --- | --- |
-| 桌面端（Windows / Linux） | 设置页最底部「版本更新」卡片（**仅 Tauri 端渲染**，网页 / 油猴不显示） | `tauri.conf.json` 的 `version`（运行时经 `getVersion()` 读取） |
+| 桌面端（Windows / macOS / Linux） | 设置页「服务与工具 → 版本更新」卡片 | 构建时注入的桌面端版本号（`desktop/internal/version`） |
 | Android | 「更多」页最底部「关于与更新」 | `app/build.gradle.kts` 的 `appVersionName`（即 `versionName`） |
 | Web / 油猴 | 不显示更新模块（油猴凭 `@updateURL` 自动更新） | — |
 
@@ -364,18 +366,21 @@ cd admin && npm run build   # 产物：admin/dist
 
 | 平台 | 文件名 | 生成方式 |
 | --- | --- | --- |
-| 桌面端全平台包 | `BetterHRBUST-<version>-desktop-all.zip` | CI / `npm run bundle:all`（解压后含下列 Windows + Linux 四份产物） |
-| Windows 安装版 | `BetterHRBUST-<version>-windows-setup.exe` | CI / `npm run dist` 自动统一命名 |
-| Windows 便携版 | `BetterHRBUST-<version>-windows-portable.zip` | 同上（单文件 exe 压缩，解压即用） |
-| Linux（Debian / Ubuntu） | `BetterHRBUST-<version>-linux-amd64.deb` | CI / `npm run dist:linux` |
-| Linux（RHEL / Fedora / openSUSE） | `BetterHRBUST-<version>-linux-x86_64.rpm` | 同上 |
+| 桌面端全平台包 | `BetterHRBUST-<version>-desktop-all.zip` | `release-desktop.yml`（含 Windows / Linux / macOS 全部产物） |
+| Windows amd64 安装版 | `BetterHRBUST-<version>-windows-setup.exe` | `build-installer.ps1 -Arch amd64` |
+| Windows amd64 便携版 | `BetterHRBUST-<version>-windows-portable.zip` | 同上（安装包同目录三个 exe 压缩） |
+| Windows arm64 安装版 | `BetterHRBUST-<version>-windows-arm64-setup.exe` | `build-installer.ps1 -Arch arm64` |
+| Windows arm64 便携版 | `BetterHRBUST-<version>-windows-arm64-portable.zip` | 同上 |
+| Linux（Debian / Ubuntu） | `BetterHRBUST-<version>-linux-amd64.deb` / `-linux-arm64.deb` | `release-desktop.yml` |
+| Linux（RHEL / Fedora / openSUSE） | `BetterHRBUST-<version>-linux-x86_64.rpm` / `-linux-aarch64.rpm` | 同上 |
+| macOS（Apple Silicon） | `BetterHRBUST-<version>-macos-arm64.pkg` / `.dmg` / `.app.zip` | `packaging/macos/build-pkg.sh` |
 | Android | `BetterHRBUST-<version>-android.apk` | `./gradlew :app:assembleRelease`（构建脚本自动命名，见 `app/build.gradle.kts`） |
 
 **发布流程**：
 
-1. 桌面端只需从 Actions 的 `betterhrbust-desktop-all` 下载一个产物（同一 run 内的 Windows、Linux 两个 job 已由 `package` job 合并，附件里同时有整合包与四份单文件安装包）；Android 从 Actions 的 `BetterHRBUST-Android` 下载 CI 已签名、已按 `BetterHRBUST-<version>-android.apk` 命名的 APK；
+1. 桌面端可在 Actions 的 `release-desktop.yml` 运行记录中下载各平台产物；Android 从 Actions 的 `BetterHRBUST-Android` 下载 CI 已签名、已按 `BetterHRBUST-<version>-android.apk` 命名的 APK；
 2. 打 tag `v<version>`（如 `v1.7.0`）并创建 Release，标题建议 `BetterHRBUST v<version>`，正文填写更新日志；
-3. 桌面端产物由 `release-desktop.yml` 在 Release 发布后自动上传（复用同一条 Windows + Linux 流水线，`workflow_dispatch` 可补传）；Android 产物手动上传；
+3. 桌面端产物由 `release-desktop.yml` 在 Release 发布后自动上传（`workflow_dispatch` 可补传）；Android 产物手动上传；
 4. 把 README 顶部「快捷下载」徽章与 `landing/src/links.js` 中的版本号同步替换为新版本。
 
 > [!TIP]
@@ -483,14 +488,13 @@ node tools/probe/probe.mjs --user 你的学号
 - **教务同步**：`internal/campus` 独立实现 HTTP（Cookie Jar + GBK 自适应）、验证码、登录与七类数据解析（`x/net/html`，逐字段对齐 `parser.js`）；会话与图形界面共用 `academic-session.json`，写入时若图形界面在线则同时推给它的 `/__app/storage`，避免被内存镜像覆盖
 - **LLM**：手写 OpenAI 兼容客户端（`net/http` + 自实现 SSE 解析，无 SDK 依赖），支持工具调用多轮循环、看门狗超时与推理流分离
 - **测试**：13 类跨端黄金向量 + 每页视图快照（含「每行不超过终端宽度」的 CJK 对齐断言）+ 假 SSE 服务覆盖协议边界
-### 桌面端 (`desktop-tauri/`)
+### 桌面端 (`desktop/`)
 
-- **容器**：Tauri 2（Rust 主进程 + 系统 WebView2）
-- **内置服务**：仅监听 `127.0.0.1` 的本地反向代理，静态托管 `web/dist`
-- **命令行**：`BetterHRBUSTCLI.exe`（独立 console 子系统二进制，与主程序同目录）；
-  只读 `%APPDATA%\edu.hrbust.betterhrbust\storage.json`，与前端共用同一套
-  五分制 / 周次算法（Rust 复刻并有对齐测试），Windows 控制台走 `WriteConsoleW`
-  避免中文乱码；安装器通过 `path --install` 维护用户 PATH
+- **容器**：mygo 原生窗口 + MD3E 组件（纯 Go，零 CGO、无 WebView 主界面）
+- **数据层**：直接复用 `core/` 的教务客户端、同步与查询服务，与 TUI / CLI 共用 `storage.json`
+- **命令行**：`BetterHRBUSTCLI.exe` / `BetterHRBUSTTUI.exe` 与主程序同目录，
+  安装器写入 PATH；只读本地缓存，输出结构与 TUI `--json` 一致
+- **浏览器**：Windows / macOS 使用 mygo `WebView` 打开外链；Linux 回退系统默认浏览器
 
 ### 服务端 (`server/`)
 

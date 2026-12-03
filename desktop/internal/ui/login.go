@@ -63,8 +63,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 				// 登录表单卡片
 				theme.TonalSurfaceCard(c.Key("login-form-card"), func() {
 					ui.Column(c).FillWidth().Gap(14).Children(func() {
-						md3e.TextField(c.Key("login-username"), &s.Login.Username, md3e.TextFieldOptions{
-							Variant:     md3e.TextFieldOutlined,
+						theme.TextInput(c, "login-username", &s.Login.Username, theme.TextInputOptions{
 							Label:       "学号",
 							Placeholder: "请输入 10 位学号",
 							LeadingIcon: symbols.Person.Draw,
@@ -77,8 +76,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 							eyeIcon = symbols.VisibilityOff.Draw
 							eyeLabel = "隐藏密码"
 						}
-						md3e.TextField(c.Key("login-password"), &s.Login.Password, md3e.TextFieldOptions{
-							Variant:       md3e.TextFieldOutlined,
+						theme.TextInput(c, "login-password", &s.Login.Password, theme.TextInputOptions{
 							Label:         "教务密码",
 							Placeholder:   "请输入教务系统密码",
 							LeadingIcon:   symbols.Lock.Draw,
@@ -93,8 +91,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 
 						// 验证码输入 + 图片预览 + AI 自动识码
 						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-							tf := md3e.TextField(c.Key("login-captcha"), &s.Login.Captcha, md3e.TextFieldOptions{
-								Variant:     md3e.TextFieldOutlined,
+							tf := theme.TextInput(c, "login-captcha", &s.Login.Captcha, theme.TextInputOptions{
 								Label:       "验证码",
 								Placeholder: "4 位数字",
 								Disabled:    s.Login.Submitting,
@@ -187,8 +184,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 
 						if s.Login.ShowAdvanced {
 							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(12).Children(func() {
-								md3e.TextField(c.Key("login-base-url"), &s.Login.CustomBaseURL, md3e.TextFieldOptions{
-									Variant:        md3e.TextFieldOutlined,
+								theme.TextInput(c, "login-base-url", &s.Login.CustomBaseURL, theme.TextInputOptions{
 									Label:          "教务在线地址（支持内网 / 反向代理）",
 									Placeholder:    campus.OfficialBaseURL,
 									SupportingText: "示例：http://jwzx.hrbust.edu.cn/academic/ 或自建代理地址",

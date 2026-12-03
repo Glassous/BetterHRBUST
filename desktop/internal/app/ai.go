@@ -17,9 +17,10 @@ import (
 
 // ToolCallStatus 记录单次只读工具调用的实时状态。
 type AIProposal struct {
-	Proposal query.TimetableProposal
-	Account  string
-	Error    string
+	Proposal  query.TimetableProposal
+	Account   string
+	Error     string
+	MessageID string
 }
 
 type ToolCallStatus struct {
@@ -84,7 +85,7 @@ func chatToolDefinitions(toolset *query.Toolset, sendProfile ...bool) []llm.Tool
 	return definitions
 }
 
-func (s *State) queueAIProposal(rec *ChatSessionRecord, account string, raw json.RawMessage) {
+func (s *State) queueAIProposal(rec *ChatSessionRecord, account, messageID string, raw json.RawMessage) {
 	var proposal query.TimetableProposal
 	if json.Unmarshal(raw, &proposal) != nil || proposal.Status != "pending" || proposal.ID == "" {
 		return
@@ -94,7 +95,7 @@ func (s *State) queueAIProposal(rec *ChatSessionRecord, account string, raw json
 			return
 		}
 	}
-	rec.Proposals = append(rec.Proposals, AIProposal{Proposal: proposal, Account: account})
+	rec.Proposals = append(rec.Proposals, AIProposal{Proposal: proposal, Account: account, MessageID: messageID})
 	s.persistAISessions()
 }
 
@@ -308,6 +309,8 @@ func (s *State) SendAIMessage(prompt string) {
 	s.AI.StreamContent = ""
 	s.AI.StreamShowReason = false
 	s.AI.StreamTools = nil
+	// 流式期间生成的提案先绑定即将落库的助手消息 ID，完成后即可渲染在对应回复下方。
+	assistantID := fmt.Sprintf("a-%d", s.AI.nextMsgSeq+1)
 
 	timeout := time.Duration(s.Config.LLM.TimeoutSecond) * time.Second
 	client := llm.NewClient(
@@ -345,7 +348,7 @@ func (s *State) SendAIMessage(prompt string) {
 				}
 				switch ev.Kind {
 				case llm.EventProposal:
-					s.queueAIProposal(rec, account, ev.ProposalJSON)
+					s.queueAIProposal(rec, account, assistantID, ev.ProposalJSON)
 				case llm.EventReasoning:
 					s.AI.StreamReasoning += ev.Text
 				case llm.EventText:
@@ -375,27 +378,35 @@ func (s *State) SendAIMessage(prompt string) {
 			if target == nil {
 				return
 			}
-			s.AI.nextMsgSeq++
 			if err != nil {
 				content := s.AI.StreamContent
 				if content != "" {
 					target.Messages = append(target.Messages, ChatMessage{
-						ID:        fmt.Sprintf("a-%d", s.AI.nextMsgSeq),
+						ID:        assistantID,
 						Role:      "assistant",
 						Content:   content,
 						Reasoning: s.AI.StreamReasoning,
 						Tools:     append([]ToolCallStatus(nil), s.AI.StreamTools...),
 					})
 					s.AI.nextMsgSeq++
+				} else {
+					// 没有可挂载的助手消息时，让提案回到会话末尾，避免卡片消失。
+					for i := range target.Proposals {
+						if target.Proposals[i].MessageID == assistantID {
+							target.Proposals[i].MessageID = ""
+						}
+					}
 				}
+				s.AI.nextMsgSeq++
 				target.Messages = append(target.Messages, ChatMessage{
 					ID:      fmt.Sprintf("e-%d", s.AI.nextMsgSeq),
 					Role:    "error",
 					Content: "请求中断：" + err.Error(),
 				})
 			} else {
+				s.AI.nextMsgSeq++
 				target.Messages = append(target.Messages, ChatMessage{
-					ID:        fmt.Sprintf("a-%d", s.AI.nextMsgSeq),
+					ID:        assistantID,
 					Role:      "assistant",
 					Content:   s.AI.StreamContent,
 					Reasoning: s.AI.StreamReasoning,
@@ -483,7 +494,8 @@ func (s *State) TrySilentLogin() {
 		return
 	}
 	go func() {
-		for attempt := 0; attempt < 3; attempt++ {
+		const silentLoginMaxAttempts = 5
+		for attempt := 0; attempt < silentLoginMaxAttempts; attempt++ {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			raw, err := s.Campus.Captcha(ctx)
 			if err != nil {
@@ -499,6 +511,11 @@ func (s *State) TrySilentLogin() {
 			)
 			code, err := llm.SolveCaptcha(ctx, client, raw)
 			if err != nil || code == "" {
+				cancel()
+				continue
+			}
+			// 与 Android 端一致：先让教务校验验证码，避免用必然失效的验证码尝试登录。
+			if !s.Campus.CheckCaptcha(ctx, code) {
 				cancel()
 				continue
 			}
@@ -526,7 +543,20 @@ func (s *State) TrySilentLogin() {
 				s.Login.Remember = true
 				s.Login.Error = ""
 				s.ReloadSnapshot()
-				s.Navigate("dashboard")
+				s.RefreshCLIStatus()
+				// 静默登录成功后刷新当前页面依赖的数据，而不是把用户强制带回概览。
+				switch s.NavID {
+				case "portal":
+					s.Portal.Downloads = LoadState[[]campus.PortalDownloadGroup]{}
+				case "profile":
+					s.ProfilePhoto = LoadState[[]byte]{}
+					s.ProfileBitmap = nil
+				case "academic":
+					if s.Academic.SubTab == 1 {
+						s.SkillTests = LoadState[campus.SkillTestScores]{}
+					}
+				}
+				s.Navigate(s.NavID)
 			})
 			return
 		}

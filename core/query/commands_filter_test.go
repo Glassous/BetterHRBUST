@@ -56,6 +56,12 @@ func TestQueryFilterParityEnhancements(t *testing.T) {
 	}
 
 	// 4. Exams --course filtering + metadata
+	allExams := svc.Exams(query.Options{All: true})
+	if len(allExams.Exams) != 2 ||
+		allExams.Exams[0].Exam.CourseName != "高等数学" ||
+		allExams.Exams[1].Exam.CourseName != "线性代数" {
+		t.Fatalf("全部考试应按时间倒序（越新越上），实际：%+v", allExams.Exams)
+	}
 	exams := svc.Exams(query.Options{All: true, Course: "线性"})
 	if exams.Filter != "all" || exams.WindowDays != nil || exams.Total != 2 || len(exams.Exams) != 1 {
 		t.Fatalf("unexpected exams filtered result: %+v", exams)

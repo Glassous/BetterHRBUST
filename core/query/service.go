@@ -275,7 +275,8 @@ func (s *Service) recentExams(today academic.Date, days int) []ExamWithStatus {
 	return out
 }
 
-// allExams 返回全部考试，按时间升序。倒计时相对 `today` 计算。
+// allExams 返回全部考试，按考试日期倒序（越新越靠上，时间未知的排在最后）。
+// 倒计时相对 `today` 计算。
 func (s *Service) allExams(today academic.Date) []ExamWithStatus {
 	type entry struct {
 		item   model.ExamRecord
@@ -286,13 +287,18 @@ func (s *Service) allExams(today academic.Date) []ExamWithStatus {
 	entries := make([]entry, 0, len(s.Snapshot.Exams()))
 	for _, exam := range s.Snapshot.Exams() {
 		parsed, ok := academic.ParseExamTime(exam.Time)
-		order := int64(1<<62 - 1)
+		order := int64(-1 << 62)
 		if ok {
 			order = parsed.Date.DayNumber()
 		}
 		entries = append(entries, entry{item: exam, parsed: parsed, ok: ok, order: order})
 	}
-	sortEntries(entries, func(left, right entry) bool { return left.order < right.order })
+	sortEntries(entries, func(left, right entry) bool {
+		if left.order == right.order {
+			return left.item.Time > right.item.Time
+		}
+		return left.order > right.order
+	})
 
 	out := make([]ExamWithStatus, 0, len(entries))
 	for _, item := range entries {

@@ -669,8 +669,7 @@ func buildProcessClassesCard(
 
 			// 搜索 + 下拉快速选班
 			ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-				md3e.TextField(c.Key("process-filter"), &p.Filter, md3e.TextFieldOptions{
-					Variant:     md3e.TextFieldOutlined,
+				theme.TextInput(c, "process-filter", &p.Filter, theme.TextInputOptions{
 					Placeholder: "搜索班级名称，如 计科、软件、23…",
 					LeadingIcon: symbols.Search.Draw,
 				}).Width(260)
@@ -884,8 +883,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 		theme.TonalSurfaceCard(c.Key("resources-search-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-					md3e.TextField(c.Key("resources-keyword"), &r.Keyword, md3e.TextFieldOptions{
-						Variant:     md3e.TextFieldOutlined,
+					theme.TextInput(c, "resources-keyword", &r.Keyword, theme.TextInputOptions{
 						Placeholder: "搜索标题：学生证、缓考、四六级、学籍…",
 						LeadingIcon: symbols.Search.Draw,
 						OnChanged:   func(string) { r.Page = 0 },

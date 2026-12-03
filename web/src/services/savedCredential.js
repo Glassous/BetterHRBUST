@@ -1,8 +1,7 @@
 /**
  * 本地保存的教务账号密码（"记住密码"功能的数据层）
  *
- * 持久化统一走 storage.js 门面，三个构建目标行为一致：
- * 油猴 → GM 存储；桌面端 → Tauri Rust 后端；Web → localStorage。
+ * 持久化统一走 storage.js 门面：油猴 → GM 存储；Web → localStorage。
  *
  * 密码仅做 XOR + Base64 混淆，避免在存储中以明文裸露（减小被直接窥屏/误读的风险）。
  * 这不是加密：混淆密钥内置在代码里，任何能读取本机存储的人都能还原，
@@ -11,7 +10,7 @@
 
 import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/storage.js';
 
-/** 存储键（better_hrbust 前缀，桌面端一次性迁移逻辑可覆盖） */
+/** 存储键（better_hrbust 前缀） */
 const CREDENTIAL_KEY = 'better_hrbust_saved_credential';
 
 /** 混淆密钥（仅用于避免明文落盘，不承担真实加密职责） */

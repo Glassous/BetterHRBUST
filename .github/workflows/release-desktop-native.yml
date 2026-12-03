@@ -3,7 +3,7 @@ name: Release Desktop (Native Go Nightly / Beta)
 # 纯 Go 原生桌面端（Zero WebView · 零 CGO）Nightly / Beta 预发布工作流：
 #   - 触发：推送 native-v* / native-nightly-* 标签、每日定时 Nightly 或手动 workflow_dispatch
 #   - 隔离：所有 Release 均强制标记为 --prerelease，绝不覆盖 /releases/latest 稳定版入口；
-#     tag 均以 native- 开头，release-desktop.yml 已显式排除 native-* 标签防止误触发 Tauri 打包。
+#     tag 均以 native- 开头，release-desktop.yml 已显式排除 native-* 标签防止误触发稳定版发布。
 #   - 免签名友好：未配置 Apple Developer / Windows 代码签名证书 Secret 时，自动完成 ad-hoc / 免签名
 #     Beta 与 Nightly 构建，不中断流水线。
 
@@ -88,7 +88,7 @@ jobs:
           fi
 
           if [[ "$tag" != native-* ]]; then
-            echo "::error::Native 桌面端发布 Tag 必须以 native- 开头，避免触发 Tauri 稳定版发布（收到: $tag）"
+            echo "::error::Native 桌面端发布 Tag 必须以 native- 开头，避免触发稳定版发布（收到: $tag）"
             exit 1
           fi
 
@@ -173,9 +173,13 @@ jobs:
           go test -count=1 ./...
 
   build-windows:
-    name: 打包 Windows (amd64)
+    name: 打包 Windows (${{ matrix.arch }})
     needs: [meta, check]
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -192,6 +196,7 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: '0'
+          ARCH: ${{ matrix.arch }}
           APP_VERSION: ${{ needs.meta.outputs.app_version }}
           MYGO_VERSION: ${{ needs.meta.outputs.mygo_version }}
         run: |
@@ -199,12 +204,13 @@ jobs:
           & ./packaging/windows/build-installer.ps1 `
             -AppVersion "$env:APP_VERSION" `
             -PackageVersion "$env:MYGO_VERSION" `
-            -Arch amd64 `
+            -Arch "$env:ARCH" `
             -OutputDir "release-out"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows-setup.exe"
-          $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows-portable.zip"
+          $suffix = if ($env:ARCH -eq 'amd64') { '' } else { "-$env:ARCH" }
+          $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows$suffix-setup.exe"
+          $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows$suffix-portable.zip"
           if (-not (Test-Path $expectedZip)) { throw "Missing portable zip: $expectedZip" }
           if (-not (Test-Path $expectedSetup)) { throw "Missing NSIS setup: $expectedSetup" }
           Get-ChildItem release-out | Format-Table Name, Length
@@ -212,7 +218,7 @@ jobs:
       - name: 上传 Windows 产物
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-native-windows-amd64
+          name: release-native-windows-${{ matrix.arch }}
           path: desktop/release-out/*
           if-no-files-found: error
           retention-days: 7
@@ -388,15 +394,15 @@ jobs:
           cat > "$notes_file" <<EOF
           ## ${title}
 
-          > **发布渠道**：${channel_note}（Pre-release，不影响 Tauri 稳定版 \`/releases/latest\` 入口）
+          > **发布渠道**：${channel_note}（Pre-release，不影响稳定版 \`/releases/latest\` 入口）
           > **技术栈**：Pure Go + MyGo + \`mygo-md3e v0.2.0\`（Zero WebView · 零 CGO）
           > **客户端版本**：\`${APP_VERSION}\`（打包版本 \`${MYGO_VERSION}\`）
           > **提交 SHA**：\`${GITHUB_SHA}\`
 
           ### 平台说明与安装组件提示
-          - **Windows (amd64)**：
-            - 安装包 \`*-setup.exe\`：**运行即弹出 UAC（全程管理员权限）**，可选安装到 \`Program Files\\BetterHRBUST\`（全部用户、写入系统 PATH）或 \`%LOCALAPPDATA%\\Programs\\BetterHRBUST\`（仅当前用户、写入用户 PATH）；升级/重装原地覆盖，可选勾选 **BetterHRBUSTCLI.exe（命令行）** 与 **BetterHRBUSTTUI.exe（终端界面）**（SmartScreen 提示时选择“仍要运行”）。
-            - 便携包 \`*-portable.zip\`：内含 \`BetterHRBUST.exe\`、\`BetterHRBUSTCLI.exe\` 与 \`BetterHRBUSTTUI.exe\`。
+          - **Windows (amd64 / arm64)**：
+            - 安装包 \`*-setup.exe\`（ARM64 为 \`*-windows-arm64-setup.exe\`）：**运行即弹出 UAC（全程管理员权限）**，可选安装到 \`Program Files\\BetterHRBUST\`（全部用户、写入系统 PATH）或 \`%LOCALAPPDATA%\\Programs\\BetterHRBUST\`（仅当前用户、写入用户 PATH）；升级/重装原地覆盖，可选勾选 **BetterHRBUSTCLI.exe（命令行）** 与 **BetterHRBUSTTUI.exe（终端界面）**（SmartScreen 提示时选择“仍要运行”）。
+            - 便携包 \`*-portable.zip\`（ARM64 为 \`*-windows-arm64-portable.zip\`）：内含 \`BetterHRBUST.exe\`、\`BetterHRBUSTCLI.exe\` 与 \`BetterHRBUSTTUI.exe\`。
           - **Linux (amd64 / arm64)**：
             - \`*.tar.gz\`：内置 \`betterhrbust\`、\`BetterHRBUSTCLI\`、\`BetterHRBUSTTUI\` 与交互式/参数化 \`install.sh\`（支持 \`--user\` / \`--all-users\`、\`--with-cli\` / \`--without-cli\`、\`--with-tui\` / \`--without-tui\`）。
             - 桌面端 \`.deb\` / \`.rpm\`（Zero WebView，仅依赖 GTK3）与独立可选的 \`BetterHRBUST-cli-*\` / \`BetterHRBUST-tui-*\` \`.deb\` / \`.rpm\`（零 GUI 依赖）。

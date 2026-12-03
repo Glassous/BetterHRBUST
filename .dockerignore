@@ -10,7 +10,6 @@
 # ---------- 不在镜像内构建的目录 ----------
 admin/
 android/
-desktop-tauri/
 landing/
 tools/
 docs/

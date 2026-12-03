@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -50,6 +49,7 @@ const (
 	RouteDashboard  = "/dashboard"
 	RouteTimetable  = "/timetable"
 	RouteAcademic   = "/academic"
+	RouteExams      = "/exams"
 	RoutePlan       = "/plan"
 	RouteCourses    = "/courses"
 	RoutePortal     = "/portal"
@@ -119,9 +119,9 @@ type TimetableUIState struct {
 	DetailActiveWeek bool
 }
 
-// AcademicUIState 持有学业中心（成绩单 & 考试日程）的筛选状态。
+// AcademicUIState 持有学业中心（成绩单 & 等级考试）的筛选状态。
 type AcademicUIState struct {
-	SubTab         int // 0=成绩单, 1=考试日程
+	SubTab         int // 0=成绩单, 1=等级考试
 	ScoreQuery     string
 	ScoreSemester  string // ""=全部学期；其它为 "学年 学期"
 	PropertyFilter int    // 0=全部, 1=必修, 2=限选, 3=任选, 4=其它
@@ -233,18 +233,23 @@ type State struct {
 	themeSeed        ui.Color
 	themeVariant     tokens.Variant
 	hasSyncedWin     bool
-	syncedDark       bool
+	syncedSource     mygo.ThemeSource
 	syncedBg         ui.Color
 
 	// 外壳导航与抽屉
-	Router          *ui.Router
-	NavID           string
-	SidebarExpanded bool
-	AISheetOpen     bool
-	AISheetWidth    float32
-	Pinned          bool
-	PendingToasts   []md3e.SnackbarOptions
-	OpenExternalFn  func(url string) error
+	Router             *ui.Router
+	NavID              string
+	SidebarExpanded    bool
+	AISheetOpen        bool
+	AISheetWidth       float32
+	Pinned             bool
+	PendingToasts      []md3e.SnackbarOptions
+	OpenExternalFn     func(url string) error
+	OpenInAppFn        func(url, title string) error
+	BrowserViewBuilder func(*ui.Context)
+	BrowserWin         *mygo.Window
+	BrowserView        *mygo.WebView
+	BrowserURL         string
 
 	// 同步状态
 	Syncing               bool
@@ -292,6 +297,7 @@ type State struct {
 	DashboardScroll  ui.ScrollState
 	TimetableScroll  ui.ScrollState
 	AcademicScroll   ui.ScrollState
+	ExamsScroll      ui.ScrollState
 	PlanScroll       ui.ScrollState
 	CoursesScroll    ui.ScrollState
 	PortalScroll     ui.ScrollState
@@ -641,6 +647,19 @@ func (s *State) PickMonetImage() {
 func (s *State) SetThemeMode(mode ThemeMode) {
 	s.ThemeMode = mode
 	s.Config.UI.Theme = mode.configValue()
+	s.cachedTheme = nil
+	if mygo.App.IsReady() {
+		source := s.desiredThemeSource()
+		mygo.Theme.SetSource(source)
+		s.syncedSource = source
+		if mode == ThemeModeAuto {
+			s.SystemDark = mygo.Theme.IsDark()
+			prefs := mygo.Theme.Preferences()
+			if prefs.Accent.A > 0 {
+				s.SystemAccent = ui.RGB(prefs.Accent.R, prefs.Accent.G, prefs.Accent.B)
+			}
+		}
+	}
 	if s.DisableIO {
 		return
 	}
@@ -701,6 +720,20 @@ func (s *State) SetSidebarExpanded(v bool) {
 	}
 }
 
+// desiredThemeSource 返回当前外观模式对应的 mygo 主题源。
+// 只有显式浅色/深色才锁定主题；跟随系统时必须交还给 ThemeSystem，
+// 否则系统切换深浅色会被一次 SetSource 永久覆盖。
+func (s *State) desiredThemeSource() mygo.ThemeSource {
+	switch s.ThemeMode {
+	case ThemeModeLight:
+		return mygo.ThemeLight
+	case ThemeModeDark:
+		return mygo.ThemeDark
+	default:
+		return mygo.ThemeSystem
+	}
+}
+
 // SyncWindowTheme 把主题色同步到原生窗口背景与系统标题栏主题源。
 func (s *State) SyncWindowTheme(th *md3e.Theme) {
 	if s.Win == nil || s.Win.IsDestroyed() || th == nil {
@@ -711,13 +744,10 @@ func (s *State) SyncWindowTheme(th *md3e.Theme) {
 		s.Win.SetBackgroundColor(fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B))
 		s.syncedBg = bg
 	}
-	if !s.hasSyncedWin || s.syncedDark != th.Dark {
-		src := mygo.ThemeLight
-		if th.Dark {
-			src = mygo.ThemeDark
-		}
-		mygo.Theme.SetSource(src)
-		s.syncedDark = th.Dark
+	source := s.desiredThemeSource()
+	if !s.hasSyncedWin || s.syncedSource != source {
+		mygo.Theme.SetSource(source)
+		s.syncedSource = source
 	}
 	s.hasSyncedWin = true
 }
@@ -770,7 +800,7 @@ func (s *State) Navigate(navID string) {
 	if navID == "profile" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
 		s.FetchProfilePhoto()
 	}
-	if navID == "academic" && s.Academic.SubTab == 2 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
+	if navID == "academic" && s.Academic.SubTab == 1 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
 		s.FetchSkillTests()
 	}
 	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
@@ -793,6 +823,8 @@ func RouteForNav(navID string) string {
 		return RouteTimetable
 	case "academic":
 		return RouteAcademic
+	case "exams":
+		return RouteExams
 	case "plan":
 		return RoutePlan
 	case "courses":
@@ -827,6 +859,8 @@ func NavTitle(navID string) string {
 		return "智能课程表"
 	case "academic":
 		return "学业中心"
+	case "exams":
+		return "考试日程"
 	case "plan":
 		return "培养方案"
 	case "courses":
@@ -846,22 +880,22 @@ func NavTitle(navID string) string {
 	}
 }
 
-// OpenExternal 通过原生系统浏览器打开外部链接（严禁内置 WebView）。
+// OpenExternal 优先在应用内置 WebView 窗口打开外部链接；
+// 平台不支持或创建失败时回退系统默认浏览器。
 func (s *State) OpenExternal(rawURL string) {
-	target := strings.TrimSpace(rawURL)
-	if target == "" {
+	target, err := normalizeExternalURL(rawURL)
+	if err != nil {
+		if strings.TrimSpace(rawURL) != "" {
+			s.Toast(err.Error())
+		}
 		return
 	}
-	parsed, err := url.Parse(target)
-	if err != nil || parsed.Hostname() == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		s.Toast("仅可打开有效的 HTTP 或 HTTPS 链接")
-		return
-	}
-	if s.OpenExternalFn != nil {
-		if err := s.OpenExternalFn(target); err != nil {
-			s.Toast("打开外部浏览器失败：" + err.Error())
+	if s.OpenInAppFn != nil {
+		if err := s.OpenInAppFn(target, ""); err == nil {
+			return
 		}
 	}
+	s.OpenInSystemBrowser(target)
 }
 
 // ReloadSnapshot 重新从磁盘加载共享 storage.json 并刷新查询服务与课程色板。

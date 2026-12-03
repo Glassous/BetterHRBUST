@@ -47,7 +47,9 @@ func fixtureSnapshot(t *testing.T) *model.Snapshot {
 	if err := json.Unmarshal(content, &raw); err != nil {
 		t.Fatalf("夹具不是 map[string]string：%v", err)
 	}
-	return model.New("/fixture", "/fixture/storage.json", true, "", int64(len(content)), raw)
+	// 让文件大小与行尾无关：Windows 检出为 CRLF 时仍与 Linux golden 一致。
+	normalized := strings.ReplaceAll(string(content), "\r\n", "\n")
+	return model.New("/fixture", "/fixture/storage.json", true, "", int64(len(normalized)), raw)
 }
 
 // testDeps 组装测试依赖。

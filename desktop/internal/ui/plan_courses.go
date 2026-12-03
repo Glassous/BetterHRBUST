@@ -30,8 +30,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			pf := md3e.TextField(c.Key("plan-search"), &s.PlanCourses.PlanQuery, md3e.TextFieldOptions{
-				Variant:     md3e.TextFieldOutlined,
+			pf := theme.TextInput(c, "plan-search", &s.PlanCourses.PlanQuery, theme.TextInputOptions{
 				Placeholder: "搜索课组或课程名称…",
 				LeadingIcon: symbols.Search.Draw,
 			})
@@ -313,8 +312,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 						Label:      "课程范围筛选",
 						Scrollable: true,
 					})
-					cf := md3e.TextField(c.Key("courses-search"), &s.PlanCourses.CourseQuery, md3e.TextFieldOptions{
-						Variant:     md3e.TextFieldOutlined,
+					cf := theme.TextInput(c, "courses-search", &s.PlanCourses.CourseQuery, theme.TextInputOptions{
 						Placeholder: "搜索课程名、教师或课程号…",
 						LeadingIcon: symbols.Search.Draw,
 					})

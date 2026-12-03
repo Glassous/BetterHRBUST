@@ -240,7 +240,7 @@
       ]
     },
     {
-      "name": "考试 --all 返回全部并按时间升序",
+      "name": "考试 --all 返回全部并按时间倒序",
       "clock": {
         "today": "2026-11-13",
         "minuteOfDay": 600
@@ -260,11 +260,11 @@
         },
         {
           "path": "data.exams[0].exam.courseName",
-          "equals": "线性代数"
+          "equals": "高等数学"
         },
         {
           "path": "data.exams[0].status",
-          "equals": "已结束"
+          "equals": "26351 天后"
         },
         {
           "path": "data.all",

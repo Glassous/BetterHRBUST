@@ -68,10 +68,10 @@ export function getAcademicBase() {
 
 /**
  * 是否必须走同源 `/academic/` 代理：
- * 官方默认（Vite/自托管反代、油猴同源页面）与桌面端（Rust 反代）都是。
+ * 官方默认（Vite/自托管反代、油猴同源页面）使用代理，自定义地址优先直连。
  */
 export function usesAcademicProxy() {
-  return !ACADEMIC_BASE || (typeof window !== 'undefined' && !!window.desktopWindow);
+  return !ACADEMIC_BASE;
 }
 
 // HTTP 教务页面优先使用页面自身的同源 fetch，与验证码共享会话 Cookie。

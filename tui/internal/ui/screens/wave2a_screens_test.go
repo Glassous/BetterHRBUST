@@ -128,6 +128,8 @@ func TestTimetableAndExamsICSExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	// Windows 的 os.UserHomeDir 读取 USERPROFILE。
+	t.Setenv("USERPROFILE", home)
 
 	deps := wave2TestDeps(t)
 

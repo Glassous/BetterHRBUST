@@ -1,9 +1,8 @@
 // Package academic 是学业统计、校历换算与展示格式化的纯函数集合。
 //
-// 口径来源是 `web/src/services/academic/stats.js`，Rust 命令行
-// （`desktop-tauri/src-tauri/src/cli/stats.rs`）是同一份算法的等价移植，
-// 两端各有测试守住同一批黄金数值。本包是第三份实现，因此把黄金用例
-// 抽到 `shared/parity/*.json` 由两端共读（见 parity_test.go）。
+// 口径来源是 `web/src/services/academic/stats.js`，TUI / CLI 是同一份算法的
+// 等价移植，两端各有测试守住同一批黄金数值。本包是共享实现，因此把黄金用例
+// 抽到 `shared/parity/*.json` 由各端共读（见 parity_test.go）。
 //
 // 三条纪律：
 //   - **不做 I/O**：不读文件、不发网络请求；
