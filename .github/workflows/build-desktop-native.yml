@@ -12,6 +12,7 @@ on:
       - 'core/**'
       - 'desktop/**'
       - 'tui/**'
+      - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
   pull_request:
@@ -19,12 +20,14 @@ on:
       - 'core/**'
       - 'desktop/**'
       - 'tui/**'
+      - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: desktop-native-${{ github.ref }}
@@ -34,11 +37,27 @@ jobs:
   check:
     name: 检查与测试
     runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.ver.outputs.package_version }}
     env:
       CGO_ENABLED: '0'
     steps:
       - name: 检出代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: 计算整合包版本号
+        id: ver
+        run: |
+          set -euo pipefail
+          raw="$(git describe --tags --always 2>/dev/null || echo dev)"
+          mygo_ver="${raw#native-v}"
+          mygo_ver="${mygo_ver#v}"
+          if [[ ! "$mygo_ver" =~ ^[0-9] ]]; then
+            mygo_ver="0.0.0-ci.${mygo_ver}"
+          fi
+          echo "package_version=${mygo_ver}" >> "$GITHUB_OUTPUT"
 
       - name: 安装 Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -234,5 +253,48 @@ jobs:
           path: |
             desktop/dist/${{ matrix.goos }}-${{ matrix.goarch }}
             desktop/dist/ci-bin/${{ matrix.goos }}-${{ matrix.goarch }}
+            desktop/dist/ci-packlinux/${{ matrix.goarch }}
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    name: 汇总 desktop-all.zip 并上传
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PACKAGE_VERSION: ${{ needs.check.outputs.package_version }}
+    steps:
+      - name: 汇总各平台桌面端与 CLI/TUI 产物
+        run: |
+          set -euo pipefail
+          rm -rf staging bundle release-assets
+          root="bundle/BetterHRBUST-${PACKAGE_VERSION}"
+          mkdir -p staging release-assets \
+            "$root/Windows" "$root/Windows-arm64" \
+            "$root/Linux" "$root/macOS/amd64" "$root/macOS/arm64"
+          gh run download "$GITHUB_RUN_ID" -p "desktop-native-*" -D staging
+
+          cp staging/desktop-native-windows-amd64/ci-bin/windows-amd64/* "$root/Windows/"
+          cp staging/desktop-native-windows-arm64/ci-bin/windows-arm64/* "$root/Windows-arm64/"
+          cp staging/desktop-native-linux-amd64/ci-packlinux/amd64/* "$root/Linux/" 2>/dev/null || true
+          cp staging/desktop-native-linux-arm64/ci-packlinux/arm64/* "$root/Linux/" 2>/dev/null || true
+          cp -r staging/desktop-native-darwin-amd64/darwin-amd64/* "$root/macOS/amd64/" 2>/dev/null || true
+          cp staging/desktop-native-darwin-amd64/ci-bin/darwin-amd64/BetterHRBUSTCLI "$root/macOS/amd64/" 2>/dev/null || true
+          cp staging/desktop-native-darwin-amd64/ci-bin/darwin-amd64/BetterHRBUSTTUI "$root/macOS/amd64/" 2>/dev/null || true
+          cp -r staging/desktop-native-darwin-arm64/darwin-arm64/* "$root/macOS/arm64/" 2>/dev/null || true
+          cp staging/desktop-native-darwin-arm64/ci-bin/darwin-arm64/BetterHRBUSTCLI "$root/macOS/arm64/" 2>/dev/null || true
+          cp staging/desktop-native-darwin-arm64/ci-bin/darwin-arm64/BetterHRBUSTTUI "$root/macOS/arm64/" 2>/dev/null || true
+
+          (cd bundle && zip -r -q -X "../release-assets/BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" "BetterHRBUST-${PACKAGE_VERSION}")
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets/
+
+      - name: 上传 Actions 汇总整合包
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BetterHRBUST-desktop-all
+          path: release-assets/BetterHRBUST-*-desktop-all.zip
           if-no-files-found: error
           retention-days: 14
