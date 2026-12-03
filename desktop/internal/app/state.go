@@ -932,6 +932,12 @@ func (s *State) ReloadSnapshot() {
 	}
 	previousAccount := s.Snapshot.Account()
 	snap := store.ReadSnapshot(s.DataDir)
+	if snap == nil || snap.LoadError != "" {
+		if snap != nil && snap.LoadError != "" {
+			s.Toast(snap.LoadError)
+		}
+		return
+	}
 	s.Snapshot = snap
 	if snap.Account() != previousAccount {
 		s.MatchProcessClass()

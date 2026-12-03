@@ -9,8 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
+
+var storageWriteLocks sync.Map
+
+func lockStorageFile(path string) func() {
+	clean := filepath.Clean(path)
+	muAny, _ := storageWriteLocks.LoadOrStore(clean, &sync.Mutex{})
+	mu := muAny.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
 
 // 缓存写回。
 //
@@ -64,6 +75,16 @@ func NewWriter(dir string) *Writer { return &Writer{dir: dir} }
 
 // Apply 把改动合并写回缓存，并在图形界面在线时同步给它。
 func (w *Writer) Apply(patch Patch) (WriteReport, error) {
+	path := filepath.Join(w.dir, StorageFileName)
+	if patch.Empty() {
+		return WriteReport{Path: path}, nil
+	}
+	unlock := lockStorageFile(path)
+	defer unlock()
+	return w.applyLocked(patch)
+}
+
+func (w *Writer) applyLocked(patch Patch) (WriteReport, error) {
 	path := filepath.Join(w.dir, StorageFileName)
 	report := WriteReport{Path: path}
 	if patch.Empty() {
@@ -143,9 +164,10 @@ func readRawMap(path string) (map[string]string, error) {
 	return raw, nil
 }
 
-// writeRawMap 原子写回缓存文件。
+// writeRawMap 原子写回缓存文件（使用唯一临时文件 + 重试，避免 Windows 并发/杀毒锁文件失败）。
 func writeRawMap(path string, raw map[string]string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("无法创建数据目录：%w", err)
 	}
 	buffer := &bytes.Buffer{}
@@ -154,13 +176,30 @@ func writeRawMap(path string, raw map[string]string) error {
 	if err := encoder.Encode(raw); err != nil {
 		return fmt.Errorf("无法编码本地缓存：%w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buffer.Bytes(), 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(dir, "storage.json.*.tmp")
+	if err != nil {
+		return fmt.Errorf("无法创建临时缓存文件：%w", err)
+	}
+	tmp := tmpFile.Name()
+	if _, err := tmpFile.Write(buffer.Bytes()); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmp)
 		return fmt.Errorf("无法写入本地缓存：%w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := tmpFile.Close(); err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("无法替换本地缓存：%w", err)
+		return fmt.Errorf("无法关闭临时缓存文件：%w", err)
 	}
-	return nil
+	_ = os.Chmod(tmp, 0o600)
+
+	var renameErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		renameErr = os.Rename(tmp, path)
+		if renameErr == nil {
+			return nil
+		}
+		time.Sleep(time.Duration(attempt+1) * 15 * time.Millisecond)
+	}
+	_ = os.Remove(tmp)
+	return fmt.Errorf("无法替换本地缓存：%w", renameErr)
 }

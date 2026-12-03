@@ -76,14 +76,18 @@ func ReadSnapshot(dir string) *model.Snapshot {
 	return model.New(dir, path, true, "", size, raw)
 }
 
-// readWithRetry 读文件，遇到共享冲突之类的临时错误重试一次。
+// readWithRetry 读文件，遇到共享冲突之类的临时错误重试多次。
 func readWithRetry(path string) ([]byte, error) {
-	content, err := os.ReadFile(path)
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		return content, err
+	var content []byte
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		content, err = os.ReadFile(path)
+		if err == nil || errors.Is(err, fs.ErrNotExist) {
+			return content, err
+		}
+		time.Sleep(readRetryDelay)
 	}
-	time.Sleep(readRetryDelay)
-	return os.ReadFile(path)
+	return content, err
 }
 
 // SidecarFiles 返回可能存在的残留文件（诊断用，只报告不处理）。

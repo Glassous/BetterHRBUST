@@ -120,19 +120,23 @@ func (w *Writer) mutateOverrides(
 	storageKey string,
 	transform func(cur *TimetableOverrides, nowMillis int64) (any, bool),
 ) (WriteReport, error) {
+	path := filepath.Join(w.dir, StorageFileName)
+	unlock := lockStorageFile(path)
+	defer unlock()
+
 	cur, err := w.LoadTimetableOverrides()
 	if err != nil {
 		return WriteReport{}, err
 	}
 	nextSlice, changed := transform(&cur, time.Now().UnixMilli())
 	if !changed {
-		return WriteReport{Path: filepath.Join(w.dir, StorageFileName)}, nil
+		return WriteReport{Path: path}, nil
 	}
 	raw, err := json.Marshal(nextSlice)
 	if err != nil {
 		return WriteReport{}, err
 	}
-	return w.Apply(Patch{
+	return w.applyLocked(Patch{
 		Set: map[string]string{storageKey: string(raw)},
 	})
 }
