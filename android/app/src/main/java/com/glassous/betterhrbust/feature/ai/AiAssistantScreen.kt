@@ -99,7 +99,6 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -149,6 +148,7 @@ import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.GlassTopBarIconButton
+import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
@@ -1909,7 +1909,7 @@ fun AiSettingsBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(checked = sendProfile, onCheckedChange = { sendProfile = it })
+                    LiquidGlassSwitch(checked = sendProfile, onCheckedChange = { sendProfile = it })
                 }
             }
 
@@ -1953,7 +1953,7 @@ fun AiSettingsBottomSheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(checked = autoFillCaptcha, onCheckedChange = { autoFillCaptcha = it })
+                            LiquidGlassSwitch(checked = autoFillCaptcha, onCheckedChange = { autoFillCaptcha = it })
                         }
 
                         Row(
@@ -1969,7 +1969,7 @@ fun AiSettingsBottomSheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            LiquidGlassSwitch(
                                 checked = silentLogin,
                                 onCheckedChange = { next ->
                                     if (next) {

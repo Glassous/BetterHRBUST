@@ -66,6 +66,7 @@ import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -1420,7 +1421,7 @@ private fun TimetableControlBar(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            LiquidGlassSwitch(
                                 checked = hideEmptyWeekend,
                                 onCheckedChange = { onToggleHideEmptyWeekend() }
                             )
@@ -1450,7 +1451,7 @@ private fun TimetableControlBar(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            LiquidGlassSwitch(
                                 checked = onlyCurrentWeek,
                                 onCheckedChange = { onToggleOnlyCurrentWeek() }
                             )

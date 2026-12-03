@@ -50,6 +50,7 @@ import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
@@ -387,7 +388,7 @@ fun NoticesSettingsScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Switch(
+                                LiquidGlassSwitch(
                                     checked = islandReminderEnabled,
                                     onCheckedChange = { checked ->
                                         if (checked) {

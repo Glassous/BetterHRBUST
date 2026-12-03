@@ -49,6 +49,7 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
@@ -585,7 +586,7 @@ fun MineScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Switch(
+                                LiquidGlassSwitch(
                                     checked = powerSavingMode,
                                     onCheckedChange = { checked ->
                                         coroutineScope.launch {
@@ -617,7 +618,7 @@ fun MineScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Switch(
+                                LiquidGlassSwitch(
                                     checked = islandReminderEnabled,
                                     onCheckedChange = { checked ->
                                         if (checked) {
