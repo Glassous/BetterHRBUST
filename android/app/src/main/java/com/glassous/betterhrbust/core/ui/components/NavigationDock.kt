@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -1107,7 +1108,10 @@ private fun DockLeadingCircleButton(
 
     val origin = action.sharedOrigin
     if (origin != null) {
-        SharedCardOriginContainer(origin = origin, shape = CircleShape) { _ ->
+        // 透明背景插画按钮本身不做圆形裁切，叠加层中保持 RectangleShape，
+        // 避免收起末尾被 OverlayClip(CircleShape) 裁成圆圈直至动画结束才恢复原图。
+        val overlayShape = if (cachedImagePainter != null) RectangleShape else CircleShape
+        SharedCardOriginContainer(origin = origin, shape = overlayShape) { _ ->
             buttonContent()
         }
     } else {

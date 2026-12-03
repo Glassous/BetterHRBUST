@@ -52,12 +52,18 @@ object AppMotion {
     /** 大面积容器的展开 / 收起：比 [springSnappy] 更柔和。 */
     val springGentle = spring<Float>(dampingRatio = 0.78f, stiffness = 320f)
 
-    /** 共享元素容器与标题边界形变：MD3E 表达型空间弹簧，快速响应且可随时打断。 */
+    /**
+     * 共享元素容器与标题边界形变：MD3E 表达型空间弹簧，快速响应且可随时打断。
+     *
+     * 显式放宽 `visibilityThreshold` 至 4px（约 1.3dp）：避免默认 0.5px 阈值在视觉已落位后
+     * 仍拖尾 600ms+，导致卡片长时间滞留在 `SharedTransitionLayout` 叠加层（底栏上方）。
+     */
     @OptIn(ExperimentalSharedTransitionApi::class)
     val sharedBoundsTransform = BoundsTransform { _, _ ->
         spring<Rect>(
-            dampingRatio = 0.86f,
-            stiffness = 380f
+            dampingRatio = 0.88f,
+            stiffness = 420f,
+            visibilityThreshold = Rect(4f, 4f, 4f, 4f)
         )
     }
 
