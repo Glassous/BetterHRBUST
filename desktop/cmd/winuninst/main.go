@@ -1,90 +1,88 @@
 //go:build windows
 
-// winuninst 是 BetterHRBUST 的轻量卸载器：不依赖 UI 框架，负责确认、
-// 移除 PATH、快捷方式与卸载注册信息，最后删除安装目录。
+// winuninst 是 BetterHRBUST 的图形卸载程序：使用 mygo 与 mygo-md3e 绘制，
+// 只保留确认、进度与结果三类必要信息，并内置两张卸载专属插画。
 package main
 
 import (
+	"fmt"
+	"log"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
-	"unsafe"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
 )
 
-const (
-	mbYesNo        = 0x00000004
-	mbIconQuestion = 0x00000020
-	idYes          = 6
-)
+// version 由构建脚本通过 -ldflags -X main.version 注入。
+var version = "dev"
 
-var (
-	user32         = syscall.NewLazyDLL("user32.dll")
-	procMessageBox = user32.NewProc("MessageBoxW")
-)
-
-func messageBox(text, caption string, flags uint32) int {
-	t, _ := syscall.UTF16PtrFromString(text)
-	c, _ := syscall.UTF16PtrFromString(caption)
-	r, _, _ := procMessageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), uintptr(flags))
-	return int(r)
-}
-
-func hasSwitch(name string) bool {
+func hasSwitch(names ...string) bool {
 	for _, arg := range os.Args[1:] {
-		if strings.EqualFold(arg, name) {
-			return true
+		for _, name := range names {
+			if strings.EqualFold(arg, name) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
 func main() {
+	quiet := hasSwitch("/S", "--silent")
+
 	if !wininstall.IsElevated() {
 		if err := wininstall.RelaunchElevated(); err != nil {
-			messageBox("需要管理员权限才能卸载 BetterHRBUST。", wininstall.AppName, 0x00000010)
+			if quiet {
+				os.Exit(1)
+			}
+			wininstall.MessageBoxError("需要管理员权限才能卸载 BetterHRBUST。", "BetterHRBUST 卸载程序")
 		}
 		return
 	}
 
-	quiet := hasSwitch("/S") || hasSwitch("--silent")
-	install := wininstall.ExistingInstall()
-	dir := ""
-	scope := wininstall.ScopeUser
-	if install != nil {
-		dir = install.Dir
-		scope = install.Scope
-	} else if exe, err := os.Executable(); err == nil {
-		dir = filepath.Dir(exe)
+	if quiet {
+		os.Exit(runSilent())
 	}
-	if dir == "" {
-		if !quiet {
-			messageBox("未找到 BetterHRBUST 的安装信息。", wininstall.AppName, 0x00000010)
-		}
+
+	mygo.App.SetName("BetterHRBUST 卸载程序")
+	mygo.App.SetVersion(version)
+	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
 
-	if !quiet {
-		msg := "确定要卸载 BetterHRBUST 吗？\n\n" +
-			"安装位置：" + dir + "\n" +
-			"本地登录数据与缓存不会被删除。"
-		if messageBox(msg, "卸载 BetterHRBUST", mbYesNo|mbIconQuestion) != idYes {
-			return
-		}
-	}
+	state := newState()
 
-	wininstall.RemovePath(scope, dir)
-	wininstall.KillRunning()
-	wininstall.RemoveShortcuts()
-	wininstall.RemoveUninstallEntry()
-	wininstall.RemoveStartupEntries()
-	wininstall.RemoveAllExceptRunning(dir)
+	mygo.App.WhenReady(func() {
+		bg := state.Theme.Colors.Surface
+		state.Win = mygo.NewWindow(mygo.WindowOptions{
+			Title:             "BetterHRBUST 卸载程序",
+			Width:             740,
+			Height:            600,
+			MinWidth:          740,
+			MinHeight:         600,
+			MaxWidth:          740,
+			MaxHeight:         600,
+			DisableResize:     true,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: true,
+			TitleBarHeight:    48,
+			BackgroundColor:   fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B),
+			Content:           ui.View(buildView(state)),
+		})
+		state.Win.Center()
+		state.Win.OnClose(func(e *mygo.CloseEvent) {
+			if state.Phase == phaseRunning {
+				e.PreventDefault()
+				return
+			}
+			state.scheduleRemoval()
+		})
+	})
 
-	if !quiet {
-		messageBox("BetterHRBUST 已卸载。", wininstall.AppName, 0x00000040)
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
 	}
-	// 消息框关闭后再计划删除目录，确保卸载器自身退出后目录能被清理。
-	wininstall.ScheduleRemoveDir(dir)
 }

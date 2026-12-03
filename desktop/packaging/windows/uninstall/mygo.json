@@ -1,0 +1,13 @@
+{
+  "name": "BetterHRBUST Uninstall",
+  "slug": "betterhrbust-uninstall",
+  "identifier": "edu.hrbust.betterhrbust.uninstall",
+  "copyright": "© 2026 Glassous",
+  "license": "MIT",
+  "main": "github.com/Glassous/BetterHRBUST/desktop/cmd/winuninst",
+  "icon": "../../../cmd/winuninst/assets/uninstall-icon.png",
+  "out": "../../../dist/uninstall",
+  "windows": {
+    "displayName": "BetterHRBUST 卸载程序"
+  }
+}

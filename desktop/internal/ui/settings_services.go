@@ -179,6 +179,46 @@ func buildSettingsCLI(c *ui.Context, s *app.State) {
 	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 }
 
+// buildSettingsUninstall 在设置页底部提供图形卸载入口（仅安装版显示）。
+func buildSettingsUninstall(c *ui.Context, s *app.State) {
+	if !s.UninstallAvailable() {
+		return
+	}
+	th := md3e.CurrentTheme(c)
+	colors := th.Colors
+	theme.TonalSurfaceCard(c.Key("settings-uninstall-card"), func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				theme.OrganicIconBadge(c, symbols.Delete.Draw, theme.OrganicIconBadgeOptions{
+					Shape:          theme.OrganicCookie9Sided,
+					Size:           42,
+					ContainerColor: colors.ErrorContainer,
+					IconColor:      colors.OnErrorContainer,
+				})
+				ui.Column(c).Gap(2).Children(func() {
+					md3e.TitleText(c, "卸载 BetterHRBUST", md3e.TextOptions{
+						Role:       tokens.TitleMedium,
+						Emphasized: true,
+					})
+					md3e.BodyText(c, "移除桌面应用、命令行工具、快捷方式与 PATH 配置，可在卸载时选择是否清空本地数据。", md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: colors.OnSurfaceVariant,
+					})
+				})
+			})
+			if md3e.Button(c.Key("settings-uninstall"), "卸载", md3e.ButtonOptions{
+				Variant:     md3e.ButtonOutlined,
+				Size:        tokens.SizeS,
+				LeadingIcon: symbols.Delete.Draw,
+			}).Clicked() {
+				if err := s.LaunchUninstaller(); err != nil {
+					s.Toast("无法启动卸载程序：" + err.Error())
+				}
+			}
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+}
+
 func buildSettingsServices(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	colors := th.Colors

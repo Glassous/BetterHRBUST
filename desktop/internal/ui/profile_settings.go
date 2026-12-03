@@ -510,5 +510,6 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 		buildSettingsServices(c, s)
 		buildSettingsCLI(c, s)
+		buildSettingsUninstall(c, s)
 	})
 }

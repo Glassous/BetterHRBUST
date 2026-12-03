@@ -342,9 +342,13 @@ func RemoveShortcuts() {
 }
 
 // KillRunning 结束可能占用安装目录的程序与终端工具。
+//
+// 这里刻意不使用 taskkill 的 /T：卸载程序可能由桌面应用从设置页启动，
+// 因而成为 BetterHRBUST.exe 的子进程；/T 会连同整棵进程树一起结束，
+// 导致卸载程序在「关闭正在运行的程序」步骤后被杀掉。
 func KillRunning() {
 	for _, name := range []string{AppName + ".exe", AppName + "CLI.exe", AppName + "TUI.exe"} {
-		cmd := exec.Command("taskkill.exe", "/IM", name, "/T", "/F")
+		cmd := exec.Command("taskkill.exe", "/IM", name, "/F")
 		hideWindow(cmd)
 		_ = cmd.Run()
 	}
@@ -383,16 +387,20 @@ func RemovePath(scope Scope, dir string) {
 	_ = cmd.Run()
 }
 
-// LaunchApp 启动已安装的桌面应用。
-func LaunchApp(dir string) error {
-	exe := filepath.Join(dir, AppName+".exe")
-	file, err := windows.UTF16PtrFromString(exe)
+// LaunchProgram 使用系统默认方式启动一个可执行程序。
+func LaunchProgram(path string) error {
+	file, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
 	}
 	verb, _ := windows.UTF16PtrFromString("open")
-	work, _ := windows.UTF16PtrFromString(dir)
+	work, _ := windows.UTF16PtrFromString(filepath.Dir(path))
 	return windows.ShellExecute(0, verb, file, nil, work, windows.SW_SHOWNORMAL)
+}
+
+// LaunchApp 启动已安装的桌面应用。
+func LaunchApp(dir string) error {
+	return LaunchProgram(filepath.Join(dir, AppName+".exe"))
 }
 
 // UninstallLegacy 静默卸载旧版 Tauri 安装，并清理残留目录。
@@ -415,8 +423,9 @@ func UninstallLegacy(legacy *Install) error {
 }
 
 var (
-	user32          = syscall.NewLazyDLL("user32.dll")
-	procMessageBoxW = user32.NewProc("MessageBoxW")
+	user32              = syscall.NewLazyDLL("user32.dll")
+	procMessageBoxW     = user32.NewProc("MessageBoxW")
+	procSendMessageTime = user32.NewProc("SendMessageTimeoutW")
 )
 
 // MessageBoxError 显示一个系统级错误对话框。
@@ -477,4 +486,78 @@ func ScheduleRemoveDir(dir string) {
 	cmd := exec.Command("cmd.exe", "/C", fmt.Sprintf(`ping -n 3 127.0.0.1 >nul & rmdir /s /q "%s"`, dir))
 	hideWindow(cmd)
 	_ = cmd.Start()
+}
+
+// PurgeUserData 删除桌面端与终端界面的本地数据、配置，并移除应用相关环境变量。
+// 该操作不可撤销，仅由用户在卸载器里显式选择「清空数据」时调用。
+func PurgeUserData() {
+	appData := strings.TrimSpace(os.Getenv("APPDATA"))
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+
+	var dirs []string
+	if appData != "" {
+		dirs = append(dirs,
+			filepath.Join(appData, "edu.hrbust.betterhrbust"),
+			filepath.Join(appData, "betterhrbust-tui"),
+			// 旧版 Tauri 客户端可能遗留的数据目录。
+			filepath.Join(appData, "com.glassous.betterhrbust"),
+		)
+	}
+	if localAppData != "" {
+		dirs = append(dirs, filepath.Join(localAppData, "edu.hrbust.betterhrbust"))
+	}
+	if custom := strings.TrimSpace(os.Getenv("BETTERHRBUST_DATA_DIR")); custom != "" {
+		dirs = append(dirs, custom)
+	}
+	if config := strings.TrimSpace(os.Getenv("BETTERHRBUST_TUI_CONFIG")); config != "" {
+		_ = os.Remove(config)
+	}
+	for _, dir := range dirs {
+		_ = os.RemoveAll(dir)
+	}
+
+	for _, entry := range []struct {
+		root registry.Key
+		path string
+	}{
+		{registry.CURRENT_USER, `Environment`},
+		{registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`},
+	} {
+		key, err := registry.OpenKey(entry.root, entry.path, registry.SET_VALUE)
+		if err != nil {
+			continue
+		}
+		for _, name := range []string{
+			"BETTERHRBUST_DATA_DIR",
+			"BETTERHRBUST_TUI_CONFIG",
+			"BETTERHRBUST_LLM_KEY",
+		} {
+			_ = key.DeleteValue(name)
+		}
+		key.Close()
+	}
+	broadcastEnvironmentChange()
+}
+
+// broadcastEnvironmentChange 通知资源管理器环境变量已更新，新开的终端会读取新值。
+func broadcastEnvironmentChange() {
+	value, err := syscall.UTF16PtrFromString("Environment")
+	if err != nil {
+		return
+	}
+	const (
+		hwndBroadcast   = 0xffff
+		wmSettingChange = 0x001A
+		smtoAbortIfHung = 0x0002
+	)
+	var result uintptr
+	_, _, _ = procSendMessageTime.Call(
+		hwndBroadcast,
+		wmSettingChange,
+		0,
+		uintptr(unsafe.Pointer(value)),
+		smtoAbortIfHung,
+		5000,
+		uintptr(unsafe.Pointer(&result)),
+	)
 }

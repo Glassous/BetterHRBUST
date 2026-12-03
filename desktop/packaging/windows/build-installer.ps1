@@ -77,19 +77,27 @@ $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "betterhrbust-setup-$([Gu
 $PayloadDir = Join-Path $WorkDir "payload"
 New-Item -ItemType Directory -Force -Path $PayloadDir | Out-Null
 try {
-    Write-Host "==> 构建轻量卸载器 Uninstall.exe"
+    Write-Host "==> 使用 mygo + mygo-md3e 构建图形卸载程序 Uninstall.exe"
     Push-Location $DesktopDir
     try {
-        $uninstExe = Join-Path $PayloadDir "Uninstall.exe"
-        $env:GOOS = "windows"
-        $env:GOARCH = $Arch
-        go build -trimpath -ldflags "-s -w -H=windowsgui" -o $uninstExe ./cmd/winuninst
+        $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
+        go tool mygo build `
+            -platform "windows/$Arch" `
+            -skip-installer `
+            -skip-dmg `
+            -version "$PackageVersion" `
+            packaging/windows/uninstall
         if ($LASTEXITCODE -ne 0) { throw "Uninstall.exe 构建失败" }
     } finally {
-        Remove-Item Env:GOOS -ErrorAction SilentlyContinue
-        Remove-Item Env:GOARCH -ErrorAction SilentlyContinue
+        Remove-Item Env:MYGO_LDFLAGS -ErrorAction SilentlyContinue
         Pop-Location
     }
+
+    $RawUninstall = Join-Path $DesktopDir "dist\uninstall\windows-$Arch\BetterHRBUST Uninstall.exe"
+    if (-not (Test-Path $RawUninstall)) {
+        throw "未找到卸载程序输出：$RawUninstall"
+    }
+    Copy-Item $RawUninstall (Join-Path $PayloadDir "Uninstall.exe") -Force
 
     Copy-Item $DesktopExe (Join-Path $PayloadDir "BetterHRBUST.exe") -Force
     Copy-Item $CliExe (Join-Path $PayloadDir "BetterHRBUSTCLI.exe") -Force
@@ -141,4 +149,5 @@ try {
 } finally {
     Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item (Join-Path $DesktopDir "dist\winsetup") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $DesktopDir "dist\uninstall") -Recurse -Force -ErrorAction SilentlyContinue
 }
