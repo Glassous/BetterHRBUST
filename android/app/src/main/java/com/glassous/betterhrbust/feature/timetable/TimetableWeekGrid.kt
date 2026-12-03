@@ -822,7 +822,7 @@ internal fun TimetableGrid(
                                             val cell = block.cell
                                             val isSourceSelected = rescheduleMode && rescheduleSource?.id == cell.id && rescheduleSource.courseName == cell.courseName
                                             val isBeingDragged = draggedCell?.id == cell.id && draggedCell?.courseName == cell.courseName
-                                            val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
+                                            val activeThisWeek = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
                                             val isOngoing = highlightToday &&
                                                 day == todayDay &&
                                                 activeThisWeek &&

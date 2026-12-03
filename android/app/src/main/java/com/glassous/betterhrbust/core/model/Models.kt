@@ -108,6 +108,8 @@ data class TimetableCell(
     val originSummary: String = "",
     val isMovedOut: Boolean = false,
     val movedToLabel: String = "",
+    val isCancelled: Boolean = false,
+    val cancelledId: String = "",
     val isExam: Boolean = false,
     val examProperty: String = "",
     val examTimeText: String = ""

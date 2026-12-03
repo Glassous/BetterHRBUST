@@ -240,14 +240,11 @@ function reset() {
   newSession();
 }
 
-/** 打开/关闭抽屉：每次打开都从新对话开始，历史会话需在"历史对话"里手动进入 */
+/** 打开/关闭抽屉：仅冷启动后首次进入为新对话，关闭再打开保留当前对话 */
 async function toggle(next) {
   const value = typeof next === 'boolean' ? next : !open.value;
-  const opening = value && !open.value;
   open.value = value;
   if (!value) return;
-  // 生成过程中被关掉再打开时保留现场，避免打断正在流式输出的回答
-  if (opening && !streaming.value) newSession();
   await ensureConfig().catch(() => {});
 }
 

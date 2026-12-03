@@ -820,6 +820,16 @@ func (s *State) Navigate(navID string) {
 	if navID == "academic" && s.Academic.SubTab == 1 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
 		s.FetchSkillTests()
 	}
+	if navID == "classrooms" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
+		if !s.Classroom.Options.Ready && !s.Classroom.Options.Busy && s.Classroom.Options.Error == "" {
+			s.FetchClassroomOptions()
+		}
+	}
+	if navID == "evaluation" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
+		if !s.Evaluation.Tasks.Ready && !s.Evaluation.Tasks.Busy && s.Evaluation.Tasks.Error == "" {
+			s.FetchEvaluations()
+		}
+	}
 	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
 		s.RefreshCaptcha()
 	}

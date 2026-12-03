@@ -48,14 +48,23 @@ func buildSettingsCLI(c *ui.Context, s *app.State) {
 					})
 				})
 			})
-			if md3e.Button(c.Key("settings-open-cli-dialog"), "打开命令行设置", md3e.ButtonOptions{
-				Variant:     md3e.ButtonTonal,
-				Size:        tokens.SizeS,
-				LeadingIcon: symbols.Terminal.Draw,
-			}).Clicked() {
-				s.RefreshCLIStatus()
-				s.Settings.CLIDialogOpen = true
-			}
+			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+				if md3e.Button(c.Key("settings-cli-download-skill-outer"), "下载 SKILL", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Download.Draw,
+				}).Clicked() {
+					s.DownloadCLISkill()
+				}
+				if md3e.Button(c.Key("settings-open-cli-dialog"), "打开命令行设置", md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Terminal.Draw,
+				}).Clicked() {
+					s.RefreshCLIStatus()
+					s.Settings.CLIDialogOpen = true
+				}
+			})
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 }
@@ -399,8 +408,6 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 			}
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-	buildClearCacheDialog(c, s)
-	buildFeedbackDialog(c, s)
 }
 
 func buildClearCacheDialog(c *ui.Context, s *app.State) {

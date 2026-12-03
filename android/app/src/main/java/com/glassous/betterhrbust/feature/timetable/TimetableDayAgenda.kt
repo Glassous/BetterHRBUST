@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -86,7 +87,7 @@ internal fun TimetableDayAgenda(
     }
 
     val activeCells = remember(dayCells, selectedWeek) {
-        dayCells.filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
+        dayCells.filter { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
     }
     val inactiveCount = remember(dayCells, activeCells) {
         dayCells.count { !it.isMovedOut } - activeCells.size
@@ -113,14 +114,24 @@ internal fun TimetableDayAgenda(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
-            .padding(top = 8.dp, bottom = LocalBottomContentInset.current + 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val pageBackground = MaterialTheme.colorScheme.background
+    val headerFeatherBrush = remember(pageBackground) {
+        Brush.verticalGradient(
+            0.00f to pageBackground,
+            0.45f to pageBackground.copy(alpha = 0.72f),
+            1.00f to pageBackground.copy(alpha = 0f)
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp)
+                .padding(top = 12.dp, bottom = LocalBottomContentInset.current + 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // 当日摘要条
         Row(
             modifier = Modifier
@@ -267,7 +278,7 @@ internal fun TimetableDayAgenda(
         val haptic = LocalHapticFeedback.current
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 dayCells.forEachIndexed { index, cell ->
-                    val active = AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
+                    val active = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
                     val timeStatus = if (isToday && active && !cell.isMovedOut) {
                         resolveCourseTimeStatus(
                             sectionIndex = cell.sectionIndex,
@@ -303,6 +314,16 @@ internal fun TimetableDayAgenda(
         }
 
         footerContent()
+        }
+
+        // 顶部 12.dp 羽化过渡带，与周视图吸顶星期栏对齐
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .align(Alignment.TopCenter)
+                .background(headerFeatherBrush)
+        )
     }
 }
 

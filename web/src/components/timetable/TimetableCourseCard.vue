@@ -77,6 +77,7 @@
             class="tt-badges flex flex-wrap items-center gap-1 mb-1.5"
           >
             <span v-if="course.isExam" class="tt-tag tt-tag--exam">考试</span>
+            <span v-else-if="course.isCancelled" class="tt-tag">已停课</span>
             <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
             <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">自定</span>
             <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">调课</span>
@@ -116,7 +117,7 @@
           </div>
         </div>
 
-        <div v-if="course.isCustomCourse || course.isRescheduled || (active && !course.isExam)" class="tt-actions">
+        <div v-if="course.isCustomCourse || course.isRescheduled || course.isCancelled || (active && !course.isExam)" class="tt-actions">
           <template v-if="course.isCustomCourse">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('edit', course)">
               <Icon name="edit" customClass="w-3.5 h-3.5" />
@@ -125,6 +126,12 @@
             <button type="button" class="tt-action-btn tt-action-btn--danger" @click.stop="triggerAction('delete', course)">
               <Icon name="trash" customClass="w-3.5 h-3.5" />
               <span>删除</span>
+            </button>
+          </template>
+          <template v-else-if="course.isCancelled">
+            <button type="button" class="tt-action-btn" @click.stop="triggerAction('restore-cancelled', course.cancelledId)">
+              <Icon name="refresh" customClass="w-3.5 h-3.5" />
+              <span>恢复</span>
             </button>
           </template>
           <template v-else-if="course.isRescheduled">
@@ -202,7 +209,8 @@ const emit = defineEmits([
   'reschedule',
   'restore',
   'delete',
-  'hide-week'
+  'hide-week',
+  'restore-cancelled'
 ]);
 
 const { isDark } = useTheme();
@@ -243,6 +251,7 @@ let pendingAfterClose = null;
 
 const hasBadges = computed(() =>
   Boolean(
+    props.course?.isCancelled ||
     props.course?.category === 'lab' ||
     props.course?.category === 'custom' ||
     props.course?.isRescheduled ||

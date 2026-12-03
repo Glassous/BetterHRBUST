@@ -568,7 +568,10 @@ func TestClassroomsCascadeFilterDefaultAndGrid(t *testing.T) {
 	setCampusTestServer(t, s, srv)
 	s.Navigate("classrooms")
 	tt := ui.NewTester(BuildView(s), 1280, 920)
-	clickText(t, tt, "加载校区和教学楼")
+	for i := 0; i < 100 && !s.Classroom.Schedule.Ready; i++ {
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
 	if got := queried.Load(); got != 7 || !s.Classroom.Schedule.Ready {
 		t.Fatalf("classroom cascade should fetch seven days, got %d, %+v", got, s.Classroom.Schedule)
 	}

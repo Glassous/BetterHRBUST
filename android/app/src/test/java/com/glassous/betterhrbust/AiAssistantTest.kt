@@ -259,8 +259,9 @@ class AiAssistantTest {
             sectionMode = SectionMode.COMBINE,
             overrides = overrides
         )
-        assertFalse(week14Cells.any { it.courseName.contains("软件体系结构") })
-        assertTrue(week15Cells.any { it.courseName.contains("软件体系结构") })
+        assertFalse(week14Cells.any { it.courseName.contains("软件体系结构") && !it.isCancelled })
+        assertTrue(week14Cells.any { it.courseName.contains("软件体系结构") && it.isCancelled })
+        assertTrue(week15Cells.any { it.courseName.contains("软件体系结构") && !it.isCancelled })
     }
 
     @Test

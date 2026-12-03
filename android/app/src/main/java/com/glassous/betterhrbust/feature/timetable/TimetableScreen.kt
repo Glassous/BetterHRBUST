@@ -480,7 +480,7 @@ fun TimetableScreen(
     }
 
     fun enterRescheduleWithCourse(cell: TimetableCell) {
-        if (cell.isMovedOut) return
+        if (cell.isMovedOut || cell.isCancelled) return
         closeCourse()
         rescheduleMode = true
         if (AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)) {
@@ -618,7 +618,7 @@ fun TimetableScreen(
             overrides = timetableOverrides,
             exams = exams,
             weekForDate = prefs?.let { p -> p::teachingWeekOn }
-        ).filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
+        ).filter { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
     }
     val daysWithCoursesInSelectedWeek = remember(selectedWeekActiveCells) {
         selectedWeekActiveCells.mapTo(HashSet()) { it.day }
@@ -851,6 +851,17 @@ fun TimetableScreen(
                     )
                     syncWidgetsAndReminders()
                     notifyMessage("已停课第 $selectedWeek 周该节课程")
+                }
+            },
+            onRestoreCancelled = {
+                val cancelId = currentDetail.cancelledId
+                closeCourse()
+                if (cancelId.isNotEmpty()) {
+                    coroutineScope.launch {
+                        academicRepo.removeCancelledCourse(studentId, cancelId)
+                        syncWidgetsAndReminders()
+                        notifyMessage("已恢复课程")
+                    }
                 }
             },
             onDismiss = { closeCourse() }
@@ -2220,6 +2231,7 @@ private fun CourseDetailBottomSheet(
     onReschedule: () -> Unit,
     onRestoreReschedule: () -> Unit,
     onHideThisWeek: () -> Unit,
+    onRestoreCancelled: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colorKey = remember(cell) {
@@ -2231,7 +2243,7 @@ private fun CourseDetailBottomSheet(
         )
     }
     val active = remember(cell, selectedWeek) {
-        AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
+        !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
     }
     val colors: CourseCardColors = remember(colorKey, isDark, active) {
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = !active)
@@ -2242,7 +2254,7 @@ private fun CourseDetailBottomSheet(
         sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        val hasBottomActions = !cell.isExam && (cell.isCustomCourse || cell.isRescheduled || active)
+        val hasBottomActions = !cell.isExam && (cell.isCustomCourse || cell.isRescheduled || cell.isCancelled || active)
         val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
         val infoShape = sheetMetrics.concentricCardShape(
             if (hasBottomActions) FloatingSheetSectionPosition.Middle else FloatingSheetSectionPosition.Bottom,
@@ -2469,6 +2481,16 @@ private fun CourseDetailBottomSheet(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     onClick = onRestoreReschedule,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            cell.isCancelled -> {
+                                DetailActionChip(
+                                    label = "恢复",
+                                    icon = Icons.Default.Refresh,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = onRestoreCancelled,
                                     modifier = Modifier.weight(1f)
                                 )
                             }

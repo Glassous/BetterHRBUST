@@ -355,6 +355,7 @@
                     @restore="onRestoreReschedule"
                     @delete="onDeleteCustomCourse"
                     @hide-week="onHideCourseThisWeek"
+                    @restore-cancelled="onRestoreCancelledCourse"
                   />
                   <button
                     v-if="rescheduleMode && rescheduleSource && isValidRescheduleTarget(mobileSelectedDay, slot.period)"
@@ -521,6 +522,7 @@
                   @restore="onRestoreReschedule"
                   @delete="onDeleteCustomCourse"
                   @hide-week="onHideCourseThisWeek"
+                  @restore-cancelled="onRestoreCancelledCourse"
                 />
 
                 <!-- 快捷加课按钮（悬停/聚焦显示，触屏设备常驻可见） -->
@@ -845,7 +847,7 @@ function nextWeek() {
 }
 
 function isCourseActiveThisWeek(course) {
-  return isCourseActiveInWeek(course, selectedWeek.value);
+  return !course?.isCancelled && isCourseActiveInWeek(course, selectedWeek.value);
 }
 
 function pickWeek(week) {

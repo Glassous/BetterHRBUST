@@ -330,7 +330,7 @@ func buildCourseEditActions(c *ui.Context, s *app.State, cell model.TimetableCel
 				s.OpenTimetableOverrides()
 			}
 		case cell.IsCancelled:
-			if md3e.Button(c.Key("tt-course-restore"), "恢复上课", md3e.ButtonOptions{
+			if md3e.Button(c.Key("tt-course-restore"), "恢复", md3e.ButtonOptions{
 				Variant:     md3e.ButtonFilled,
 				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Replay.Draw,

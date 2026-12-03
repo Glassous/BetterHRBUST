@@ -358,15 +358,16 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 
-		buildSettingsServices(c, s)
 		buildSettingsCLI(c, s)
+		buildSettingsServices(c, s)
 		buildSettingsUninstall(c, s)
-
-		// 超大弹窗：具体风格设置 / AI 学业助手 / 命令行模式
-		buildSettingsMonetDialog(c, s)
-		buildSettingsAIDialog(c, s)
-		buildSettingsCLIDialog(c, s)
 	})
+	// 弹窗统一放在 pageContainer 外层，避免 0x0 锚点参与 Gap(16) 产生多余间距
+	buildSettingsMonetDialog(c, s)
+	buildSettingsAIDialog(c, s)
+	buildSettingsCLIDialog(c, s)
+	buildClearCacheDialog(c, s)
+	buildFeedbackDialog(c, s)
 }
 
 func themeColorSourceLabel(src theme.ColorSource) string {
