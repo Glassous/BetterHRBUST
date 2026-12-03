@@ -10,6 +10,7 @@ package query
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -105,6 +106,8 @@ type Options struct {
 	Day *int
 	// Today 只看今天剩余的课。
 	Today bool
+	// SingleDay 只看基准日期当天的课程（CLI `--date` / `--today` 使用）。
+	SingleDay bool
 	// Base 使用小节课表。
 	Base bool
 	// IncludeInactive 保留非本周课程。
@@ -115,6 +118,10 @@ type Options struct {
 	Date *academic.Date
 	// Course 课程关键字。
 	Course string
+	// Year 成绩学年筛选。
+	Year string
+	// Term 成绩学期筛选。
+	Term string
 	// Property 选课属性筛选。
 	Property *academic.Property
 	// Failed 只看挂科。
@@ -163,10 +170,18 @@ func (s *Service) anchor(options Options) (academic.Date, bool) {
 	return s.Clock.Today, true
 }
 
-// dayCourses 返回某天的课程。
+// dayCourses 返回某天的课程（默认大节且不按课程筛选）。
 func (s *Service) dayCourses(date academic.Date, dropEnded bool) []model.TimetableCell {
 	week, ok := academic.TeachingWeekOn(date)
 	if !ok {
+		return nil
+	}
+	return s.dayCoursesInWeek(date, week, false, dropEnded, "")
+}
+
+// dayCoursesInWeek 返回指定日期与教学周的课程，支持大小节、已下课过滤与课程关键字筛选。
+func (s *Service) dayCoursesInWeek(date academic.Date, week int, base bool, dropEnded bool, courseKeyword string) []model.TimetableCell {
+	if week <= 0 {
 		return nil
 	}
 	weekday := date.Weekday()
@@ -174,13 +189,14 @@ func (s *Service) dayCourses(date academic.Date, dropEnded bool) []model.Timetab
 	if dropEnded {
 		minutes = s.Clock.MinuteOfDay
 	}
+	keyword := strings.TrimSpace(courseKeyword)
 
 	cells := make([]model.TimetableCell, 0, 8)
-	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
+	table := academic.NormalizeTimetable(s.Snapshot.Timetable(base))
 	effectiveCells := academic.BuildEffectiveTimetableCells(
 		table.Cells,
 		week,
-		false,
+		base,
 		s.Snapshot.Reschedules(),
 		s.Snapshot.CustomCourses(),
 		s.Snapshot.CancelledCourses(),
@@ -189,7 +205,10 @@ func (s *Service) dayCourses(date academic.Date, dropEnded bool) []model.Timetab
 		if cell.IsMovedOut || cell.IsCancelled || cell.Day != weekday || !academic.IsCourseActiveInWeek(cell.Weeks, week) {
 			continue
 		}
-		if dropEnded && academic.HasCombineSlotEnded(cell.SectionIndex, minutes) {
+		if keyword != "" && !containsFold(cell.CourseName, keyword) && !containsFold(cell.CourseID, keyword) {
+			continue
+		}
+		if dropEnded && !base && academic.HasCombineSlotEnded(cell.SectionIndex, minutes) {
 			continue
 		}
 		cells = append(cells, cell)

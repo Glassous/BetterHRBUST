@@ -89,6 +89,10 @@ type TimetableData struct {
 	CurrentWeek   int                      `json:"currentWeek"`
 	TeachingWeeks int                      `json:"teachingWeeks"`
 	Base          bool                     `json:"base"`
+	Today         bool                     `json:"today"`
+	Date          string                   `json:"date"`
+	SingleDay     bool                     `json:"singleDay"`
+	CourseFilter  *string                  `json:"courseFilter"`
 	Holiday       bool                     `json:"holiday"`
 	Days          []DayBlock               `json:"days"`
 	Unarranged    []model.UnarrangedCourse `json:"unarranged"`
@@ -98,11 +102,18 @@ type TimetableData struct {
 //
 // 周次优先级：`--week` > 当前教学周 > 第 1 周（假期时）。
 //
-// `--day` 只保留指定星期；`--today` 只保留今天的剩余课程（与概览页同口径）。
+// `--day` 只保留指定星期；`--today` 只保留今天的剩余课程（与概览页同口径）；
+// `SingleDay`（CLI `--date` / `--today`）返回基准日单天视图。
 func (s *Service) Timetable(options Options) TimetableData {
 	today, isToday := s.anchor(options)
 	currentWeek, hasWeek := academic.TeachingWeekOn(today)
 	teachingWeeks := academic.TeachingWeeks(today)
+	keyword := strings.TrimSpace(options.Course)
+	var courseFilter *string
+	if keyword != "" {
+		value := keyword
+		courseFilter = &value
+	}
 
 	week := currentWeek
 	if !hasWeek {
@@ -139,29 +150,47 @@ func (s *Service) Timetable(options Options) TimetableData {
 			if !options.IncludeInactive && !(options.IncludeOverrides && override) && !academic.IsCourseActiveInWeek(cell.Weeks, week) {
 				continue
 			}
+			if keyword != "" && !containsFold(cell.CourseName, keyword) && !containsFold(cell.CourseID, keyword) {
+				continue
+			}
 			block.Courses = append(block.Courses, cell)
 		}
 		sortBySection(block.Courses)
 		days = append(days, block)
 	}
 
+	singleDay := options.Today || options.SingleDay
 	var unarranged []model.UnarrangedCourse
-	if options.Today {
-		// 「今天的剩余课程」是一个列表，不是一周网格：共用当天筛选逻辑。
-		remaining := s.dayCourses(today, isToday)
+	if singleDay {
+		// 单日视图（「今日剩余课程」或 `--date` 指定某天）：共用当天筛选逻辑。
+		dropEnded := options.Today && isToday && !options.Base
+		var remaining []model.TimetableCell
+		if hasWeek || options.Week != nil {
+			remaining = s.dayCoursesInWeek(today, week, options.Base, dropEnded, keyword)
+		}
+		if remaining == nil {
+			remaining = []model.TimetableCell{}
+		}
 		days = []DayBlock{{
 			Day:     today.Weekday(),
 			Weekday: WeekdayNames[today.Weekday()],
 			Date:    today.String(),
 			Courses: remaining,
 		}}
-		week = currentWeek
+		if options.Week == nil {
+			week = currentWeek
+		}
 	} else if options.Day != nil {
 		if *options.Day >= 1 && *options.Day <= 7 {
 			days = days[*options.Day-1 : *options.Day]
 		}
 	} else {
-		unarranged = table.Unarranged
+		for _, course := range table.Unarranged {
+			if keyword != "" && !containsFold(course.CourseName, keyword) && !containsFold(course.CourseID, keyword) {
+				continue
+			}
+			unarranged = append(unarranged, course)
+		}
 	}
 	if unarranged == nil {
 		unarranged = []model.UnarrangedCourse{}
@@ -172,6 +201,10 @@ func (s *Service) Timetable(options Options) TimetableData {
 		CurrentWeek:   currentWeek,
 		TeachingWeeks: teachingWeeks,
 		Base:          options.Base,
+		Today:         options.Today,
+		Date:          today.String(),
+		SingleDay:     singleDay,
+		CourseFilter:  courseFilter,
 		Holiday:       !hasWeek,
 		Days:          days,
 		Unarranged:    unarranged,
@@ -218,9 +251,17 @@ type FiltersBlock struct {
 func (s *Service) Scores(options Options) ScoresData {
 	all := s.Snapshot.Scores()
 
+	yearKeyword := strings.TrimSpace(options.Year)
+	termKeyword := strings.TrimSpace(options.Term)
 	keyword := strings.TrimSpace(options.Course)
 	records := make([]model.ScoreRecord, 0, len(all))
 	for _, record := range all {
+		if yearKeyword != "" && !strings.Contains(record.Year, yearKeyword) {
+			continue
+		}
+		if termKeyword != "" && !strings.Contains(record.Term, termKeyword) {
+			continue
+		}
 		if keyword != "" && !containsFold(record.CourseName, keyword) &&
 			!containsFold(record.CourseID, keyword) {
 			continue
@@ -245,7 +286,15 @@ func (s *Service) Scores(options Options) ScoresData {
 		})
 	}
 
-	var courseFilter *string
+	var yearFilter, termFilter, courseFilter *string
+	if yearKeyword != "" {
+		value := yearKeyword
+		yearFilter = &value
+	}
+	if termKeyword != "" {
+		value := termKeyword
+		termFilter = &value
+	}
 	if keyword != "" {
 		value := keyword
 		courseFilter = &value
@@ -263,6 +312,8 @@ func (s *Service) Scores(options Options) ScoresData {
 		Total:        len(all),
 		DedupedCount: len(courses),
 		Filters: FiltersBlock{
+			Year:     yearFilter,
+			Term:     termFilter,
 			Course:   courseFilter,
 			Property: propertyFilter,
 			Failed:   options.Failed,
@@ -286,10 +337,14 @@ func sortScores(records []model.ScoreRecord) []model.ScoreRecord {
 
 // ExamsData 是考试载荷。
 type ExamsData struct {
-	Date  string           `json:"date"`
-	All   bool             `json:"all"`
-	Days  int              `json:"days"`
-	Exams []ExamWithStatus `json:"exams"`
+	Date         string           `json:"date"`
+	Filter       string           `json:"filter"`
+	All          bool             `json:"all"`
+	Days         int              `json:"days"`
+	WindowDays   *int             `json:"windowDays"`
+	CourseFilter *string          `json:"courseFilter"`
+	Total        int              `json:"total"`
+	Exams        []ExamWithStatus `json:"exams"`
 }
 
 // Exams 组装考试数据。
@@ -299,14 +354,42 @@ func (s *Service) Exams(options Options) ExamsData {
 	if options.Days != nil {
 		days = *options.Days
 	}
+	filter := "recent"
+	var windowDays *int
 	list := s.recentExams(today, days)
 	if options.All {
+		filter = "all"
 		list = s.allExams(today)
+	} else {
+		copied := days
+		windowDays = &copied
+	}
+	keyword := strings.TrimSpace(options.Course)
+	var courseFilter *string
+	if keyword != "" {
+		value := keyword
+		courseFilter = &value
+		filtered := make([]ExamWithStatus, 0, len(list))
+		for _, item := range list {
+			if containsFold(item.Exam.CourseName, keyword) || containsFold(item.Exam.CourseID, keyword) {
+				filtered = append(filtered, item)
+			}
+		}
+		list = filtered
 	}
 	if list == nil {
 		list = []ExamWithStatus{}
 	}
-	return ExamsData{Date: today.String(), All: options.All, Days: days, Exams: list}
+	return ExamsData{
+		Date:         today.String(),
+		Filter:       filter,
+		All:          options.All,
+		Days:         days,
+		WindowDays:   windowDays,
+		CourseFilter: courseFilter,
+		Total:        len(s.Snapshot.Exams()),
+		Exams:        list,
+	}
 }
 
 // PlanData 是培养方案载荷。
