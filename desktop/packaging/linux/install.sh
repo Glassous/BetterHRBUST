@@ -155,6 +155,18 @@ for required in betterhrbust betterhrbust.desktop betterhrbust.png; do
   fi
 done
 
+if [ "$SCOPE" = "all" ]; then
+  if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' better-hrbust 2>/dev/null | grep -q "install ok installed"; then
+    printf '检测到旧版 Tauri DEB 包（better-hrbust），正在自动卸载（保留用户本地缓存）...\n'
+    dpkg -r better-hrbust >/dev/null 2>&1 || true
+  fi
+  if command -v rpm >/dev/null 2>&1 && rpm -q better-hrbust >/dev/null 2>&1; then
+    printf '检测到旧版 Tauri RPM 包（better-hrbust），正在自动卸载（保留用户本地缓存）...\n'
+    rpm -e better-hrbust >/dev/null 2>&1 || true
+  fi
+fi
+rm -f "$SHARE_DIR/applications/BetterHRBUST.desktop"
+
 mkdir -p "$APP_DIR" "$BIN_DIR" "$(dirname "$DESKTOP_FILE")" "$(dirname "$ICON_FILE")"
 
 cp "$SCRIPT_DIR/betterhrbust" "$APP_DIR/betterhrbust"

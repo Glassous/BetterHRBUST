@@ -94,7 +94,7 @@ func TestPackLinuxProducesTarballDebAndRPM(t *testing.T) {
 	}
 	ctlFiles := readDebMemberTar(t, cliDeb, "control.tar.gz")
 	ctl := ctlFiles["./control"]
-	if !strings.Contains(ctl, "Package: betterhrbust-cli\n") || strings.Contains(ctl, "webkit") {
+	if !strings.Contains(ctl, "Package: betterhrbust-cli\n") || !strings.Contains(ctl, "Replaces: better-hrbust") || strings.Contains(ctl, "webkit") {
 		t.Fatalf("CLI control 内容异常：\n%s", ctl)
 	}
 	dataFiles := readDebMemberTar(t, cliDeb, "data.tar.gz")

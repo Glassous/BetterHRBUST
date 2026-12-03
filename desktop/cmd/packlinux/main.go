@@ -116,6 +116,7 @@ func Run(opts Options) error {
 		aliasName:   "betterhrbust-cli",
 		summary:     "BetterHRBUST command-line tool (query & sync HRBUST academic data)",
 		description: "Standalone CLI for querying and syncing Harbin University of Science and Technology academic cache.",
+		debReplaces: "better-hrbust (<< 2.0.0~)",
 		binary:      cliBin,
 		version:     opts.Version,
 		goarch:      opts.Arch,
@@ -210,6 +211,7 @@ type binPackageSpec struct {
 	aliasName   string
 	summary     string
 	description string
+	debReplaces string
 	binary      []byte
 	version     string
 	goarch      string
@@ -231,9 +233,13 @@ func writeBinaryDeb(outPath string, spec binPackageSpec) error {
 	fmt.Fprintf(&md5sums, "%x  %s\n", md5.Sum(spec.binary), binTarget)
 
 	installedKB := (len(spec.binary) + 1023) / 1024
+	replacesLine := ""
+	if spec.debReplaces != "" {
+		replacesLine = fmt.Sprintf("Replaces: %s\n", spec.debReplaces)
+	}
 	controlText := fmt.Sprintf(
-		"Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nRecommends: betterhrbust\nSection: utils\nPriority: optional\nDescription: %s\n %s\n",
-		spec.pkgName, debVersion(spec.version), spec.debArch, maintainer, installedKB, spec.summary, spec.description,
+		"Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nRecommends: betterhrbust\n%sSection: utils\nPriority: optional\nDescription: %s\n %s\n",
+		spec.pkgName, debVersion(spec.version), spec.debArch, maintainer, installedKB, replacesLine, spec.summary, spec.description,
 	)
 	ctl := newDebTarGz()
 	ctl.file("control", []byte(controlText), 0o644)

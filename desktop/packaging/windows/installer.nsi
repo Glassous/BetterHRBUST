@@ -48,6 +48,9 @@ Var InstallScope
 Var SkipScopePage
 Var ScopeRadioUser
 Var ScopeRadioAll
+Var TauriUninstallExe
+Var TauriInstallDir
+Var TauriScope
 
 ; 页面顺序：欢迎 → 安装范围（权限墙） → 可选组件 → 安装目录 → 安装进度 → 完成
 !insertmacro MUI_PAGE_WELCOME
@@ -99,12 +102,138 @@ FunctionEnd
 !insertmacro DefineHasCmdSwitch ""
 !insertmacro DefineHasCmdSwitch "un."
 
+Function ExtractExeFromReg
+  Exch $0
+  Push $1
+  Push $2
+  ${If} $0 != ""
+    StrCpy $1 $0 1
+    ${If} $1 == '"'
+      StrCpy $0 $0 "" 1
+      StrCpy $1 0
+      StrLen $2 $0
+      loop_quote:
+        IntCmp $1 $2 done_quote done_quote
+        Push $3
+        StrCpy $3 $0 1 $1
+        ${If} $3 == '"'
+          Pop $3
+          StrCpy $0 $0 $1
+          Goto done_quote
+        ${EndIf}
+        Pop $3
+        IntOp $1 $1 + 1
+        Goto loop_quote
+      done_quote:
+    ${EndIf}
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Exch $0
+FunctionEnd
+
+Function TrimTrailingSlash
+  Exch $0
+  Push $1
+  StrLen $1 $0
+  ${If} $1 > 3
+    IntOp $1 $1 - 1
+    StrCpy $1 $0 1 $1
+    ${If} $1 == "\"
+      StrCpy $0 $0 -1
+    ${EndIf}
+  ${EndIf}
+  Pop $1
+  Exch $0
+FunctionEnd
+
+; 探测旧版 Tauri 安装（HKCU / HKLM 64/32 位 Uninstall\BetterHRBUST，以及默认目录兜底）
+Function DetectLegacyTauri
+  StrCpy $TauriUninstallExe ""
+  StrCpy $TauriInstallDir ""
+  StrCpy $TauriScope ""
+
+  ; 1. 先查 HKCU（Tauri 默认 currentUser 安装）
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "UninstallString"
+  ${If} $0 != ""
+    Push $0
+    Call ExtractExeFromReg
+    Pop $0
+    ${If} $0 != ""
+    ${AndIf} ${FileExists} "$0"
+      StrCpy $TauriUninstallExe $0
+      StrCpy $TauriScope "user"
+      ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "InstallLocation"
+      ${If} $1 == ""
+        ${GetParent} "$0" $1
+      ${EndIf}
+      Push $1
+      Call TrimTrailingSlash
+      Pop $TauriInstallDir
+      Return
+    ${EndIf}
+  ${EndIf}
+
+  ; 2. 再查 HKLM（64 位视图与 32 位兼容视图）
+  ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "UninstallString"
+  ${If} $0 != ""
+    Push $0
+    Call ExtractExeFromReg
+    Pop $0
+    ${If} $0 != ""
+    ${AndIf} ${FileExists} "$0"
+      StrCpy $TauriUninstallExe $0
+      StrCpy $TauriScope "all"
+      ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "InstallLocation"
+      ${If} $1 == ""
+        ${GetParent} "$0" $1
+      ${EndIf}
+      Push $1
+      Call TrimTrailingSlash
+      Pop $TauriInstallDir
+      Return
+    ${EndIf}
+  ${EndIf}
+
+  SetRegView 32
+  ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "UninstallString"
+  ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "InstallLocation"
+  SetRegView 64
+  ${If} $0 != ""
+    Push $0
+    Call ExtractExeFromReg
+    Pop $0
+    ${If} $0 != ""
+    ${AndIf} ${FileExists} "$0"
+      StrCpy $TauriUninstallExe $0
+      StrCpy $TauriScope "all"
+      ${If} $1 == ""
+        ${GetParent} "$0" $1
+      ${EndIf}
+      Push $1
+      Call TrimTrailingSlash
+      Pop $TauriInstallDir
+      Return
+    ${EndIf}
+  ${EndIf}
+
+  ; 3. 默认路径兜底：Tauri 默认写在 %LOCALAPPDATA%\BetterHRBUST\uninstall.exe
+  ${If} ${FileExists} "$LOCALAPPDATA\${APP_NAME}\uninstall.exe"
+    StrCpy $TauriUninstallExe "$LOCALAPPDATA\${APP_NAME}\uninstall.exe"
+    StrCpy $TauriInstallDir "$LOCALAPPDATA\${APP_NAME}"
+    StrCpy $TauriScope "user"
+  ${EndIf}
+FunctionEnd
+
 Function ApplyScopeDefaults
   ${If} $InstallScope == "all"
     SetShellVarContext all
     ReadRegStr $0 HKLM "${APP_UNINST_KEY}" "InstallLocation"
     ${If} $0 != ""
       StrCpy $INSTDIR $0
+    ${ElseIf} $TauriInstallDir != ""
+    ${AndIf} $TauriScope == "all"
+      StrCpy $INSTDIR $TauriInstallDir
     ${Else}
       StrCpy $INSTDIR "$PROGRAMFILES64\${APP_NAME}"
     ${EndIf}
@@ -114,6 +243,9 @@ Function ApplyScopeDefaults
     ReadRegStr $0 HKCU "${APP_UNINST_KEY}" "InstallLocation"
     ${If} $0 != ""
       StrCpy $INSTDIR $0
+    ${ElseIf} $TauriInstallDir != ""
+    ${AndIf} $TauriScope != "all"
+      StrCpy $INSTDIR $TauriInstallDir
     ${Else}
       StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${APP_NAME}"
     ${EndIf}
@@ -124,6 +256,7 @@ Function .onInit
   SetRegView 64
   StrCpy $InstallScope "user"
   StrCpy $SkipScopePage "0"
+  Call DetectLegacyTauri
 
   Push "/SKIP_SCOPE"
   Call HasCmdSwitch
@@ -165,6 +298,9 @@ Function .onInit
     ${If} $0 != ""
     ${AndIf} $1 == ""
       StrCpy $InstallScope "all"
+    ${ElseIf} $TauriScope == "all"
+    ${AndIf} $1 == ""
+      StrCpy $InstallScope "all"
     ${EndIf}
   ${EndIf}
   Call ApplyScopeDefaults
@@ -185,18 +321,28 @@ Function ScopePageCreate
   ${NSD_CreateLabel} 0u 4u 290u 20u "BetterHRBUST 默认推荐为当前用户安装（无需管理员权限）。如需让所有 Windows 账户共享程序与命令行，请选择全部用户安装。"
   Pop $0
 
-  ${NSD_CreateRadioButton} 10u 34u 270u 14u "给我安装（仅当前用户，推荐）"
+  ${NSD_CreateRadioButton} 10u 30u 270u 14u "给我安装（仅当前用户，推荐）"
   Pop $ScopeRadioUser
   ${NSD_AddStyle} $ScopeRadioUser ${WS_GROUP}
 
-  ${NSD_CreateLabel} 24u 50u 260u 22u "安装到 %LOCALAPPDATA%\Programs\${APP_NAME}，不需要 UAC 管理员授权；命令行加入当前用户 PATH。"
+  ${If} $TauriInstallDir != ""
+  ${AndIf} $TauriScope != "all"
+    ${NSD_CreateLabel} 24u 46u 260u 22u "无需 UAC 授权；检测到旧版 Tauri 安装于 $TauriInstallDir，将自动卸载旧版并安装到同目录。"
+  ${Else}
+    ${NSD_CreateLabel} 24u 46u 260u 22u "安装到 %LOCALAPPDATA%\Programs\${APP_NAME}，不需要 UAC 管理员授权；命令行加入当前用户 PATH。"
+  ${EndIf}
   Pop $0
 
-  ${NSD_CreateRadioButton} 10u 82u 270u 14u "给全部用户安装（需要管理员权限）"
+  ${NSD_CreateRadioButton} 10u 76u 270u 14u "给全部用户安装（需要管理员权限）"
   Pop $ScopeRadioAll
 
-  ${NSD_CreateLabel} 24u 98u 260u 22u "安装到 Program Files\${APP_NAME}，点击“下一步”时将触发 UAC 提权并配置系统级 PATH 与快捷方式。"
+  ${NSD_CreateLabel} 24u 92u 260u 22u "安装到 Program Files\${APP_NAME}，点击“下一步”时将触发 UAC 提权并配置系统级 PATH 与快捷方式。"
   Pop $0
+
+  ${If} $TauriInstallDir != ""
+    ${NSD_CreateLabel} 0u 122u 290u 16u "迁移提示：旧版数据（%APPDATA%\${APP_ID}）会自动保留，无需重新登录。"
+    Pop $0
+  ${EndIf}
 
   ${If} $InstallScope == "all"
     ${NSD_Check} $ScopeRadioAll
@@ -238,6 +384,9 @@ Function OwnFolder
     ReadRegStr $0 HKCU "${APP_UNINST_KEY}" "InstallLocation"
   ${EndIf}
   StrCmp $0 $INSTDIR done
+  ${If} $TauriInstallDir != ""
+    StrCmp $TauriInstallDir $INSTDIR done
+  ${EndIf}
   ${GetFileName} $INSTDIR $0
   StrCmp $0 "${APP_NAME}" done
   ${DirState} $INSTDIR $0
@@ -245,6 +394,36 @@ Function OwnFolder
   StrCpy $INSTDIR "$INSTDIR\${APP_NAME}"
   done:
   Pop $0
+FunctionEnd
+
+; 同步执行旧版 Tauri 卸载程序（_?= 保证等待卸载彻底完成后再覆盖安装同目录）
+Function UninstallLegacyTauri
+  ${If} $TauriUninstallExe == ""
+  ${OrIfNot} ${FileExists} "$TauriUninstallExe"
+    Return
+  ${EndIf}
+
+  DetailPrint "检测到旧版 Tauri 安装（$TauriInstallDir），正在先执行卸载（保留个人缓存数据）..."
+  ClearErrors
+  ${If} $TauriScope == "all"
+    UserInfo::GetAccountType
+    Pop $1
+    ${If} $1 == "Admin"
+      ExecWait '"$TauriUninstallExe" /S _?=$TauriInstallDir' $0
+    ${Else}
+      ExecShellWait "runas" "$TauriUninstallExe" "/S _?=$TauriInstallDir" SW_SHOWNORMAL
+    ${EndIf}
+  ${Else}
+    ExecWait '"$TauriUninstallExe" /S _?=$TauriInstallDir' $0
+  ${EndIf}
+
+  Sleep 300
+  Delete "$TauriUninstallExe"
+  ${If} $TauriInstallDir != ""
+  ${AndIf} $TauriInstallDir != $INSTDIR
+    RMDir "$TauriInstallDir"
+  ${EndIf}
+  StrCpy $TauriUninstallExe ""
 FunctionEnd
 
 ; 结束正在从安装目录运行的 BetterHRBUST / CLI / TUI 进程
@@ -320,6 +499,12 @@ Section "桌面应用（BetterHRBUST 图形界面）" SecDesktop
   Call OwnFolder
   Push "$INSTDIR"
   Call CloseApp
+  ${If} $TauriInstallDir != ""
+  ${AndIf} $TauriInstallDir != $INSTDIR
+    Push "$TauriInstallDir"
+    Call CloseApp
+  ${EndIf}
+  Call UninstallLegacyTauri
   SetOutPath "$INSTDIR"
   File "${DESKTOP_EXE}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
