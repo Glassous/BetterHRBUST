@@ -929,6 +929,16 @@ p {
   border-radius: 8px;
 }
 
+.shot-media.desktop-media {
+  padding: 0;
+}
+
+.shot-media.desktop-media img {
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+}
+
 /* 图片放大 Lightbox Dialog */
 dialog.lightbox {
   border: 1px solid var(--line);

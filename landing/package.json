@@ -5,9 +5,10 @@
   "type": "module",
   "description": "BetterHRBUST 介绍页 - 现代化哈理工教务在线 · 四端同源",
   "scripts": {
+    "capture:desktop": "node scripts/capture-desktop.mjs",
     "capture:tui": "node scripts/capture-tui.mjs",
     "capture:android": "node scripts/capture-android.mjs",
-    "capture:all": "npm run capture:tui && npm run capture:android",
+    "capture:all": "npm run capture:desktop && npm run capture:tui && npm run capture:android",
     "test:browser": "node scripts/test-browser.cjs",
     "test:build": "node scripts/test-build.mjs",
     "dev": "vite",

@@ -13,7 +13,6 @@ import {
   WINDOWS_PORTABLE,
   WINDOWS_SETUP
 } from './links.js'
-import ClientDemo from './ClientDemo.vue'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -24,7 +23,7 @@ const pageRoot = ref(null)
 const lightboxRef = ref(null)
 const lightboxData = ref({ title: '', src: '', alt: '' })
 const letters = Array.from('BetterHRBUST')
-const ghostLines = ['校园日常，清晰有序', '五端同源，本地优先', '把注意力，留给学习']
+const ghostLines = ['校园日常，清晰有序', '多端同源，本地优先', '把注意力，留给学习']
 
 let motion
 let tocObserver
@@ -60,8 +59,8 @@ const features = [
     title: '一周节奏，心中有数。',
     desc: '按周次切换课程安排，区分单双周与实验学时，标注未排课课程。打开课表，就知道今天该去哪栋教学楼。',
     tags: ['单双周过滤', '当日时间轴', '桌面小组件'],
-    webView: 'timetable',
-    webLabel: 'Web / 桌面端 · 课表视图',
+    desktopShot: (isDark) => `screenshots/desktop-timetable-${isDark ? 'dark' : 'light'}.png`,
+    desktopLabel: '桌面端 · 课表视图',
     androidShot: (isDark) => `screenshots/android-timetable-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · 原生课表',
     tuiShot: (isDark) => `screenshots/tui-timetable-${isDark ? 'dark' : 'light'}.png`,
@@ -74,8 +73,8 @@ const features = [
     title: '每一份努力，都有清晰的刻度。',
     desc: '采用哈理工官方五分制绩点口径，必修课独立统计，自动合并重修与补考记录，并提供学位绩点、推免资格自检与挂科学分预警。',
     tags: ['五分制 GPA', '学位绩点算法', '必修课口径'],
-    webView: 'gpa',
-    webLabel: 'Web / 桌面端 · 成绩分析',
+    desktopShot: (isDark) => `screenshots/desktop-scores-${isDark ? 'dark' : 'light'}.png`,
+    desktopLabel: '桌面端 · 成绩分析',
     androidShot: (isDark) => `screenshots/android-scores-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · 成绩与明细',
     tuiShot: (isDark) => `screenshots/tui-scores-${isDark ? 'dark' : 'light'}.png`,
@@ -88,8 +87,8 @@ const features = [
     title: '毕业进度与考场座位，一并掌握。',
     desc: '与教务培养方案课组对齐，按已通过课程实时归集学分进度；临近考试自动计算倒计时，考场与座号清晰展示。',
     tags: ['课组学分核对', '考试倒计时', '考场与座号'],
-    webView: 'plan',
-    webLabel: 'Web / 桌面端 · 培养方案',
+    desktopShot: (isDark) => `screenshots/desktop-plan-${isDark ? 'dark' : 'light'}.png`,
+    desktopLabel: '桌面端 · 培养方案',
     androidShot: (isDark) => `screenshots/android-exams-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · 考试日程',
     tuiShot: (isDark) => `screenshots/tui-plan-${isDark ? 'dark' : 'light'}.png`,
@@ -102,8 +101,8 @@ const features = [
     title: '常用表格与教务公告，离线也能查。',
     desc: '收录教务处公开下载栏目的 97 条资料索引，支持分类与标题搜索；同步展示教学公告与通知详情，重要安排不错过。',
     tags: ['9 个资料分类', '教务公告同步', '离线索引'],
-    webView: 'resources',
-    webLabel: 'Web / 桌面端 · 资料查找',
+    desktopShot: (isDark) => `screenshots/desktop-resources-${isDark ? 'dark' : 'light'}.png`,
+    desktopLabel: '桌面端 · 资料查找',
     androidShot: (isDark) => `screenshots/android-notices-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · 教学公告',
     tuiShot: (isDark) => `screenshots/tui-notices-${isDark ? 'dark' : 'light'}.png`,
@@ -114,10 +113,10 @@ const features = [
     id: 'feat-ai',
     number: '05 / 对话式 AI 教务助手',
     title: '用自然语言提问，也能安全改写课表。',
-    desc: 'Android 端支持语音、打字与通知截图识别，生成确认卡片后写入本地覆盖层；Web、桌面端与 TUI 共用只读工具集，学籍字段在离开进程前固定打码。',
+    desc: 'Android 端支持语音、打字与通知截图识别，生成确认卡片后写入本地覆盖层；桌面端与 TUI 共用只读工具集，学籍字段在离开进程前固定打码。',
     tags: ['只读函数调用', '截图识别加课', '学籍本地打码'],
-    webView: 'ai',
-    webLabel: 'Web / 桌面端 · AI 对话助手',
+    desktopShot: (isDark) => `screenshots/desktop-ai-${isDark ? 'dark' : 'light'}.png`,
+    desktopLabel: '桌面端 · AI 对话助手',
     androidShot: (isDark) => `screenshots/android-ai-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · AI 对话助手',
     tuiShot: (isDark) => `screenshots/tui-chat-${isDark ? 'dark' : 'light'}.png`,
@@ -131,7 +130,7 @@ const features = [
     desc: '基于 Go 与 Charm 构建的 11 页卡片栅格终端客户端，支持半块真彩色验证码独立登录、三套主题与三档字形，并与桌面端共用本地缓存与 --json 命令行输出。',
     tags: ['独立登录同步', '半块字符验证码', '--json CLI'],
     cliMock: true,
-    webLabel: 'BetterHRBUSTCLI · 命令行模式',
+    desktopLabel: 'BetterHRBUSTCLI · 命令行模式',
     androidShot: (isDark) => `screenshots/android-scores-${isDark ? 'dark' : 'light'}.png`,
     androidLabel: 'Android · 移动学业',
     tuiShot: (isDark) => `screenshots/tui-exams-${isDark ? 'dark' : 'light'}.png`,
@@ -144,8 +143,8 @@ const taglineTokens = [
   '100%',
   '真实教务直连，',
   '数据只存本机。',
-  '五端同一口径，',
-  '从浏览器到终端都一样顺手。'
+  '多端同一口径，',
+  '从桌面端到终端都一样顺手。'
 ]
 
 const platforms = [
@@ -241,8 +240,8 @@ const faqs = [
     a: '不需要记住先后顺序。TUI 与桌面端共用同一份本地缓存与会话状态；也可以直接在终端第 9 页通过半块真彩色验证码独立登录并全量同步。'
   },
   {
-    q: '为什么桌面端和网页版需要单独接入 AI API Key？',
-    a: '项目本身不提供公共模型代理服务，你可以填入 DeepSeek、OpenAI 或本地 Ollama 等兼容接口。桌面端通过本地同源代理转发，密钥不会暴露给前端脚本。'
+    q: '为什么桌面端和 TUI 需要单独接入 AI API Key？',
+    a: '项目本身不提供公共模型代理服务，你可以填入 DeepSeek、OpenAI 或本地 Ollama 等兼容接口。桌面端通过本地服务直接调用，密钥不会上传至任何第三方服务器。'
   },
   {
     q: '教学评价助手会自动盲目提交吗？',
@@ -608,7 +607,7 @@ onUnmounted(() => {
         <p class="hero-tagline">教务日常，清晰有序。</p>
         <p class="hero-description">
           课表、成绩 GPA、考试日程与 AI 教务助手，都在你熟悉的地方。<br />
-          覆盖 Web、油猴、Windows 与 Linux 桌面端、Android 及终端界面。
+          覆盖 Windows 与 Linux 桌面端、Android、终端界面及油猴脚本。
         </p>
         <div class="hero-actions">
           <a class="button primary" href="#downloads">立即下载 ↗</a>
@@ -617,7 +616,7 @@ onUnmounted(() => {
         </div>
         <div class="hero-meta">
           <span>开源 · MIT</span>
-          <span>Web / 油猴 / Windows · Linux / Android / TUI</span>
+          <span>Windows · Linux / Android / TUI / 油猴</span>
         </div>
       </div>
       <a class="scroll-cue" href="#features">
@@ -634,10 +633,10 @@ onUnmounted(() => {
           <h2>重要的事，<br />一眼就看清。</h2>
           <p>
             GPA、培养方案学分进度、今日剩余课程与近期考试一屏掌握。
-            Web 与桌面端由实时组件渲染，Android 与终端界面使用脱敏示例数据实机采集。
+            桌面端、Android 与终端界面均使用脱敏示例数据实机渲染采集。
           </p>
           <div class="tags">
-            <span>五端同一口径</span>
+            <span>多端同一口径</span>
             <span>本地缓存优先</span>
             <span>虚构示例数据</span>
           </div>
@@ -645,9 +644,23 @@ onUnmounted(() => {
         <div class="workspace-preview tri-preview">
           <div class="platform-frame app-preview">
             <div class="frame-label">
-              <span>Web / Windows · Linux 桌面端</span>
+              <span>Windows · Linux 桌面端</span>
+              <span class="frame-badge">Native MD3E</span>
             </div>
-            <ClientDemo view="dashboard" compact :dark="dark" />
+            <button
+              type="button"
+              class="shot-trigger"
+              aria-label="放大查看桌面端概览截图"
+              @click="openLightbox('Windows · Linux 桌面端 · 概览工作台', `screenshots/desktop-dashboard-${dark ? 'dark' : 'light'}.png`, '桌面端概览工作台示例截图')"
+            >
+              <div class="shot-media desktop-media">
+                <img
+                  :src="asset(`screenshots/desktop-dashboard-${dark ? 'dark' : 'light'}.png`)"
+                  alt="桌面端概览工作台，使用虚构示例数据"
+                  loading="lazy"
+                />
+              </div>
+            </button>
           </div>
           <div class="tri-subgrid">
             <div class="shot-card">
@@ -694,7 +707,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 01 - 07 功能行：每个功能展示 Web / Android / TUI 三张视图 -->
+      <!-- 01 - 06 功能行：每个功能展示 桌面端 / Android / TUI 三张视图 -->
       <article
         v-for="feat in features"
         :id="feat.id"
@@ -714,7 +727,8 @@ onUnmounted(() => {
         <div class="tri-preview">
           <div class="platform-frame app-preview">
             <div class="frame-label">
-              <span>{{ feat.webLabel }}</span>
+              <span>{{ feat.desktopLabel }}</span>
+              <span v-if="!feat.cliMock" class="frame-badge">Desktop</span>
             </div>
             <div v-if="feat.cliMock" class="cli-mock" aria-label="BetterHRBUSTCLI 命令行模拟输出">
               <div class="cli-titlebar" aria-hidden="true">
@@ -739,7 +753,21 @@ onUnmounted(() => {
                 <div class="cli-mock-line cli-gap"><span class="cli-prompt">PS D:\&gt;</span> <span class="cli-cursor" aria-hidden="true"></span></div>
               </div>
             </div>
-            <ClientDemo v-else :view="feat.webView" compact :dark="dark" />
+            <button
+              v-else
+              type="button"
+              class="shot-trigger"
+              :aria-label="`放大查看 ${feat.desktopLabel}`"
+              @click="openLightbox(feat.desktopLabel, feat.desktopShot(dark), `${feat.desktopLabel} 示例截图`)"
+            >
+              <div class="shot-media desktop-media">
+                <img
+                  :src="asset(feat.desktopShot(dark))"
+                  :alt="`${feat.desktopLabel}，使用虚构示例数据`"
+                  loading="lazy"
+                />
+              </div>
+            </button>
           </div>
           <div class="tri-subgrid">
             <div class="shot-card">

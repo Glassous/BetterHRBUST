@@ -49,7 +49,15 @@ const server = createServer((req, res) => {
         await image.evaluate(img => img.decode());
       }
       assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true, '深色主题下图片必须正确加载');
-      assert.deepEqual(await page.locator('.client-demo').evaluateAll(elements => elements.map(element => element.dataset.view)), ['dashboard', 'timetable', 'gpa', 'plan', 'resources', 'ai']);
+      const desktopSrcsDark = await page.locator('.desktop-media img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src')));
+      assert.deepEqual(desktopSrcsDark, [
+        './screenshots/desktop-dashboard-dark.png',
+        './screenshots/desktop-timetable-dark.png',
+        './screenshots/desktop-scores-dark.png',
+        './screenshots/desktop-plan-dark.png',
+        './screenshots/desktop-resources-dark.png',
+        './screenshots/desktop-ai-dark.png'
+      ]);
       if (viewport.width > 800) {
         const copyBox = await page.locator('.overview-row .section-heading').boundingBox();
         const demoBox = await page.locator('.workspace-preview').boundingBox();
@@ -63,29 +71,22 @@ const server = createServer((req, res) => {
         }
         assert.equal(positions.join(''), 'RLRLRLR', '展示的图片必须左右交替');
       }
-      assert.equal(await page.locator('.client-demo button, .client-demo input, .client-demo select, .client-demo a').count(), 0, '界面展示必须保持静态');
-      const dashboard = page.locator('.client-demo[data-view="dashboard"]');
-      await dashboard.scrollIntoViewIfNeeded();
-      const frame = page.frameLocator('.client-demo[data-view="dashboard"] iframe');
-      await frame.getByText('总 GPA（五分制）').waitFor();
-      assert.equal(await frame.getByText('林同学，今天也从容一点。').count(), 0);
-      assert.ok(await frame.getByText('林同学', { exact: true }).isVisible());
       assert.ok(await page.locator('a[href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1"]').isVisible());
       assert.ok(await page.locator('a[href="https://opensource.org/license/mit"]').isVisible());
       assert.ok(await page.locator('a[href="https://beian.miit.gov.cn/"]').isVisible());
       assert.ok(await page.locator('a.beian-gongan img[src*="beian-gongan.png"]').isVisible());
       assert.equal(await page.locator('.feature-copy .tags').filter({ hasText: '每周课表' }).count(), 0);
-      const gradeDemo = page.locator('.client-demo[data-view="gpa"]');
-      await gradeDemo.scrollIntoViewIfNeeded();
-      const scores = page.frameLocator('.client-demo[data-view="gpa"] iframe');
-      await scores.getByText('平均学分绩点').waitFor({ state: 'attached' });
-      const wrapping = await scores.locator('th').evaluateAll(headers => headers.some(header => getComputedStyle(header).whiteSpace !== 'nowrap'));
-      assert.equal(wrapping, false, '真实成绩表头不能拆成单字行');
-      const resourcesDemo = page.locator('.client-demo[data-view="resources"]');
-      await resourcesDemo.scrollIntoViewIfNeeded();
-      await page.frameLocator('.client-demo[data-view="resources"] iframe').getByText('资料查找').first().waitFor({ state: 'attached' });
       await page.getByRole('button', { name: '切换浅色主题' }).click();
-      await frame.locator('html:not(.dark)').waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      const desktopSrcsLight = await page.locator('.desktop-media img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src')));
+      assert.deepEqual(desktopSrcsLight, [
+        './screenshots/desktop-dashboard-light.png',
+        './screenshots/desktop-timetable-light.png',
+        './screenshots/desktop-scores-light.png',
+        './screenshots/desktop-plan-light.png',
+        './screenshots/desktop-resources-light.png',
+        './screenshots/desktop-ai-light.png'
+      ]);
       await page.evaluate(() => scrollTo(0, 0));
       if (output) {
         mkdirSync(output, { recursive: true });
