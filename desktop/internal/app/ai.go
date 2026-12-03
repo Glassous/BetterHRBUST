@@ -471,9 +471,23 @@ func (s *State) SolveLoginCaptcha() {
 	}()
 }
 
-// TrySilentLogin 在启动时按需静默重新登录：
-// 仅当开启静默登录、AI 就绪且支持视觉、存在已保存账号密码且当前会话不可用时触发。
-// 最多尝试 3 次，失败不弹窗打扰用户。
+// silentLoginReady 判断静默登录所需的最小配置。
+// 与 Android 一致：只要求填好接口地址、模型、API Key 且模型支持视觉，
+// 不要求用户同时开启 AI 对话或勾选出网同意（那两个开关只管 AI 助手）。
+func (s *State) silentLoginReady() bool {
+	llm := s.Config.LLM
+	if strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" {
+		return false
+	}
+	if s.Config.ResolvedAPIKey(os.Getenv) == "" {
+		return false
+	}
+	return s.Config.SupportsVision()
+}
+
+// TrySilentLogin 在启动或会话失效时按需静默重新登录：
+// 仅当开启静默登录、AI 视觉配置可用、存在已保存账号密码且当前会话不可用时触发。
+// 最多尝试 5 次，失败不弹窗打扰用户；成功后自动全量同步并刷新界面。
 func (s *State) TrySilentLogin() {
 	if s.DisableIO || !s.Config.LLM.SilentLogin {
 		return
@@ -490,7 +504,7 @@ func (s *State) TrySilentLogin() {
 	if !ok || username == "" || password == "" {
 		return
 	}
-	if ready, _ := s.Config.Ready(os.Getenv); !ready || !s.Config.SupportsVision() {
+	if !s.silentLoginReady() {
 		return
 	}
 	go func() {
@@ -534,14 +548,25 @@ func (s *State) TrySilentLogin() {
 				}
 				continue
 			}
+			s.Dispatch(func() {
+				s.Syncing = true
+				s.SyncError = ""
+			})
 			syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
-			_, _ = s.Campus.Sync(syncCtx, campus.SyncOptions{Account: res.StudentNumber})
+			_, syncErr := s.Campus.Sync(syncCtx, campus.SyncOptions{Account: res.StudentNumber})
 			syncCancel()
 			s.Dispatch(func() {
+				s.Syncing = false
 				s.Login.Username = username
 				s.Login.Password = password
 				s.Login.Remember = true
 				s.Login.Error = ""
+				if syncErr != nil {
+					s.SyncError = syncErr.Error()
+					s.LastSyncNote = "静默登录成功，但自动同步失败：" + syncErr.Error()
+				} else {
+					s.LastSyncNote = "静默登录成功，已自动同步教务数据"
+				}
 				s.ReloadSnapshot()
 				s.RefreshCLIStatus()
 				// 静默登录成功后刷新当前页面依赖的数据，而不是把用户强制带回概览。

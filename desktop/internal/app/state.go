@@ -1135,7 +1135,12 @@ func (s *State) TriggerSync() {
 			if err != nil {
 				s.SyncError = err.Error()
 				if res.Expired {
-					s.Toast("教务会话已过期，请重新登录")
+					if s.Config.LLM.SilentLogin && s.silentLoginReady() {
+						s.Toast("教务会话已过期，正在尝试静默登录…")
+						s.TrySilentLogin()
+					} else {
+						s.Toast("教务会话已过期，请重新登录")
+					}
 				} else {
 					s.Toast("同步失败：" + err.Error())
 				}

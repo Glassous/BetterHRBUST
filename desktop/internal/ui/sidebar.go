@@ -267,7 +267,9 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 	}
 	loggedIn := s.Snapshot.LoggedIn()
 
-	ui.Row(c.Key("sidebar-footer")).FillWidth().Shrink(0).Padding(12).Gap(6).AlignItems(ui.Center).ClipX().Children(func() {
+	// 折叠时 AI 按钮宽度归零，间距也必须归零；否则 76px 侧栏里
+	// 12px 内边距 + 40px 头像 + 12px 胶囊内边距 + 6px 间距会超出宽度，头像被裁切。
+	ui.Row(c.Key("sidebar-footer")).FillWidth().Shrink(0).Padding(12).Gap(6 * fade).AlignItems(ui.Center).ClipX().Children(func() {
 		pill := ui.ButtonBase(c.Key("sidebar-user-card")).
 			Grow(1).
 			MinWidth(0).

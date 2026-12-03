@@ -191,6 +191,27 @@ func TestResolveVersionPrecedence(t *testing.T) {
 	}
 }
 
+func TestSilentLoginReadyDoesNotRequireAIChatEnabled(t *testing.T) {
+	tmp := t.TempDir()
+	s := New(Options{
+		DataDir:    filepath.Join(tmp, "data"),
+		ConfigPath: filepath.Join(tmp, "config.json"),
+		DisableIO:  true,
+	})
+	s.Config.LLM.Enabled = false
+	s.Config.LLM.Consent = false
+	s.Config.LLM.BaseURL = "https://api.deepseek.com/v1"
+	s.Config.LLM.Model = "deepseek-flash"
+	s.Config.LLM.APIKey = "sk-test"
+	if !s.silentLoginReady() {
+		t.Fatal("silent login should only need base URL, model, key and vision support")
+	}
+	s.Config.LLM.Model = "deepseek-chat"
+	if s.silentLoginReady() {
+		t.Fatal("silent login should reject a model without vision support")
+	}
+}
+
 func TestOpenExternalFallsBackToSystemBrowser(t *testing.T) {
 	tmp := t.TempDir()
 	s := New(Options{

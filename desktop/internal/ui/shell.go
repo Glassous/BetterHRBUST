@@ -70,95 +70,226 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 		win = s.Win
 	}
 	showControls := win != nil && (runtime.GOOS != "darwin" || c.TitleBar().Height <= 0)
-
-	opts := md3e.WindowTitleBarOptions{
-		Title:              "",
-		Height:             42,
-		Background:         cs.Surface,
-		Divider:            false,
-		Window:             win,
-		ShowWindowControls: showControls,
-		Pinned:             &s.Pinned,
-		Trailing: func() ui.Element {
-			return ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				if s.Snapshot.LoggedIn() && class != md3e.WindowCompact {
-					syncLabel := "同步"
-					if s.Syncing {
-						syncLabel = "同步中…"
-					}
-					if md3e.Button(c.Key("title-sync-btn"), syncLabel, md3e.ButtonOptions{
-						Variant:     md3e.ButtonText,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.Sync.Draw,
-						Disabled:    s.Syncing,
-						Label:       "同步教务数据",
-					}).Clicked() {
-						s.TriggerSync()
-					}
-				}
-
-				monetVariant := md3e.IconButtonStandard
-				if s.ThemePopoverOpen || s.ColorSource != theme.ColorSourceBrand {
-					monetVariant = md3e.IconButtonTonal
-				}
-				monetBtn := md3e.IconButton(c.Key("title-monet-toggle"), "莫奈取色与主题配色", symbols.Palette.Draw, md3e.IconButtonOptions{
-					Variant: monetVariant,
-					Size:    tokens.SizeXS,
-				})
-				if monetBtn.Clicked() {
-					s.ThemePopoverOpen = !s.ThemePopoverOpen
-				}
-				md3e.Popover(c.Key("title-monet-popover"), monetBtn, &s.ThemePopoverOpen, func() {
-					buildMonetPopoverContent(c, s)
-				}, md3e.PopoverOptions{
-					Label:    "莫奈动态取色",
-					MinWidth: 300,
-					Placement: &md3e.PopoverPlacement{
-						At:   ui.AnchorBottomEnd,
-						Self: ui.AnchorTopEnd,
-					},
-				})
-
-				themeIcon := symbols.DarkMode.Draw
-				themeLabel := "切换深色模式"
-				if s.IsDark() {
-					themeIcon = symbols.LightMode.Draw
-					themeLabel = "切换浅色模式"
-				}
-				if md3e.IconButton(c.Key("title-theme-toggle"), themeLabel, themeIcon, md3e.IconButtonOptions{
-					Variant: md3e.IconButtonStandard,
-					Size:    tokens.SizeXS,
-				}).Clicked() {
-					if s.IsDark() {
-						s.SetThemeMode(app.ThemeModeLight)
-					} else {
-						s.SetThemeMode(app.ThemeModeDark)
-					}
-				}
-
-				if class == md3e.WindowCompact {
-					aiVariant := md3e.ButtonTonal
-					if s.AISheetOpen {
-						aiVariant = md3e.ButtonFilled
-					}
-					if md3e.Button(c.Key("title-ai-toggle"), "AI", md3e.ButtonOptions{
-						Variant:     aiVariant,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.AutoAwesome.Draw,
-						Label:       "开关 AI 助手抽屉",
-					}).Clicked() {
-						s.AISheetOpen = !s.AISheetOpen
-					}
-				}
-			})
-		},
+	barH := float32(42)
+	if h := c.TitleBar().Height; h > barH {
+		barH = h
 	}
-	if class != md3e.WindowCompact {
-		opts.Leading = func() ui.Element {
-			return buildSidebarToggle(c, s)
+
+	// macOS 使用系统红绿灯，继续交给 md3e 标题栏；Windows / Linux 自绘完整标题栏，
+	// 这样最小化/最大化/关闭可以直接贴住右边缘，不受 md3e 内部 4px 尾距影响。
+	if !showControls {
+		opts := md3e.WindowTitleBarOptions{
+			Title:              "",
+			Height:             barH,
+			Background:         cs.Surface,
+			Divider:            false,
+			Window:             win,
+			ShowWindowControls: false,
+			Pinned:             &s.Pinned,
+			Trailing: func() ui.Element {
+				return buildTitleBarTrailing(c, s, class)
+			},
 		}
+		if class != md3e.WindowCompact {
+			opts.Leading = func() ui.Element {
+				return buildSidebarToggle(c, s)
+			}
+		}
+		return md3e.WindowTitleBar(c, opts)
 	}
-	return md3e.WindowTitleBar(c, opts)
+	return buildCustomTitleBar(c, s, cs, class, barH)
+}
+
+// buildTitleBarTrailing 返回标题栏右侧的同步、配色、主题与 AI 按钮。
+func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.Element {
+	return ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		if s.Snapshot.LoggedIn() && class != md3e.WindowCompact {
+			syncLabel := "同步"
+			if s.Syncing {
+				syncLabel = "同步中…"
+			}
+			if md3e.Button(c.Key("title-sync-btn"), syncLabel, md3e.ButtonOptions{
+				Variant:     md3e.ButtonText,
+				Size:        tokens.SizeXS,
+				LeadingIcon: symbols.Sync.Draw,
+				Disabled:    s.Syncing,
+				Label:       "同步教务数据",
+			}).Clicked() {
+				s.TriggerSync()
+			}
+		}
+
+		monetVariant := md3e.IconButtonStandard
+		if s.ThemePopoverOpen || s.ColorSource != theme.ColorSourceBrand {
+			monetVariant = md3e.IconButtonTonal
+		}
+		monetBtn := md3e.IconButton(c.Key("title-monet-toggle"), "莫奈取色与主题配色", symbols.Palette.Draw, md3e.IconButtonOptions{
+			Variant: monetVariant,
+			Size:    tokens.SizeXS,
+		})
+		if monetBtn.Clicked() {
+			s.ThemePopoverOpen = !s.ThemePopoverOpen
+		}
+		md3e.Popover(c.Key("title-monet-popover"), monetBtn, &s.ThemePopoverOpen, func() {
+			buildMonetPopoverContent(c, s)
+		}, md3e.PopoverOptions{
+			Label:    "莫奈动态取色",
+			MinWidth: 300,
+			Placement: &md3e.PopoverPlacement{
+				At:   ui.AnchorBottomEnd,
+				Self: ui.AnchorTopEnd,
+			},
+		})
+
+		themeIcon := symbols.DarkMode.Draw
+		themeLabel := "切换深色模式"
+		if s.IsDark() {
+			themeIcon = symbols.LightMode.Draw
+			themeLabel = "切换浅色模式"
+		}
+		if md3e.IconButton(c.Key("title-theme-toggle"), themeLabel, themeIcon, md3e.IconButtonOptions{
+			Variant: md3e.IconButtonStandard,
+			Size:    tokens.SizeXS,
+		}).Clicked() {
+			if s.IsDark() {
+				s.SetThemeMode(app.ThemeModeLight)
+			} else {
+				s.SetThemeMode(app.ThemeModeDark)
+			}
+		}
+
+		if class == md3e.WindowCompact {
+			aiVariant := md3e.ButtonTonal
+			if s.AISheetOpen {
+				aiVariant = md3e.ButtonFilled
+			}
+			if md3e.Button(c.Key("title-ai-toggle"), "AI", md3e.ButtonOptions{
+				Variant:     aiVariant,
+				Size:        tokens.SizeXS,
+				LeadingIcon: symbols.AutoAwesome.Draw,
+				Label:       "开关 AI 助手抽屉",
+			}).Clicked() {
+				s.AISheetOpen = !s.AISheetOpen
+			}
+		}
+	})
+}
+
+// buildCustomTitleBar 在 Windows / Linux 上自绘标题栏，窗口按钮贴住右边缘。
+func buildCustomTitleBar(c *ui.Context, s *app.State, cs tokens.ColorScheme, class md3e.WindowSizeClass, barH float32) ui.Element {
+	root := ui.Row(c.Key("title-bar-shell")).
+		FillWidth().
+		Height(barH).
+		Background(cs.Surface).
+		AlignItems(ui.Center).
+		FocusRing(false).
+		DragWindow()
+	root.Children(func() {
+		if class != md3e.WindowCompact {
+			ui.Box(c).Shrink(0).Padding(0, 8, 0, 8).Children(func() {
+				buildSidebarToggle(c, s)
+			})
+		} else {
+			ui.Box(c).Width(8).Shrink(0)
+		}
+
+		ui.Box(c).Grow(1).FillHeight().DragWindow()
+
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Padding(0, 8, 0, 0).Children(func() {
+			buildTitleBarTrailing(c, s, class)
+
+			pinVariant := md3e.IconButtonStandard
+			pinLabel := "置顶窗口"
+			if s.Pinned {
+				pinVariant = md3e.IconButtonTonal
+				pinLabel = "取消置顶窗口"
+			}
+			if md3e.IconButton(c.Key("title-pin-toggle"), pinLabel, symbols.PushPin.Draw, md3e.IconButtonOptions{
+				Variant: pinVariant,
+				Size:    tokens.SizeXS,
+			}).Clicked() {
+				s.Pinned = !s.Pinned
+				if s.Win != nil && !s.Win.IsDestroyed() {
+					s.Win.SetAlwaysOnTop(s.Pinned)
+				}
+			}
+		})
+
+		buildWindowButtons(c, s, cs, barH)
+	})
+	return root
+}
+
+// buildWindowButtons 绘制贴住窗口右边缘的最小化/最大化/关闭按钮。
+func buildWindowButtons(c *ui.Context, s *app.State, cs tokens.ColorScheme, barH float32) ui.Element {
+	win := s.Win
+	return ui.Row(c.Key("title-window-controls")).Shrink(0).FillHeight().AlignItems(ui.Center).Children(func() {
+		control := func(key, label string, closeButton, maximizeButton bool, draw func(p *ui.Painter, r ui.Rect, ink ui.Color)) bool {
+			btn := ui.ButtonBase(c.Key(key)).
+				Size(46, barH).
+				Shrink(0).
+				FocusRing(false).
+				Justify(ui.Center).
+				AlignItems(ui.Center).
+				Label(label)
+			if maximizeButton {
+				btn.MaximizeButton()
+			}
+			bg := ui.Transparent
+			ink := cs.OnSurface
+			if btn.Hovered() {
+				if closeButton {
+					bg = cs.Error
+					ink = cs.OnError
+				} else {
+					bg = cs.SurfaceContainerHigh
+				}
+			}
+			if bg.A > 0 {
+				btn.Background(bg)
+			}
+			btn.Children(func() {
+				ui.Box(c).Size(10, 10).Draw(func(p *ui.Painter, r ui.Rect) {
+					draw(p, r, ink)
+				})
+			})
+			return btn.Clicked()
+		}
+
+		if control("title-win-min", "最小化", false, false, func(p *ui.Painter, r ui.Rect, ink ui.Color) {
+			cy := r.Y + r.H*0.5
+			p.Line(r.X, cy, r.X+r.W, cy, 1, ink)
+		}) && win != nil {
+			win.Minimize()
+		}
+
+		maximized := win != nil && win.IsMaximized()
+		if control("title-win-max", "最大化或还原", false, true, func(p *ui.Painter, r ui.Rect, ink ui.Color) {
+			if maximized {
+				p.Stroke(ui.Rect{X: r.X, Y: r.Y + 2, W: 7, H: 7}, ink, 0, 1)
+				p.Stroke(ui.Rect{X: r.X + 2, Y: r.Y, W: 7, H: 7}, ink, 0, 1)
+				return
+			}
+			p.Stroke(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}, ink, 0, 1)
+		}) && win != nil {
+			win.ToggleMaximize()
+		}
+
+		// Painter.Line 只画水平/垂直线；叉号用 StrokePolyline 画斜线，
+		// 并与最大化方框共用同一个 10×10 绘制区域，保证三个图标等大。
+		if control("title-win-close", "关闭窗口", true, false, func(p *ui.Painter, r ui.Rect, ink ui.Color) {
+			p.StrokePolyline([][2]float32{
+				{r.X, r.Y},
+				{r.X + r.W, r.Y + r.H},
+			}, 1, ink)
+			p.StrokePolyline([][2]float32{
+				{r.X + r.W, r.Y},
+				{r.X, r.Y + r.H},
+			}, 1, ink)
+		}) && win != nil {
+			win.Close()
+		}
+	})
 }
 
 func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) {
