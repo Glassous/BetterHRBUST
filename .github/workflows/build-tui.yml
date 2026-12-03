@@ -104,25 +104,32 @@ jobs:
         working-directory: tui
         run: echo "value=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" >> "$GITHUB_OUTPUT"
 
-      - name: 交叉编译
+      - name: 交叉编译 CLI 与 TUI
         working-directory: tui
         env:
           CGO_ENABLED: '0'
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          out="BetterHRBUST-${{ steps.version.outputs.value }}-tui-${GOOS}-${GOARCH}"
-          if [ "$GOOS" = "windows" ]; then out="${out}.exe"; fi
-          go build -trimpath \
-            -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${{ steps.version.outputs.value }}" \
-            -o "$out" ./cmd/betterhrbust-tui
-          echo "已生成 $out"
-          ls -lh "$out"
+          ver="${{ steps.version.outputs.value }}"
+          ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${ver}"
+          out_tui="BetterHRBUST-${ver}-tui-${GOOS}-${GOARCH}"
+          out_cli="BetterHRBUST-${ver}-cli-${GOOS}-${GOARCH}"
+          if [ "$GOOS" = "windows" ]; then
+            out_tui="${out_tui}.exe"
+            out_cli="${out_cli}.exe"
+          fi
+          go build -trimpath -ldflags "$ldflags" -o "$out_tui" ./cmd/betterhrbust-tui
+          go build -trimpath -ldflags "$ldflags" -o "$out_cli" ./cmd/betterhrbust-cli
+          echo "已生成 $out_tui 与 $out_cli"
+          ls -lh "$out_tui" "$out_cli"
 
       - name: 上传产物
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tui-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: tui/BetterHRBUST-*-tui-*
+          path: |
+            tui/BetterHRBUST-*-tui-*
+            tui/BetterHRBUST-*-cli-*
           if-no-files-found: error
           retention-days: 14

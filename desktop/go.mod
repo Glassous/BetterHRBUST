@@ -8,6 +8,7 @@ require (
 	github.com/Glassous/BetterHRBUST/core v0.0.0
 	github.com/egoist/mygo v0.10.1-0.20261126131133-611bbf74402f
 	github.com/imicola/mygo-md3e v0.2.0
+	go.digitalxero.dev/rpm v0.3.4
 )
 
 require (
@@ -17,7 +18,6 @@ require (
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/klauspost/compress v1.18.6 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
-	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.59.0 // indirect

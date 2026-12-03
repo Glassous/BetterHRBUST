@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>BetterHRBUST</title>
+    <options customize="always" require-scripts="false" hostArchitectures="__HOST_ARCH__"/>
+    <!-- 允许「仅为我安装（~/Applications）」或「为这台电脑的所有用户安装（/Applications）」 -->
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="true"/>
+
+    <choices-outline>
+        <line choice="choice.desktop"/>
+        <line choice="choice.cli"/>
+        <line choice="choice.tui"/>
+    </choices-outline>
+
+    <choice id="choice.desktop"
+            title="BetterHRBUST 桌面应用"
+            description="必选：BetterHRBUST 原生桌面图形界面应用（内含教务登录、课表与同步）。"
+            enabled="false"
+            selected="true">
+        <pkg-ref id="edu.hrbust.betterhrbust.desktop.pkg"/>
+    </choice>
+
+    <choice id="choice.cli"
+            title="BetterHRBUSTCLI 命令行工具"
+            description="可选：将 BetterHRBUSTCLI 与 betterhrbust-cli 接入命令行 PATH（支持文本、--json、sync 与内嵌 tui）。"
+            enabled="true"
+            selected="true">
+        <pkg-ref id="edu.hrbust.betterhrbust.cli.pkg"/>
+    </choice>
+
+    <choice id="choice.tui"
+            title="BetterHRBUSTTUI 终端界面"
+            description="可选：将 BetterHRBUSTTUI 与 betterhrbust-tui 接入命令行 PATH（全屏交互式终端界面）。"
+            enabled="true"
+            selected="true">
+        <pkg-ref id="edu.hrbust.betterhrbust.tui.pkg"/>
+    </choice>
+
+    <pkg-ref id="edu.hrbust.betterhrbust.desktop.pkg" version="__VERSION__" onConclusion="none">desktop.pkg</pkg-ref>
+    <pkg-ref id="edu.hrbust.betterhrbust.cli.pkg" version="__VERSION__" onConclusion="none">cli.pkg</pkg-ref>
+    <pkg-ref id="edu.hrbust.betterhrbust.tui.pkg" version="__VERSION__" onConclusion="none">tui.pkg</pkg-ref>
+</installer-gui-script>

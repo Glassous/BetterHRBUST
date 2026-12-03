@@ -6,16 +6,21 @@
   "license": "MIT",
   "main": "./cmd/betterhrbust",
   "icon": "resources/icon.png",
-  "resourcesExclude": ["icon.png", "windows/**"],
+  "resourcesExclude": [
+    "icon.png",
+    "windows/**"
+  ],
   "out": "dist",
   "windows": {
-    "displayName": "BetterHRBUST",
-    "installerInclude": "resources/windows/installer.nsh"
+    "displayName": "BetterHRBUST"
   },
   "linux": {
     "webview": false,
     "command": "betterhrbust",
-    "categories": ["Education", "Utility"],
+    "categories": [
+      "Education",
+      "Utility"
+    ],
     "comment": "哈尔滨理工大学教务在线原生桌面端"
   }
 }
