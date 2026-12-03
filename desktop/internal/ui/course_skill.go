@@ -185,7 +185,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 		// 课程详情弹窗
 		if q.Selected != nil {
 			sel := *q.Selected
-			md3e.AlertDialog(c.Key("course-lib-detail-dialog"), &q.DetailOpen, md3e.AlertDialogOptions{
+			theme.AlertDialog(c.Key("course-lib-detail-dialog"), &q.DetailOpen, md3e.AlertDialogOptions{
 				Headline:       sel.Name,
 				SupportingText: "课程号：" + nonEmptyText(sel.Code, "—"),
 				DismissOnScrim: true,

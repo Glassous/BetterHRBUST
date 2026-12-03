@@ -114,7 +114,14 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.ClassroomScroll, func() {
 		theme.SectionHeader(c, "空教室查询", "按校区、教学楼、教学周与连堂节数实时查看教室时间占用矩阵")
-		if campusLoginRequired(c, s, "classrooms-login") {
+		if !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
+			if !cs.QuickLoginPrompted {
+				s.OpenClassroomQuickLogin()
+			}
+			theme.EmptyStateCard(c, "classrooms-login", symbols.Lock.Draw, "未登录教务系统", "查询教学区、教学楼与实时空教室占用需要先登录教务在线。", "立即登录", func() {
+				s.OpenClassroomQuickLogin()
+			})
+			buildClassroomQuickLoginDialog(c, s)
 			return
 		}
 
@@ -479,104 +486,116 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					})
 				})
 
-				// 每间教室一行可视化小节块
-				for _, room := range filtered {
-					roomCopy := room
+				// 虚拟化列表：长列表仅构建可视区域内的教室行，避免卡顿
+				listHeight := float32(len(filtered)) * 80
+				if listHeight < 80 {
+					listHeight = 80
+				}
+				if listHeight > 560 {
+					listHeight = 560
+				}
+				md3e.VirtualList(c.Key("classroom-virtual-list"), len(filtered), func(r ui.ListRow) {
+					roomCopy := filtered[r.Index]
 					fullRoom := roomCopy.ClassroomRoom
 					if found, ok := fullByID[roomCopy.ID]; ok {
 						fullRoom = found
 					}
 					occMap := buildRoomOccupancyMap(fullRoom.Occupancy)
 
-					md3e.Card(c.Key("classroom-room-"+roomCopy.ID), func() {
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-								ui.Column(c).Width(156).Shrink(0).MinWidth(0).Gap(2).Children(func() {
-									md3e.TitleText(c, roomCopy.Name, md3e.TextOptions{
-										Role:       tokens.TitleSmall,
-										Emphasized: true,
-										Color:      colors.OnSurface,
-										MaxLines:   1,
-									})
-									meta := fmt.Sprintf("%d 座", roomCopy.Seats)
-									if roomCopy.RoomType != "" {
-										meta = roomCopy.RoomType + " · " + meta
-									}
-									md3e.LabelText(c, meta, md3e.TextOptions{
-										Role:        tokens.LabelSmall,
-										Color:       colors.OnSurfaceVariant,
-										TabularNums: true,
-										MaxLines:    1,
-									})
+					ui.Column(c).FillWidth().Padding(8, 12, 8, 12).Gap(4).Children(func() {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Column(c).Width(156).Shrink(0).MinWidth(0).Gap(2).Children(func() {
+								md3e.TitleText(c, roomCopy.Name, md3e.TextOptions{
+									Role:       tokens.TitleSmall,
+									Emphasized: true,
+									Color:      colors.OnSurface,
+									MaxLines:   1,
 								})
-
-								// 12 个彩色圆角小格子
-								ui.Row(c).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-									for sec := 1; sec <= 12; sec++ {
-										if sec == 5 || sec == 9 {
-											ui.Box(c).Width(8).Shrink(0)
-										}
-										cellType := ""
-										if previewDay <= 0 || !known[previewDay] {
-											cellType = "unknown"
-										} else if occ, busy := occMap[academic.OccupancyKey(previewDay, sec)]; busy {
-											cellType = nonEmptyText(occ.Type, "occupied")
-										}
-										pal := theme.ClassroomOccupancyColors(cellType, th.Dark)
-										ui.Box(c).
-											Grow(1).
-											MinWidth(0).
-											Height(24).
-											Radius(6).
-											Background(pal.Container).
-											Border(1, pal.Accent.Alpha(0.35)).
-											AlignItems(ui.Center).
-											Justify(ui.Center).
-											Children(func() {
-												if cellType != "" && cellType != "unknown" {
-													ui.Box(c).Size(6, 6).Radius(3).Background(pal.Accent)
-												}
-											})
-									}
-								})
-
-								// 右侧空闲小节徽章
-								ui.Box(c).Width(74).Shrink(0).AlignItems(ui.End).Children(func() {
-									tone := theme.StatusNeutral
-									label := "无连堂"
-									if roomCopy.FreeSpan > 0 {
-										tone = theme.StatusSuccess
-										label = fmt.Sprintf("%d 节空", roomCopy.FreeSpan)
-									}
-									theme.StatusPill(c, label, tone, theme.StatusPillOptions{
-										Radius:      theme.RadiusBentoTag,
-										TabularNums: true,
-									})
-								})
-							})
-
-							if len(roomCopy.FreeSlotLabels) > 0 {
-								md3e.LabelText(c, "可自习时段："+strings.Join(roomCopy.FreeSlotLabels, " · "), md3e.TextOptions{
+								meta := fmt.Sprintf("%d 座", roomCopy.Seats)
+								if roomCopy.RoomType != "" {
+									meta = roomCopy.RoomType + " · " + meta
+								}
+								md3e.LabelText(c, meta, md3e.TextOptions{
 									Role:        tokens.LabelSmall,
 									Color:       colors.OnSurfaceVariant,
 									TabularNums: true,
 									MaxLines:    1,
 								})
-							}
+							})
+
+							// 12 个彩色圆角小格子
+							ui.Row(c).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+								for sec := 1; sec <= 12; sec++ {
+									if sec == 5 || sec == 9 {
+										ui.Box(c).Width(8).Shrink(0)
+									}
+									cellType := ""
+									if previewDay <= 0 || !known[previewDay] {
+										cellType = "unknown"
+									} else if occ, busy := occMap[academic.OccupancyKey(previewDay, sec)]; busy {
+										cellType = nonEmptyText(occ.Type, "occupied")
+									}
+									pal := theme.ClassroomOccupancyColors(cellType, th.Dark)
+									ui.Box(c).
+										Grow(1).
+										MinWidth(0).
+										Height(24).
+										Radius(6).
+										Background(pal.Container).
+										Border(1, pal.Accent.Alpha(0.35)).
+										AlignItems(ui.Center).
+										Justify(ui.Center).
+										Children(func() {
+											if cellType != "" && cellType != "unknown" {
+												ui.Box(c).Size(6, 6).Radius(3).Background(pal.Accent)
+											}
+										})
+								}
+							})
+
+							// 右侧空闲小节徽章
+							ui.Box(c).Width(74).Shrink(0).AlignItems(ui.End).Children(func() {
+								tone := theme.StatusNeutral
+								label := "无连堂"
+								if roomCopy.FreeSpan > 0 {
+									tone = theme.StatusSuccess
+									label = fmt.Sprintf("%d 节空", roomCopy.FreeSpan)
+								}
+								theme.StatusPill(c, label, tone, theme.StatusPillOptions{
+									Radius:      theme.RadiusBentoTag,
+									TabularNums: true,
+								})
+							})
 						})
-					}, md3e.CardOptions{
-						Variant:        md3e.CardFilled,
-						ContainerColor: colors.SurfaceContainerLow,
-						Padding:        10,
-						Radius:         theme.RadiusLarge,
-						PressedScale:   0.985,
-						Label:          roomCopy.Name,
-						OnClick: func() {
-							cs.DetailOpen = true
-							cs.Selected = fullRoom
-						},
-					}).FillWidth()
-				}
+
+						if len(roomCopy.FreeSlotLabels) > 0 {
+							md3e.LabelText(c, "可自习时段："+strings.Join(roomCopy.FreeSlotLabels, " · "), md3e.TextOptions{
+								Role:        tokens.LabelSmall,
+								Color:       colors.OnSurfaceVariant,
+								TabularNums: true,
+								MaxLines:    1,
+							})
+						}
+					})
+				}, md3e.VirtualListOptions{
+					State:     &cs.ListState,
+					Segmented: true,
+					RowHeight: 74,
+					Gap:       6,
+					Label:     "空教室列表",
+					ItemKey: func(idx int) any {
+						return filtered[idx].ID
+					},
+					OnClick: func(idx int) {
+						roomCopy := filtered[idx]
+						fullRoom := roomCopy.ClassroomRoom
+						if found, ok := fullByID[roomCopy.ID]; ok {
+							fullRoom = found
+						}
+						cs.DetailOpen = true
+						cs.Selected = fullRoom
+					},
+				}).FillWidth().Height(listHeight)
 			})
 		}, theme.TonalSurfaceCardOptions{
 			Padding: 18,
@@ -584,6 +603,109 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 		})
 
 		buildClassroomGrid(c, cs, known)
+		buildClassroomQuickLoginDialog(c, s)
+	})
+}
+
+func buildClassroomQuickLoginDialog(c *ui.Context, s *app.State) {
+	if !s.Classroom.QuickLoginOpen {
+		return
+	}
+	th := md3e.CurrentTheme(c)
+	colors := th.Colors
+
+	theme.AlertDialog(c.Key("classroom-quick-login-dialog"), &s.Classroom.QuickLoginOpen, md3e.AlertDialogOptions{
+		Headline:       "登录教务在线",
+		SupportingText: "当前未登录或会话已过期，请登录后继续查询空教室。",
+		DismissOnScrim: true,
+		Width:          440,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
+				if s.Login.Error != "" {
+					theme.FeedbackBanner(c, "classroom-login-err", theme.StatusDanger, "登录失败", s.Login.Error)
+				}
+				if s.Login.Submitting && s.Login.StatusText != "" {
+					theme.FeedbackBanner(c, "classroom-login-status", theme.StatusInfo, "正在登录", s.Login.StatusText)
+				}
+				theme.TextInput(c, "classroom-login-user", &s.Login.Username, theme.TextInputOptions{
+					Label:       "学号",
+					Placeholder: "请输入教务在线学号",
+					LeadingIcon: symbols.Person.Draw,
+					Disabled:    s.Login.Submitting,
+				})
+				theme.TextInput(c, "classroom-login-pass", &s.Login.Password, theme.TextInputOptions{
+					Label:       "密码",
+					Placeholder: "请输入教务在线密码",
+					LeadingIcon: symbols.Lock.Draw,
+					Password:    true,
+					Disabled:    s.Login.Submitting,
+				})
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.End).Children(func() {
+					theme.TextInput(c, "classroom-login-captcha", &s.Login.Captcha, theme.TextInputOptions{
+						Label:       "验证码",
+						Placeholder: "右侧图片字符",
+						LeadingIcon: symbols.VerifiedUser.Draw,
+						Disabled:    s.Login.Submitting,
+						OnSubmitted: func(string) {
+							s.SubmitLogin()
+						},
+					}).Grow(1)
+
+					capBox := ui.Box(c.Key("classroom-login-cap-box")).
+						Size(112, 44).
+						Shrink(0).
+						Radius(12).
+						Background(colors.SurfaceContainerHigh).
+						Border(1, colors.OutlineVariant).
+						Justify(ui.Center).
+						AlignItems(ui.Center).
+						Label("点击刷新验证码")
+					capBox.Children(func() {
+						if s.Login.CaptchaLoading {
+							md3e.LabelText(c, "加载中…", md3e.TextOptions{Role: tokens.LabelSmall, Color: colors.OnSurfaceVariant})
+						} else if s.Login.CaptchaBitmap != nil {
+							ui.Image(c.Key("classroom-login-cap-img"), s.Login.CaptchaBitmap).Size(104, 38)
+						} else {
+							md3e.LabelText(c, "点击获取", md3e.TextOptions{Role: tokens.LabelSmall, Color: colors.OnSurfaceVariant})
+						}
+					})
+					if capBox.Clicked() && !s.Login.Submitting {
+						s.RefreshCaptcha()
+					}
+				})
+				if s.CanUseAI() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+						aiLabel := "AI 自动识码"
+						if s.Login.SolvingCaptcha {
+							aiLabel = "AI 识码中…"
+						}
+						if md3e.Button(c.Key("classroom-login-ai-cap"), aiLabel, md3e.ButtonOptions{
+							Variant:     md3e.ButtonTonal,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.AutoAwesome.Draw,
+							Disabled:    s.Login.SolvingCaptcha || len(s.Login.CaptchaBytes) == 0 || s.Login.Submitting,
+						}).Clicked() {
+							s.SolveLoginCaptcha()
+						}
+						if s.Config.LLM.AutoFillCaptcha {
+							md3e.LabelText(c, "已开启刷新后自动识码", md3e.TextOptions{
+								Role:  tokens.LabelSmall,
+								Color: colors.OnSurfaceVariant,
+							})
+						}
+					})
+				}
+			})
+		},
+		Dismiss: &md3e.DialogAction{
+			Label: "取消",
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "登录",
+			OnClick: func() {
+				s.SubmitLogin()
+			},
+		},
 	})
 }
 
@@ -597,7 +719,7 @@ func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]
 		subtitle = state.Selected.RoomType + " · " + subtitle
 	}
 
-	md3e.AlertDialog(c.Key("room-grid"), &state.DetailOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("room-grid"), &state.DetailOpen, md3e.AlertDialogOptions{
 		Headline:       state.Selected.Name + " · 整周占用",
 		SupportingText: subtitle,
 		DismissOnScrim: true,
@@ -921,7 +1043,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 		buildEvaluationConfirmDialog(c, s)
 
 		// 6. 已评结果弹窗
-		md3e.AlertDialog(c.Key("eval-result-dialog"), &e.ResultOpen, md3e.AlertDialogOptions{
+		theme.AlertDialog(c.Key("eval-result-dialog"), &e.ResultOpen, md3e.AlertDialogOptions{
 			Headline:       "评教结果",
 			DismissOnScrim: true,
 			Width:          680,
@@ -1100,7 +1222,7 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 	form := e.Form.Value
 	selected := s.SelectedEvaluations()
 
-	md3e.AlertDialog(c.Key("eval-confirm"), &e.ConfirmOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("eval-confirm"), &e.ConfirmOpen, md3e.AlertDialogOptions{
 		Headline:       "确认提交评教",
 		SupportingText: fmt.Sprintf("将使用以下问卷配置逐门提交 %d 项评教。提交后由教务直接落库，无法在此撤回。", len(selected)),
 		Width:          560,

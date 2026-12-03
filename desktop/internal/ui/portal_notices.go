@@ -392,13 +392,15 @@ func buildPortalDocuments(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 }
 
 func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs []md3e.TabItem) {
-	md3e.SegmentedTabs(c.Key("portal-col-tabs"), tabs, md3e.PillTabsOptions{
-		Selected:   &s.Portal.ColumnIdx,
-		Scrollable: true,
-		Label:      "门户栏目",
-		Changed: func(i int) {
-			s.LoadPortalColumn(i, 1)
-		},
+	ui.Row(c.Key("portal-col-tabs")).FillWidth().Wrap().Gap(8).Children(func() {
+		for i, tab := range tabs {
+			selected := s.Portal.ColumnIdx == i
+			if md3e.FilterChip(c.Key(fmt.Sprintf("portal-col-tab-%d", i)), &selected, tab.Label, md3e.FilterChipOptions{
+				Label: tab.Label,
+			}).Clicked() {
+				s.LoadPortalColumn(i, 1)
+			}
+		}
 	})
 
 	if s.Portal.Loading {
@@ -572,7 +574,7 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 		dialogWidth = 880
 	}
 
-	md3e.AlertDialog(c.Key("portal-article-dialog"), &s.Portal.DetailOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("portal-article-dialog"), &s.Portal.DetailOpen, md3e.AlertDialogOptions{
 		Headline:       nonEmptyText(art.Title, "门户文章详情"),
 		DismissOnScrim: true,
 		Width:          dialogWidth,
@@ -597,11 +599,37 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 						Color: cs.OnSurfaceVariant,
 					})
 				}
-				if art.Content != "" {
+				if art.Content != "" && !(len(art.Images) > 0 && strings.HasPrefix(art.Content, "[图片")) {
 					md3e.TextWith(c, art.Content, md3e.TextOptions{
 						Role:  tokens.BodyMedium,
 						Color: cs.OnSurface,
 					})
+				}
+				for idx, imgURL := range art.Images {
+					s.EnsurePortalImage(imgURL)
+					if bmp := s.Portal.ArticleImages[imgURL]; bmp != nil {
+						bw, bh := bmp.Size()
+						if bw > 0 && bh > 0 {
+							maxW := dialogWidth - 56
+							h := maxW * float32(bh) / float32(bw)
+							ui.Box(c.Key(fmt.Sprintf("portal-detail-img-wrap-%d", idx))).
+								FillWidth().
+								Radius(10).
+								Children(func() {
+									ui.Image(c.Key(fmt.Sprintf("portal-detail-img-%d", idx)), bmp).Size(maxW, h)
+								})
+						}
+					} else if s.Portal.ImageLoading[imgURL] {
+						md3e.TextWith(c, "正在加载图片…", md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					} else if errMsg := s.Portal.ImageErrors[imgURL]; errMsg != "" {
+						md3e.TextWith(c, "图片加载失败："+errMsg, md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.Error,
+						})
+					}
 				}
 				for i, attachment := range art.Attachments {
 					attCopy := attachment
@@ -758,7 +786,7 @@ func buildNoticeDetailDialog(c *ui.Context, s *app.State) {
 		return
 	}
 	n := *s.Portal.SelectedNotice
-	md3e.AlertDialog(c.Key("notice-detail-dialog"), &s.Portal.NoticeOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("notice-detail-dialog"), &s.Portal.NoticeOpen, md3e.AlertDialogOptions{
 		Headline:       nonEmptyText(n.Title, "教学公告"),
 		SupportingText: n.Content,
 		DismissOnScrim: true,
@@ -807,6 +835,54 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			Padding: 16,
 			Radius:  theme.RadiusBentoCard,
 		})
+
+		s.EnsureCalendarImages()
+		if s.Portal.CalendarLoading || s.Portal.CalendarError != "" || (s.Portal.CalendarDetail != nil && len(s.Portal.CalendarDetail.Images) > 0) {
+			theme.TonalSurfaceCard(c.Key("cal-image-card"), func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					md3e.TextWith(c, "官方校历图览", md3e.TextOptions{
+						Role:       tokens.TitleMedium,
+						Emphasized: true,
+					})
+					if s.Portal.CalendarLoading {
+						md3e.LinearWavyProgress(c.Key("cal-img-loading"), -1, md3e.ProgressOptions{Label: "正在加载官方校历图片"})
+					}
+					if s.Portal.CalendarError != "" {
+						md3e.TextWith(c, "校历图片加载失败："+s.Portal.CalendarError, md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.Error,
+						})
+					}
+					if s.Portal.CalendarDetail != nil {
+						for idx, imgURL := range s.Portal.CalendarDetail.Images {
+							s.EnsurePortalImage(imgURL)
+							if bmp := s.Portal.ArticleImages[imgURL]; bmp != nil {
+								bw, bh := bmp.Size()
+								if bw > 0 && bh > 0 {
+									maxW := float32(760)
+									h := maxW * float32(bh) / float32(bw)
+									ui.Box(c.Key(fmt.Sprintf("cal-img-wrap-%d", idx))).
+										Radius(10).
+										Children(func() {
+											ui.Image(c.Key(fmt.Sprintf("cal-img-%d", idx)), bmp).Size(maxW, h)
+										})
+								}
+							} else if s.Portal.ImageLoading[imgURL] {
+								md3e.LinearWavyProgress(c.Key(fmt.Sprintf("cal-img-prog-%d", idx)), -1)
+							} else if errMsg := s.Portal.ImageErrors[imgURL]; errMsg != "" {
+								md3e.TextWith(c, "图片加载失败："+errMsg, md3e.TextOptions{
+									Role:  tokens.BodySmall,
+									Color: cs.Error,
+								})
+							}
+						}
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{
+				Padding: 16,
+				Radius:  theme.RadiusBentoCard,
+			})
+		}
 
 		for i, sem := range cal.Semesters {
 			isCurrent := hasSem && curSem.Label == sem.Label

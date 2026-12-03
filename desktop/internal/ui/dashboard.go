@@ -1020,7 +1020,7 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 
 func buildDashboardGPAHelpDialog(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
-	md3e.AlertDialog(c.Key("dash-gpa-help-dialog"), &s.DashboardGpaHelpOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("dash-gpa-help-dialog"), &s.DashboardGpaHelpOpen, md3e.AlertDialogOptions{
 		Headline:       "哈理工 GPA 与学分计算口径",
 		DismissOnScrim: true,
 		Width:          480,

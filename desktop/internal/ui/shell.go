@@ -9,6 +9,7 @@ import (
 	"github.com/imicola/mygo-md3e/symbols"
 	"github.com/imicola/mygo-md3e/tokens"
 
+	"github.com/Glassous/BetterHRBUST/core/update"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
@@ -118,28 +119,6 @@ func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeCla
 				s.TriggerSync()
 			}
 		}
-
-		monetVariant := md3e.IconButtonStandard
-		if s.ThemePopoverOpen || s.ColorSource != theme.ColorSourceBrand {
-			monetVariant = md3e.IconButtonTonal
-		}
-		monetBtn := md3e.IconButton(c.Key("title-monet-toggle"), "莫奈取色与主题配色", symbols.Palette.Draw, md3e.IconButtonOptions{
-			Variant: monetVariant,
-			Size:    tokens.SizeXS,
-		})
-		if monetBtn.Clicked() {
-			s.ThemePopoverOpen = !s.ThemePopoverOpen
-		}
-		md3e.Popover(c.Key("title-monet-popover"), monetBtn, &s.ThemePopoverOpen, func() {
-			buildMonetPopoverContent(c, s)
-		}, md3e.PopoverOptions{
-			Label:    "莫奈动态取色",
-			MinWidth: 300,
-			Placement: &md3e.PopoverPlacement{
-				At:   ui.AnchorBottomEnd,
-				Self: ui.AnchorTopEnd,
-			},
-		})
 
 		themeIcon := symbols.DarkMode.Draw
 		themeLabel := "切换深色模式"
@@ -341,7 +320,7 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 				r.Title("登录教务系统")
 				buildLoginView(c, s)
 			case r.Match(app.RouteTimetable):
-				r.Title("智能课程表")
+				r.Title("课程表")
 				buildTimetableView(c, s)
 			case r.Match(app.RouteAcademic):
 				r.Title("学业中心")
@@ -408,6 +387,8 @@ func buildGlobalOverlays(c *ui.Context, s *app.State) {
 	// 门户文章与教学公告详情弹窗
 	buildPortalDetailDialog(c, s)
 	buildNoticeDetailDialog(c, s)
+	// 全局版本更新提醒弹窗
+	buildGlobalUpdateDialog(c, s)
 
 	// Toast 队列
 	for _, msg := range s.PendingToasts {
@@ -425,5 +406,67 @@ func buildGlobalOverlays(c *ui.Context, s *app.State) {
 func pageContainer(c *ui.Context, scroll *ui.ScrollState, body func()) {
 	ui.Scroll(c).Fill().TrackScroll(scroll).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Padding(20, 24, 28, 24).Gap(16).Children(body)
+	})
+}
+
+func buildGlobalUpdateDialog(c *ui.Context, s *app.State) {
+	if !s.UpdateDialogOpen || !s.Update.Ready || !s.Update.Value.HasUpdate || s.Update.Value.Release == nil {
+		return
+	}
+	release := s.Update.Value.Release
+	cs := md3e.CurrentTheme(c).Colors
+
+	theme.AlertDialog(c.Key("global-update-dialog"), &s.UpdateDialogOpen, md3e.AlertDialogOptions{
+		Icon:           symbols.Download.Draw,
+		Headline:       fmt.Sprintf("发现新版本 %s", release.Version),
+		DismissOnScrim: true,
+		Width:          520,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+					md3e.TextWith(c, nonEmptyText(release.Title, "BetterHRBUST 新版本已发布"), md3e.TextOptions{
+						Role:       tokens.TitleSmall,
+						Emphasized: true,
+						Color:      cs.OnSurface,
+					})
+					theme.MetricPill(c, fmt.Sprintf("%s → %s", app.AppVersion, release.Version), theme.MetricPillOptions{
+						ContainerColor: cs.PrimaryContainer,
+						ContentColor:   cs.OnPrimaryContainer,
+						Radius:         theme.RadiusBentoTag,
+						TabularNums:    true,
+					})
+				})
+				if release.Notes != "" {
+					ui.Column(c).
+						FillWidth().
+						Background(cs.SurfaceContainerLow).
+						Radius(theme.RadiusLarge).
+						Padding(14).
+						Children(func() {
+							md3e.TextWith(c, release.Notes, md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
+						})
+				}
+				ui.Row(c).FillWidth().Justify(ui.Start).Children(func() {
+					if md3e.Button(c.Key("global-update-ignore"), "忽略此版本", md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeXS,
+					}).Clicked() {
+						s.IgnoreUpdateVersion(release.Version)
+					}
+				})
+			})
+		},
+		Dismiss: &md3e.DialogAction{
+			Label: "稍后再说",
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "前往下载",
+			OnClick: func() {
+				s.OpenExternal(nonEmptyText(release.ReleaseURL, update.ReleasesPage))
+			},
+		},
 	})
 }

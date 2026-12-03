@@ -45,7 +45,7 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 							}
 						}
 
-						ui.Box(c.Key("webview-url")).
+						ui.Row(c.Key("webview-url")).
 							Grow(1).
 							MinWidth(0).
 							Height(32).

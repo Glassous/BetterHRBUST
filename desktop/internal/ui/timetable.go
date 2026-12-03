@@ -48,7 +48,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-						md3e.HeadlineText(c, "智能课程表", md3e.TextOptions{
+						md3e.HeadlineText(c, "课程表", md3e.TextOptions{
 							Role:       tokens.HeadlineSmall,
 							Emphasized: true,
 							Color:      cs.OnSurface,
@@ -752,10 +752,10 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 	// 对齐上游 62f14ea：按 课程名+课序号 -> 课程号 -> 唯一课程名 回填课程学分
 	credit, hasCredit := lookupCourseCredit(s.Snapshot.CurrentCourses(), cell)
 
-	md3e.AlertDialog(c.Key("tt-course-detail-dialog"), &s.Timetable.DetailOpen, md3e.AlertDialogOptions{
-		Headline:       nonEmptyText(cell.CourseName, "课程详情"),
+	theme.AlertDialog(c.Key("tt-course-detail-dialog"), &s.Timetable.DetailOpen, md3e.AlertDialogOptions{
+		Label:          nonEmptyText(cell.CourseName, "课程详情"),
 		DismissOnScrim: true,
-		Width:          460,
+		Width:          440,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(12).Children(func() {
 				// 1. 顶部课程语义色 Hero 卡（对齐 Android CourseDetailBottomSheet）
@@ -807,21 +807,18 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 					Radius:         theme.RadiusLargeIncreased,
 				})
 
-				// 2. 结构化信息面板（图标 + 标签 + 值，无内部分割线）
+				// 2. 结构化信息面板（对齐 Android CardDetailRow，无内部分割线）
 				ui.Column(c).
 					FillWidth().
-					Background(cs.SurfaceContainerLow).
+					Background(cs.SurfaceContainerLowest).
 					Radius(theme.RadiusLargeIncreased).
 					Padding(10, 16, 10, 16).
 					Gap(2).
 					Children(func() {
 						detailIconRow(c, cs, symbols.CalendarToday.Draw, "上课周次", nonEmptyText(cell.Weeks, "全学期"))
-						detailIconRow(c, cs, symbols.Schedule.Draw, "节次安排", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
-						if hasCredit {
+						detailIconRow(c, cs, symbols.Schedule.Draw, "时间安排", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
+						if !cell.IsCustom && hasCredit {
 							detailIconRow(c, cs, symbols.Badge.Draw, "学分", app.FormatCredits(credit)+" 学分")
-						}
-						if cell.CourseID != "" {
-							detailIconRow(c, cs, symbols.Info.Draw, "课程号", cell.CourseID)
 						}
 						if origin := timetableOriginSummary(s, cell); origin != "" {
 							detailIconRow(c, cs, symbols.SwapHoriz.Draw, "原排课", origin)

@@ -29,6 +29,10 @@ func TestAIProposalAndReasoningPersistAcrossRestart(t *testing.T) {
 	state.persistAISessions()
 
 	reopened := New(Options{DataDir: dir, ConfigPath: cfgPath})
+	if len(reopened.ActiveAISession().Messages) != 0 {
+		t.Fatalf("expected fresh empty session on startup, got %+v", reopened.ActiveAISession().Messages)
+	}
+	reopened.SelectAISession(session.ID)
 	rec := reopened.ActiveAISession()
 	if len(rec.Proposals) != 1 || rec.Proposals[0].Proposal.Status != "pending" {
 		t.Fatalf("proposal not restored as pending: %+v", rec.Proposals)
@@ -41,6 +45,7 @@ func TestAIProposalAndReasoningPersistAcrossRestart(t *testing.T) {
 		t.Fatalf("confirmation failed: %+v", rec.Proposals[0])
 	}
 	again := New(Options{DataDir: dir, ConfigPath: cfgPath})
+	again.SelectAISession(session.ID)
 	if got := again.ActiveAISession().Proposals[0].Proposal.Status; got != "applied" {
 		t.Fatalf("applied status not persisted, got %q", got)
 	}

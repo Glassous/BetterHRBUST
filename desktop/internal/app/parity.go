@@ -19,6 +19,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/store"
 	"github.com/Glassous/BetterHRBUST/core/update"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,6 +57,9 @@ func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(c
 				dst.Error = err.Error()
 				if errors.Is(err, campus.ErrSessionExpired) {
 					dst.Error = "教务会话已过期，请重新登录"
+					if s.NavID == "classrooms" {
+						s.OpenClassroomQuickLogin()
+					}
 				}
 				return
 			}
@@ -76,6 +80,7 @@ func resetLoad[T any](dst *LoadState[T]) {
 
 func (s *State) resetCampusPages() {
 	preferred := s.Classroom.Preferred
+	quickLoginOpen := s.Classroom.QuickLoginOpen
 	resetLoad(&s.Classroom.Options)
 	resetLoad(&s.Classroom.Buildings)
 	resetLoad(&s.Classroom.Schedule)
@@ -85,7 +90,11 @@ func (s *State) resetCampusPages() {
 	resetLoad(&s.Evaluation.Submission)
 	resetLoad(&s.CourseSearch.Results)
 	resetLoad(&s.SkillTests)
-	s.Classroom = ClassroomState{Preferred: preferred, MinSpan: academic.ClassroomMinFreeSpan}
+	s.Classroom = ClassroomState{
+		Preferred:      preferred,
+		MinSpan:        academic.ClassroomMinFreeSpan,
+		QuickLoginOpen: quickLoginOpen,
+	}
 	s.Evaluation = EvaluationState{}
 }
 
@@ -97,8 +106,21 @@ type ClassroomState struct {
 	RoomQuery                          string
 	FreeOnly                           bool
 	DetailOpen                         bool
+	QuickLoginOpen                     bool
+	QuickLoginPrompted                 bool
 	Selected                           academic.ClassroomRoom
 	Preferred                          string
+	ListState                          ui.ListState
+}
+
+// OpenClassroomQuickLogin 打开空教室页面的就地登录弹窗，并自动拉取验证码（若启用 AI 识码则自动识别）。
+func (s *State) OpenClassroomQuickLogin() {
+	s.Classroom.QuickLoginOpen = true
+	s.Classroom.QuickLoginPrompted = true
+	s.Login.Error = ""
+	if len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading {
+		s.RefreshCaptcha()
+	}
 }
 
 func (s *State) FetchClassroomOptions() {
@@ -514,17 +536,50 @@ func (s *State) SubmitFeedback() {
 	})
 }
 
+const keyIgnoredUpdateVersion = "desktop.ignored_update_version"
+
 func (s *State) CheckUpdate() {
+	s.checkUpdate(false)
+}
+
+func (s *State) checkUpdate(auto bool) {
+	if !auto && s.IgnoredUpdateVersion != "" {
+		s.IgnoredUpdateVersion = ""
+		if !s.DisableIO {
+			_, _ = s.Writer.Apply(store.Patch{Delete: []string{keyIgnoredUpdateVersion}})
+		}
+	}
 	load(s, &s.Update, 30*time.Second, func(ctx context.Context) (update.CheckResult, error) {
 		return s.UpdateClient.CheckUpdate(ctx, AppVersion)
-	}, func(update.CheckResult) {
+	}, func(res update.CheckResult) {
 		s.UpdateCheckedAt = time.Now().UnixMilli()
 		if !s.DisableIO {
 			_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{
 				model.KeyUpdateCheckedAt: strconv.FormatInt(s.UpdateCheckedAt, 10),
 			}})
 		}
+		if res.HasUpdate && res.Release != nil {
+			if !auto || res.Release.Version != s.IgnoredUpdateVersion {
+				s.UpdateDialogOpen = true
+			}
+		}
 	})
+}
+
+// IgnoreUpdateVersion 忽略指定版本的新版本全局弹窗提醒，直到有更高版本或手动重新检测。
+func (s *State) IgnoreUpdateVersion(ver string) {
+	ver = strings.TrimSpace(ver)
+	s.UpdateDialogOpen = false
+	if ver == "" {
+		return
+	}
+	s.IgnoredUpdateVersion = ver
+	if !s.DisableIO {
+		_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{
+			keyIgnoredUpdateVersion: ver,
+		}})
+	}
+	s.Toast("已忽略版本 " + ver + "，手动检测更新后可恢复提醒")
 }
 
 // FetchNoticesWeek 按教学周现拉公告并写入共享的周次缓存。
@@ -605,21 +660,26 @@ func (s *State) FetchProfilePhoto() {
 
 // CLIInfo 是设置页「命令行模式」卡片展示的本地状态。
 type CLIInfo struct {
-	Path          string
-	Installed     bool
-	LoggedIn      bool
-	HasData       bool
-	Account       string
-	Scores        int
-	Exams         int
-	TimetableCell int
-	LastSyncError string
-	Loaded        bool
+	Path           string
+	Installed      bool
+	LoggedIn       bool
+	HasData        bool
+	Account        string
+	Scores         int
+	Exams          int
+	TimetableCell  int
+	LastSyncError  string
+	SkillSavedPath string
+	Loaded         bool
 }
 
 // RefreshCLIStatus 探测随安装包分发的 BetterHRBUSTCLI 与共享缓存状态。
 func (s *State) RefreshCLIStatus() {
-	info := CLIInfo{LoggedIn: s.Snapshot.LoggedIn(), Account: s.Snapshot.Account()}
+	info := CLIInfo{
+		LoggedIn:       s.Snapshot.LoggedIn(),
+		Account:        s.Snapshot.Account(),
+		SkillSavedPath: s.CLI.SkillSavedPath,
+	}
 	info.Scores = len(s.Snapshot.Scores())
 	info.Exams = len(s.Snapshot.Exams())
 	info.TimetableCell = len(academic.NormalizeTimetable(s.Snapshot.Timetable(false)).Cells)
@@ -648,19 +708,33 @@ func (s *State) RefreshCLIStatus() {
 	s.CLI = info
 }
 
-// MaybeAutoCheckUpdate 启动时静默检查一次更新（按天节流）。
+// DownloadCLISkill 将 BetterHRBUSTCLI 的 SKILL.md 一键保存到用户的下载目录。
+func (s *State) DownloadCLISkill() {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		s.Toast("无法定位用户下载目录")
+		return
+	}
+	downloadsDir := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
+		s.Toast("创建下载目录失败：" + err.Error())
+		return
+	}
+	target := filepath.Join(downloadsDir, "BetterHRBUST-SKILL.md")
+	if err := os.WriteFile(target, assets.CLISkillDoc(), 0o644); err != nil {
+		s.Toast("保存 SKILL 失败：" + err.Error())
+		return
+	}
+	s.CLI.SkillSavedPath = target
+	s.Toast("已保存 SKILL 到下载目录：" + target)
+}
+
+// MaybeAutoCheckUpdate 启动时自动静默检查一次更新（不可关闭；已忽略版本不弹窗）。
 func (s *State) MaybeAutoCheckUpdate() {
 	if s.DisableIO {
 		return
 	}
-	if s.UpdateCheckedAt > 0 {
-		checked := time.UnixMilli(s.UpdateCheckedAt)
-		now := time.Now()
-		if checked.Year() == now.Year() && checked.YearDay() == now.YearDay() {
-			return
-		}
-	}
-	s.CheckUpdate()
+	s.checkUpdate(true)
 }
 
 func (s *State) SearchPortal() {

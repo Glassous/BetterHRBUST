@@ -81,7 +81,7 @@ func buildTimetableEditDialog(c *ui.Context, s *app.State) {
 	if d.Action == app.TimetableCancel {
 		saveLabel = "确认停课"
 	}
-	md3e.AlertDialog(c.Key("tt-edit-dialog"), &open, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("tt-edit-dialog"), &open, md3e.AlertDialogOptions{
 		Headline: title, Width: 590,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
@@ -150,7 +150,7 @@ func buildTimetableEditDialog(c *ui.Context, s *app.State) {
 func buildTimetableOverridesDialog(c *ui.Context, s *app.State) {
 	colors := md3e.CurrentTheme(c).Colors
 	d := &s.Overrides
-	md3e.AlertDialog(c.Key("tt-overrides-dialog"), &d.Open, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("tt-overrides-dialog"), &d.Open, md3e.AlertDialogOptions{
 		Headline:       "课表覆写记录",
 		DismissOnScrim: true,
 		Width:          640,
@@ -216,7 +216,7 @@ func overrideRow(c *ui.Context, s *app.State, kind, id, tag string, tone theme.S
 func buildNoticeDialog(c *ui.Context, s *app.State) {
 	colors := md3e.CurrentTheme(c).Colors
 	d := &s.NoticeImport
-	md3e.AlertDialog(c.Key("tt-notice-dialog"), &d.Open, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("tt-notice-dialog"), &d.Open, md3e.AlertDialogOptions{
 		Headline:       "AI 导入调课通知",
 		DismissOnScrim: true,
 		Width:          620,
@@ -318,46 +318,46 @@ func buildNoticeDialog(c *ui.Context, s *app.State) {
 }
 
 func buildCourseEditActions(c *ui.Context, s *app.State, cell model.TimetableCell) {
-	ui.Row(c).FillWidth().Wrap().Gap(8).Padding(6, 0, 0, 0).Children(func() {
+	ui.Row(c).FillWidth().Gap(10).Padding(4, 0, 0, 0).Children(func() {
 		switch {
 		case cell.IsCustom:
 			if md3e.Button(c.Key("tt-course-overrides"), "管理此自定义课程", md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
-				Size:        tokens.SizeXS,
+				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Tune.Draw,
-			}).Clicked() {
+			}).Grow(1).Clicked() {
 				s.Timetable.DetailOpen = false
 				s.OpenTimetableOverrides()
 			}
 		case cell.IsCancelled:
 			if md3e.Button(c.Key("tt-course-restore"), "恢复上课", md3e.ButtonOptions{
 				Variant:     md3e.ButtonFilled,
-				Size:        tokens.SizeXS,
+				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Replay.Draw,
-			}).Clicked() {
+			}).Grow(1).Clicked() {
 				s.RemoveTimetableOverride(app.TimetableCancel, cell.CancelledID)
 			}
 		case cell.IsMovedOut || cell.IsRescheduled:
-			if md3e.Button(c.Key("tt-course-undo"), "撤销调课", md3e.ButtonOptions{
+			if md3e.Button(c.Key("tt-course-undo"), "还原原排课", md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
-				Size:        tokens.SizeXS,
+				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Undo.Draw,
-			}).Clicked() {
+			}).Grow(1).Clicked() {
 				s.RemoveTimetableOverride(app.TimetableMove, cell.RescheduleID)
 			}
 		default:
-			if md3e.Button(c.Key("tt-course-move"), "调课", md3e.ButtonOptions{
+			if md3e.Button(c.Key("tt-course-move"), "本周调课", md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
-				Size:        tokens.SizeXS,
+				Size:        tokens.SizeS,
 				LeadingIcon: symbols.SwapHoriz.Draw,
-			}).Clicked() {
+			}).Grow(1).Clicked() {
 				s.OpenTimetableEdit(app.TimetableMove, cell)
 			}
-			if md3e.Button(c.Key("tt-course-cancel"), "停课", md3e.ButtonOptions{
+			if md3e.Button(c.Key("tt-course-cancel"), "本周停课", md3e.ButtonOptions{
 				Variant:     md3e.ButtonOutlined,
-				Size:        tokens.SizeXS,
+				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Cancel.Draw,
-			}).Clicked() {
+			}).Grow(1).Clicked() {
 				s.OpenTimetableEdit(app.TimetableCancel, cell)
 			}
 		}

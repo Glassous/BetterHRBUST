@@ -5,10 +5,54 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+func (s *State) syncAcademicCookiesToWebView() {
+	if s == nil || s.Campus == nil || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
+		return
+	}
+	cookies := s.Campus.SessionCookies()
+	if len(cookies) == 0 {
+		return
+	}
+	defaultHost := campus.OfficialHost
+	if u, err := url.Parse(s.Campus.BaseURL()); err == nil && u.Hostname() != "" {
+		defaultHost = strings.ToLower(u.Hostname())
+	}
+	for _, ck := range cookies {
+		if ck.Name == "" {
+			continue
+		}
+		domain := strings.ToLower(strings.TrimSpace(ck.Host))
+		if domain == "" {
+			domain = defaultHost
+		}
+		// 去掉可能存在的端口
+		if idx := strings.IndexByte(domain, ':'); idx > 0 {
+			domain = domain[:idx]
+		}
+		path := ck.Path
+		if path == "" {
+			path = "/"
+		}
+		var expires time.Time
+		if ck.ExpiresAt > 0 {
+			expires = time.UnixMilli(ck.ExpiresAt)
+		}
+		_ = mygo.Cookies.Set(mygo.Cookie{
+			Name:    ck.Name,
+			Value:   ck.Value,
+			Domain:  domain,
+			Path:    path,
+			Expires: expires,
+		})
+	}
+}
 
 // OpenInAppBrowser 在应用内置 WebView 窗口中打开外部链接。
 // Linux 保持零 WebView 打包，直接返回错误由调用方回退系统浏览器。
@@ -23,6 +67,8 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 	if s.BrowserViewBuilder == nil {
 		return fmt.Errorf("内置 WebView 视图未配置")
 	}
+
+	s.syncAcademicCookiesToWebView()
 
 	if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() && s.BrowserView != nil {
 		if err := s.BrowserView.Page().LoadURL(target); err != nil {
@@ -59,12 +105,26 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 	s.BrowserWin = win
 	s.BrowserView = view
 	s.BrowserURL = target
-	view.Page().OnDidNavigate(func(navigated string) {
-		s.BrowserURL = navigated
-		if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() {
-			s.BrowserWin.SetTitle(browserWindowTitle("", navigated))
-			s.BrowserWin.Invalidate()
+	view.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
+		if req.URL != "" {
+			s.Dispatch(func() {
+				if s.BrowserView != nil && s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() {
+					_ = s.BrowserView.Page().LoadURL(req.URL)
+					s.BrowserURL = req.URL
+					s.BrowserWin.Invalidate()
+				}
+			})
 		}
+		return nil
+	})
+	view.Page().OnDidNavigate(func(navigated string) {
+		s.Dispatch(func() {
+			s.BrowserURL = navigated
+			if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() {
+				s.BrowserWin.SetTitle(browserWindowTitle("", navigated))
+				s.BrowserWin.Invalidate()
+			}
+		})
 	})
 	win.OnClosed(func() {
 		s.BrowserWin = nil

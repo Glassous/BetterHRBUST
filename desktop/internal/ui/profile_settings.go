@@ -197,25 +197,16 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	pageContainer(c, &s.SettingsScroll, func() {
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			md3e.TextWith(c, "设置", md3e.TextOptions{
-				Role:       tokens.HeadlineMedium,
-				Emphasized: true,
-				Color:      cs.OnBackground,
-			})
-			if md3e.Button(c.Key("settings-save-top"), "保存全部设置", md3e.ButtonOptions{
-				Variant:     md3e.ButtonFilled,
-				Size:        tokens.SizeS,
-				LeadingIcon: symbols.Save.Draw,
-			}).Clicked() {
-				_ = s.SaveSettings()
-			}
+		md3e.TextWith(c, "设置", md3e.TextOptions{
+			Role:       tokens.HeadlineMedium,
+			Emphasized: true,
+			Color:      cs.OnBackground,
 		})
 
-		// 1. 外观与动态效果
+		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				md3e.TextWith(c, "外观与主题（MD3E · 莫奈取色）", md3e.TextOptions{
+				md3e.TextWith(c, "外观与主题", md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
@@ -235,9 +226,22 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					})
 				})
 
-				buildSettingsMonetSection(c, s)
-
-				ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+					ui.Column(c).Gap(2).Children(func() {
+						md3e.TextWith(c, "颜色风格与莫奈取色", md3e.TextOptions{Role: tokens.BodyMedium})
+						md3e.TextWith(c, fmt.Sprintf("当前：%s · %s", themeColorSourceLabel(s.ColorSource), themeVariantLabel(s.ColorVariant)), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+					if md3e.Button(c.Key("settings-open-monet-dialog"), "具体风格设置", md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Palette.Draw,
+					}).Clicked() {
+						s.Settings.MonetDialogOpen = true
+					}
+				})
 
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Gap(2).Children(func() {
@@ -247,9 +251,13 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 							Color: cs.OnSurfaceVariant,
 						})
 					})
+					prevMotion := s.ReduceMotion
 					md3e.Switch(c.Key("settings-reduce-motion"), &s.ReduceMotion, md3e.SwitchOptions{
 						Label: "减少动态效果",
 					})
+					if s.ReduceMotion != prevMotion {
+						_ = s.SaveSettingsQuiet()
+					}
 				})
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
@@ -266,6 +274,12 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					Placeholder:    campus.OfficialBaseURL,
 					LeadingIcon:    symbols.Lan.Draw,
 					SupportingText: "留空自动使用官方默认地址；支持校外 VPN 或反向代理地址",
+					OnChanged: func(string) {
+						_ = s.SaveSettingsQuiet()
+					},
+					OnSubmitted: func(string) {
+						_ = s.SaveSettings()
+					},
 				})
 				ui.Row(c).Gap(8).Wrap().Children(func() {
 					if md3e.Button(c.Key("settings-base-reset"), "恢复官方默认", md3e.ButtonOptions{
@@ -304,13 +318,117 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 
-		// 3. AI 助手配置与测试
+		// 3. AI 助手设置项入口卡片（点击打开超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
-			ui.Column(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicSoftBurst,
+						Size:           42,
+						ContainerColor: cs.PrimaryContainer,
+						IconColor:      cs.OnPrimaryContainer,
+					})
+					ui.Column(c).Gap(3).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+							md3e.TextWith(c, "AI 学业助手设置", md3e.TextOptions{
+								Role:       tokens.TitleMedium,
+								Emphasized: true,
+							})
+							tone := theme.StatusWarning
+							text := "未就绪"
+							if s.CanUseAI() {
+								tone, text = theme.StatusSuccess, "已就绪"
+							}
+							theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
+						})
+						modelSummary := nonEmptyText(s.Settings.AIModel, "未指定模型")
+						md3e.BodyText(c, "OpenAI 兼容接口 · 当前模型："+modelSummary, md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+				})
+				if md3e.Button(c.Key("settings-open-ai-dialog"), "配置 AI 助手", md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Tune.Draw,
+				}).Clicked() {
+					s.Settings.AIDialogOpen = true
+				}
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		buildSettingsServices(c, s)
+		buildSettingsCLI(c, s)
+		buildSettingsUninstall(c, s)
+
+		// 超大弹窗：具体风格设置 / AI 学业助手 / 命令行模式
+		buildSettingsMonetDialog(c, s)
+		buildSettingsAIDialog(c, s)
+		buildSettingsCLIDialog(c, s)
+	})
+}
+
+func themeColorSourceLabel(src theme.ColorSource) string {
+	switch src {
+	case theme.ColorSourceSystem:
+		return "跟随系统强调色"
+	case theme.ColorSourceMonet:
+		return "莫奈预设 / 自定义取色"
+	default:
+		return "BetterHRBUST 品牌默认"
+	}
+}
+
+func themeVariantLabel(v tokens.Variant) string {
+	switch v {
+	case tokens.Expressive:
+		return "表现力"
+	case tokens.Vibrant:
+		return "鲜明"
+	case tokens.Neutral:
+		return "中性"
+	default:
+		return "色调点"
+	}
+}
+
+func buildSettingsMonetDialog(c *ui.Context, s *app.State) {
+	if !s.Settings.MonetDialogOpen {
+		return
+	}
+	theme.AlertDialog(c.Key("settings-monet-dialog"), &s.Settings.MonetDialogOpen, md3e.AlertDialogOptions{
+		Headline:       "具体风格设置与莫奈取色",
+		DismissOnScrim: true,
+		Width:          860,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
+				buildSettingsMonetSection(c, s)
+			})
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "完成",
+		},
+	})
+}
+
+func buildSettingsAIDialog(c *ui.Context, s *app.State) {
+	if !s.Settings.AIDialogOpen {
+		return
+	}
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+
+	theme.AlertDialog(c.Key("settings-ai-dialog"), &s.Settings.AIDialogOpen, md3e.AlertDialogOptions{
+		Headline:       "AI 学业助手配置（OpenAI 兼容接口）",
+		DismissOnScrim: true,
+		Width:          860,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-						md3e.TextWith(c, "AI 学业助手配置（OpenAI 兼容接口）", md3e.TextOptions{
-							Role:       tokens.TitleMedium,
+						md3e.TextWith(c, "启用状态", md3e.TextOptions{
+							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
 						tone := theme.StatusWarning
@@ -320,9 +438,13 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						}
 						theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
 					})
+					prevEnabled := s.Settings.AIEnabled
 					md3e.Switch(c.Key("settings-ai-enabled"), &s.Settings.AIEnabled, md3e.SwitchOptions{
 						Label: "启用 AI 助手",
 					})
+					if s.Settings.AIEnabled != prevEnabled {
+						_ = s.SaveSettingsQuiet()
+					}
 				})
 
 				// 数据出网与隐私同意开关
@@ -339,20 +461,30 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 							Color: pal.Content.Alpha(0.90),
 						})
 					})
+					prevConsent := s.Settings.AIConsent
 					md3e.Switch(c.Key("settings-ai-consent"), &s.Settings.AIConsent, md3e.SwitchOptions{
 						Label: "同意数据出网",
 					})
+					if s.Settings.AIConsent != prevConsent {
+						_ = s.SaveSettingsQuiet()
+					}
 				})
 
 				theme.TextInput(c, "settings-ai-base", &s.Settings.AIBaseURL, theme.TextInputOptions{
 					Label:       "接口地址（Base URL，含 /v1）",
 					Placeholder: "https://api.deepseek.com/v1",
 					LeadingIcon: symbols.Link.Draw,
+					OnChanged: func(string) {
+						_ = s.SaveSettingsQuiet()
+					},
 				})
 				theme.TextInput(c, "settings-ai-model", &s.Settings.AIModel, theme.TextInputOptions{
 					Label:       "模型名称（Model）",
 					Placeholder: "deepseek-flash",
 					LeadingIcon: symbols.AutoAwesome.Draw,
+					OnChanged: func(string) {
+						_ = s.SaveSettingsQuiet()
+					},
 				})
 
 				keyIcon := symbols.Visibility.Draw
@@ -370,6 +502,9 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					Password:      !s.Settings.ShowAPIKey,
 					OnTrailing: func() {
 						s.Settings.ShowAPIKey = !s.Settings.ShowAPIKey
+					},
+					OnChanged: func(string) {
+						_ = s.SaveSettingsQuiet()
 					},
 				})
 
@@ -391,6 +526,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						Changed: func(i int) {
 							if i >= 0 && i < len(temperatureOptions) {
 								s.Settings.AITemperature = temperatureOptions[i]
+								_ = s.SaveSettingsQuiet()
 							}
 						},
 					})
@@ -414,6 +550,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						Changed: func(i int) {
 							if i >= 0 && i < len(roundOptions) {
 								s.Settings.AIMaxToolRounds = roundOptions[i]
+								_ = s.SaveSettingsQuiet()
 							}
 						},
 					})
@@ -436,29 +573,35 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						Changed: func(i int) {
 							if i >= 0 && i < len(timeoutOptions) {
 								s.Settings.AITimeoutSecond = timeoutOptions[i]
+								_ = s.SaveSettingsQuiet()
 							}
 						},
 					})
 				})
 
+				prevSendProfile := s.Settings.AISendProfile
 				md3e.Switch(c.Key("settings-ai-send-profile"), &s.Settings.AISendProfile, md3e.SwitchOptions{
 					Label: "发送学籍（证件号与手机号仍强制打码）",
 				})
+				if s.Settings.AISendProfile != prevSendProfile {
+					_ = s.SaveSettingsQuiet()
+				}
+				prevAutoCaptcha := s.Settings.AutoFillCaptcha
 				md3e.Checkbox(c.Key("settings-ai-captcha"), &s.Settings.AutoFillCaptcha, md3e.CheckboxOptions{
 					Label: "登录页加载验证码后自动调用视觉模型识码",
 				})
+				if s.Settings.AutoFillCaptcha != prevAutoCaptcha {
+					_ = s.SaveSettingsQuiet()
+				}
+				prevSilent := s.Settings.AISilentLogin
 				md3e.Checkbox(c.Key("settings-ai-silent-login"), &s.Settings.AISilentLogin, md3e.CheckboxOptions{
 					Label: "静默登录：启动时若登录失效，自动用已记住的账号密码与 AI 识码重新登录",
 				})
+				if s.Settings.AISilentLogin != prevSilent {
+					_ = s.SaveSettingsQuiet()
+				}
 
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-					if md3e.Button(c.Key("settings-save-btn"), "保存配置", md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Save.Draw,
-					}).Clicked() {
-						_ = s.SaveSettings()
-					}
 					testLabel := "测试 AI 连接"
 					if s.Settings.TestingAI {
 						testLabel = "测试中…"
@@ -507,9 +650,9 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					})
 				}
 			})
-		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-		buildSettingsServices(c, s)
-		buildSettingsCLI(c, s)
-		buildSettingsUninstall(c, s)
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "完成",
+		},
 	})
 }

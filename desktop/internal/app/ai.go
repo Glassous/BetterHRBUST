@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -61,6 +62,14 @@ type AIState struct {
 	StreamShowReason  bool
 	StreamTools       []ToolCallStatus
 	Scroll            ui.ScrollState
+	VoiceListening    bool
+	VoiceTranscribing bool
+	VoicePendingSend  bool
+	VoiceElapsedSec   int
+	VoiceAmplitude    float32
+	VoiceError        string
+	voiceRec          *voiceRecorder
+	voiceCancel       context.CancelFunc
 	cancelStream      context.CancelFunc
 	nextMsgSeq        int
 	streamID          int
@@ -146,11 +155,21 @@ func (s *State) initAI() {
 			s.AI.Sessions = append(s.AI.Sessions, rec)
 		}
 	}
-	if len(s.AI.Sessions) == 0 {
-		s.NewAISession()
-	} else {
-		s.AI.ActiveSessionID = s.AI.Sessions[0].ID
+	// 每次启动默认进入新对话，不主动加载历史会话内容（历史会话仍保留在选择器中）。
+	s.startFreshAISession()
+}
+
+func (s *State) startFreshAISession() *ChatSessionRecord {
+	id := fmt.Sprintf("chat-%d", time.Now().UnixNano())
+	rec := &ChatSessionRecord{
+		ID:        id,
+		Title:     "新对话",
+		UpdatedAt: time.Now().UnixMilli(),
 	}
+	s.AI.Sessions = append([]*ChatSessionRecord{rec}, s.AI.Sessions...)
+	s.AI.ActiveSessionID = id
+	s.AI.SessionPickerOpen = false
+	return rec
 }
 
 // ActiveAISession 返回当前激活的 AI 对话会话。
@@ -213,6 +232,144 @@ func (s *State) ClearCurrentAISession() {
 func (s *State) CanUseAI() bool {
 	ok, _ := s.Config.Ready(os.Getenv)
 	return ok
+}
+
+// CanUseVoiceInput 检查是否可使用 DeepSeek 语音输入（未配置 AI 或非 DeepSeek 时隐藏按钮）。
+func (s *State) CanUseVoiceInput() bool {
+	return s.CanUseAI() && llm.IsDeepSeekOfficial(s.Config.LLM.BaseURL)
+}
+
+// ToggleAIVoice 开始或停止语音录音（停止时默认转为插入文本）。
+func (s *State) ToggleAIVoice() {
+	if s.AI.VoiceTranscribing || s.AI.Streaming {
+		return
+	}
+	if s.AI.VoiceListening {
+		s.FinishAIVoice(false)
+		return
+	}
+	if !s.CanUseVoiceInput() {
+		return
+	}
+	s.AI.VoiceError = ""
+	s.AI.VoiceElapsedSec = 0
+	s.AI.VoiceAmplitude = 0
+	s.AI.VoicePendingSend = false
+
+	rec, err := startVoiceRecorder(
+		func(elapsed int, amp float32) {
+			s.Dispatch(func() {
+				if !s.AI.VoiceListening {
+					return
+				}
+				s.AI.VoiceElapsedSec = elapsed
+				s.AI.VoiceAmplitude = amp
+			})
+		},
+		func() {
+			s.Dispatch(func() {
+				if s.AI.VoiceListening {
+					s.FinishAIVoice(false)
+				}
+			})
+		},
+	)
+	if err != nil {
+		s.AI.VoiceError = err.Error()
+		s.Toast(err.Error())
+		return
+	}
+	s.AI.voiceRec = rec
+	s.AI.VoiceListening = true
+}
+
+// FinishAIVoice 结束录音并调用 DeepSeek ASR 转写；send 为 true 时转写完成后直接发送。
+func (s *State) FinishAIVoice(send bool) {
+	if !s.AI.VoiceListening || s.AI.voiceRec == nil {
+		return
+	}
+	rec := s.AI.voiceRec
+	s.AI.voiceRec = nil
+	s.AI.VoiceListening = false
+	s.AI.VoiceTranscribing = true
+	s.AI.VoicePendingSend = send
+	s.AI.VoiceAmplitude = 0
+	s.AI.VoiceError = ""
+
+	apiKey := s.Config.ResolvedAPIKey(os.Getenv)
+	baseURL := s.Config.LLM.BaseURL
+	model := s.Config.LLM.Model
+	timeout := time.Duration(s.Config.LLM.TimeoutSecond) * time.Second
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	s.AI.voiceCancel = cancel
+
+	go func() {
+		defer cancel()
+		wavBytes, err := rec.StopAndEncodeWAV()
+		if err != nil {
+			s.Dispatch(func() {
+				s.AI.VoiceTranscribing = false
+				s.AI.VoicePendingSend = false
+				s.AI.voiceCancel = nil
+				s.AI.VoiceError = err.Error()
+				s.Toast(err.Error())
+			})
+			return
+		}
+		client := llm.NewClient(baseURL, apiKey, model, 0, timeout)
+		text, err := client.TranscribeASR(ctx, wavBytes)
+		s.Dispatch(func() {
+			s.AI.VoiceTranscribing = false
+			shouldSend := s.AI.VoicePendingSend
+			s.AI.VoicePendingSend = false
+			s.AI.voiceCancel = nil
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				s.AI.VoiceError = err.Error()
+				s.Toast(err.Error())
+				return
+			}
+			spoken := strings.TrimSpace(text)
+			if spoken == "" {
+				s.AI.VoiceError = "未识别到语音内容"
+				s.Toast("未识别到语音内容")
+				return
+			}
+			cur := strings.TrimSpace(s.AI.Input)
+			if cur == "" {
+				s.AI.Input = spoken
+			} else {
+				s.AI.Input = cur + " " + spoken
+			}
+			if shouldSend {
+				s.SendAIMessage(s.AI.Input)
+			}
+		})
+	}()
+}
+
+// CancelAIVoice 取消正在进行的录音或语音转写。
+func (s *State) CancelAIVoice() {
+	if s.AI.voiceRec != nil {
+		rec := s.AI.voiceRec
+		s.AI.voiceRec = nil
+		go rec.Cancel()
+	}
+	if s.AI.voiceCancel != nil {
+		s.AI.voiceCancel()
+		s.AI.voiceCancel = nil
+	}
+	s.AI.VoiceListening = false
+	s.AI.VoiceTranscribing = false
+	s.AI.VoicePendingSend = false
+	s.AI.VoiceElapsedSec = 0
+	s.AI.VoiceAmplitude = 0
+	s.AI.VoiceError = ""
 }
 
 // AIReadinessReason 返回当前 AI 不可用时的中文原因说明。
@@ -646,6 +803,9 @@ func (s *State) persistAISessions() {
 	}
 	list := make([]llm.StoredSession, 0, len(s.AI.Sessions))
 	for _, rec := range s.AI.Sessions {
+		if len(rec.Messages) == 0 && len(rec.History) == 0 && len(rec.Proposals) == 0 {
+			continue
+		}
 		entries := make([]llm.StoredChatEntry, 0, len(rec.Messages))
 		for _, m := range rec.Messages {
 			entries = append(entries, llm.StoredChatEntry{

@@ -255,12 +255,17 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 	}
 }
 
+var aiMicSymbol = symbols.Custom("M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z")
+
 func buildAIComposer(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 	ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 12, 16).Children(func() {
+		if s.AI.VoiceListening || s.AI.VoiceTranscribing {
+			buildAIVoiceRecorderCard(c, s)
+		}
 		theme.TextInput(c, "ai-composer-input", &s.AI.Input, theme.TextInputOptions{
 			Placeholder: "输入问题，按 Enter 发送…",
-			Disabled:    s.AI.Streaming,
+			Disabled:    s.AI.Streaming || s.AI.VoiceTranscribing,
 			OnSubmitted: func(val string) {
 				s.SendAIMessage(val)
 			},
@@ -270,25 +275,125 @@ func buildAIComposer(c *ui.Context, s *app.State) {
 				Role:  tokens.LabelSmall,
 				Color: cs.OnSurfaceVariant,
 			})
-			if s.AI.Streaming {
-				if md3e.Button(c.Key("ai-composer-stop"), "停止生成", md3e.ButtonOptions{
-					Variant:     md3e.ButtonTonal,
-					Size:        tokens.SizeXS,
-					LeadingIcon: symbols.Stop.Draw,
-				}).Clicked() {
-					s.CancelAIStream()
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if s.CanUseVoiceInput() && !s.AI.Streaming {
+					variant := md3e.IconButtonStandard
+					label := "语音输入"
+					if s.AI.VoiceListening {
+						variant = md3e.IconButtonTonal
+						label = "停止录音"
+					}
+					if md3e.IconButton(c.Key("ai-composer-mic"), label, aiMicSymbol.Draw, md3e.IconButtonOptions{
+						Variant:  variant,
+						Size:     tokens.SizeXS,
+						Disabled: s.AI.VoiceTranscribing,
+					}).Clicked() {
+						s.ToggleAIVoice()
+					}
 				}
-			} else {
-				if md3e.Button(c.Key("ai-composer-send"), "发送", md3e.ButtonOptions{
-					Variant:     md3e.ButtonFilled,
-					Size:        tokens.SizeXS,
-					LeadingIcon: symbols.Send.Draw,
-					Disabled:    strings.TrimSpace(s.AI.Input) == "" || !s.CanUseAI(),
-				}).Clicked() {
-					s.SendAIMessage(s.AI.Input)
+				if s.AI.Streaming {
+					if md3e.Button(c.Key("ai-composer-stop"), "停止生成", md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeXS,
+						LeadingIcon: symbols.Stop.Draw,
+					}).Clicked() {
+						s.CancelAIStream()
+					}
+				} else {
+					if md3e.Button(c.Key("ai-composer-send"), "发送", md3e.ButtonOptions{
+						Variant:     md3e.ButtonFilled,
+						Size:        tokens.SizeXS,
+						LeadingIcon: symbols.Send.Draw,
+						Disabled:    strings.TrimSpace(s.AI.Input) == "" || !s.CanUseAI() || s.AI.VoiceTranscribing,
+					}).Clicked() {
+						s.SendAIMessage(s.AI.Input)
+					}
 				}
-			}
+			})
 		})
+	})
+}
+
+func buildAIVoiceRecorderCard(c *ui.Context, s *app.State) {
+	cs := md3e.CurrentTheme(c).Colors
+	theme.TonalSurfaceCard(c.Key("ai-voice-recorder-card"), func() {
+		ui.Column(c).FillWidth().Gap(10).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					dotColor := cs.Error
+					statusLabel := "DeepSeek 语音识别"
+					if s.AI.VoiceTranscribing {
+						dotColor = cs.Primary
+						if s.AI.VoicePendingSend {
+							statusLabel = "正在转写并发送…"
+						} else {
+							statusLabel = "正在转写语音…"
+						}
+					}
+					ui.Box(c).Size(8, 8).Radius(4).Background(dotColor)
+					md3e.TextWith(c, statusLabel, md3e.TextOptions{
+						Role:       tokens.LabelMedium,
+						Emphasized: true,
+						Color:      cs.OnSurface,
+					})
+				})
+				mins := s.AI.VoiceElapsedSec / 60
+				secs := s.AI.VoiceElapsedSec % 60
+				md3e.TextWith(c, fmt.Sprintf("%02d:%02d / 02:00", mins, secs), md3e.TextOptions{
+					Role:        tokens.LabelSmall,
+					Color:       cs.OnSurfaceVariant,
+					TabularNums: true,
+				})
+			})
+
+			// 12 根动态声波条
+			ui.Row(c).FillWidth().Height(24).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(func() {
+				weights := [12]float32{0.35, 0.55, 0.80, 0.65, 1.0, 0.85, 0.95, 0.70, 0.90, 0.60, 0.50, 0.35}
+				amp := s.AI.VoiceAmplitude
+				if s.AI.VoiceTranscribing {
+					amp = 0.25
+				}
+				for i, w := range weights {
+					h := float32(4) + amp*w*18
+					if h > 22 {
+						h = 22
+					}
+					barColor := cs.Primary
+					if i%2 == 1 {
+						barColor = cs.Primary.Alpha(0.72)
+					}
+					ui.Box(c).Width(4).Height(h).Radius(2).Background(barColor)
+				}
+			})
+
+			ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
+				if md3e.Button(c.Key("ai-voice-cancel"), "取消", md3e.ButtonOptions{
+					Variant: md3e.ButtonText,
+					Size:    tokens.SizeXS,
+				}).Clicked() {
+					s.CancelAIVoice()
+				}
+				if !s.AI.VoiceTranscribing {
+					if md3e.Button(c.Key("ai-voice-insert"), "插入", md3e.ButtonOptions{
+						Variant: md3e.ButtonTonal,
+						Size:    tokens.SizeXS,
+					}).Clicked() {
+						s.FinishAIVoice(false)
+					}
+					if md3e.Button(c.Key("ai-voice-send"), "发送", md3e.ButtonOptions{
+						Variant:     md3e.ButtonFilled,
+						Size:        tokens.SizeXS,
+						LeadingIcon: symbols.Send.Draw,
+					}).Clicked() {
+						s.FinishAIVoice(true)
+					}
+				}
+			})
+		})
+	}, theme.TonalSurfaceCardOptions{
+		ContainerColor: cs.SurfaceContainerHigh,
+		Padding:        12,
+		Radius:         theme.RadiusCard,
 	})
 }
 

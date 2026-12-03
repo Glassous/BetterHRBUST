@@ -213,14 +213,14 @@ func TestShellNavigationAndSidebarCollapse(t *testing.T) {
 		nav  string
 		want string
 	}{
-		{"timetable", "智能课程表"},
+		{"timetable", "课程表"},
 		{"academic", "学业中心"},
 		{"plan", "培养方案"},
 		{"courses", "我的课程名录"},
 		{"portal", "教务门户"},
 		{"notices", "教学公告与校历"},
 		{"profile", "学籍档案"},
-		{"settings", "外观与主题（MD3E · 莫奈取色）"},
+		{"settings", "外观与主题"},
 	}
 	for _, tc := range routes {
 		s.Navigate(tc.nav)
@@ -679,9 +679,8 @@ func TestTeachingProcessTimelineAndResourcesDetails(t *testing.T) {
 	}
 	tt.Scroll(640, 900, 0, 700)
 	tt.Advance(300 * time.Millisecond)
-	clickText(t, tt, "展开全表")
-	if !p.ShowRawTable || !tt.HasText("全表对照") {
-		t.Fatal("raw process table did not expand")
+	if !tt.HasText("全表对照") || !tt.HasText("班级 / 周次") {
+		t.Fatal("raw process table should be visible by default")
 	}
 	s.Navigate("resources")
 	item := s.Resources.Catalog.Items[0]
@@ -782,9 +781,10 @@ func TestSettingsFeedbackAndUpdate(t *testing.T) {
 	s.Navigate("settings")
 	tt := ui.NewTester(BuildView(s), 1280, 2000)
 	clickText(t, tt, "检查更新")
-	if !tt.HasText("测试更新说明") {
-		t.Fatalf("expected release notes, got %+v", s.Update)
+	if !s.UpdateDialogOpen || !tt.HasText("测试更新说明") {
+		t.Fatalf("expected global update dialog and release notes, got %+v", s.Update)
 	}
+	clickText(t, tt, "稍后再说")
 	var opened string
 	s.OpenExternalFn = func(raw string) error { opened = raw; return nil }
 	clickText(t, tt, "浏览器打开下载页")
@@ -1127,23 +1127,24 @@ func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
 		t.Fatalf("expected compact sync status pill on dashboard header")
 	}
 
-	// 打开标题栏莫奈快捷取色浮层，即时切换「松烟苔绿」并验证主题与色彩风格变化
+	// 顶部栏不再显示调色盘；前往设置页切换「松烟苔绿」并验证主题与色彩风格变化
 	brandPrimary := s.CurrentTheme().Colors.Primary
-	clickText(t, tt, "莫奈取色与主题配色")
-	if !s.ThemePopoverOpen || !tt.HasText("莫奈动态取色") {
-		t.Fatalf("expected titlebar Monet popover to open")
+	if tt.HasText("莫奈取色与主题配色") {
+		t.Fatalf("expected topbar palette button to be removed")
 	}
-	clickText(t, tt, "切换色系 松烟苔绿")
+	s.Navigate("settings")
+	tt.Frame()
+	clickText(t, tt, "具体风格设置")
+	if !s.Settings.MonetDialogOpen || !tt.HasText("莫奈动态取色（Material You HCT）") {
+		t.Fatalf("expected settings Monet dialog to be visible")
+	}
+	clickText(t, tt, "松烟苔绿")
 	if s.ColorSource != theme.ColorSourceMonet || s.CurrentTheme().Colors.Primary == brandPrimary {
 		t.Fatalf("expected Monet swatch click to apply pine seed color")
 	}
 	clickText(t, tt, "表现力")
 	if s.ColorVariant != tokens.Expressive {
 		t.Fatalf("expected Monet variant Expressive, got %v", s.ColorVariant)
-	}
-	clickText(t, tt, "更多外观与色板设置 →")
-	if s.ThemePopoverOpen || s.NavID != "settings" || !tt.HasText("莫奈动态取色（Material You HCT）") {
-		t.Fatalf("expected popover link to navigate to settings Monet section")
 	}
 
 	// 在设置页一键恢复品牌默认，并确认 ReduceMotion 下动画干净收敛

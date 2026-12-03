@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -169,6 +171,13 @@ type PortalUIState struct {
 	NoticeWeekError string
 	// 资料下载聚合栏目（portal columnId=344）。
 	Downloads LoadState[[]campus.PortalDownloadGroup]
+	// 门户图文与校历图片缓存。
+	ArticleImages   map[string]*ui.Bitmap
+	ImageLoading    map[string]bool
+	ImageErrors     map[string]string
+	CalendarDetail  *campus.PortalArticleDetail
+	CalendarLoading bool
+	CalendarError   string
 }
 
 // SettingsDraft 持有设置页可编辑表单草稿。
@@ -191,6 +200,9 @@ type SettingsDraft struct {
 	AITestMessage   string
 	AITestOK        bool
 	SaveMessage     string
+	MonetDialogOpen bool
+	AIDialogOpen    bool
+	CLIDialogOpen   bool
 }
 
 // State 是桌面端根状态模型（不持有任何 ui.Element 或 *ui.Context）。
@@ -276,8 +288,10 @@ type State struct {
 	CourseSearch    CatalogSearchState
 	SkillTests      LoadState[campus.SkillTestScores]
 	Feedback        FeedbackState
-	Update          LoadState[update.CheckResult]
-	UpdateCheckedAt int64
+	Update               LoadState[update.CheckResult]
+	UpdateCheckedAt      int64
+	UpdateDialogOpen     bool
+	IgnoredUpdateVersion string
 	CLI             CLIInfo
 	// 学籍档案隐私开关与照片异步加载。
 	ProfileReveal   bool
@@ -451,6 +465,9 @@ func New(opts Options) *State {
 	s.restoreCachedLoads()
 	if raw, ok := snap.Get(model.KeyUpdateCheckedAt); ok {
 		s.UpdateCheckedAt, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	}
+	if raw, ok := snap.Get("desktop.ignored_update_version"); ok {
+		s.IgnoredUpdateVersion = strings.TrimSpace(raw)
 	}
 	s.initAI()
 	return s
@@ -856,7 +873,7 @@ func NavTitle(navID string) string {
 	case "resources":
 		return "资料查找"
 	case "timetable":
-		return "智能课程表"
+		return "课程表"
 	case "academic":
 		return "学业中心"
 	case "exams":
@@ -1113,7 +1130,13 @@ func (s *State) SubmitLogin() {
 			} else {
 				s.Toast("登录并同步完成")
 			}
-			s.Navigate("dashboard")
+			if s.NavID == "classrooms" {
+				s.Classroom.QuickLoginOpen = false
+				s.Classroom.QuickLoginPrompted = false
+				s.FetchClassroomOptions()
+			} else {
+				s.Navigate("dashboard")
+			}
 		})
 	}()
 }
@@ -1266,6 +1289,9 @@ func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 	if cached, ok := s.portalArticleCache(item.ID); ok {
 		s.Portal.ActiveArticle = &cached
 		s.Portal.DetailStale = true
+		for _, img := range cached.Images {
+			s.EnsurePortalImage(img)
+		}
 	}
 
 	base := s.Config.EffectiveAcademicBase()
@@ -1285,21 +1311,153 @@ func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 			s.Portal.ActiveArticle = &detail
 			s.Portal.DetailStale = false
 			s.persistPortalArticle(item.ID, detail)
+			for _, img := range detail.Images {
+				s.EnsurePortalImage(img)
+			}
+		})
+	}()
+}
+
+// EnsurePortalImage 异步下载并解码门户文章/校历图片，缓存到 Portal.ArticleImages。
+func (s *State) EnsurePortalImage(rawURL string) {
+	if s.DisableIO || strings.TrimSpace(rawURL) == "" {
+		return
+	}
+	if s.Portal.ArticleImages == nil {
+		s.Portal.ArticleImages = make(map[string]*ui.Bitmap)
+	}
+	if s.Portal.ImageLoading == nil {
+		s.Portal.ImageLoading = make(map[string]bool)
+	}
+	if s.Portal.ImageErrors == nil {
+		s.Portal.ImageErrors = make(map[string]string)
+	}
+	if _, ok := s.Portal.ArticleImages[rawURL]; ok || s.Portal.ImageLoading[rawURL] {
+		return
+	}
+	s.Portal.ImageLoading[rawURL] = true
+	delete(s.Portal.ImageErrors, rawURL)
+
+	base := s.Config.EffectiveAcademicBase()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			s.Dispatch(func() {
+				s.Portal.ImageLoading[rawURL] = false
+				s.Portal.ImageErrors[rawURL] = err.Error()
+			})
+			return
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+		if base != "" {
+			req.Header.Set("Referer", strings.TrimRight(base, "/")+"/")
+		}
+		client := &http.Client{Timeout: 20 * time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			s.Dispatch(func() {
+				s.Portal.ImageLoading[rawURL] = false
+				s.Portal.ImageErrors[rawURL] = err.Error()
+			})
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			s.Dispatch(func() {
+				s.Portal.ImageLoading[rawURL] = false
+				s.Portal.ImageErrors[rawURL] = fmt.Sprintf("HTTP %d", resp.StatusCode)
+			})
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
+		if err != nil {
+			s.Dispatch(func() {
+				s.Portal.ImageLoading[rawURL] = false
+				s.Portal.ImageErrors[rawURL] = err.Error()
+			})
+			return
+		}
+		bmp, err := ui.DecodeBitmap(data)
+		if err != nil {
+			s.Dispatch(func() {
+				s.Portal.ImageLoading[rawURL] = false
+				s.Portal.ImageErrors[rawURL] = "图片解码失败：" + err.Error()
+			})
+			return
+		}
+		s.Dispatch(func() {
+			s.Portal.ImageLoading[rawURL] = false
+			s.Portal.ArticleImages[rawURL] = bmp
+		})
+	}()
+}
+
+// EnsureCalendarImages 拉取官方校历文章（articleId=416）中的校历图片。
+func (s *State) EnsureCalendarImages() {
+	if s.DisableIO || s.Portal.CalendarLoading || s.Portal.CalendarDetail != nil {
+		return
+	}
+	if cached, ok := s.portalArticleCache("416"); ok {
+		s.Portal.CalendarDetail = &cached
+		for _, img := range cached.Images {
+			s.EnsurePortalImage(img)
+		}
+		return
+	}
+	s.Portal.CalendarLoading = true
+	s.Portal.CalendarError = ""
+	base := s.Config.EffectiveAcademicBase()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		detail, err := campus.FetchPortalArticle(ctx, base, "416")
+		s.Dispatch(func() {
+			s.Portal.CalendarLoading = false
+			if err != nil {
+				s.Portal.CalendarError = err.Error()
+				return
+			}
+			s.Portal.CalendarDetail = &detail
+			s.persistPortalArticle("416", detail)
+			for _, img := range detail.Images {
+				s.EnsurePortalImage(img)
+			}
 		})
 	}()
 }
 
 // SaveSettings persists the shared desktop settings and the local environment-key preference.
-func (s *State) SaveSettings() (err error) {
+// SaveSettings 将当前设置草稿校验、落盘并给出提示。
+func (s *State) SaveSettings() error {
+	return s.saveSettings(false)
+}
+
+// SaveSettingsQuiet 静默保存当前设置草稿并立即生效（用于即时生效控件）。
+func (s *State) SaveSettingsQuiet() error {
+	return s.saveSettings(true)
+}
+
+func (s *State) saveSettings(quiet bool) (err error) {
 	defer func() {
-		if err != nil {
+		if err != nil && !quiet {
 			s.Settings.SaveMessage = "保存设置失败：" + err.Error()
 		}
 	}()
 
 	base, err := campus.NormalizeBase(s.Settings.AcademicBaseURL)
 	if err != nil {
-		return err
+		if quiet {
+			// 输入过程中若 URL 暂不合法，仍先保存其余 AI/UI 配置，不中断输入。
+			base = s.Config.Academic.BaseURL
+			if base == "" {
+				base = campus.OfficialBaseURL
+			}
+			err = nil
+		} else {
+			return err
+		}
 	}
 
 	next := s.Config
@@ -1366,9 +1524,13 @@ func (s *State) SaveSettings() (err error) {
 		s.Toast(msg)
 		return nil
 	}
-	s.syncSettingsDraftFromConfig()
-	s.Settings.SaveMessage = "设置已保存"
-	s.Toast("设置已保存")
+	if !quiet {
+		s.syncSettingsDraftFromConfig()
+		s.Settings.SaveMessage = "设置已保存"
+		s.Toast("设置已保存")
+	} else {
+		s.Settings.SaveMessage = ""
+	}
 	return nil
 }
 

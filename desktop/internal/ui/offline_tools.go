@@ -247,34 +247,19 @@ func buildProcessRawTableCard(
 	p := &s.Process
 	theme.TonalSurfaceCard(c.Key("process-raw-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					md3e.TitleText(c, "全表对照", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true, Color: colors.OnSurface})
-					md3e.BodyText(c, "与教务处原表逐格对应；「/」表示这一周跨两个阶段，斜杠前后各占半周", md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: colors.OnSurfaceVariant,
-					})
+			ui.Column(c).Gap(2).Children(func() {
+				md3e.TitleText(c, "全表对照", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true, Color: colors.OnSurface})
+				md3e.BodyText(c, "与教务处原表逐格对应；「/」表示这一周跨两个阶段，斜杠前后各占半周", md3e.TextOptions{
+					Role:  tokens.BodySmall,
+					Color: colors.OnSurfaceVariant,
 				})
-				label := "展开全表"
-				if p.ShowRawTable {
-					label = "收起全表"
-				}
-				if md3e.Button(c.Key("process-raw-toggle"), label, md3e.ButtonOptions{
-					Variant: md3e.ButtonOutlined,
-					Size:    tokens.SizeXS,
-				}).Clicked() {
-					p.ShowRawTable = !p.ShowRawTable
-				}
 			})
-			if !p.ShowRawTable {
-				return
-			}
-			buildProcessRawGrid(c, th, semester, patterns, classes, mine, week, &p.RawScroll)
+			buildProcessRawGrid(c, s, th, semester, patterns, classes, mine, week, &p.RawScroll)
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusCard})
 }
 
-func buildProcessRawGrid(c *ui.Context, th *md3e.Theme, semester academic.ProcessSemester, patterns []string, classes []academic.ProcessClass, mine string, week int, scrollState *ui.ScrollState) {
+func buildProcessRawGrid(c *ui.Context, s *app.State, th *md3e.Theme, semester academic.ProcessSemester, patterns []string, classes []academic.ProcessClass, mine string, week int, scrollState *ui.ScrollState) {
 	colors := th.Colors
 	weeks := semester.Weeks
 	if len(weeks) == 0 {
@@ -283,10 +268,28 @@ func buildProcessRawGrid(c *ui.Context, th *md3e.Theme, semester academic.Proces
 		}
 	}
 	const (
-		nameWidth  = 150
-		cellWidth  = 34
-		cellHeight = 32
+		nameWidth    = float32(150)
+		minCellWidth = float32(34)
+		cellHeight   = float32(32)
 	)
+	cellWidth := minCellWidth
+	if s != nil && s.Win != nil {
+		winW, _ := s.Win.ContentSize()
+		if winW > 0 {
+			sidebarW := float32(72)
+			if s.SidebarExpanded {
+				sidebarW = 240
+			}
+			aiW := float32(0)
+			if s.AISheetOpen {
+				aiW = s.AISheetWidth
+			}
+			availW := float32(winW) - sidebarW - aiW - 84
+			if len(weeks) > 0 && availW > nameWidth+float32(len(weeks))*minCellWidth {
+				cellWidth = (availW - nameWidth) / float32(len(weeks))
+			}
+		}
+	}
 	ui.ScrollHorizontal(c.Key("process-raw-scroll")).FillWidth().TrackScroll(scrollState).Children(func() {
 		ui.Column(c).Shrink(0).Children(func() {
 			// 表头：周次
@@ -791,53 +794,47 @@ func buildProcessClassesCard(
 
 func buildProcessLegendCard(c *ui.Context, s *app.State, th *md3e.Theme) {
 	colors := th.Colors
-	p := &s.Process
 
 	theme.TonalSurfaceCard(c.Key("process-legend-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					md3e.TitleText(c, "彩色阶段图例与符号说明", md3e.TextOptions{
-						Role:       tokens.TitleSmall,
-						Emphasized: true,
-					})
-					md3e.LabelText(c, "颜色按教学阶段语义分类，「/」表示单周内跨两个阶段", md3e.TextOptions{
-						Role:  tokens.LabelSmall,
-						Color: colors.OnSurfaceVariant,
-					})
+			ui.Column(c).Gap(2).Children(func() {
+				md3e.TitleText(c, "彩色阶段图例与符号说明", md3e.TextOptions{
+					Role:       tokens.TitleSmall,
+					Emphasized: true,
 				})
-				md3e.Switch(c.Key("process-legend"), &p.ShowLegend, md3e.SwitchOptions{Label: "显示进程图例"})
+				md3e.LabelText(c, "颜色按教学阶段语义分类，「/」表示单周内跨两个阶段", md3e.TextOptions{
+					Role:  tokens.LabelSmall,
+					Color: colors.OnSurfaceVariant,
+				})
 			})
 
-			if p.ShowLegend {
-				for gi, group := range academic.ProcessLegendGroups() {
-					ui.Column(c.Key(fmt.Sprintf("proc-leg-%d", gi))).FillWidth().Gap(6).Children(func() {
-						md3e.LabelText(c, group.Label, md3e.TextOptions{
-							Role:       tokens.LabelMedium,
-							Emphasized: true,
-							Color:      colors.OnSurfaceVariant,
-						})
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-							for si, sym := range group.Symbols {
-								sc := theme.ProcessStageColors(group.Group, sym.Key, th.Dark)
-								ui.Row(c.Key(fmt.Sprintf("proc-sym-%d-%d", gi, si))).
-									Background(sc.Container).
-									Border(1, sc.Border).
-									Radius(theme.RadiusBentoTag).
-									Padding(4, 9, 4, 9).
-									Gap(5).
-									AlignItems(ui.Center).
-									Children(func() {
-										ui.Box(c).Size(7, 7).Radius(4).Background(sc.Accent).Shrink(0)
-										md3e.LabelText(c, sym.Glyph+" "+sym.Label, md3e.TextOptions{
-											Role:  tokens.LabelSmall,
-											Color: sc.Content,
-										})
-									})
-							}
-						})
+			for gi, group := range academic.ProcessLegendGroups() {
+				ui.Column(c.Key(fmt.Sprintf("proc-leg-%d", gi))).FillWidth().Gap(6).Children(func() {
+					md3e.LabelText(c, group.Label, md3e.TextOptions{
+						Role:       tokens.LabelMedium,
+						Emphasized: true,
+						Color:      colors.OnSurfaceVariant,
 					})
-				}
+					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+						for si, sym := range group.Symbols {
+							sc := theme.ProcessStageColors(group.Group, sym.Key, th.Dark)
+							ui.Row(c.Key(fmt.Sprintf("proc-sym-%d-%d", gi, si))).
+								Background(sc.Container).
+								Border(1, sc.Border).
+								Radius(theme.RadiusBentoTag).
+								Padding(4, 9, 4, 9).
+								Gap(5).
+								AlignItems(ui.Center).
+								Children(func() {
+									ui.Box(c).Size(7, 7).Radius(4).Background(sc.Accent).Shrink(0)
+									md3e.LabelText(c, sym.Glyph+" "+sym.Label, md3e.TextOptions{
+										Role:  tokens.LabelSmall,
+										Color: sc.Content,
+									})
+								})
+						}
+					})
+				})
 			}
 		})
 	}, theme.TonalSurfaceCardOptions{
@@ -1043,7 +1040,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 		})
 
 		// 资料详情弹窗（保留「浏览器打开正文」与附件直达）
-		md3e.AlertDialog(c.Key("resource-detail"), &r.DetailOpen, md3e.AlertDialogOptions{
+		theme.AlertDialog(c.Key("resource-detail"), &r.DetailOpen, md3e.AlertDialogOptions{
 			Headline:       r.Selected.Title,
 			SupportingText: strings.TrimSpace(r.Selected.Category + " · " + r.Selected.Date),
 			DismissOnScrim: true,

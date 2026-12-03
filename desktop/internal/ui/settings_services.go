@@ -25,158 +25,214 @@ func buildSettingsCLI(c *ui.Context, s *app.State) {
 	}
 	info := s.CLI
 	theme.TonalSurfaceCard(c.Key("settings-cli-card"), func() {
-		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					theme.OrganicIconBadge(c, symbols.Terminal.Draw, theme.OrganicIconBadgeOptions{
-						Shape:          theme.OrganicArch,
-						Size:           42,
-						ContainerColor: colors.SecondaryContainer,
-						IconColor:      colors.OnSecondaryContainer,
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				theme.OrganicIconBadge(c, symbols.Terminal.Draw, theme.OrganicIconBadgeOptions{
+					Shape:          theme.OrganicArch,
+					Size:           42,
+					ContainerColor: colors.SecondaryContainer,
+					IconColor:      colors.OnSecondaryContainer,
+				})
+				ui.Column(c).Gap(3).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+						md3e.TitleText(c, "命令行模式（CLI）", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+						if info.Installed {
+							theme.StatusPill(c, "已就绪", theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
+						} else {
+							theme.StatusPill(c, "未检测到 CLI", theme.StatusWarning, theme.StatusPillOptions{Dot: true})
+						}
 					})
-					ui.Column(c).Gap(2).Children(func() {
-						md3e.TitleText(c, "命令行模式", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-						md3e.BodyText(c, "在终端查询本地教务缓存 · 只读、不联网、不需要验证码", md3e.TextOptions{
-							Role:  tokens.BodySmall,
-							Color: colors.OnSurfaceVariant,
-						})
+					md3e.BodyText(c, "在终端只读查询本地教务缓存 · 支持导出 SKILL 给 AI 工具使用", md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: colors.OnSurfaceVariant,
 					})
 				})
-				if md3e.Button(c.Key("settings-cli-refresh"), "刷新状态", md3e.ButtonOptions{
-					Variant:     md3e.ButtonOutlined,
-					Size:        tokens.SizeXS,
-					LeadingIcon: symbols.Refresh.Draw,
-				}).Clicked() {
-					s.RefreshCLIStatus()
-				}
 			})
+			if md3e.Button(c.Key("settings-open-cli-dialog"), "打开命令行设置", md3e.ButtonOptions{
+				Variant:     md3e.ButtonTonal,
+				Size:        tokens.SizeS,
+				LeadingIcon: symbols.Terminal.Draw,
+			}).Clicked() {
+				s.RefreshCLIStatus()
+				s.Settings.CLIDialogOpen = true
+			}
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+}
 
-			cliStatus := "未找到 BetterHRBUSTCLI"
-			cliTone := theme.StatusDanger
-			if info.Installed {
-				cliStatus = info.Path
-				cliTone = theme.StatusSuccess
-			}
-			dataStatus := "本地暂无缓存"
-			dataTone := theme.StatusWarning
-			if info.HasData {
-				dataStatus = fmt.Sprintf("成绩 %d 条 · 考试 %d 条 · 课表 %d 格", info.Scores, info.Exams, info.TimetableCell)
-				dataTone = theme.StatusSuccess
-			}
-			loginStatus := "未登录"
-			loginTone := theme.StatusWarning
-			if info.LoggedIn {
-				loginStatus = "已登录"
-				if info.Account != "" {
-					loginStatus += " · " + info.Account
+func buildSettingsCLIDialog(c *ui.Context, s *app.State) {
+	if !s.Settings.CLIDialogOpen {
+		return
+	}
+	th := md3e.CurrentTheme(c)
+	colors := th.Colors
+	if !s.CLI.Loaded {
+		s.RefreshCLIStatus()
+	}
+	info := s.CLI
+
+	theme.AlertDialog(c.Key("settings-cli-dialog"), &s.Settings.CLIDialogOpen, md3e.AlertDialogOptions{
+		Headline:       "命令行模式（CLI）与 SKILL",
+		SupportingText: "在终端查询本地教务缓存 · 只读、不联网、不需要验证码",
+		DismissOnScrim: true,
+		Width:          900,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(12).Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+					ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+						if md3e.Button(c.Key("settings-cli-download-skill"), "一键下载 SKILL", md3e.ButtonOptions{
+							Variant:     md3e.ButtonFilled,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.Download.Draw,
+						}).Clicked() {
+							s.DownloadCLISkill()
+						}
+						if md3e.Button(c.Key("settings-cli-refresh"), "刷新状态", md3e.ButtonOptions{
+							Variant:     md3e.ButtonOutlined,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.Refresh.Draw,
+						}).Clicked() {
+							s.RefreshCLIStatus()
+						}
+					})
+					if info.SkillSavedPath != "" {
+						md3e.LabelText(c, "已保存至："+info.SkillSavedPath, md3e.TextOptions{
+							Role:  tokens.LabelSmall,
+							Color: theme.SuccessColorsFor(th).Accent,
+						})
+					}
+				})
+
+				cliStatus := "未找到 BetterHRBUSTCLI"
+				cliTone := theme.StatusDanger
+				if info.Installed {
+					cliStatus = info.Path
+					cliTone = theme.StatusSuccess
 				}
-				loginTone = theme.StatusSuccess
-			} else if info.HasData {
-				loginStatus = "离线缓存（仍可查询）"
-			}
-			statusCards := []struct {
-				Label, Value string
-				Tone         theme.StatusTone
-			}{
-				{"命令行程序", cliStatus, cliTone},
-				{"数据源", dataStatus, dataTone},
-				{"登录状态", loginStatus, loginTone},
-			}
-			md3e.BentoGrid(c.Key("settings-cli-status"), func() {
-				for i, card := range statusCards {
-					cardCopy := card
-					ui.Column(c.Key(fmt.Sprintf("settings-cli-status-%d", i))).
+				dataStatus := "本地暂无缓存"
+				dataTone := theme.StatusWarning
+				if info.HasData {
+					dataStatus = fmt.Sprintf("成绩 %d 条 · 考试 %d 条 · 课表 %d 格", info.Scores, info.Exams, info.TimetableCell)
+					dataTone = theme.StatusSuccess
+				}
+				loginStatus := "未登录"
+				loginTone := theme.StatusWarning
+				if info.LoggedIn {
+					loginStatus = "已登录"
+					if info.Account != "" {
+						loginStatus += " · " + info.Account
+					}
+					loginTone = theme.StatusSuccess
+				} else if info.HasData {
+					loginStatus = "离线缓存（仍可查询）"
+				}
+				statusCards := []struct {
+					Label, Value string
+					Tone         theme.StatusTone
+				}{
+					{"命令行程序", cliStatus, cliTone},
+					{"数据源", dataStatus, dataTone},
+					{"登录状态", loginStatus, loginTone},
+				}
+				md3e.BentoGrid(c.Key("settings-cli-status"), func() {
+					for i, card := range statusCards {
+						cardCopy := card
+						ui.Column(c.Key(fmt.Sprintf("settings-cli-status-%d", i))).
+							FillWidth().
+							Background(colors.SurfaceContainerLow).
+							Radius(theme.RadiusLarge).
+							Padding(10).
+							Gap(5).
+							Children(func() {
+								theme.StatusPill(c, cardCopy.Label, cardCopy.Tone, theme.StatusPillOptions{Dot: true})
+								md3e.LabelText(c, cardCopy.Value, md3e.TextOptions{
+									Role:     tokens.LabelSmall,
+									Color:    colors.OnSurfaceVariant,
+									MaxLines: 2,
+								})
+							})
+					}
+				}, md3e.BentoGridOptions{
+					CompactColumns: 1, MediumColumns: 3, ExpandedColumns: 3, Gap: 10, Label: "命令行状态",
+				})
+
+				if info.LastSyncError != "" {
+					theme.FeedbackBanner(c, "settings-cli-sync-error", theme.StatusWarning, "上次同步存在失败项",
+						info.LastSyncError+"（在终端执行 BetterHRBUSTCLI check 可查看完整明细）")
+				}
+
+				md3e.LabelText(c, "命令速查（任意命令追加 --json 可获得机器可读输出）", md3e.TextOptions{
+					Role:       tokens.LabelLarge,
+					Emphasized: true,
+					Color:      colors.OnSurface,
+				})
+				commands := []struct{ Command, Description string }{
+					{"BetterHRBUSTCLI status", "登录状态、本地数据条数、上次同步时间"},
+					{"BetterHRBUSTCLI summary [--date 日期]", "概览：身份、当日课程、近期考试、学业指标"},
+					{"BetterHRBUSTCLI timetable", "课程表（--week / --today / --date / --course）"},
+					{"BetterHRBUSTCLI scores", "成绩与 GPA（--course / --property / --failed / --merged）"},
+					{"BetterHRBUSTCLI exams [--days N]", "考试日程（默认近期，--all 全部）"},
+					{"BetterHRBUSTCLI plan [--group 关键字]", "培养方案各课组学分完成度"},
+					{"BetterHRBUSTCLI notices [--query 关键字]", "教学公告（--week / --limit）"},
+					{"BetterHRBUSTCLI profile", "学籍档案（证件号、手机号默认打码）"},
+					{"BetterHRBUSTCLI courses [--query 关键字]", "本学期课程名录"},
+					{"BetterHRBUSTCLI check [--strict]", "错误检查：数据完整性、会话与同步失败项"},
+					{"BetterHRBUSTCLI doctor", "数据文件、路径与缓存键诊断"},
+					{"BetterHRBUSTCLI skill --save .", "把 SKILL 写入当前目录，供 AI 工具使用"},
+				}
+				for i, item := range commands {
+					itemCopy := item
+					ui.Row(c.Key(fmt.Sprintf("settings-cli-cmd-%d", i))).
 						FillWidth().
 						Background(colors.SurfaceContainerLow).
-						Radius(theme.RadiusLarge).
-						Padding(10).
-						Gap(5).
+						Radius(theme.RadiusMedium).
+						Padding(7, 10, 7, 10).
+						Gap(8).
+						AlignItems(ui.Center).
 						Children(func() {
-							theme.StatusPill(c, cardCopy.Label, cardCopy.Tone, theme.StatusPillOptions{Dot: true})
-							md3e.LabelText(c, cardCopy.Value, md3e.TextOptions{
+							md3e.LabelText(c, itemCopy.Command, md3e.TextOptions{
+								Role:     tokens.LabelMedium,
+								Color:    colors.OnSurface,
+								MaxLines: 1,
+							})
+							md3e.LabelText(c, itemCopy.Description, md3e.TextOptions{
 								Role:     tokens.LabelSmall,
 								Color:    colors.OnSurfaceVariant,
-								MaxLines: 2,
+								MaxLines: 1,
 							})
 						})
 				}
-			}, md3e.BentoGridOptions{
-				CompactColumns: 1, MediumColumns: 3, ExpandedColumns: 3, Gap: 10, Label: "命令行状态",
-			})
 
-			if info.LastSyncError != "" {
-				theme.FeedbackBanner(c, "settings-cli-sync-error", theme.StatusWarning, "上次同步存在失败项",
-					info.LastSyncError+"（在终端执行 BetterHRBUSTCLI check 可查看完整明细）")
-			}
-
-			md3e.LabelText(c, "命令速查（任意命令追加 --json 可获得机器可读输出）", md3e.TextOptions{
-				Role:       tokens.LabelLarge,
-				Emphasized: true,
-				Color:      colors.OnSurface,
-			})
-			commands := []struct{ Command, Description string }{
-				{"BetterHRBUSTCLI status", "登录状态、本地数据条数、上次同步时间"},
-				{"BetterHRBUSTCLI summary [--date 日期]", "概览：身份、当日课程、近期考试、学业指标"},
-				{"BetterHRBUSTCLI timetable", "课程表（--week / --today / --date / --course）"},
-				{"BetterHRBUSTCLI scores", "成绩与 GPA（--course / --property / --failed / --merged）"},
-				{"BetterHRBUSTCLI exams [--days N]", "考试日程（默认近期，--all 全部）"},
-				{"BetterHRBUSTCLI plan [--group 关键字]", "培养方案各课组学分完成度"},
-				{"BetterHRBUSTCLI notices [--query 关键字]", "教学公告（--week / --limit）"},
-				{"BetterHRBUSTCLI profile", "学籍档案（证件号、手机号默认打码）"},
-				{"BetterHRBUSTCLI courses [--query 关键字]", "本学期课程名录"},
-				{"BetterHRBUSTCLI check [--strict]", "错误检查：数据完整性、会话与同步失败项"},
-				{"BetterHRBUSTCLI doctor", "数据文件、路径与缓存键诊断"},
-				{"BetterHRBUSTCLI skill --save .", "把 SKILL 写入当前目录，供 AI 工具使用"},
-			}
-			for i, item := range commands {
-				itemCopy := item
-				ui.Row(c.Key(fmt.Sprintf("settings-cli-cmd-%d", i))).
-					FillWidth().
-					Background(colors.SurfaceContainerLow).
-					Radius(theme.RadiusMedium).
-					Padding(7, 10, 7, 10).
-					Gap(8).
-					AlignItems(ui.Center).
-					Children(func() {
-						md3e.LabelText(c, itemCopy.Command, md3e.TextOptions{
-							Role:     tokens.LabelMedium,
-							Color:    colors.OnSurface,
-							MaxLines: 1,
-						})
-						md3e.LabelText(c, itemCopy.Description, md3e.TextOptions{
-							Role:     tokens.LabelSmall,
-							Color:    colors.OnSurfaceVariant,
-							MaxLines: 1,
-						})
-					})
-			}
-
-			example := "BetterHRBUSTCLI status"
-			if info.Path != "" {
-				example = fmt.Sprintf("\"%s\" status", info.Path)
-			}
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-				md3e.LabelText(c, example, md3e.TextOptions{
-					Role:     tokens.LabelSmall,
-					Color:    colors.OnSurfaceVariant,
-					MaxLines: 1,
-				})
-				if md3e.Button(c.Key("settings-cli-copy"), "复制命令", md3e.ButtonOptions{
-					Variant:     md3e.ButtonOutlined,
-					Size:        tokens.SizeXS,
-					LeadingIcon: symbols.ContentCopy.Draw,
-				}).Clicked() {
-					mygo.Clipboard.WriteText(example)
-					s.Toast("命令已复制")
+				example := "BetterHRBUSTCLI status"
+				if info.Path != "" {
+					example = fmt.Sprintf("\"%s\" status", info.Path)
 				}
-			})
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+					md3e.LabelText(c, example, md3e.TextOptions{
+						Role:     tokens.LabelSmall,
+						Color:    colors.OnSurfaceVariant,
+						MaxLines: 1,
+					})
+					if md3e.Button(c.Key("settings-cli-copy"), "复制命令", md3e.ButtonOptions{
+						Variant:     md3e.ButtonOutlined,
+						Size:        tokens.SizeXS,
+						LeadingIcon: symbols.ContentCopy.Draw,
+					}).Clicked() {
+						mygo.Clipboard.WriteText(example)
+						s.Toast("命令已复制")
+					}
+				})
 
-			md3e.LabelText(c, "安装时已把安装目录写入用户 PATH；已打开的终端需重开才能识别命令。完整 SKILL 可在终端执行 BetterHRBUSTCLI skill 输出。命令行不联网、不写数据，登录与刷新仍需在图形界面完成。", md3e.TextOptions{
-				Role:  tokens.LabelSmall,
-				Color: colors.OnSurfaceVariant,
+				md3e.LabelText(c, "安装时已把安装目录写入用户 PATH；已打开的终端需重开才能识别命令。点击上方「一键下载 SKILL」可直接将完整 SKILL 保存到系统下载目录。", md3e.TextOptions{
+					Role:  tokens.LabelSmall,
+					Color: colors.OnSurfaceVariant,
+				})
 			})
-		})
-	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+		},
+		Confirm: &md3e.DialogAction{
+			Label: "完成",
+		},
+	})
 }
 
 // buildSettingsUninstall 在设置页底部提供图形卸载入口（仅安装版显示）。
@@ -348,7 +404,7 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 }
 
 func buildClearCacheDialog(c *ui.Context, s *app.State) {
-	md3e.AlertDialog(c.Key("clear-cache-dialog"), &s.ClearCacheConfirmOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("clear-cache-dialog"), &s.ClearCacheConfirmOpen, md3e.AlertDialogOptions{
 		Headline:       "确认清理缓存？",
 		DismissOnScrim: true,
 		Width:          420,
@@ -383,7 +439,7 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 	colors := th.Colors
 	f := &s.Feedback
 
-	md3e.AlertDialog(c.Key("feedback-dialog"), &f.Open, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("feedback-dialog"), &f.Open, md3e.AlertDialogOptions{
 		Headline:       "意见反馈",
 		DismissOnScrim: true,
 		Width:          590,

@@ -201,8 +201,6 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 			})
 		})
 
-		ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
-
 		// 底部快捷操作：自定义取色 + 图片取色 + 跟随系统 / 外观设置
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			seed := s.EffectiveSeedColor()
@@ -253,8 +251,6 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
-
 		// 配色来源切换
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {

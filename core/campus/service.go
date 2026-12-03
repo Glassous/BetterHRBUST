@@ -164,6 +164,14 @@ func (s *Service) SavedNumber(snapshot *model.Snapshot) string {
 	return value
 }
 
+// SessionCookies 返回当前教务会话持有的所有 Cookie 快照。
+func (s *Service) SessionCookies() []StoredCookie {
+	if s == nil || s.session == nil {
+		return nil
+	}
+	return s.session.Snapshot()
+}
+
 // write 把改动写回共享缓存。
 func (s *Service) write(patch Patch) error {
 	if patch.Empty() || s.writer == nil {

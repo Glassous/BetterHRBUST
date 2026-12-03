@@ -13,6 +13,14 @@ var appLogoWebP []byte
 //go:embed ai-copilot.webp
 var aiCopilotWebP []byte
 
+//go:embed SKILL.md
+var cliSkillDoc []byte
+
+// CLISkillDoc 返回嵌入的 BetterHRBUSTCLI SKILL.md 原文。
+func CLISkillDoc() []byte {
+	return cliSkillDoc
+}
+
 var (
 	appLogoOnce sync.Once
 	appLogoBmp  *ui.Bitmap
