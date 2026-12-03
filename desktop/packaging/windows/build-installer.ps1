@@ -18,8 +18,10 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+$OutputDir = (Resolve-Path $OutputDir).Path
 $WinStage = Join-Path $DesktopDir "dist\windows-$Arch"
 New-Item -ItemType Directory -Force -Path $WinStage | Out-Null
+$WinStage = (Resolve-Path $WinStage).Path
 
 Write-Host "==> 构建桌面端 BetterHRBUST.exe (windows/$Arch, version=$AppVersion)"
 Push-Location $DesktopDir
@@ -152,7 +154,7 @@ try {
     Write-Host "==> 使用 $MakeNSIS 编译双作用域安装包：$SetupExe"
 
     & $MakeNSIS `
-        "-V2" `
+        "-V3" `
         "-DAPP_NAME=BetterHRBUST" `
         "-DAPP_ID=edu.hrbust.betterhrbust" `
         "-DAPP_VERSION=$AppVersion" `
