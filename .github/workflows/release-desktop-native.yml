@@ -187,7 +187,7 @@ jobs:
             desktop/go.sum
             tui/go.sum
 
-      - name: 构建 Windows 便携版与双作用域可选组件安装包
+      - name: 构建 Windows 便携版与管理员权限组件安装包
         working-directory: desktop
         shell: pwsh
         env:
@@ -203,8 +203,8 @@ jobs:
             -OutputDir "release-out"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-setup.exe"
-          $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-portable.zip"
+          $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows-setup.exe"
+          $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-windows-portable.zip"
           if (-not (Test-Path $expectedZip)) { throw "Missing portable zip: $expectedZip" }
           if (-not (Test-Path $expectedSetup)) { throw "Missing NSIS setup: $expectedSetup" }
           Get-ChildItem release-out | Format-Table Name, Length
@@ -263,8 +263,8 @@ jobs:
           if [ "$ARCH" = "amd64" ]; then rpm_arch="x86_64"; fi
           if [ "$ARCH" = "arm64" ]; then rpm_arch="aarch64"; fi
 
-          cp "$deb" "release-out/BetterHRBUST-${MYGO_VERSION}-native-linux-${ARCH}.deb"
-          cp "$rpm" "release-out/BetterHRBUST-${MYGO_VERSION}-native-linux-${rpm_arch}.rpm"
+          cp "$deb" "release-out/BetterHRBUST-${MYGO_VERSION}-linux-${ARCH}.deb"
+          cp "$rpm" "release-out/BetterHRBUST-${MYGO_VERSION}-linux-${rpm_arch}.rpm"
 
           go run ./cmd/packlinux \
             -stage "$src" \
@@ -395,7 +395,7 @@ jobs:
 
           ### 平台说明与安装组件提示
           - **Windows (amd64)**：
-            - 安装包 \`*-setup.exe\`：支持选择 **「给我安装（仅当前用户，免 UAC）」** 与 **「给全部用户安装（UAC 提权到 Program Files）」**，并可选勾选 **BetterHRBUSTCLI.exe（命令行）**、**BetterHRBUSTTUI.exe（终端界面）** 与 **添加到 PATH**（SmartScreen 提示时选择“仍要运行”）。
+            - 安装包 \`*-setup.exe\`：**运行即弹出 UAC（全程管理员权限）**，可选安装到 \`Program Files\\BetterHRBUST\`（全部用户、写入系统 PATH）或 \`%LOCALAPPDATA%\\Programs\\BetterHRBUST\`（仅当前用户、写入用户 PATH）；升级/重装原地覆盖，可选勾选 **BetterHRBUSTCLI.exe（命令行）** 与 **BetterHRBUSTTUI.exe（终端界面）**（SmartScreen 提示时选择“仍要运行”）。
             - 便携包 \`*-portable.zip\`：内含 \`BetterHRBUST.exe\`、\`BetterHRBUSTCLI.exe\` 与 \`BetterHRBUSTTUI.exe\`。
           - **Linux (amd64 / arm64)**：
             - \`*.tar.gz\`：内置 \`betterhrbust\`、\`BetterHRBUSTCLI\`、\`BetterHRBUSTTUI\` 与交互式/参数化 \`install.sh\`（支持 \`--user\` / \`--all-users\`、\`--with-cli\` / \`--without-cli\`、\`--with-tui\` / \`--without-tui\`）。

@@ -44,11 +44,11 @@ func TestPackLinuxProducesTarballDebAndRPM(t *testing.T) {
 	}
 
 	wantFiles := []string{
-		"BetterHRBUST-0.2.0-beta.1-native-linux-amd64.tar.gz",
-		"BetterHRBUST-cli-0.2.0-beta.1-native-linux-amd64.deb",
-		"BetterHRBUST-cli-0.2.0-beta.1-native-linux-x86_64.rpm",
-		"BetterHRBUST-tui-0.2.0-beta.1-native-linux-amd64.deb",
-		"BetterHRBUST-tui-0.2.0-beta.1-native-linux-x86_64.rpm",
+		"BetterHRBUST-0.2.0-beta.1-linux-amd64.tar.gz",
+		"BetterHRBUST-cli-0.2.0-beta.1-linux-amd64.deb",
+		"BetterHRBUST-cli-0.2.0-beta.1-linux-x86_64.rpm",
+		"BetterHRBUST-tui-0.2.0-beta.1-linux-amd64.deb",
+		"BetterHRBUST-tui-0.2.0-beta.1-linux-x86_64.rpm",
 	}
 	for _, name := range wantFiles {
 		info, err := os.Stat(filepath.Join(out, name))

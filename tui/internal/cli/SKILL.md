@@ -23,7 +23,7 @@ description: 通过本机 BetterHRBUSTCLI / BetterHRBUSTTUI 查询或同步哈�
 
 ## 调用方式
 
-安装包（支持 Windows「给我安装 / 给全部用户安装」、macOS `.pkg`、Linux `install.sh` / `.deb` / `.rpm`）可按需安装并将命令加入 PATH：
+安装包（Windows 需管理员权限，可选仅当前用户或全部用户安装、macOS `.pkg`、Linux `install.sh` / `.deb` / `.rpm`）可按需安装并将命令加入 PATH：
 
 ```bash
 BetterHRBUSTCLI status

@@ -1,6 +1,6 @@
 ﻿param(
-    [string]$AppVersion = "0.0.0-dev",
-    [string]$PackageVersion = "0.0.0-dev",
+    [string]$AppVersion = "1.7.0",
+    [string]$PackageVersion = "1.7.0",
     [ValidateSet("amd64", "arm64")]
     [string]$Arch = "amd64",
     [string]$OutputDir = "",
@@ -14,7 +14,8 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $DesktopDir = Join-Path $RepoRoot "desktop"
 $TuiDir = Join-Path $RepoRoot "tui"
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $OutputDir = Join-Path $DesktopDir "release-out"
+    # 正式安装包与便携包默认输出到与主程序相同的分发目录
+    $OutputDir = Join-Path $DesktopDir "dist\windows-$Arch"
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -58,7 +59,7 @@ try {
     Pop-Location
 }
 
-$PortableZip = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-native-windows-$Arch-portable.zip"
+$PortableZip = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows-portable.zip"
 Write-Host "==> 打包便携版压缩包：$PortableZip"
 Compress-Archive -Path $DesktopExe, $CliExe, $TuiExe -DestinationPath $PortableZip -Force
 
@@ -150,8 +151,8 @@ try {
     [System.IO.File]::WriteAllText($WorkNsi, $nsiContent, $utf8Bom)
 
     $MakeNSIS = Find-MakeNSIS
-    $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-native-windows-$Arch-setup.exe"
-    Write-Host "==> 使用 $MakeNSIS 编译双作用域安装包：$SetupExe"
+    $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows-setup.exe"
+    Write-Host "==> 使用 $MakeNSIS 编译管理员权限安装包：$SetupExe"
 
     & $MakeNSIS `
         "-V3" `

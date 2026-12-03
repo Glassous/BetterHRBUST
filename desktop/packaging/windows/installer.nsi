@@ -1,4 +1,4 @@
-; BetterHRBUST Windows 安装脚本（支持「给我安装 / 给全部用户安装」双作用域权限墙 + CLI / TUI / PATH 可选组件）
+; BetterHRBUST Windows 安装脚本（全程管理员权限运行，可选择「仅当前用户 / 全部用户」安装范围 + CLI / TUI / PATH 可选组件）
 
 Unicode true
 ManifestDPIAware true
@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
   !define APP_ID "edu.hrbust.betterhrbust"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.0.0-dev"
+  !define APP_VERSION "1.7.0"
 !endif
 !ifndef APP_PUBLISHER
   !define APP_PUBLISHER "Glassous"
@@ -21,9 +21,10 @@ SetCompressor /SOLID lzma
 
 Name "${APP_NAME}"
 OutFile "${OUT_FILE}"
-; 启动阶段保持普通用户权限，「给我安装」绝不弹出 UAC；仅当选择「给全部用户安装」时按需提权重启
-RequestExecutionLevel user
-InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
+; 安装器与卸载器一律以管理员权限运行：进入即触发 UAC，这样即使选择「仅当前用户」安装，
+; 也具备结束残留进程、覆盖被占用文件的权限，不会出现「无法打开要写入的文件」。
+RequestExecutionLevel admin
+InstallDir "$PROGRAMFILES64\${APP_NAME}"
 BrandingText " "
 
 !define MUI_ICON "${ICON_FILE}"
@@ -48,6 +49,8 @@ Var InstallScope
 Var SkipScopePage
 Var ScopeRadioUser
 Var ScopeRadioAll
+Var UserDirText
+Var AllDirText
 Var TauriUninstallExe
 Var TauriInstallDir
 Var TauriScope
@@ -100,7 +103,6 @@ Function ${un}HasCmdSwitch
 FunctionEnd
 !macroend
 !insertmacro DefineHasCmdSwitch ""
-!insertmacro DefineHasCmdSwitch "un."
 
 Function ExtractExeFromReg
   Exch $0
@@ -270,14 +272,6 @@ Function .onInit
   Pop $0
   ${If} $0 == "1"
     StrCpy $InstallScope "all"
-    UserInfo::GetAccountType
-    Pop $1
-    ${If} $1 != "Admin"
-      ${If} ${Silent}
-        SetErrorLevel 740
-        Quit
-      ${EndIf}
-    ${EndIf}
     Call ApplyScopeDefaults
     Return
   ${EndIf}
@@ -291,17 +285,15 @@ Function .onInit
     Return
   ${EndIf}
 
-  ; 静默默认走 current-user；交互模式若本机已存在全部用户安装则默认高亮「给全部用户安装」
-  ${IfNot} ${Silent}
-    ReadRegStr $0 HKLM "${APP_UNINST_KEY}" "InstallLocation"
-    ReadRegStr $1 HKCU "${APP_UNINST_KEY}" "InstallLocation"
-    ${If} $0 != ""
-    ${AndIf} $1 == ""
-      StrCpy $InstallScope "all"
-    ${ElseIf} $TauriScope == "all"
-    ${AndIf} $1 == ""
-      StrCpy $InstallScope "all"
-    ${EndIf}
+  ; 升级/重装默认沿用已有安装：优先既有「全部用户」安装，其次「仅当前用户」安装；
+  ; 两者都不存在时回退推荐项「仅当前用户」。沿用后 ApplyScopeDefaults 会套用注册表记录的安装目录。
+  ReadRegStr $0 HKLM "${APP_UNINST_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    StrCpy $InstallScope "all"
+  ${ElseIf} $TauriScope == "all"
+    StrCpy $InstallScope "all"
+  ${Else}
+    StrCpy $InstallScope "user"
   ${EndIf}
   Call ApplyScopeDefaults
 FunctionEnd
@@ -311,36 +303,40 @@ Function ScopePageCreate
     Abort
   ${EndIf}
 
-  !insertmacro MUI_HEADER_TEXT "选择安装范围" "请选择仅为当前用户安装，或为计算机上的全部用户安装"
+  !insertmacro MUI_HEADER_TEXT "选择安装范围" "安装器已获得管理员授权；升级时会沿用已有安装位置并就地覆盖"
+
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0u 4u 290u 20u "BetterHRBUST 默认推荐为当前用户安装（无需管理员权限）。如需让所有 Windows 账户共享程序与命令行，请选择全部用户安装。"
+  ; 提前解析两种范围各自的落地目录，供页面展示（已装过则显示原目录）
+  ReadRegStr $UserDirText HKCU "${APP_UNINST_KEY}" "InstallLocation"
+  ${If} $UserDirText == ""
+    StrCpy $UserDirText "$LOCALAPPDATA\Programs\${APP_NAME}"
+  ${EndIf}
+  ReadRegStr $AllDirText HKLM "${APP_UNINST_KEY}" "InstallLocation"
+  ${If} $AllDirText == ""
+    StrCpy $AllDirText "$PROGRAMFILES64\${APP_NAME}"
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0u 4u 290u 20u "升级或重新安装会直接覆盖已有安装，无需先卸载旧版本。"
   Pop $0
 
-  ${NSD_CreateRadioButton} 10u 30u 270u 14u "给我安装（仅当前用户，推荐）"
+  ${NSD_CreateRadioButton} 10u 30u 270u 14u "给我安装（仅当前用户）"
   Pop $ScopeRadioUser
   ${NSD_AddStyle} $ScopeRadioUser ${WS_GROUP}
-
-  ${If} $TauriInstallDir != ""
-  ${AndIf} $TauriScope != "all"
-    ${NSD_CreateLabel} 24u 46u 260u 22u "无需 UAC 授权；检测到旧版 Tauri 安装于 $TauriInstallDir，将自动卸载旧版并安装到同目录。"
-  ${Else}
-    ${NSD_CreateLabel} 24u 46u 260u 22u "安装到 %LOCALAPPDATA%\Programs\${APP_NAME}，不需要 UAC 管理员授权；命令行加入当前用户 PATH。"
-  ${EndIf}
+  ${NSD_CreateLabel} 24u 46u 260u 22u "安装到 $UserDirText；命令行加入当前用户 PATH。"
   Pop $0
 
-  ${NSD_CreateRadioButton} 10u 76u 270u 14u "给全部用户安装（需要管理员权限）"
+  ${NSD_CreateRadioButton} 10u 76u 270u 14u "给全部用户安装"
   Pop $ScopeRadioAll
-
-  ${NSD_CreateLabel} 24u 92u 260u 22u "安装到 Program Files\${APP_NAME}，点击“下一步”时将触发 UAC 提权并配置系统级 PATH 与快捷方式。"
+  ${NSD_CreateLabel} 24u 92u 260u 22u "安装到 $AllDirText；配置系统级 PATH 与公共快捷方式。"
   Pop $0
 
   ${If} $TauriInstallDir != ""
-    ${NSD_CreateLabel} 0u 122u 290u 16u "迁移提示：旧版数据（%APPDATA%\${APP_ID}）会自动保留，无需重新登录。"
+    ${NSD_CreateLabel} 0u 122u 290u 16u "检测到旧版 Tauri 安装（$TauriInstallDir），安装时会自动卸载旧版并保留登录数据。"
     Pop $0
   ${EndIf}
 
@@ -357,22 +353,11 @@ Function ScopePageLeave
   ${NSD_GetState} $ScopeRadioAll $0
   ${If} $0 == ${BST_CHECKED}
     StrCpy $InstallScope "all"
-    Call ApplyScopeDefaults
-    UserInfo::GetAccountType
-    Pop $1
-    ${If} $1 != "Admin"
-      System::Call 'shell32::ShellExecuteW(p $HWNDPARENT, w "runas", w "$EXEPATH", w "/ALLUSERS /SKIP_SCOPE", w "", i 1) p .r2'
-      IntCmpU $2 32 elevate_failed elevate_failed elevate_ok
-      elevate_ok:
-        Quit
-      elevate_failed:
-        MessageBox MB_OK|MB_ICONEXCLAMATION "需要管理员权限才能为全部用户安装。如果您取消了 UAC 授权，请选择「给我安装（仅当前用户）」或重新点击下一步。"
-        Abort
-    ${EndIf}
   ${Else}
     StrCpy $InstallScope "user"
-    Call ApplyScopeDefaults
   ${EndIf}
+  ; 安装器本身已是管理员权限，切换范围只需要重算落地目录
+  Call ApplyScopeDefaults
 FunctionEnd
 
 ; 目录安全保护：避免用户误选公共上级目录导致卸载误删同级文件
@@ -481,6 +466,11 @@ Function ${un}CloseApp
   Quit
 
   done:
+  ; 管理员权限兜底：强制结束仍占用安装目录的实例，避免出现「无法打开要写入的文件」
+  nsExec::ExecToLog 'taskkill /IM BetterHRBUST.exe /T /F'
+  nsExec::ExecToLog 'taskkill /IM BetterHRBUSTCLI.exe /T /F'
+  nsExec::ExecToLog 'taskkill /IM BetterHRBUSTTUI.exe /T /F'
+  Sleep 500
   Pop $2
   Pop $1
   Pop $0
@@ -506,7 +496,27 @@ Section "桌面应用（BetterHRBUST 图形界面）" SecDesktop
   ${EndIf}
   Call UninstallLegacyTauri
   SetOutPath "$INSTDIR"
-  File "${DESKTOP_EXE}"
+
+  ; 文件可能被残留进程或杀毒软件短暂占用：失败时强制结束进程并重试，避免弹出 NTFS 写入错误框
+  ClearErrors
+  File /nonfatal "${DESKTOP_EXE}"
+  IfErrors 0 desktop_exe_ready
+    Push "$INSTDIR"
+    Call CloseApp
+    Sleep 800
+    ClearErrors
+    File /nonfatal "${DESKTOP_EXE}"
+    IfErrors 0 desktop_exe_ready
+      MessageBox MB_RETRYCANCEL|MB_ICONSTOP "无法写入 $INSTDIR\BetterHRBUST.exe：文件被占用或访问被拒绝。请关闭正在运行的程序后点击「重试」。" IDRETRY desktop_exe_retry
+      Abort
+    desktop_exe_retry:
+      ClearErrors
+      File /nonfatal "${DESKTOP_EXE}"
+      IfErrors 0 desktop_exe_ready
+      MessageBox MB_OK|MB_ICONSTOP "仍然无法写入 $INSTDIR。请重启系统后再次运行安装程序。"
+      Abort
+  desktop_exe_ready:
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\BetterHRBUST.exe"
@@ -538,12 +548,30 @@ SectionEnd
 
 Section "命令行工具（BetterHRBUSTCLI.exe）" SecCLI
   SetOutPath "$INSTDIR"
-  File "${CLI_EXE}"
+  ClearErrors
+  File /nonfatal "${CLI_EXE}"
+  IfErrors 0 cli_ready
+    nsExec::ExecToLog 'taskkill /IM BetterHRBUSTCLI.exe /T /F'
+    Sleep 500
+    ClearErrors
+    File /nonfatal "${CLI_EXE}"
+    IfErrors 0 cli_ready
+      MessageBox MB_OK|MB_ICONEXCLAMATION "无法写入 $INSTDIR\BetterHRBUSTCLI.exe，请关闭正在使用的命令行窗口后重新安装。" /SD IDOK
+  cli_ready:
 SectionEnd
 
 Section "终端界面（BetterHRBUSTTUI.exe）" SecTUI
   SetOutPath "$INSTDIR"
-  File "${TUI_EXE}"
+  ClearErrors
+  File /nonfatal "${TUI_EXE}"
+  IfErrors 0 tui_ready
+    nsExec::ExecToLog 'taskkill /IM BetterHRBUSTTUI.exe /T /F'
+    Sleep 500
+    ClearErrors
+    File /nonfatal "${TUI_EXE}"
+    IfErrors 0 tui_ready
+      MessageBox MB_OK|MB_ICONEXCLAMATION "无法写入 $INSTDIR\BetterHRBUSTTUI.exe，请关闭正在使用的终端窗口后重新安装。" /SD IDOK
+  tui_ready:
 SectionEnd
 
 Section "将命令工具添加到 PATH 环境变量" SecPath
@@ -589,44 +617,21 @@ FunctionEnd
 
 Function un.onInit
   SetRegView 64
-  StrCpy $InstallScope "user"
-
-  Push "/ALLUSERS"
-  Call un.HasCmdSwitch
-  Pop $0
+  ; 卸载器 manifest 同样要求管理员权限，直接按注册表记录作用域处理，无需二次提权
   ReadRegStr $1 HKLM "${APP_UNINST_KEY}" "InstallLocation"
   ReadRegStr $2 HKCU "${APP_UNINST_KEY}" "InstallLocation"
 
-  ${If} $0 == "1"
+  ${If} $1 != ""
     StrCpy $InstallScope "all"
-  ${ElseIf} $1 != ""
-  ${AndIf} $1 == $INSTDIR
-    StrCpy $InstallScope "all"
-  ${ElseIf} $1 != ""
-  ${AndIf} $2 == ""
-    StrCpy $InstallScope "all"
-  ${EndIf}
-
-  ${If} $InstallScope == "all"
     SetShellVarContext all
-    UserInfo::GetAccountType
-    Pop $3
-    ${If} $3 != "Admin"
-      ${If} $0 == "1"
-        ; 避免提权后依旧不是管理员时死循环
-        MessageBox MB_OK|MB_ICONSTOP "卸载全部用户安装的 BetterHRBUST 需要管理员权限。"
-        Abort
-      ${EndIf}
-      System::Call 'shell32::ShellExecuteW(p $HWNDPARENT, w "runas", w "$EXEPATH", w "/ALLUSERS", w "", i 1) p .r4'
-      IntCmpU $4 32 un_elevate_failed un_elevate_failed un_elevate_ok
-      un_elevate_ok:
-        Quit
-      un_elevate_failed:
-        MessageBox MB_OK|MB_ICONSTOP "需要管理员权限才能卸载全部用户安装的 ${APP_NAME}。"
-        Abort
-    ${EndIf}
-  ${Else}
+    StrCpy $INSTDIR $1
+  ${ElseIf} $2 != ""
+    StrCpy $InstallScope "user"
     SetShellVarContext current
+    StrCpy $INSTDIR $2
+  ${Else}
+    StrCpy $InstallScope "all"
+    SetShellVarContext all
   ${EndIf}
 FunctionEnd
 

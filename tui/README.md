@@ -41,7 +41,7 @@
 
 ## 快速开始
 
-**安装桌面端安装包即可按需勾选**：Windows 安装器（可选「给我安装 / 给全部用户安装」）、macOS `.pkg` 与 Linux `install.sh` / 独立包都会默认勾选安装 `BetterHRBUSTCLI` 与 `BetterHRBUSTTUI`，并自动接入系统/用户 PATH，重开终端后直接运行即可：
+**安装桌面端安装包即可按需勾选**：Windows 安装器（全程管理员权限，可选「仅当前用户」或「全部用户」，升级原地覆盖）、macOS `.pkg` 与 Linux `install.sh` / 独立包都会默认勾选安装 `BetterHRBUSTCLI` 与 `BetterHRBUSTTUI`，重开终端后直接运行即可：
 
 ```powershell
 BetterHRBUSTTUI            # 启动全屏交互界面

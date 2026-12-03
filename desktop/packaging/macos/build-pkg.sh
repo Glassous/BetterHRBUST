@@ -27,11 +27,11 @@ codesign --force --sign "$SIGN_IDENTITY" "${HELPERS_DIR}/BetterHRBUSTCLI"
 codesign --force --sign "$SIGN_IDENTITY" "${HELPERS_DIR}/BetterHRBUSTTUI"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
-APP_ZIP="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-native-darwin-${ARCH}.app.zip"
+APP_ZIP="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-macos-${ARCH}.app.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$APP_ZIP"
 
 # 创建含 BetterHRBUST.app 与 Applications 快捷方式的 DMG（失败仅警告，保持与免公证流水线一致）
-DMG_OUT="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-native-darwin-${ARCH}.dmg"
+DMG_OUT="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-macos-${ARCH}.dmg"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -113,7 +113,7 @@ sed \
   -e "s/__VERSION__/${PKG_VERSION}/g" \
   "${SCRIPT_DIR}/distribution.xml" > "$DIST_XML"
 
-PKG_OUT="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-native-darwin-${ARCH}.pkg"
+PKG_OUT="${OUT_DIR}/BetterHRBUST-${PKG_VERSION}-macos-${ARCH}.pkg"
 productbuild \
   --distribution "$DIST_XML" \
   --package-path "$PKG_WORK" \
