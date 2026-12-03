@@ -546,3 +546,74 @@ Android 课表小组件默认占用 4 列 × 2 行，支持拖动调整尺寸：
 培养方案查询先读取原站学生查询参数，再取得方案结果；没有返回有效学分要求时保留原缓存并报告同步失败，不能把已修课程学分当作毕业要求。历史成绩单未提供教师字段的课程明确显示“未提供教师信息”。网页、油猴和桌面端都支持顶栏浅深色切换；桌面外部链接通过现有导航守卫交给系统浏览器。成绩表短表头和属性标签不拆字，窄窗口使用表格内部横向滚动。
 
 发布页直接复用客户端的布局、概览、课表、成绩、资料查找与教学评价助手组件，仅注入虚构数据。多端区域使用实际客户端渲染截图，Android 图片由独立测试包在模拟器中渲染并截图，浅深色各一张。截图中没有真实学生账号数据；教学评价助手会先要求配置和确认，再逐门提交与核对结果。
+
+---
+
+## 📦 开源库声明
+
+BetterHRBUST 建立在众多开源项目之上。以下列出直接驱动各端功能、或随构建产物一同分发的主要开源组件；版权归各项目作者所有，均按各自许可证使用，完整条款与版权声明见对应项目仓库。间接依赖（npm / Gradle / Go modules 的传递依赖）同样遵循各自的许可证。
+
+### Web · 管理端 · 发布页（`web/` · `admin/` · `landing/`）
+
+| 组件 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Vue 3](https://github.com/vuejs/core) | 前端框架（Composition API / SFC） | MIT |
+| [Vite](https://github.com/vitejs/vite) | 构建与开发服务器 | MIT |
+| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) | 原子化样式方案 | MIT |
+| [@vitejs/plugin-vue](https://github.com/vitejs/vite-plugin-vue) | Vue 单文件组件编译 | MIT |
+| [GSAP](https://github.com/greensock/GSAP) | 页面过渡动画与发布页动效 | GSAP Standard "No Charge" License |
+
+> GSAP 采用官方标准免费许可（自 3.13 起核心与全部插件免费）；其余组件均为 MIT。
+
+### Android（`android/`）
+
+| 组件 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Kotlin](https://github.com/JetBrains/kotlin) | 开发语言与标准库 | Apache-2.0 |
+| [Jetpack Compose](https://github.com/androidx/androidx)（UI / Foundation / Material 3 / Material Icons） | 声明式原生 UI | Apache-2.0 |
+| [AndroidX](https://github.com/androidx/androidx)（Core / Activity / Lifecycle / Navigation / Adaptive） | 基础组件与自适应布局 | Apache-2.0 |
+| [Glance](https://developer.android.com/jetpack/androidx/releases/glance) | 桌面课表小组件 | Apache-2.0 |
+| [Room](https://developer.android.com/jetpack/androidx/releases/room) | 本地数据库缓存 | Apache-2.0 |
+| [DataStore](https://developer.android.com/jetpack/androidx/releases/datastore) | 偏好与登录态存储 | Apache-2.0 |
+| [OkHttp](https://github.com/square/okhttp) | HTTP 请求与 Cookie 会话 | Apache-2.0 |
+| [Jsoup](https://github.com/jhy/jsoup) | HTML 解析（GBK / UTF-8） | MIT |
+| [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) / [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 序列化与协程并发 | Apache-2.0 |
+| [Kyant0 Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) | 液态玻璃背景效果 | Apache-2.0 |
+| [JUnit 4](https://github.com/junit-team/junit4) | JVM 单元测试 | EPL-1.0 |
+| [AndroidX Test](https://github.com/androidx/androidx) / [Espresso](https://github.com/androidx/androidx) | 仪器测试 | Apache-2.0 |
+
+### 终端界面（`tui/`）
+
+| 组件 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) / [Bubbles v2](https://github.com/charmbracelet/bubbles) | TUI 框架与组件 | MIT |
+| [Lip Gloss v2](https://github.com/charmbracelet/lipgloss) | 终端样式与布局 | MIT |
+| [Glamour v2](https://github.com/charmbracelet/glamour) | Markdown 渲染 | MIT |
+| [Chroma](https://github.com/alecthomas/chroma) / [Goldmark](https://github.com/yuin/goldmark) / [Bluemonday](https://github.com/microcosm-cc/bluemonday) | 语法高亮 / Markdown 解析 / HTML 清洗（间接依赖） | MIT / MIT / BSD-3-Clause |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) · [x/net](https://pkg.go.dev/golang.org/x/net) · [x/text](https://pkg.go.dev/golang.org/x/text) | 系统调用、HTML 解析与文本编码 | BSD-3-Clause |
+
+### 桌面端（`desktop/`）
+
+| 组件 | 用途 | 许可证 |
+| --- | --- | --- |
+| [mygo](https://github.com/egoist/mygo) | 原生窗口、UI 绘制与 WebView | MIT |
+| [mygo-md3e](https://github.com/imicola/mygo-md3e) | MD3E 主题组件 | MIT |
+| [go.digitalxero.dev/rpm](https://pkg.go.dev/go.digitalxero.dev/rpm) | RPM 安装包生成 | MIT |
+| [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) · [x/sys](https://pkg.go.dev/golang.org/x/sys) | 图像处理与系统调用 | BSD-3-Clause |
+
+### 服务端（`server/`）
+
+| 组件 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Gin](https://github.com/gin-gonic/gin) | HTTP 框架 | MIT |
+| [golang-jwt/jwt v5](https://github.com/golang-jwt/jwt) | JWT 鉴权 | MIT |
+| [go-redis](https://github.com/redis/go-redis) | Redis 客户端与限流 | MIT |
+| [MongoDB Go Driver](https://github.com/mongodb/mongo-go-driver) | 反馈数据存储 | Apache-2.0 |
+| [golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto)（bcrypt） | 管理员口令哈希 | BSD-3-Clause |
+
+### 说明
+
+- **本项目自身**以 [MIT 许可证](./LICENSE) 开源；上述第三方组件的版权与许可条款保持不变，不因本项目许可证而变更。
+- **桌面端与终端界面**为 Go 静态编译产物，随二进制附带 Go 运行时（BSD-3-Clause）；Android 包内含 Kotlin 标准库（Apache-2.0）。Apache-2.0 组件如附带 `NOTICE` 文件，其声明随依赖一同保留。
+- **MongoDB 与 Redis** 仅作为服务端运行依赖（Docker 镜像 / 外部服务）使用，不随本项目源码分发，请分别遵循其自身的服务端许可条款。
+- **接口探测工具**（`tools/probe/`）为零第三方依赖的 Node.js 脚本；`shared/` 的校历、资料索引与黄金用例均为本项目自制数据。
