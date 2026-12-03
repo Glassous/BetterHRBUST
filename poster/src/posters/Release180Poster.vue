@@ -6,6 +6,7 @@ import androidQr from '../assets/android-qr.png'
 
 const asset = (name: string) => `${import.meta.env.BASE_URL}${name}`
 const iconUrl = asset('BetterHRBUST.png')
+const awesomeMygoBadge = asset('awesome-mygo-badge.svg')
 const imicolaAvatar = asset('imicola-avatar.png')
 const desktopDashboardShot = asset('desktop-dashboard-light.png')
 const desktopTimetableDarkShot = asset('desktop-timetable-dark.png')
@@ -29,9 +30,9 @@ const desktopFeatures = [
     desc: '抽离共享 Go 内核 core/，教务同步、课表计算与 AI 查询全端一致'
   },
   {
-    tag: 'INSTALLER',
-    title: '全新安装与打包',
-    desc: 'Windows 图形安装/卸载器（自动迁移旧版）与 Linux deb / rpm 包'
+    tag: 'INSTALLER · ARM64',
+    title: '全新安装与 ARM64 适配',
+    desc: 'Windows 图形安装/卸载器与 Linux deb / rpm 包，全面适配 x86_64 / ARM64'
   }
 ]
 
@@ -138,8 +139,11 @@ const platforms = ['Windows', 'Linux', 'Android', 'Web', '油猴', 'TUI']
                 NEW DESKTOP
               </span>
               <span class="rounded-md bg-indigo-50 px-2.5 py-1 text-[11.5px] font-bold text-[#4338ca] ring-1 ring-inset ring-indigo-600/15">
-                Windows · Linux 双平台
+                Windows · Linux（x86_64 / ARM64）
               </span>
+              <a href="https://awesomemygo.dev/apps/betterhrbust" target="_blank" rel="noreferrer" class="inline-flex items-center">
+                <img :src="awesomeMygoBadge" alt="Listed on Awesome MyGo" class="h-[24px] w-auto object-contain" />
+              </a>
             </div>
             <h2 class="mt-2 text-[28px] font-black leading-tight tracking-[-0.02em] text-[#0f172a]">
               mygo × mygo-md3e 原生桌面工作台
@@ -218,31 +222,34 @@ const platforms = ['Windows', 'Linux', 'Android', 'Web', '油猴', 'TUI']
       <section class="mt-[16px] grid grid-cols-12 gap-[16px]">
         <!-- 左栏（7 列）：重要修复提醒 -->
         <div
-          class="col-span-7 flex flex-col justify-between overflow-hidden rounded-[24px] border border-rose-300/70 bg-gradient-to-br from-[#fff9f0] via-[#fff5f5] to-[#ffeef2] p-[22px] shadow-[0_18px_36px_-22px_rgba(225,29,72,0.28)]"
+          class="col-span-7 flex flex-col justify-between overflow-hidden rounded-[24px] border-2 border-rose-500/80 bg-gradient-to-br from-[#fff5f5] via-[#ffe8ec] to-[#ffdde3] p-[22px] shadow-[0_20px_42px_-18px_rgba(225,29,72,0.38)]"
         >
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <span class="rounded-md bg-[#e11d48] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-white">
+              <span class="rounded-md bg-[#e11d48] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-white shadow-sm">
                 IMPORTANT FIX
               </span>
-              <span class="text-[12.5px] font-bold text-[#be123c]">全端必看 · 强烈建议升级</span>
+              <span class="text-[13px] font-extrabold text-[#be123c]">全端必看 · 强烈建议升级</span>
             </div>
-            <span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#9f1239] ring-1 ring-inset ring-rose-500/20">
+            <span class="rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#9f1239] ring-1 ring-inset ring-rose-500/25">
               Android / Web / 桌面 / TUI
             </span>
           </div>
 
-          <div class="mt-[14px] grid grid-cols-12 items-center gap-4">
+          <div class="mt-[12px] grid grid-cols-12 items-center gap-4">
             <!-- 左侧文案 -->
             <div class="col-span-7 flex flex-col justify-between">
-              <h3 class="text-[25px] font-black leading-[1.2] tracking-[-0.02em] text-[#0f172a]">
-                即将考试列表<br />
-                <span class="text-[#e11d48]">排序反转问题已修复</span>
+              <div class="flex items-baseline gap-2.5">
+                <span class="text-[42px] font-black leading-none tracking-[-0.03em] text-[#e11d48]">注意！</span>
+                <span class="rounded-md bg-rose-600/12 px-2 py-0.5 text-[12px] font-extrabold text-[#be123c]">高优先级修复</span>
+              </div>
+              <h3 class="mt-2 text-[22px] font-black leading-[1.2] tracking-[-0.02em] text-[#0f172a]">
+                即将考试列表<span class="text-[#e11d48]">排序反转已修复</span>
               </h3>
-              <p class="mt-2.5 text-[13.5px] font-semibold leading-[1.6] text-[#475569]">
-                <span class="font-extrabold text-[#be123c]">此前所有历史版本全端</span>均存在「即将考试」倒序显示的错误——<span class="underline decoration-rose-400 decoration-2 underline-offset-4">越临近开考的科目反而排在越后面</span>，容易看漏近期考试。
+              <p class="mt-2 text-[13.5px] font-semibold leading-[1.58] text-[#334155]">
+                <span class="font-extrabold text-[#be123c]">此前所有历史版本全端</span>均存在「即将考试」倒序显示的错误——<span class="font-bold text-[#0f172a] underline decoration-rose-500 decoration-2 underline-offset-4">越临近开考的科目反而排在越后面</span>，容易看漏近期考试。
               </p>
-              <div class="mt-3 rounded-[12px] border border-emerald-500/25 bg-white/90 px-3.5 py-2.5">
+              <div class="mt-2.5 rounded-[12px] border border-emerald-500/30 bg-white/95 px-3.5 py-2.5 shadow-sm">
                 <div class="flex items-center gap-1.5 text-[12.5px] font-extrabold text-[#047857]">
                   <span class="inline-flex size-4 items-center justify-center rounded-full bg-emerald-500 text-[10px] text-white">✓</span>
                   v1.8.0 已恢复正确升序
@@ -256,21 +263,13 @@ const platforms = ['Windows', 'Linux', 'Android', 'Web', '油猴', 'TUI']
             <!-- 右侧：Android 考试页局部截取 -->
             <div class="col-span-5 flex flex-col items-center">
               <div
-                class="flex h-[284px] w-full flex-col overflow-hidden rounded-[18px] border-2 border-white bg-white shadow-[0_16px_32px_-12px_rgba(15,23,42,0.3)]"
+                class="h-[284px] w-full overflow-hidden rounded-[18px] border-2 border-white bg-white shadow-[0_16px_32px_-12px_rgba(15,23,42,0.3)]"
               >
-                <div class="min-h-0 flex-1 overflow-hidden">
-                  <img
-                    :src="androidExamsShot"
-                    alt="Android 考试日程正确排序示意"
-                    class="h-full w-full scale-[1.04] object-cover object-[50%_34%]"
-                  />
-                </div>
-                <div
-                  class="flex shrink-0 items-center justify-center gap-1.5 bg-[#0f172a] px-2.5 py-1.5 text-[10.5px] font-bold text-white"
-                >
-                  <span class="size-1.5 rounded-full bg-emerald-400" />
-                  Android 实机 · 由近及远排列
-                </div>
+                <img
+                  :src="androidExamsShot"
+                  alt="Android 考试日程正确排序示意"
+                  class="h-full w-full scale-[1.03] object-cover object-[50%_36%]"
+                />
               </div>
             </div>
           </div>

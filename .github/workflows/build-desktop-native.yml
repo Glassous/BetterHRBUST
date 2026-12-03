@@ -16,7 +16,6 @@ on:
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
-      - '.github/workflows/release-desktop.yml'
   pull_request:
     paths:
       - 'core/**'
@@ -25,14 +24,12 @@ on:
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
-      - '.github/workflows/release-desktop.yml'
-  workflow_call:
+  workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag（如 v1.8.0）'
+        description: '构建版本号 tag（如 v1.8.0，留空则自动取最新 tag）'
         required: false
         type: string
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -153,6 +150,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if (Test-Path release-out) { Remove-Item release-out -Recurse -Force }
           & ./packaging/windows/build-installer.ps1 `
             -AppVersion "$env:APP_VERSION" `
             -PackageVersion "$env:PACKAGE_VERSION" `
@@ -207,6 +205,7 @@ jobs:
             go tool mygo build -platform "linux/${ARCH}" -version "${PACKAGE_VERSION}"
 
           src="dist/linux-${ARCH}"
+          rm -rf release-out
           mkdir -p release-out
           deb="$(ls "$src"/*.deb | head -n1)"
           rpm="$(ls "$src"/*.rpm | head -n1)"
@@ -257,14 +256,14 @@ jobs:
             "BetterHRBUST-${PACKAGE_VERSION}-linux-aarch64.rpm"
           )
 
-          find staging -type f -exec cp -t release-assets {} +
-
           for f in "${expected[@]}"; do
-            if [ ! -s "release-assets/$f" ]; then
-              echo "::error::缺少或空产物：release-assets/$f"
-              ls -la release-assets/
+            src_file="$(find staging -type f -name "$f" | head -n1)"
+            if [ -z "$src_file" ] || [ ! -s "$src_file" ]; then
+              echo "::error::缺少或空产物：$f"
+              find staging -type f
               exit 1
             fi
+            cp "$src_file" "release-assets/$f"
           done
 
           # 全平台整合包：直接平铺上述 8 个文件，无子文件夹、无安装说明，Windows 便携版保持 .zip
