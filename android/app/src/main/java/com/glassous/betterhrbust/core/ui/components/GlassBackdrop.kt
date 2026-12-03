@@ -8,11 +8,18 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
@@ -34,15 +41,43 @@ val LocalLiquidGlassEnabled = compositionLocalOf { true }
 val LocalRootBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
- * 页面内容层背景采样源：供次级页面顶栏按钮与 AI 助手输入框采样下方滚动内容。
+ * 页面内容层背景采样源：供次级页面顶栏按钮与 AI 助手输入框采样下方滚动内容；
+ * 也可以是纯色合成的采样源（如卡片内不便采样自身层级的玻璃控件），不要求来自真实内容层。
  */
-val LocalPageContentBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+val LocalPageContentBackdrop = compositionLocalOf<Backdrop?> { null }
 
 /**
  * 悬浮 BottomSheet 导出的玻璃背景采样源：
  * 仅在 [FloatingBottomSheet] 内部非空，供弹窗内部卡片与分组组件实现无循环嵌套的半透明玻璃化渲染。
  */
 val LocalFloatingSheetBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * 纯色玻璃采样源：用于不透明卡片内、无法采样真实内容层的玻璃控件。
+ *
+ * 颜色保存在 Snapshot State 中，并在绘制阶段读取：深浅色切换写入新颜色后，
+ * 玻璃节点会因该读取失效而重新采样，不会把切换前的主题底色留在玻璃层缓存里。
+ */
+@Composable
+fun rememberSolidColorBackdrop(color: Color): Backdrop {
+    val colorState = rememberUpdatedState(color)
+    return remember { SolidColorBackdrop(colorState) }
+}
+
+private class SolidColorBackdrop(
+    private val color: State<Color>,
+) : Backdrop {
+
+    override val isCoordinatesDependent: Boolean = false
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?
+    ) {
+        drawRect(color.value)
+    }
+}
 
 /**
  * 液态玻璃是否真正可用：液态玻璃开关打开、提供有效 [backdrop]，且系统版本支持 Backdrop 采样。

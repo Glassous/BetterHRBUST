@@ -49,6 +49,7 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.MetricPill
@@ -59,6 +60,7 @@ import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.betterhrbust.core.ui.components.rememberSolidColorBackdrop
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
@@ -545,8 +547,7 @@ fun MineScreen(
                                 false -> "浅色"
                                 null -> "系统"
                             }
-                            SegmentedControl(
-                                options = listOf("系统", "浅色", "深色").map { it to it },
+                            ThemeModeGlassSwitch(
                                 selected = currentMode,
                                 onSelect = { mode ->
                                     coroutineScope.launch {
@@ -1122,6 +1123,33 @@ private fun MineActionRow(
         }
     } else {
         rowContent(Modifier)
+    }
+}
+
+/**
+ * 深浅色主题三按钮：沿用「学业」页顶部切换器的液态玻璃轨道与透镜（含拖动/回弹手感）。
+ *
+ * 主题卡是不透明卡片且随列表一起滚动，直接采样自身所在的层级会形成循环采样；
+ * 这里改为用整块页面底色铺满采样画布（颜色在绘制阶段读取，深浅色切换会立即重新采样），
+ * 玻璃的模糊与折射不再采到透明像素，因此边缘（尤其底部）不会发黑，
+ * 轨道与透镜的底色也和学业页顶部切换器一致。
+ * 关闭液态玻璃（节能模式）或系统不支持时，[SegmentedControl] 自动回退为实心样式。
+ */
+@Composable
+private fun ThemeModeGlassSwitch(
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val backdrop = rememberSolidColorBackdrop(MaterialTheme.colorScheme.background)
+    CompositionLocalProvider(LocalPageContentBackdrop provides backdrop) {
+        SegmentedControl(
+            options = listOf("系统", "浅色", "深色").map { it to it },
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier.fillMaxWidth(),
+            liquidGlass = true
+        )
     }
 }
 
