@@ -316,7 +316,7 @@ func buildAIToolChips(c *ui.Context, cs tokens.ColorScheme, dark bool, prefix st
 			icon := symbols.HourglassEmpty.Draw
 			text := "调用 " + t.Name
 			if t.Done {
-				ok := theme.SuccessColors(dark)
+				ok := theme.SuccessColorsFor(md3e.CurrentTheme(c))
 				bg = ok.Container
 				fg = ok.Content
 				icon = symbols.CheckCircle.Draw
@@ -402,7 +402,7 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 
 	switch p.Status {
 	case "applied":
-		okPal := theme.SuccessColors(th.Dark)
+		okPal := theme.SuccessColorsFor(th)
 		cardBg = okPal.Container.Alpha(0.55)
 		borderCol = okPal.Accent.Alpha(0.45)
 		statusLabel = "已应用到本地课表"

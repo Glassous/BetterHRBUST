@@ -22,8 +22,10 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/update"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/imicola/mygo-md3e/tokens"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
 func mustJSON(t *testing.T, v any) string {
@@ -218,7 +220,7 @@ func TestShellNavigationAndSidebarCollapse(t *testing.T) {
 		{"portal", "教务门户"},
 		{"notices", "教学公告与校历"},
 		{"profile", "学籍档案"},
-		{"settings", "外观与主题（Android MD3E 配色）"},
+		{"settings", "外观与主题（MD3E · 莫奈取色）"},
 	}
 	for _, tc := range routes {
 		s.Navigate(tc.nav)
@@ -1023,5 +1025,67 @@ func TestTimetableHideEmptyWeekendSettingAndGridColumns(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("周末双创实训") || !hasExact("周六") || !hasExact("周日") {
 		t.Fatalf("expected week 12 active Saturday course to auto-expand weekend columns")
+	}
+}
+
+func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
+	s := newFixtureState(t, true)
+	// 切到周日（无今日课程）以完整覆盖空态 Hero 卡与概览顶部栏的右上角区域
+	s.Clock.Today = academic.Date{Year: 2026, Month: 10, Day: 18}
+	s.Query = query.New(s.Snapshot, s.Clock, app.AppVersion)
+
+	tt := ui.NewTester(BuildView(s), 1280, 820)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	// 右上角去重验证：概览顶栏不再重复出现「完整课表」和「刷新同步」重按钮，仅空态 Hero 保留一处「完整课表」
+	// 注：md3e.Button 会同时产出按钮 Label 与内部文字节点，因此单按钮对应 2 条文本记录（与「自习教室」一致）。
+	fullTimetableCount := 0
+	classroomBtnCount := 0
+	for _, txt := range tt.Texts() {
+		if txt == "完整课表" {
+			fullTimetableCount++
+		}
+		if txt == "自习教室" {
+			classroomBtnCount++
+		}
+		if txt == "刷新同步" {
+			t.Fatalf("dashboard header should not show redundant '刷新同步' filled button")
+		}
+	}
+	if fullTimetableCount != classroomBtnCount || fullTimetableCount == 0 {
+		t.Fatalf("expected single '完整课表' button matching '自习教室' count (%d), got %d", classroomBtnCount, fullTimetableCount)
+	}
+	if !tt.HasText("上次同步 ") {
+		t.Fatalf("expected compact sync status pill on dashboard header")
+	}
+
+	// 打开标题栏莫奈快捷取色浮层，即时切换「松烟苔绿」并验证主题与色彩风格变化
+	brandPrimary := s.CurrentTheme().Colors.Primary
+	clickText(t, tt, "莫奈取色与主题配色")
+	if !s.ThemePopoverOpen || !tt.HasText("莫奈动态取色") {
+		t.Fatalf("expected titlebar Monet popover to open")
+	}
+	clickText(t, tt, "切换色系 松烟苔绿")
+	if s.ColorSource != theme.ColorSourceMonet || s.CurrentTheme().Colors.Primary == brandPrimary {
+		t.Fatalf("expected Monet swatch click to apply pine seed color")
+	}
+	clickText(t, tt, "表现力")
+	if s.ColorVariant != tokens.Expressive {
+		t.Fatalf("expected Monet variant Expressive, got %v", s.ColorVariant)
+	}
+	clickText(t, tt, "更多外观与色板设置 →")
+	if s.ThemePopoverOpen || s.NavID != "settings" || !tt.HasText("莫奈动态取色（Material You HCT）") {
+		t.Fatalf("expected popover link to navigate to settings Monet section")
+	}
+
+	// 在设置页一键恢复品牌默认，并确认 ReduceMotion 下动画干净收敛
+	clickText(t, tt, "恢复品牌默认")
+	if s.ColorSource != theme.ColorSourceBrand || s.CurrentTheme().Colors.Primary != brandPrimary {
+		t.Fatalf("expected settings reset button to restore brand theme")
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatalf("expected ReduceMotion theme transitions to settle cleanly")
 	}
 }

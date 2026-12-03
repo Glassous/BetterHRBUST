@@ -214,3 +214,34 @@ func TestMergeKeepsDefaultsForMissingFields(t *testing.T) {
 		t.Fatalf("未写的轮次应保持默认，实际 %d", settings.LLM.MaxToolRounds)
 	}
 }
+
+func TestMonetPreferencesRoundTripAndNormalization(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	settings := Default()
+	settings.Path = path
+	settings.UI.ColorSource = ColorSourceMonet
+	settings.UI.SeedColor = "#3b7a57"
+	settings.UI.ColorVariant = ColorVariantExpressive
+	settings = settings.Normalized()
+
+	if settings.UI.SeedColor != "#3B7A57" {
+		t.Fatalf("种子色应归一化为大写 #RRGGBB，实际 %q", settings.UI.SeedColor)
+	}
+	if err := settings.Save(); err != nil {
+		t.Fatalf("保存失败：%v", err)
+	}
+	reloaded := Load(path)
+	if reloaded.UI.ColorSource != ColorSourceMonet || reloaded.UI.SeedColor != "#3B7A57" || reloaded.UI.ColorVariant != ColorVariantExpressive {
+		t.Fatalf("莫奈配色往返丢失：%+v", reloaded.UI)
+	}
+
+	invalid := Default()
+	invalid.UI.ColorSource = "rainbow"
+	invalid.UI.SeedColor = "not-a-color"
+	invalid.UI.ColorVariant = "chaos"
+	norm := invalid.Normalized()
+	if norm.UI.ColorSource != "" || norm.UI.SeedColor != "" || norm.UI.ColorVariant != "" {
+		t.Fatalf("非法莫奈字段应回退默认空值，实际 %+v", norm.UI)
+	}
+}

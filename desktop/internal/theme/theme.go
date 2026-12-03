@@ -1,13 +1,24 @@
 package theme
 
 import (
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/motion"
 	"github.com/imicola/mygo-md3e/tokens"
+	_ "golang.org/x/image/webp"
 )
 
-// Android Color.kt 中性色阶与语义色（1:1 复刻）。
+// Android Color.kt 中性色阶与语义色（其中绿色语义经 HCT 克制调色并支持莫奈协调）。
 var (
 	Zinc50  = ui.Hex("#FAFAFA")
 	Zinc100 = ui.Hex("#F4F4F5")
@@ -20,6 +31,9 @@ var (
 	Zinc800 = ui.Hex("#27272A")
 	Zinc900 = ui.Hex("#18181B")
 	Zinc950 = ui.Hex("#09090B")
+
+	// BrandSeedColor 是 BetterHRBUST 品牌靛蓝种子色。
+	BrandSeedColor = ui.Hex("#4355B9")
 
 	AppBackgroundLight = ui.Hex("#F5F6FA")
 	AppBackgroundDark  = ui.Hex("#0E1117")
@@ -40,16 +54,160 @@ var (
 	Amber700 = ui.Hex("#8A5100")
 	Amber950 = ui.Hex("#2E2115")
 
-	Emerald400 = ui.Hex("#34D399")
-	Emerald500 = ui.Hex("#10B981")
-	Emerald700 = ui.Hex("#047857")
-	Emerald950 = ui.Hex("#064E3B")
+	// 克制柔和的翡翠松烟绿阶（HCT 低-中色度，替代高饱和荧光绿）。
+	Emerald400 = ui.Hex("#7AC7A2")
+	Emerald500 = ui.Hex("#2E7358")
+	Emerald700 = ui.Hex("#24634B")
+	Emerald950 = ui.Hex("#0D2B20")
 
 	CourseMutedBgLight   = ui.Hex("#E9ECF4")
 	CourseMutedTextLight = ui.Hex("#6E7382")
 	CourseMutedBgDark    = ui.Hex("#212734")
 	CourseMutedTextDark  = ui.Hex("#B3B8C7")
 )
+
+// ColorSource 描述桌面端配色来源。
+type ColorSource string
+
+const (
+	// ColorSourceBrand 保持 BetterHRBUST 精确品牌靛蓝 MD3E 配色。
+	ColorSourceBrand ColorSource = "brand"
+	// ColorSourceMonet 基于用户选定或从图片提取的种子色生成莫奈（Material You HCT）动态配色。
+	ColorSourceMonet ColorSource = "monet"
+	// ColorSourceSystem 跟随操作系统强调色进行莫奈动态派生（无系统强调色时优雅回退至当前种子色）。
+	ColorSourceSystem ColorSource = "system"
+)
+
+// NormalizeColorSource 将任意字符串归一化为合法的 ColorSource。
+func NormalizeColorSource(raw string) ColorSource {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(ColorSourceMonet):
+		return ColorSourceMonet
+	case string(ColorSourceSystem):
+		return ColorSourceSystem
+	default:
+		return ColorSourceBrand
+	}
+}
+
+// MonetPreset 描述内置精选莫奈色系预设。
+type MonetPreset struct {
+	ID    string
+	Name  string
+	Hex   string
+	Color ui.Color
+	Brand bool // true 表示使用精确品牌色表，而非动态派生
+}
+
+// MonetPresets 提供 8 组耐看、低视觉疲劳的桌面端精选色系（含经典品牌靛蓝）。
+var MonetPresets = []MonetPreset{
+	{ID: "brand", Name: "品牌靛蓝", Hex: "#4355B9", Color: ui.Hex("#4355B9"), Brand: true},
+	{ID: "lake", Name: "青黛湖蓝", Hex: "#3B6C9E", Color: ui.Hex("#3B6C9E")},
+	{ID: "pine", Name: "松烟苔绿", Hex: "#456E5B", Color: ui.Hex("#456E5B")},
+	{ID: "wisteria", Name: "暮山紫韵", Hex: "#6E56A6", Color: ui.Hex("#6E56A6")},
+	{ID: "terracotta", Name: "陶土暖橘", Hex: "#B06043", Color: ui.Hex("#B06043")},
+	{ID: "camellia", Name: "山茶绯红", Hex: "#A64D68", Color: ui.Hex("#A64D68")},
+	{ID: "celadon", Name: "海盐青碧", Hex: "#2D7073", Color: ui.Hex("#2D7073")},
+	{ID: "amber", Name: "琥珀麦金", Hex: "#966B2F", Color: ui.Hex("#966B2F")},
+}
+
+// MonetVariantOption 描述可选的莫奈色彩风格（tokens.Variant）。
+type MonetVariantOption struct {
+	Key     string
+	Label   string
+	Variant tokens.Variant
+}
+
+// MonetVariants 列出桌面端支持的 5 档 Material You 莫奈色彩风格。
+var MonetVariants = []MonetVariantOption{
+	{Key: "tonal_spot", Label: "标准", Variant: tokens.TonalSpot},
+	{Key: "expressive", Label: "表现力", Variant: tokens.Expressive},
+	{Key: "vibrant", Label: "鲜活", Variant: tokens.Vibrant},
+	{Key: "fidelity", Label: "还原", Variant: tokens.Fidelity},
+	{Key: "neutral", Label: "克制", Variant: tokens.Neutral},
+}
+
+// VariantFromKey 将配置键映射到 tokens.Variant。
+func VariantFromKey(key string) tokens.Variant {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "expressive":
+		return tokens.Expressive
+	case "vibrant":
+		return tokens.Vibrant
+	case "fidelity":
+		return tokens.Fidelity
+	case "neutral":
+		return tokens.Neutral
+	default:
+		return tokens.TonalSpot
+	}
+}
+
+// KeyForVariant 返回 tokens.Variant 对应的稳定配置键。
+func KeyForVariant(v tokens.Variant) string {
+	switch v {
+	case tokens.Expressive:
+		return "expressive"
+	case tokens.Vibrant:
+		return "vibrant"
+	case tokens.Fidelity:
+		return "fidelity"
+	case tokens.Neutral:
+		return "neutral"
+	default:
+		return "tonal_spot"
+	}
+}
+
+// VariantIndex 返回 variant 在 MonetVariants 中的下标。
+func VariantIndex(v tokens.Variant) int {
+	for i, opt := range MonetVariants {
+		if opt.Variant == v {
+			return i
+		}
+	}
+	return 0
+}
+
+// ParseHexColor 解析 #RRGGBB 或 RRGGBB 十六进制颜色字符串。
+func ParseHexColor(raw string) (ui.Color, bool) {
+	s := strings.TrimPrefix(strings.TrimSpace(raw), "#")
+	if len(s) != 6 {
+		return ui.Color{}, false
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return ui.Color{}, false
+	}
+	return ui.RGBA(uint8(v>>16), uint8((v>>8)&0xFF), uint8(v&0xFF), 1), true
+}
+
+// FormatHexColor 将 ui.Color 格式化为大写 #RRGGBB。
+func FormatHexColor(c ui.Color) string {
+	return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+}
+
+// ExtractMonetPaletteFromFile 从本地图片（PNG/JPEG/GIF/WebP）中提取最多 5 个莫奈种子候选色。
+func ExtractMonetPaletteFromFile(path string) ([]ui.Color, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	img, _, err := image.Decode(f)
+	if err != nil {
+		return nil, fmt.Errorf("不支持的图片格式或文件已损坏：%w", err)
+	}
+	pal := tokens.PaletteFromImage(img, tokens.ExtractOptions{
+		Desired:  5,
+		Fallback: BrandSeedColor,
+	})
+	if len(pal) == 0 {
+		return []ui.Color{BrandSeedColor}, nil
+	}
+	return pal, nil
+}
 
 // Android Shapes.kt 对齐的桌面圆角常量（DIP）。
 const (
@@ -94,59 +252,139 @@ func WarningBannerColors(dark bool) WarningBannerPalette {
 	}
 }
 
-// SemanticPalette 为成绩/资格/风险卡片提供 Emerald / Amber / Rose 语义色对。
+// SemanticPalette 为成绩/资格/风险卡片提供经 HCT 调色与莫奈协调的语义色对。
 type SemanticPalette struct {
 	Container ui.Color
 	Content   ui.Color
 	Accent    ui.Color
 }
 
-// SuccessColors 返回 Emerald 语义容器色对。
+// harmonizeHue 复刻 Material Color Utilities Blend.harmonize 的色相协调算法：
+// 将语义设计色相向当前主题种子色相轻度旋转（最大 ±14°），在保持绿/琥珀/红语义辨识度的同时
+// 消除与主色系割裂的廉价突兀感。
+func harmonizeHue(designHue, sourceHue, maxShift float64) float64 {
+	diff := math.Mod(sourceHue-designHue+540.0, 360.0) - 180.0
+	shift := math.Min(math.Abs(diff)*0.42, maxShift)
+	if diff < 0 {
+		shift = -shift
+	}
+	return tokens.SanitizeDegrees(designHue + shift)
+}
+
+// harmonizedSemanticPalette 基于 HCT TonalPalette 生成耐看、对比度合规且与主色协调的语义色阶。
+func harmonizedSemanticPalette(designHue, accentChroma, containerChroma float64, seed ui.Color, dark bool) (pal SemanticPalette, onAccent ui.Color) {
+	if seed.A == 0 {
+		seed = BrandSeedColor
+	}
+	src := tokens.HCTFromColor(seed)
+	hue := designHue
+	if src.Chroma >= 8 {
+		hue = harmonizeHue(designHue, src.Hue, 14.0)
+	}
+	accentTP := tokens.NewTonalPalette(hue, accentChroma)
+	softTP := tokens.NewTonalPalette(hue, containerChroma)
+
+	if dark {
+		return SemanticPalette{
+			Container: softTP.Tone(21),
+			Content:   softTP.Tone(88),
+			Accent:    accentTP.Tone(76),
+		}, accentTP.Tone(16)
+	}
+	return SemanticPalette{
+		Container: softTP.Tone(94),
+		Content:   accentTP.Tone(24),
+		Accent:    accentTP.Tone(36),
+	}, ui.Hex("#FFFFFF")
+}
+
+// HarmonizedSuccessColors 返回经 HCT 调色并与 seed 莫奈协调的克制松烟玉绿语义色对。
+func HarmonizedSuccessColors(seed ui.Color, dark bool) (SemanticPalette, ui.Color) {
+	// 152° 沉静松烟绿，低-中色度（Accent 28 / Container 14）杜绝荧光薄荷感，浅色 Accent Tone=36 在浅灰底上保持高对比度。
+	return harmonizedSemanticPalette(152.0, 28.0, 14.0, seed, dark)
+}
+
+// HarmonizedWarningColors 返回经 HCT 调色并与 seed 莫奈协调的暖琥珀语义色对。
+func HarmonizedWarningColors(seed ui.Color, dark bool) (SemanticPalette, ui.Color) {
+	return harmonizedSemanticPalette(66.0, 44.0, 24.0, seed, dark)
+}
+
+// HarmonizedDangerColors 返回经 HCT 调色并与 seed 莫奈协调的绯红语义色对。
+func HarmonizedDangerColors(seed ui.Color, dark bool) (SemanticPalette, ui.Color) {
+	return harmonizedSemanticPalette(24.0, 48.0, 24.0, seed, dark)
+}
+
+// SuccessColors 返回基于默认品牌色协调的克制翡翠绿语义容器色对。
 func SuccessColors(dark bool) SemanticPalette {
-	if dark {
-		return SemanticPalette{
-			Container: ui.Hex("#0B2A21"),
-			Content:   ui.Hex("#A7F3D0"),
-			Accent:    Emerald400,
-		}
-	}
-	return SemanticPalette{
-		Container: ui.Hex("#E7F9F1"),
-		Content:   ui.Hex("#065F46"),
-		Accent:    Emerald500,
-	}
+	pal, _ := HarmonizedSuccessColors(BrandSeedColor, dark)
+	return pal
 }
 
-// WarningColors 返回 Amber 语义容器色对。
+// WarningColors 返回基于默认品牌色协调的暖琥珀语义容器色对。
 func WarningColors(dark bool) SemanticPalette {
-	if dark {
-		return SemanticPalette{
-			Container: Amber950,
-			Content:   ui.Hex("#FFE0B2"),
-			Accent:    Amber400,
-		}
-	}
-	return SemanticPalette{
-		Container: ui.Hex("#FFF4E5"),
-		Content:   Amber700,
-		Accent:    Amber600,
-	}
+	pal, _ := HarmonizedWarningColors(BrandSeedColor, dark)
+	return pal
 }
 
-// DangerColors 返回 Rose 语义容器色对。
+// DangerColors 返回基于默认品牌色协调的绯红语义容器色对。
 func DangerColors(dark bool) SemanticPalette {
-	if dark {
+	pal, _ := HarmonizedDangerColors(BrandSeedColor, dark)
+	return pal
+}
+
+// SuccessColorsFor 从当前运行主题读取已与莫奈色系协调并支持平滑动画插值的成功语义色对。
+func SuccessColorsFor(th *md3e.Theme) SemanticPalette {
+	if th == nil {
+		return SuccessColors(false)
+	}
+	if th.Success.A > 0 && th.SuccessContainer.A > 0 && th.OnSuccessContainer.A > 0 {
 		return SemanticPalette{
-			Container: ui.Hex("#3B0D18"),
-			Content:   Rose100,
-			Accent:    Rose400,
+			Container: th.SuccessContainer,
+			Content:   th.OnSuccessContainer,
+			Accent:    th.Success,
 		}
 	}
-	return SemanticPalette{
-		Container: Rose100,
-		Content:   Rose800,
-		Accent:    Rose600,
+	return SuccessColors(th.Dark)
+}
+
+// WarningColorsFor 从当前运行主题读取已与莫奈色系协调并支持平滑动画插值的警告语义色对。
+func WarningColorsFor(th *md3e.Theme) SemanticPalette {
+	if th == nil {
+		return WarningColors(false)
 	}
+	if th.Warning.A > 0 && th.WarningContainer.A > 0 && th.OnWarningContainer.A > 0 {
+		return SemanticPalette{
+			Container: th.WarningContainer,
+			Content:   th.OnWarningContainer,
+			Accent:    th.Warning,
+		}
+	}
+	return WarningColors(th.Dark)
+}
+
+// DangerColorsFor 从当前运行主题读取错误/风险语义色对。
+func DangerColorsFor(th *md3e.Theme) SemanticPalette {
+	if th == nil {
+		return DangerColors(false)
+	}
+	cs := th.Colors
+	if cs.Error.A > 0 && cs.ErrorContainer.A > 0 && cs.OnErrorContainer.A > 0 {
+		return SemanticPalette{
+			Container: cs.ErrorContainer,
+			Content:   cs.OnErrorContainer,
+			Accent:    cs.Error,
+		}
+	}
+	return DangerColors(th.Dark)
+}
+
+// ThemeConfig 描述构建 BetterHRBUST MD3E 主题的完整外观参数。
+type ThemeConfig struct {
+	Dark         bool
+	ReduceMotion bool
+	Source       ColorSource
+	Seed         ui.Color
+	Variant      tokens.Variant
 }
 
 // Shapes 返回与 Android Shapes.kt 8 档完全对齐的 MD3E 圆角刻度。
@@ -275,39 +513,58 @@ func DarkColorScheme() tokens.ColorScheme {
 	}
 }
 
-// BuildTheme 基于 md3e.ThemeFromColorScheme 构造 BetterHRBUST 专属 MD3E 主题。
-func BuildTheme(dark, reduceMotion bool) *md3e.Theme {
+// BuildThemeWithConfig 根据主题配置构造 BetterHRBUST MD3E 主题。
+//   - ColorSourceBrand：精确复用与 Android 1:1 对齐的品牌靛蓝 ColorScheme，同时注入经 HCT 调色协调的高雅语义色；
+//   - ColorSourceMonet / ColorSourceSystem：基于 seed + variant 通过 Material You HCT 莫奈引擎动态派生整套色板，
+//     并将成功/警告语义色同步协调至同一色系。
+func BuildThemeWithConfig(cfg ThemeConfig) *md3e.Theme {
 	shapes := Shapes()
-	if dark {
-		return md3e.ThemeFromColorScheme(DarkColorScheme(), md3e.ThemeOptions{
-			Dark:               true,
-			Motion:             motion.Expressive,
-			Density:            tokens.DensityDesktop,
-			ReduceMotion:       reduceMotion,
-			Shapes:             &shapes,
-			Success:            Emerald400,
-			OnSuccess:          Emerald950,
-			SuccessContainer:   ui.Hex("#0B2A21"),
-			OnSuccessContainer: ui.Hex("#A7F3D0"),
-			Warning:            Amber400,
-			OnWarning:          Amber950,
-			WarningContainer:   Amber950,
-			OnWarningContainer: Amber400,
-		})
+	seed := cfg.Seed
+	if seed.A == 0 {
+		seed = BrandSeedColor
 	}
-	return md3e.ThemeFromColorScheme(LightColorScheme(), md3e.ThemeOptions{
-		Dark:               false,
+	source := NormalizeColorSource(string(cfg.Source))
+	semanticAnchor := seed
+	if source == ColorSourceBrand {
+		semanticAnchor = BrandSeedColor
+	}
+
+	okPal, onOK := HarmonizedSuccessColors(semanticAnchor, cfg.Dark)
+	warnPal, onWarn := HarmonizedWarningColors(semanticAnchor, cfg.Dark)
+
+	opts := md3e.ThemeOptions{
+		Dark:               cfg.Dark,
+		Variant:            cfg.Variant,
+		SurfaceStyle:       tokens.SurfaceTonal,
 		Motion:             motion.Expressive,
 		Density:            tokens.DensityDesktop,
-		ReduceMotion:       reduceMotion,
+		ReduceMotion:       cfg.ReduceMotion,
 		Shapes:             &shapes,
-		Success:            Emerald700,
-		OnSuccess:          ui.Hex("#FFFFFF"),
-		SuccessContainer:   ui.Hex("#E7F9F1"),
-		OnSuccessContainer: ui.Hex("#065F46"),
-		Warning:            Amber700,
-		OnWarning:          ui.Hex("#FFFFFF"),
-		WarningContainer:   ui.Hex("#FFF4E5"),
-		OnWarningContainer: Amber700,
+		Success:            okPal.Accent,
+		OnSuccess:          onOK,
+		SuccessContainer:   okPal.Container,
+		OnSuccessContainer: okPal.Content,
+		Warning:            warnPal.Accent,
+		OnWarning:          onWarn,
+		WarningContainer:   warnPal.Container,
+		OnWarningContainer: warnPal.Content,
+	}
+
+	if source == ColorSourceBrand {
+		if cfg.Dark {
+			return md3e.ThemeFromColorScheme(DarkColorScheme(), opts)
+		}
+		return md3e.ThemeFromColorScheme(LightColorScheme(), opts)
+	}
+	return md3e.ThemeFromSeed(seed, opts)
+}
+
+// BuildTheme 基于 md3e.ThemeFromColorScheme 构造 BetterHRBUST 专属 MD3E 品牌主题。
+func BuildTheme(dark, reduceMotion bool) *md3e.Theme {
+	return BuildThemeWithConfig(ThemeConfig{
+		Dark:         dark,
+		ReduceMotion: reduceMotion,
+		Source:       ColorSourceBrand,
+		Seed:         BrandSeedColor,
 	})
 }

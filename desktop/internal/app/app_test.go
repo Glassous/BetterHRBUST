@@ -11,7 +11,10 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/imicola/mygo-md3e/tokens"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/version"
 )
 
@@ -184,5 +187,43 @@ func TestResolveVersionPrecedence(t *testing.T) {
 	version.Version = "0.2.0-ldflags"
 	if got := ResolveVersion(); got != "0.2.0-ldflags" {
 		t.Fatalf("expected ldflags version precedence, got %q", got)
+	}
+}
+
+func TestMonetThemePersistenceAndSystemAccentFallback(t *testing.T) {
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "config.json")
+	dataDir := filepath.Join(tmp, "data")
+
+	s := New(Options{DataDir: dataDir, ConfigPath: cfgPath})
+	brandPrimary := s.CurrentTheme().Colors.Primary
+
+	pine := ui.Hex("#3B7A57")
+	s.SetSeedColor(pine)
+	s.SetColorVariant(tokens.Expressive)
+	monetTheme := s.CurrentTheme()
+	if monetTheme.Colors.Primary == brandPrimary {
+		t.Fatalf("expected Monet seed theme primary to differ from brand primary")
+	}
+
+	reopened := New(Options{DataDir: dataDir, ConfigPath: cfgPath})
+	if reopened.ColorSource != theme.ColorSourceMonet || reopened.SeedColor != pine || reopened.ColorVariant != tokens.Expressive {
+		t.Fatalf("Monet preferences did not persist across restart: source=%q seed=%v variant=%v", reopened.ColorSource, reopened.SeedColor, reopened.ColorVariant)
+	}
+
+	// 跟随系统强调色：系统未提供强调色时回退当前种子色；提供后即时采用系统强调色
+	reopened.SetColorSource(theme.ColorSourceSystem)
+	if reopened.EffectiveSeedColor() != pine {
+		t.Fatalf("expected fallback to pine seed when SystemAccent is empty, got %v", reopened.EffectiveSeedColor())
+	}
+	sysCoral := ui.Hex("#C74B50")
+	reopened.SystemAccent = sysCoral
+	if reopened.EffectiveSeedColor() != sysCoral {
+		t.Fatalf("expected SystemAccent to take effect, got %v", reopened.EffectiveSeedColor())
+	}
+
+	reopened.ResetBrandTheme()
+	if reopened.ColorSource != theme.ColorSourceBrand || reopened.CurrentTheme().Colors.Primary != brandPrimary {
+		t.Fatalf("expected ResetBrandTheme to restore exact brand primary")
 	}
 }

@@ -134,11 +134,11 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 				length := feedback.TextLength(f.Draft.Content)
 				countColor := colors.OnSurfaceVariant
 				if length > feedback.MaxContentLength {
-					countColor = theme.DangerColors(th.Dark).Accent
+					countColor = theme.DangerColorsFor(th).Accent
 				} else if length > 0 && length < feedback.MinContentLength {
-					countColor = theme.WarningColors(th.Dark).Accent
+					countColor = theme.WarningColorsFor(th).Accent
 				} else if length >= feedback.MinContentLength {
-					countColor = theme.SuccessColors(th.Dark).Accent
+					countColor = theme.SuccessColorsFor(th).Accent
 				}
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 					md3e.LabelText(c, fmt.Sprintf("%d / %d 字符（至少 %d 字符）", length, feedback.MaxContentLength, feedback.MinContentLength), md3e.TextOptions{

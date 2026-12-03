@@ -91,32 +91,51 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 			})
 
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Shrink(0).Children(func() {
-				md3e.LabelText(c, "上次同步："+s.Query.LastSyncText(), md3e.TextOptions{
-					Role:        tokens.LabelSmall,
-					Color:       cs.OnSurfaceVariant,
-					TabularNums: true,
-				})
-				if md3e.Button(c.Key("dash-open-tt"), "完整课表", md3e.ButtonOptions{
-					Variant:     md3e.ButtonOutlined,
-					Size:        tokens.SizeS,
-					LeadingIcon: symbols.CalendarToday.Draw,
-				}).Clicked() {
-					s.Navigate("timetable")
-				}
 				if s.Snapshot.LoggedIn() {
-					syncText := "刷新同步"
+					dotColor := theme.SuccessColorsFor(th).Accent
+					syncCaption := "上次同步 " + s.Query.LastSyncText()
 					if s.Syncing {
-						syncText = "同步中…"
+						dotColor = cs.Primary
+						syncCaption = "正在同步教务数据…"
+					} else if s.Snapshot.SessionExpired() || s.Query.Offline() {
+						dotColor = theme.WarningColorsFor(th).Accent
 					}
-					if md3e.Button(c.Key("dash-sync-btn"), syncText, md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Refresh.Draw,
-						Disabled:    s.Syncing,
-					}).Clicked() {
-						s.TriggerSync()
-					}
+					md3e.Card(c.Key("dash-sync-status"), func() {
+						ui.Row(c).Padding(0, 6, 0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0)
+							md3e.LabelText(c, syncCaption, md3e.TextOptions{
+								Role:        tokens.LabelMedium,
+								Color:       cs.OnSurfaceVariant,
+								TabularNums: true,
+								MaxLines:    1,
+							})
+							refreshCol := cs.OnSurfaceVariant.Alpha(0.82)
+							ui.Box(c).Size(14, 14).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+								symbols.Refresh.Draw(p, r, refreshCol)
+							})
+						})
+					}, md3e.CardOptions{
+						Variant:        md3e.CardFilled,
+						ContainerColor: cs.SurfaceContainerHigh,
+						Hairline:       !th.Dark,
+						HairlineColor:  cs.OutlineVariant.Alpha(0.55),
+						Padding:        7,
+						Radius:         theme.RadiusPill,
+						PressedScale:   0.975,
+						Disabled:       s.Syncing,
+						Label:          "刷新同步教务数据",
+						OnClick: func() {
+							s.TriggerSync()
+						},
+					})
 				} else {
+					if s.Snapshot.HasData() {
+						md3e.LabelText(c, "离线缓存 · "+s.Query.LastSyncText(), md3e.TextOptions{
+							Role:        tokens.LabelSmall,
+							Color:       cs.OnSurfaceVariant,
+							TabularNums: true,
+						})
+					}
 					if md3e.Button(c.Key("dash-login-btn"), "登录教务", md3e.ButtonOptions{
 						Variant:     md3e.ButtonFilled,
 						Size:        tokens.SizeS,
@@ -289,14 +308,14 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if md3e.Button(c.Key("dash-empty-classroom"), "自习教室", md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
+						Variant:     md3e.ButtonOutlined,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Explore.Draw,
 					}).Clicked() {
 						s.Navigate("classrooms")
 					}
 					if md3e.Button(c.Key("dash-empty-timetable"), "完整课表", md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
+						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.CalendarToday.Draw,
 					}).Clicked() {
@@ -841,8 +860,8 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
 	cs := th.Colors
 	stats := summary.Stats
-	okPal := theme.SuccessColors(th.Dark)
-	dangerPal := theme.DangerColors(th.Dark)
+	okPal := theme.SuccessColorsFor(th)
+	dangerPal := theme.DangerColorsFor(th)
 
 	riskTone := theme.StatusNeutral
 	riskLabel := "待同步成绩"

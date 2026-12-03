@@ -124,9 +124,9 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 			scoreMetricCard(c, "sc-m-avg", "加权平均分", fmt.Sprintf("%.1f", stats.WeightedAvg), fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate), cs.SecondaryContainer, cs.OnSecondaryContainer)
 			scoreMetricCard(c, "sc-m-cred", "已获必修 / 已修必修", fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), "未出分/非必修规则以培养方案页为准", cs.TertiaryContainer, cs.OnTertiaryContainer)
-			failPal := theme.SuccessColors(th.Dark)
+			failPal := theme.SuccessColorsFor(th)
 			if stats.FailedCount > 0 {
-				failPal = theme.DangerColors(th.Dark)
+				failPal = theme.DangerColorsFor(th)
 			}
 			scoreMetricCard(c, "sc-m-fail", "挂科门数", fmt.Sprintf("%d 门", stats.FailedCount), fmt.Sprintf("挂科学分 %s · 重修 %d", app.FormatCredits(stats.FailedCredits), stats.RetakeCount), failPal.Container, failPal.Content)
 		}, md3e.BentoGridOptions{
@@ -140,10 +140,10 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		// 2. 三栏算法卡：学位资格 / 推免自检 / 学业风险
 		md3e.BentoGrid(c.Key("scores-3-algo"), func() {
 			// 学位资格
-			degPal := theme.WarningColors(th.Dark)
+			degPal := theme.WarningColorsFor(th)
 			degTag := "未达门槛"
 			if stats.Degree.Qualified {
-				degPal = theme.SuccessColors(th.Dark)
+				degPal = theme.SuccessColorsFor(th)
 				degTag = "已达标"
 			}
 			algoCard(c, "sc-algo-degree", "学位证资格", degTag,
@@ -152,10 +152,10 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				degPal)
 
 			// 推免资格自检
-			recPal := theme.WarningColors(th.Dark)
+			recPal := theme.WarningColorsFor(th)
 			recTag := "需关注"
 			if stats.Recommend.Qualified {
-				recPal = theme.SuccessColors(th.Dark)
+				recPal = theme.SuccessColorsFor(th)
 				recTag = "符合初筛"
 			}
 			algoCard(c, "sc-algo-recommend", "推免资格自检", recTag,
@@ -164,11 +164,11 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				recPal)
 
 			// 学业风险预警
-			riskPal := theme.SuccessColors(th.Dark)
+			riskPal := theme.SuccessColorsFor(th)
 			if stats.Risk.Level == "downgrade" {
-				riskPal = theme.WarningColors(th.Dark)
+				riskPal = theme.WarningColorsFor(th)
 			} else if stats.Risk.Level == "expel" {
-				riskPal = theme.DangerColors(th.Dark)
+				riskPal = theme.DangerColorsFor(th)
 			}
 			algoCard(c, "sc-algo-risk", "学业风险预警", stats.Risk.Label,
 				fmt.Sprintf("累计挂科 %s 学分", app.FormatCredits(stats.Risk.FailedCredits)),
@@ -387,15 +387,15 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 	scoreColor := cs.OnSurface
 	scoreBg := cs.SurfaceContainerHigh
 	if rec.Pending {
-		w := theme.WarningColors(th.Dark)
+		w := theme.WarningColorsFor(th)
 		scoreBg = w.Container
 		scoreColor = w.Content
 	} else if !rec.Passed {
-		d := theme.DangerColors(th.Dark)
+		d := theme.DangerColorsFor(th)
 		scoreBg = d.Container
 		scoreColor = d.Content
 	} else if gp >= 4.0 {
-		ok := theme.SuccessColors(th.Dark)
+		ok := theme.SuccessColorsFor(th)
 		scoreBg = ok.Container
 		scoreColor = ok.Content
 	}
@@ -424,9 +424,10 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 						})
 					}
 					if isRetake || count > 1 {
+						warnPal := theme.WarningColorsFor(th)
 						theme.MetricPill(c, fmt.Sprintf("重修×%d", count), theme.MetricPillOptions{
-							ContainerColor: theme.WarningColors(th.Dark).Container,
-							ContentColor:   theme.WarningColors(th.Dark).Content,
+							ContainerColor: warnPal.Container,
+							ContentColor:   warnPal.Content,
 							Radius:         theme.RadiusBentoTag,
 						})
 					}

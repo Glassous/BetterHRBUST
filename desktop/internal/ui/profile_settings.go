@@ -188,7 +188,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		// 1. 外观与动态效果
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				md3e.TextWith(c, "外观与主题（Android MD3E 配色）", md3e.TextOptions{
+				md3e.TextWith(c, "外观与主题（MD3E · 莫奈取色）", md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
@@ -207,6 +207,10 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						},
 					})
 				})
+
+				buildSettingsMonetSection(c, s)
+
+				ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
 
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Gap(2).Children(func() {
@@ -368,7 +372,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				if s.Settings.AITestMessage != "" {
 					msgCol := cs.Error
 					if s.Settings.AITestOK {
-						msgCol = theme.SuccessColors(th.Dark).Accent
+						msgCol = theme.SuccessColorsFor(th).Accent
 					}
 					md3e.TextWith(c, s.Settings.AITestMessage, md3e.TextOptions{
 						Role:  tokens.BodySmall,

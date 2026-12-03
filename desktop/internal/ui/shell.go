@@ -102,6 +102,28 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 					}
 				}
 
+				monetVariant := md3e.IconButtonStandard
+				if s.ThemePopoverOpen || s.ColorSource != theme.ColorSourceBrand {
+					monetVariant = md3e.IconButtonTonal
+				}
+				monetBtn := md3e.IconButton(c.Key("title-monet-toggle"), "莫奈取色与主题配色", symbols.Palette.Draw, md3e.IconButtonOptions{
+					Variant: monetVariant,
+					Size:    tokens.SizeXS,
+				})
+				if monetBtn.Clicked() {
+					s.ThemePopoverOpen = !s.ThemePopoverOpen
+				}
+				md3e.Popover(c.Key("title-monet-popover"), monetBtn, &s.ThemePopoverOpen, func() {
+					buildMonetPopoverContent(c, s)
+				}, md3e.PopoverOptions{
+					Label:    "莫奈动态取色",
+					MinWidth: 300,
+					Placement: &md3e.PopoverPlacement{
+						At:   ui.AnchorBottomEnd,
+						Self: ui.AnchorTopEnd,
+					},
+				})
+
 				themeIcon := symbols.DarkMode.Draw
 				themeLabel := "切换深色模式"
 				if s.IsDark() {
