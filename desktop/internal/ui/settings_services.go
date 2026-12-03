@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/feedback"
 	"github.com/Glassous/BetterHRBUST/core/update"
@@ -66,6 +67,14 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 				}
 			})
 
+			if s.UpdateCheckedAt > 0 {
+				md3e.LabelText(c, "上次检查："+time.UnixMilli(s.UpdateCheckedAt).Format("2006-01-02 15:04"), md3e.TextOptions{
+					Role:        tokens.LabelSmall,
+					Color:       colors.OnSurfaceVariant,
+					TabularNums: true,
+				})
+			}
+
 			loadStatus(c, "settings-update-status", "正在查询最新版本", &s.Update)
 
 			if s.Update.Ready {
@@ -109,7 +118,60 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 		Padding: 20,
 		Radius:  theme.RadiusCard,
 	})
+	theme.TonalSurfaceCard(c.Key("settings-data-card"), func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(220).Gap(2).Children(func() {
+				md3e.TitleText(c, "账号与数据", md3e.TextOptions{
+					Role:       tokens.TitleMedium,
+					Emphasized: true,
+				})
+				md3e.BodyText(c, "清理学业与门户离线缓存；登录状态、课表手动改动与设置不受影响", md3e.TextOptions{
+					Role:  tokens.BodySmall,
+					Color: colors.OnSurfaceVariant,
+				})
+			})
+			if md3e.Button(c.Key("settings-clear-cache"), "清理离线缓存", md3e.ButtonOptions{
+				Variant:     md3e.ButtonOutlined,
+				Size:        tokens.SizeS,
+				LeadingIcon: symbols.Delete.Draw,
+			}).Clicked() {
+				s.ClearCacheConfirmOpen = true
+			}
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+	buildClearCacheDialog(c, s)
 	buildFeedbackDialog(c, s)
+}
+
+func buildClearCacheDialog(c *ui.Context, s *app.State) {
+	md3e.AlertDialog(c.Key("clear-cache-dialog"), &s.ClearCacheConfirmOpen, md3e.AlertDialogOptions{
+		Headline:       "确认清理缓存？",
+		DismissOnScrim: true,
+		Width:          420,
+		Content: func() ui.Element {
+			return ui.Column(c).FillWidth().Gap(10).Children(func() {
+				theme.FeedbackBanner(c, "clear-cache-warn", theme.StatusDanger, "清理后需联网重新获取数据",
+					"将删除成绩、课表、考试、培养方案、公告与门户等离线缓存；登录状态、记住的密码、课表手动改动与全部设置都会保留。")
+				ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
+					if md3e.Button(c.Key("clear-cache-cancel"), "取消", md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeS,
+					}).Clicked() {
+						s.ClearCacheConfirmOpen = false
+					}
+					if md3e.Button(c.Key("clear-cache-confirm"), "确认清理", md3e.ButtonOptions{
+						Variant:     md3e.ButtonFilled,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Delete.Draw,
+					}).Clicked() {
+						s.ClearCacheConfirmOpen = false
+						s.ClearOfflineCache()
+					}
+				})
+			})
+		},
+		Confirm: &md3e.DialogAction{Label: "关闭"},
+	})
 }
 
 func buildFeedbackDialog(c *ui.Context, s *app.State) {

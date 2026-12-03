@@ -335,6 +335,10 @@ func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs
 		md3e.LinearWavyProgress(c.Key("portal-loading"), -1, md3e.ProgressOptions{Label: "正在加载门户栏目"})
 	}
 
+	if s.Portal.Stale && !s.Portal.Loading {
+		theme.FeedbackBanner(c, "portal-stale", theme.StatusWarning, "离线缓存", "当前展示的是上次成功加载的栏目内容，点击「刷新栏目」即可更新。")
+	}
+
 	if s.Portal.Error != "" {
 		theme.TonalSurfaceCard(c.Key("portal-err-card"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
@@ -494,13 +498,21 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 		art = *s.Portal.ActiveArticle
 	}
 	cs := md3e.CurrentTheme(c).Colors
+	dialogWidth := float32(560)
+	if art.Table == "majors" {
+		dialogWidth = 880
+	}
 
 	md3e.AlertDialog(c.Key("portal-article-dialog"), &s.Portal.DetailOpen, md3e.AlertDialogOptions{
 		Headline:       nonEmptyText(art.Title, "门户文章详情"),
 		DismissOnScrim: true,
-		Width:          560,
+		Width:          dialogWidth,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
+				if art.Table == "majors" {
+					buildMajorsTable(c)
+					return
+				}
 				if s.Portal.DetailLoading {
 					md3e.LinearWavyProgress(c.Key("portal-art-loading"), -1)
 				}
@@ -508,6 +520,12 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 					md3e.TextWith(c, s.Portal.DetailError, md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.Error,
+					})
+				}
+				if s.Portal.DetailStale && !s.Portal.DetailLoading {
+					md3e.TextWith(c, "离线缓存内容，联网后重新打开可更新", md3e.TextOptions{
+						Role:  tokens.LabelSmall,
+						Color: cs.OnSurfaceVariant,
 					})
 				}
 				if art.Content != "" {

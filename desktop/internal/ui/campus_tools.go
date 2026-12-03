@@ -56,6 +56,9 @@ func loadStatus[T any](c *ui.Context, key, loading string, state *app.LoadState[
 	if state.Error != "" {
 		theme.FeedbackBanner(c, key+"-err", theme.StatusDanger, "请求未完成", state.Error)
 	}
+	if state.Stale && !state.Busy {
+		theme.FeedbackBanner(c, key+"-stale", theme.StatusWarning, "离线缓存", "当前展示的是上次成功加载的数据，点击刷新即可更新。")
+	}
 }
 
 func campusLoginRequired(c *ui.Context, s *app.State, key string) bool {

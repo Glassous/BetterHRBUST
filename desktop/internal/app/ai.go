@@ -89,6 +89,7 @@ func (s *State) queueAIProposal(rec *ChatSessionRecord, account string, raw json
 		}
 	}
 	rec.Proposals = append(rec.Proposals, AIProposal{Proposal: proposal, Account: account})
+	s.persistAISessions()
 }
 
 func (s *State) ConfirmAIProposal(card *AIProposal) {
@@ -106,6 +107,7 @@ func (s *State) ConfirmAIProposal(card *AIProposal) {
 	}
 	card.Proposal.Status, card.Error = "applied", ""
 	s.ReloadSnapshot()
+	s.persistAISessions()
 	s.Toast("已应用课表提案")
 }
 
@@ -121,10 +123,18 @@ func (s *State) initAI() {
 			}
 			for i, entry := range item.Entries {
 				rec.Messages = append(rec.Messages, ChatMessage{
-					ID:      fmt.Sprintf("%s-m-%d", item.ID, i),
-					Role:    entry.Role,
-					Content: entry.Text,
+					ID:        fmt.Sprintf("%s-m-%d", item.ID, i),
+					Role:      entry.Role,
+					Content:   entry.Text,
+					Reasoning: entry.Reasoning,
 				})
+			}
+			for _, raw := range item.Proposals {
+				var card AIProposal
+				if json.Unmarshal(raw, &card) == nil && card.Proposal.ID != "" {
+					card.Error = ""
+					rec.Proposals = append(rec.Proposals, card)
+				}
 			}
 			s.AI.Sessions = append(s.AI.Sessions, rec)
 		}
@@ -478,9 +488,16 @@ func (s *State) persistAISessions() {
 		entries := make([]llm.StoredChatEntry, 0, len(rec.Messages))
 		for _, m := range rec.Messages {
 			entries = append(entries, llm.StoredChatEntry{
-				Role: m.Role,
-				Text: m.Content,
+				Role:      m.Role,
+				Text:      m.Content,
+				Reasoning: m.Reasoning,
 			})
+		}
+		var proposals []json.RawMessage
+		for _, card := range rec.Proposals {
+			if raw, err := json.Marshal(card); err == nil {
+				proposals = append(proposals, raw)
+			}
 		}
 		list = append(list, llm.StoredSession{
 			ID:        rec.ID,
@@ -488,6 +505,7 @@ func (s *State) persistAISessions() {
 			UpdatedAt: rec.UpdatedAt,
 			Entries:   entries,
 			History:   rec.History,
+			Proposals: proposals,
 		})
 	}
 	_ = llm.SaveChatSessions(s.DataDir, list)

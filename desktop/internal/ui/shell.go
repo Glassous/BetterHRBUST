@@ -2,9 +2,7 @@ package ui
 
 import (
 	"fmt"
-	"github.com/Glassous/BetterHRBUST/core/academic"
 	"runtime"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
@@ -12,7 +10,6 @@ import (
 	"github.com/imicola/mygo-md3e/tokens"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
-	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
@@ -56,7 +53,7 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 		}).Fill()
 
 	}, md3e.AppShellOptions{
-		Layout: md3e.TopBarAcross,
+		Layout: md3e.SidebarToTop,
 		TitleBar: func() {
 			buildTitleBar(c, s, class)
 		},
@@ -72,13 +69,9 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 		win = s.Win
 	}
 	showControls := win != nil && (runtime.GOOS != "darwin" || c.TitleBar().Height <= 0)
-	title := "BetterHRBUST"
-	if pageTitle := app.NavTitle(s.NavID); pageTitle != "" {
-		title = "BetterHRBUST · " + pageTitle
-	}
 
-	return md3e.WindowTitleBar(c, md3e.WindowTitleBarOptions{
-		Title:              title,
+	opts := md3e.WindowTitleBarOptions{
+		Title:              "",
 		Height:             42,
 		Divider:            false,
 		Window:             win,
@@ -157,235 +150,41 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 				}
 			})
 		},
-	})
+	}
+	if class != md3e.WindowCompact {
+		opts.Leading = func() ui.Element {
+			return buildSidebarToggle(c, s)
+		}
+	}
+	return md3e.WindowTitleBar(c, opts)
 }
 
 func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) {
-	cs := th.Colors
-	groups := []md3e.NavGroup{
-		{
-			ID:    "core",
-			Label: "常用",
-			Items: []md3e.NavItem{
-				{ID: "dashboard", Label: "概览", Icon: symbols.Dashboard.Draw},
-				{ID: "timetable", Label: "课程表", Icon: symbols.CalendarToday.Draw},
-				{ID: "academic", Label: "学业中心", Icon: symbols.Analytics.Draw},
-			},
-		},
-		{
-			ID:    "campus",
-			Label: "教务",
-			Items: []md3e.NavItem{
-				{ID: "plan", Label: "培养方案", Icon: symbols.Checklist.Draw},
-				{ID: "courses", Label: "我的课程", Icon: symbols.Bookmark.Draw},
-				{ID: "portal", Label: "教务门户", Icon: symbols.Public.Draw},
-				{ID: "notices", Label: "公告校历", Icon: symbols.Notifications.Draw},
-			},
-		},
-		{
-			ID: "tools", Label: "教务工具",
-			Items: []md3e.NavItem{
-				{ID: "classrooms", Label: "空教室查询", Icon: symbols.Explore.Draw},
-				{ID: "evaluation", Label: "教学评教", Icon: symbols.Star.Draw},
-				{ID: "process", Label: "教学进程", Icon: symbols.Schedule.Draw},
-				{ID: "resources", Label: "资料查找", Icon: symbols.Search.Draw},
-			},
-		},
-		{
-			ID:    "account",
-			Label: "个人",
-			Items: []md3e.NavItem{
-				{ID: "profile", Label: "学籍档案", Icon: symbols.AccountCircle.Draw},
-				{ID: "settings", Label: "设置", Icon: symbols.Settings.Draw},
-			},
-		},
-	}
-
-	md3e.NavigationSidebar(c.Key("main-nav-sidebar"), &s.NavID, groups, md3e.SidebarOptions{
-		Label:         "主导航",
-		Expanded:      &s.SidebarExpanded,
-		IconOnlyWidth: 60,
-		OnSelected: func(id string) {
-			s.Navigate(id)
-		},
-		Header: func() {
-			if s.SidebarExpanded {
-				ui.Row(c).FillWidth().Padding(10, 10, 6, 10).Gap(10).AlignItems(ui.Center).Children(func() {
-					if logo := assets.AppLogoBitmap(); logo != nil {
-						md3e.Image(c.Key("sidebar-logo"), logo, md3e.ImageOptions{
-							Width:       34,
-							Height:      34,
-							Fit:         ui.Cover,
-							Radius:      10,
-							HasRadius:   true,
-							BorderWidth: 1,
-							BorderColor: cs.OutlineVariant.Alpha(0.55),
-							Label:       "BetterHRBUST",
-						})
-					}
-					ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-						md3e.TitleText(c, "BetterHRBUST", md3e.TextOptions{
-							Role:       tokens.TitleSmall,
-							Emphasized: true,
-							Color:      cs.OnSurface,
-							MaxLines:   1,
-						})
-						status := "离线"
-						if s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
-							status = "在线"
-						}
-						if week, ok := academic.TeachingWeekOn(s.Clock.Today); ok {
-							status = fmt.Sprintf("第 %d 周 · %s", week, status)
-						}
-						md3e.LabelText(c, status, md3e.TextOptions{
-							Role:        tokens.LabelSmall,
-							Color:       cs.OnSurfaceVariant,
-							TabularNums: true,
-							MaxLines:    1,
-						})
-					})
-				})
-			} else {
-				ui.Box(c).FillWidth().Padding(8, 0, 4, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					if logo := assets.AppLogoBitmap(); logo != nil {
-						md3e.Image(c.Key("sidebar-logo"), logo, md3e.ImageOptions{
-							Width:       34,
-							Height:      34,
-							Fit:         ui.Cover,
-							Radius:      10,
-							HasRadius:   true,
-							BorderWidth: 1,
-							BorderColor: cs.OutlineVariant.Alpha(0.55),
-							Label:       "BetterHRBUST",
-						})
-					}
-				})
-			}
-		},
-		Footer: func() {
-			buildSidebarFooter(c, s, cs)
-		},
-	})
-}
-
-func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
-	profile := s.Query.Profile().Profile
-	displayName := strings.TrimSpace(profile.RealName)
-	if displayName == "" {
-		displayName = strings.TrimSpace(s.Snapshot.Account())
-	}
-	if displayName == "" {
-		displayName = "未登录"
-	}
-	subText := strings.TrimSpace(profile.StudentNumber)
-	if subText == "" {
-		subText = "点击登录教务"
-	}
-
-	align := ui.Center
-	if s.SidebarExpanded {
-		align = ui.Stretch
-	}
-	ui.Column(c).FillWidth().Gap(8).AlignItems(align).Children(func() {
-		if s.SidebarExpanded {
-			// 用户头像卡片（与侧栏整宽对齐）
-			md3e.Card(c.Key("sidebar-user-card"), func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					md3e.Avatar(c.Key("sidebar-user-avatar"), md3e.AvatarOptions{
-						Text:  displayName,
-						Size:  34,
-						Shape: theme.OrganicPolygon(theme.OrganicCookie9Sided),
-						Tone:  md3e.TonePrimary,
-					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-						md3e.TextWith(c, displayName, md3e.TextOptions{
-							Role:       tokens.LabelLarge,
-							Emphasized: true,
-							MaxLines:   1,
-						})
-						md3e.TextWith(c, subText, md3e.TextOptions{
-							Role:        tokens.LabelSmall,
-							Color:       cs.OnSurfaceVariant,
-							TabularNums: true,
-							MaxLines:    1,
-						})
-					})
-					ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-						symbols.ChevronRight.Draw(p, r, cs.OnSurfaceVariant)
-					})
-				})
-			}, md3e.CardOptions{
-				Variant:        md3e.CardFilled,
-				ContainerColor: cs.SurfaceContainerHigh,
-				Padding:        10,
-				Radius:         theme.RadiusLarge,
-				PressedScale:   0.975,
-				Label:          "用户账号状态",
-				OnClick: func() {
-					s.Navigate("login")
-				},
-			}).FillWidth()
-
-			// 底部快捷行：AI 助手 + 折叠切换
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				aiBtn := md3e.Card(c.Key("sidebar-ai-trigger"), func() {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						if bmp := assets.AICopilotBitmap(); bmp != nil {
-							md3e.Avatar(c.Key("sidebar-ai-avatar"), md3e.AvatarOptions{
-								Image: bmp,
-								Size:  22,
-								Label: "AI 助手",
-							})
-						}
-						md3e.TextWith(c, "AI 学业助手", md3e.TextOptions{
-							Role:       tokens.LabelMedium,
-							Emphasized: true,
-							Color:      cs.OnPrimaryContainer,
-							MaxLines:   1,
-						})
-					})
-				}, md3e.CardOptions{
-					Variant:        md3e.CardFilled,
-					ContainerColor: cs.PrimaryContainer,
-					ContentColor:   cs.OnPrimaryContainer,
-					Padding:        8,
-					Radius:         theme.RadiusMedium,
-					PressedScale:   0.975,
-					Label:          "打开 AI 学业助手",
-					OnClick: func() {
-						s.AISheetOpen = !s.AISheetOpen
-					},
-				})
-				aiBtn.Grow(1)
-
-				if md3e.IconButton(c.Key("sidebar-collapse-btn"), "折叠导航栏", symbols.MenuOpen.Draw, md3e.IconButtonOptions{
-					Variant: md3e.IconButtonStandard,
-					Size:    tokens.SizeXS,
-				}).Clicked() {
-					s.SidebarExpanded = false
-				}
-			})
-		} else {
-			if md3e.IconButton(c.Key("sidebar-ai-mini"), "开关 AI 学业助手", symbols.AutoAwesome.Draw, md3e.IconButtonOptions{
-				Variant: md3e.IconButtonTonal,
-				Size:    tokens.SizeXS,
-			}).Clicked() {
-				s.AISheetOpen = !s.AISheetOpen
-			}
-			if md3e.IconButton(c.Key("sidebar-user-mini"), displayName, symbols.AccountCircle.Draw, md3e.IconButtonOptions{
-				Variant: md3e.IconButtonStandard,
-				Size:    tokens.SizeXS,
-			}).Clicked() {
-				s.Navigate("login")
-			}
-			if md3e.IconButton(c.Key("sidebar-expand-btn"), "展开导航栏", symbols.Menu.Draw, md3e.IconButtonOptions{
-				Variant: md3e.IconButtonStandard,
-				Size:    tokens.SizeXS,
-			}).Clicked() {
-				s.SidebarExpanded = true
+	if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
+		ids := []string{"dashboard", "timetable", "academic", "portal", "settings"}
+		dests := []md3e.NavigationDestination{
+			{Label: "概览", Icon: symbols.Dashboard.Draw},
+			{Label: "课程表", Icon: symbols.CalendarToday.Draw},
+			{Label: "学业", Icon: symbols.Analytics.Draw},
+			{Label: "门户", Icon: symbols.Public.Draw},
+			{Label: "设置", Icon: symbols.Settings.Draw},
+		}
+		selected := -1
+		for i, id := range ids {
+			if s.NavID == id {
+				selected = i
 			}
 		}
-	})
+		md3e.NavigationBar(c, dests, md3e.NavigationBarOptions{
+			Selected: &selected,
+			Label:    "主导航",
+			Changed: func(i int) {
+				s.Navigate(ids[i])
+			},
+		})
+		return
+	}
+	buildSidebar(c, s, th)
 }
 
 func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {

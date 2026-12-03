@@ -13,6 +13,7 @@ const maxSavedSessions = 30
 type StoredChatEntry struct {
 	Role         string          `json:"role"`
 	Text         string          `json:"text"`
+	Reasoning    string          `json:"reasoning,omitempty"`
 	ProposalJSON json.RawMessage `json:"proposal,omitempty"`
 }
 
@@ -23,6 +24,8 @@ type StoredSession struct {
 	UpdatedAt int64             `json:"updatedAt"`
 	Entries   []StoredChatEntry `json:"entries"`
 	History   []Message         `json:"history"`
+	// Proposals 是会话级课表提案卡片（app.AIProposal 的 JSON），重启后可继续确认。
+	Proposals []json.RawMessage `json:"proposals,omitempty"`
 }
 
 // LoadChatSessions 从 dataDir 读取历史会话列表。

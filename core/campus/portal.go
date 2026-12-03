@@ -178,6 +178,8 @@ type PortalArticleDetail struct {
 	Images      []string           `json:"images,omitempty"`
 	Attachments []PortalAttachment `json:"attachments,omitempty"`
 	IsExternal  bool               `json:"isExternal,omitempty"`
+	// Table 标记本地静态表格正文（如 "majors"），非空时不渲染 Content。
+	Table string `json:"table,omitempty"`
 }
 
 // PortalColumnPage 表示列表接口或单篇栏目页（info.do）的完整解析结果。

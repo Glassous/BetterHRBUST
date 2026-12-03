@@ -199,6 +199,11 @@ func buildLoginView(c *ui.Context, s *app.State) {
 										Size:    tokens.SizeXS,
 									}).Clicked() {
 										s.Login.CustomBaseURL = campus.OfficialBaseURL
+										if err := s.ApplyAcademicBase(campus.OfficialBaseURL, true); err != nil {
+											s.Login.CaptchaError = err.Error()
+										} else {
+											s.RefreshCaptcha()
+										}
 									}
 									if md3e.Button(c.Key("login-apply-base"), "应用并刷新验证码", md3e.ButtonOptions{
 										Variant: md3e.ButtonTonal,

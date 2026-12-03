@@ -44,7 +44,32 @@ const (
 	KeyClassroomDefaultBuilding = "better_hrbust_classroom_default_building"
 	// KeyTimetableHideEmptyWeekend 课表周视图「智能隐藏无课周末」开关（与 Web 同键，默认开启；不列入 AllKeys）。
 	KeyTimetableHideEmptyWeekend = "better_hrbust_timetable_hide_empty_weekend"
+
+	// KeyProcessClass 教学进程「我的班级」选择（与 Web 同键同格式 {"name","campus"}；不列入 AllKeys）。
+	KeyProcessClass = "better_hrbust_process_class"
+	// KeyUpdateCheckedAt 最近一次更新检查时间戳（毫秒字符串，与 Web 同键；不列入 AllKeys）。
+	KeyUpdateCheckedAt = "better_hrbust_update_checked_at"
 )
+
+// 桌面端现拉数据离线缓存键（桌面私有，值为本端 JSON 信封；不列入 AllKeys，
+// 切换教务基址或清理离线缓存时整组删除）。
+const (
+	KeyCacheClassroomOptions  = "cache_classroom_options"
+	KeyCacheClassroomBuildings = "cache_classroom_buildings"
+	KeyCacheClassroomSchedule = "cache_classroom_schedule"
+	KeyCacheEvaluationTasks   = "cache_evaluation_tasks"
+	KeyCacheSkillTests        = "cache_skill_tests"
+	KeyCacheCourseSearch      = "cache_course_search"
+	KeyCachePortal            = "cache_portal"
+)
+
+// DesktopCacheKeys 返回全部桌面现拉数据缓存键。
+func DesktopCacheKeys() []string {
+	return []string{
+		KeyCacheClassroomOptions, KeyCacheClassroomBuildings, KeyCacheClassroomSchedule,
+		KeyCacheEvaluationTasks, KeyCacheSkillTests, KeyCacheCourseSearch, KeyCachePortal,
+	}
+}
 
 // IsSensitiveKey 判断键是否属于凭证类：诊断页只报告存在性与长度。
 func IsSensitiveKey(key string) bool {

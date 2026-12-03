@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -146,11 +147,14 @@ type PortalUIState struct {
 	Error          string
 	Articles       []campus.PortalArticleItem
 	LoadedKey      string
-	DetailOpen     bool
-	DetailLoading  bool
-	DetailError    string
-	ActiveArticle  *campus.PortalArticleDetail
-	ActiveURL      string
+	// Stale 表示列表来自离线缓存；DetailStale 表示详情弹窗来自离线缓存。
+	Stale         bool
+	DetailStale   bool
+	DetailOpen    bool
+	DetailLoading bool
+	DetailError   string
+	ActiveArticle *campus.PortalArticleDetail
+	ActiveURL     string
 	NoticesSubTab  int // 0=教学公告, 1=校历
 	NoticeWeek     int // 0=全部
 	NoticeQuery    string
@@ -233,6 +237,7 @@ type State struct {
 	SyncError            string
 	LastSyncNote         string
 	DashboardGpaHelpOpen bool
+	ClearCacheConfirmOpen bool
 
 	// 各页面状态
 	Login          LoginFormState
@@ -253,9 +258,11 @@ type State struct {
 	SkillTests     LoadState[campus.SkillTestScores]
 	Feedback       FeedbackState
 	Update         LoadState[update.CheckResult]
+	UpdateCheckedAt int64
 	FeedbackClient *feedback.Client
 	UpdateClient   *update.Client
 	runAsync       func(func())
+	portalCache    *portalCache
 
 	// 页面级滚动状态（跨帧稳定保留）
 	ClassroomScroll  ui.ScrollState
@@ -415,6 +422,10 @@ func New(opts Options) *State {
 		s.Classroom.Preferred, _, _ = s.Writer.ReadKey(model.KeyClassroomDefaultBuilding)
 	}
 	s.initOfflinePages()
+	s.restoreCachedLoads()
+	if raw, ok := snap.Get(model.KeyUpdateCheckedAt); ok {
+		s.UpdateCheckedAt, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	}
 	s.initAI()
 	return s
 }
@@ -655,6 +666,21 @@ func (s *State) SetHideEmptyWeekend(enabled bool) {
 	}
 }
 
+// SetSidebarExpanded 切换侧栏折叠态并立即持久化到本地配置。
+func (s *State) SetSidebarExpanded(v bool) {
+	if s.SidebarExpanded == v {
+		return
+	}
+	s.SidebarExpanded = v
+	s.Config.UI.Sidebar = v
+	if s.DisableIO || s.Config.Path == "" {
+		return
+	}
+	if err := s.Config.Save(); err != nil {
+		s.Toast("保存侧栏状态失败：" + err.Error())
+	}
+}
+
 // SyncWindowTheme 把主题色同步到原生窗口背景与系统标题栏主题源。
 func (s *State) SyncWindowTheme(th *md3e.Theme) {
 	if s.Win == nil || s.Win.IsDestroyed() || th == nil {
@@ -857,16 +883,68 @@ func (s *State) syncSettingsDraftFromConfig() {
 	s.Settings.AutoFillCaptcha = s.Config.LLM.AutoFillCaptcha
 }
 
+// ApplyAcademicBase 是教务基址的单一事实源：归一化 → 持久化（storage.json + config.json）
+// → 切换 HTTP 客户端 → 失效旧基址的现拉数据与验证码 → 同步登录页/设置页草稿。
+//
+// persist 为真且地址确有变化时才写盘，避免每次刷新验证码都落盘。
+// 登录页"应用/恢复官方"与设置页"恢复官方默认"都走这里，切回即生效、重启不复活。
+func (s *State) ApplyAcademicBase(raw string, persist bool) error {
+	base, err := campus.NormalizeBase(raw)
+	if err != nil {
+		return err
+	}
+	changed := s.Campus.BaseURL() != base
+
+	if persist && !s.DisableIO && changed {
+		// WriteDesktopAcademicBase 内部对官方/空地址自动删键重置。
+		if _, _, err := config.WriteDesktopAcademicBase(s.DataDir, base); err != nil {
+			return err
+		}
+	}
+
+	// 无论是否写盘，都更新内存配置：门户等现拉接口读 EffectiveAcademicBase()。
+	if base == campus.OfficialBaseURL {
+		s.Config.Academic.BaseURL = ""
+	} else {
+		s.Config.Academic.BaseURL = base
+	}
+	if persist && !s.DisableIO && changed && s.Config.Path != "" {
+		if err := s.Config.Save(); err != nil {
+			return err
+		}
+	}
+
+	if err := s.Campus.SetBaseURL(base); err != nil {
+		return err
+	}
+	s.Login.CustomBaseURL = base
+	if changed {
+		s.resetCampusPages()
+		s.deleteDesktopCaches()
+		s.Portal.LoadedKey = ""
+		s.Portal.Articles = nil
+		s.Portal.Loading = false
+		s.Portal.Stale = false
+		s.Portal.DetailStale = false
+		resetLoad(&s.Portal.Search)
+		s.Portal.ActiveArticle = nil
+		s.Portal.DetailOpen = false
+		s.Login.CaptchaBytes, s.Login.CaptchaBitmap = nil, nil
+		s.Login.Captcha = ""
+		s.Login.CaptchaError = ""
+	}
+	s.syncSettingsDraftFromConfig()
+	return nil
+}
+
 // RefreshCaptcha 异步从教务系统拉取新验证码图片并解码为位图。
 func (s *State) RefreshCaptcha() {
 	if s.Login.CaptchaLoading {
 		return
 	}
-	if rawBase := strings.TrimSpace(s.Login.CustomBaseURL); rawBase != "" {
-		if err := s.Campus.SetBaseURL(rawBase); err != nil {
-			s.Login.CaptchaError = err.Error()
-			return
-		}
+	if err := s.ApplyAcademicBase(s.Login.CustomBaseURL, true); err != nil {
+		s.Login.CaptchaError = err.Error()
+		return
 	}
 	s.Login.CaptchaLoading = true
 	s.Login.CaptchaError = ""
@@ -906,11 +984,9 @@ func (s *State) SubmitLogin() {
 	if s.Login.Submitting {
 		return
 	}
-	if rawBase := strings.TrimSpace(s.Login.CustomBaseURL); rawBase != "" {
-		if err := s.Campus.SetBaseURL(rawBase); err != nil {
-			s.Login.Error = "教务地址无效：" + err.Error()
-			return
-		}
+	if err := s.ApplyAcademicBase(s.Login.CustomBaseURL, true); err != nil {
+		s.Login.Error = "教务地址无效：" + err.Error()
+		return
 	}
 	req := campus.LoginRequest{
 		Username: strings.TrimSpace(s.Login.Username),
@@ -1021,6 +1097,38 @@ func (s *State) Logout() {
 	}()
 }
 
+// ClearOfflineCache 清化学业同步缓存与现拉数据缓存（对齐 Android「清理缓存」）：
+// 保留登录会话、记住的凭据、课表手动改动（自定义/调课/停课）与全部设置；
+// 清理后需重新同步或刷新才能再次看到数据。
+func (s *State) ClearOfflineCache() {
+	if s.DisableIO {
+		return
+	}
+	keys := []string{
+		model.KeyProfile, model.KeyScores, model.KeyScoreYears, model.KeyPlan,
+		model.KeyTimetableCombine, model.KeyTimetableBase,
+		model.KeyExams, model.KeyNotices, model.KeyNoticeWeeks,
+		model.KeyCurrentCourses, model.KeySyncMeta, model.KeyClassroomOptions,
+	}
+	keys = append(keys, model.DesktopCacheKeys()...)
+	if _, err := s.Writer.Apply(store.Patch{Delete: keys}); err != nil {
+		s.Toast("清理缓存失败：" + err.Error())
+		return
+	}
+	s.portalCache = nil
+	s.resetCampusPages()
+	s.Portal.LoadedKey = ""
+	s.Portal.Articles = nil
+	s.Portal.Loading = false
+	s.Portal.Stale = false
+	s.Portal.DetailStale = false
+	s.Portal.ActiveArticle = nil
+	s.Portal.DetailOpen = false
+	resetLoad(&s.Portal.Search)
+	s.ReloadSnapshot()
+	s.Toast("离线缓存已清理（登录状态、课表改动与设置已保留）")
+}
+
 // LoadPortalColumn 异步拉取教务处门户栏目文章列表。
 func (s *State) LoadPortalColumn(colIdx, page int) {
 	if colIdx < 0 || colIdx >= len(campus.PortalColumns) {
@@ -1036,6 +1144,12 @@ func (s *State) LoadPortalColumn(colIdx, page int) {
 	s.Portal.Loading = true
 	s.Portal.Error = ""
 	s.Portal.LoadedKey = key
+	s.Portal.Stale = false
+	s.Portal.Articles = nil
+	if cached, ok := s.portalColumnCache(key); ok {
+		s.Portal.Articles = cached
+		s.Portal.Stale = true
+	}
 
 	base := s.Config.EffectiveAcademicBase()
 	go func() {
@@ -1052,21 +1166,28 @@ func (s *State) LoadPortalColumn(colIdx, page int) {
 				return
 			}
 			s.Portal.Articles = items
+			s.Portal.Stale = false
+			s.persistPortalColumn(key, items)
 		})
 	}()
 }
 
-// OpenPortalArticle 异步拉取门户文章详情并展示弹窗。
+// OpenPortalArticle 异步拉取门户文章详情并展示弹窗；命中离线缓存时先展示缓存再后台刷新。
 func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 	s.Portal.DetailOpen = true
 	s.Portal.DetailLoading = true
 	s.Portal.DetailError = ""
+	s.Portal.DetailStale = false
 	s.Portal.ActiveArticle = &campus.PortalArticleDetail{
 		ID:    item.ID,
 		Title: item.Title,
 		Meta:  item.Date,
 	}
 	s.Portal.ActiveURL = item.URL
+	if cached, ok := s.portalArticleCache(item.ID); ok {
+		s.Portal.ActiveArticle = &cached
+		s.Portal.DetailStale = true
+	}
 
 	base := s.Config.EffectiveAcademicBase()
 	go func() {
@@ -1074,12 +1195,17 @@ func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 		defer cancel()
 		detail, err := campus.FetchPortalArticle(ctx, base, item.ID)
 		s.Dispatch(func() {
+			if s.Portal.ActiveURL != item.URL {
+				return
+			}
 			s.Portal.DetailLoading = false
 			if err != nil {
 				s.Portal.DetailError = err.Error()
 				return
 			}
 			s.Portal.ActiveArticle = &detail
+			s.Portal.DetailStale = false
+			s.persistPortalArticle(item.ID, detail)
 		})
 	}()
 }
@@ -1129,17 +1255,6 @@ func (s *State) SaveSettings() (err error) {
 	next = next.Normalized()
 
 	if !s.DisableIO {
-		if err := s.saveSharedAI(next.LLM); err != nil {
-			return err
-		}
-		if next.Academic.BaseURL == "" {
-			_, _, err = config.ResetDesktopAcademicBase(s.DataDir)
-		} else {
-			_, _, err = config.WriteDesktopAcademicBase(s.DataDir, next.Academic.BaseURL)
-		}
-		if err != nil {
-			return err
-		}
 		if _, _, err = config.WriteDesktopTheme(s.DataDir, next.UI.Theme); err != nil {
 			return err
 		}
@@ -1149,23 +1264,24 @@ func (s *State) SaveSettings() (err error) {
 			}
 		}
 	}
-	if s.Campus.BaseURL() != base {
-		s.resetCampusPages()
-		s.Portal.LoadedKey = ""
-		s.Portal.Articles = nil
-		s.Portal.Loading = false
-		resetLoad(&s.Portal.Search)
-	}
-	if err := s.Campus.SetBaseURL(base); err != nil {
+	s.Config = next
+	// 基址的 storage 键、客户端切换、旧缓存失效与草稿同步统一走单一事实源。
+	if err := s.ApplyAcademicBase(base, true); err != nil {
 		return err
 	}
-	if s.Login.CustomBaseURL != base {
-		s.Login.CaptchaBytes, s.Login.CaptchaBitmap = nil, nil
-		s.Login.Captcha = ""
+
+	// AI 共享配置最后保存：即使 ai-config.json 损坏/被占用而失败，
+	// 也不阻断已完成的基址重置与主题/配置保存，仅降级为告警。
+	var aiErr error
+	if !s.DisableIO {
+		aiErr = s.saveSharedAI(next.LLM)
 	}
-	s.Config = next
-	s.Login.CustomBaseURL = base
-	s.syncSettingsDraftFromConfig()
+	if aiErr != nil {
+		msg := "设置已保存（AI 配置保存失败：" + aiErr.Error() + "）"
+		s.Settings.SaveMessage = msg
+		s.Toast(msg)
+		return nil
+	}
 	s.Settings.SaveMessage = "设置已保存"
 	s.Toast("设置已保存")
 	return nil

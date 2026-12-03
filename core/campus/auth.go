@@ -43,10 +43,11 @@ type LoginResult struct {
 	Warnings []string
 }
 
-// Captcha 拉取一次验证码图片（PNG / JPEG / GIF 原样字节）。
+// Captcha 拉取一次验证码图片（原样字节）。
 //
 // 不依赖响应头：教务有时不写 Content-Type，有时写 octet-stream，
-// 浏览器靠嗅探就能显示，这里同样以文件头为准。
+// 浏览器靠嗅探就能显示，这里同样以文件头为准；文件头不认识但
+// Content-Type 声明是图片时也放行，交给解码器兜底（与 web 端一致）。
 func (s *Service) Captcha(ctx context.Context) ([]byte, error) {
 	response, err := s.clientFor().Get(ctx, fmt.Sprintf("getCaptcha.do?_t=%d", time.Now().UnixMilli()))
 	if err != nil {
@@ -55,24 +56,35 @@ func (s *Service) Captcha(ctx context.Context) ([]byte, error) {
 	if len(response.Body) == 0 {
 		return nil, errors.New("验证码接口没有返回内容，请稍后重试")
 	}
-	if looksLikeImage(response.Body) {
+	if looksLikeImage(response.Body) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(response.ContentType)), "image/") {
 		return response.Body, nil
 	}
 	if isLoginPage(response.HTML) {
 		// 会话被清掉时验证码接口会直接吐登录页
 		return nil, errors.New("教务返回了登录页，请稍后重试")
 	}
-	return nil, errors.New("验证码接口返回的不是图片，请稍后重试")
+	contentType := strings.TrimSpace(response.ContentType)
+	if contentType == "" {
+		contentType = "未声明"
+	}
+	return nil, fmt.Errorf("验证码接口返回的不是图片（Content-Type: %s），请稍后重试", contentType)
 }
 
-// looksLikeImage 按文件头判断图片格式（PNG / JPEG / GIF）。
+// looksLikeImage 按文件头判断图片格式（PNG / JPEG / GIF / BMP / WebP）。
+// 部分镜像会在图片前垫空白或 BOM，浏览器嗅探会跳过，这里同样容忍。
 func looksLikeImage(body []byte) bool {
+	body = bytes.TrimLeft(body, " \t\r\n\x00")
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	switch {
 	case len(body) >= 8 && bytes.HasPrefix(body, []byte("\x89PNG\r\n\x1a\n")):
 		return true
 	case len(body) >= 3 && body[0] == 0xFF && body[1] == 0xD8 && body[2] == 0xFF:
 		return true
 	case len(body) >= 6 && (bytes.HasPrefix(body, []byte("GIF87a")) || bytes.HasPrefix(body, []byte("GIF89a"))):
+		return true
+	case len(body) >= 2 && bytes.HasPrefix(body, []byte("BM")):
+		return true
+	case len(body) >= 12 && bytes.HasPrefix(body, []byte("RIFF")) && bytes.Equal(body[8:12], []byte("WEBP")):
 		return true
 	default:
 		return false

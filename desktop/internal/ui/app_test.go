@@ -394,6 +394,9 @@ func TestAISideSheetDrawerAndReduceMotionConvergence(t *testing.T) {
 	if !s.AISheetOpen {
 		t.Fatalf("expected AISheetOpen = true")
 	}
+	if s.SidebarExpanded {
+		t.Fatalf("expected sidebar to auto-collapse when AI drawer opens")
+	}
 	if !tt.HasText("AI 学业助手") || !tt.HasText("数据出网与配置提示") {
 		t.Fatalf("expected AI drawer header and privacy guard")
 	}
@@ -953,6 +956,32 @@ func TestEvaluationRatingLabelsPortalNativeCardsAndCoursesHeader(t *testing.T) {
 	clickText(t, tt, "刷新等级考试成绩")
 	if !tt.HasText("全国大学英语四级(CET4)") || !tt.HasText("568") {
 		t.Fatalf("expected skill test score card to render exam name and score badge")
+	}
+}
+
+func TestPortalMajorsLocalTableDialog(t *testing.T) {
+	s := newFixtureState(t, true)
+	s.Navigate("portal")
+	tt := ui.NewTester(BuildView(s), 1280, 1000)
+	clickText(t, tt, "机构与制度")
+	clickText(t, tt, "专业设置")
+
+	art := s.Portal.ActiveArticle
+	if art == nil || art.Table != "majors" || s.Portal.DetailLoading || s.Portal.DetailError != "" {
+		t.Fatalf("majors page should open local table without network: %+v", art)
+	}
+	if !tt.HasText("共 70 个专业 · 32 个专业建设成果 · 8 个学科门类") {
+		t.Fatalf("majors summary line missing, got %v", tt.Texts())
+	}
+	if !tt.HasText("机械设计制造及其自动化") || !tt.HasText("机械动力工程学院") {
+		t.Fatal("majors table first rows missing")
+	}
+	if !tt.HasText("专业建设成果图例") || !tt.HasText("国家级一流本科专业建设点") {
+		t.Fatal("majors honor legend missing")
+	}
+	clickText(t, tt, "关闭")
+	if s.Portal.DetailOpen {
+		t.Fatal("majors dialog did not close")
 	}
 }
 

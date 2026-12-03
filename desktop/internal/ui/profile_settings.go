@@ -246,7 +246,12 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						Variant: md3e.ButtonOutlined,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
-						s.Settings.AcademicBaseURL = campus.OfficialBaseURL
+						if err := s.ApplyAcademicBase(campus.OfficialBaseURL, true); err != nil {
+							s.Settings.SaveMessage = "恢复官方地址失败：" + err.Error()
+						} else {
+							s.Settings.SaveMessage = "已恢复官方教务地址"
+							s.Toast("已恢复官方教务地址")
+						}
 					}
 					if s.Snapshot.LoggedIn() {
 						if md3e.Button(c.Key("settings-logout"), "退出当前教务登录", md3e.ButtonOptions{

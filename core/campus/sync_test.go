@@ -332,24 +332,6 @@ func TestCaptchaRejectsNonImageBody(t *testing.T) {
 	}
 }
 
-func TestLooksLikeImage(t *testing.T) {
-	png := []byte("\x89PNG\r\n\x1a\n0000")
-	jpeg := []byte("\xff\xd8\xff\xe0rest")
-	gif := []byte("GIF89a....")
-	html := []byte("<html><body>hello</body></html>")
-	for name, tc := range map[string]struct {
-		body []byte
-		want bool
-	}{
-		"png": {png, true}, "jpeg": {jpeg, true}, "gif": {gif, true},
-		"html": {html, false}, "empty": {nil, false},
-	} {
-		if got := looksLikeImage(tc.body); got != tc.want {
-			t.Fatalf("%s: looksLikeImage = %v，期望 %v", name, got, tc.want)
-		}
-	}
-}
-
 func TestSyncMarksOfflineWhenSessionExpired(t *testing.T) {
 	server := fakeCampus(t)
 	defer server.Close()

@@ -118,7 +118,8 @@ func buildProcessView(c *ui.Context, s *app.State) {
 								OnChanged: func(on bool) {
 									if on {
 										p.Campus = i
-										p.ClassName, p.Filter = "", ""
+										p.Filter = ""
+										s.SetProcessClass("")
 									}
 								},
 							})
@@ -189,6 +190,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 							Variant: md3e.ButtonFilled,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
+							s.SetProcessClass(p.GuessedClass)
 							p.GuessConfirmed = true
 							s.Toast("已确认班级：" + p.GuessedClass)
 						}
@@ -548,6 +550,9 @@ func buildProcessClassesCard(
 					Label:    "选择班级",
 					Disabled: len(choices) == 0,
 					Variant:  md3e.TextFieldOutlined,
+					OnChanged: func(v string) {
+						s.SetProcessClass(v)
+					},
 				}).Width(240)
 			})
 
@@ -581,7 +586,7 @@ func buildProcessClassesCard(
 										Variant: variant,
 										Size:    tokens.SizeXS,
 									}).Clicked() {
-										p.ClassName = clsName
+										s.SetProcessClass(clsName)
 									}
 								}
 							})
@@ -631,7 +636,7 @@ func buildProcessClassesCard(
 											Variant: variant,
 											Size:    tokens.SizeXS,
 										}).Clicked() {
-											p.ClassName = clsName
+											s.SetProcessClass(clsName)
 										}
 									}
 									if len(group.Classes) > limit {

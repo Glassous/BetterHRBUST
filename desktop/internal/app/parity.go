@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -17,10 +18,12 @@ import (
 )
 
 type LoadState[T any] struct {
-	Value   T
-	Error   string
-	Busy    bool
-	Ready   bool
+	Value T
+	Error string
+	Busy  bool
+	Ready bool
+	// Stale 表示当前值来自离线缓存，尚未被一次成功的网络请求刷新。
+	Stale   bool
 	request *context.CancelFunc
 }
 
@@ -30,7 +33,11 @@ func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(c
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	dst.request = &cancel
-	dst.Busy, dst.Ready, dst.Error = true, false, ""
+	dst.Busy, dst.Error = true, ""
+	// 离线缓存值在刷新期间保持可见；失败时也不清空，只提示错误。
+	if !dst.Stale {
+		dst.Ready = false
+	}
 	s.runAsync(func() {
 		defer cancel()
 		value, err := work(ctx)
@@ -47,7 +54,7 @@ func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(c
 				}
 				return
 			}
-			dst.Value, dst.Ready = value, true
+			dst.Value, dst.Ready, dst.Stale = value, true, false
 			if receive != nil {
 				receive(value)
 			}
@@ -94,6 +101,7 @@ func (s *State) FetchClassroomOptions() {
 	resetLoad(&cs.Buildings)
 	resetLoad(&cs.Schedule)
 	load(s, &cs.Options, 30*time.Second, s.Campus.ClassroomQueryOptions, func(result campus.ClassroomQueryOptions) {
+		s.persistCache(model.KeyCacheClassroomOptions, result)
 		cs.Area = 0
 		cs.Week = 0
 		week, _ := academic.TeachingWeekOn(s.Clock.Today)
@@ -149,6 +157,9 @@ func (s *State) fetchClassroomBuildings(index int, findPreferredCampus bool) {
 		return first, nil
 	}, func(result campus.ClassroomQueryOptions) {
 		cs.Area, cs.Building = selectedArea, max(0, findBuilding(result))
+		s.persistCache(model.KeyCacheClassroomBuildings, classroomBuildingsCache{
+			AreaID: areas[selectedArea].ID, Options: result,
+		})
 		if len(result.Buildings) != 0 {
 			s.FetchClassroomWeek()
 		}
@@ -165,7 +176,11 @@ func (s *State) FetchClassroomWeek() {
 	area, building, week := options.Areas[cs.Area].ID, buildings[cs.Building].ID, options.Weeks[cs.Week].ID
 	load(s, &cs.Schedule, 90*time.Second, func(ctx context.Context) (campus.ClassroomWeekSchedule, error) {
 		return s.Campus.ClassroomWeekSchedule(ctx, area, building, week)
-	}, nil)
+	}, func(result campus.ClassroomWeekSchedule) {
+		s.persistCache(model.KeyCacheClassroomSchedule, classroomScheduleCache{
+			AreaID: area, BuildingID: building, Week: week, Schedule: result,
+		})
+	})
 }
 
 func (s *State) SaveClassroomBuilding() {
@@ -200,7 +215,9 @@ type EvaluationState struct {
 }
 
 func (s *State) FetchEvaluations() {
-	load(s, &s.Evaluation.Tasks, 30*time.Second, s.Campus.EvaluationTasks, nil)
+	load(s, &s.Evaluation.Tasks, 30*time.Second, s.Campus.EvaluationTasks, func(tasks []campus.EvaluationTask) {
+		s.persistCache(model.KeyCacheEvaluationTasks, tasks)
+	})
 }
 
 func (s *State) FetchEvaluationForm(task campus.EvaluationTask) {
@@ -334,6 +351,9 @@ func (s *State) MatchProcessClass() {
 	p.Campus, p.ClassName, p.Filter = 0, "", ""
 	p.GuessedClass, p.GuessedCampus, p.GuessConfirmed = "", "", false
 	semester := p.Data.Semesters[p.Semester]
+	if s.restoreProcessClass(semester) {
+		return
+	}
 	profile := s.Snapshot.Profile()
 	match, ok := academic.PickBestClass(&profile, academic.SemesterClassCandidates(semester))
 	if !ok || !match.Confident {
@@ -346,6 +366,64 @@ func (s *State) MatchProcessClass() {
 			break
 		}
 	}
+}
+
+// SetProcessClass 记录「我的班级」并持久化（与 Web 同键同格式）；空名称清除记录。
+func (s *State) SetProcessClass(name string) {
+	p := &s.Process
+	p.ClassName = name
+	if s.DisableIO {
+		return
+	}
+	if name == "" {
+		_, _ = s.Writer.Apply(store.Patch{Delete: []string{model.KeyProcessClass}})
+		return
+	}
+	campusName := ""
+	if p.Semester >= 0 && p.Semester < len(p.Data.Semesters) {
+		semester := p.Data.Semesters[p.Semester]
+		if p.Campus >= 0 && p.Campus < len(semester.Campuses) {
+			campusName = semester.Campuses[p.Campus].Name
+		}
+	}
+	raw, err := json.Marshal(map[string]string{"name": name, "campus": campusName})
+	if err != nil {
+		return
+	}
+	_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{model.KeyProcessClass: string(raw)}})
+}
+
+// restoreProcessClass 优先恢复用户持久化过的班级选择，找不到才回退学籍推测。
+func (s *State) restoreProcessClass(semester academic.ProcessSemester) bool {
+	raw, ok := s.Snapshot.Get(model.KeyProcessClass)
+	if !s.DisableIO {
+		if fresh, found, err := s.Writer.ReadKey(model.KeyProcessClass); err == nil {
+			raw, ok = fresh, found
+		}
+	}
+	if !ok || raw == "" {
+		return false
+	}
+	var saved struct {
+		Name   string `json:"name"`
+		Campus string `json:"campus"`
+	}
+	if json.Unmarshal([]byte(raw), &saved) != nil || saved.Name == "" {
+		return false
+	}
+	p := &s.Process
+	for i, camp := range semester.Campuses {
+		if saved.Campus != "" && camp.Name != saved.Campus {
+			continue
+		}
+		for _, cls := range camp.Classes {
+			if cls.Name == saved.Name {
+				p.Campus, p.ClassName, p.GuessConfirmed = i, saved.Name, true
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type CatalogSearchState struct {
@@ -364,16 +442,23 @@ func (s *State) SearchCourses() {
 		return
 	}
 	kind := campus.CourseKeywordName
-	if draft.KeywordType == 1 {
+	keywordType := draft.KeywordType
+	if keywordType == 1 {
 		kind = campus.CourseKeywordID
 	}
 	load(s, &draft.Results, 30*time.Second, func(ctx context.Context) (campus.CourseSearchResult, error) {
 		return s.Campus.SearchCourses(ctx, keyword, kind)
-	}, nil)
+	}, func(result campus.CourseSearchResult) {
+		s.persistCache(model.KeyCacheCourseSearch, courseSearchCache{
+			Keyword: keyword, KeywordType: keywordType, Result: result,
+		})
+	})
 }
 
 func (s *State) FetchSkillTests() {
-	load(s, &s.SkillTests, 30*time.Second, s.Campus.SkillTestScores, nil)
+	load(s, &s.SkillTests, 30*time.Second, s.Campus.SkillTestScores, func(scores campus.SkillTestScores) {
+		s.persistCache(model.KeyCacheSkillTests, scores)
+	})
 }
 
 type FeedbackState struct {
@@ -404,7 +489,14 @@ func (s *State) SubmitFeedback() {
 func (s *State) CheckUpdate() {
 	load(s, &s.Update, 30*time.Second, func(ctx context.Context) (update.CheckResult, error) {
 		return s.UpdateClient.CheckUpdate(ctx, AppVersion)
-	}, nil)
+	}, func(update.CheckResult) {
+		s.UpdateCheckedAt = time.Now().UnixMilli()
+		if !s.DisableIO {
+			_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{
+				model.KeyUpdateCheckedAt: strconv.FormatInt(s.UpdateCheckedAt, 10),
+			}})
+		}
+	})
 }
 
 func (s *State) SearchPortal() {
@@ -425,6 +517,22 @@ func (s *State) OpenPortalPage(page campus.PortalPage) {
 	s.Portal.ActiveURL = campus.HomepageBaseFromAcademic(base) + "info.do?columnId=" + strconv.Itoa(page.ColumnID)
 	s.Portal.DetailOpen = true
 	s.Portal.DetailLoading, s.Portal.DetailError = true, ""
+	s.Portal.DetailStale = false
+	if page.Key == "majors" {
+		// 门户 majors 栏目正文只有整表图片，三端统一用本地转录表格，不发网络请求。
+		s.Portal.ActiveArticle = &campus.PortalArticleDetail{
+			Title: campus.Majors2025Title,
+			Meta:  "转录自教务处门户 2025-06-29 发布的专业设置整表",
+			Table: "majors",
+		}
+		s.Portal.DetailLoading = false
+		return
+	}
+	cacheKey := "column:" + strconv.Itoa(page.ColumnID)
+	if cached, ok := s.portalArticleCache(cacheKey); ok {
+		s.Portal.ActiveArticle = &cached
+		s.Portal.DetailStale = true
+	}
 	s.runAsync(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -437,6 +545,8 @@ func (s *State) OpenPortalPage(page campus.PortalPage) {
 				s.Portal.DetailError = "此栏目请在浏览器查看"
 			} else {
 				s.Portal.ActiveArticle = result.Article
+				s.Portal.DetailStale = false
+				s.persistPortalArticle(cacheKey, *result.Article)
 			}
 		})
 	})
