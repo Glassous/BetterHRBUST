@@ -4,7 +4,7 @@ name: Build Desktop (Native Go)
 #   check job         → gofmt + 无本地 replace 校验 + core/tui/desktop vet 与单元测试
 #   build-windows job → amd64 / arm64 安装包（setup.exe）与便携包（portable.zip）
 #   build-linux job   → amd64 / arm64 deb 与 x86_64 / aarch64 rpm
-#   package job       → 汇总为 BetterHRBUST-<版本>-desktop-all.zip 并上传 Actions Artifact
+#   package job       → 汇总 8 个单平台产物与 BetterHRBUST-<版本>-desktop-all.zip（共 9 个文件）并上传 Actions Artifact
 
 on:
   push:
@@ -16,6 +16,7 @@ on:
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
+      - '.github/workflows/release-desktop.yml'
   pull_request:
     paths:
       - 'core/**'
@@ -24,6 +25,13 @@ on:
       - 'shared/parity/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
+      - '.github/workflows/release-desktop.yml'
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag（如 v1.8.0）'
+        required: false
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -53,14 +61,19 @@ jobs:
         id: ver
         run: |
           set -euo pipefail
-          raw="$(git describe --tags --always 2>/dev/null || echo dev)"
-          mygo_ver="${raw#native-v}"
-          mygo_ver="${mygo_ver#v}"
-          if [[ ! "$mygo_ver" =~ ^[0-9] ]]; then
-            mygo_ver="0.0.0-ci.${mygo_ver}"
+          raw="${{ inputs.tag }}"
+          if [ -z "$raw" ]; then
+            raw="$(git describe --tags --abbrev=0 2>/dev/null || echo dev)"
           fi
-          echo "app_version=${raw}" >> "$GITHUB_OUTPUT"
-          echo "package_version=${mygo_ver}" >> "$GITHUB_OUTPUT"
+          app_ver="${raw#native-v}"
+          app_ver="${app_ver#v}"
+          pkg_ver="$app_ver"
+          if [[ ! "$pkg_ver" =~ ^[0-9] ]]; then
+            pkg_ver="0.0.0-dev"
+          fi
+          echo "app_version=${app_ver}" >> "$GITHUB_OUTPUT"
+          echo "package_version=${pkg_ver}" >> "$GITHUB_OUTPUT"
+          echo "版本解析：raw=${raw}, app_version=${app_ver}, package_version=${pkg_ver}"
 
       - name: 安装 Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -226,47 +239,52 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PACKAGE_VERSION: ${{ needs.check.outputs.package_version }}
     steps:
-      - name: 汇总 Windows + Linux 产物
+      - name: 汇总 Windows + Linux 产物（平铺无子目录，共 1 + 4×2 = 9 个文件）
         run: |
           set -euo pipefail
-          rm -rf staging bundle release-assets
-          root="bundle/BetterHRBUST-${PACKAGE_VERSION}"
-          mkdir -p staging release-assets \
-            "$root/Windows/portable" \
-            "$root/Windows-arm64/portable" \
-            "$root/Linux"
+          rm -rf staging release-assets
+          mkdir -p staging release-assets
           gh run download "$GITHUB_RUN_ID" -p "ci-*" -D staging
 
-          cp staging/ci-windows-amd64/BetterHRBUST-*-windows-setup.exe "$root/Windows/"
-          unzip -q -o staging/ci-windows-amd64/BetterHRBUST-*-windows-portable.zip -d "$root/Windows/portable"
-          cp staging/ci-windows-arm64/BetterHRBUST-*-windows-arm64-setup.exe "$root/Windows-arm64/"
-          unzip -q -o staging/ci-windows-arm64/BetterHRBUST-*-windows-arm64-portable.zip -d "$root/Windows-arm64/portable"
-          cp staging/ci-linux-*/*.deb staging/ci-linux-*/*.rpm "$root/Linux/"
+          expected=(
+            "BetterHRBUST-${PACKAGE_VERSION}-windows-setup.exe"
+            "BetterHRBUST-${PACKAGE_VERSION}-windows-arm64-setup.exe"
+            "BetterHRBUST-${PACKAGE_VERSION}-windows-portable.zip"
+            "BetterHRBUST-${PACKAGE_VERSION}-windows-arm64-portable.zip"
+            "BetterHRBUST-${PACKAGE_VERSION}-linux-amd64.deb"
+            "BetterHRBUST-${PACKAGE_VERSION}-linux-arm64.deb"
+            "BetterHRBUST-${PACKAGE_VERSION}-linux-x86_64.rpm"
+            "BetterHRBUST-${PACKAGE_VERSION}-linux-aarch64.rpm"
+          )
 
-          cat > "$root/安装说明.txt" <<EOF
-          BetterHRBUST ${PACKAGE_VERSION} 桌面端全平台整合包
+          find staging -type f -exec cp -t release-assets {} +
 
-          Windows
-            安装版：Windows/BetterHRBUST-${PACKAGE_VERSION}-windows-setup.exe（amd64）
-                   安装时自动把安装目录写入 PATH，安装后可在终端使用 BetterHRBUSTCLI 与 BetterHRBUSTTUI。
-            免安装：Windows/portable/ 整个目录复制到任意位置即可运行。
-            ARM64： Windows-arm64/ 下为 Windows on ARM 原生安装包与便携版。
+          for f in "${expected[@]}"; do
+            if [ ! -s "release-assets/$f" ]; then
+              echo "::error::缺少或空产物：release-assets/$f"
+              ls -la release-assets/
+              exit 1
+            fi
+          done
 
-          Linux
-            Debian / Ubuntu：sudo apt install ./Linux/BetterHRBUST-${PACKAGE_VERSION}-linux-amd64.deb
-            RHEL / Fedora / openSUSE：sudo dnf install ./Linux/BetterHRBUST-${PACKAGE_VERSION}-linux-x86_64.rpm
-            ARM64 对应 arm64.deb / aarch64.rpm。
+          # 全平台整合包：直接平铺上述 8 个文件，无子文件夹、无安装说明，Windows 便携版保持 .zip
+          (cd release-assets && zip -r -q -X "../BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" *)
+          mv "BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" release-assets/
 
-          数据说明：图形界面、命令行与终端界面共用同一份本地数据。
-          EOF
+          file_count="$(find release-assets -maxdepth 1 -type f | wc -l)"
+          if [ "$file_count" -ne 9 ]; then
+            echo "::error::期望 9 个产物（1 个整合包 + 8 个单平台包），实际 ${file_count} 个"
+            ls -la release-assets/
+            exit 1
+          fi
 
-          (cd bundle && zip -r -q -X "../release-assets/BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" "BetterHRBUST-${PACKAGE_VERSION}")
           ls -lh release-assets/
+          unzip -l "release-assets/BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip"
 
       - name: 上传 Actions 汇总整合包
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: BetterHRBUST-desktop-all
-          path: release-assets/BetterHRBUST-*-desktop-all.zip
+          path: release-assets/*
           if-no-files-found: error
           retention-days: 14

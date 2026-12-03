@@ -1,15 +1,10 @@
 name: Release Desktop (mygo)
 
-# mygo 原生桌面端发布工作流（与 Tauri 时代一致，只发布正式 Release）：
-#   - 触发：GitHub Release 发布，或手动构建
-#   - 手动构建时 tag 留空：只构建并上传 Actions 汇总产物，不创建/修改任何 Release；
-#     填写 tag：构建后把全部产物追加到该正式 Release（不创建预发布）。
-#   - 产物：仅包含且严格限定为：
-#           BetterHRBUST-<版本>-desktop-all.zip（Windows amd64/arm64 + Linux）
-#           BetterHRBUST-<版本>-windows-setup.exe / BetterHRBUST-<版本>-windows-arm64-setup.exe
-#           BetterHRBUST-<版本>-windows-portable.zip / BetterHRBUST-<版本>-windows-arm64-portable.zip
-#           BetterHRBUST-<版本>-linux-amd64.deb / BetterHRBUST-<版本>-linux-arm64.deb
-#           BetterHRBUST-<版本>-linux-x86_64.rpm / BetterHRBUST-<版本>-linux-aarch64.rpm
+# Release 发布时自动构建桌面端全平台产物并上传到该 Release。
+# 构建本身完全复用 build-desktop-native.yml（检查 + Windows + Linux + 汇总整合包），
+# 这里只负责把 BetterHRBUST-desktop-all 产物（1 个整合包 + 8 个单平台包，共 9 个文件）
+# 挂到 Release 上，不再单独维护一套打包步骤。
+# workflow_dispatch 支持补传 / 重传（--clobber 覆盖同名资产）；tag 留空则只构建不上传 Release。
 
 on:
   release:
@@ -29,287 +24,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  meta:
-    name: 解析版本
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.calc.outputs.tag }}
-      app_version: ${{ steps.calc.outputs.app_version }}
-      package_version: ${{ steps.calc.outputs.package_version }}
-      publish: ${{ steps.calc.outputs.publish }}
-    steps:
-      - name: 计算版本号
-        id: calc
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="${{ github.event.release.tag_name || inputs.tag }}"
-          if [[ "$tag" == native-* ]]; then
-            echo "::error::正式发布工作流不处理 native-* 标签"
-            exit 1
-          fi
-          publish="1"
-          if [ -z "$tag" ]; then
-            # 手动构建：不触碰 Release，只产出可下载的 Actions 汇总产物。
-            publish="0"
-            app_ver="dev"
-            package_ver="0.0.0-dev"
-          else
-            app_ver="${tag#v}"
-            package_ver="$app_ver"
-            if [[ ! "$package_ver" =~ ^[0-9] ]]; then
-              package_ver="0.0.0-${package_ver}"
-            fi
-          fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "app_version=${app_ver}" >> "$GITHUB_OUTPUT"
-          echo "package_version=${package_ver}" >> "$GITHUB_OUTPUT"
-          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
-          echo "构建计划：tag=${tag:-<仅 Actions 产物>}, app=${app_ver}, package=${package_ver}"
+  build:
+    if: "!startsWith(github.event.release.tag_name, 'native-') && !startsWith(inputs.tag, 'native-')"
+    uses: ./.github/workflows/build-desktop-native.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
 
-  check:
-    name: 门禁检查与测试
-    needs: meta
-    runs-on: ubuntu-latest
-    env:
-      CGO_ENABLED: '0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: |
-            core/go.sum
-            desktop/go.sum
-            tui/go.sum
-
-      - name: 校验格式与模块依赖
-        run: |
-          set -euo pipefail
-          unformatted="$(gofmt -l core tui desktop)"
-          if [ -n "$unformatted" ]; then
-            echo "以下文件未格式化："
-            echo "$unformatted"
-            exit 1
-          fi
-          if grep -Eq 'replace[[:space:]]+github\.com/imicola/mygo-md3e[[:space:]]*=>' desktop/go.mod; then
-            echo "::error::desktop/go.mod 不允许包含本地 mygo-md3e replace"
-            exit 1
-          fi
-
-      - name: Core 检查与测试
-        working-directory: core
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: TUI / CLI 检查与测试
-        working-directory: tui
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: Desktop 检查与测试
-        working-directory: desktop
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go tool mygo vet
-          go test -count=1 ./...
-
-  build-windows:
-    name: 打包 Windows (${{ matrix.arch }})
-    needs: [meta, check]
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: |
-            core/go.sum
-            desktop/go.sum
-            tui/go.sum
-
-      - name: 构建 Windows 安装包与便携包
-        working-directory: desktop
-        shell: pwsh
-        env:
-          CGO_ENABLED: '0'
-          APP_VERSION: ${{ needs.meta.outputs.app_version }}
-          PACKAGE_VERSION: ${{ needs.meta.outputs.package_version }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & ./packaging/windows/build-installer.ps1 `
-            -AppVersion "$env:APP_VERSION" `
-            -PackageVersion "$env:PACKAGE_VERSION" `
-            -Arch "$env:ARCH" `
-            -OutputDir "release-out"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $suffix = if ($env:ARCH -eq 'amd64') { '' } else { "-$env:ARCH" }
-          $expectedSetup = "release-out/BetterHRBUST-$env:PACKAGE_VERSION-windows$suffix-setup.exe"
-          $expectedZip = "release-out/BetterHRBUST-$env:PACKAGE_VERSION-windows$suffix-portable.zip"
-          if (-not (Test-Path $expectedZip)) { throw "Missing portable zip: $expectedZip" }
-          if (-not (Test-Path $expectedSetup)) { throw "Missing setup: $expectedSetup" }
-          Get-ChildItem release-out | Format-Table Name, Length
-
-      - name: 上传 Windows 产物
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-stable-windows-${{ matrix.arch }}
-          path: desktop/release-out/*
-          if-no-files-found: error
-          retention-days: 7
-
-  build-linux:
-    name: 打包 Linux (${{ matrix.arch }})
-    needs: [meta, check]
-    runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: |
-            core/go.sum
-            desktop/go.sum
-            tui/go.sum
-
-      - name: 构建 Linux DEB / RPM
-        working-directory: desktop
-        env:
-          CGO_ENABLED: '0'
-          ARCH: ${{ matrix.arch }}
-          APP_VERSION: ${{ needs.meta.outputs.app_version }}
-          PACKAGE_VERSION: ${{ needs.meta.outputs.package_version }}
-        run: |
-          set -euo pipefail
-          MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${APP_VERSION}" \
-            go tool mygo build -platform "linux/${ARCH}" -version "${PACKAGE_VERSION}"
-
-          src="dist/linux-${ARCH}"
-          mkdir -p release-out
-          deb="$(ls "$src"/*.deb | head -n1)"
-          rpm="$(ls "$src"/*.rpm | head -n1)"
-          rpm_arch="$ARCH"
-          if [ "$ARCH" = "amd64" ]; then rpm_arch="x86_64"; fi
-          if [ "$ARCH" = "arm64" ]; then rpm_arch="aarch64"; fi
-
-          cp "$deb" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${ARCH}.deb"
-          cp "$rpm" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${rpm_arch}.rpm"
-
-          for d in release-out/*.deb; do
-            echo "DEB $(basename "$d") Depends: $(dpkg-deb -f "$d" Depends || echo '<none>')"
-          done
-          ls -lh release-out/
-
-      - name: 上传 Linux 产物
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-stable-linux-${{ matrix.arch }}
-          path: desktop/release-out/*
-          if-no-files-found: error
-          retention-days: 7
-
-  package:
-    name: 汇总 desktop-all.zip、上传 Actions 与 Release
-    needs: [meta, build-windows, build-linux]
+  upload:
+    if: "!startsWith(github.event.release.tag_name, 'native-') && !startsWith(inputs.tag, 'native-') && (github.event_name == 'release' || inputs.tag != '')"
+    needs: build
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.meta.outputs.tag }}
-      APP_VERSION: ${{ needs.meta.outputs.app_version }}
-      PACKAGE_VERSION: ${{ needs.meta.outputs.package_version }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - name: 汇总各平台构建产物
+      # 产物含：全平台整合包 BetterHRBUST-<version>-desktop-all.zip +
+      # 8 份单文件安装包（Windows amd64/arm64 setup/portable + Linux amd64/arm64 deb/rpm）= 共 9 个文件
+      - name: 下载汇总产物
+        run: gh run download "$GITHUB_RUN_ID" -n BetterHRBUST-desktop-all -D dist
+
+      - name: 校验产物数量并上传到 Release
         run: |
           set -euo pipefail
-          rm -rf staging bundle release-assets
-          mkdir -p staging release-assets bundle \
-            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Windows/portable" \
-            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Windows-arm64/portable" \
-            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Linux"
-          gh run download "$GITHUB_RUN_ID" -p "release-stable-*" -D staging
-          find staging -type f -exec cp -t release-assets {} +
-
-          root="bundle/BetterHRBUST-${PACKAGE_VERSION}"
-          cp staging/release-stable-windows-amd64/BetterHRBUST-*-windows-setup.exe "$root/Windows/"
-          unzip -q -o staging/release-stable-windows-amd64/BetterHRBUST-*-windows-portable.zip -d "$root/Windows/portable"
-          cp staging/release-stable-windows-arm64/BetterHRBUST-*-windows-arm64-setup.exe "$root/Windows-arm64/"
-          unzip -q -o staging/release-stable-windows-arm64/BetterHRBUST-*-windows-arm64-portable.zip -d "$root/Windows-arm64/portable"
-          cp staging/release-stable-linux-*/*.deb staging/release-stable-linux-*/*.rpm "$root/Linux/"
-
-          cat > "$root/安装说明.txt" <<EOF
-          BetterHRBUST ${PACKAGE_VERSION} 桌面端全平台整合包
-
-          Windows
-            安装版：Windows/BetterHRBUST-${PACKAGE_VERSION}-windows-setup.exe（amd64）
-                   安装时自动把安装目录写入 PATH，安装后可在终端使用 BetterHRBUSTCLI 与 BetterHRBUSTTUI。
-            免安装：Windows/portable/ 整个目录复制到任意位置即可运行。
-            ARM64： Windows-arm64/ 下为 Windows on ARM 原生安装包与便携版。
-
-          Linux
-            Debian / Ubuntu：sudo apt install ./Linux/BetterHRBUST-${PACKAGE_VERSION}-linux-amd64.deb
-            RHEL / Fedora / openSUSE：sudo dnf install ./Linux/BetterHRBUST-${PACKAGE_VERSION}-linux-x86_64.rpm
-            ARM64 对应 arm64.deb / aarch64.rpm。
-
-          数据说明：图形界面、命令行与终端界面共用同一份本地数据。
-          EOF
-
-          (cd bundle && zip -r -q -X "../release-assets/BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" "BetterHRBUST-${PACKAGE_VERSION}")
-          ls -lh release-assets/
-
-      - name: 上传 Actions 汇总产物
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: BetterHRBUST-desktop-all
-          path: release-assets/*-desktop-all.zip
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: 上传资产到 Release
-        if: needs.meta.outputs.publish == '1'
-        run: |
-          set -euo pipefail
-          gh release upload "$TAG" release-assets/* --repo "$GH_REPO" --clobber
-
-      - name: 打印下载链接
-        run: |
-          set -euo pipefail
-          run_url="https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}"
-          echo "Actions 产物名称：BetterHRBUST-desktop-all"
-          echo "Actions 产物页面：${run_url}"
-          echo "### 构建产物下载（${GITHUB_RUN_ID}）" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Actions 产物名称：\`BetterHRBUST-desktop-all\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- [Actions 产物页面](${run_url})" >> "$GITHUB_STEP_SUMMARY"
-
-          if [ -n "${TAG:-}" ]; then
-            release_url="https://github.com/${GH_REPO}/releases/tag/${TAG}"
-            echo "发布页面：${release_url}"
-            echo "- [发布页面](${release_url})" >> "$GITHUB_STEP_SUMMARY"
-            gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' |
-              while IFS= read -r name; do
-                url="https://github.com/${GH_REPO}/releases/download/${TAG}/${name}"
-                echo "${url}"
-                echo "- [${name}](${url})" >> "$GITHUB_STEP_SUMMARY"
-              done
-          else
-            echo "未指定 Release tag：仅上传 Actions 汇总产物，未创建或修改任何 Release。"
+          ls -lh dist/
+          count="$(find dist -maxdepth 1 -type f | wc -l)"
+          if [ "$count" -ne 9 ]; then
+            echo "::error::期望 9 个 Release 资产，实际 ${count} 个"
+            exit 1
           fi
+          gh release upload "$TAG" dist/* --repo "$GH_REPO" --clobber
