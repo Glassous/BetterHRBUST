@@ -134,11 +134,12 @@ jobs:
           cache-dependency-path: |
             core/go.sum
             desktop/go.sum
+            tui/go.sum
 
       - name: 校验格式与模块依赖
         run: |
           set -euo pipefail
-          unformatted="$(gofmt -l core desktop)"
+          unformatted="$(gofmt -l core tui desktop)"
           if [ -n "$unformatted" ]; then
             echo "以下文件未格式化："
             echo "$unformatted"
@@ -151,6 +152,13 @@ jobs:
 
       - name: Core 检查与测试
         working-directory: core
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: TUI / CLI 检查与测试
+        working-directory: tui
         run: |
           set -euo pipefail
           go vet ./...
@@ -177,8 +185,9 @@ jobs:
           cache-dependency-path: |
             core/go.sum
             desktop/go.sum
+            tui/go.sum
 
-      - name: 构建 Windows 便携版与无签名 NSIS 安装包
+      - name: 构建 Windows 便携版与双作用域可选组件安装包
         working-directory: desktop
         shell: pwsh
         env:
@@ -187,33 +196,17 @@ jobs:
           MYGO_VERSION: ${{ needs.meta.outputs.mygo_version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:MYGO_LDFLAGS = "-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$env:APP_VERSION"
+          & ./packaging/windows/build-installer.ps1 `
+            -AppVersion "$env:APP_VERSION" `
+            -PackageVersion "$env:MYGO_VERSION" `
+            -Arch amd64 `
+            -OutputDir "release-out"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # 先尝试含 NSIS 安装包的完整构建；若 Runner 无法获取 NSIS，则优雅降级为便携版构建
-          $prevEAP = $ErrorActionPreference
-          $ErrorActionPreference = 'Continue'
-          go tool mygo build -platform windows/amd64 -version "$env:MYGO_VERSION"
-          $rc = $LASTEXITCODE
-          $ErrorActionPreference = $prevEAP
-          if ($rc -ne 0) {
-            Write-Warning "NSIS 安装包构建失败，回退为 -skip-installer 仅产出便携版"
-            go tool mygo build -platform windows/amd64 -skip-installer -version "$env:MYGO_VERSION"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
-          New-Item -ItemType Directory -Force -Path release-out | Out-Null
-          $winDir = "dist/windows-amd64"
-          $exe = Join-Path $winDir "BetterHRBUST.exe"
-          if (-not (Test-Path $exe)) { throw "Missing $exe" }
-
-          $portableZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-portable.zip"
-          Compress-Archive -Path $exe -DestinationPath $portableZip -Force
-
-          $setup = Get-ChildItem -Path $winDir -Filter "betterhrbust-setup-*.exe" | Select-Object -First 1
-          if ($setup) {
-            Copy-Item $setup.FullName "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-setup.exe" -Force
-          }
-
+          $expectedSetup = "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-setup.exe"
+          $expectedZip = "release-out/BetterHRBUST-$env:MYGO_VERSION-native-windows-amd64-portable.zip"
+          if (-not (Test-Path $expectedZip)) { throw "Missing portable zip: $expectedZip" }
+          if (-not (Test-Path $expectedSetup)) { throw "Missing NSIS setup: $expectedSetup" }
           Get-ChildItem release-out | Format-Table Name, Length
 
       - name: 上传 Windows 产物
@@ -241,8 +234,9 @@ jobs:
           cache-dependency-path: |
             core/go.sum
             desktop/go.sum
+            tui/go.sum
 
-      - name: 构建 Linux 压缩包 / DEB / RPM
+      - name: 构建 Linux 压缩包 / DEB / RPM（含 CLI 与 TUI）
         working-directory: desktop
         env:
           CGO_ENABLED: '0'
@@ -254,21 +248,36 @@ jobs:
           MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${APP_VERSION}" \
             go tool mygo build -platform "linux/${ARCH}" -version "${MYGO_VERSION}"
 
-          mkdir -p release-out
           src="dist/linux-${ARCH}"
-          tarball="$(ls "$src"/*.tar.gz | head -n1)"
+          (
+            cd ../tui
+            tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${APP_VERSION}"
+            GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTCLI" ./cmd/betterhrbust-cli
+            GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTTUI" ./cmd/betterhrbust-tui
+          )
+
+          mkdir -p release-out
           deb="$(ls "$src"/*.deb | head -n1)"
           rpm="$(ls "$src"/*.rpm | head -n1)"
-
           rpm_arch="$ARCH"
           if [ "$ARCH" = "amd64" ]; then rpm_arch="x86_64"; fi
           if [ "$ARCH" = "arm64" ]; then rpm_arch="aarch64"; fi
 
-          cp "$tarball" "release-out/BetterHRBUST-${MYGO_VERSION}-native-linux-${ARCH}.tar.gz"
           cp "$deb" "release-out/BetterHRBUST-${MYGO_VERSION}-native-linux-${ARCH}.deb"
           cp "$rpm" "release-out/BetterHRBUST-${MYGO_VERSION}-native-linux-${rpm_arch}.rpm"
 
-          echo "DEB Depends: $(dpkg-deb -f "$deb" Depends)"
+          go run ./cmd/packlinux \
+            -stage "$src" \
+            -cli "${src}/BetterHRBUSTCLI" \
+            -tui "${src}/BetterHRBUSTTUI" \
+            -install-script packaging/linux/install.sh \
+            -version "${MYGO_VERSION}" \
+            -arch "${ARCH}" \
+            -out release-out
+
+          for d in release-out/*.deb; do
+            echo "DEB $(basename "$d") Depends: $(dpkg-deb -f "$d" Depends || echo '<none>')"
+          done
           ls -lh release-out/
 
       - name: 上传 Linux 产物
@@ -296,8 +305,9 @@ jobs:
           cache-dependency-path: |
             core/go.sum
             desktop/go.sum
+            tui/go.sum
 
-      - name: 构建 macOS .app 与免公证 DMG（ad-hoc 签名）
+      - name: 构建 macOS .app、DMG 与可选组件 PKG（ad-hoc 签名）
         working-directory: desktop
         env:
           CGO_ENABLED: '0'
@@ -308,24 +318,29 @@ jobs:
           set -euo pipefail
           export MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${APP_VERSION}"
 
-          # 默认 signingIdentity="-" 执行 ad-hoc 签名并生成 DMG，无需 Apple Developer Secret
-          if ! go tool mygo build -platform "darwin/${ARCH}" -sign "-" -skip-notarize -version "${MYGO_VERSION}"; then
-            echo "::warning::DMG 打包失败，回退为 -skip-dmg 仅保留 .app 产物"
-            go tool mygo build -platform "darwin/${ARCH}" -sign "-" -skip-notarize -skip-dmg -version "${MYGO_VERSION}"
-          fi
+          go tool mygo build -platform "darwin/${ARCH}" -sign "-" -skip-notarize -skip-dmg -version "${MYGO_VERSION}"
 
-          mkdir -p release-out
           src="dist/darwin-${ARCH}"
           app_bundle="${src}/BetterHRBUST.app"
           test -d "$app_bundle"
 
-          ditto -c -k --sequesterRsrc --keepParent "$app_bundle" "release-out/BetterHRBUST-${MYGO_VERSION}-native-darwin-${ARCH}.app.zip"
-          dmg="$(ls "$src"/*.dmg 2>/dev/null | head -n1 || true)"
-          if [ -n "$dmg" ]; then
-            cp "$dmg" "release-out/BetterHRBUST-${MYGO_VERSION}-native-darwin-${ARCH}.dmg"
-          fi
+          (
+            cd ../tui
+            tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${APP_VERSION}"
+            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTCLI" ./cmd/betterhrbust-cli
+            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTTUI" ./cmd/betterhrbust-tui
+          )
 
-          codesign -dv --verbose=2 "$app_bundle" 2>&1 || true
+          mkdir -p release-out
+          ./packaging/macos/build-pkg.sh \
+            "$app_bundle" \
+            "${src}/BetterHRBUSTCLI" \
+            "${src}/BetterHRBUSTTUI" \
+            "${APP_VERSION}" \
+            "${MYGO_VERSION}" \
+            "${ARCH}" \
+            "release-out"
+
           ls -lh release-out/
 
       - name: 上传 macOS 产物
@@ -378,10 +393,16 @@ jobs:
           > **客户端版本**：\`${APP_VERSION}\`（打包版本 \`${MYGO_VERSION}\`）
           > **提交 SHA**：\`${GITHUB_SHA}\`
 
-          ### 平台说明与免签名提示
-          - **Windows (amd64)**：提供免安装便携压缩包 \`*-portable.zip\` 与未签名 NSIS 安装包 \`*-setup.exe\`（SmartScreen 提示时选择“仍要运行”）。
-          - **Linux (amd64 / arm64)**：提供 \`tar.gz\`、\`.deb\` 与 \`.rpm\`（已声明 \`webview: false\`，无需 WebKitGTK，仅依赖 GTK3）。
-          - **macOS (arm64 / amd64)**：使用 ad-hoc 签名未公证构建；首次打开若提示已损坏或无法验证开发者，请在终端执行 \`xattr -dr com.apple.quarantine /Applications/BetterHRBUST.app\` 后打开。
+          ### 平台说明与安装组件提示
+          - **Windows (amd64)**：
+            - 安装包 \`*-setup.exe\`：支持选择 **「给我安装（仅当前用户，免 UAC）」** 与 **「给全部用户安装（UAC 提权到 Program Files）」**，并可选勾选 **BetterHRBUSTCLI.exe（命令行）**、**BetterHRBUSTTUI.exe（终端界面）** 与 **添加到 PATH**（SmartScreen 提示时选择“仍要运行”）。
+            - 便携包 \`*-portable.zip\`：内含 \`BetterHRBUST.exe\`、\`BetterHRBUSTCLI.exe\` 与 \`BetterHRBUSTTUI.exe\`。
+          - **Linux (amd64 / arm64)**：
+            - \`*.tar.gz\`：内置 \`betterhrbust\`、\`BetterHRBUSTCLI\`、\`BetterHRBUSTTUI\` 与交互式/参数化 \`install.sh\`（支持 \`--user\` / \`--all-users\`、\`--with-cli\` / \`--without-cli\`、\`--with-tui\` / \`--without-tui\`）。
+            - 桌面端 \`.deb\` / \`.rpm\`（Zero WebView，仅依赖 GTK3）与独立可选的 \`BetterHRBUST-cli-*\` / \`BetterHRBUST-tui-*\` \`.deb\` / \`.rpm\`（零 GUI 依赖）。
+          - **macOS (arm64 / amd64)**：
+            - \`*.pkg\` 安装器支持切换「仅为我安装 / 为全部用户安装」并可选勾选 CLI 与 TUI；\`*.app.zip\` 与 \`*.dmg\` 亦已在 \`Contents/Helpers/\` 内嵌 \`BetterHRBUSTCLI\` 与 \`BetterHRBUSTTUI\`。
+            - 使用 ad-hoc 签名未公证构建；首次打开若提示无法验证开发者，请在终端执行 \`xattr -dr com.apple.quarantine /Applications/BetterHRBUST.app\` 后打开。
           - 所有资产完整性校验请核对 \`SHA256SUMS.txt\`。
           EOF
 

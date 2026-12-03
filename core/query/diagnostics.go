@@ -80,6 +80,7 @@ type DoctorData struct {
 	Missing       []string         `json:"missing"`
 	Sidecars      []string         `json:"sidecars"`
 	Counts        model.DataCounts `json:"counts"`
+	Calendar      SemesterBlock    `json:"calendar"`
 	CalendarOK    bool             `json:"calendarOk"`
 	CalendarError string           `json:"calendarError"`
 	Version       string           `json:"version"`
@@ -110,6 +111,17 @@ func (s *Service) Doctor() DoctorData {
 	}
 
 	_, calendarErr := academic.LoadCalendar()
+	calBlock := SemesterBlock{Holiday: true}
+	if semester, ok := academic.SemesterOn(s.Clock.Today); ok {
+		label := semester.Label
+		weeks := semester.TeachingWeeks
+		calBlock.Label = &label
+		calBlock.TeachingWeeks = &weeks
+	}
+	if week, ok := academic.TeachingWeekOn(s.Clock.Today); ok {
+		calBlock.TeachingWeek = &week
+		calBlock.Holiday = false
+	}
 
 	return DoctorData{
 		DataDir:       s.Snapshot.Dir,
@@ -123,6 +135,7 @@ func (s *Service) Doctor() DoctorData {
 		Missing:       missing,
 		Sidecars:      store.SidecarFiles(s.Snapshot.Dir),
 		Counts:        s.Snapshot.Counts(),
+		Calendar:      calBlock,
 		CalendarOK:    calendarErr == nil,
 		CalendarError: errorText(calendarErr),
 		Version:       s.Version,

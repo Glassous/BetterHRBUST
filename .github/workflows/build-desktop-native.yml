@@ -11,12 +11,14 @@ on:
     paths:
       - 'core/**'
       - 'desktop/**'
+      - 'tui/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
   pull_request:
     paths:
       - 'core/**'
       - 'desktop/**'
+      - 'tui/**'
       - 'shared/school-calendar.json'
       - '.github/workflows/build-desktop-native.yml'
   workflow_dispatch:
@@ -45,13 +47,14 @@ jobs:
           cache-dependency-path: |
             core/go.sum
             desktop/go.sum
+            tui/go.sum
 
       - name: 校验格式
         run: |
           set -euo pipefail
-          unformatted="$(gofmt -l core desktop)"
+          unformatted="$(gofmt -l core tui desktop)"
           if [ -n "$unformatted" ]; then
-            echo "以下文件未格式化，请执行 gofmt -w core desktop ："
+            echo "以下文件未格式化，请执行 gofmt -w core tui desktop ："
             echo "$unformatted"
             exit 1
           fi
@@ -66,6 +69,13 @@ jobs:
 
       - name: 静态检查与单元测试（core）
         working-directory: core
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: 静态检查与单元测试（tui）
+        working-directory: tui
         run: |
           set -euo pipefail
           go vet ./...
@@ -144,41 +154,69 @@ jobs:
               -skip-dmg \
               -version "${mygo_ver}"
 
-          # 2. 纯 Go 交叉编译单二进制验证并校验 Zero WebView / 零 CGO
+          # 2. 纯 Go 交叉编译 Desktop + CLI + TUI 并校验 Zero WebView / 零 CGO / Windows PE 子系统
           mkdir -p "dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}"
           bin="dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}/BetterHRBUST"
+          cli_bin="dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}/BetterHRBUSTCLI"
+          tui_bin="dist/ci-bin/${TARGET_GOOS}-${TARGET_GOARCH}/BetterHRBUSTTUI"
           ldflags="-s -w -X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${app_ver}"
+          tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${app_ver}"
           if [ "$TARGET_GOOS" = "windows" ]; then
             bin="${bin}.exe"
+            cli_bin="${cli_bin}.exe"
+            tui_bin="${tui_bin}.exe"
             ldflags="${ldflags} -H windowsgui"
           fi
           GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$ldflags" -o "$bin" ./cmd/betterhrbust
+          (
+            cd ../tui
+            GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/$cli_bin" ./cmd/betterhrbust-cli
+            GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/$tui_bin" ./cmd/betterhrbust-tui
+          )
 
           echo "=== 产物清单与体积（${TARGET_GOOS}/${TARGET_GOARCH}） ==="
-          ls -lh "$bin"
+          ls -lh "$bin" "$cli_bin" "$tui_bin"
           ls -lh "dist/${TARGET_GOOS}-${TARGET_GOARCH}"
 
           echo "=== Zero WebView 与零 CGO 校验 ==="
           python3 -c 'import json; cfg=json.load(open("mygo.json")); assert cfg["linux"]["webview"] is False, cfg'
           echo "mygo.json linux.webview = false (OK)"
 
-          deps="$(GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}' ./cmd/betterhrbust)"
-          if grep -qx 'runtime/cgo' <<<"$deps"; then
-            echo "::error::检测到 runtime/cgo 依赖，违反纯 Go 零 CGO 约束"
-            exit 1
-          fi
-          echo "Go 依赖图零 runtime/cgo (OK)"
-
-          if [ "$TARGET_GOOS" = "linux" ]; then
-            deb_file="$(ls dist/${TARGET_GOOS}-${TARGET_GOARCH}/*.deb | head -n1)"
-            deb_deps="$(dpkg-deb -f "$deb_file" Depends)"
-            echo "DEB Depends: $deb_deps"
-            if echo "$deb_deps" | grep -qi 'webkit'; then
-              echo "::error::DEB 依赖意外包含 WebKit: $deb_deps"
+          for check_dir_pkg in ". ./cmd/betterhrbust" "../tui ./cmd/betterhrbust-cli" "../tui ./cmd/betterhrbust-tui"; do
+            mod_dir="${check_dir_pkg%% *}"
+            pkg="${check_dir_pkg#* }"
+            deps="$(cd "$mod_dir" && GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}' "$pkg")"
+            if grep -qx 'runtime/cgo' <<<"$deps"; then
+              echo "::error::${mod_dir}/${pkg} 检测到 runtime/cgo 依赖，违反纯 Go 零 CGO 约束"
               exit 1
             fi
+          done
+          echo "Go 依赖图零 runtime/cgo (OK)"
+
+          if [ "$TARGET_GOOS" = "windows" ]; then
+            python3 -c 'import struct,sys; s=lambda p:(d:=open(p,"rb").read(4096),pe:=struct.unpack_from("<I",d,0x3C)[0],struct.unpack_from("<H",d,pe+92)[0] if d[pe:pe+4]==b"PE\x00\x00" else -1)[2]; assert s(sys.argv[1])==2 and s(sys.argv[2])==3 and s(sys.argv[3])==3; print("Windows PE Subsystems verified: Desktop=GUI(2), CLI=CUI(3), TUI=CUI(3)")' "$bin" "$cli_bin" "$tui_bin"
+          fi
+
+          if [ "$TARGET_GOOS" = "linux" ]; then
+            mkdir -p "dist/ci-packlinux/${TARGET_GOARCH}"
+            go run ./cmd/packlinux \
+              -stage "dist/${TARGET_GOOS}-${TARGET_GOARCH}" \
+              -cli "$cli_bin" \
+              -tui "$tui_bin" \
+              -install-script packaging/linux/install.sh \
+              -version "${mygo_ver}" \
+              -arch "${TARGET_GOARCH}" \
+              -out "dist/ci-packlinux/${TARGET_GOARCH}"
+            for deb_file in dist/${TARGET_GOOS}-${TARGET_GOARCH}/*.deb dist/ci-packlinux/${TARGET_GOARCH}/*.deb; do
+              deb_deps="$(dpkg-deb -f "$deb_file" Depends || true)"
+              echo "DEB $(basename "$deb_file") Depends: ${deb_deps:-<none>}"
+              if echo "$deb_deps" | grep -qi 'webkit'; then
+                echo "::error::DEB 依赖意外包含 WebKit: $deb_deps"
+                exit 1
+              fi
+            done
             if [ "$TARGET_GOARCH" = "amd64" ]; then
-              file "$bin"
+              file "$bin" "$cli_bin" "$tui_bin"
               ldd "$bin" || true
               if ldd "$bin" 2>&1 | grep -qiE 'webkit|javascriptcore'; then
                 echo "::error::Linux 二进制存在非预期的 WebKit/WebView 依赖"

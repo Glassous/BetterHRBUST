@@ -17,7 +17,7 @@ GOFLAGS    := -trimpath
 # 纯 Go 零 cgo 静态编译：Zero WebView，单文件零 CGO 依赖即可跨平台构建与运行。
 export CGO_ENABLED := 0
 
-.PHONY: all build bundle release-matrix test check fmt vet demo clean help
+.PHONY: all build bundle release-bundle release-matrix test check fmt vet demo clean help
 
 all: check build
 
@@ -31,6 +31,23 @@ build:
 bundle:
 	MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$(VERSION)" \
 		go tool mygo build -skip-installer -skip-dmg -version "$(VERSION)"
+
+## release-bundle: 打包含 CLI 与 TUI 的本机发布产物到 release-out/（当前支持 Linux）
+release-bundle:
+	@set -e; \
+	pkg_ver="$$(echo "$(VERSION)" | sed -E 's/^native-v?//; s/^v//')"; \
+	if ! echo "$$pkg_ver" | grep -qE '^[0-9]'; then pkg_ver="0.0.0-dev"; fi; \
+	MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$(VERSION)" \
+		go tool mygo build -platform "$(TARGET_OS)/$(TARGET_ARC)" -version "$$pkg_ver"; \
+	if [ "$(TARGET_OS)" = "linux" ]; then \
+		mkdir -p "dist/linux-$(TARGET_ARC)" release-out; \
+		(cd ../tui && GOOS=linux GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" ./cmd/betterhrbust-cli); \
+		(cd ../tui && GOOS=linux GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI" ./cmd/betterhrbust-tui); \
+		go run ./cmd/packlinux -stage "dist/linux-$(TARGET_ARC)" -cli "dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" -tui "dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI" -install-script packaging/linux/install.sh -version "$$pkg_ver" -arch "$(TARGET_ARC)" -out release-out; \
+		echo "Linux 整合产物位于 release-out/"; \
+	else \
+		echo "请使用 packaging/windows/build-installer.ps1 或 packaging/macos/build-pkg.sh 打包 $(TARGET_OS)"; \
+	fi
 
 ## release-matrix: 五目标纯 Go 交叉编译验证到 dist/matrix/
 release-matrix:
