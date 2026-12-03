@@ -41,20 +41,22 @@
 
 ## 快速开始
 
-**Windows 已装桌面端时无需构建**：安装包会把 `BetterHRBUSTTUI.exe` 装进安装目录，
-而安装器已把该目录写入用户 PATH，重开终端后直接输入命令即可：
+**安装桌面端安装包即可按需勾选**：Windows 安装器（可选「给我安装 / 给全部用户安装」）、macOS `.pkg` 与 Linux `install.sh` / 独立包都会默认勾选安装 `BetterHRBUSTCLI` 与 `BetterHRBUSTTUI`，并自动接入系统/用户 PATH，重开终端后直接运行即可：
 
 ```powershell
-BetterHRBUSTTUI
+BetterHRBUSTTUI            # 启动全屏交互界面
+BetterHRBUSTCLI summary    # 文本表格查询概览
+BetterHRBUSTCLI tui        # 在 CLI 入口启动 TUI
 ```
 
-从源码构建（macOS / Linux，或想用最新代码时）：
+从源码构建（同时产出 `./bin/BetterHRBUSTCLI` 与 `./bin/BetterHRBUSTTUI`）：
 
 ```bash
 # 从仓库根目录
 cd tui
 make build
 ./bin/BetterHRBUSTTUI
+./bin/BetterHRBUSTCLI status
 ```
 
 Windows 的 PowerShell 没有 make，直接构建：
@@ -62,6 +64,7 @@ Windows 的 PowerShell 没有 make，直接构建：
 ```powershell
 cd tui
 go build -trimpath -ldflags "-s -w" -o bin\BetterHRBUSTTUI.exe ./cmd/betterhrbust-tui
+go build -trimpath -ldflags "-s -w" -o bin\BetterHRBUSTCLI.exe ./cmd/betterhrbust-cli
 ```
 
 默认打开概览页。第一次用（本地还没有任何数据）时按 `9` 打开「登录与同步」：
@@ -130,27 +133,30 @@ go build -trimpath -ldflags "-s -w" -o bin\BetterHRBUSTTUI.exe ./cmd/betterhrbus
 
 档位是**显式选择**而非自动探测：没有任何可靠办法判断终端装没装 Nerd Font，猜错的结果是满屏豆腐块。
 
-## 非交互模式
+## 统一命令行模式（文本输出与 `--json`）
 
-`--json` 的输出结构与退出码与 `BetterHRBUSTCLI.exe` **完全一致**，因此在没有桌面端二进制的 Linux / macOS 上可以直接顶替：
+`BetterHRBUSTCLI` 与 `BetterHRBUSTTUI` 共用同一套 Go 命令行内核（`internal/cli`），两个入口均完整支持纯文本 CJK 表格输出、`--json` 机器可读输出、`sync` 同步、`skill` 分发、Windows `path` 维护及 `tui` 交互界面：
 
 ```bash
-BetterHRBUSTTUI --json status
-BetterHRBUSTTUI --json summary --date 2026-11-13
-BetterHRBUSTTUI --json scores --failed --property 必修
-BetterHRBUSTTUI --json check --strict
-BetterHRBUSTTUI --json sync          # 用已保存的会话立即同步一次
+BetterHRBUSTCLI status
+BetterHRBUSTCLI summary --date 2026-11-13
+BetterHRBUSTCLI timetable --date 2026-11-13 --course 高等数学
+BetterHRBUSTCLI scores --year 2025 --term 秋 --failed --property 必修
+BetterHRBUSTCLI exams --course 高等数学 --days 14
+BetterHRBUSTCLI --json sync           # 用已保存的会话立即同步一次
+BetterHRBUSTCLI skill --save ~/.agents/skills
+BetterHRBUSTCLI path --install --scope auto
+BetterHRBUSTCLI tui                   # 切入全屏 TUI 界面
 ```
 
 | 退出码 | 含义 |
 |---|---|
 | 0 | 正常（`sync` 部分条目失败时仍为 0，`ok:false` + `PARTIAL_SYNC`） |
 | 1 | 参数或内部错误（含 `check --strict` 发现注意项） |
-| 2 | 未登录且没有任何本地数据，或会话已失效 → 交互界面按 `9` 登录 |
-| 3 | 存储不可用，或已登录但缓存为空 → 按 `9` 同步一次 |
+| 2 | 未登录且没有任何本地数据，或会话已失效 → 执行 `BetterHRBUSTCLI tui` / `BetterHRBUSTTUI` 后按 `9` 登录 |
+| 3 | 存储不可用，或已登录但缓存为空 → 按 `9` 同步或运行 `sync` |
 
-`--json login` 会直接报 `LOGIN_REQUIRES_TTY`：登录要输入图片验证码，
-只能在交互界面完成；会话一旦建立，`--json sync` 就可以在脚本里反复调用。
+`--json login` 与 `--json tui` 会返回错误码并拒绝启动交互流程：登录需要输入图片验证码，必须在 TTY 界面完成；会话一旦建立，`sync`（文本或 `--json`）即可在脚本里反复调用。
 
 ## AI 对话
 
@@ -239,16 +245,13 @@ make snapshot   # 重新生成视图 golden
 
 ```
 tui/
-├── cmd/betterhrbust-tui/     入口、参数解析、--json
-├── internal/model/           缓存结构 + 宽松反序列化
-├── internal/store/           数据目录解析 + 只读快照 + 就绪状态 + 合并写回
-├── internal/campus/          教务 HTTP / 会话桥接 / 验证码 / HTML 解析 / 同步
-├── internal/academic/        学业统计、校历、格式化（纯函数）
-├── internal/query/           命令载荷 + LLM 工具集
-├── internal/llm/             OpenAI 兼容客户端 + SSE + 工具循环
-├── internal/config/          本程序配置
-└── internal/ui/              外壳、组件、主题、页面
+├── cmd/betterhrbust-cli/     CLI 入口（`cli.ModeCLI`）
+├── cmd/betterhrbust-tui/     TUI 入口（`cli.ModeTUI`）
+├── internal/cli/             统一参数解析、CJK 表格渲染、PATH/SKILL、命令分发与测试
+├── internal/ui/              外壳、组件、主题、页面
+└── internal/version/         版本注入
 ```
+（共享模型、存储、教务爬虫、校历、学业算法与查询服务位于 `../core`。）
 
 `internal/campus` 是 `web/src/services/academic/` 的 Go 移植：解析函数与
 `parser.js` 逐字段对齐（同一份页面必须产出同一份 JSON，否则两端缓存会出现
