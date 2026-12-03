@@ -4,11 +4,12 @@ name: Release Desktop (mygo)
 #   - 触发：GitHub Release 发布，或手动构建
 #   - 手动构建时 tag 留空：只构建并上传 Actions 汇总产物，不创建/修改任何 Release；
 #     填写 tag：构建后把全部产物追加到该正式 Release（不创建预发布）。
-#   - 产物：Windows amd64/arm64 安装包与便携包、Linux amd64/arm64 deb/rpm/tar.gz、
-#           macOS arm64 pkg/dmg/app.zip，以及同名 BetterHRBUST-<版本>-desktop-all.zip；
-#           汇总产物同时上传 Actions Artifact 与 Release 资产，方便直接下载。
-#   - 命名沿用旧 Tauri 稳定版：windows-setup / windows-portable / linux-amd64.deb /
-#     linux-x86_64.rpm / desktop-all.zip；Windows ARM64 使用 -windows-arm64- 中缀。
+#   - 产物：仅包含且严格限定为：
+#           BetterHRBUST-<版本>-desktop-all.zip（Windows amd64/arm64 + Linux）
+#           BetterHRBUST-<版本>-windows-setup.exe / BetterHRBUST-<版本>-windows-arm64-setup.exe
+#           BetterHRBUST-<版本>-windows-portable.zip / BetterHRBUST-<版本>-windows-arm64-portable.zip
+#           BetterHRBUST-<版本>-linux-amd64.deb / BetterHRBUST-<版本>-linux-arm64.deb
+#           BetterHRBUST-<版本>-linux-x86_64.rpm / BetterHRBUST-<版本>-linux-aarch64.rpm
 
 on:
   release:
@@ -189,7 +190,7 @@ jobs:
             desktop/go.sum
             tui/go.sum
 
-      - name: 构建 Linux 压缩包 / DEB / RPM（含 CLI 与 TUI）
+      - name: 构建 Linux DEB / RPM
         working-directory: desktop
         env:
           CGO_ENABLED: '0'
@@ -202,13 +203,6 @@ jobs:
             go tool mygo build -platform "linux/${ARCH}" -version "${PACKAGE_VERSION}"
 
           src="dist/linux-${ARCH}"
-          (
-            cd ../tui
-            tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${APP_VERSION}"
-            GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTCLI" ./cmd/betterhrbust-cli
-            GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTTUI" ./cmd/betterhrbust-tui
-          )
-
           mkdir -p release-out
           deb="$(ls "$src"/*.deb | head -n1)"
           rpm="$(ls "$src"/*.rpm | head -n1)"
@@ -218,15 +212,6 @@ jobs:
 
           cp "$deb" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${ARCH}.deb"
           cp "$rpm" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${rpm_arch}.rpm"
-
-          go run ./cmd/packlinux \
-            -stage "$src" \
-            -cli "${src}/BetterHRBUSTCLI" \
-            -tui "${src}/BetterHRBUSTTUI" \
-            -install-script packaging/linux/install.sh \
-            -version "${PACKAGE_VERSION}" \
-            -arch "${ARCH}" \
-            -out release-out
 
           for d in release-out/*.deb; do
             echo "DEB $(basename "$d") Depends: $(dpkg-deb -f "$d" Depends || echo '<none>')"
@@ -241,68 +226,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  build-macos:
-    name: 打包 macOS (arm64)
-    needs: [meta, check]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: |
-            core/go.sum
-            desktop/go.sum
-            tui/go.sum
-
-      - name: 构建 macOS .app、DMG 与可选组件 PKG（ad-hoc 签名）
-        working-directory: desktop
-        env:
-          CGO_ENABLED: '0'
-          ARCH: arm64
-          APP_VERSION: ${{ needs.meta.outputs.app_version }}
-          PACKAGE_VERSION: ${{ needs.meta.outputs.package_version }}
-        run: |
-          set -euo pipefail
-          export MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${APP_VERSION}"
-
-          go tool mygo build -platform "darwin/${ARCH}" -sign "-" -skip-notarize -skip-dmg -version "${PACKAGE_VERSION}"
-
-          src="dist/darwin-${ARCH}"
-          app_bundle="${src}/BetterHRBUST.app"
-          test -d "$app_bundle"
-
-          (
-            cd ../tui
-            tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${APP_VERSION}"
-            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTCLI" ./cmd/betterhrbust-cli
-            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTTUI" ./cmd/betterhrbust-tui
-          )
-
-          mkdir -p release-out
-          ./packaging/macos/build-pkg.sh \
-            "$app_bundle" \
-            "${src}/BetterHRBUSTCLI" \
-            "${src}/BetterHRBUSTTUI" \
-            "${APP_VERSION}" \
-            "${PACKAGE_VERSION}" \
-            "${ARCH}" \
-            "release-out"
-
-          ls -lh release-out/
-
-      - name: 上传 macOS 产物
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-stable-darwin-arm64
-          path: desktop/release-out/*
-          if-no-files-found: error
-          retention-days: 7
-
   package:
     name: 汇总 desktop-all.zip、上传 Actions 与 Release
-    needs: [meta, build-windows, build-linux, build-macos]
+    needs: [meta, build-windows, build-linux]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -315,10 +241,10 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf staging bundle release-assets
-          mkdir -p staging release-assets bundle "bundle/BetterHRBUST-${PACKAGE_VERSION}/Windows/portable" \
+          mkdir -p staging release-assets bundle \
+            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Windows/portable" \
             "bundle/BetterHRBUST-${PACKAGE_VERSION}/Windows-arm64/portable" \
-            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Linux" \
-            "bundle/BetterHRBUST-${PACKAGE_VERSION}/macOS"
+            "bundle/BetterHRBUST-${PACKAGE_VERSION}/Linux"
           gh run download "$GITHUB_RUN_ID" -p "release-stable-*" -D staging
           find staging -type f -exec cp -t release-assets {} +
 
@@ -327,11 +253,7 @@ jobs:
           unzip -q -o staging/release-stable-windows-amd64/BetterHRBUST-*-windows-portable.zip -d "$root/Windows/portable"
           cp staging/release-stable-windows-arm64/BetterHRBUST-*-windows-arm64-setup.exe "$root/Windows-arm64/"
           unzip -q -o staging/release-stable-windows-arm64/BetterHRBUST-*-windows-arm64-portable.zip -d "$root/Windows-arm64/portable"
-          cp staging/release-stable-linux-*/*.deb staging/release-stable-linux-*/*.rpm staging/release-stable-linux-*/*.tar.gz "$root/Linux/"
-          cp staging/release-stable-darwin-arm64/*.pkg staging/release-stable-darwin-arm64/*.zip "$root/macOS/"
-          if ls staging/release-stable-darwin-arm64/*.dmg >/dev/null 2>&1; then
-            cp staging/release-stable-darwin-arm64/*.dmg "$root/macOS/"
-          fi
+          cp staging/release-stable-linux-*/*.deb staging/release-stable-linux-*/*.rpm "$root/Linux/"
 
           cat > "$root/安装说明.txt" <<EOF
           BetterHRBUST ${PACKAGE_VERSION} 桌面端全平台整合包
@@ -347,16 +269,10 @@ jobs:
             RHEL / Fedora / openSUSE：sudo dnf install ./Linux/BetterHRBUST-${PACKAGE_VERSION}-linux-x86_64.rpm
             ARM64 对应 arm64.deb / aarch64.rpm。
 
-          macOS
-            macOS/ 下为 Apple Silicon（arm64）的 pkg / dmg / app.zip；
-            未公证构建首次打开如被拦截，可执行：
-            xattr -dr com.apple.quarantine /Applications/BetterHRBUST.app
-
           数据说明：图形界面、命令行与终端界面共用同一份本地数据。
           EOF
 
           (cd bundle && zip -r -q -X "../release-assets/BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" "BetterHRBUST-${PACKAGE_VERSION}")
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets/
 
       - name: 上传 Actions 汇总产物
