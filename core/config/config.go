@@ -31,6 +31,22 @@ const (
 	ThemeANSI16 = "ansi16"
 )
 
+// 桌面端莫奈配色来源取值。
+const (
+	ColorSourceBrand  = "brand"
+	ColorSourceMonet  = "monet"
+	ColorSourceSystem = "system"
+)
+
+// 桌面端莫奈色彩风格取值。
+const (
+	ColorVariantTonalSpot  = "tonal_spot"
+	ColorVariantExpressive = "expressive"
+	ColorVariantVibrant    = "vibrant"
+	ColorVariantFidelity   = "fidelity"
+	ColorVariantNeutral    = "neutral"
+)
+
 // UISettings 是界面偏好。
 type UISettings struct {
 	Theme string `json:"theme"`
@@ -40,6 +56,10 @@ type UISettings struct {
 	// 不自动探测：判断终端有没有装字体是不可能的，猜错就是满屏豆腐块。
 	NerdFont bool `json:"nerd_font"`
 	Sidebar  bool `json:"sidebar"`
+	// ColorSource / SeedColor / ColorVariant 为原生桌面端莫奈取色偏好（终端忽略，默认留空不污染旧配置）。
+	ColorSource  string `json:"color_source,omitempty"`
+	SeedColor    string `json:"seed_color,omitempty"`
+	ColorVariant string `json:"color_variant,omitempty"`
 }
 
 // LLMSettings 是 AI 对话配置。
@@ -154,6 +174,15 @@ func merge(base, loaded Config) Config {
 	if loaded.UI.Theme != "" {
 		base.UI.Theme = loaded.UI.Theme
 	}
+	if loaded.UI.ColorSource != "" {
+		base.UI.ColorSource = loaded.UI.ColorSource
+	}
+	if loaded.UI.SeedColor != "" {
+		base.UI.SeedColor = loaded.UI.SeedColor
+	}
+	if loaded.UI.ColorVariant != "" {
+		base.UI.ColorVariant = loaded.UI.ColorVariant
+	}
 	// 布尔字段无法区分"未设置"与"设为 false"，因此整体替换而非逐字段合并。
 	base.UI.ASCII = loaded.UI.ASCII
 	base.UI.NerdFont = loaded.UI.NerdFont
@@ -264,6 +293,31 @@ func (c Config) Normalized() Config {
 	case ThemeAuto, ThemeDark, ThemeLight, ThemeANSI16:
 	default:
 		out.UI.Theme = ThemeAuto
+	}
+	switch strings.ToLower(strings.TrimSpace(out.UI.ColorSource)) {
+	case "", ColorSourceBrand:
+		out.UI.ColorSource = ""
+	case ColorSourceMonet:
+		out.UI.ColorSource = ColorSourceMonet
+	case ColorSourceSystem:
+		out.UI.ColorSource = ColorSourceSystem
+	default:
+		out.UI.ColorSource = ""
+	}
+	out.UI.SeedColor = normalizeHexSeed(out.UI.SeedColor)
+	switch strings.ToLower(strings.TrimSpace(out.UI.ColorVariant)) {
+	case "", ColorVariantTonalSpot:
+		out.UI.ColorVariant = ""
+	case ColorVariantExpressive:
+		out.UI.ColorVariant = ColorVariantExpressive
+	case ColorVariantVibrant:
+		out.UI.ColorVariant = ColorVariantVibrant
+	case ColorVariantFidelity:
+		out.UI.ColorVariant = ColorVariantFidelity
+	case ColorVariantNeutral:
+		out.UI.ColorVariant = ColorVariantNeutral
+	default:
+		out.UI.ColorVariant = ""
 	}
 	if out.LLM.MaxToolRounds < 1 || out.LLM.MaxToolRounds > 32 {
 		out.LLM.MaxToolRounds = 8
@@ -398,4 +452,15 @@ func ParseBool(raw string, fallback bool) bool {
 		return fallback
 	}
 	return value
+}
+
+func normalizeHexSeed(raw string) string {
+	s := strings.TrimPrefix(strings.TrimSpace(raw), "#")
+	if len(s) != 6 {
+		return ""
+	}
+	if _, err := strconv.ParseUint(s, 16, 32); err != nil {
+		return ""
+	}
+	return "#" + strings.ToUpper(s)
 }

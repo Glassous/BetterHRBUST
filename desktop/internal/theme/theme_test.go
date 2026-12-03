@@ -1,10 +1,15 @@
 package theme
 
 import (
-	"github.com/Glassous/BetterHRBUST/core/academic"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -134,5 +139,91 @@ func TestCoursePaletteGoldenAngleDeterminism(t *testing.T) {
 	}
 	if ClassroomOccupancyColors("course", false).Accent == ClassroomOccupancyColors("", false).Accent {
 		t.Fatalf("expected occupied course color to differ from free classroom color")
+	}
+}
+
+func TestHarmonizedSuccessColorsContrastAndMonetAdaptation(t *testing.T) {
+	lightBrand := BuildTheme(false, true)
+	okLight := SuccessColorsFor(lightBrand)
+
+	// 浅色卡片子块背景（SurfaceContainerLow = #F0F2F8）上，协调后的绿色数字对比度必须满足 WCAG AA (>= 4.5:1)
+	if ratio := tokens.ContrastRatio(okLight.Accent, lightBrand.Colors.SurfaceContainerLow); ratio < 4.5 {
+		t.Fatalf("light success accent contrast on SurfaceContainerLow = %.2f, want >= 4.5 (accent=%s)", ratio, FormatHexColor(okLight.Accent))
+	}
+	if ratio := tokens.ContrastRatio(okLight.Content, okLight.Container); ratio < 4.5 {
+		t.Fatalf("light success content/container contrast = %.2f, want >= 4.5", ratio)
+	}
+	// HCT 色度应保持克制，不出现刺眼高饱和荧光绿
+	if hct := tokens.HCTFromColor(okLight.Accent); hct.Chroma > 44 {
+		t.Fatalf("light success accent chroma = %.1f, expected restrained chroma <= 44", hct.Chroma)
+	}
+
+	darkBrand := BuildTheme(true, true)
+	okDark := SuccessColorsFor(darkBrand)
+	if ratio := tokens.ContrastRatio(okDark.Accent, darkBrand.Colors.SurfaceContainerLow); ratio < 4.5 {
+		t.Fatalf("dark success accent contrast = %.2f, want >= 4.5", ratio)
+	}
+
+	// 不同种子色应将成功绿轻度向各自色相协调（暖橘偏向苔绿，冷蓝偏向青翠），但始终保持绿色语义范围
+	warmTheme := BuildThemeWithConfig(ThemeConfig{
+		Source:  ColorSourceMonet,
+		Seed:    ui.Hex("#B85D3B"),
+		Variant: tokens.TonalSpot,
+	})
+	coolTheme := BuildThemeWithConfig(ThemeConfig{
+		Source:  ColorSourceMonet,
+		Seed:    ui.Hex("#2B6CB0"),
+		Variant: tokens.TonalSpot,
+	})
+	if warmTheme.Colors.Primary == coolTheme.Colors.Primary {
+		t.Fatalf("expected distinct Monet primary colors for distinct seeds")
+	}
+	warmGreen := tokens.HCTFromColor(SuccessColorsFor(warmTheme).Accent)
+	coolGreen := tokens.HCTFromColor(SuccessColorsFor(coolTheme).Accent)
+	if warmGreen.Hue == coolGreen.Hue {
+		t.Fatalf("expected harmonized green hue to shift subtly between warm and cool seeds")
+	}
+	if warmGreen.Hue < 120 || warmGreen.Hue > 180 || coolGreen.Hue < 120 || coolGreen.Hue > 180 {
+		t.Fatalf("harmonized green hues escaped green range: warm=%.1f cool=%.1f", warmGreen.Hue, coolGreen.Hue)
+	}
+
+	// 莫奈风格切换（Neutral vs Vibrant）应产生明显不同的主色色度
+	neutralTh := BuildThemeWithConfig(ThemeConfig{Source: ColorSourceMonet, Seed: ui.Hex("#3B7A57"), Variant: tokens.Neutral})
+	vibrantTh := BuildThemeWithConfig(ThemeConfig{Source: ColorSourceMonet, Seed: ui.Hex("#3B7A57"), Variant: tokens.Vibrant})
+	if tokens.HCTFromColor(neutralTh.Colors.Primary).Chroma >= tokens.HCTFromColor(vibrantTh.Colors.Primary).Chroma {
+		t.Fatalf("expected Neutral variant primary chroma < Vibrant variant primary chroma")
+	}
+}
+
+func TestExtractMonetPaletteFromFile(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for y := range 32 {
+		for x := range 32 {
+			if x < 16 {
+				img.Set(x, y, color.RGBA{R: 0x3B, G: 0x7A, B: 0x57, A: 0xFF})
+			} else {
+				img.Set(x, y, color.RGBA{R: 0xB8, G: 0x5D, B: 0x3B, A: 0xFF})
+			}
+		}
+	}
+	path := filepath.Join(t.TempDir(), "wallpaper.png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	pal, err := ExtractMonetPaletteFromFile(path)
+	if err != nil {
+		t.Fatalf("ExtractMonetPaletteFromFile failed: %v", err)
+	}
+	if len(pal) == 0 || pal[0].A == 0 {
+		t.Fatalf("expected non-empty extracted palette, got %+v", pal)
 	}
 }

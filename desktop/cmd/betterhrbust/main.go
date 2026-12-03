@@ -35,11 +35,26 @@ func main() {
 
 	var offTheme func()
 	mygo.App.WhenReady(func() {
-		state.SystemDark = mygo.Theme.IsDark()
+		syncSystemTheme := func() {
+			state.SystemDark = mygo.Theme.IsDark()
+			prefs := mygo.Theme.Preferences()
+			if prefs.Accent.A > 0 {
+				state.SystemAccent = ui.RGB(prefs.Accent.R, prefs.Accent.G, prefs.Accent.B)
+			} else {
+				state.SystemAccent = ui.Color{}
+			}
+		}
+		syncSystemTheme()
 		offTheme = mygo.Theme.OnUpdated(func() {
 			dark := mygo.Theme.IsDark()
+			prefs := mygo.Theme.Preferences()
+			var accent ui.Color
+			if prefs.Accent.A > 0 {
+				accent = ui.RGB(prefs.Accent.R, prefs.Accent.G, prefs.Accent.B)
+			}
 			state.Dispatch(func() {
 				state.SystemDark = dark
+				state.SystemAccent = accent
 			})
 		})
 

@@ -370,11 +370,11 @@ func resolveStatusColors(th *md3e.Theme, tone StatusTone) SemanticPalette {
 	case StatusPrimary:
 		return SemanticPalette{Container: cs.PrimaryContainer, Content: cs.OnPrimaryContainer, Accent: cs.Primary}
 	case StatusSuccess:
-		return SuccessColors(th.Dark)
+		return SuccessColorsFor(th)
 	case StatusWarning:
-		return WarningColors(th.Dark)
+		return WarningColorsFor(th)
 	case StatusDanger:
-		return DangerColors(th.Dark)
+		return DangerColorsFor(th)
 	case StatusInfo:
 		return SemanticPalette{Container: cs.TertiaryContainer, Content: cs.OnTertiaryContainer, Accent: cs.Tertiary}
 	default:

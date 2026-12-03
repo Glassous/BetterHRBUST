@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
+	"github.com/imicola/mygo-md3e/tokens"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/version"
@@ -198,15 +199,24 @@ type State struct {
 	Palette  *theme.CoursePalette
 
 	// 主题状态
-	ThemeMode    ThemeMode
-	SystemDark   bool
-	ReduceMotion bool
-	cachedTheme  *md3e.Theme
-	themeDark    bool
-	themeReduce  bool
-	hasSyncedWin bool
-	syncedDark   bool
-	syncedBg     ui.Color
+	ThemeMode        ThemeMode
+	SystemDark       bool
+	SystemAccent     ui.Color
+	ColorSource      theme.ColorSource
+	SeedColor        ui.Color
+	ColorVariant     tokens.Variant
+	ExtractedPalette []ui.Color
+	ThemePopoverOpen bool
+	ReduceMotion     bool
+	cachedTheme      *md3e.Theme
+	themeDark        bool
+	themeReduce      bool
+	themeSource      theme.ColorSource
+	themeSeed        ui.Color
+	themeVariant     tokens.Variant
+	hasSyncedWin     bool
+	syncedDark       bool
+	syncedBg         ui.Color
 
 	// 外壳导航与抽屉
 	Router          *ui.Router
@@ -344,6 +354,10 @@ func New(opts Options) *State {
 	if runAsync == nil {
 		runAsync = func(work func()) { go work() }
 	}
+	seedColor := theme.BrandSeedColor
+	if parsed, ok := theme.ParseHexColor(cfg.UI.SeedColor); ok {
+		seedColor = parsed
+	}
 	s := &State{
 		runAsync:        runAsync,
 		Classroom:       ClassroomState{MinSpan: academic.ClassroomMinFreeSpan},
@@ -363,6 +377,9 @@ func New(opts Options) *State {
 		Palette:         pal,
 		ThemeMode:       themeModeFromConfig(cfg.UI.Theme),
 		SystemDark:      opts.SystemDark,
+		ColorSource:     theme.NormalizeColorSource(cfg.UI.ColorSource),
+		SeedColor:       seedColor,
+		ColorVariant:    theme.VariantFromKey(cfg.UI.ColorVariant),
 		ReduceMotion:    opts.ReduceMotion,
 		Router:          ui.NewRouter(initialRoute),
 		NavID:           initialNav,
@@ -436,16 +453,157 @@ func (s *State) IsDark() bool {
 	}
 }
 
-// CurrentTheme 返回缓存的 BetterHRBUST 精确 MD3E 主题。
+// EffectiveSeedColor 返回当前实际生效的莫奈种子色。
+func (s *State) EffectiveSeedColor() ui.Color {
+	switch s.ColorSource {
+	case theme.ColorSourceSystem:
+		if s.SystemAccent.A > 0 {
+			return s.SystemAccent
+		}
+		if s.SeedColor.A > 0 {
+			return s.SeedColor
+		}
+		return theme.BrandSeedColor
+	case theme.ColorSourceMonet:
+		if s.SeedColor.A > 0 {
+			return s.SeedColor
+		}
+		return theme.BrandSeedColor
+	default:
+		return theme.BrandSeedColor
+	}
+}
+
+// CurrentTheme 返回缓存的 BetterHRBUST MD3E 主题（支持品牌色与莫奈动态取色）。
 func (s *State) CurrentTheme() *md3e.Theme {
 	dark := s.IsDark()
-	if s.cachedTheme != nil && s.themeDark == dark && s.themeReduce == s.ReduceMotion {
+	source := theme.NormalizeColorSource(string(s.ColorSource))
+	seed := s.EffectiveSeedColor()
+	variant := s.ColorVariant
+	if s.cachedTheme != nil &&
+		s.themeDark == dark &&
+		s.themeReduce == s.ReduceMotion &&
+		s.themeSource == source &&
+		s.themeSeed == seed &&
+		s.themeVariant == variant {
 		return s.cachedTheme
 	}
-	s.cachedTheme = theme.BuildTheme(dark, s.ReduceMotion)
+	s.cachedTheme = theme.BuildThemeWithConfig(theme.ThemeConfig{
+		Dark:         dark,
+		ReduceMotion: s.ReduceMotion,
+		Source:       source,
+		Seed:         seed,
+		Variant:      variant,
+	})
 	s.themeDark = dark
 	s.themeReduce = s.ReduceMotion
+	s.themeSource = source
+	s.themeSeed = seed
+	s.themeVariant = variant
 	return s.cachedTheme
+}
+
+func (s *State) persistColorPreferences() {
+	src := theme.NormalizeColorSource(string(s.ColorSource))
+	if src == theme.ColorSourceBrand {
+		s.Config.UI.ColorSource = ""
+	} else {
+		s.Config.UI.ColorSource = string(src)
+	}
+	if s.SeedColor.A > 0 && s.SeedColor != theme.BrandSeedColor {
+		s.Config.UI.SeedColor = theme.FormatHexColor(s.SeedColor)
+	} else if src == theme.ColorSourceBrand {
+		s.Config.UI.SeedColor = ""
+	} else if s.SeedColor.A > 0 {
+		s.Config.UI.SeedColor = theme.FormatHexColor(s.SeedColor)
+	}
+	if key := theme.KeyForVariant(s.ColorVariant); key == config.ColorVariantTonalSpot {
+		s.Config.UI.ColorVariant = ""
+	} else {
+		s.Config.UI.ColorVariant = key
+	}
+	if s.DisableIO || s.Config.Path == "" {
+		return
+	}
+	if err := s.Config.Save(); err != nil {
+		s.Toast("保存配色偏好失败：" + err.Error())
+	}
+}
+
+// SetColorSource 切换配色来源（品牌靛蓝 / 莫奈取色 / 跟随系统强调色）并立即持久化。
+func (s *State) SetColorSource(src theme.ColorSource) {
+	s.ColorSource = theme.NormalizeColorSource(string(src))
+	s.persistColorPreferences()
+}
+
+// SetSeedColor 应用指定莫奈种子色并自动切换为莫奈取色模式。
+func (s *State) SetSeedColor(c ui.Color) {
+	if c.A == 0 {
+		return
+	}
+	s.SeedColor = ui.RGBA(c.R, c.G, c.B, 1)
+	s.ColorSource = theme.ColorSourceMonet
+	s.persistColorPreferences()
+}
+
+// SetColorVariant 切换莫奈色彩风格（标准/表现力/鲜活/还原/克制）。
+// 若当前仍处于默认品牌靛蓝，自动切入莫奈动态模式使风格切换立即可见。
+func (s *State) SetColorVariant(v tokens.Variant) {
+	s.ColorVariant = v
+	if s.ColorSource == theme.ColorSourceBrand {
+		s.ColorSource = theme.ColorSourceMonet
+		if s.SeedColor.A == 0 {
+			s.SeedColor = theme.BrandSeedColor
+		}
+	}
+	s.persistColorPreferences()
+}
+
+// ResetBrandTheme 一键恢复 BetterHRBUST 默认品牌靛蓝配色与标准风格。
+func (s *State) ResetBrandTheme() {
+	s.ColorSource = theme.ColorSourceBrand
+	s.SeedColor = theme.BrandSeedColor
+	s.ColorVariant = tokens.TonalSpot
+	s.persistColorPreferences()
+}
+
+// PickMonetImage 打开系统文件选择器读取图片并提取莫奈色板。
+func (s *State) PickMonetImage() {
+	if s.OpenFile == nil {
+		s.Toast("当前环境不支持打开图片选择器")
+		return
+	}
+	s.runAsync(func() {
+		paths, err := s.OpenFile(mygo.OpenDialogOptions{
+			Title: "选择壁纸或图片提取莫奈配色",
+			Filters: []mygo.FileFilter{
+				{Name: "图片文件", Extensions: []string{"png", "jpg", "jpeg", "webp", "gif"}},
+			},
+		})
+		if err != nil {
+			s.Dispatch(func() {
+				s.Toast("选择图片失败：" + err.Error())
+			})
+			return
+		}
+		if len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
+			return
+		}
+		pal, err := theme.ExtractMonetPaletteFromFile(paths[0])
+		if err != nil {
+			s.Dispatch(func() {
+				s.Toast("图片取色失败：" + err.Error())
+			})
+			return
+		}
+		s.Dispatch(func() {
+			s.ExtractedPalette = pal
+			if len(pal) > 0 {
+				s.SetSeedColor(pal[0])
+				s.Toast(fmt.Sprintf("已从图片提取 %d 个莫奈候选色并应用 %s", len(pal), theme.FormatHexColor(pal[0])))
+			}
+		})
+	})
 }
 
 // SetThemeMode 切换主题模式并按需落盘。
@@ -953,6 +1111,21 @@ func (s *State) SaveSettings() (err error) {
 	next.LLM.AutoFillCaptcha = s.Settings.AutoFillCaptcha
 	next.UI.Theme = s.ThemeMode.configValue()
 	next.UI.Sidebar = s.SidebarExpanded
+	if src := theme.NormalizeColorSource(string(s.ColorSource)); src == theme.ColorSourceBrand {
+		next.UI.ColorSource = ""
+	} else {
+		next.UI.ColorSource = string(src)
+	}
+	if s.SeedColor.A > 0 && (s.ColorSource != theme.ColorSourceBrand || s.SeedColor != theme.BrandSeedColor) {
+		next.UI.SeedColor = theme.FormatHexColor(s.SeedColor)
+	} else {
+		next.UI.SeedColor = ""
+	}
+	if key := theme.KeyForVariant(s.ColorVariant); key == config.ColorVariantTonalSpot {
+		next.UI.ColorVariant = ""
+	} else {
+		next.UI.ColorVariant = key
+	}
 	next = next.Normalized()
 
 	if !s.DisableIO {
