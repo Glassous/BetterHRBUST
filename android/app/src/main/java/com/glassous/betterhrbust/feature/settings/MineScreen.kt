@@ -772,9 +772,6 @@ fun MineScreen(
                                     onClick = {
                                         coroutineScope.launch {
                                             updateRepo.check()
-                                            if (updateRepo.state.value is UpdateState.Available) {
-                                                showUpdateDialog = true
-                                            }
                                         }
                                     },
                                     enabled = !isCheckingUpdate
@@ -849,8 +846,45 @@ fun MineScreen(
                                         publishedDate = available.publishedDate,
                                         notes = available.notes,
                                         onDownload = { openReleasePageSafe(context, available.releaseUrl) },
+                                        onIgnore = {
+                                            coroutineScope.launch {
+                                                updateRepo.ignoreVersion(available.latestVersion)
+                                                showUpdateDialog = false
+                                            }
+                                        },
                                         onDismiss = { showUpdateDialog = false }
                                     )
+                                }
+                            }
+
+                            if (debugBuild) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                updateRepo.triggerMockUpdate(silent = false)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("模拟新版本（调试）", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                updateRepo.triggerMockUpdate(silent = true)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("模拟启动检测", fontSize = 12.sp)
+                                    }
                                 }
                             }
                     }

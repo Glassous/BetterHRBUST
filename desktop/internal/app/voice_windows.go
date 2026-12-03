@@ -30,17 +30,17 @@ var (
 )
 
 const (
-	waveMapper     = ^uintptr(0) // WAVE_MAPPER = (UINT)-1
-	waveFormatPCM  = 1
-	callbackEvent  = 0x00050000
-	whdrDone       = 0x00000001
-	voiceSampleHz  = 16000
-	voiceChannels  = 1
-	voiceBits      = 16
-	voiceMaxSecs   = 120
-	voiceMaxBytes  = 7 * 1024 * 1024
-	voiceBufCount  = 4
-	voiceBufBytes  = 3200 // 100ms @ 16kHz 16-bit mono
+	waveMapper    = ^uintptr(0) // WAVE_MAPPER = (UINT)-1
+	waveFormatPCM = 1
+	callbackEvent = 0x00050000
+	whdrDone      = 0x00000001
+	voiceSampleHz = 16000
+	voiceChannels = 1
+	voiceBits     = 16
+	voiceMaxSecs  = 120
+	voiceMaxBytes = 7 * 1024 * 1024
+	voiceBufCount = 4
+	voiceBufBytes = 3200 // 100ms @ 16kHz 16-bit mono
 )
 
 type waveFormatEx struct {

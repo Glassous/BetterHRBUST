@@ -271,28 +271,28 @@ type State struct {
 	ClearCacheConfirmOpen bool
 
 	// 各页面状态
-	Login           LoginFormState
-	Timetable       TimetableUIState
-	TimetableEdit   TimetableEditState
-	Overrides       TimetableOverridesState
-	NoticeImport    NoticeState
-	Academic        AcademicUIState
-	PlanCourses     PlanCoursesUIState
-	Portal          PortalUIState
-	Settings        SettingsDraft
-	AI              AIState
-	Classroom       ClassroomState
-	Evaluation      EvaluationState
-	Process         ProcessState
-	Resources       ResourceState
-	CourseSearch    CatalogSearchState
-	SkillTests      LoadState[campus.SkillTestScores]
-	Feedback        FeedbackState
+	Login                LoginFormState
+	Timetable            TimetableUIState
+	TimetableEdit        TimetableEditState
+	Overrides            TimetableOverridesState
+	NoticeImport         NoticeState
+	Academic             AcademicUIState
+	PlanCourses          PlanCoursesUIState
+	Portal               PortalUIState
+	Settings             SettingsDraft
+	AI                   AIState
+	Classroom            ClassroomState
+	Evaluation           EvaluationState
+	Process              ProcessState
+	Resources            ResourceState
+	CourseSearch         CatalogSearchState
+	SkillTests           LoadState[campus.SkillTestScores]
+	Feedback             FeedbackState
 	Update               LoadState[update.CheckResult]
 	UpdateCheckedAt      int64
 	UpdateDialogOpen     bool
 	IgnoredUpdateVersion string
-	CLI             CLIInfo
+	CLI                  CLIInfo
 	// 学籍档案隐私开关与照片异步加载。
 	ProfileReveal   bool
 	ProfilePhoto    LoadState[[]byte]

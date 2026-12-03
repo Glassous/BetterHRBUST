@@ -32,6 +32,7 @@ fun UpdateDialog(
     publishedDate: String,
     notes: String,
     onDownload: () -> Unit,
+    onIgnore: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     GlassDialog(
@@ -84,16 +85,12 @@ fun UpdateDialog(
                     }
                 }
 
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 380.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     if (notes.isBlank()) {
                         Text(
@@ -106,17 +103,18 @@ fun UpdateDialog(
                     }
                 }
 
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onIgnore != null) {
+                        TextButton(onClick = onIgnore) {
+                            Text("忽略此版本")
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) {
                         Text("稍后")
                     }

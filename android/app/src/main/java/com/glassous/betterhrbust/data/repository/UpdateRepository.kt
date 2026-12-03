@@ -44,6 +44,7 @@ class UpdateRepository(
         private const val RELEASE_API =
             "https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest"
         const val RELEASES_PAGE = "https://github.com/Glassous/BetterHRBUST/releases"
+        private const val USE_MOCK_UPDATE_FOR_TEST = false
     }
 
     private val client = OkHttpClient.Builder()
@@ -56,6 +57,9 @@ class UpdateRepository(
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
+    private val _showGlobalPrompt = MutableStateFlow(false)
+    val showGlobalPrompt: StateFlow<Boolean> = _showGlobalPrompt
+
     /** 检测互斥：并发触发时后到者直接返回，避免重复请求 */
     private val checkMutex = Mutex()
 
@@ -67,23 +71,57 @@ class UpdateRepository(
         val publishedDate: String
     )
 
+    fun dismissPrompt() {
+        _showGlobalPrompt.value = false
+    }
+
+    suspend fun ignoreVersion(version: String) {
+        prefs.setIgnoredUpdateVersion(version)
+        _showGlobalPrompt.value = false
+    }
+
     /**
-     * 启动时静默检测：今天已检测过则跳过。
-     * 失败或「已是最新」都不改变界面，仅在有新版本时进入 Available 态。
+     * 调试用：注入一条模拟新版本数据，便于测试全局更新弹窗与「忽略此版本」流程。
+     * @param silent true 模拟启动静默检测（若已忽略 9.9.0 则不弹窗）；false 模拟手动触发（清除忽略并弹窗）
+     */
+    suspend fun triggerMockUpdate(silent: Boolean = false) {
+        val isDebug = (com.glassous.betterhrbust.BetterHrbustApp.instance.applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!isDebug) return
+        if (!silent) {
+            prefs.setIgnoredUpdateVersion("")
+        }
+        val mockVersion = "9.9.0"
+        _state.value = UpdateState.Available(
+            currentVersion = currentVersion,
+            latestVersion = mockVersion,
+            notes = "### 模拟新版本 v$mockVersion\n\n- 全局版本更新弹窗提醒\n- 支持「忽略此版本」，手动检查更新后恢复提醒\n- 仅用于调试测试",
+            releaseUrl = RELEASES_PAGE,
+            publishedDate = "2026-12-04"
+        )
+        val ignored = prefs.preferencesFlow.firstOrNull()?.ignoredUpdateVersion.orEmpty()
+        if (!silent || mockVersion != ignored) {
+            _showGlobalPrompt.value = true
+        }
+    }
+
+    /**
+     * 启动时自动静默检测（不可关闭）；若发现未忽略的新版本则触发全局弹窗。
      */
     suspend fun checkIfNeeded() {
-        val snapshot = prefs.preferencesFlow.firstOrNull() ?: return
-        if (isSameDay(snapshot.lastUpdateCheckAt, System.currentTimeMillis())) return
         check(silent = true)
     }
 
     /**
      * 执行一次更新检测
-     * @param silent 静默检测（启动时）：无更新/失败均不改变界面状态
+     * @param silent 静默检测（启动时）：无更新/失败均不改变界面状态；手动检测时取消忽略记录
      */
     suspend fun check(silent: Boolean = false) {
         if (!checkMutex.tryLock()) return
         try {
+            if (!silent) {
+                prefs.setIgnoredUpdateVersion("")
+            }
             _state.value = UpdateState.Checking
             val release = fetchLatestRelease()
             prefs.setLastUpdateCheckAt(System.currentTimeMillis())
@@ -97,6 +135,10 @@ class UpdateRepository(
                         releaseUrl = release.releaseUrl,
                         publishedDate = release.publishedDate
                     )
+                    val ignored = prefs.preferencesFlow.firstOrNull()?.ignoredUpdateVersion.orEmpty()
+                    if (!silent || release.version != ignored) {
+                        _showGlobalPrompt.value = true
+                    }
                 }
                 // 静默检测无更新：保持初始态，避免用户尚未主动查询就看到结果
                 silent -> if (_state.value !is UpdateState.Available) {
@@ -120,6 +162,14 @@ class UpdateRepository(
 
     /** 请求 GitHub 最新 Release；仓库暂无 Release（404）或 tag 无法解析出版本号时返回 null */
     private suspend fun fetchLatestRelease(): ReleasePayload? = withContext(Dispatchers.IO) {
+        if (USE_MOCK_UPDATE_FOR_TEST) {
+            return@withContext ReleasePayload(
+                version = "9.9.0",
+                notes = "### 模拟新版本 v9.9.0\n\n- 全局版本更新弹窗提醒\n- 支持「忽略此版本」，手动检查更新后恢复提醒\n- 仅用于调试测试",
+                releaseUrl = RELEASES_PAGE,
+                publishedDate = "2026-12-04"
+            )
+        }
         val request = Request.Builder()
             .url(RELEASE_API)
             .header("Accept", "application/vnd.github+json")

@@ -47,8 +47,10 @@ data class AppPreferences(
     val sessionExpired: Boolean = false,
     /** 真实姓名（供概览页在档案缓存缺失时兜底展示，避免回退为占位文案） */
     val realName: String = "",
-    /** 上次版本更新检测时间（毫秒时间戳），用于启动静默检测的"按天节流" */
+    /** 上次版本更新检测时间（毫秒时间戳） */
     val lastUpdateCheckAt: Long = 0L,
+    /** 用户已忽略的更新版本号（自动检测时不弹窗提醒，手动检测后清除） */
+    val ignoredUpdateVersion: String = "",
     /** 导航坞折叠态（用户手动在坞内展开 / 折叠后持久化，冷启动沿用） */
     val navigationDockCollapsed: Boolean = false,
     /** 节能模式（默认关闭；开启后禁用液态玻璃与半透明效果，全部回退为完全不透明材质） */
@@ -104,6 +106,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         // 新的「记住密码」改用 KEY_SAVED_CREDENTIAL（只存混淆后的密文）
         private val KEY_SAVED_PASSWORD = stringPreferencesKey("saved_password")
         private val KEY_LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        private val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         private val KEY_NAVIGATION_DOCK_COLLAPSED = booleanPreferencesKey("navigation_dock_collapsed")
         private val KEY_POWER_SAVING_MODE = booleanPreferencesKey("power_saving_mode")
         private val KEY_CLASS_ISLAND_REMINDER = booleanPreferencesKey("class_island_reminder")
@@ -162,6 +165,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             sessionExpired = prefs[KEY_SESSION_EXPIRED] ?: false,
             realName = prefs[KEY_REAL_NAME] ?: "",
             lastUpdateCheckAt = prefs[KEY_LAST_UPDATE_CHECK_AT] ?: 0L,
+            ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: "",
             navigationDockCollapsed = prefs[KEY_NAVIGATION_DOCK_COLLAPSED] ?: false,
             powerSavingMode = prefs[KEY_POWER_SAVING_MODE] ?: false,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
@@ -276,11 +280,20 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
-    /** 记录上一次版本更新检测时间（毫秒时间戳，用于启动静默检测的按天节流） */
+    /** 记录上一次版本更新检测时间（毫秒时间戳） */
     suspend fun setLastUpdateCheckAt(timestamp: Long) {
         store.edit { prefs ->
             if (timestamp <= 0L) prefs.remove(KEY_LAST_UPDATE_CHECK_AT)
             else prefs[KEY_LAST_UPDATE_CHECK_AT] = timestamp
+        }
+    }
+
+    /** 记录或清除已忽略的更新版本号 */
+    suspend fun setIgnoredUpdateVersion(version: String) {
+        val trimmed = version.trim()
+        store.edit { prefs ->
+            if (trimmed.isEmpty()) prefs.remove(KEY_IGNORED_UPDATE_VERSION)
+            else prefs[KEY_IGNORED_UPDATE_VERSION] = trimmed
         }
     }
 

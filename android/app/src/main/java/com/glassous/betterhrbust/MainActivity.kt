@@ -562,6 +562,35 @@ fun MainAppScaffold(
     BackHandler(enabled = showReLogin) {
         showReLogin = false
     }
+
+    val globalUpdateState by updateRepo.state.collectAsState()
+    val showGlobalUpdateDialog by updateRepo.showGlobalPrompt.collectAsState()
+    val availableUpdate = globalUpdateState as? com.glassous.betterhrbust.core.model.UpdateState.Available
+    if (showGlobalUpdateDialog && availableUpdate != null) {
+        com.glassous.betterhrbust.feature.settings.UpdateDialog(
+            currentVersion = availableUpdate.currentVersion,
+            latestVersion = availableUpdate.latestVersion,
+            publishedDate = availableUpdate.publishedDate,
+            notes = availableUpdate.notes,
+            onDownload = {
+                val url = availableUpdate.releaseUrl.ifBlank {
+                    com.glassous.betterhrbust.data.repository.UpdateRepository.RELEASES_PAGE
+                }
+                runCatching {
+                    appContext.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    )
+                }
+                updateRepo.dismissPrompt()
+            },
+            onIgnore = {
+                syncScope.launch {
+                    updateRepo.ignoreVersion(availableUpdate.latestVersion)
+                }
+            },
+            onDismiss = { updateRepo.dismissPrompt() }
+        )
+    }
 }
 
 /** 重新登录覆盖层的滑入 / 滑出时长（毫秒）。 */
