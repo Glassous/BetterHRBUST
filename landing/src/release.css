@@ -37,8 +37,13 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-padding-top: 96px;
+#main,
+#overview,
+.feature-row,
+#downloads,
+#faq,
+#guide {
+  scroll-margin-top: 96px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -260,7 +265,7 @@ p {
   .toc-fab {
     position: fixed;
     right: 20px;
-    bottom: 24px;
+    bottom: 80px;
     z-index: 35;
     display: inline-flex;
     align-items: center;
@@ -557,6 +562,7 @@ p {
 
 .hero-meta {
   display: flex;
+  align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 16px;
@@ -568,6 +574,24 @@ p {
 .hero-meta span + span {
   border-left: 1px solid var(--line);
   padding-left: 16px;
+}
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.hero-badge:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(63, 211, 245, 0.16);
+}
+
+.hero-badge img {
+  display: block;
+  width: 200px;
+  height: 28px;
 }
 
 .scroll-cue {
@@ -1082,7 +1106,8 @@ dialog.lightbox::backdrop {
   color: var(--muted);
   line-height: 1.65;
   margin: 0;
-  flex: 1;
+  /* 预留三行描述，避免同排卡片因行数不同把要求文字与按钮推错位 */
+  min-height: calc(3 * 1.65em);
 }
 
 .download-card small {
@@ -1090,6 +1115,8 @@ dialog.lightbox::backdrop {
   color: var(--muted);
   display: block;
   margin: 16px 0;
+  /* 预留两行（12px × 1.5），与 Linux 卡片两行要求文字等高 */
+  min-height: 36px;
 }
 
 .download-card-actions {
@@ -1139,14 +1166,78 @@ dialog.lightbox::backdrop {
 }
 
 .download-note {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 56px 0 0;
+  padding: 10px 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--wash);
   color: var(--muted);
-  margin-top: 32px;
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .download-note a {
-  text-decoration: underline;
-  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.download-note a::after {
+  content: '↗';
+  font-size: 12px;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.download-note a:hover {
+  color: var(--ink);
+}
+
+.download-note a:hover::after {
+  transform: translate(2px, -2px);
+}
+
+/* 右下角常驻回到顶部按钮 */
+.back-to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 10px 28px -14px rgba(17, 20, 24, 0.45);
+  transition: border-color 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.back-to-top:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px -14px rgba(17, 20, 24, 0.5);
+}
+
+.back-to-top:active {
+  transform: scale(0.96);
+}
+
+.back-to-top svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* 常见问题 FAQ */

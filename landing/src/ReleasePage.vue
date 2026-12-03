@@ -6,10 +6,14 @@ import {
   ANDROID_APK,
   DESKTOP_ALL,
   GITHUB_REPO,
+  LINUX_ARM64_DEB,
+  LINUX_ARM64_RPM,
   LINUX_DEB,
   LINUX_RPM,
   RELEASES,
   USERSCRIPT,
+  WINDOWS_ARM64_PORTABLE,
+  WINDOWS_ARM64_SETUP,
   WINDOWS_PORTABLE,
   WINDOWS_SETUP
 } from './links.js'
@@ -26,9 +30,9 @@ const letters = Array.from('BetterHRBUST')
 const ghostLines = ['校园日常，清晰有序', '多端同源，本地优先', '把注意力，留给学习']
 
 let motion
-let tocObserver
 let heroObserver
 let revealObserver
+let scrollFrame
 
 const dark = ref(false)
 const release = ref(null)
@@ -153,12 +157,14 @@ const platforms = [
     key: 'windows',
     logo: 'Windows_logo.svg',
     description: '独立桌面应用，内置本地反向代理与 BetterHRBUSTCLI / TUI，离线可查。',
-    requirement: 'Windows 10 / 11 (x64)',
+    requirement: 'Windows 10 / 11 (x64 / ARM64)',
     primaryLabel: '下载安装版',
-    pattern: /windows.*setup\.exe$/i,
+    pattern: /windows-setup\.exe$/i,
     fallbackHref: WINDOWS_SETUP,
     subLinks: [
-      { label: '便携版 ZIP', pattern: /windows.*portable\.zip$/i, fallback: WINDOWS_PORTABLE },
+      { label: '便携版 ZIP', pattern: /windows-portable\.zip$/i, fallback: WINDOWS_PORTABLE },
+      { label: 'ARM64 安装版', pattern: /windows-arm64-setup\.exe$/i, fallback: WINDOWS_ARM64_SETUP },
+      { label: 'ARM64 便携版', pattern: /windows-arm64-portable\.zip$/i, fallback: WINDOWS_ARM64_PORTABLE },
       { label: '全平台整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
     ]
   },
@@ -167,13 +173,15 @@ const platforms = [
     key: 'linux',
     logo: 'Linux_logo.svg',
     description: '提供 deb 与 rpm 双格式安装包，内置同源内核、本地代理与终端程序。',
-    requirement: 'Debian / Ubuntu / Fedora / openSUSE',
+    requirement: 'Debian / Ubuntu / Fedora / openSUSE · x86_64 / ARM64',
     primaryLabel: '下载全平台整合包',
     pattern: /desktop-all\.zip$/i,
     fallbackHref: DESKTOP_ALL,
     subLinks: [
-      { label: '.deb 安装包', pattern: /linux.*\.deb$/i, fallback: LINUX_DEB },
-      { label: '.rpm 安装包', pattern: /linux.*\.rpm$/i, fallback: LINUX_RPM }
+      { label: '.deb 安装包', pattern: /linux-amd64\.deb$/i, fallback: LINUX_DEB },
+      { label: '.rpm 安装包', pattern: /linux-x86_64\.rpm$/i, fallback: LINUX_RPM },
+      { label: 'ARM64 .deb', pattern: /linux-arm64\.deb$/i, fallback: LINUX_ARM64_DEB },
+      { label: 'ARM64 .rpm', pattern: /linux-aarch64\.rpm$/i, fallback: LINUX_ARM64_RPM }
     ]
   },
   {
@@ -310,6 +318,30 @@ function onDialogClick(event) {
   if (!inside) dialog.close()
 }
 
+function syncActiveSection() {
+  scrollFrame = undefined
+  const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 70
+  const marker = headerHeight + Math.min(window.innerHeight * 0.18, 160)
+  let current = tocItems[0].id
+
+  for (const { id } of tocItems) {
+    const section = document.getElementById(id)
+    if (section && section.getBoundingClientRect().top <= marker) current = id
+  }
+
+  activeSection.value = current
+}
+
+function onScroll() {
+  if (scrollFrame !== undefined) return
+  scrollFrame = requestAnimationFrame(syncActiveSection)
+}
+
+function scrollToTop() {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+}
+
 onMounted(async () => {
   try {
     dark.value = localStorage.getItem('betterhrbust-site-theme') === 'dark'
@@ -327,23 +359,11 @@ onMounted(async () => {
 
 onMounted(() => {
   window.addEventListener('keydown', onTocKeydown)
-  if (typeof IntersectionObserver !== 'undefined') {
-    tocObserver = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
-        if (visible.length > 0) {
-          activeSection.value = visible[0].target.id
-        }
-      },
-      { rootMargin: '-20% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] }
-    )
-    tocItems.forEach(({ id }) => {
-      const el = document.getElementById(id)
-      if (el) tocObserver.observe(el)
-    })
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll)
+  syncActiveSection()
 
+  if (typeof IntersectionObserver !== 'undefined') {
     const heroEl = pageRoot.value?.querySelector('.hero')
     if (heroEl) {
       heroObserver = new IntersectionObserver(
@@ -446,7 +466,6 @@ onMounted(() => {
       gsap.from('.download-card', {
         y: 32,
         opacity: 0,
-        stagger: 0.1,
         duration: 0.7,
         scrollTrigger: { trigger: '.download-grid', start: 'top 85%', once: true }
       })
@@ -483,8 +502,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onTocKeydown)
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', onScroll)
+  if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
   motion?.revert()
-  tocObserver?.disconnect()
   heroObserver?.disconnect()
   revealObserver?.disconnect()
 })
@@ -499,7 +520,7 @@ onUnmounted(() => {
       BetterHRBUST
     </a>
     <nav aria-label="主要导航">
-      <a href="#features" class="hide-mobile">功能</a>
+      <a href="#overview" class="hide-mobile">功能</a>
       <a href="#downloads">下载</a>
       <a href="#faq" class="hide-mobile">FAQ</a>
       <a href="#guide" class="hide-mobile">使用指南</a>
@@ -617,9 +638,22 @@ onUnmounted(() => {
         <div class="hero-meta">
           <span>开源 · MIT</span>
           <span>Windows · Linux / Android / TUI / 油猴</span>
+          <a
+            class="hero-badge"
+            href="https://awesomemygo.dev/apps/betterhrbust"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <img
+              src="https://awesomemygo.dev/badge.svg"
+              alt="Featured on Awesome My Go"
+              width="200"
+              height="28"
+            />
+          </a>
         </div>
       </div>
-      <a class="scroll-cue" href="#features">
+      <a class="scroll-cue" href="#overview">
         <span class="mouse"></span>
         向下探索
       </a>
@@ -876,7 +910,7 @@ onUnmounted(() => {
       </div>
 
       <p class="download-note">
-        便携版、历史版本和更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版 ↗</a>
+        便携版、历史版本和更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版</a>
       </p>
     </section>
 
@@ -955,6 +989,19 @@ onUnmounted(() => {
       </a>
     </div>
   </footer>
+
+  <button type="button" class="back-to-top" aria-label="回到顶部" @click="scrollToTop">
+    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path
+        d="M10 16V4M4.5 9.5 10 4l5.5 5.5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
 
   <dialog
     ref="lightboxRef"

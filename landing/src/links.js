@@ -7,8 +7,12 @@ export const RELEASES = `${GITHUB_REPO}/releases`
 export const DESKTOP_ALL = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-desktop-all.zip`
 export const WINDOWS_SETUP = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-windows-setup.exe`
 export const WINDOWS_PORTABLE = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-windows-portable.zip`
+export const WINDOWS_ARM64_SETUP = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-windows-arm64-setup.exe`
+export const WINDOWS_ARM64_PORTABLE = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-windows-arm64-portable.zip`
 export const LINUX_DEB = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-linux-amd64.deb`
 export const LINUX_RPM = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-linux-x86_64.rpm`
+export const LINUX_ARM64_DEB = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-linux-arm64.deb`
+export const LINUX_ARM64_RPM = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-linux-aarch64.rpm`
 export const ANDROID_APK = `${RELEASES}/latest/download/BetterHRBUST-1.8.0-android.apk`
 
 export const USERSCRIPT =

@@ -22,13 +22,22 @@ const server = createServer((req, res) => {
     for (const viewport of [{ width: 1440, height: 1050 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
       page.on('pageerror', error => errors.push(error.message));
+      await page.route('https://awesomemygo.dev/badge.svg', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="28" viewBox="0 0 200 28"><rect width="200" height="28" rx="6" fill="#3fd3f5"/></svg>'
+      }));
       await page.route('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', route => route.fulfill({
         contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.8.0', assets: [
           { name: 'BetterHRBUST-1.8.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-android.apk' },
           { name: 'BetterHRBUST-1.8.0-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-windows-setup.exe' },
+          { name: 'BetterHRBUST-1.8.0-windows-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-windows-portable.zip' },
+          { name: 'BetterHRBUST-1.8.0-windows-arm64-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-windows-arm64-setup.exe' },
+          { name: 'BetterHRBUST-1.8.0-windows-arm64-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-windows-arm64-portable.zip' },
           { name: 'BetterHRBUST-1.8.0-desktop-all.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-desktop-all.zip' },
           { name: 'BetterHRBUST-1.8.0-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-linux-amd64.deb' },
-          { name: 'BetterHRBUST-1.8.0-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-linux-x86_64.rpm' }
+          { name: 'BetterHRBUST-1.8.0-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-linux-x86_64.rpm' },
+          { name: 'BetterHRBUST-1.8.0-linux-arm64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-linux-arm64.deb' },
+          { name: 'BetterHRBUST-1.8.0-linux-aarch64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.8.0/BetterHRBUST-1.8.0-linux-aarch64.rpm' }
         ] })
       }));
       await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
@@ -40,7 +49,13 @@ const server = createServer((req, res) => {
       assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true, '子路径下图片必须正确加载');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '不得出现横向溢出');
       assert.match(await page.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), /releases\/download\/v1\.8\.0\/.*\.apk$/);
-      assert.match(await page.getByRole('link', { name: '.deb 安装包' }).getAttribute('href'), /releases\/download\/v1\.8\.0\/.*\.deb$/);
+      assert.match(await page.getByRole('link', { name: '.deb 安装包' }).getAttribute('href'), /releases\/download\/v1\.8\.0\/BetterHRBUST-1\.8\.0-linux-amd64\.deb$/);
+      assert.match(await page.getByRole('link', { name: 'ARM64 安装版' }).getAttribute('href'), /windows-arm64-setup\.exe$/);
+      assert.match(await page.getByRole('link', { name: 'ARM64 便携版' }).getAttribute('href'), /windows-arm64-portable\.zip$/);
+      assert.match(await page.getByRole('link', { name: 'ARM64 .deb' }).getAttribute('href'), /linux-arm64\.deb$/);
+      assert.match(await page.getByRole('link', { name: 'ARM64 .rpm' }).getAttribute('href'), /linux-aarch64\.rpm$/);
+      assert.equal(await page.locator('.hero-badge').getAttribute('href'), 'https://awesomemygo.dev/apps/betterhrbust');
+      assert.equal(await page.locator('.hero-badge img').getAttribute('src'), 'https://awesomemygo.dev/badge.svg');
       assert.ok(await page.locator('.page-toc').count() === 1, '目录元素必须存在');
       await page.getByRole('button', { name: '切换深色主题' }).click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
@@ -78,6 +93,25 @@ const server = createServer((req, res) => {
       assert.equal(await page.locator('.feature-copy .tags').filter({ hasText: '每周课表' }).count(), 0);
       await page.getByRole('button', { name: '切换浅色主题' }).click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      const navCases = viewport.width > 800
+        ? [['#overview', '概览工作台'], ['#downloads', '下载客户端'], ['#faq', '常见问题'], ['#guide', '使用指南']]
+        : [['#downloads', '下载客户端']];
+      for (const [hash, activeText] of navCases) {
+        await page.locator(`.site-header a[href="${hash}"]`).click();
+        await page.waitForFunction(expectedHash => location.hash === expectedHash, hash);
+        const position = await page.evaluate(expectedHash => {
+          const target = document.getElementById(expectedHash.slice(1));
+          const header = document.querySelector('.site-header');
+          return {
+            top: target.getBoundingClientRect().top,
+            headerBottom: header.getBoundingClientRect().bottom,
+            active: document.querySelector('.toc-link.active')?.textContent?.trim()
+          };
+        }, hash);
+        assert.ok(position.top >= position.headerBottom, `${hash} 不得被顶栏遮挡`);
+        assert.ok(Math.abs(position.top - 96) < 2, `${hash} 应定位到顶栏下方`);
+        assert.equal(position.active, activeText, `${hash} 的目录高亮不得停留在上一节`);
+      }
       const desktopSrcsLight = await page.locator('.desktop-media img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src')));
       assert.deepEqual(desktopSrcsLight, [
         './screenshots/desktop-dashboard-light.png',
