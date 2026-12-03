@@ -148,7 +148,7 @@ func renderOne(themeName theme.Name, screenID ui.ID, openChat bool) string {
 		},
 	})
 	snapshot := model.New(tmpDir, tmpDir+"/storage.json", true, "", 8192, raw)
-	service := query.New(snapshot, clock, "1.7.0")
+	service := query.New(snapshot, clock, "1.8.0")
 	service.GeneratedAt = time.Date(2026, 10, 9, 9, 0, 0, 0, clock.Location)
 
 	settings := config.Default()
@@ -163,7 +163,7 @@ func renderOne(themeName theme.Name, screenID ui.ID, openChat bool) string {
 		Service:       service,
 		Toolset:       query.NewToolset(service),
 		Config:        settings,
-		Version:       "1.7.0",
+		Version:       "1.8.0",
 		Clock:         clock,
 		Themes:        ui.NewThemeState(theme.New(themeName, theme.TierUnicode)),
 		Readiness:     service.Readiness(),

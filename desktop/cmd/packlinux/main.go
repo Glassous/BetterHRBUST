@@ -47,7 +47,7 @@ func main() {
 	flag.StringVar(&opts.CLIPath, "cli", "", "BetterHRBUSTCLI 可执行文件路径")
 	flag.StringVar(&opts.TUIPath, "tui", "", "BetterHRBUSTTUI 可执行文件路径")
 	flag.StringVar(&opts.InstallScript, "install-script", "", "install.sh 路径")
-	flag.StringVar(&opts.Version, "version", "1.7.0", "发布版本号")
+	flag.StringVar(&opts.Version, "version", "1.8.0", "发布版本号")
 	flag.StringVar(&opts.Arch, "arch", "amd64", "目标架构（amd64/arm64）")
 	flag.StringVar(&opts.OutDir, "out", "", "输出目录")
 	flag.Parse()
