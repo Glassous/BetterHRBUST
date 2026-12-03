@@ -14,6 +14,7 @@
   <a href="./desktop/"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6.svg" alt="Platform" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop-native.yml"><img src="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-desktop-native.yml/badge.svg" alt="Desktop CI" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-userscript.yml"><img src="https://github.com/Glassous/BetterHRBUST/actions/workflows/build-userscript.yml/badge.svg" alt="Userscript CI" /></a>
+  <a href="https://awesomemygo.dev/apps/betterhrbust"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo" /></a>
 </p>
 
 <!-- 快捷下载：发版时请把下方 releases/latest/download 链接中的版本号（1.7.0）同步替换为新版本 -->
