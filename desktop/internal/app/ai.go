@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/egoist/mygo/ui"
@@ -63,10 +65,14 @@ type AIState struct {
 	streamID          int
 }
 
-func chatToolDefinitions(toolset *query.Toolset) []llm.Tool {
+func chatToolDefinitions(toolset *query.Toolset, sendProfile ...bool) []llm.Tool {
+	allowProfile := len(sendProfile) == 0 || sendProfile[0]
 	source := toolset.Definitions()
 	definitions := make([]llm.Tool, 0, len(source))
 	for _, definition := range source {
+		if !allowProfile && definition.Function.Name == "query_profile" {
+			continue
+		}
 		definitions = append(definitions, llm.Tool{
 			Type: definition.Type,
 			Function: llm.ToolFunction{
@@ -232,6 +238,33 @@ func (s *State) ToggleAIConsent(consent bool) {
 	}
 }
 
+// ClearAIKey 清空本地保存的 API Key 并持久化。
+func (s *State) ClearAIKey() {
+	s.Settings.AIAPIKey = ""
+	if err := s.SaveSettings(); err != nil {
+		s.Toast("清除 API Key 失败：" + err.Error())
+	}
+}
+
+// ResetAISettings 恢复 AI 配置默认值（保留当前教务地址与主题）。
+func (s *State) ResetAISettings() {
+	def := config.DefaultDesktopAI()
+	s.Settings.AIEnabled = def.Enabled
+	s.Settings.AIConsent = def.Consent
+	s.Settings.AIBaseURL = def.BaseURL
+	s.Settings.AIModel = def.Model
+	s.Settings.AIAPIKey = ""
+	s.Settings.AITemperature = def.Temperature
+	s.Settings.AIMaxToolRounds = def.MaxToolRounds
+	s.Settings.AITimeoutSecond = def.TimeoutSeconds
+	s.Settings.AISendProfile = def.SendProfile
+	s.Settings.AutoFillCaptcha = def.AutoFillCaptcha
+	s.Settings.AISilentLogin = def.SilentLogin
+	if err := s.SaveSettings(); err != nil {
+		s.Toast("恢复 AI 默认配置失败：" + err.Error())
+	}
+}
+
 // CancelAIStream 中止正在进行的流式回复。
 func (s *State) CancelAIStream() {
 	s.AI.streamID++
@@ -288,7 +321,7 @@ func (s *State) SendAIMessage(prompt string) {
 	session := llm.NewSession(
 		client,
 		tools,
-		chatToolDefinitions(tools),
+		chatToolDefinitions(tools, s.Config.LLM.SendProfile),
 		llm.DefaultSystemPrompt+"\n课表提案须由用户在客户端确认应用后才生效，生成提案后告知用户在卡片上核对。",
 		s.Config.LLM.MaxToolRounds,
 	)
@@ -424,6 +457,79 @@ func (s *State) SolveLoginCaptcha() {
 			s.Login.Captcha = code
 			s.Toast("AI 已自动识别验证码：" + code)
 		})
+	}()
+}
+
+// TrySilentLogin 在启动时按需静默重新登录：
+// 仅当开启静默登录、AI 就绪且支持视觉、存在已保存账号密码且当前会话不可用时触发。
+// 最多尝试 3 次，失败不弹窗打扰用户。
+func (s *State) TrySilentLogin() {
+	if s.DisableIO || !s.Config.LLM.SilentLogin {
+		return
+	}
+	if s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
+		checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		valid := s.Campus.CheckSession(checkCtx)
+		cancel()
+		if valid {
+			return
+		}
+	}
+	username, password, ok := s.Campus.SavedCredential(s.Snapshot)
+	if !ok || username == "" || password == "" {
+		return
+	}
+	if ready, _ := s.Config.Ready(os.Getenv); !ready || !s.Config.SupportsVision() {
+		return
+	}
+	go func() {
+		for attempt := 0; attempt < 3; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			raw, err := s.Campus.Captcha(ctx)
+			if err != nil {
+				cancel()
+				continue
+			}
+			client := llm.NewClient(
+				s.Config.LLM.BaseURL,
+				s.Config.ResolvedAPIKey(os.Getenv),
+				s.Config.LLM.Model,
+				0,
+				25*time.Second,
+			)
+			code, err := llm.SolveCaptcha(ctx, client, raw)
+			if err != nil || code == "" {
+				cancel()
+				continue
+			}
+			res, err := s.Campus.Login(ctx, campus.LoginRequest{
+				Username: username,
+				Password: password,
+				Captcha:  code,
+				Remember: true,
+			})
+			cancel()
+			if err != nil {
+				if strings.Contains(err.Error(), "学号") || strings.Contains(err.Error(), "密码") ||
+					strings.Contains(err.Error(), "账号") || strings.Contains(err.Error(), "不存在") ||
+					strings.Contains(err.Error(), "锁定") || strings.Contains(err.Error(), "不一致") {
+					return
+				}
+				continue
+			}
+			syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
+			_, _ = s.Campus.Sync(syncCtx, campus.SyncOptions{Account: res.StudentNumber})
+			syncCancel()
+			s.Dispatch(func() {
+				s.Login.Username = username
+				s.Login.Password = password
+				s.Login.Remember = true
+				s.Login.Error = ""
+				s.ReloadSnapshot()
+				s.Navigate("dashboard")
+			})
+			return
+		}
 	}()
 }
 

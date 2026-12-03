@@ -21,6 +21,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 	data := s.Query.Plan(query.Options{Group: s.PlanCourses.PlanQuery})
 	prog := data.Progress
+	passedCodes, passedNames := passedPlanCourses(s)
 
 	pageContainer(c, &s.PlanScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
@@ -85,10 +86,12 @@ func buildPlanView(c *ui.Context, s *app.State) {
 			return
 		}
 
-		// 以 CategoryProgress 为每个课组补充准确完成度
+		// 以 CategoryProgress 为每个课组补充准确完成度与选课要求。
 		earnedByGroup := make(map[string]float64, len(prog.Categories))
+		categoryByGroup := make(map[string]academic.CategoryProgress, len(prog.Categories))
 		for _, cat := range prog.Categories {
 			earnedByGroup[cat.Name] = cat.Earned
+			categoryByGroup[cat.Name] = cat
 		}
 
 		for i, grp := range data.Groups {
@@ -96,9 +99,13 @@ func buildPlanView(c *ui.Context, s *app.State) {
 			if v, ok := earnedByGroup[grp.Name]; ok && v > 0 {
 				earned = v
 			}
+			required := grp.RequiredCredits
+			if cat, ok := categoryByGroup[grp.Name]; ok && cat.Required > 0 {
+				required = cat.Required
+			}
 			ratio := 0.0
-			if grp.RequiredCredits > 0 {
-				ratio = earned / grp.RequiredCredits
+			if required > 0 {
+				ratio = earned / required
 			}
 			theme.TonalSurfaceCard(c.Key(fmt.Sprintf("plan-grp-%d", i)), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
@@ -116,7 +123,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 								})
 							}
 						})
-						md3e.TextWith(c, fmt.Sprintf("%s / %s 学分", app.FormatCredits(earned), app.FormatCredits(grp.RequiredCredits)), md3e.TextOptions{
+						md3e.TextWith(c, fmt.Sprintf("%s / %s 学分", app.FormatCredits(earned), app.FormatCredits(required)), md3e.TextOptions{
 							Role:        tokens.LabelLarge,
 							Emphasized:  true,
 							Color:       cs.Primary,
@@ -126,6 +133,31 @@ func buildPlanView(c *ui.Context, s *app.State) {
 
 					md3e.LinearProgress(c.Key(fmt.Sprintf("plan-grp-bar-%d", i)), ratio, md3e.ProgressOptions{
 						Label: grp.Name + "学分进度",
+					})
+
+					reqText := fmt.Sprintf("要求修读 %s 学分", app.FormatCredits(required))
+					if cat, ok := categoryByGroup[grp.Name]; ok {
+						if cat.ElectiveCandidates != nil {
+							if *cat.ElectiveCandidates > 0 {
+								reqText += fmt.Sprintf(" · %d 选 4", *cat.ElectiveCandidates)
+							} else {
+								reqText += " · 需选 4 门"
+							}
+						} else if cat.RequiredCourses != nil && *cat.RequiredCourses > 0 {
+							reqText += fmt.Sprintf(" · 需修 %d 门", *cat.RequiredCourses)
+						}
+					}
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
+						md3e.LabelText(c, reqText, md3e.TextOptions{
+							Role:        tokens.LabelSmall,
+							Color:       cs.OnSurfaceVariant,
+							TabularNums: true,
+						})
+						md3e.LabelText(c, fmt.Sprintf("已获通过 %s 学分", app.FormatCredits(earned)), md3e.TextOptions{
+							Role:        tokens.LabelSmall,
+							Color:       cs.OnSurfaceVariant,
+							TabularNums: true,
+						})
 					})
 
 					if len(grp.Courses) > 0 {
@@ -151,6 +183,69 @@ func buildPlanView(c *ui.Context, s *app.State) {
 								})
 							}
 						})
+
+						if s.PlanCourses.ExpandedGroups == nil {
+							s.PlanCourses.ExpandedGroups = map[string]bool{}
+						}
+						expanded := s.PlanCourses.ExpandedGroups[grp.Name]
+						expandLabel := fmt.Sprintf("查看课组内课程（%d 门）", len(grp.Courses))
+						if expanded {
+							expandLabel = "收起课组课程明细"
+						}
+						if md3e.Button(c.Key(fmt.Sprintf("plan-expand-%d", i)), expandLabel, md3e.ButtonOptions{
+							Variant: md3e.ButtonText,
+							Size:    tokens.SizeXS,
+						}).Clicked() {
+							s.PlanCourses.ExpandedGroups[grp.Name] = !expanded
+						}
+
+						if expanded {
+							ui.Column(c).FillWidth().Gap(6).Children(func() {
+								for j, course := range grp.Courses {
+									passed := passedCodes[strings.TrimSpace(course.Code)] || passedNames[strings.TrimSpace(course.Name)]
+									meta := course.Code
+									if course.Property != "" {
+										if meta != "" {
+											meta += " · "
+										}
+										meta += course.Property
+									}
+									ui.Row(c.Key(fmt.Sprintf("plan-course-%d-%d", i, j))).
+										FillWidth().
+										Background(cs.SurfaceContainerLow).
+										Radius(theme.RadiusLarge).
+										Padding(8, 10, 8, 10).
+										Gap(8).
+										AlignItems(ui.Center).
+										Children(func() {
+											ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+												md3e.TextWith(c, course.Name, md3e.TextOptions{
+													Role:       tokens.LabelLarge,
+													Emphasized: true,
+													Color:      cs.OnSurface,
+													MaxLines:   1,
+												})
+												if meta != "" {
+													md3e.TextWith(c, meta, md3e.TextOptions{
+														Role:  tokens.LabelSmall,
+														Color: cs.OnSurfaceVariant,
+													})
+												}
+											})
+											md3e.TextWith(c, fmt.Sprintf("%s 学分", app.FormatCredits(course.Credit)), md3e.TextOptions{
+												Role:        tokens.LabelSmall,
+												Color:       cs.OnSurfaceVariant,
+												TabularNums: true,
+											})
+											if passed {
+												theme.StatusPill(c, "已通过", theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+											} else {
+												theme.StatusPill(c, "未修/未过", theme.StatusNeutral, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+											}
+										})
+								}
+							})
+						}
 					}
 				})
 			}, theme.TonalSurfaceCardOptions{
@@ -164,10 +259,11 @@ func buildPlanView(c *ui.Context, s *app.State) {
 func buildCoursesView(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
-	data := s.Query.Courses(query.Options{Query: s.PlanCourses.CourseQuery})
+	directory := buildCourseDirectory(s)
+	filtered := filterCourseDirectory(directory, s.PlanCourses.CourseFilter, s.PlanCourses.CourseQuery)
 
 	var totalCredits float64
-	for _, item := range data.Courses {
+	for _, item := range filtered {
 		totalCredits += item.Credit
 	}
 
@@ -180,7 +276,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 					Emphasized: true,
 					Color:      cs.OnBackground,
 				})
-				sub := fmt.Sprintf("本学期共 %d 门课程 · 合计 %s 学分", len(data.Courses), app.FormatCredits(totalCredits))
+				sub := fmt.Sprintf("共 %d 门课程 · 合计 %s 学分", len(filtered), app.FormatCredits(totalCredits))
 				if s.CourseSearch.Mode == 1 {
 					sub = "按课程名称或课程号在线检索全校开课目录"
 				}
@@ -207,52 +303,79 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+					md3e.SegmentedTabs(c.Key("courses-filter-tabs"), []md3e.TabItem{
+						{Key: "all", Label: "全部已修/在修"},
+						{Key: "current", Label: "本学期在修"},
+						{Key: "required", Label: "必修课"},
+						{Key: "elective", Label: "选修课"},
+					}, md3e.PillTabsOptions{
+						Selected:   &s.PlanCourses.CourseFilter,
+						Label:      "课程范围筛选",
+						Scrollable: true,
+					})
 					cf := md3e.TextField(c.Key("courses-search"), &s.PlanCourses.CourseQuery, md3e.TextFieldOptions{
 						Variant:     md3e.TextFieldOutlined,
-						Placeholder: "搜索本学期课程名、教师或课程号…",
+						Placeholder: "搜索课程名、教师或课程号…",
 						LeadingIcon: symbols.Search.Draw,
 					})
-					cf.Grow(1).MinWidth(260)
+					cf.Grow(1).MinWidth(240)
 				})
 
-				if len(data.Courses) == 0 {
-					theme.EmptyStateCard(c, "courses-empty", symbols.Bookmark.Draw, "暂无本学期课程名录", "完成教务同步后将展示本学期所选课程及学分信息。", "", nil)
+				if len(filtered) == 0 {
+					theme.EmptyStateCard(c, "courses-empty", symbols.Bookmark.Draw, "未找到匹配的课程", "试试切换筛选范围或使用更短的关键词；完成教务同步后会展示本学期课程与历史成绩课程。", "", nil)
 					return
 				}
 
 				md3e.BentoGrid(c.Key("courses-grid"), func() {
-					for i, item := range data.Courses {
-						ckey := academic.CourseKeyOf(item.CourseName, item.CourseSeq, item.CourseID, "")
+					for i, item := range filtered {
+						ckey := academic.CourseKeyOf(item.Name, "", item.ID, "")
 						cc := s.Palette.CardColors(ckey, th.Dark, false)
 						theme.TonalSurfaceCard(c.Key(fmt.Sprintf("course-card-%d", i)), func() {
 							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 								ui.Box(c).Size(5, 42).Radius(3).Background(cc.Accent).Shrink(0)
 								ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-									md3e.TitleText(c, item.CourseName, md3e.TextOptions{
-										Role:       tokens.TitleSmall,
-										Emphasized: true,
-										Color:      cs.OnSurface,
-										MaxLines:   1,
+									ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+										md3e.TitleText(c, item.Name, md3e.TextOptions{
+											Role:       tokens.TitleSmall,
+											Emphasized: true,
+											Color:      cs.OnSurface,
+											MaxLines:   1,
+										})
+										if item.Current {
+											theme.MetricPill(c, "本学期", theme.MetricPillOptions{
+												ContainerColor: cs.PrimaryContainer,
+												ContentColor:   cs.OnPrimaryContainer,
+												Radius:         theme.RadiusBentoTag,
+											})
+										}
+										if item.Property != "" {
+											theme.MetricPill(c, item.Property, theme.MetricPillOptions{
+												ContainerColor: cs.SurfaceContainerHigh,
+												ContentColor:   cs.OnSurfaceVariant,
+												Radius:         theme.RadiusBentoTag,
+											})
+										}
 									})
 									metaParts := []string{}
 									if item.Teacher != "" {
 										metaParts = append(metaParts, item.Teacher)
 									}
-									if item.CourseID != "" {
-										idText := item.CourseID
-										if item.CourseSeq != "" {
-											idText += "-" + item.CourseSeq
-										}
-										metaParts = append(metaParts, idText)
+									if item.ID != "" {
+										metaParts = append(metaParts, item.ID)
+									}
+									if item.Group != "" {
+										metaParts = append(metaParts, item.Group)
 									}
 									if item.Hours > 0 {
 										metaParts = append(metaParts, fmt.Sprintf("%s 学时", app.FormatCredits(item.Hours)))
 									}
-									md3e.LabelText(c, strings.Join(metaParts, " · "), md3e.TextOptions{
-										Role:     tokens.LabelSmall,
-										Color:    cs.OnSurfaceVariant,
-										MaxLines: 1,
-									})
+									if len(metaParts) > 0 {
+										md3e.LabelText(c, strings.Join(metaParts, " · "), md3e.TextOptions{
+											Role:     tokens.LabelSmall,
+											Color:    cs.OnSurfaceVariant,
+											MaxLines: 1,
+										})
+									}
 								})
 								theme.MetricPill(c, fmt.Sprintf("%s 学分", app.FormatCredits(item.Credit)), theme.MetricPillOptions{
 									ContainerColor: cc.Container,
@@ -271,9 +394,121 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 					MediumColumns:   2,
 					ExpandedColumns: 2,
 					Gap:             12,
-					Label:           "本学期课程名录",
+					Label:           "课程名录",
 				})
 			})
 		}, md3e.TransitionOptions{Mode: md3e.TransitionFadeThrough})
 	})
+}
+
+type courseDirectoryItem struct {
+	ID       string
+	Name     string
+	Property string
+	Group    string
+	Teacher  string
+	Credit   float64
+	Hours    float64
+	Current  bool
+}
+
+// buildCourseDirectory 对齐 Web「我的课程名录」：本学期在修课程 + 历史成绩去重课程。
+func buildCourseDirectory(s *app.State) []courseDirectoryItem {
+	deduped := academic.Dedupe(s.Snapshot.Scores())
+	items := make([]courseDirectoryItem, 0, len(s.Snapshot.CurrentCourses())+len(deduped))
+	seen := map[string]bool{}
+	scoreByID, scoreByName := map[string]string{}, map[string]string{}
+	for _, record := range deduped {
+		if record.CourseID != "" {
+			scoreByID[record.CourseID] = record.Property
+		}
+		if record.CourseName != "" {
+			scoreByName[record.CourseName] = record.Property
+		}
+	}
+	for _, course := range s.Snapshot.CurrentCourses() {
+		key := courseDirectoryKey(course.CourseID, course.CourseName)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		property := scoreByID[course.CourseID]
+		if property == "" {
+			property = scoreByName[course.CourseName]
+		}
+		if property == "" {
+			property = "必修"
+		}
+		items = append(items, courseDirectoryItem{
+			ID: course.CourseID, Name: course.CourseName, Property: property,
+			Teacher: course.Teacher, Credit: course.Credit, Hours: course.Hours, Current: true,
+		})
+	}
+	for _, record := range deduped {
+		key := courseDirectoryKey(record.CourseID, record.CourseName)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		items = append(items, courseDirectoryItem{
+			ID: record.CourseID, Name: record.CourseName, Property: record.Property,
+			Group: record.CourseGroup, Credit: record.Credit, Hours: record.Hours,
+		})
+	}
+	return items
+}
+
+func passedPlanCourses(s *app.State) (map[string]bool, map[string]bool) {
+	codes, names := map[string]bool{}, map[string]bool{}
+	for _, record := range academic.Dedupe(s.Snapshot.Scores()) {
+		if !record.Passed {
+			continue
+		}
+		if code := strings.TrimSpace(record.CourseID); code != "" {
+			codes[code] = true
+		}
+		if name := strings.TrimSpace(record.CourseName); name != "" {
+			names[name] = true
+		}
+	}
+	return codes, names
+}
+
+func courseDirectoryKey(id, name string) string {
+	if strings.TrimSpace(id) != "" {
+		return "id:" + strings.TrimSpace(id)
+	}
+	if strings.TrimSpace(name) != "" {
+		return "name:" + strings.TrimSpace(name)
+	}
+	return ""
+}
+
+func filterCourseDirectory(items []courseDirectoryItem, filter int, keyword string) []courseDirectoryItem {
+	queryText := strings.ToLower(strings.TrimSpace(keyword))
+	out := make([]courseDirectoryItem, 0, len(items))
+	for _, item := range items {
+		switch filter {
+		case 1:
+			if !item.Current {
+				continue
+			}
+		case 2:
+			if !strings.Contains(item.Property, "必修") {
+				continue
+			}
+		case 3:
+			if !strings.Contains(item.Property, "选") {
+				continue
+			}
+		}
+		if queryText != "" &&
+			!strings.Contains(strings.ToLower(item.Name), queryText) &&
+			!strings.Contains(strings.ToLower(item.ID), queryText) &&
+			!strings.Contains(strings.ToLower(item.Teacher), queryText) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }

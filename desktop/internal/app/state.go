@@ -123,43 +123,52 @@ type TimetableUIState struct {
 type AcademicUIState struct {
 	SubTab         int // 0=成绩单, 1=考试日程
 	ScoreQuery     string
-	PropertyFilter int // 0=全部, 1=必修, 2=限选, 3=任选
-	FailedOnly     bool
+	ScoreSemester  string // ""=全部学期；其它为 "学年 学期"
+	PropertyFilter int    // 0=全部, 1=必修, 2=限选, 3=任选, 4=其它
+	PassFilter     int    // 0=全部, 1=仅及格, 2=未通过
 	MergedScores   bool
 	ExamsAll       bool
+	ExamStatus     int // 0=全部, 1=待考试, 2=已结束
 	ExamQuery      string
 }
 
 // PlanCoursesUIState 持有培养方案与我的课程搜索状态。
 type PlanCoursesUIState struct {
-	PlanQuery   string
-	CourseQuery string
+	PlanQuery      string
+	CourseQuery    string
+	CourseFilter   int // 0=全部已修/在修, 1=本学期在修, 2=必修课, 3=选修课
+	ExpandedGroups map[string]bool
 }
 
 // PortalUIState 持有教务门户与公告校历页面状态。
 type PortalUIState struct {
-	Section        int
-	Keyword        string
-	Search         LoadState[[]campus.PortalArticleItem]
-	ColumnIdx      int
-	Page           int
-	Loading        bool
-	Error          string
-	Articles       []campus.PortalArticleItem
-	LoadedKey      string
+	Section   int
+	Keyword   string
+	Search    LoadState[[]campus.PortalArticleItem]
+	ColumnIdx int
+	Page      int
+	Loading   bool
+	Error     string
+	Articles  []campus.PortalArticleItem
+	LoadedKey string
 	// Stale 表示列表来自离线缓存；DetailStale 表示详情弹窗来自离线缓存。
-	Stale         bool
-	DetailStale   bool
-	DetailOpen    bool
-	DetailLoading bool
-	DetailError   string
-	ActiveArticle *campus.PortalArticleDetail
-	ActiveURL     string
+	Stale          bool
+	DetailStale    bool
+	DetailOpen     bool
+	DetailLoading  bool
+	DetailError    string
+	ActiveArticle  *campus.PortalArticleDetail
+	ActiveURL      string
 	NoticesSubTab  int // 0=教学公告, 1=校历
 	NoticeWeek     int // 0=全部
 	NoticeQuery    string
 	NoticeOpen     bool
 	SelectedNotice *model.Notice
+	// 按教学周现拉公告的状态（周次 1..N）。
+	NoticeWeekBusy  bool
+	NoticeWeekError string
+	// 资料下载聚合栏目（portal columnId=344）。
+	Downloads LoadState[[]campus.PortalDownloadGroup]
 }
 
 // SettingsDraft 持有设置页可编辑表单草稿。
@@ -172,7 +181,12 @@ type SettingsDraft struct {
 	AIAPIKey        string
 	AIAPIKeyEnv     string
 	ShowAPIKey      bool
+	AITemperature   float64
+	AIMaxToolRounds int
+	AITimeoutSecond int
+	AISendProfile   bool
 	AutoFillCaptcha bool
+	AISilentLogin   bool
 	TestingAI       bool
 	AITestMessage   string
 	AITestOK        bool
@@ -233,36 +247,42 @@ type State struct {
 	OpenExternalFn  func(url string) error
 
 	// 同步状态
-	Syncing              bool
-	SyncError            string
-	LastSyncNote         string
-	DashboardGpaHelpOpen bool
+	Syncing               bool
+	SyncError             string
+	LastSyncNote          string
+	DashboardGpaHelpOpen  bool
 	ClearCacheConfirmOpen bool
 
 	// 各页面状态
-	Login          LoginFormState
-	Timetable      TimetableUIState
-	TimetableEdit  TimetableEditState
-	Overrides      TimetableOverridesState
-	NoticeImport   NoticeState
-	Academic       AcademicUIState
-	PlanCourses    PlanCoursesUIState
-	Portal         PortalUIState
-	Settings       SettingsDraft
-	AI             AIState
-	Classroom      ClassroomState
-	Evaluation     EvaluationState
-	Process        ProcessState
-	Resources      ResourceState
-	CourseSearch   CatalogSearchState
-	SkillTests     LoadState[campus.SkillTestScores]
-	Feedback       FeedbackState
-	Update         LoadState[update.CheckResult]
+	Login           LoginFormState
+	Timetable       TimetableUIState
+	TimetableEdit   TimetableEditState
+	Overrides       TimetableOverridesState
+	NoticeImport    NoticeState
+	Academic        AcademicUIState
+	PlanCourses     PlanCoursesUIState
+	Portal          PortalUIState
+	Settings        SettingsDraft
+	AI              AIState
+	Classroom       ClassroomState
+	Evaluation      EvaluationState
+	Process         ProcessState
+	Resources       ResourceState
+	CourseSearch    CatalogSearchState
+	SkillTests      LoadState[campus.SkillTestScores]
+	Feedback        FeedbackState
+	Update          LoadState[update.CheckResult]
 	UpdateCheckedAt int64
-	FeedbackClient *feedback.Client
-	UpdateClient   *update.Client
-	runAsync       func(func())
-	portalCache    *portalCache
+	CLI             CLIInfo
+	// 学籍档案隐私开关与照片异步加载。
+	ProfileReveal   bool
+	ProfilePhoto    LoadState[[]byte]
+	ProfileBitmap   *ui.Bitmap
+	ProfilePhotoURL string
+	FeedbackClient  *feedback.Client
+	UpdateClient    *update.Client
+	runAsync        func(func())
+	portalCache     *portalCache
 
 	// 页面级滚动状态（跨帧稳定保留）
 	ClassroomScroll  ui.ScrollState
@@ -739,8 +759,19 @@ func (s *State) Navigate(navID string) {
 	if s.Router.Path() != route {
 		s.Router.Push(route)
 	}
-	if navID == "portal" && !s.Portal.Loading && len(s.Portal.Articles) == 0 && s.Portal.Error == "" && !s.DisableIO {
-		s.LoadPortalColumn(s.Portal.ColumnIdx, s.Portal.Page)
+	if navID == "portal" {
+		if !s.Portal.Loading && len(s.Portal.Articles) == 0 && s.Portal.Error == "" && !s.DisableIO {
+			s.LoadPortalColumn(s.Portal.ColumnIdx, s.Portal.Page)
+		}
+		if !s.Portal.Downloads.Ready && !s.Portal.Downloads.Busy && !s.DisableIO {
+			s.FetchPortalDownloads()
+		}
+	}
+	if navID == "profile" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
+		s.FetchProfilePhoto()
+	}
+	if navID == "academic" && s.Academic.SubTab == 2 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
+		s.FetchSkillTests()
 	}
 	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
 		s.RefreshCaptcha()
@@ -843,6 +874,10 @@ func (s *State) ReloadSnapshot() {
 	s.Snapshot = snap
 	if snap.Account() != previousAccount {
 		s.MatchProcessClass()
+		s.ProfileBitmap = nil
+		s.ProfilePhoto = LoadState[[]byte]{}
+		s.ProfilePhotoURL = ""
+		s.CLI.Loaded = false
 	}
 	s.Query = query.New(snap, s.Clock, AppVersion)
 	s.registerPaletteFromSnapshot()
@@ -880,7 +915,12 @@ func (s *State) syncSettingsDraftFromConfig() {
 	s.Settings.AIModel = s.Config.LLM.Model
 	s.Settings.AIAPIKey = s.Config.LLM.APIKey
 	s.Settings.AIAPIKeyEnv = s.Config.LLM.APIKeyEnv
+	s.Settings.AITemperature = s.Config.LLM.Temperature
+	s.Settings.AIMaxToolRounds = s.Config.LLM.MaxToolRounds
+	s.Settings.AITimeoutSecond = s.Config.LLM.TimeoutSecond
+	s.Settings.AISendProfile = s.Config.LLM.SendProfile
 	s.Settings.AutoFillCaptcha = s.Config.LLM.AutoFillCaptcha
+	s.Settings.AISilentLogin = s.Config.LLM.SilentLogin
 }
 
 // ApplyAcademicBase 是教务基址的单一事实源：归一化 → 持久化（storage.json + config.json）
@@ -1234,7 +1274,12 @@ func (s *State) SaveSettings() (err error) {
 	next.LLM.Model = strings.TrimSpace(s.Settings.AIModel)
 	next.LLM.APIKey = strings.TrimSpace(s.Settings.AIAPIKey)
 	next.LLM.APIKeyEnv = strings.TrimSpace(s.Settings.AIAPIKeyEnv)
+	next.LLM.Temperature = s.Settings.AITemperature
+	next.LLM.MaxToolRounds = s.Settings.AIMaxToolRounds
+	next.LLM.TimeoutSecond = s.Settings.AITimeoutSecond
+	next.LLM.SendProfile = s.Settings.AISendProfile
 	next.LLM.AutoFillCaptcha = s.Settings.AutoFillCaptcha
+	next.LLM.SilentLogin = s.Settings.AISilentLogin
 	next.UI.Theme = s.ThemeMode.configValue()
 	next.UI.Sidebar = s.SidebarExpanded
 	if src := theme.NormalizeColorSource(string(s.ColorSource)); src == theme.ColorSourceBrand {
@@ -1282,6 +1327,7 @@ func (s *State) SaveSettings() (err error) {
 		s.Toast(msg)
 		return nil
 	}
+	s.syncSettingsDraftFromConfig()
 	s.Settings.SaveMessage = "设置已保存"
 	s.Toast("设置已保存")
 	return nil

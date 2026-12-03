@@ -373,6 +373,18 @@ func planByTermQuery(source string) url.Values {
 	return nil
 }
 
+// NoticesForWeek 拉取指定教学周的教学运行公告（week > 0）。
+func (s *Service) NoticesForWeek(ctx context.Context, week int) ([]Notice, error) {
+	if week <= 0 {
+		return nil, errors.New("教学周必须大于 0")
+	}
+	info, err := s.fetchCalendar(ctx, week)
+	if err != nil {
+		return nil, err
+	}
+	return info.Notices, nil
+}
+
 // fetchCalendar 拉取校历与公告。week <= 0 表示不带周次参数。
 func (s *Service) fetchCalendar(ctx context.Context, week int) (CalendarInfo, error) {
 	path := "calendarinfo/viewCalendarInfo.do"

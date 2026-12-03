@@ -732,6 +732,15 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 								}
 							}
 						}
+						if e.Submission.Busy && !e.StopRequested.Load() {
+							if md3e.Button(c.Key("eval-stop"), "处理完当前课程后停止", md3e.ButtonOptions{
+								Variant:  md3e.ButtonText,
+								Size:     tokens.SizeS,
+								Disabled: e.StopRequested.Load(),
+							}).Clicked() {
+								s.StopEvaluations()
+							}
+						}
 					})
 
 					if e.Tasks.Ready {

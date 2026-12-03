@@ -74,6 +74,8 @@ func main() {
 			Content:           ui.View(desktopui.BuildView(state)),
 		})
 		state.SyncWindowTheme(initTheme)
+		state.TrySilentLogin()
+		state.MaybeAutoCheckUpdate()
 	})
 
 	err := mygo.App.Run()

@@ -225,8 +225,141 @@ func buildProcessView(c *ui.Context, s *app.State) {
 		// 4. 同进程班级 / 全部班级分组卡片（可搜索/可折叠）
 		buildProcessClassesCard(c, s, th, semester, campusEntry.Name, classes, filteredClasses, selected)
 
+		// 4.5 全表对照：与教务处原表逐格对应的周网格
+		buildProcessRawTableCard(c, s, th, semester, p.Data.Patterns, filteredClasses, selected.Name, week)
+
 		// 5. 彩色阶段图例卡片
 		buildProcessLegendCard(c, s, th)
+	})
+}
+
+func buildProcessRawTableCard(
+	c *ui.Context,
+	s *app.State,
+	th *md3e.Theme,
+	semester academic.ProcessSemester,
+	patterns []string,
+	classes []academic.ProcessClass,
+	mine string,
+	week int,
+) {
+	colors := th.Colors
+	p := &s.Process
+	theme.TonalSurfaceCard(c.Key("process-raw-card"), func() {
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+				ui.Column(c).Gap(2).Children(func() {
+					md3e.TitleText(c, "全表对照", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true, Color: colors.OnSurface})
+					md3e.BodyText(c, "与教务处原表逐格对应；「/」表示这一周跨两个阶段，斜杠前后各占半周", md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: colors.OnSurfaceVariant,
+					})
+				})
+				label := "展开全表"
+				if p.ShowRawTable {
+					label = "收起全表"
+				}
+				if md3e.Button(c.Key("process-raw-toggle"), label, md3e.ButtonOptions{
+					Variant: md3e.ButtonOutlined,
+					Size:    tokens.SizeXS,
+				}).Clicked() {
+					p.ShowRawTable = !p.ShowRawTable
+				}
+			})
+			if !p.ShowRawTable {
+				return
+			}
+			buildProcessRawGrid(c, th, semester, patterns, classes, mine, week, &p.RawScroll)
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusCard})
+}
+
+func buildProcessRawGrid(c *ui.Context, th *md3e.Theme, semester academic.ProcessSemester, patterns []string, classes []academic.ProcessClass, mine string, week int, scrollState *ui.ScrollState) {
+	colors := th.Colors
+	weeks := semester.Weeks
+	if len(weeks) == 0 {
+		for i := 1; i <= 26; i++ {
+			weeks = append(weeks, academic.ProcessWeek{W: i})
+		}
+	}
+	const (
+		nameWidth  = 150
+		cellWidth  = 34
+		cellHeight = 32
+	)
+	ui.ScrollHorizontal(c.Key("process-raw-scroll")).FillWidth().TrackScroll(scrollState).Children(func() {
+		ui.Column(c).Shrink(0).Children(func() {
+			// 表头：周次
+			ui.Row(c).Shrink(0).Children(func() {
+				ui.Box(c).Width(nameWidth).Height(cellHeight).Padding(0, 8, 0, 8).Justify(ui.Center).Children(func() {
+					md3e.LabelText(c, "班级 / 周次", md3e.TextOptions{Role: tokens.LabelSmall, Emphasized: true, Color: colors.OnSurfaceVariant})
+				})
+				for _, item := range weeks {
+					isCur := week > 0 && item.W == week
+					bg := colors.SurfaceContainerLow
+					if isCur {
+						bg = colors.PrimaryContainer
+					}
+					ui.Box(c).Width(cellWidth).Height(cellHeight).Background(bg).Border(1, colors.OutlineVariant.Alpha(0.35)).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+						md3e.LabelText(c, fmt.Sprintf("%d", item.W), md3e.TextOptions{
+							Role:        tokens.LabelSmall,
+							Emphasized:  isCur,
+							Color:       colors.OnSurfaceVariant,
+							TabularNums: true,
+						})
+					})
+				}
+			})
+			for _, class := range classes {
+				classCopy := class
+				cells := []string(nil)
+				if classCopy.PatternIndex >= 0 && classCopy.PatternIndex < len(patterns) {
+					cells = academic.DecodeProcessPattern(patterns[classCopy.PatternIndex])
+				}
+				ui.Row(c).Shrink(0).Children(func() {
+					ui.Box(c).Width(nameWidth).Height(cellHeight).Padding(0, 8, 0, 8).Justify(ui.Center).Background(colors.Surface).Children(func() {
+						nameColor := colors.OnSurface
+						if classCopy.Name == mine {
+							nameColor = colors.Primary
+						}
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+							md3e.LabelText(c, classCopy.Name, md3e.TextOptions{
+								Role:       tokens.LabelSmall,
+								Emphasized: classCopy.Name == mine,
+								Color:      nameColor,
+								MaxLines:   1,
+							})
+						})
+					})
+					for wi, item := range weeks {
+						raw := ""
+						if wi < len(cells) {
+							raw = cells[wi]
+						}
+						parts := academic.ProcessCellParts(raw)
+						bg := colors.Surface
+						border := colors.OutlineVariant.Alpha(0.35)
+						if len(parts) > 0 {
+							sc := theme.ProcessStageColors(parts[0].Group, parts[0].Key, th.Dark)
+							bg = sc.Container
+						}
+						if week > 0 && item.W == week {
+							border = colors.Primary
+						}
+						ui.Box(c).Width(cellWidth).Height(cellHeight).Background(bg).Border(1, border).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+							if raw == "" {
+								return
+							}
+							md3e.LabelText(c, raw, md3e.TextOptions{
+								Role:     tokens.LabelSmall,
+								Color:    colors.OnSurface,
+								MaxLines: 1,
+							})
+						})
+					}
+				})
+			}
+		})
 	})
 }
 

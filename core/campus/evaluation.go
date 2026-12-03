@@ -624,6 +624,7 @@ func (s *Service) SubmitEvaluationBatch(
 	template EvaluationForm,
 	settings EvaluationSettings,
 	onProgress func(task EvaluationTask, stage string),
+	shouldStop ...func() bool,
 ) (int, error) {
 	if err := s.requireSession(); err != nil {
 		return 0, err
@@ -631,9 +632,15 @@ func (s *Service) SubmitEvaluationBatch(
 	if _, err := BuildEvaluationBody(template, settings); err != nil {
 		return 0, err
 	}
+	stopRequested := func() bool {
+		return len(shouldStop) > 0 && shouldStop[0] != nil && shouldStop[0]()
+	}
 	signature := EvaluationSignature(template)
 	completed := 0
 	for _, task := range tasks {
+		if stopRequested() {
+			return completed, nil
+		}
 		if !task.Pending || task.URL == "" {
 			continue
 		}

@@ -32,8 +32,9 @@ var PortalColumns = []PortalColumn{
 
 // PortalDownloadGroup 是资料下载聚合栏目（columnId=344）下的子栏目定义。
 type PortalDownloadGroup struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID    int                 `json:"id"`
+	Name  string              `json:"name"`
+	Items []PortalArticleItem `json:"items,omitempty"`
 }
 
 // PortalDownloadGroups 对齐 web/src/services/portal/columns.js DOWNLOAD_GROUPS。
@@ -253,6 +254,43 @@ func FetchPortalColumn(ctx context.Context, academicBase, columnID string, page 
 		return parsed.Items, nil
 	}
 	return ParsePortalList(infoBody, base).Items, nil
+}
+
+// FetchPortalDownloads 拉取资料下载聚合栏目（columnId=344）并按子栏目分组。
+// 一次请求取回最多 80 条，避免为 11 个子栏目分别发请求。
+func FetchPortalDownloads(ctx context.Context, academicBase string) ([]PortalDownloadGroup, error) {
+	base := HomepageBaseFromAcademic(academicBase)
+	endpoint := fmt.Sprintf("%sinfoArticleList.do?sortColumn=publicationDate&pagingNumberPer=80&columnId=344&sortDirection=-1&pagingPage=1", base)
+	body, err := fetchPortalHTML(ctx, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	parsed := ParsePortalList(body, base)
+	grouped := make([]PortalDownloadGroup, len(PortalDownloadGroups))
+	byID := make(map[int]int, len(PortalDownloadGroups))
+	for i, group := range PortalDownloadGroups {
+		grouped[i] = PortalDownloadGroup{ID: group.ID, Name: group.Name}
+		byID[group.ID] = i
+	}
+	for _, item := range parsed.Items {
+		columnID, err := strconv.Atoi(item.ColumnID)
+		idx, ok := byID[columnID]
+		if err != nil || !ok {
+			// 聚合列表的部分链接不带 columnId，与 Web 一致归入最后一个子栏目。
+			idx = len(grouped) - 1
+		}
+		if len(grouped[idx].Items) >= 6 {
+			continue
+		}
+		grouped[idx].Items = append(grouped[idx].Items, item)
+	}
+	nonEmpty := grouped[:0]
+	for _, group := range grouped {
+		if len(group.Items) > 0 {
+			nonEmpty = append(nonEmpty, group)
+		}
+	}
+	return nonEmpty, nil
 }
 
 // FetchPortalColumnPage 拉取单篇栏目页（info.do?columnId=...），同时返回可能存在的文章列表与单页正文（机构与制度等）。

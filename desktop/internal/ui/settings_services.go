@@ -2,10 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/feedback"
 	"github.com/Glassous/BetterHRBUST/core/update"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -14,6 +16,168 @@ import (
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
+
+func buildSettingsCLI(c *ui.Context, s *app.State) {
+	th := md3e.CurrentTheme(c)
+	colors := th.Colors
+	if !s.CLI.Loaded {
+		s.RefreshCLIStatus()
+	}
+	info := s.CLI
+	theme.TonalSurfaceCard(c.Key("settings-cli-card"), func() {
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					theme.OrganicIconBadge(c, symbols.Terminal.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicArch,
+						Size:           42,
+						ContainerColor: colors.SecondaryContainer,
+						IconColor:      colors.OnSecondaryContainer,
+					})
+					ui.Column(c).Gap(2).Children(func() {
+						md3e.TitleText(c, "命令行模式", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+						md3e.BodyText(c, "在终端查询本地教务缓存 · 只读、不联网、不需要验证码", md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: colors.OnSurfaceVariant,
+						})
+					})
+				})
+				if md3e.Button(c.Key("settings-cli-refresh"), "刷新状态", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeXS,
+					LeadingIcon: symbols.Refresh.Draw,
+				}).Clicked() {
+					s.RefreshCLIStatus()
+				}
+			})
+
+			cliStatus := "未找到 BetterHRBUSTCLI"
+			cliTone := theme.StatusDanger
+			if info.Installed {
+				cliStatus = info.Path
+				cliTone = theme.StatusSuccess
+			}
+			dataStatus := "本地暂无缓存"
+			dataTone := theme.StatusWarning
+			if info.HasData {
+				dataStatus = fmt.Sprintf("成绩 %d 条 · 考试 %d 条 · 课表 %d 格", info.Scores, info.Exams, info.TimetableCell)
+				dataTone = theme.StatusSuccess
+			}
+			loginStatus := "未登录"
+			loginTone := theme.StatusWarning
+			if info.LoggedIn {
+				loginStatus = "已登录"
+				if info.Account != "" {
+					loginStatus += " · " + info.Account
+				}
+				loginTone = theme.StatusSuccess
+			} else if info.HasData {
+				loginStatus = "离线缓存（仍可查询）"
+			}
+			statusCards := []struct {
+				Label, Value string
+				Tone         theme.StatusTone
+			}{
+				{"命令行程序", cliStatus, cliTone},
+				{"数据源", dataStatus, dataTone},
+				{"登录状态", loginStatus, loginTone},
+			}
+			md3e.BentoGrid(c.Key("settings-cli-status"), func() {
+				for i, card := range statusCards {
+					cardCopy := card
+					ui.Column(c.Key(fmt.Sprintf("settings-cli-status-%d", i))).
+						FillWidth().
+						Background(colors.SurfaceContainerLow).
+						Radius(theme.RadiusLarge).
+						Padding(10).
+						Gap(5).
+						Children(func() {
+							theme.StatusPill(c, cardCopy.Label, cardCopy.Tone, theme.StatusPillOptions{Dot: true})
+							md3e.LabelText(c, cardCopy.Value, md3e.TextOptions{
+								Role:     tokens.LabelSmall,
+								Color:    colors.OnSurfaceVariant,
+								MaxLines: 2,
+							})
+						})
+				}
+			}, md3e.BentoGridOptions{
+				CompactColumns: 1, MediumColumns: 3, ExpandedColumns: 3, Gap: 10, Label: "命令行状态",
+			})
+
+			if info.LastSyncError != "" {
+				theme.FeedbackBanner(c, "settings-cli-sync-error", theme.StatusWarning, "上次同步存在失败项",
+					info.LastSyncError+"（在终端执行 BetterHRBUSTCLI check 可查看完整明细）")
+			}
+
+			md3e.LabelText(c, "命令速查（任意命令追加 --json 可获得机器可读输出）", md3e.TextOptions{
+				Role:       tokens.LabelLarge,
+				Emphasized: true,
+				Color:      colors.OnSurface,
+			})
+			commands := []struct{ Command, Description string }{
+				{"BetterHRBUSTCLI status", "登录状态、本地数据条数、上次同步时间"},
+				{"BetterHRBUSTCLI summary [--date 日期]", "概览：身份、当日课程、近期考试、学业指标"},
+				{"BetterHRBUSTCLI timetable", "课程表（--week / --today / --date / --course）"},
+				{"BetterHRBUSTCLI scores", "成绩与 GPA（--course / --property / --failed / --merged）"},
+				{"BetterHRBUSTCLI exams [--days N]", "考试日程（默认近期，--all 全部）"},
+				{"BetterHRBUSTCLI plan [--group 关键字]", "培养方案各课组学分完成度"},
+				{"BetterHRBUSTCLI notices [--query 关键字]", "教学公告（--week / --limit）"},
+				{"BetterHRBUSTCLI profile", "学籍档案（证件号、手机号默认打码）"},
+				{"BetterHRBUSTCLI courses [--query 关键字]", "本学期课程名录"},
+				{"BetterHRBUSTCLI check [--strict]", "错误检查：数据完整性、会话与同步失败项"},
+				{"BetterHRBUSTCLI doctor", "数据文件、路径与缓存键诊断"},
+				{"BetterHRBUSTCLI skill --save .", "把 SKILL 写入当前目录，供 AI 工具使用"},
+			}
+			for i, item := range commands {
+				itemCopy := item
+				ui.Row(c.Key(fmt.Sprintf("settings-cli-cmd-%d", i))).
+					FillWidth().
+					Background(colors.SurfaceContainerLow).
+					Radius(theme.RadiusMedium).
+					Padding(7, 10, 7, 10).
+					Gap(8).
+					AlignItems(ui.Center).
+					Children(func() {
+						md3e.LabelText(c, itemCopy.Command, md3e.TextOptions{
+							Role:     tokens.LabelMedium,
+							Color:    colors.OnSurface,
+							MaxLines: 1,
+						})
+						md3e.LabelText(c, itemCopy.Description, md3e.TextOptions{
+							Role:     tokens.LabelSmall,
+							Color:    colors.OnSurfaceVariant,
+							MaxLines: 1,
+						})
+					})
+			}
+
+			example := "BetterHRBUSTCLI status"
+			if info.Path != "" {
+				example = fmt.Sprintf("\"%s\" status", info.Path)
+			}
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+				md3e.LabelText(c, example, md3e.TextOptions{
+					Role:     tokens.LabelSmall,
+					Color:    colors.OnSurfaceVariant,
+					MaxLines: 1,
+				})
+				if md3e.Button(c.Key("settings-cli-copy"), "复制命令", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeXS,
+					LeadingIcon: symbols.ContentCopy.Draw,
+				}).Clicked() {
+					mygo.Clipboard.WriteText(example)
+					s.Toast("命令已复制")
+				}
+			})
+
+			md3e.LabelText(c, "安装时已把安装目录写入用户 PATH；已打开的终端需重开才能识别命令。完整 SKILL 可在终端执行 BetterHRBUSTCLI skill 输出。命令行不联网、不写数据，登录与刷新仍需在图形界面完成。", md3e.TextOptions{
+				Role:  tokens.LabelSmall,
+				Color: colors.OnSurfaceVariant,
+			})
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+}
 
 func buildSettingsServices(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
@@ -184,10 +348,46 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 		DismissOnScrim: true,
 		Width:          590,
 		Content: func() ui.Element {
-			return ui.Column(c).FillWidth().Gap(8).Children(func() {
+			return ui.Column(c).FillWidth().Gap(10).Children(func() {
+				if !s.Snapshot.LoggedIn() {
+					theme.FeedbackBanner(c, "feedback-login-required", theme.StatusWarning, "请先登录教务在线",
+						"为了确认反馈来自校内使用者，提交前需要先登录教务在线；登录信息只保存在本机，不会随反馈上传。")
+					if md3e.Button(c.Key("feedback-goto-login"), "前往登录", md3e.ButtonOptions{
+						Variant:     md3e.ButtonFilled,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.VpnKey.Draw,
+					}).Clicked() {
+						f.Open = false
+						s.Navigate("login")
+					}
+					return
+				}
+
+				if f.Receipt.Ready {
+					theme.FeedbackBanner(c, "feedback-receipt-banner", theme.StatusSuccess,
+						"反馈已收到，感谢你的反馈 · 回执 "+f.Receipt.Value.ID,
+						"提交时间："+feedback.FormatSubmittedAt(f.Receipt.Value.CreatedAt, s.Clock.Location)+
+							"。服务器只保存反馈正文、选填联系方式与提交时间，不附带学号、成绩、课表或 Cookie。")
+					ui.Row(c).FillWidth().Gap(8).Children(func() {
+						if md3e.Button(c.Key("feedback-again"), "再写一条", md3e.ButtonOptions{
+							Variant: md3e.ButtonFilled,
+							Size:    tokens.SizeS,
+						}).Clicked() {
+							s.ResetFeedback()
+						}
+						if md3e.Button(c.Key("feedback-close"), "关闭", md3e.ButtonOptions{
+							Variant: md3e.ButtonText,
+							Size:    tokens.SizeS,
+						}).Clicked() {
+							f.Open = false
+						}
+					})
+					return
+				}
+
 				md3e.TextArea(c.Key("feedback-content"), &f.Draft.Content, md3e.TextFieldOptions{
 					Label:       "反馈内容",
-					Placeholder: "直接描述遇到的问题或建议，无需标题…",
+					Placeholder: "例如：成绩页在筛选「限选」后，切换学期会保留上一次的筛选条件，希望可以自动重置。",
 					Height:      82,
 					Variant:     md3e.TextFieldOutlined,
 					Disabled:    f.Receipt.Busy,
@@ -214,37 +414,55 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 					}
 				})
 
+				realName := !f.Draft.Anonymous
 				ui.Column(c).
 					FillWidth().
 					Background(colors.SurfaceContainerLow).
 					Radius(theme.RadiusLarge).
-					Padding(8, 12, 8, 12).
-					Gap(6).
+					Padding(10, 12, 10, 12).
+					Gap(8).
 					Children(func() {
-						md3e.Switch(c.Key("feedback-anonymous"), &f.Draft.Anonymous, md3e.SwitchOptions{
-							Label:    "匿名反馈（默认开启）",
+						sw := md3e.Switch(c.Key("feedback-real-name"), &realName, md3e.SwitchOptions{
+							Label:    "实名发布（默认关闭）",
 							Disabled: f.Receipt.Busy,
 						})
-						if !f.Draft.Anonymous {
+						if sw.Changed() {
+							f.Draft.Anonymous = !realName
+							if realName {
+								name := strings.TrimSpace(s.Snapshot.Profile().RealName)
+								if name != "" {
+									f.Draft.Signature = name
+								}
+							} else {
+								f.Draft.Signature = ""
+							}
+						}
+						if realName {
 							md3e.TextField(c.Key("feedback-signature"), &f.Draft.Signature, md3e.TextFieldOptions{
-								Label:    "署名（选填）",
-								Variant:  md3e.TextFieldOutlined,
-								Disabled: f.Receipt.Busy,
-							}).FillWidth()
-							md3e.TextField(c.Key("feedback-contact"), &f.Draft.Contact, md3e.TextFieldOptions{
-								Label:    "联系方式（选填，邮箱 / QQ / 微信）",
-								Variant:  md3e.TextFieldOutlined,
-								Disabled: f.Receipt.Busy,
+								Label:          "姓名",
+								Placeholder:    "请输入姓名",
+								Variant:        md3e.TextFieldOutlined,
+								Disabled:       f.Receipt.Busy,
+								SupportingText: "姓名默认取自学籍缓存，可手动修改；仅随本条反馈提交",
 							}).FillWidth()
 						}
 					})
 
+				md3e.TextField(c.Key("feedback-contact"), &f.Draft.Contact, md3e.TextFieldOptions{
+					Label:       "联系方式（选填）",
+					Placeholder: "邮箱、手机号或 QQ / 微信，便于我们回复你",
+					Variant:     md3e.TextFieldOutlined,
+					LeadingIcon: symbols.Mail.Draw,
+					Disabled:    f.Receipt.Busy,
+				}).FillWidth()
+
 				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+					signatureReady := f.Draft.Anonymous || strings.TrimSpace(f.Draft.Signature) != ""
 					if md3e.Button(c.Key("feedback-submit"), "提交反馈", md3e.ButtonOptions{
 						Variant:     md3e.ButtonFilled,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Send.Draw,
-						Disabled:    f.Receipt.Busy || length < feedback.MinContentLength || length > feedback.MaxContentLength,
+						Disabled:    f.Receipt.Busy || length < feedback.MinContentLength || length > feedback.MaxContentLength || !signatureReady,
 					}).Clicked() {
 						s.SubmitFeedback()
 					}
@@ -252,23 +470,12 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 
 				loadStatus(c, "feedback-progress", "正在提交反馈", &f.Receipt)
 
-				if f.Receipt.Ready {
-					theme.FeedbackBanner(
-						c,
-						"feedback-receipt-banner",
-						theme.StatusSuccess,
-						"反馈已提交 · 回执 "+f.Receipt.Value.ID,
-						"提交时间："+feedback.FormatSubmittedAt(f.Receipt.Value.CreatedAt, s.Clock.Location),
-					)
-				}
-
-				// 隐私承诺提示卡（对齐 FeedbackView.vue 置于表单下方）
 				theme.FeedbackBanner(
 					c,
 					"feedback-privacy-card",
 					theme.StatusSuccess,
 					"隐私承诺",
-					"仅保存反馈正文与主动填写的选填项，绝不附带学号、成绩、课表或 Cookie。",
+					"仅保存反馈正文、主动填写的选填项与提交时间；服务器不保存学号、教务内部 ID、成绩、课表、Cookie，也不记录来源 IP 与设备信息。",
 				)
 			})
 		},

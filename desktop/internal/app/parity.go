@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -15,6 +19,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/store"
 	"github.com/Glassous/BetterHRBUST/core/update"
+	"github.com/egoist/mygo/ui"
 )
 
 type LoadState[T any] struct {
@@ -208,6 +213,7 @@ type EvaluationState struct {
 	Settings                campus.EvaluationSettings
 	ResultOpen, ConfirmOpen bool
 	ShowCompleted           bool
+	StopRequested           atomic.Bool
 	Rating                  int
 	Comment                 string
 	Progress                string
@@ -277,6 +283,7 @@ func (s *State) SubmitEvaluations() {
 		return
 	}
 	es.ConfirmOpen = false
+	es.StopRequested.Store(false)
 	tasks, form := s.SelectedEvaluations(), es.Form.Value
 	settings := campus.EvaluationSettings{
 		Ratings: append([]int(nil), es.Settings.Ratings...), Comments: append([]string(nil), es.Settings.Comments...),
@@ -289,6 +296,8 @@ func (s *State) SubmitEvaluations() {
 					es.Progress = task.Course + " · " + task.Teacher + " · " + stage
 				}
 			})
+		}, func() bool {
+			return es.StopRequested.Load()
 		})
 		if err != nil {
 			err = fmt.Errorf("已完成 %d 项，请刷新任务核对：%w", count, err)
@@ -296,9 +305,19 @@ func (s *State) SubmitEvaluations() {
 		return count, err
 	}, func(count int) {
 		es.Selected = nil
+		es.StopRequested.Store(false)
 		es.Progress = fmt.Sprintf("已完成 %d 项评教", count)
 		s.FetchEvaluations()
 	})
+}
+
+// StopEvaluations 请求在处理完当前课程后停止批量评教。
+func (s *State) StopEvaluations() {
+	if !s.Evaluation.Submission.Busy {
+		return
+	}
+	s.Evaluation.StopRequested.Store(true)
+	s.Evaluation.Progress = "将在当前课程处理完成后停止"
 }
 
 type ProcessState struct {
@@ -311,6 +330,8 @@ type ProcessState struct {
 	GuessConfirmed       bool
 	ShowSame, ShowLegend bool
 	ShowAllClasses       bool
+	ShowRawTable         bool
+	RawScroll            ui.ScrollState
 	PickerOpen           bool
 }
 
@@ -467,10 +488,17 @@ type FeedbackState struct {
 	Receipt LoadState[feedback.Receipt]
 }
 
+// ResetFeedback 清空提交回执，回到可再次填写的状态。
+func (s *State) ResetFeedback() {
+	resetLoad(&s.Feedback.Receipt)
+	s.Feedback.Draft = feedback.Payload{Anonymous: true}
+}
+
 func (s *State) SubmitFeedback() {
 	draft := s.Feedback.Draft
 	if draft.Anonymous {
-		draft.Contact, draft.Signature = "", ""
+		// 匿名只隐藏姓名；联系方式是用户主动填写的可选回联方式，保留。
+		draft.Signature = ""
 	}
 	if s.Feedback.Receipt.Busy {
 		return
@@ -497,6 +525,142 @@ func (s *State) CheckUpdate() {
 			}})
 		}
 	})
+}
+
+// FetchNoticesWeek 按教学周现拉公告并写入共享的周次缓存。
+func (s *State) FetchNoticesWeek(week int) {
+	if week <= 0 || s.Portal.NoticeWeekBusy || s.DisableIO {
+		return
+	}
+	s.Portal.NoticeWeekBusy = true
+	s.Portal.NoticeWeekError = ""
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		list, err := s.Campus.NoticesForWeek(ctx, week)
+		s.Dispatch(func() {
+			s.Portal.NoticeWeekBusy = false
+			if err != nil {
+				if errors.Is(err, campus.ErrSessionExpired) {
+					s.Portal.NoticeWeekError = "教务会话已过期，请重新登录"
+				} else {
+					s.Portal.NoticeWeekError = err.Error()
+				}
+				return
+			}
+			s.persistNoticesWeek(week, list)
+			s.ReloadSnapshot()
+		})
+	}()
+}
+
+func (s *State) persistNoticesWeek(week int, list []campus.Notice) {
+	existing := map[string][]campus.Notice{}
+	if raw, ok, err := s.Writer.ReadKey(model.KeyNoticeWeeks); err == nil && ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &existing)
+	}
+	existing[strconv.Itoa(week)] = list
+	encoded, err := json.Marshal(existing)
+	if err != nil {
+		return
+	}
+	_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{model.KeyNoticeWeeks: string(encoded)}})
+}
+
+// FetchPortalDownloads 拉取门户「资料下载」聚合栏目并按子栏目分组。
+func (s *State) FetchPortalDownloads() {
+	load(s, &s.Portal.Downloads, 30*time.Second, func(ctx context.Context) ([]campus.PortalDownloadGroup, error) {
+		return campus.FetchPortalDownloads(ctx, s.Config.EffectiveAcademicBase())
+	}, func(groups []campus.PortalDownloadGroup) {
+		if s.portalCache == nil {
+			s.portalCache = &portalCache{}
+		}
+		s.portalCache.Downloads = groups
+		s.persistCache(model.KeyCachePortal, s.portalCache)
+	})
+}
+
+// FetchProfilePhoto 拉取并解码学籍照片（需要有效会话）。
+func (s *State) FetchProfilePhoto() {
+	profile := s.Snapshot.Profile()
+	url := profile.PhotoURL
+	if url == "" {
+		return
+	}
+	if s.ProfilePhotoURL == url && (s.ProfilePhoto.Ready || s.ProfilePhoto.Busy) {
+		return
+	}
+	s.ProfilePhotoURL = url
+	load(s, &s.ProfilePhoto, 30*time.Second, func(ctx context.Context) ([]byte, error) {
+		return s.Campus.StudentPhoto(ctx, url)
+	}, func(raw []byte) {
+		bitmap, err := ui.DecodeBitmap(raw)
+		if err != nil {
+			s.ProfilePhoto.Error = "学籍照片解码失败：" + err.Error()
+			return
+		}
+		s.ProfileBitmap = bitmap
+	})
+}
+
+// CLIInfo 是设置页「命令行模式」卡片展示的本地状态。
+type CLIInfo struct {
+	Path          string
+	Installed     bool
+	LoggedIn      bool
+	HasData       bool
+	Account       string
+	Scores        int
+	Exams         int
+	TimetableCell int
+	LastSyncError string
+	Loaded        bool
+}
+
+// RefreshCLIStatus 探测随安装包分发的 BetterHRBUSTCLI 与共享缓存状态。
+func (s *State) RefreshCLIStatus() {
+	info := CLIInfo{LoggedIn: s.Snapshot.LoggedIn(), Account: s.Snapshot.Account()}
+	info.Scores = len(s.Snapshot.Scores())
+	info.Exams = len(s.Snapshot.Exams())
+	info.TimetableCell = len(academic.NormalizeTimetable(s.Snapshot.Timetable(false)).Cells)
+	info.HasData = info.Scores > 0 || info.Exams > 0 || info.TimetableCell > 0
+	info.LastSyncError = s.Snapshot.SyncMeta().LastError
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		for _, name := range []string{"BetterHRBUSTCLI.exe", "BetterHRBUSTCLI", "betterhrbust-cli"} {
+			candidate := filepath.Join(dir, name)
+			if stat, err := os.Stat(candidate); err == nil && !stat.IsDir() {
+				info.Path = candidate
+				break
+			}
+		}
+	}
+	if info.Path == "" {
+		for _, name := range []string{"BetterHRBUSTCLI", "betterhrbust-cli"} {
+			if path, err := exec.LookPath(name); err == nil {
+				info.Path = path
+				break
+			}
+		}
+	}
+	info.Installed = info.Path != ""
+	info.Loaded = true
+	s.CLI = info
+}
+
+// MaybeAutoCheckUpdate 启动时静默检查一次更新（按天节流）。
+func (s *State) MaybeAutoCheckUpdate() {
+	if s.DisableIO {
+		return
+	}
+	if s.UpdateCheckedAt > 0 {
+		checked := time.UnixMilli(s.UpdateCheckedAt)
+		now := time.Now()
+		if checked.Year() == now.Year() && checked.YearDay() == now.YearDay() {
+			return
+		}
+	}
+	s.CheckUpdate()
 }
 
 func (s *State) SearchPortal() {

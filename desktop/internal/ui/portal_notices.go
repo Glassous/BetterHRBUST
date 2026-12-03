@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -317,6 +318,75 @@ func buildPortalDocuments(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 					OnClick:        func() { s.OpenPortalArticle(itemCopy) },
 				}).FillWidth()
 			}
+
+			// 资料下载聚合栏目（columnId=344），按子栏目分组展示。
+			ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+				ui.Column(c).Gap(2).Children(func() {
+					md3e.TitleText(c, "资料下载", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+					md3e.LabelText(c, "按用途分区，附件与正文直接跳转教务处官网", md3e.TextOptions{
+						Role:  tokens.LabelSmall,
+						Color: cs.OnSurfaceVariant,
+					})
+				})
+				if s.Portal.Downloads.Busy || s.Portal.Downloads.Error != "" {
+					loadStatus(c, "portal-downloads-status", "正在加载资料下载", &s.Portal.Downloads)
+				}
+			})
+			if s.Portal.Downloads.Ready {
+				groups := s.Portal.Downloads.Value
+				if len(groups) == 0 {
+					emptyHint(c, cs, "资料下载栏目暂无可用条目")
+				} else {
+					md3e.BentoGrid(c.Key("portal-download-groups"), func() {
+						for gi, group := range groups {
+							groupCopy := group
+							theme.TonalSurfaceCard(c.Key(fmt.Sprintf("portal-download-%d", groupCopy.ID)), func() {
+								ui.Column(c).FillWidth().Gap(6).Children(func() {
+									md3e.TitleText(c, groupCopy.Name, md3e.TextOptions{
+										Role:       tokens.TitleSmall,
+										Emphasized: true,
+										Color:      cs.OnSurface,
+									})
+									for ii, item := range groupCopy.Items {
+										itemCopy := item
+										md3e.Card(c.Key(fmt.Sprintf("portal-download-item-%d-%d", gi, ii)), func() {
+											ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+												ui.Box(c).Size(14, 14).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+													symbols.Description.Draw(p, r, cs.OnSurfaceVariant)
+												})
+												md3e.TextWith(c, itemCopy.Title, md3e.TextOptions{
+													Role:     tokens.LabelMedium,
+													Color:    cs.OnSurface,
+													MaxLines: 2,
+												})
+											})
+										}, md3e.CardOptions{
+											Variant:        md3e.CardFilled,
+											ContainerColor: cs.SurfaceContainerLow,
+											Padding:        8,
+											Radius:         theme.RadiusMedium,
+											PressedScale:   0.985,
+											Disabled:       s.Portal.DetailLoading,
+											Label:          itemCopy.Title,
+											OnClick:        func() { s.OpenPortalArticle(itemCopy) },
+										}).FillWidth()
+									}
+								})
+							}, theme.TonalSurfaceCardOptions{
+								Padding: 12,
+								Radius:  theme.RadiusLarge,
+							})
+						}
+					}, md3e.BentoGridOptions{
+						CompactColumns:  1,
+						MediumColumns:   2,
+						ExpandedColumns: 2,
+						Gap:             10,
+						Label:           "资料下载分组",
+					})
+				}
+			}
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusCard})
 }
@@ -606,30 +676,47 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			})
 			nf.Grow(1).MinWidth(220)
 
-			if len(data.Weeks) > 0 {
-				allSelected := s.Portal.NoticeWeek == 0
-				md3e.FilterChip(c.Key("notice-week-all"), &allSelected, "全部周次", md3e.FilterChipOptions{
-					OnChanged: func(sel bool) {
-						if sel {
-							s.Portal.NoticeWeek = 0
+			teachingWeeks := academic.TeachingWeeks(s.Clock.Today)
+			if s.Portal.NoticeWeek < 0 || s.Portal.NoticeWeek > teachingWeeks {
+				s.Portal.NoticeWeek = 0
+			}
+			weekChoices := make([]md3e.SelectChoice[int], 0, teachingWeeks+1)
+			weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: 0, Label: "全部周次"})
+			for w := 1; w <= teachingWeeks; w++ {
+				weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: w, Label: fmt.Sprintf("第 %d 周", w)})
+			}
+			md3e.Select(c.Key("notice-week-select"), &s.Portal.NoticeWeek, weekChoices, md3e.SelectOptions[int]{
+				Label:   "教学周",
+				Variant: md3e.TextFieldOutlined,
+				OnChanged: func(week int) {
+					s.Portal.NoticeWeekError = ""
+					if week > 0 {
+						if _, cached := s.Snapshot.NoticeWeeks()[strconv.Itoa(week)]; !cached {
+							s.FetchNoticesWeek(week)
 						}
-					},
-				})
-				for _, w := range data.Weeks {
-					w := w
-					sel := s.Portal.NoticeWeek == w
-					md3e.FilterChip(c.Key(fmt.Sprintf("notice-week-%d", w)), &sel, fmt.Sprintf("第%d周", w), md3e.FilterChipOptions{
-						OnChanged: func(on bool) {
-							if on {
-								s.Portal.NoticeWeek = w
-							} else if s.Portal.NoticeWeek == w {
-								s.Portal.NoticeWeek = 0
-							}
-						},
-					})
+					}
+				},
+			}).MinWidth(150)
+
+			if s.Portal.NoticeWeek > 0 {
+				if md3e.Button(c.Key("notice-week-refresh"), "刷新本周", md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeXS,
+					LeadingIcon: symbols.Refresh.Draw,
+					Disabled:    s.Portal.NoticeWeekBusy,
+				}).Clicked() {
+					s.Portal.NoticeWeekError = ""
+					s.FetchNoticesWeek(s.Portal.NoticeWeek)
 				}
 			}
 		})
+
+		if s.Portal.NoticeWeekBusy {
+			md3e.LinearWavyProgress(c.Key("notice-week-loading"), -1, md3e.ProgressOptions{Label: "正在拉取本周教学公告"})
+		}
+		if s.Portal.NoticeWeekError != "" {
+			theme.FeedbackBanner(c, "notice-week-error", theme.StatusDanger, "本周公告加载失败", s.Portal.NoticeWeekError)
+		}
 
 		if len(data.Notices) == 0 {
 			theme.TonalSurfaceCard(c.Key("notices-empty"), func() {

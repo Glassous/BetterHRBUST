@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -37,6 +38,11 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 			}, md3e.PillTabsOptions{
 				Selected: &s.Academic.SubTab,
 				Label:    "学业中心视图切换",
+				Changed: func(i int) {
+					if i == 2 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
+						s.FetchSkillTests()
+					}
+				},
 			})
 		})
 
@@ -59,7 +65,6 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	opts := query.Options{
 		Course: s.Academic.ScoreQuery,
-		Failed: s.Academic.FailedOnly,
 		Merged: s.Academic.MergedScores,
 	}
 	switch s.Academic.PropertyFilter {
@@ -72,10 +77,16 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	case 3:
 		p := academic.PropertyElective
 		opts.Property = &p
+	case 4:
+		p := academic.PropertyOther
+		opts.Property = &p
 	}
 	data := s.Query.Scores(opts)
 	stats := data.Stats
 	allScores := s.Snapshot.Scores()
+	scores := filterScoreRecords(data.Scores, s.Academic.ScoreSemester, s.Academic.PassFilter)
+	courses := filterScoreCourses(data.Courses, s.Academic.ScoreSemester, s.Academic.PassFilter)
+	semesters := scoreSemesterOptions(allScores)
 
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		// 1. 四栏核心指标卡（对齐 ScoreView.vue）
@@ -264,7 +275,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		// 4. 筛选栏与课程成绩清单
 		theme.TonalSurfaceCard(c.Key("scores-list-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.End).Wrap().Children(func() {
 					sf := md3e.TextField(c.Key("scores-search-input"), &s.Academic.ScoreQuery, md3e.TextFieldOptions{
 						Variant:     md3e.TextFieldOutlined,
 						Placeholder: "搜索课程名称或课程号…",
@@ -272,41 +283,63 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					})
 					sf.Grow(1).MinWidth(220)
 
+					semesterChoices := make([]md3e.SelectChoice[string], 0, len(semesters)+1)
+					semesterChoices = append(semesterChoices, md3e.SelectChoice[string]{Value: "", Label: "全部学期"})
+					for _, semester := range semesters {
+						semesterChoices = append(semesterChoices, md3e.SelectChoice[string]{Value: semester, Label: semester})
+					}
+					md3e.Select(c.Key("scores-semester"), &s.Academic.ScoreSemester, semesterChoices, md3e.SelectOptions[string]{
+						Label:   "学期",
+						Variant: md3e.TextFieldOutlined,
+					}).MinWidth(170)
+				})
+
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 					md3e.SegmentedTabs(c.Key("scores-prop-filter"), []md3e.TabItem{
 						{Key: "all", Label: "全部"},
 						{Key: "req", Label: "必修"},
 						{Key: "lim", Label: "限选"},
 						{Key: "ele", Label: "任选"},
+						{Key: "other", Label: "其它"},
 					}, md3e.PillTabsOptions{
-						Selected: &s.Academic.PropertyFilter,
-						Label:    "选课属性筛选",
+						Selected:   &s.Academic.PropertyFilter,
+						Label:      "选课属性筛选",
+						Scrollable: true,
 					})
 
-					md3e.FilterChip(c.Key("scores-failed-only"), &s.Academic.FailedOnly, "仅看挂科")
+					md3e.SegmentedTabs(c.Key("scores-pass-filter"), []md3e.TabItem{
+						{Key: "all", Label: "全部状态"},
+						{Key: "passed", Label: "仅及格"},
+						{Key: "failed", Label: "未通过"},
+					}, md3e.PillTabsOptions{
+						Selected: &s.Academic.PassFilter,
+						Label:    "及格状态筛选",
+					})
+
 					md3e.FilterChip(c.Key("scores-merged-toggle"), &s.Academic.MergedScores, "合并重修")
 				})
 
 				if s.Academic.MergedScores {
-					md3e.TextWith(c, fmt.Sprintf("共 %d 门课程（去重合并）", len(data.Courses)), md3e.TextOptions{
+					md3e.TextWith(c, fmt.Sprintf("共 %d 门课程（去重合并，筛选后）", len(courses)), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
-					if len(data.Courses) == 0 {
+					if len(courses) == 0 {
 						emptyHint(c, cs, "暂无符合条件的成绩记录")
 					} else {
-						for i, entry := range data.Courses {
+						for i, entry := range courses {
 							buildScoreRow(c, th, fmt.Sprintf("sc-m-row-%d", i), entry.Record, entry.IsRetake, entry.RecordCount)
 						}
 					}
 				} else {
-					md3e.TextWith(c, fmt.Sprintf("共 %d 条成绩记录（总计 %d 条）", len(data.Scores), data.Total), md3e.TextOptions{
+					md3e.TextWith(c, fmt.Sprintf("共 %d 条成绩记录（总计 %d 条）", len(scores), data.Total), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
-					if len(data.Scores) == 0 {
+					if len(scores) == 0 {
 						emptyHint(c, cs, "暂无符合条件的成绩记录")
 					} else {
-						for i, rec := range data.Scores {
+						for i, rec := range scores {
 							buildScoreRow(c, th, fmt.Sprintf("sc-row-%d", i), rec, false, 1)
 						}
 					}
@@ -317,6 +350,63 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			Radius:  theme.RadiusCard,
 		})
 	})
+}
+
+func scoreSemesterOf(record model.ScoreRecord) string {
+	return strings.TrimSpace(strings.TrimSpace(record.Year) + " " + strings.TrimSpace(record.Term))
+}
+
+func scoreSemesterOptions(scores []model.ScoreRecord) []string {
+	seen := map[string]bool{}
+	options := make([]string, 0, 12)
+	for _, record := range scores {
+		semester := scoreSemesterOf(record)
+		if semester == "" || seen[semester] {
+			continue
+		}
+		seen[semester] = true
+		options = append(options, semester)
+	}
+	sort.SliceStable(options, func(i, j int) bool {
+		leftYear, leftTerm, _ := strings.Cut(options[i], " ")
+		rightYear, rightTerm, _ := strings.Cut(options[j], " ")
+		return academic.SemesterSortKey(leftYear, leftTerm) > academic.SemesterSortKey(rightYear, rightTerm)
+	})
+	return options
+}
+
+func scoreMatchesFilters(record model.ScoreRecord, semester string, pass int) bool {
+	if semester != "" && scoreSemesterOf(record) != semester {
+		return false
+	}
+	switch pass {
+	case 1:
+		return record.Passed
+	case 2:
+		return !record.Passed
+	default:
+		return true
+	}
+}
+
+func filterScoreRecords(records []model.ScoreRecord, semester string, pass int) []model.ScoreRecord {
+	out := make([]model.ScoreRecord, 0, len(records))
+	for _, record := range records {
+		if scoreMatchesFilters(record, semester, pass) {
+			out = append(out, record)
+		}
+	}
+	return out
+}
+
+func filterScoreCourses(courses []query.CourseEntry, semester string, pass int) []query.CourseEntry {
+	out := make([]query.CourseEntry, 0, len(courses))
+	for _, entry := range courses {
+		if scoreMatchesFilters(entry.Record, semester, pass) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func scoreMetricCard(c *ui.Context, key, title, value, sub string, bg, fg ui.Color) {
@@ -436,6 +526,9 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 				if rec.CourseID != "" {
 					meta += " · " + rec.CourseID
 				}
+				if rec.CourseGroup != "" {
+					meta += " · " + rec.CourseGroup
+				}
 				if rec.ExamType != "" && rec.ExamType != "正常考试" {
 					meta += " · " + rec.ExamType
 				}
@@ -472,6 +565,14 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			!strings.Contains(strings.ToLower(ex.Exam.Location), kw) {
 			continue
 		}
+		days, hasDate := examDaysUntil(ex.Exam.Time, s.Clock.Today)
+		finished := ex.Status == "已结束" || (hasDate && days < 0)
+		if s.Academic.ExamStatus == 1 && finished {
+			continue
+		}
+		if s.Academic.ExamStatus == 2 && !finished {
+			continue
+		}
 		filtered = append(filtered, ex)
 	}
 
@@ -490,6 +591,15 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				Changed: func(i int) {
 					s.Academic.ExamsAll = i == 1
 				},
+			})
+
+			md3e.SegmentedTabs(c.Key("exams-status-tabs"), []md3e.TabItem{
+				{Key: "all", Label: "全部"},
+				{Key: "upcoming", Label: "待考试"},
+				{Key: "finished", Label: "已结束"},
+			}, md3e.PillTabsOptions{
+				Selected: &s.Academic.ExamStatus,
+				Label:    "考试状态筛选",
 			})
 
 			ef := md3e.TextField(c.Key("exams-search"), &s.Academic.ExamQuery, md3e.TextFieldOptions{

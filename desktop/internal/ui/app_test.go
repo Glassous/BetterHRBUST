@@ -376,8 +376,8 @@ func TestAcademicHubScoresChartsExamsAndProfileMasking(t *testing.T) {
 			t.Fatalf("sensitive raw profile field leaked to UI: %s", secret)
 		}
 	}
-	if !strings.Contains(joined, "敏感证件与联系方式已固定打码") {
-		t.Fatalf("expected privacy mask notice in profile view")
+	if !strings.Contains(joined, "显示完整信息") {
+		t.Fatalf("expected privacy reveal toggle in profile view")
 	}
 }
 
@@ -647,6 +647,12 @@ func TestTeachingProcessTimelineAndResourcesDetails(t *testing.T) {
 	if !p.ShowSame {
 		t.Fatal("same-pattern filter did not toggle")
 	}
+	tt.Scroll(640, 900, 0, 700)
+	tt.Advance(300 * time.Millisecond)
+	clickText(t, tt, "展开全表")
+	if !p.ShowRawTable || !tt.HasText("全表对照") {
+		t.Fatal("raw process table did not expand")
+	}
 	s.Navigate("resources")
 	item := s.Resources.Catalog.Items[0]
 	s.Resources.Keyword = item.Title
@@ -758,12 +764,12 @@ func TestSettingsFeedbackAndUpdate(t *testing.T) {
 	}
 
 	s.Feedback.Draft.Content = "建议增加自定义课表配色"
-	s.Feedback.Draft.Contact, s.Feedback.Draft.Signature = "原联系方式", "原署名"
+	s.Feedback.Draft.Signature = "原署名"
 	clickText(t, tt, "意见反馈")
 	if !tt.HasText("字符（至少 5 字符）") {
 		t.Fatal("feedback counter missing")
 	}
-	tt.Scroll(710, 1060, 0, -500)
+	tt.Scroll(710, 1060, 0, 900)
 	tt.Advance(400 * time.Millisecond)
 	clickText(t, tt, "提交反馈")
 	if s.Feedback.Receipt.Value.ID != "fb-ui-01" || !tt.HasText("fb-ui-01") {
@@ -930,8 +936,11 @@ func TestEvaluationRatingLabelsPortalNativeCardsAndCoursesHeader(t *testing.T) {
 	// 2. 我的课程页切换全校开课查询时，主标题常驻不消失
 	s.Navigate("courses")
 	tt.Frame()
-	if !tt.HasText("我的课程名录") {
-		t.Fatal("expected courses headline on current-semester tab")
+	if !tt.HasText("我的课程名录") || !tt.HasText("全部已修/在修") {
+		t.Fatal("expected courses headline and scope filter on current-semester tab")
+	}
+	if !tt.HasText("高等数学A") {
+		t.Fatal("expected historical score courses to be merged into the course directory")
 	}
 	clickText(t, tt, "全校开课查询")
 	if !tt.HasText("我的课程名录") || !tt.HasText("全校课程库检索") {

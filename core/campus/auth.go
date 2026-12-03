@@ -235,6 +235,22 @@ func (s *Service) personalInfo(ctx context.Context) (Profile, error) {
 	return parsePersonalInfo(response.HTML), nil
 }
 
+// StudentPhoto 拉取学籍页里的学生照片（需要有效会话）。
+func (s *Service) StudentPhoto(ctx context.Context, photoURL string) ([]byte, error) {
+	path := strings.TrimSpace(photoURL)
+	if path == "" {
+		return nil, errors.New("学籍档案未提供照片地址")
+	}
+	response, err := s.clientFor().Get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if isLoginPage(response.HTML) {
+		return nil, ErrSessionExpired
+	}
+	return response.Body, nil
+}
+
 // containsAny 判断文本是否包含任一标记。
 func containsAny(text string, markers []string) bool {
 	for _, marker := range markers {

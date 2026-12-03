@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
@@ -18,33 +19,53 @@ import (
 func buildProfileView(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
-	// 始终通过 Query.Profile() 读取，保证 idCard / phone / email / address 强制脱敏打码
+	// 默认通过 Query.Profile() 读取脱敏档案；用户主动切换后才展示原始值。
 	data := s.Query.Profile()
 	p := data.Profile
+	if s.ProfileReveal {
+		p = s.Snapshot.Profile()
+	}
 
 	pageContainer(c, &s.ProfileScroll, func() {
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			md3e.TextWith(c, "学籍档案", md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			theme.MetricPill(c, "敏感证件与联系方式已固定打码", theme.MetricPillOptions{
-				ContainerColor: cs.SecondaryContainer,
-				ContentColor:   cs.OnSecondaryContainer,
-				Icon:           symbols.Shield.Draw,
-			})
+			label := "显示完整信息"
+			if s.ProfileReveal {
+				label = "脱敏隐私信息"
+			}
+			if md3e.Button(c.Key("profile-reveal-toggle"), label, md3e.ButtonOptions{
+				Variant:     md3e.ButtonTonal,
+				Size:        tokens.SizeXS,
+				LeadingIcon: symbols.Visibility.Draw,
+			}).Clicked() {
+				s.ProfileReveal = !s.ProfileReveal
+			}
 		})
 
 		// 顶部身份卡
 		theme.BentoAccentCard(c.Key("profile-hero"), func() {
 			ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
-				md3e.Avatar(c.Key("profile-avatar"), md3e.AvatarOptions{
-					Text:  nonEmptyText(p.RealName, "学生"),
-					Size:  60,
-					Shape: theme.OrganicPolygon(theme.OrganicCookie9Sided),
-					Tone:  md3e.TonePrimary,
-				})
+				if s.ProfileBitmap != nil {
+					md3e.Image(c.Key("profile-photo"), s.ProfileBitmap, md3e.ImageOptions{
+						Width:     60,
+						Height:    60,
+						Fit:       ui.Cover,
+						Radius:    18,
+						HasRadius: true,
+						Label:     "学生照片",
+					})
+				} else {
+					md3e.Avatar(c.Key("profile-avatar"), md3e.AvatarOptions{
+						Text:  nonEmptyText(p.RealName, "学生"),
+						Size:  60,
+						Shape: theme.OrganicPolygon(theme.OrganicCookie9Sided),
+						Tone:  md3e.TonePrimary,
+					})
+				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 						md3e.TextWith(c, nonEmptyText(p.RealName, "未同步姓名"), md3e.TextOptions{
@@ -102,11 +123,17 @@ func buildProfileView(c *ui.Context, s *app.State) {
 			theme.TonalSurfaceCard(c.Key("profile-private-info"), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
 					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-						md3e.TextWith(c, "证件与联系信息（打码保护）", md3e.TextOptions{
+						title := "证件与联系信息（打码保护）"
+						tag := "只读脱敏"
+						if s.ProfileReveal {
+							title = "证件与联系信息（完整）"
+							tag = "已显示完整信息"
+						}
+						md3e.TextWith(c, title, md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
-						theme.MetricPill(c, "只读脱敏", theme.MetricPillOptions{
+						theme.MetricPill(c, tag, theme.MetricPillOptions{
 							ContainerColor: cs.SurfaceContainerHigh,
 							ContentColor:   cs.OnSurfaceVariant,
 							Radius:         theme.RadiusBentoTag,
@@ -281,10 +308,18 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		// 3. AI 助手配置与测试
 		theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					md3e.TextWith(c, "AI 学业助手配置（OpenAI 兼容接口）", md3e.TextOptions{
-						Role:       tokens.TitleMedium,
-						Emphasized: true,
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+						md3e.TextWith(c, "AI 学业助手配置（OpenAI 兼容接口）", md3e.TextOptions{
+							Role:       tokens.TitleMedium,
+							Emphasized: true,
+						})
+						tone := theme.StatusWarning
+						text := "未就绪"
+						if s.CanUseAI() {
+							tone, text = theme.StatusSuccess, "已就绪"
+						}
+						theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
 					})
 					md3e.Switch(c.Key("settings-ai-enabled"), &s.Settings.AIEnabled, md3e.SwitchOptions{
 						Label: "启用 AI 助手",
@@ -342,8 +377,82 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					},
 				})
 
+				temperatureOptions := []float64{0.1, 0.3, 0.7, 1.0}
+				temperatureIdx := 1
+				for i, value := range temperatureOptions {
+					if value == s.Settings.AITemperature {
+						temperatureIdx = i
+					}
+				}
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					md3e.LabelText(c, "温度", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
+					md3e.SegmentedTabs(c.Key("settings-ai-temperature"), []md3e.TabItem{
+						{Key: "0.1", Label: "0.1"}, {Key: "0.3", Label: "0.3"},
+						{Key: "0.7", Label: "0.7"}, {Key: "1.0", Label: "1.0"},
+					}, md3e.PillTabsOptions{
+						Selected: &temperatureIdx,
+						Label:    "AI 温度",
+						Changed: func(i int) {
+							if i >= 0 && i < len(temperatureOptions) {
+								s.Settings.AITemperature = temperatureOptions[i]
+							}
+						},
+					})
+				})
+
+				roundOptions := []int{4, 8, 12, 16}
+				roundIdx := 1
+				for i, value := range roundOptions {
+					if value == s.Settings.AIMaxToolRounds {
+						roundIdx = i
+					}
+				}
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					md3e.LabelText(c, "工具轮次上限", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
+					md3e.SegmentedTabs(c.Key("settings-ai-rounds"), []md3e.TabItem{
+						{Key: "4", Label: "4"}, {Key: "8", Label: "8"},
+						{Key: "12", Label: "12"}, {Key: "16", Label: "16"},
+					}, md3e.PillTabsOptions{
+						Selected: &roundIdx,
+						Label:    "AI 工具轮次",
+						Changed: func(i int) {
+							if i >= 0 && i < len(roundOptions) {
+								s.Settings.AIMaxToolRounds = roundOptions[i]
+							}
+						},
+					})
+				})
+
+				timeoutOptions := []int{60, 120, 300}
+				timeoutIdx := 1
+				for i, value := range timeoutOptions {
+					if value == s.Settings.AITimeoutSecond {
+						timeoutIdx = i
+					}
+				}
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					md3e.LabelText(c, "请求超时", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
+					md3e.SegmentedTabs(c.Key("settings-ai-timeout"), []md3e.TabItem{
+						{Key: "60", Label: "60s"}, {Key: "120", Label: "120s"}, {Key: "300", Label: "300s"},
+					}, md3e.PillTabsOptions{
+						Selected: &timeoutIdx,
+						Label:    "AI 请求超时",
+						Changed: func(i int) {
+							if i >= 0 && i < len(timeoutOptions) {
+								s.Settings.AITimeoutSecond = timeoutOptions[i]
+							}
+						},
+					})
+				})
+
+				md3e.Switch(c.Key("settings-ai-send-profile"), &s.Settings.AISendProfile, md3e.SwitchOptions{
+					Label: "发送学籍（证件号与手机号仍强制打码）",
+				})
 				md3e.Checkbox(c.Key("settings-ai-captcha"), &s.Settings.AutoFillCaptcha, md3e.CheckboxOptions{
 					Label: "登录页加载验证码后自动调用视觉模型识码",
+				})
+				md3e.Checkbox(c.Key("settings-ai-silent-login"), &s.Settings.AISilentLogin, md3e.CheckboxOptions{
+					Label: "静默登录：启动时若登录失效，自动用已记住的账号密码与 AI 识码重新登录",
 				})
 
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
@@ -366,12 +475,29 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					}).Clicked() {
 						s.TestAIConnection()
 					}
+					if md3e.Button(c.Key("settings-ai-clear-key"), "清除 API Key", md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeS,
+					}).Clicked() {
+						s.ClearAIKey()
+					}
+					if md3e.Button(c.Key("settings-ai-reset"), "恢复默认", md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeS,
+					}).Clicked() {
+						s.ResetAISettings()
+					}
 					if s.Settings.SaveMessage != "" {
 						md3e.TextWith(c, s.Settings.SaveMessage, md3e.TextOptions{
 							Role:  tokens.LabelMedium,
 							Color: cs.Primary,
 						})
 					}
+				})
+
+				md3e.LabelText(c, "配置："+filepath.Join(s.DataDir, "ai-config.json"), md3e.TextOptions{
+					Role:  tokens.LabelSmall,
+					Color: cs.OnSurfaceVariant,
 				})
 
 				if s.Settings.AITestMessage != "" {
@@ -387,5 +513,6 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 		buildSettingsServices(c, s)
+		buildSettingsCLI(c, s)
 	})
 }

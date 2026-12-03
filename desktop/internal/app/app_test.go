@@ -78,11 +78,11 @@ func TestSaveSettingsWritesConfigAndSharedAIConfig(t *testing.T) {
 	s.Settings.AIModel = "deepseek-flash"
 	s.Settings.AIAPIKey = "sk-test-123"
 	s.Settings.AIAPIKeyEnv = "TEST_BETTERHRBUST_KEY"
-	s.Config.LLM.Temperature = 0.7
-	s.Config.LLM.MaxToolRounds = 6
-	s.Config.LLM.TimeoutSecond = 77
-	s.Config.LLM.SendProfile = true
-	s.Config.LLM.SilentLogin = true
+	s.Settings.AITemperature = 0.7
+	s.Settings.AIMaxToolRounds = 6
+	s.Settings.AITimeoutSecond = 77
+	s.Settings.AISendProfile = true
+	s.Settings.AISilentLogin = true
 	s.SetThemeMode(ThemeModeDark)
 	s.Settings.AcademicBaseURL = "http://jwzx.hrbust.edu.cn/academic/"
 

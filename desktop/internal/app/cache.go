@@ -71,8 +71,9 @@ type courseSearchCache struct {
 
 // portalCache 是门户栏目列表与文章详情的离线缓存（按栏目#页 / 文章 ID 索引）。
 type portalCache struct {
-	Columns  map[string][]campus.PortalArticleItem  `json:"columns,omitempty"`
-	Articles map[string]campus.PortalArticleDetail `json:"articles,omitempty"`
+	Columns   map[string][]campus.PortalArticleItem `json:"columns,omitempty"`
+	Articles  map[string]campus.PortalArticleDetail `json:"articles,omitempty"`
+	Downloads []campus.PortalDownloadGroup          `json:"downloads,omitempty"`
 }
 
 const (
@@ -181,5 +182,10 @@ func (s *State) restoreCachedLoads() {
 	}
 	if portal, ok := readCache[portalCache](s, model.KeyCachePortal); ok {
 		s.portalCache = &portal
+		if len(portal.Downloads) > 0 {
+			s.Portal.Downloads.Value = portal.Downloads
+			s.Portal.Downloads.Ready = true
+			s.Portal.Downloads.Stale = true
+		}
 	}
 }
