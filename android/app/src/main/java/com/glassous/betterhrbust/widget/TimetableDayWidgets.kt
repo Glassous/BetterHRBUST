@@ -18,13 +18,14 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import com.glassous.betterhrbust.feature.timetable.DayNames
@@ -210,7 +211,7 @@ private fun DaySlotRow(
                 Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                     Text(
                         text = "${slot.section}",
-                        style = widgetText(WidgetPalette.OnSurface, 9, FontWeight.Bold),
+                        style = widgetText(WidgetPalette.OnSurfaceVariant, 10, FontWeight.Bold),
                         maxLines = 1
                     )
                     if (rowHeight >= WidgetTimeRangeMinRowHeight) {
@@ -268,7 +269,7 @@ private fun DaySlotRow(
 }
 
 /**
- * 日视图（宽版）标题：一行放下「MM/dd 周X」与「第 N 周」。
+ * 日视图（宽版）标题：左侧「MM/dd 周X」，右侧教学周胶囊。
  */
 @Composable
 private fun DayHeader(
@@ -288,12 +289,14 @@ private fun DayHeader(
             style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Bold),
             maxLines = 1
         )
-        Text(
-            text = week,
-            modifier = GlanceModifier.width(DayTitleTailWidth),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 9, align = TextAlign.End),
-            maxLines = 1
-        )
+        Box(modifier = GlanceModifier.width(DayTitleTailWidth), contentAlignment = Alignment.CenterEnd) {
+            WidgetChip(
+                text = week,
+                container = WidgetPalette.PrimaryContainer,
+                content = WidgetPalette.OnPrimaryContainer,
+                sizeSp = 9
+            )
+        }
     }
 }
 
@@ -343,7 +346,7 @@ private fun NarrowDayList(
     val shown = remaining.take(3)
     val rowHeight = if (shown.isEmpty()) 0.dp else (listHeight / shown.size).coerceAtMost(DayNarrowRowMaxHeight)
 
-    // 标题：日期 + 星期；右侧教学周
+    // 标题：日期 + 星期；右侧教学周胶囊
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(DayNarrowHeaderHeight),
         verticalAlignment = Alignment.CenterVertically
@@ -354,12 +357,16 @@ private fun NarrowDayList(
             style = widgetText(WidgetPalette.OnSurface, 11, FontWeight.Bold),
             maxLines = 1
         )
-        Text(
-            text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
-            modifier = GlanceModifier.width(DayNarrowWeekWidth),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 8, align = TextAlign.End),
-            maxLines = 1
-        )
+        Box(modifier = GlanceModifier.width(DayNarrowWeekWidth), contentAlignment = Alignment.CenterEnd) {
+            WidgetChip(
+                text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
+                container = WidgetPalette.PrimaryContainer,
+                content = WidgetPalette.OnPrimaryContainer,
+                sizeSp = 8,
+                horizontalPadding = 5.dp,
+                verticalPadding = 1.dp
+            )
+        }
     }
     WidgetGap(DayHeaderGap)
 
@@ -396,19 +403,23 @@ private fun NarrowDayList(
             style = widgetText(WidgetPalette.OnSurfaceVariant, 8),
             maxLines = 1
         )
-        Text(
+        WidgetChip(
             text = strings.doneProgressShort(data.todayDone, data.todayTotal),
-            style = widgetText(WidgetPalette.OnSurface, 9, FontWeight.Medium),
-            maxLines = 1
+            container = WidgetPalette.SecondaryContainer,
+            content = WidgetPalette.OnSecondaryContainer,
+            sizeSp = 8,
+            horizontalPadding = 5.dp,
+            verticalPadding = 1.dp
         )
     }
 }
 
 /**
- * 窄版课程条：课程名一行，开始时间 + 地点 + 状态标签一行；左侧不再保留节次数字列。
+ * 窄版课程条：课程名一行（右侧状态胶囊），开始时间 + 地点一行；左侧不再保留节次数字列。
  *
  * 开始时间取课程自身的有效时间（自定义时段 / 调入小节 / 考试不再按大节时间显示）；
  * 同一条只取当前教学周有效的那门课；若没有有效课程，则取第一门并沿用其弱化配色。
+ * 正在上课时与网格块一致：加一圈强调色描边与右上角主色实时圆点。
  */
 @Composable
 private fun NarrowCourseRow(
@@ -420,29 +431,72 @@ private fun NarrowCourseRow(
     val start = TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first
         ?.let { "%02d:%02d".format(it.hour, it.minute) }
         ?: CombineSlots.getOrNull(section - 1)?.start
-    val sub = buildList {
-        start?.let { add(it) }
-        add(cell.course.location.ifBlank { "地点待定" })
-        widgetTagOf(cell, strings).takeIf { it.isNotEmpty() }?.let { add(it) }
-    }.joinToString(" · ")
+    val badge = widgetTagOf(cell, strings)
+    val sub = listOfNotNull(start, cell.course.location.ifBlank { "地点待定" }).joinToString(" · ")
 
-    Column(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(rowHeight)
-            .cornerRadius(8.dp)
-            .background(cell.colors.containerColor())
-            .padding(horizontal = 6.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = cell.course.courseName,
-            style = widgetText(cell.colors.contentColor(), 10, FontWeight.Medium),
-            maxLines = 1
-        )
-        Text(
-            text = sub,
-            style = widgetText(cell.colors.subContentColor(), 8),
-            maxLines = 1
-        )
+    val content: @Composable () -> Unit = {
+        Column(modifier = GlanceModifier.padding(horizontal = 6.dp, vertical = 3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = cell.course.courseName,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = widgetText(cell.colors.contentColor(), 10, FontWeight.Bold),
+                    maxLines = 1
+                )
+                if (badge.isNotEmpty()) {
+                    WidgetChip(
+                        text = badge,
+                        container = cell.colors.badgeColor(),
+                        content = cell.colors.contentColor(),
+                        sizeSp = 7,
+                        horizontalPadding = 4.dp,
+                        verticalPadding = 1.dp
+                    )
+                }
+            }
+            Text(
+                text = sub,
+                style = widgetText(cell.colors.subContentColor(), 8),
+                maxLines = 1
+            )
+        }
+    }
+
+    val base = GlanceModifier.fillMaxWidth().height(rowHeight)
+    if (cell.isOngoing) {
+        Box(
+            modifier = base
+                .cornerRadius(WidgetBlockCorner + 1.dp)
+                .background(cell.colors.accentColor())
+                .padding(1.dp)
+        ) {
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .cornerRadius(WidgetBlockCorner)
+                    .background(cell.colors.containerColor())
+            ) {
+                content()
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().padding(top = 3.dp, end = 3.dp),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(5.dp)
+                            .cornerRadius(3.dp)
+                            .background(WidgetPalette.Primary)
+                    ) {}
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = base
+                .cornerRadius(WidgetBlockCorner)
+                .background(cell.colors.containerColor())
+        ) {
+            content()
+        }
     }
 }

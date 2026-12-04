@@ -1,1 +1,6 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><gradient android:angle="315" android:startColor="@color/widget_surface" android:endColor="@color/widget_surface_end"/><corners android:radius="@android:dimen/system_app_widget_background_radius"/><stroke android:width="1dp" android:color="#1F71717A"/></shape>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 31+：圆角交给系统（system_app_widget_background_radius），底板保持纯色纸面。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_surface" />
+    <corners android:radius="@android:dimen/system_app_widget_background_radius" />
+</shape>

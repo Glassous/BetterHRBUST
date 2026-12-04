@@ -92,8 +92,9 @@ fun warningBannerColors(dark: Boolean): WarningBannerColors = if (dark) {
 }
 
 // ---------------- Material 3 配色方案 ----------------
+// internal：桌面小部件（Glance / RemoteViews）直接读取同一套角色色，避免两处各写一份色值而漂移。
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     // 主色：清澈品牌靛蓝，提升按钮与激活态辨识度
     primary = Color(0xFF4355B9),
     onPrimary = Color(0xFFFFFFFF),
@@ -145,7 +146,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE1E5F0)
 )
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     // 主色：柔和亮靛蓝，深色下保持高可读性
     primary = Color(0xFFB8C4FF),
     onPrimary = Color(0xFF10206D),

@@ -23,50 +23,61 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.ui.theme.AppSurfaceDark
-import com.glassous.betterhrbust.core.ui.theme.AppSurfaceLight
-import com.glassous.betterhrbust.core.ui.theme.Zinc100
-import com.glassous.betterhrbust.core.ui.theme.Zinc400
-import com.glassous.betterhrbust.core.ui.theme.Zinc500
-import com.glassous.betterhrbust.core.ui.theme.Zinc900
+import com.glassous.betterhrbust.core.ui.theme.DarkColorScheme
+import com.glassous.betterhrbust.core.ui.theme.LightColorScheme
 
-/**
- * 小部件根容器圆角（对齐「双日课表」底板；Android 12+ 由 [cornerRadius] 生效，低版本退化为直角）。
+/*
+ * ---------------------------------------------------------------------------
+ * 桌面小部件视觉层：与 App 内 MD3E 观感对齐。
+ *
+ * - 配色：直接读取 App 的 light / dark ColorScheme 角色色（surfaceContainerLow 作面板、
+ *   primaryContainer 作强调胶囊、onSurfaceVariant 作次级文字），不再另立一套中性色；
+ * - 形状：沿用 AppShapes 的圆角刻度（卡片 28dp / Bento 24dp / 课程块 10dp / 胶囊全圆角）；
+ * - 课程块：与课表页 CourseBlock 同构——顶部胶囊徽标（实验 / 自定 / 调课 / 考试 / 停课 / 非本周）、
+ *   加粗课程名、弱化地点与教师，正在上课时加主色描边与右上角实时圆点。
+ * ---------------------------------------------------------------------------
  */
-internal val WidgetRootCorner = 24.dp
 
-/** 小部件内边距：矮小部件收窄到 [WidgetRootPaddingNarrow]，与「双日课表」一致。 */
-internal val WidgetRootPadding = 16.dp
-internal val WidgetRootPaddingNarrow = 12.dp
+/** 小部件根容器圆角：AppShapes.Card（28dp）。 */
+internal val WidgetRootCorner = 28.dp
+
+/** 小部件内边距：矮小部件收窄到 [WidgetRootPaddingNarrow]，把高度让给课表格子。 */
+internal val WidgetRootPadding = 14.dp
+internal val WidgetRootPaddingNarrow = 10.dp
 
 /**
  * 按宿主给出的实际尺寸取内边距（高度不足时收窄，保证网格有足够空间）。
- *
- * 与「双日课表」一致：矮小部件收窄内边距，把高度让给课表格子。
  */
 internal fun widgetRootPadding(size: DpSize): Dp =
     if (size.height < 280.dp) WidgetRootPaddingNarrow else WidgetRootPadding
 
-/** 内容面板圆角 / 内边距（对齐「双日课表」的今天 / 明天面板）。 */
-internal val WidgetPanelCorner = 18.dp
-internal val WidgetPanelPadding = 4.dp
+/** 内容面板圆角 / 内边距：AppShapes.BentoCard（24dp）。 */
+internal val WidgetPanelCorner = 24.dp
+internal val WidgetPanelPadding = 6.dp
+
+/** 课程块圆角：与课表页 BlockCornerRadius 一致（10dp）。 */
+internal val WidgetBlockCorner = 10.dp
+
+/** 胶囊（徽标 / 周次 / 进度）圆角：取足够大的值即为全圆角。 */
+internal val WidgetChipCorner = 100.dp
 
 /** 底部状态行（更新时刻 + 今日已上进度）的高度与上方间隔。 */
-internal val WidgetFooterHeight = 16.dp
+internal val WidgetFooterHeight = 18.dp
 internal val WidgetFooterGap = 4.dp
 
 /** 周视图时间列宽度：仅放大节序号，把宽度让给课程块。 */
-internal val WidgetTimeColumnWidth = 16.dp
+internal val WidgetTimeColumnWidth = 18.dp
 
 /** 顶部标题行 / 星期表头行高。 */
-internal val WidgetHeaderHeight = 20.dp
-internal val WidgetWeekdayHeight = 28.dp
+internal val WidgetHeaderHeight = 22.dp
+internal val WidgetWeekdayHeight = 30.dp
 
 /**
  * 无课大节行的高度上限：保持「无课行收窄」的观感，
@@ -85,8 +96,11 @@ private const val MaxNameLines = 4
 private const val MaxNameLinesDetailed = 4
 private const val MaxLocationLines = 2
 
+/** 胶囊徽标的额外高度（上下内边距 + 圆角留白），用于行高预算。 */
+private const val BadgeExtraHeight = 3f
+
 /**
- * 课程块内的文字排版：课程名 / 教室各自的行数、是否展示教师。
+ * 课程块内的文字排版：课程名 / 教室各自的行数、是否展示教师与徽标。
  *
  * 行数按块高动态计算（而不是写死上限），因此课程名与教室都能获得充足的换行空间，
  * 同时保证文字总高度不超过块高、不会被裁切。
@@ -94,16 +108,18 @@ private const val MaxLocationLines = 2
 internal data class BlockTextLayout(
     val nameLines: Int,
     val locationLines: Int,
-    val showTeacher: Boolean
+    val showTeacher: Boolean,
+    /** 块高是否放得下顶部胶囊徽标 */
+    val showBadge: Boolean = false
 )
 
 /**
  * 按块高分配课程块的文字行数。
  *
- * 优先级：课程名（最多 [MaxNameLines] / [MaxNameLinesDetailed] 行）→ 教室（最多 [MaxLocationLines] 行）
+ * 优先级：徽标 → 课程名（最多 [MaxNameLines] / [MaxNameLinesDetailed] 行）→ 教室（最多 [MaxLocationLines] 行）
  * → 教师（仅在高度充裕时）。同一格叠放多门课时（[stacked]）每块只有半高，仅保证课程名一行。
  *
- * @param detailed 宽版排版（课程名 11sp / 次级文字 9sp，行高更大，可容纳更多行）
+ * @param detailed 宽版排版（课程名 12sp / 次级文字 10sp，行高更大，可容纳更多行）
  */
 internal fun blockTextLayout(
     blockHeight: Dp,
@@ -111,18 +127,19 @@ internal fun blockTextLayout(
     stacked: Boolean,
     reserveTagLine: Boolean = false
 ): BlockTextLayout {
-    val nameLineHeight = if (detailed) 14f else 12f
-    val subLineHeight = if (detailed) 12f else 11f
-    // 减去块内上下内边距（各 2dp）与一点余量；非本周课程再为「非本周」标记预留一行
-    val available = (
-        blockHeight.value - 5f - if (reserveTagLine) subLineHeight else 0f
-        ).coerceAtLeast(0f)
+    val nameLineHeight = if (detailed) 15f else 12.5f
+    val subLineHeight = if (detailed) 12.5f else 11f
+    val badgeHeight = if (reserveTagLine) subLineHeight + BadgeExtraHeight else 0f
+    // 减去块内上下内边距与一点余量
+    val available = (blockHeight.value - 6f - badgeHeight).coerceAtLeast(0f)
 
     if (stacked) {
+        val showBadge = reserveTagLine && blockHeight.value >= badgeHeight + nameLineHeight + 4f
         return BlockTextLayout(
-            nameLines = (available / nameLineHeight).toInt().coerceIn(1, 1),
+            nameLines = 1,
             locationLines = 0,
-            showTeacher = false
+            showTeacher = false,
+            showBadge = showBadge
         )
     }
 
@@ -141,7 +158,8 @@ internal fun blockTextLayout(
     return BlockTextLayout(
         nameLines = nameLines,
         locationLines = locationLines,
-        showTeacher = showTeacher
+        showTeacher = showTeacher,
+        showBadge = reserveTagLine
     )
 }
 
@@ -173,23 +191,41 @@ internal fun allocateRowHeights(
 }
 
 /**
- * 小部件中性色（跟随系统深浅色；与 Web / 应用内同一套 zinc 色板，也与「双日课表」的
- * widget_colors 保持同值）。
+ * 小部件配色：直接取 App 的 MD3E 角色色（明暗各一套），与 App 内界面同源。
  *
- * 不启用动态取色，以保持与课程黄金角配色、以及与 Web 端一致的观感。
+ * 不启用壁纸动态取色 —— App 本身也不参与动态取色，以保持与课程黄金角配色及 Web 端一致的观感。
  */
 internal object WidgetPalette {
-    /** 纸面底色：卡片白 / Web 的 `dark:bg-[#1c1e24]`。 */
-    val Surface: ColorProvider = dayNightColor(AppSurfaceLight, AppSurfaceDark)
-    val OnSurface: ColorProvider = dayNightColor(Zinc900, Zinc100)
-    val OnSurfaceVariant: ColorProvider = dayNightColor(Zinc500, Zinc400)
+    /** 纸面底色：App 的 surface。 */
+    val Surface: ColorProvider = dayNightColor(LightColorScheme.surface, DarkColorScheme.surface)
 
-    /**
-     * 内容面板底色：Web 卡片内的次级块（`bg-zinc-50/50` / `#23262d`）。
-     *
-     * 三个课表小部件统一使用这一种中性面板，不对「今天」做任何高亮。
-     */
-    val Panel: ColorProvider = dayNightColor(Zinc100, Color(0xFF23262D))
+    /** 内容面板底色：surfaceContainerLow（App 卡片内的次级容器）。 */
+    val Panel: ColorProvider =
+        dayNightColor(LightColorScheme.surfaceContainerLow, DarkColorScheme.surfaceContainerLow)
+
+    /** 主文字：onSurface。 */
+    val OnSurface: ColorProvider = dayNightColor(LightColorScheme.onSurface, DarkColorScheme.onSurface)
+
+    /** 次级文字（时间 / 地点 / 更新时刻）：onSurfaceVariant。 */
+    val OnSurfaceVariant: ColorProvider =
+        dayNightColor(LightColorScheme.onSurfaceVariant, DarkColorScheme.onSurfaceVariant)
+
+    /** 强调色（正在上课的实时圆点、星期表头「今天」）：primary。 */
+    val Primary: ColorProvider = dayNightColor(LightColorScheme.primary, DarkColorScheme.primary)
+
+    /** 强调容器（周次胶囊、今天列高亮）：primaryContainer。 */
+    val PrimaryContainer: ColorProvider =
+        dayNightColor(LightColorScheme.primaryContainer, DarkColorScheme.primaryContainer)
+
+    val OnPrimaryContainer: ColorProvider =
+        dayNightColor(LightColorScheme.onPrimaryContainer, DarkColorScheme.onPrimaryContainer)
+
+    /** 次级容器（页脚进度胶囊）：secondaryContainer。 */
+    val SecondaryContainer: ColorProvider =
+        dayNightColor(LightColorScheme.secondaryContainer, DarkColorScheme.secondaryContainer)
+
+    val OnSecondaryContainer: ColorProvider =
+        dayNightColor(LightColorScheme.onSecondaryContainer, DarkColorScheme.onSecondaryContainer)
 }
 
 /**
@@ -214,6 +250,10 @@ internal fun WidgetCardColors.accentColor(): ColorProvider =
 /** 课程块内的次级文字（地点 / 教师）配色。 */
 internal fun WidgetCardColors.subContentColor(): ColorProvider =
     dayNightColor(subContentDay, subContentNight)
+
+/** 胶囊徽标底色：课程主色 14% 透明度（与课表页徽标 `content.copy(alpha = 0.14f)` 一致）。 */
+internal fun WidgetCardColors.badgeColor(): ColorProvider =
+    dayNightColor(contentDay.copy(alpha = 0.14f), contentNight.copy(alpha = 0.14f))
 
 /** 文本样式快捷构造。 */
 internal fun widgetText(
@@ -247,6 +287,35 @@ internal class WidgetStrings(private val context: Context) {
 }
 
 /**
+ * 胶囊标签：全圆角容器 + 单行文字（周次 / 进度 / 课程徽标共用）。
+ *
+ * 对应 App 内的 `MetricPill` 与课程徽标 `Surface(shape = AppShapes.Pill)`。
+ */
+@Composable
+internal fun WidgetChip(
+    text: String,
+    container: ColorProvider,
+    content: ColorProvider,
+    sizeSp: Int,
+    weight: FontWeight = FontWeight.Bold,
+    horizontalPadding: Dp = 6.dp,
+    verticalPadding: Dp = 2.dp
+) {
+    Box(
+        modifier = GlanceModifier
+            .cornerRadius(WidgetChipCorner)
+            .background(container)
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+    ) {
+        Text(
+            text = text,
+            style = widgetText(content, sizeSp, weight),
+            maxLines = 1
+        )
+    }
+}
+
+/**
  * 小部件根容器：圆角纸面 + 整块可点击（点击任意位置打开 App 课表页）。
  *
  * 同时标记为小部件「背景视图」（[appWidgetBackground]），供系统做圆角裁剪与过渡优化。
@@ -270,7 +339,7 @@ internal fun WidgetRoot(
 }
 
 /**
- * 内容面板：「双日课表」面板的同款结构（大圆角纸片 + 内边距），统一用中性底色、不做高亮。
+ * 内容面板：Bento 圆角纸片 + 内边距，统一用中性底色、不做高亮。
  *
  * 高度由调用方以显式 dp 给出（含内边距），内部行高据此分配，因此面板恒好铺满可用区域。
  */
@@ -293,7 +362,7 @@ internal fun WidgetPanel(
 }
 
 /**
- * 底部状态行：左侧更新时刻，右侧今日已上进度（与「双日课表」页脚一致）。
+ * 底部状态行：左侧更新时刻，右侧「今天已上 x/y 节」胶囊。
  */
 @Composable
 internal fun WidgetFooter(
@@ -310,10 +379,13 @@ internal fun WidgetFooter(
             style = widgetText(WidgetPalette.OnSurfaceVariant, 9),
             maxLines = 1
         )
-        Text(
+        WidgetChip(
             text = progress,
-            style = widgetText(WidgetPalette.OnSurface, 10, FontWeight.Medium),
-            maxLines = 1
+            container = WidgetPalette.SecondaryContainer,
+            content = WidgetPalette.OnSecondaryContainer,
+            sizeSp = 9,
+            horizontalPadding = 7.dp,
+            verticalPadding = 1.dp
         )
     }
 }
@@ -344,7 +416,7 @@ internal fun WidgetEmptyState(title: String, hint: String = "") {
         Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
             Text(
                 text = title,
-                style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Medium),
+                style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Bold),
                 maxLines = 2
             )
             if (hint.isNotEmpty()) {
@@ -360,7 +432,7 @@ internal fun WidgetEmptyState(title: String, hint: String = "") {
 }
 
 /**
- * 课程块的状态标签：停课 / 考试 / 实验 / 自定 / 调课 / 非本周（优先级从高到低）。
+ * 课程块的状态徽标：停课 / 考试 / 实验 / 自定 / 调课 / 非本周（优先级从高到低）。
  *
  * 与 App 内课表卡片的徽标口径一致，供周视图、日视图与窄版列表共用。
  */
@@ -374,7 +446,7 @@ internal fun widgetTagOf(cell: WidgetCell, strings: WidgetStrings): String = whe
     else -> ""
 }
 
-/** 该课程块是否需要为状态标签预留一行（否则块高不足时标签会被裁切）。 */
+/** 该课程块是否需要为状态徽标预留一行（否则块高不足时徽标会被裁切）。 */
 internal fun WidgetCell.needsTagLine(): Boolean =
     !activeInWeek ||
         course.isCancelled ||
@@ -384,15 +456,19 @@ internal fun WidgetCell.needsTagLine(): Boolean =
         course.customTimeText.isNotEmpty()
 
 /**
- * 课表色块（周视图与日视图网格共用）：色块 + 课程名 + 上课教室（+ 教师）。
+ * 课表色块（周视图与日视图网格共用）：胶囊徽标 + 加粗课程名 + 上课教室（+ 教师）。
+ *
+ * 与课表页 `CourseBlock` 同构：
+ * - 非本周 / 已停课的课程配色已弱化，并在顶部以胶囊徽标注明；
+ * - 自定义时段（实验 / 加课 / 考试）并入地点行，块内不再单独占一行；
+ * - 正在上课时加一圈强调色描边与右上角主色实时圆点。
  *
  * 块内文字行数由调用方按块高算好的 [layout] 决定：课程名与教室都会充分换行，
  * 行高不足时才逐级收紧，因此文字不会被裁切。
- * 非本周有效的课程配色已弱化，并追加一行「非本周」；本周已停课同理追加「停课」。
  *
  * 尺寸完全由调用方以显式 dp 给出，块内不做任何高度填充。
  *
- * @param detailed 宽版排版：课程名 11sp、次级文字 9sp、左右内边距更大
+ * @param detailed 宽版排版：课程名 12sp、次级文字 10sp、左右内边距更大
  */
 @Composable
 internal fun GridCourseBlock(
@@ -402,55 +478,94 @@ internal fun GridCourseBlock(
     detailed: Boolean,
     modifier: GlanceModifier = GlanceModifier
 ) {
-    Column(
-        modifier = modifier
-            .cornerRadius(8.dp)
-            .background(cell.colors.containerColor())
-            .padding(
-                horizontal = if (detailed) 6.dp else 2.dp,
-                vertical = 2.dp
-            )
-    ) {
-        Text(
-            text = cell.course.courseName,
-            style = widgetText(
-                color = cell.colors.contentColor(),
-                sizeSp = if (detailed) 11 else 9,
-                weight = FontWeight.Medium
-            ),
-            maxLines = layout.nameLines
-        )
-        if (layout.locationLines > 0) {
-            Text(
-                text = cell.course.location.ifEmpty { "待定" },
-                style = widgetText(cell.colors.subContentColor(), if (detailed) 9 else 8),
-                maxLines = layout.locationLines
-            )
+    val badge = widgetTagOf(cell, strings)
+    val locationText = buildString {
+        // 停课课程不必再重复自定义时段：本周这节课不上
+        if (!cell.course.isCancelled && cell.course.customTimeText.isNotEmpty()) {
+            append(cell.course.customTimeText.replace(" ", ""))
+            append(" · ")
         }
-        if (layout.showTeacher) {
-            Text(
-                text = cell.course.teacher.ifEmpty { "—" },
-                style = widgetText(cell.colors.subContentColor(), 9),
-                maxLines = 1
+        append(cell.course.location.ifEmpty { "待定" })
+    }
+
+    val content: @Composable () -> Unit = {
+        Column(
+            modifier = GlanceModifier.padding(
+                horizontal = if (detailed) 6.dp else 4.dp,
+                vertical = if (detailed) 4.dp else 2.dp
             )
-        }
-        val tagText = buildString {
-            append(widgetTagOf(cell, strings))
-            // 停课课程不必再重复自定义时段：本周这节课不上
-            if (!cell.course.isCancelled && cell.course.customTimeText.isNotEmpty()) {
-                val compactTime = cell.course.customTimeText.replace(" ", "")
-                if (isNotEmpty()) append(" · ")
-                append(compactTime)
+        ) {
+            if (layout.showBadge && badge.isNotEmpty()) {
+                WidgetChip(
+                    text = badge,
+                    container = cell.colors.badgeColor(),
+                    content = cell.colors.contentColor(),
+                    sizeSp = if (detailed) 8 else 7,
+                    horizontalPadding = 5.dp,
+                    verticalPadding = 1.dp
+                )
+            }
+            Text(
+                text = cell.course.courseName,
+                style = widgetText(
+                    color = cell.colors.contentColor(),
+                    sizeSp = if (detailed) 12 else 10,
+                    weight = FontWeight.Bold
+                ),
+                maxLines = layout.nameLines
+            )
+            if (layout.locationLines > 0) {
+                Text(
+                    text = locationText,
+                    style = widgetText(cell.colors.subContentColor(), if (detailed) 10 else 8),
+                    maxLines = layout.locationLines
+                )
+            }
+            if (layout.showTeacher) {
+                Text(
+                    text = cell.course.teacher.ifEmpty { "—" },
+                    style = widgetText(cell.colors.subContentColor(), 9),
+                    maxLines = 1
+                )
             }
         }
-        if (tagText.isNotEmpty()) {
-            Text(
-                text = tagText,
-                style = widgetText(cell.colors.accentColor(), if (detailed) 8 else 7, FontWeight.Medium),
-                maxLines = 1
-            )
+    }
+
+    if (cell.isOngoing) {
+        // 正在上课：外层强调色描边（1dp）+ 内层课程底色，右上角主色实时圆点
+        Box(
+            modifier = modifier
+                .cornerRadius(WidgetBlockCorner + 1.dp)
+                .background(cell.colors.accentColor())
+                .padding(1.dp)
+        ) {
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .cornerRadius(WidgetBlockCorner)
+                    .background(cell.colors.containerColor())
+            ) {
+                content()
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().padding(top = 4.dp, end = 4.dp),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(6.dp)
+                            .cornerRadius(3.dp)
+                            .background(WidgetPalette.Primary)
+                    ) {}
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .cornerRadius(WidgetBlockCorner)
+                .background(cell.colors.containerColor())
+        ) {
+            content()
         }
     }
 }
-
-

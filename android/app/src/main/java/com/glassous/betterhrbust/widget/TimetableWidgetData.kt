@@ -41,7 +41,9 @@ internal data class WidgetCell(
     val course: TimetableCell,
     /** 该课程在当前教学周是否开课（false 时以中性灰弱化并标注「非本周」；本周已停课同样为 false，标注「停课」） */
     val activeInWeek: Boolean,
-    val colors: WidgetCardColors
+    val colors: WidgetCardColors,
+    /** 今天正在上课（渲染时加强调色描边与主色实时圆点，与课表页一致） */
+    val isOngoing: Boolean = false
 )
 
 /**
@@ -176,13 +178,13 @@ internal object TimetableWidgetLoader {
         ).filterNot { it.isMovedOut }
 
         // CourseColorPalette 约定仅主线程访问（与 App 内取色共用同一张槽位表），故在 Main 上取色
-        val styles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week) }
+        val now = snapshot.time
+        val styles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, todayDay, now) }
 
         val current = app.preferencesManager.preferencesFlow.firstOrNull()
         if (current?.username != prefs.username || current.studentId != prefs.studentId || current.lastLoginAt != prefs.lastLoginAt)
             return TimetableWidgetData.empty(todayDay)
         val todayRows = buildTodayRows(mergedCells, styles, todayDay)
-        val now = snapshot.time
         val todayCells = todayRows.flatMap { it.cells }.filter { it.activeInWeek }
         return TimetableWidgetData(
             hasSession = true,
@@ -239,7 +241,9 @@ internal object TimetableWidgetLoader {
     /** 逐个课程格解析配色；非本周有效或本周已停课的课程走中性灰（与 App 内一致）。 */
     private fun resolveStyles(
         cells: List<TimetableCell>,
-        currentWeek: Int
+        currentWeek: Int,
+        todayDay: Int,
+        now: LocalTime
     ): Map<String, WidgetCell> {
         if (cells.isEmpty()) return emptyMap()
         CourseColorPalette.register(cells.map(::colorKeyOf))
@@ -248,6 +252,12 @@ internal object TimetableWidgetLoader {
             val active = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, currentWeek)
             val light = CourseColorPalette.cardColors(key = key, dark = false, muted = !active)
             val dark = CourseColorPalette.cardColors(key = key, dark = true, muted = !active)
+            val range = TimetableOverrides.effectiveTimeRangeOf(cell)
+            val ongoing = active &&
+                cell.day == todayDay &&
+                range != null &&
+                !now.isBefore(range.first) &&
+                now.isBefore(range.second)
             cell.id to WidgetCell(
                 course = cell,
                 activeInWeek = active,
@@ -261,7 +271,8 @@ internal object TimetableWidgetLoader {
                     // 与 App 内课程卡片一致：地点 / 教师用 0.85 透明度的同色系文字
                     subContentDay = light.content.copy(alpha = 0.85f),
                     subContentNight = dark.content.copy(alpha = 0.85f)
-                )
+                ),
+                isOngoing = ongoing
             )
         }
     }

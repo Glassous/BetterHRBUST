@@ -109,9 +109,11 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     views.setColor(viewId, "setTextColor", color)
                 } else views.setTextColor(viewId, context.getColor(color))
             }
-            for (viewId in listOf(R.id.widget_heading, R.id.widget_date, R.id.widget_footer, R.id.widget_done)) {
+            for (viewId in listOf(R.id.widget_heading, R.id.widget_date, R.id.widget_footer)) {
                 textColor(viewId, R.color.widget_secondary)
             }
+            // 页脚进度是 secondaryContainer 胶囊，文字用对应的 onSecondaryContainer
+            textColor(R.id.widget_done, R.color.widget_chip_text)
             textColor(R.id.widget_today_label, R.color.widget_text)
             textColor(R.id.widget_tomorrow_label, R.color.widget_text)
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
@@ -170,8 +172,11 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             row.setTextViewText(R.id.widget_course_detail, if (course.tag.isNotEmpty()) "${course.time} · ${course.tag}" else course.time)
             val light=com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey,false)
             val dark=com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey,true)
-            val lightBg=light.container.toArgb();val darkBg=dark.container.toArgb()
-            val lightInk=light.content.toArgb();val darkInk=dark.content.toArgb()
+            // 正在上课：胶囊用课程强调色反显（底 = accent，字 = 容器色），与 Glance 组件的描边 + 圆点同一意图
+            val lightBg=(if(course.ongoing) light.accent else light.container).toArgb()
+            val darkBg=(if(course.ongoing) dark.accent else dark.container).toArgb()
+            val lightInk=(if(course.ongoing) light.container else light.content).toArgb()
+            val darkInk=(if(course.ongoing) dark.container else dark.content).toArgb()
             if(android.os.Build.VERSION.SDK_INT>=31) {
                 row.setColorStateList(R.id.widget_course_detail,"setBackgroundTintList",android.content.res.ColorStateList.valueOf(lightBg),android.content.res.ColorStateList.valueOf(darkBg))
                 row.setColorInt(R.id.widget_course_detail,"setTextColor",lightInk,darkInk)

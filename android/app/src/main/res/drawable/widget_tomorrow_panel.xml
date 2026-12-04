@@ -1,1 +1,6 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/widget_tomorrow_surface"/><corners android:radius="18dp"/></shape>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 明天面板：与今天面板同一套中性容器（不做高亮）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_tomorrow_surface" />
+    <corners android:radius="24dp" />
+</shape>

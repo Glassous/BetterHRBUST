@@ -1,1 +1,18 @@
-<resources><color name="widget_surface">#1C1E24</color><color name="widget_text">#F4F4F5</color><color name="widget_secondary">#A1A1AA</color><color name="widget_accent">#E4E4E7</color><color name="widget_today_surface">#2A2E36</color><color name="widget_tomorrow_surface">#23262D</color><color name="widget_surface_end">#171A1F</color><color name="widget_time_surface">#2A2E36</color></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  双日课表小部件配色（深色）：与 App 的 MD3E 深色角色色同值。
+-->
+<resources>
+    <color name="widget_surface">#161A23</color>
+    <color name="widget_surface_end">#161A23</color>
+    <color name="widget_text">#E6E8F0</color>
+    <color name="widget_secondary">#B3B8C7</color>
+    <color name="widget_accent">#E6E8F0</color>
+    <color name="widget_today_surface">#1B202B</color>
+    <color name="widget_tomorrow_surface">#1B202B</color>
+    <color name="widget_time_surface">#232936</color>
+    <color name="widget_chip_container">#272D3C</color>
+    <color name="widget_chip_text">#E2E6F5</color>
+    <color name="widget_primary_container">#2B397A</color>
+    <color name="widget_on_primary_container">#E0E4FF</color>
+</resources>

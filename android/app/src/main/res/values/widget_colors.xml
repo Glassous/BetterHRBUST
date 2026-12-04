@@ -1,1 +1,19 @@
-<resources><color name="widget_surface">#FFFFFF</color><color name="widget_text">#18181B</color><color name="widget_secondary">#71717A</color><color name="widget_accent">#27272A</color><color name="widget_today_surface">#ECECEF</color><color name="widget_tomorrow_surface">#F4F4F5</color><color name="widget_surface_end">#F6F7F9</color><color name="widget_time_surface">#E9EAED</color></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  双日课表小部件配色（浅色）：与 App 的 MD3E 角色色同值，不再另立一套中性色。
+  surface / onSurface / onSurfaceVariant / surfaceContainerLow / surfaceContainerHigh / secondaryContainer。
+-->
+<resources>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_surface_end">#FFFFFF</color>
+    <color name="widget_text">#171923</color>
+    <color name="widget_secondary">#4A4E5C</color>
+    <color name="widget_accent">#171923</color>
+    <color name="widget_today_surface">#F0F2F8</color>
+    <color name="widget_tomorrow_surface">#F0F2F8</color>
+    <color name="widget_time_surface">#E9ECF4</color>
+    <color name="widget_chip_container">#E6E9F8</color>
+    <color name="widget_chip_text">#171E30</color>
+    <color name="widget_primary_container">#E0E4FF</color>
+    <color name="widget_on_primary_container">#0E1B5E</color>
+</resources>

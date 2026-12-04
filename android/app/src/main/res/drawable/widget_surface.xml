@@ -1,1 +1,6 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><gradient android:angle="315" android:startColor="@color/widget_surface" android:endColor="@color/widget_surface_end"/><corners android:radius="24dp"/><stroke android:width="1dp" android:color="#1F71717A"/></shape>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小部件底板（API 30 兜底）：纯色纸面 + AppShapes.Card 28dp 圆角，无描边（与 App 内 M3E 卡片一致）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_surface" />
+    <corners android:radius="28dp" />
+</shape>

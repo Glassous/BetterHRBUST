@@ -1,7 +1,53 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_course_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="14dp">
-    <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill" android:clipToOutline="true">
-    <TextView android:id="@+id/widget_course_detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp"  android:background="@drawable/widget_time_pill" android:textSize="11sp" android:fontFamily="sans-serif-medium" android:textColor="@color/widget_accent" android:maxLines="1" android:ellipsize="end"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  双日课表行：时间 / 性质胶囊 + 加粗课程名 + 地点。
+  胶囊底色与文字色在运行时按课程配色覆盖（正在上课时用强调色反显）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_course_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="14dp">
+
+    <FrameLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/widget_time_pill"
+        android:clipToOutline="true">
+
+        <TextView
+            android:id="@+id/widget_course_detail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_time_pill"
+            android:textSize="10sp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/widget_accent"
+            android:maxLines="1"
+            android:ellipsize="end" />
     </FrameLayout>
-    <TextView android:id="@+id/widget_course_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:textColor="@color/widget_text" android:maxLines="20"/>
-    <TextView android:id="@+id/widget_course_location" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textSize="11sp" android:textColor="@color/widget_secondary" android:maxLines="20"/>
+
+    <TextView
+        android:id="@+id/widget_course_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="@color/widget_text"
+        android:maxLines="20" />
+
+    <TextView
+        android:id="@+id/widget_course_location"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:textSize="11sp"
+        android:textColor="@color/widget_secondary"
+        android:maxLines="20" />
 </LinearLayout>

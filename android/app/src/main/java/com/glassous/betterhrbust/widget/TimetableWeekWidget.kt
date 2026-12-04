@@ -11,7 +11,9 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -39,8 +41,8 @@ private val WeekCellInset = 1.dp
 /** 同格多门课时的块间距。 */
 private val WeekStackGap = 2.dp
 
-/** 内容面板内边距 / 最小高度（与「双日课表」面板一致的圆角纸片）。 */
-private val WeekPanelPadding = 4.dp
+/** 内容面板内边距 / 最小高度（Bento 圆角纸片）。 */
+private val WeekPanelPadding = 5.dp
 private val WeekPanelMinHeight = 80.dp
 
 /** 页脚更新时刻格式（与「双日课表」页脚一致）。 */
@@ -96,7 +98,7 @@ private fun WeekWidgetContent(data: TimetableWidgetData, strings: WidgetStrings,
 /**
  * 周网格：标题 + 内容面板（星期表头 + 6 个大节行）+ 页脚。
  *
- * 外观与「双日课表」一致：纸面底板 + 18dp 圆角面板 + 底部「更新时刻 / 今天已上 x/y 节」。
+ * 外观与「双日课表」一致：纸面底板 + Bento 圆角面板 + 底部「更新时刻 / 今天已上 x/y 节」胶囊。
  * 列宽全部由 `defaultWeight` 分配（时间列固定窄宽），因此无论宿主机型 / 密度如何，
  * 表格宽度都恰好等于面板宽度，不会右溢出。
  */
@@ -113,28 +115,30 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
     val days = data.visibleWeekDays
     val rowHeight = (gridHeight / rows.size.coerceAtLeast(1)).coerceAtLeast(WidgetRowLabelMinHeight)
 
-    // 标题：教学周 + 今天
+    // 标题：教学周胶囊 + 今天
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(WidgetHeaderHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
-            modifier = GlanceModifier.defaultWeight(),
-            style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Bold),
-            maxLines = 1
-        )
+        Box(modifier = GlanceModifier.defaultWeight()) {
+            WidgetChip(
+                text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
+                container = WidgetPalette.PrimaryContainer,
+                content = WidgetPalette.OnPrimaryContainer,
+                sizeSp = 10
+            )
+        }
         Text(
             text = data.todayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.todayDay - 1],
             modifier = GlanceModifier.width(WeekTitleTailWidth),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 9, align = TextAlign.End),
+            style = widgetText(WidgetPalette.OnSurfaceVariant, 10, align = TextAlign.End),
             maxLines = 1
         )
     }
 
     WidgetGap(WeekHeaderGap)
 
-    // 内容面板：与「双日课表」的面板同款（18dp 圆角纸片），内部铺星期表头 + 可见大节行
+    // 内容面板：与「双日课表」的面板同款（Bento 圆角纸片），内部铺星期表头 + 可见大节行
     WidgetPanel(
         height = panelHeight,
         color = WidgetPalette.Panel,
@@ -159,21 +163,38 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
     )
 }
 
-/** 星期表头：只渲染 [days]（本周有课的星期），所有列同一套中性配色（不区分今天）。 */
+/** 星期表头：只渲染 [days]（本周有课的星期）；「今天」列用 primaryContainer 高亮（与课表页表头一致）。 */
 @Composable
 private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>) {
     Row(modifier = GlanceModifier.fillMaxWidth().height(WidgetWeekdayHeight)) {
         Box(modifier = GlanceModifier.width(WidgetTimeColumnWidth).height(WidgetWeekdayHeight)) {}
         for (day in days) {
+            val isToday = day == data.todayDay
             Box(
-                modifier = GlanceModifier.defaultWeight().height(WidgetWeekdayHeight),
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .height(WidgetWeekdayHeight)
+                    .padding(horizontal = 1.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = DayShortNames[day - 1] + "\n" + data.todayDate.minusDays((data.todayDay - 1).toLong()).plusDays((day - 1).toLong()).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")),
-                    style = widgetText(WidgetPalette.OnSurfaceVariant, 9),
-                    maxLines = 2
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .height(WidgetWeekdayHeight - 4.dp)
+                        .cornerRadius(12.dp)
+                        .background(if (isToday) WidgetPalette.PrimaryContainer else WidgetPalette.Panel),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = DayShortNames[day - 1] + "\n" + data.todayDate.minusDays((data.todayDay - 1).toLong()).plusDays((day - 1).toLong()).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")),
+                        style = widgetText(
+                            color = if (isToday) WidgetPalette.OnPrimaryContainer else WidgetPalette.OnSurfaceVariant,
+                            sizeSp = 9,
+                            weight = if (isToday) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        maxLines = 2
+                    )
+                }
             }
         }
     }
@@ -199,7 +220,7 @@ private fun WeekSlotRow(
             if (rowHeight >= WidgetRowLabelMinHeight) {
                 Text(
                     text = "${row.section}",
-                    style = widgetText(WidgetPalette.OnSurface, 9, FontWeight.Bold),
+                    style = widgetText(WidgetPalette.OnSurfaceVariant, 10, FontWeight.Bold),
                     maxLines = 1
                 )
             }
