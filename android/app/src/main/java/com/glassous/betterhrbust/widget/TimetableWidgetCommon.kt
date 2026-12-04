@@ -360,11 +360,35 @@ internal fun WidgetEmptyState(title: String, hint: String = "") {
 }
 
 /**
+ * 课程块的状态标签：停课 / 考试 / 实验 / 自定 / 调课 / 非本周（优先级从高到低）。
+ *
+ * 与 App 内课表卡片的徽标口径一致，供周视图、日视图与窄版列表共用。
+ */
+internal fun widgetTagOf(cell: WidgetCell, strings: WidgetStrings): String = when {
+    cell.course.isCancelled -> "停课"
+    cell.course.isExam -> "考试"
+    cell.course.customCategory == "lab" -> "实验"
+    cell.course.isCustomCourse -> "自定"
+    cell.course.isRescheduled -> "调课"
+    !cell.activeInWeek -> strings.notCurrentWeek
+    else -> ""
+}
+
+/** 该课程块是否需要为状态标签预留一行（否则块高不足时标签会被裁切）。 */
+internal fun WidgetCell.needsTagLine(): Boolean =
+    !activeInWeek ||
+        course.isCancelled ||
+        course.isExam ||
+        course.isCustomCourse ||
+        course.isRescheduled ||
+        course.customTimeText.isNotEmpty()
+
+/**
  * 课表色块（周视图与日视图网格共用）：色块 + 课程名 + 上课教室（+ 教师）。
  *
  * 块内文字行数由调用方按块高算好的 [layout] 决定：课程名与教室都会充分换行，
  * 行高不足时才逐级收紧，因此文字不会被裁切。
- * 非本周有效的课程配色已弱化，并追加一行「非本周」。
+ * 非本周有效的课程配色已弱化，并追加一行「非本周」；本周已停课同理追加「停课」。
  *
  * 尺寸完全由调用方以显式 dp 给出，块内不做任何高度填充。
  *
@@ -410,32 +434,21 @@ internal fun GridCourseBlock(
                 maxLines = 1
             )
         }
-        if (!cell.activeInWeek) {
+        val tagText = buildString {
+            append(widgetTagOf(cell, strings))
+            // 停课课程不必再重复自定义时段：本周这节课不上
+            if (!cell.course.isCancelled && cell.course.customTimeText.isNotEmpty()) {
+                val compactTime = cell.course.customTimeText.replace(" ", "")
+                if (isNotEmpty()) append(" · ")
+                append(compactTime)
+            }
+        }
+        if (tagText.isNotEmpty()) {
             Text(
-                text = strings.notCurrentWeek,
+                text = tagText,
                 style = widgetText(cell.colors.accentColor(), if (detailed) 8 else 7, FontWeight.Medium),
                 maxLines = 1
             )
-        } else {
-            val tagText = buildString {
-                when {
-                    cell.course.customCategory == "lab" -> append("实验")
-                    cell.course.isCustomCourse -> append("自定")
-                    cell.course.isRescheduled -> append("调课")
-                }
-                if (cell.course.customTimeText.isNotEmpty()) {
-                    val compactTime = cell.course.customTimeText.replace(" ", "")
-                    if (isNotEmpty()) append(" · ")
-                    append(compactTime)
-                }
-            }
-            if (tagText.isNotEmpty()) {
-                Text(
-                    text = tagText,
-                    style = widgetText(cell.colors.accentColor(), if (detailed) 8 else 7, FontWeight.Medium),
-                    maxLines = 1
-                )
-            }
         }
     }
 }

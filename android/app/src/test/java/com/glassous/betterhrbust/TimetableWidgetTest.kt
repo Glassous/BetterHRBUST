@@ -209,4 +209,96 @@ class TimetableWidgetTest {
         assertEquals(1, progress.completed)
         assertEquals(2, progress.total)
     }
+
+    @Test fun widgetDropsCancelledLessonsFromRemainingAndProgressButKeepsThemTagged() {
+        val baseCell = TimetableCell(
+            id = "math-5-1",
+            courseId = "math",
+            day = 5,
+            sectionIndex = 1,
+            sectionLabel = "第一大节",
+            courseName = "高等数学",
+            courseSeq = "01",
+            location = "1-302",
+            teacher = "张老师",
+            weeks = "1-18周",
+            hoursType = ""
+        )
+        val other = baseCell.copy(id = "eng-5-2", courseId = "eng", courseName = "大学英语", sectionIndex = 2)
+        val overrides = TimetableOverridesPayload(
+            cancelledCourses = listOf(
+                com.glassous.betterhrbust.core.model.CancelledCourseEntry(
+                    id = "cancel-1",
+                    week = 6,
+                    sourceMatch = TimetableOverrides.buildRescheduleSourceMatch(baseCell),
+                    reason = "运动会"
+                )
+            )
+        )
+        val effective = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = listOf(baseCell, other),
+            week = 6,
+            sectionMode = SectionMode.COMBINE,
+            overrides = overrides
+        )
+        val date = LocalDate.parse("2026-10-09") // 周五，第 6 周
+
+        // 停课课程仍保留在当日列表里，但带「停课」标签且不算上课中
+        val courses = TimetableWidgetModel.dayCourses(effective, 6, date, LocalTime.parse("08:30"))
+        val cancelled = courses.single { it.name == "高等数学" }
+        assertEquals("停课", cancelled.tag)
+        assertTrue(cancelled.cancelled)
+        assertFalse(cancelled.ongoing)
+
+        // 停课课程不进入「今日剩余」，也不计入今天已上 x/y 的分母
+        assertEquals(
+            listOf("大学英语"),
+            TimetableWidgetModel.remainingCourses(effective, 6, date, LocalTime.parse("08:30")).map { it.name }
+        )
+        val progress = TimetableWidgetModel.progress(courses, LocalTime.parse("08:30"))
+        assertEquals(0, progress.completed)
+        assertEquals(1, progress.total)
+        assertEquals(listOf("大学英语"), progress.remaining.map { it.name })
+
+        // 课程边界闹钟不为已停课的课程排程
+        assertEquals(
+            date.atTime(11, 50),
+            com.glassous.betterhrbust.widget.WidgetRefreshScheduler.nextUpdate(date, LocalTime.parse("08:30"), courses)
+        )
+
+        // 其他教学周不受影响
+        val week7 = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = listOf(baseCell, other),
+            week = 7,
+            sectionMode = SectionMode.COMBINE,
+            overrides = overrides
+        )
+        assertTrue(TimetableWidgetModel.dayCourses(week7, 7, date).none { it.cancelled })
+    }
+
+    @Test fun widgetTagsExamCellsAndUsesTheirExactTimes() {
+        val exam = com.glassous.betterhrbust.core.model.ExamItem(
+            courseId = "cs",
+            courseName = "数据结构",
+            time = "2026-10-09 14:00-16:00",
+            location = "考场A-101",
+            property = "期末"
+        )
+        val effective = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = emptyList(),
+            week = 6,
+            sectionMode = SectionMode.COMBINE,
+            overrides = TimetableOverridesPayload(),
+            exams = listOf(exam),
+            weekForDate = { 6 }
+        )
+        val date = LocalDate.parse("2026-10-09")
+        val courses = TimetableWidgetModel.dayCourses(effective, 6, date, LocalTime.parse("14:30"))
+        assertEquals(1, courses.size)
+        assertEquals("数据结构", courses.single().name)
+        assertEquals("考试", courses.single().tag)
+        assertEquals("14:00–16:00", courses.single().time)
+        assertTrue(courses.single().ongoing)
+        assertFalse(courses.single().cancelled)
+    }
 }

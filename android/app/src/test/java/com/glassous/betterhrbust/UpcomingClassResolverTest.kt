@@ -1,12 +1,15 @@
 package com.glassous.betterhrbust
 
+import com.glassous.betterhrbust.core.model.CancelledCourseEntry
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.betterhrbust.core.notify.UpcomingClassResolver
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -247,5 +250,93 @@ class UpcomingClassResolverTest {
             weekForDate = { week }
         )
         assertEquals(LocalDateTime.of(date, at(13, 55)), wakeup)
+    }
+
+    @Test
+    fun `提醒携带课程性质标签：调课与实验`() {
+        val original = cell(section = 1, weeks = "1-20", name = "高等数学", location = "教1-302")
+        val reschedule = TimetableOverridesPayload(
+            reschedules = listOf(
+                TimetableRescheduleEntry(
+                    id = "res-tag",
+                    week = week,
+                    sourceMatch = RescheduleSourceMatch(
+                        courseName = "高等数学",
+                        originDay = today,
+                        originCombineSection = 1,
+                        originLocation = "教1-302",
+                        originTeacher = "张老师"
+                    ),
+                    targetDay = today,
+                    targetSectionMode = "combine",
+                    targetCombineSection = 3,
+                    location = "创新楼B405"
+                )
+            )
+        )
+        val moved = UpcomingClassResolver.resolve(listOf(original), date, week, at(13, 15), overrides = reschedule)
+        assertNotNull(moved)
+        assertEquals("调课", moved!!.tag)
+        assertFalse(moved.isExam)
+
+        val lab = UpcomingClassResolver.resolve(
+            emptyList(),
+            date,
+            week,
+            at(13, 55),
+            overrides = TimetableOverridesPayload(
+                customCourses = listOf(
+                    CustomCourseEntry(
+                        id = "lab-tag",
+                        category = "lab",
+                        courseName = "大学物理实验",
+                        location = "实验楼A302",
+                        week = week,
+                        day = today,
+                        timeMode = "custom",
+                        startTime = "14:15",
+                        endTime = "16:45"
+                    )
+                )
+            )
+        )
+        assertNotNull(lab)
+        assertEquals("实验", lab!!.tag)
+
+        // 普通课程没有标签
+        val plain = UpcomingClassResolver.resolve(listOf(cell(1)), date, week, at(7, 50))
+        assertNotNull(plain)
+        assertEquals("", plain!!.tag)
+    }
+
+    @Test
+    fun `本周已停课的课程不再提醒也不参与唤醒调度`() {
+        val original = cell(section = 1, weeks = "1-20", name = "高等数学", location = "教1-302")
+        val second = cell(section = 2, weeks = "1-20", name = "数据结构", location = "教1-305")
+        val overrides = TimetableOverridesPayload(
+            cancelledCourses = listOf(
+                CancelledCourseEntry(
+                    id = "cancel-1",
+                    week = week,
+                    sourceMatch = TimetableOverrides.buildRescheduleSourceMatch(original),
+                    reason = "运动会"
+                )
+            )
+        )
+
+        // 07:50 处于已停课的第 1 大节课前 20 分钟内：不应提醒
+        assertNull(UpcomingClassResolver.resolve(listOf(original, second), date, week, at(7, 50), overrides = overrides))
+
+        // 唤醒调度跳过已停课时段，指向第 2 大节（10:10）前 20 分钟
+        val wakeup = UpcomingClassResolver.nextReminderWakeup(
+            cells = listOf(original, second),
+            now = LocalDateTime.of(date, at(7, 0)),
+            overrides = overrides,
+            weekForDate = { week }
+        )
+        assertEquals(LocalDateTime.of(date, at(9, 50)), wakeup)
+
+        // 下一周该课程恢复正常提醒
+        assertNotNull(UpcomingClassResolver.resolve(listOf(original, second), date, week + 1, at(7, 50), overrides = overrides))
     }
 }

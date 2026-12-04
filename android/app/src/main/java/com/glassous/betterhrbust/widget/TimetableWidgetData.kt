@@ -39,7 +39,7 @@ internal data class WidgetCardColors(
 /** 单个课程格的渲染素材：课程本体 + 已按当前教学周判定的「本周是否有效」与配色。 */
 internal data class WidgetCell(
     val course: TimetableCell,
-    /** 该课程在当前教学周是否开课（false 时以中性灰弱化并标注「非本周」） */
+    /** 该课程在当前教学周是否开课（false 时以中性灰弱化并标注「非本周」；本周已停课同样为 false，标注「停课」） */
     val activeInWeek: Boolean,
     val colors: WidgetCardColors
 )
@@ -236,7 +236,7 @@ internal object TimetableWidgetLoader {
         }
     }
 
-    /** 逐个课程格解析配色；非本周有效的课程走中性灰（与 App 内一致）。 */
+    /** 逐个课程格解析配色；非本周有效或本周已停课的课程走中性灰（与 App 内一致）。 */
     private fun resolveStyles(
         cells: List<TimetableCell>,
         currentWeek: Int
@@ -245,7 +245,7 @@ internal object TimetableWidgetLoader {
         CourseColorPalette.register(cells.map(::colorKeyOf))
         return cells.associate { cell ->
             val key = colorKeyOf(cell)
-            val active = AcademicParsers.isCourseActiveInWeek(cell.weeks, currentWeek)
+            val active = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, currentWeek)
             val light = CourseColorPalette.cardColors(key = key, dark = false, muted = !active)
             val dark = CourseColorPalette.cardColors(key = key, dark = true, muted = !active)
             cell.id to WidgetCell(

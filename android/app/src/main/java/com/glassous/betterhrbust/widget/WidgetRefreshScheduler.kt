@@ -15,7 +15,7 @@ object WidgetRefreshScheduler {
     private var deadline=0L
     private var precise=false
     fun nextUpdate(date: LocalDate,time: LocalTime,courses: List<WidgetCourse>): LocalDateTime =
-        courses.map { LocalTime.parse(it.time.substringAfter("–")) }.filter { it>time }.minOrNull()?.let { date.atTime(it) }
+        courses.filterNot { it.cancelled }.map { LocalTime.parse(it.time.substringAfter("–")) }.filter { it>time }.minOrNull()?.let { date.atTime(it) }
             ?: date.plusDays(1).atStartOfDay()
     private fun pending(context: Context)=PendingIntent.getBroadcast(context,20261010,
         Intent(context,TimetableWidgetRefreshReceiver::class.java).setAction(TimetableWidgetRefreshReceiver.ACTION_BOUNDARY),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

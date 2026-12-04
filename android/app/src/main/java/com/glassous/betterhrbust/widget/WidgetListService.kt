@@ -18,7 +18,8 @@ class WidgetListService : RemoteViewsService() {
             val remaining=TimetableWidgetModel.progress(snapshot.today,snapshot.time).remaining
             val list=when(intent.getIntExtra("column",0)) {
                 0->remaining
-                2->remaining.ifEmpty { if(snapshot.tomorrowUnknown) emptyList() else snapshot.tomorrow }
+                // 「下一节课」回落：跳过已停课课程
+                2->remaining.ifEmpty { if(snapshot.tomorrowUnknown) emptyList() else snapshot.tomorrow.filterNot { it.cancelled } }
                 else->snapshot.tomorrow
             }
             val compact=intent.getBooleanExtra("nextOnly",false)

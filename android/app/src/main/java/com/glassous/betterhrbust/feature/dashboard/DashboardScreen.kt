@@ -239,7 +239,6 @@ fun DashboardScreen(
     }
     val today = clock.toLocalDate()
     val todayDayOfWeek = remember(today) { today.dayOfWeek.value }
-    val currentWeek = prefs?.currentTeachingWeek ?: 1
     val totalTeachingWeeks = (prefs?.semesterTeachingWeeks ?: 20).coerceAtLeast(1)
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
 
@@ -248,29 +247,30 @@ fun DashboardScreen(
         academicRepo.observeTimetableOverrides(studentId)
     }.collectAsState(initial = TimetableOverridesPayload())
 
-    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, currentWeek, clock) {
-        if (prefs?.teachingWeekOn(today) == null) emptyList()
-        else {
-            val effective = TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells = timetable?.cells.orEmpty(),
-                week = currentWeek,
-                sectionMode = SectionMode.COMBINE,
-                overrides = timetableOverrides,
-                exams = exams,
-                weekForDate = prefs?.let { p -> p::teachingWeekOn }
-            )
-            effective
-                .filter { cell ->
-                    !cell.isMovedOut &&
-                        cell.day == todayDayOfWeek &&
-                        AcademicParsers.isCourseActiveInWeek(cell.weeks, currentWeek) &&
-                        !CourseSchedule.hasEnded(cell, clock.toLocalTime())
-                }
-                .sortedBy { cell ->
-                    TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-                        ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
-                }
-        }
+    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, activeTeachingWeek, clock) {
+        // 教学周以教务处校历推算的当周为准（与课表页、小部件同一口径），假期 / 未同步时直接为空
+        val week = activeTeachingWeek ?: return@remember emptyList()
+        val effective = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = timetable?.cells.orEmpty(),
+            week = week,
+            sectionMode = SectionMode.COMBINE,
+            overrides = timetableOverrides,
+            exams = exams,
+            weekForDate = prefs?.let { p -> p::teachingWeekOn }
+        )
+        effective
+            .filter { cell ->
+                // 已调出与本周已停课的课程不再算作「今日待上」；调入 / 加课 / 实验 / 考试照常计入
+                !cell.isMovedOut &&
+                    !cell.isCancelled &&
+                    cell.day == todayDayOfWeek &&
+                    AcademicParsers.isCourseActiveInWeek(cell.weeks, week) &&
+                    !CourseSchedule.hasEnded(cell, clock.toLocalTime())
+            }
+            .sortedBy { cell ->
+                TimetableOverrides.effectiveTimeRangeOf(cell)?.first
+                    ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
+            }
     }
 
     val upcomingExam = remember(exams, today) {
@@ -709,7 +709,13 @@ private fun TodayCourseHeroCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (nextCourse.isCustomCourse) {
+                if (nextCourse.isExam) {
+                    MetricPill(
+                        text = "考试",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                } else if (nextCourse.isCustomCourse) {
                     MetricPill(
                         text = if (nextCourse.customCategory == "lab") "实验" else "自定",
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,

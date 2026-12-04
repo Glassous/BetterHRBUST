@@ -25,6 +25,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import com.glassous.betterhrbust.feature.timetable.DayNames
 
@@ -254,10 +255,7 @@ private fun DaySlotRow(
                                 blockHeight = blockHeight,
                                 detailed = true,
                                 stacked = shown.size > 1,
-                                reserveTagLine = !cell.activeInWeek ||
-                                    cell.course.isCustomCourse ||
-                                    cell.course.isRescheduled ||
-                                    cell.course.customTimeText.isNotEmpty()
+                                reserveTagLine = cell.needsTagLine()
                             ),
                             detailed = true,
                             modifier = GlanceModifier.fillMaxWidth().height(blockHeight)
@@ -334,10 +332,13 @@ private fun NarrowDayList(
     val listHeight = (contentHeight - DayNarrowHeaderHeight - DayNarrowFooterHeight - DayHeaderGap * 2)
         .coerceAtLeast(24.dp)
 
-    // 只保留今天尚未结束的课程；紧凑布局最多展示 3 条，总数由页脚 x/y 体现
+    // 只保留今天尚未结束的课程（按课程真实起止时间，自定义时段 / 调入小节 / 考试同样准确）；
+    // 本周已停课与非本周课程不计入。紧凑布局最多展示 3 条，总数由页脚 x/y 体现
     val remaining = data.todayRows.filter { slot ->
-        val end = CombineSlots.getOrNull(slot.section - 1)?.end
-        slot.occupied && end != null && java.time.LocalTime.parse(end) > data.updatedAt
+        slot.cells.any { cell ->
+            cell.activeInWeek &&
+                TimetableOverrides.effectiveTimeRangeOf(cell.course)?.second?.isAfter(data.updatedAt) == true
+        }
     }
     val shown = remaining.take(3)
     val rowHeight = if (shown.isEmpty()) 0.dp else (listHeight / shown.size).coerceAtMost(DayNarrowRowMaxHeight)
@@ -379,7 +380,7 @@ private fun NarrowDayList(
             shown.forEachIndexed { index, slot ->
                 if (index > 0) WidgetGap(DayNarrowRowGap)
                 val cell = slot.cells.firstOrNull { it.activeInWeek } ?: slot.cells.first()
-                NarrowCourseRow(cell = cell, section = slot.section, rowHeight = rowHeight)
+                NarrowCourseRow(cell = cell, section = slot.section, rowHeight = rowHeight, strings = strings)
             }
         }
     }
@@ -404,21 +405,25 @@ private fun NarrowDayList(
 }
 
 /**
- * 窄版课程条：课程名一行，开始时间 + 地点一行；左侧不再保留节次数字列。
+ * 窄版课程条：课程名一行，开始时间 + 地点 + 状态标签一行；左侧不再保留节次数字列。
  *
+ * 开始时间取课程自身的有效时间（自定义时段 / 调入小节 / 考试不再按大节时间显示）；
  * 同一条只取当前教学周有效的那门课；若没有有效课程，则取第一门并沿用其弱化配色。
  */
 @Composable
 private fun NarrowCourseRow(
     cell: WidgetCell,
     section: Int,
-    rowHeight: Dp
+    rowHeight: Dp,
+    strings: WidgetStrings
 ) {
-    val start = CombineSlots.getOrNull(section - 1)?.start
+    val start = TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first
+        ?.let { "%02d:%02d".format(it.hour, it.minute) }
+        ?: CombineSlots.getOrNull(section - 1)?.start
     val sub = buildList {
         start?.let { add(it) }
         add(cell.course.location.ifBlank { "地点待定" })
-        if (!cell.activeInWeek) add("非本周")
+        widgetTagOf(cell, strings).takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString(" · ")
 
     Column(

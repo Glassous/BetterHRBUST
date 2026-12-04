@@ -20,7 +20,9 @@ data class UpcomingClass(
     val start: LocalDateTime,
     val end: LocalDateTime,
     val isExam: Boolean = false,
-    val examProperty: String = ""
+    val examProperty: String = "",
+    /** 课程性质标签：实验 / 自定 / 调课（与课表与小部件同一口径），普通课程为空 */
+    val tag: String = ""
 ) {
     /**
      * 距上课的分钟数，向上取整：11 分 01 秒 → 12。
@@ -44,6 +46,27 @@ object UpcomingClassResolver {
 
     /** 窗口外跨天查找下一节课/考试的最大前瞻天数 */
     private const val LOOKAHEAD_DAYS = 7L
+
+    /** 课程性质标签：与课表页 / 小部件同一口径（停课课程已被过滤，不会走到这里）。 */
+    private fun tagOf(cell: TimetableCell): String = when {
+        cell.customCategory == "lab" -> "实验"
+        cell.isCustomCourse -> "自定"
+        cell.isRescheduled -> "调课"
+        else -> ""
+    }
+
+    /**
+     * 本教学周真正要上的课：排除已调出与已停课，且周次命中。
+     *
+     * 停课（`isCancelled`）与调出（`isMovedOut`）都必须跳过，否则会给本周不上课的时段发提醒。
+     */
+    private fun List<TimetableCell>.attendable(dayOfWeek: Int, week: Int): List<TimetableCell> =
+        filter {
+            !it.isMovedOut &&
+                !it.isCancelled &&
+                it.day == dayOfWeek &&
+                AcademicParsers.isCourseActiveInWeek(it.weeks, week)
+        }
 
     private fun examsOnDate(exams: List<ExamItem>, date: LocalDate): List<UpcomingClass> {
         if (exams.isEmpty()) return emptyList()
@@ -88,8 +111,8 @@ object UpcomingClassResolver {
                 overrides = overrides
             )
             val today = date.dayOfWeek.value
-            val next = effectiveCells.asSequence()
-                .filter { !it.isMovedOut && it.day == today && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+            val next = effectiveCells
+                .attendable(today, week)
                 .mapNotNull { cell -> cell.toSchedule() }
                 .sortedBy { it.first }
                 .firstOrNull { it.first.isAfter(now) }
@@ -101,7 +124,8 @@ object UpcomingClassResolver {
                     teacher = cell.teacher,
                     sectionLabel = cell.sectionLabel,
                     start = date.atTime(start),
-                    end = date.atTime(end)
+                    end = date.atTime(end),
+                    tag = tagOf(cell)
                 )
             } else null
         } else null
@@ -167,8 +191,8 @@ object UpcomingClassResolver {
                     sectionMode = SectionMode.COMBINE,
                     overrides = overrides
                 )
-                effectiveCells.asSequence()
-                    .filter { !it.isMovedOut && it.day == dayOfWeek && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+                effectiveCells
+                    .attendable(dayOfWeek, week)
                     .mapNotNull { it.toSchedule() }
                     .sortedBy { it.first }
                     .map { (startTime, endTime, cell) ->
@@ -178,7 +202,8 @@ object UpcomingClassResolver {
                             teacher = cell.teacher,
                             sectionLabel = cell.sectionLabel,
                             start = candidateDate.atTime(startTime),
-                            end = candidateDate.atTime(endTime)
+                            end = candidateDate.atTime(endTime),
+                            tag = tagOf(cell)
                         )
                     }
                     .firstOrNull { it.start.isAfter(now) }
