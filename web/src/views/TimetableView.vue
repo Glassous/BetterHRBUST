@@ -10,6 +10,19 @@
       <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
     </UiCard>
 
+    <UiCard v-else-if="isHolidayEgg && !showSemesterTimetable" class="py-10 px-6 text-center max-w-xl mx-auto">
+      <img
+        :src="holidayEggImage"
+        :alt="holidayEggSubtitle"
+        class="w-64 sm:w-72 h-auto mx-auto mb-5 rounded-3xl object-contain"
+      />
+      <h3 class="text-2xl font-bold text-[var(--ink-primary)] tracking-tight mb-1.5">假期快乐</h3>
+      <p class="text-[14px] text-[var(--ink-secondary)] mb-6">{{ holidayEggSubtitle }}</p>
+      <UiButton variant="primary" size="md" @click="showSemesterTimetable = true">
+        查看本学期课程表
+      </UiButton>
+    </UiCard>
+
     <template v-else>
       <!-- 工具栏：周次定位、筛选与导出 -->
       <UiCard bodyClass="p-4 sm:p-5">
@@ -675,6 +688,8 @@ import {
 } from '@/utils/timetableOverrides.js';
 
 import { timetableDayDate, resolveScheduleAdvance } from '@/utils/timetableDates.js';
+import holidayWinterImg from '@/assets/holiday-winter.webp';
+import holidaySummerImg from '@/assets/holiday-summer.webp';
 import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
@@ -708,6 +723,7 @@ const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.va
 
 const selectedWeek = ref(currentWeek.value);
 const autoAdvanceApplied = ref(false);
+const showSemesterTimetable = ref(false);
 
 /**
  * 所选周次的教务阶段；进程表与当前学期不一致时不展示，避免误导。
@@ -771,6 +787,17 @@ const scheduleAdvance = computed(() =>
     now: new Date(),
     weekForDate: teachingWeekOn
   })
+);
+
+const isHolidayEgg = computed(() =>
+  (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) &&
+  !scheduleAdvance.value.hasUpcomingExams
+);
+const holidayEggImage = computed(() =>
+  scheduleAdvance.value.holidaySeason === 'winter' ? holidayWinterImg : holidaySummerImg
+);
+const holidayEggSubtitle = computed(() =>
+  scheduleAdvance.value.holidaySeason === 'winter' ? '去享受寒假吧' : '去享受暑假吧'
 );
 
 watch(

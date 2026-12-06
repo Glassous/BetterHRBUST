@@ -61,7 +61,14 @@
       >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex items-center gap-4 min-w-0">
+            <img
+              v-if="isHolidayEgg"
+              :src="holidayEggImage"
+              :alt="holidayEggSubtitle"
+              class="w-24 sm:w-28 h-auto shrink-0 rounded-2xl object-contain"
+            />
             <UiOrganicIcon
+              v-else
               icon="calendar"
               shape="clover"
               tone="primary"
@@ -69,15 +76,17 @@
             />
             <div class="min-w-0">
               <div class="text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
-                {{ isSchoolHoliday || scheduleAdvance.semesterCoursesFinished ? '假期快乐' : '今日课程已全部结束' }}
+                {{ isHolidayEgg || isSchoolHoliday || scheduleAdvance.semesterCoursesFinished ? '假期快乐' : '今日课程已全部结束' }}
               </div>
               <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
                 {{
-                  isSchoolHoliday
-                    ? '当前不在教学周内，可前往课表或成绩页核对下学期安排'
-                    : scheduleAdvance.semesterCoursesFinished
-                      ? '本学期课程已全部结束，祝你假期快乐！'
-                      : '放松一下，或提前浏览本周课表与空教室自习'
+                  isHolidayEgg
+                    ? holidayEggSubtitle
+                    : isSchoolHoliday
+                      ? '当前不在教学周内，可前往课表或成绩页核对下学期安排'
+                      : scheduleAdvance.semesterCoursesFinished
+                        ? '本学期课程已全部结束，祝你假期快乐！'
+                        : '放松一下，或提前浏览本周课表与空教室自习'
                 }}
               </div>
             </div>
@@ -582,6 +591,8 @@ import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
 import { resolveScheduleAdvance } from '@/utils/timetableDates.js';
 import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
+import holidayWinterImg from '@/assets/holiday-winter.webp';
+import holidaySummerImg from '@/assets/holiday-summer.webp';
 
 defineEmits(['navigate']);
 
@@ -707,6 +718,17 @@ const tomorrowCourses = computed(() => {
 
 const isTomorrowHero = computed(() => todayCourses.value.length === 0 && tomorrowCourses.value.length > 0);
 const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses.value : tomorrowCourses.value));
+const isHolidayEgg = computed(() =>
+  heroCourses.value.length === 0 &&
+  (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) &&
+  upcomingExams.value.length === 0
+);
+const holidayEggImage = computed(() =>
+  scheduleAdvance.value.holidaySeason === 'winter' ? holidayWinterImg : holidaySummerImg
+);
+const holidayEggSubtitle = computed(() =>
+  scheduleAdvance.value.holidaySeason === 'winter' ? '去享受寒假吧' : '去享受暑假吧'
+);
 
 function isUpcomingExam(exam) {
   if (!exam.time) return true;

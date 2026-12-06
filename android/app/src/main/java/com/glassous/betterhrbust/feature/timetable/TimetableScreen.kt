@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -246,10 +247,12 @@ fun TimetableScreen(
     val today = remember { LocalDate.now() }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
     var selectedDay by remember { mutableStateOf(todayDay) }
-    var autoAdvanceApplied by remember { mutableStateOf(false) }
+    val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+    var autoAdvanceApplied by remember(debugMockMode) { mutableStateOf(false) }
+    var showSemesterTimetable by remember(debugMockMode) { mutableStateOf(false) }
 
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
-    val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes) {
+    val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetableResult?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -797,12 +800,54 @@ fun TimetableScreen(
                             result.unarranged.isNotEmpty() ||
                             timetableOverrides.customCourses.isNotEmpty()
                         )
+                    val isHolidayEgg = (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
+                        !scheduleAdvance.hasUpcomingExams
                     when {
                         result == null && (isRefreshing || isSyncing) -> LoadingView(message = "正在加载课表...")
                         result == null -> EmptyView(
                             title = "暂无课表数据",
                             description = cacheError.ifEmpty { "请下拉或使用「更多」页首行按钮手动刷新数据" }
                         )
+                        isHolidayEgg && !showSemesterTimetable -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Image(
+                                    painter = androidx.compose.ui.res.painterResource(
+                                        id = if (scheduleAdvance.isWinterHoliday) com.glassous.betterhrbust.R.drawable.holiday_winter
+                                        else com.glassous.betterhrbust.R.drawable.holiday_summer
+                                    ),
+                                    contentDescription = if (scheduleAdvance.isWinterHoliday) "寒假快乐" else "暑假快乐",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                    modifier = Modifier
+                                        .width(240.dp)
+                                        .height(192.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                )
+                                Text(
+                                    text = "假期快乐",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (scheduleAdvance.isWinterHoliday) "去享受寒假吧" else "去享受暑假吧",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                FilledTonalButton(onClick = { showSemesterTimetable = true }) {
+                                    Text("查看本学期课程表")
+                                }
+                            }
+                        }
                         !hasAnyData -> EmptyView(
                             title = "本学期暂无排课",
                             description = "教务系统尚未返回课程安排，可点击右上角添加实验或下拉重试"

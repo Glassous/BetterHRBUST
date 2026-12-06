@@ -77,7 +77,9 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     owner = snapshot.prefs,
                     dayAfterTomorrowCourses = snapshot.dayAfterTomorrow,
                     dayAfterTomorrowUnknown = snapshot.dayAfterTomorrowUnknown,
-                    semesterCoursesFinished = snapshot.semesterCoursesFinished
+                    semesterCoursesFinished = snapshot.semesterCoursesFinished,
+                    hasUpcomingExams = snapshot.hasUpcomingExams,
+                    isWinterHoliday = snapshot.isWinterHoliday
                 )
                 manager.updateAppWidget(id, views)
                 if (android.os.Build.VERSION.SDK_INT < 31) {
@@ -91,7 +93,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         /** 双日布局由真实 RemoteViews 渲染；空课表与缺少可靠数据分别提示。 */
         fun render(context: Context, today: LocalDate, now: LocalTime, week: Int?, courses: List<WidgetCourse>, message: String, height: Int,
                    tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null,
-                   dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false): RemoteViews {
+                   dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false,
+                   hasUpcomingExams: Boolean = false, isWinterHoliday: Boolean = false): RemoteViews {
             val nextOnly = height < 140
             val singleDay = width < 260 || nextOnly
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
@@ -100,6 +103,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             val completed=progress.completed
             // 「下一节课」回落时跳过已停课课程：停课的那节课不会上，不能当作下一节
             val nextFallback = if (tomorrowUnknown) emptyList() else tomorrowCourses.filterNot { it.cancelled }
+            val isHolidayEgg = (message.isEmpty() || message == "假期快乐") && semesterCoursesFinished && !hasUpcomingExams
             val shiftToTomorrow = message.isEmpty() && !semesterCoursesFinished && remaining.isEmpty() && !tomorrowUnknown
             val weekdays=listOf("周一","周二","周三","周四","周五","周六","周日")
             val views = RemoteViews(context.packageName, if(nextOnly) R.layout.widget_timetable_compact else R.layout.widget_timetable)
@@ -110,8 +114,18 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             for ((viewId, drawableId) in listOf(
                 android.R.id.background to if (dark) R.drawable.widget_surface_dark else R.drawable.widget_surface_light,
                 R.id.widget_today_panel to if (dark) R.drawable.widget_today_panel_dark else R.drawable.widget_today_panel_light,
-                R.id.widget_tomorrow_panel to if (dark) R.drawable.widget_tomorrow_panel_dark else R.drawable.widget_tomorrow_panel_light
+                R.id.widget_tomorrow_panel to if (dark) R.drawable.widget_tomorrow_panel_dark else R.drawable.widget_tomorrow_panel_light,
+                R.id.widget_holiday_panel to if (dark) R.drawable.widget_today_panel_dark else R.drawable.widget_today_panel_light
             )) views.setInt(viewId, "setBackgroundResource", drawableId)
+            views.setViewVisibility(R.id.widget_columns_container, if (isHolidayEgg) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_holiday_panel, if (isHolidayEgg) android.view.View.VISIBLE else android.view.View.GONE)
+            if (isHolidayEgg) {
+                val imgRes = if (isWinterHoliday) R.drawable.holiday_winter else R.drawable.holiday_summer
+                val tip = if (isWinterHoliday) "去享受寒假吧" else "去享受暑假吧"
+                views.setImageViewResource(R.id.widget_holiday_image, imgRes)
+                views.setTextViewText(R.id.widget_holiday_title, "假期快乐")
+                views.setTextViewText(R.id.widget_holiday_subtitle, tip)
+            }
             views.setViewVisibility(R.id.widget_tomorrow_panel,if(singleDay) android.view.View.GONE else android.view.View.VISIBLE)
             views.setViewVisibility(R.id.widget_column_gap,if(singleDay) android.view.View.GONE else android.view.View.VISIBLE)
             views.setTextViewText(
@@ -145,6 +159,10 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             textColor(R.id.widget_done, R.color.widget_chip_text)
             textColor(R.id.widget_today_label, R.color.widget_text)
             textColor(R.id.widget_tomorrow_label, R.color.widget_text)
+            if (isHolidayEgg) {
+                textColor(R.id.widget_holiday_title, R.color.widget_text)
+                textColor(R.id.widget_holiday_subtitle, R.color.widget_secondary)
+            }
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
             if (height < 240) {
                 views.setViewPadding(android.R.id.background, dp(12), dp(if(nextOnly) 6 else 12), dp(12), dp(if(nextOnly) 6 else 12))

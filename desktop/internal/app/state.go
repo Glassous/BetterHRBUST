@@ -108,11 +108,12 @@ type LoginFormState struct {
 
 // TimetableUIState 持有课程表页面的筛选与视图状态。
 type TimetableUIState struct {
-	Week             int
-	WeekInitialized  bool
-	WeekAutoAdvanced bool
-	DayAutoAdvanced  bool
-	BaseMode         bool // false=大节(6), true=小节(12)
+	Week                  int
+	WeekInitialized       bool
+	WeekAutoAdvanced      bool
+	DayAutoAdvanced       bool
+	ShowSemesterTimetable bool
+	BaseMode              bool // false=大节(6), true=小节(12)
 	ActiveOnly       bool // 仅看本周
 	HideEmptyWeekend bool // 智能隐藏无课周末（默认开启）
 	AgendaMode       bool // false=周网格, true=当日日程

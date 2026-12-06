@@ -12,6 +12,7 @@ import com.glassous.betterhrbust.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,6 +38,9 @@ object TimetableWidgetUpdater {
      */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** 每次主动刷新递增，确保存活中的 Glance 会话也能立即重新加载最新数据。 */
+    val refreshTick = MutableStateFlow(0L)
+
     /** 异步刷新全部小部件；失败静默（小部件刷新不应影响调用方主流程）。 */
     fun refreshAsync(onFinished: () -> Unit = {}) {
         scope.launch {
@@ -51,6 +55,7 @@ object TimetableWidgetUpdater {
     /** 刷新三个 Glance 小部件并维护课程边界闹钟（传统双日课表见 [refreshAllWidgets]）。 */
     suspend fun refreshAll(context: Context = BetterHrbustApp.instance) {
         val app = context.applicationContext
+        refreshTick.value += 1
         withContext(Dispatchers.Default) {
             runCatching { TimetableWeekWidget().updateAll(app) }
             runCatching { TimetableDayNarrowWidget().updateAll(app) }

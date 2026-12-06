@@ -2,6 +2,12 @@ package com.glassous.betterhrbust.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -73,10 +79,17 @@ class TimetableDayNarrowWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = TimetableWidgetLoader.load()
+        val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
         provideContent {
+            val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
+            var data by remember { mutableStateOf(initialData) }
+            LaunchedEffect(tick) {
+                if (tick > 0L) {
+                    data = TimetableWidgetLoader.load()
+                }
+            }
             NarrowDayContent(data = data, strings = strings, action = action)
         }
     }
@@ -98,10 +111,17 @@ class TimetableDayWideWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = TimetableWidgetLoader.load()
+        val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
         provideContent {
+            val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
+            var data by remember { mutableStateOf(initialData) }
+            LaunchedEffect(tick) {
+                if (tick > 0L) {
+                    data = TimetableWidgetLoader.load()
+                }
+            }
             DayWidgetContent(data = data, strings = strings, action = action)
         }
     }
@@ -131,6 +151,8 @@ private fun DayWidgetContent(
             // 未登录 / 本地无课表：提示打开应用同步（与「今天没有课」区分开）
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+            data.isHolidayEgg ->
+                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size)
             data.isSemesterFinished ->
                 WidgetEmptyState("假期快乐", "本学期课程已全部结束")
             !data.hasTodayCourses ->
@@ -323,6 +345,8 @@ private fun NarrowDayContent(
         when {
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+            data.isHolidayEgg ->
+                WidgetHolidayEggNarrow(isWinter = data.isWinterHoliday, size = size)
             data.isSemesterFinished ->
                 WidgetEmptyState("假期快乐", "本学期课程已全部结束")
             !data.hasTodayCourses ->

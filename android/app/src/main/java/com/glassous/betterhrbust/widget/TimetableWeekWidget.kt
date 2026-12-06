@@ -2,6 +2,12 @@ package com.glassous.betterhrbust.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -68,10 +74,19 @@ class TimetableWeekWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = TimetableWidgetLoader.load()
+        val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
-        provideContent { WeekWidgetContent(data = data, strings = strings, action = action) }
+        provideContent {
+            val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
+            var data by remember { mutableStateOf(initialData) }
+            LaunchedEffect(tick) {
+                if (tick > 0L) {
+                    data = TimetableWidgetLoader.load()
+                }
+            }
+            WeekWidgetContent(data = data, strings = strings, action = action)
+        }
     }
 }
 
@@ -89,6 +104,8 @@ private fun WeekWidgetContent(data: TimetableWidgetData, strings: WidgetStrings,
             // 未登录 / 本地无课表：提示打开应用同步（与「本周无课」区分开）
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+            data.isHolidayEgg ->
+                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size)
             data.isSemesterFinished ->
                 WidgetEmptyState("假期快乐", "本学期课程已全部结束")
             !data.hasWeekCourses -> WidgetEmptyState(strings.weekEmpty)

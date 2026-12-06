@@ -15,6 +15,7 @@ import (
 	"github.com/imicola/mygo-md3e/tokens"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
@@ -42,7 +43,52 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 	// 对齐上游 6f59b53：将所选教学周内的考试安排投影入课表网格与当日日程
 	cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
 
+	adv := s.Query.ScheduleAdvance(today, s.Clock.MinuteOfDay)
+	isHolidayEgg := (!hasWeek || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
+
 	pageContainer(c, &s.TimetableScroll, func() {
+		if isHolidayEgg && !s.Timetable.ShowSemesterTimetable {
+			theme.TonalSurfaceCard(c.Key("tt-holiday-egg-card"), func() {
+				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+					bmp := assets.HolidaySummerBitmap()
+					if adv.HolidaySeason == "winter" {
+						bmp = assets.HolidayWinterBitmap()
+					}
+					if bmp != nil {
+						md3e.Image(c.Key("tt-holiday-egg-img"), bmp, md3e.ImageOptions{
+							Width:  260,
+							Height: 208,
+							Fit:    ui.Contain,
+						})
+					}
+					md3e.HeadlineText(c, "假期快乐", md3e.TextOptions{
+						Role:       tokens.HeadlineSmall,
+						Emphasized: true,
+						Color:      cs.OnSurface,
+					})
+					seasonText := "去享受暑假吧"
+					if adv.HolidaySeason == "winter" {
+						seasonText = "去享受寒假吧"
+					}
+					md3e.BodyText(c, seasonText, md3e.TextOptions{
+						Role:  tokens.BodyMedium,
+						Color: cs.OnSurfaceVariant,
+					})
+					if md3e.Button(c.Key("tt-show-semester-btn"), "查看本学期课程表", md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeM,
+						LeadingIcon: symbols.CalendarToday.Draw,
+					}).Clicked() {
+						s.Timetable.ShowSemesterTimetable = true
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{
+				Padding:        32,
+				Radius:         theme.RadiusHero,
+				ContainerColor: cs.SurfaceContainer,
+			})
+			return
+		}
 		// 顶部标题与周次/模式工具栏 + 课表操作区（收整为统一卡片层级）
 		theme.TonalSurfaceCard(c.Key("tt-toolbar-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
@@ -91,7 +137,6 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							s.Timetable.Week++
 						}
 
-						adv := s.Query.ScheduleAdvance(today, s.Clock.MinuteOfDay)
 						if adv.SemesterCoursesFinished && hasWeek {
 							theme.MetricPill(c, "本学期已结课 · 假期快乐", theme.MetricPillOptions{
 								ContainerColor: cs.TertiaryContainer,

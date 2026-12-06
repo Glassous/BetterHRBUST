@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -247,7 +248,11 @@ fun DashboardScreen(
         academicRepo.observeTimetableOverrides(studentId)
     }.collectAsState(initial = TimetableOverridesPayload())
 
-    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, activeTeachingWeek, clock) {
+    val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, activeTeachingWeek, clock, debugMockMode) {
+        if (debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) {
+            return@remember emptyList()
+        }
         // 教学周以教务处校历推算的当周为准（与课表页、小部件同一口径），假期 / 未同步时直接为空
         val week = activeTeachingWeek ?: return@remember emptyList()
         val effective = TimetableOverrides.buildEffectiveTimetableCells(
@@ -273,7 +278,7 @@ fun DashboardScreen(
             }
     }
 
-    val scheduleAdvance = remember(timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock) {
+    val scheduleAdvance = remember(timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -286,8 +291,9 @@ fun DashboardScreen(
         )
     }
 
-    val tomorrowCourses = remember(timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek) {
-        if (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) return@remember emptyList()
+    val tomorrowCourses = remember(timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek, debugMockMode) {
+        if (scheduleAdvance.semesterCoursesFinished) return@remember emptyList()
+        if (activeTeachingWeek == null && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) return@remember emptyList()
         val nextWeek = scheduleAdvance.tomorrowWeek ?: return@remember emptyList()
         val effective = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = timetable?.cells.orEmpty(),
@@ -297,7 +303,7 @@ fun DashboardScreen(
             exams = exams,
             weekForDate = prefs?.let { p -> p::teachingWeekOn }
         )
-        effective
+        val real = effective
             .filter { cell ->
                 !cell.isMovedOut &&
                     !cell.isCancelled &&
@@ -308,6 +314,11 @@ fun DashboardScreen(
                 TimetableOverrides.effectiveTimeRangeOf(cell)?.first
                     ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
             }
+        if (real.isEmpty() && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.TODAY_FINISHED) {
+            com.glassous.betterhrbust.core.util.DebugScheduleMock.sampleTomorrowCells(scheduleAdvance.tomorrowDay)
+        } else {
+            real
+        }
     }
 
     val upcomingExam = remember(exams, today) {
@@ -382,6 +393,8 @@ fun DashboardScreen(
                         tomorrowCourses = tomorrowCourses,
                         isVacation = activeTeachingWeek == null,
                         isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                        hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
+                        isWinterHoliday = scheduleAdvance.isWinterHoliday,
                         isDark = isDark,
                         onOpenTimetable = { onNavigate(TimetableRoute, null) }
                     )
@@ -619,11 +632,14 @@ private fun TodayCourseHeroCard(
     tomorrowCourses: List<TimetableCell>,
     isVacation: Boolean,
     isSemesterFinished: Boolean,
+    hasUpcomingExams: Boolean,
+    isWinterHoliday: Boolean,
     isDark: Boolean,
     onOpenTimetable: () -> Unit
 ) {
     val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished && tomorrowCourses.isNotEmpty()
     val displayCourses = if (todayCourses.isNotEmpty()) todayCourses else if (isTomorrowMode) tomorrowCourses else emptyList()
+    val isHolidayEgg = displayCourses.isEmpty() && (isVacation || isSemesterFinished) && !hasUpcomingExams
 
     if (displayCourses.isEmpty()) {
         TonalSurfaceCard(
@@ -640,18 +656,33 @@ private fun TodayCourseHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    OrganicIconBadge(
-                        icon = Icons.Outlined.WbSunny,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        shape = AppShapes.Clover,
-                        size = 48.dp,
-                        iconSize = 24.dp
-                    )
+                    if (isHolidayEgg) {
+                        Image(
+                            painter = androidx.compose.ui.res.painterResource(
+                                id = if (isWinterHoliday) com.glassous.betterhrbust.R.drawable.holiday_winter
+                                else com.glassous.betterhrbust.R.drawable.holiday_summer
+                            ),
+                            contentDescription = if (isWinterHoliday) "寒假快乐" else "暑假快乐",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier
+                                .width(88.dp)
+                                .height(70.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        )
+                    } else {
+                        OrganicIconBadge(
+                            icon = Icons.Outlined.WbSunny,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            shape = AppShapes.Clover,
+                            size = 48.dp,
+                            iconSize = 24.dp
+                        )
+                    }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (isVacation || isSemesterFinished) "假期快乐" else "今日课程已全部结束",
+                            text = if (isHolidayEgg || isVacation || isSemesterFinished) "假期快乐" else "今日课程已全部结束",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -659,6 +690,7 @@ private fun TodayCourseHeroCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = when {
+                                isHolidayEgg -> if (isWinterHoliday) "去享受寒假吧" else "去享受暑假吧"
                                 isVacation -> "当前不在教学周内，好好休息"
                                 isSemesterFinished -> "本学期课程已全部结束，祝你假期快乐！"
                                 else -> "放松一下，或提前浏览本周课表"

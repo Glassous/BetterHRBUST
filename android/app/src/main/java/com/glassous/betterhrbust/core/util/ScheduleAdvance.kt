@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.core.util
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
@@ -8,10 +11,53 @@ import com.glassous.betterhrbust.feature.timetable.SectionMode
 import java.time.LocalDate
 import java.time.LocalTime
 
+enum class DebugScheduleMode(val label: String, val description: String) {
+    NONE("关闭模拟（真实数据）", "使用教务同步的真实课表与校历时间"),
+    TODAY_FINISHED("模拟今日已结束（明天+后天）", "概览/日视图切至明日，双日小部件显示明天与后天"),
+    WEEK_FINISHED("模拟本周已结束（切至下周）", "课表与周小部件自动切换至下周并带标识"),
+    WINTER_HOLIDAY("模拟寒假彩蛋", "没课且无考试，展示冬日滑雪插画与寒假祝福"),
+    SUMMER_HOLIDAY("模拟暑假彩蛋", "没课且无考试，展示夏日旅行插画与暑假祝福")
+}
+
+object DebugScheduleMock {
+    var mode by mutableStateOf(DebugScheduleMode.NONE)
+
+    fun sampleTomorrowCells(day: Int): List<TimetableCell> = listOf(
+        TimetableCell(
+            id = "mock-tmr-1",
+            courseId = "MOCK101",
+            day = day,
+            sectionIndex = 1,
+            sectionLabel = "第1,2节",
+            courseName = "高等数学（模拟）",
+            courseSeq = "01",
+            location = "东1-201",
+            teacher = "王老师",
+            weeks = "1-19周",
+            hoursType = "理论"
+        ),
+        TimetableCell(
+            id = "mock-tmr-2",
+            courseId = "MOCK102",
+            day = day,
+            sectionIndex = 3,
+            sectionLabel = "第5,6节",
+            courseName = "数据结构与算法（模拟）",
+            courseSeq = "01",
+            location = "实验楼305",
+            teacher = "李老师",
+            weeks = "1-19周",
+            hoursType = "理论"
+        )
+    )
+}
+
 data class ScheduleAdvanceStatus(
     val todayFinished: Boolean,
     val weekFinished: Boolean,
     val semesterCoursesFinished: Boolean,
+    val hasUpcomingExams: Boolean,
+    val isWinterHoliday: Boolean,
     val tomorrow: LocalDate,
     val tomorrowDay: Int,
     val tomorrowWeek: Int?,
@@ -20,6 +66,16 @@ data class ScheduleAdvanceStatus(
 )
 
 object ScheduleAdvance {
+    fun isWinterOn(today: LocalDate): Boolean {
+        val label = SchoolCalendar.semesterOn(today)?.label.orEmpty()
+        if (label.contains("秋")) return true
+        if (label.contains("春")) return false
+        return today.monthValue >= 11 || today.monthValue <= 3
+    }
+
+    fun hasUpcomingExams(exams: List<ExamItem>): Boolean =
+        exams.any { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
+
     fun resolve(
         rawCells: List<TimetableCell>,
         overrides: TimetableOverridesPayload,
@@ -33,11 +89,64 @@ object ScheduleAdvance {
         val tomorrow = today.plusDays(1)
         val tomorrowDay = tomorrow.dayOfWeek.value
         val maxWeeks = semesterTeachingWeeks.coerceAtLeast(1)
+        when (DebugScheduleMock.mode) {
+            DebugScheduleMode.WINTER_HOLIDAY, DebugScheduleMode.SUMMER_HOLIDAY -> {
+                return ScheduleAdvanceStatus(
+                    todayFinished = true,
+                    weekFinished = true,
+                    semesterCoursesFinished = true,
+                    hasUpcomingExams = false,
+                    isWinterHoliday = DebugScheduleMock.mode == DebugScheduleMode.WINTER_HOLIDAY,
+                    tomorrow = tomorrow,
+                    tomorrowDay = tomorrowDay,
+                    tomorrowWeek = null,
+                    nextWeek = currentWeek ?: 1,
+                    hasNextWeek = false
+                )
+            }
+            DebugScheduleMode.TODAY_FINISHED -> {
+                val cw = (currentWeek ?: 1).coerceIn(1, maxWeeks)
+                val tw = if (tomorrowDay == 1 && cw < maxWeeks) cw + 1 else cw
+                return ScheduleAdvanceStatus(
+                    todayFinished = true,
+                    weekFinished = false,
+                    semesterCoursesFinished = false,
+                    hasUpcomingExams = false,
+                    isWinterHoliday = isWinterOn(today),
+                    tomorrow = tomorrow,
+                    tomorrowDay = tomorrowDay,
+                    tomorrowWeek = tw,
+                    nextWeek = cw,
+                    hasNextWeek = false
+                )
+            }
+            DebugScheduleMode.WEEK_FINISHED -> {
+                val cw = (currentWeek ?: 1).coerceIn(1, maxWeeks)
+                val nw = (cw + 1).coerceAtMost(maxWeeks)
+                return ScheduleAdvanceStatus(
+                    todayFinished = true,
+                    weekFinished = true,
+                    semesterCoursesFinished = false,
+                    hasUpcomingExams = false,
+                    isWinterHoliday = isWinterOn(today),
+                    tomorrow = tomorrow,
+                    tomorrowDay = tomorrowDay,
+                    tomorrowWeek = if (tomorrowDay == 1) nw else cw,
+                    nextWeek = nw,
+                    hasNextWeek = nw > cw || cw == maxWeeks
+                )
+            }
+            DebugScheduleMode.NONE -> Unit
+        }
+        val winter = isWinterOn(today)
+        val hasExams = hasUpcomingExams(exams)
         if (currentWeek == null) {
             return ScheduleAdvanceStatus(
                 todayFinished = true,
                 weekFinished = true,
                 semesterCoursesFinished = true,
+                hasUpcomingExams = hasExams,
+                isWinterHoliday = winter,
                 tomorrow = tomorrow,
                 tomorrowDay = tomorrowDay,
                 tomorrowWeek = null,
@@ -86,6 +195,8 @@ object ScheduleAdvance {
             todayFinished = todayFinished,
             weekFinished = weekFinished,
             semesterCoursesFinished = semesterFinished,
+            hasUpcomingExams = hasExams,
+            isWinterHoliday = winter,
             tomorrow = tomorrow,
             tomorrowDay = tomorrowDay,
             tomorrowWeek = tomorrowWeek,

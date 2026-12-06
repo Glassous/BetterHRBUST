@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.appWidgetBackground
@@ -18,12 +20,14 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -336,6 +340,111 @@ internal fun WidgetRoot(
             .padding(padding),
         content = content
     )
+}
+
+/** 宽版（4×4 日视图 / 周视图）假期快乐彩蛋面板：插画 + 「假期快乐」+「去享受寒假/暑假吧」。 */
+@Composable
+internal fun WidgetHolidayEggWide(
+    isWinter: Boolean,
+    size: DpSize
+) {
+    val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(80.dp)
+    val panelHeight = (contentHeight - WidgetHeaderHeight - 6.dp)
+        .coerceAtLeast(60.dp)
+    val imgRes = if (isWinter) R.drawable.holiday_winter else R.drawable.holiday_summer
+    val seasonTip = if (isWinter) "去享受寒假吧" else "去享受暑假吧"
+
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().height(WidgetHeaderHeight),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = GlanceModifier.defaultWeight()) {
+            WidgetChip(
+                text = "假期快乐",
+                container = WidgetPalette.PrimaryContainer,
+                content = WidgetPalette.OnPrimaryContainer,
+                sizeSp = 10
+            )
+        }
+    }
+    WidgetGap(6.dp)
+    Box(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(panelHeight)
+            .cornerRadius(WidgetPanelCorner)
+            .background(WidgetPalette.Panel)
+            .padding(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = GlanceModifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+        ) {
+            val imgHeight = (panelHeight - 60.dp).coerceIn(72.dp, 160.dp)
+            val imgWidth = imgHeight * 1.25f
+            Image(
+                provider = ImageProvider(imgRes),
+                contentDescription = seasonTip,
+                contentScale = ContentScale.Fit,
+                modifier = GlanceModifier.width(imgWidth).height(imgHeight)
+            )
+            WidgetGap(8.dp)
+            Text(
+                text = "假期快乐",
+                style = widgetText(WidgetPalette.OnSurface, 16, FontWeight.Bold),
+                maxLines = 1
+            )
+            WidgetGap(2.dp)
+            Text(
+                text = seasonTip,
+                style = widgetText(WidgetPalette.OnSurfaceVariant, 12),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** 窄版（2×3 日视图）假期快乐彩蛋：紧凑垂直居中插画 + 「假期快乐」+「去享受寒假/暑假吧」。 */
+@Composable
+internal fun WidgetHolidayEggNarrow(
+    isWinter: Boolean,
+    size: DpSize
+) {
+    val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(60.dp)
+    val imgRes = if (isWinter) R.drawable.holiday_winter else R.drawable.holiday_summer
+    val seasonTip = if (isWinter) "去享受寒假吧" else "去享受暑假吧"
+    val imgHeight = (contentHeight - 62.dp).coerceIn(48.dp, 96.dp)
+    val imgWidth = imgHeight * 1.25f
+
+    Box(
+        modifier = GlanceModifier.fillMaxWidth().height(contentHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = GlanceModifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+        ) {
+            Image(
+                provider = ImageProvider(imgRes),
+                contentDescription = seasonTip,
+                contentScale = ContentScale.Fit,
+                modifier = GlanceModifier.width(imgWidth).height(imgHeight)
+            )
+            WidgetGap(6.dp)
+            Text(
+                text = "假期快乐",
+                style = widgetText(WidgetPalette.OnSurface, 14, FontWeight.Bold),
+                maxLines = 1
+            )
+            WidgetGap(2.dp)
+            Text(
+                text = seasonTip,
+                style = widgetText(WidgetPalette.OnSurfaceVariant, 11),
+                maxLines = 1
+            )
+        }
+    }
 }
 
 /**

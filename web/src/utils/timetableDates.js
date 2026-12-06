@@ -2,6 +2,7 @@ import { semesterOn } from './schoolCalendar.js';
 import { isCourseActiveInWeek } from './courseWeeks.js';
 import { hasCourseEnded } from './periodTimes.js';
 import { buildEffectiveTimetableCells } from './timetableOverrides.js';
+import { parseExamDateTime } from './examTime.js';
 
 /** 按当前教学周所在周的周一计算所选周，使用本地日期避免时区导致跨日。 */
 export function timetableDayDate(currentWeek, selectedWeek, day, today = new Date()) {
@@ -22,6 +23,28 @@ export function timetableDayDate(currentWeek, selectedWeek, day, today = new Dat
   return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/** 判断当前处于寒假还是暑假：秋学期/11~3月为寒假，春学期/4~10月为暑假。 */
+export function holidaySeasonOf(today = new Date()) {
+  const semester = semesterOn(today);
+  if (semester?.label?.includes('秋')) return 'winter';
+  if (semester?.label?.includes('春')) return 'summer';
+  const m = today.getMonth() + 1;
+  return (m >= 11 || m <= 3) ? 'winter' : 'summer';
+}
+
+/** 判断是否仍有未结束的考试。 */
+export function hasUpcomingExamsList(exams = [], now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return (exams || []).some(exam => {
+    if (!exam?.time) return true;
+    const parsed = parseExamDateTime(exam.time);
+    if (!parsed) return true;
+    if (parsed.date > today) return true;
+    if (parsed.date < today) return false;
+    return !parsed.end || parsed.end.getTime() >= now.getTime();
+  });
+}
+
 /** 判断今日/本周/本学期课程是否已全部结束，并给出下一天与下周目标。 */
 export function resolveScheduleAdvance({
   rawCells = [],
@@ -37,11 +60,15 @@ export function resolveScheduleAdvance({
 }) {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const tomorrowDay = tomorrow.getDay() || 7;
+  const holidaySeason = holidaySeasonOf(now);
+  const hasUpcomingExams = hasUpcomingExamsList(exams, now);
   if (isSchoolHoliday) {
     return {
       todayFinished: true,
       weekFinished: true,
       semesterCoursesFinished: true,
+      hasUpcomingExams,
+      holidaySeason,
       tomorrow,
       tomorrowDay,
       tomorrowWeek: null,
@@ -107,6 +134,8 @@ export function resolveScheduleAdvance({
     todayFinished,
     weekFinished,
     semesterCoursesFinished,
+    hasUpcomingExams,
+    holidaySeason,
     tomorrow,
     tomorrowDay,
     tomorrowWeek,

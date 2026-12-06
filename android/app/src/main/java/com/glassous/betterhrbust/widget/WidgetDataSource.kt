@@ -26,8 +26,12 @@ data class WidgetSnapshot(
     val dayAfterTomorrow: List<WidgetCourse>,
     val dayAfterTomorrowUnknown: Boolean,
     val semesterCoursesFinished: Boolean,
+    val hasUpcomingExams: Boolean,
+    val isWinterHoliday: Boolean,
     val message: String
-)
+) {
+    val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams
+}
 
 /** Provider 与旧版 Android 列表服务读取同一份已核验的离线缓存。 */
 object WidgetDataSource {
@@ -36,6 +40,25 @@ object WidgetDataSource {
         val app=context.applicationContext as BetterHrbustApp
         val prefs=app.preferencesManager.preferencesFlow.first()
         val date=LocalDate.now();val time=LocalTime.now()
+        val debugMode=com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+        if (debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+            debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) {
+            return WidgetSnapshot(
+                prefs = prefs,
+                date = date,
+                time = time,
+                week = null,
+                today = emptyList(),
+                tomorrow = emptyList(),
+                tomorrowUnknown = false,
+                dayAfterTomorrow = emptyList(),
+                dayAfterTomorrowUnknown = false,
+                semesterCoursesFinished = true,
+                hasUpcomingExams = false,
+                isWinterHoliday = debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY,
+                message = ""
+            )
+        }
         val week=prefs.teachingWeekOn(date)
         val profile=if(prefs.studentId.isBlank())null else app.database.profileDao().getProfile(prefs.username).first()
         val verified=profile?.let { runCatching { json.decodeFromString<PersonalInfo>(it.json).studentNumber==prefs.username }.getOrDefault(false) }==true
@@ -52,9 +75,23 @@ object WidgetDataSource {
         val tomorrowCells=if(nextWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, nextWeek, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
         val afterTomorrowCells=if(afterTomorrowWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, afterTomorrowWeek, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
         CourseColorPalette.register((table?.cells.orEmpty() + todayCells + tomorrowCells + afterTomorrowCells).map { cell->CourseColorPalette.keyOf(cell.courseName,cell.courseSeq,cell.courseId,cell.id) })
-        val today=if(week!=null && table!=null)TimetableWidgetModel.dayCourses(todayCells,week,date,time) else emptyList()
-        val tomorrow=if(nextWeek!=null && table!=null)TimetableWidgetModel.dayCourses(tomorrowCells,nextWeek,date.plusDays(1)) else emptyList()
-        val dayAfterTomorrow=if(afterTomorrowWeek!=null && table!=null)TimetableWidgetModel.dayCourses(afterTomorrowCells,afterTomorrowWeek,afterTomorrowDate) else emptyList()
+        val today=if(week!=null && table!=null && debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE)TimetableWidgetModel.dayCourses(todayCells,week,date,time) else emptyList()
+        var tomorrow=if(nextWeek!=null && table!=null)TimetableWidgetModel.dayCourses(tomorrowCells,nextWeek,date.plusDays(1)) else emptyList()
+        var dayAfterTomorrow=if(afterTomorrowWeek!=null && table!=null)TimetableWidgetModel.dayCourses(afterTomorrowCells,afterTomorrowWeek,afterTomorrowDate) else emptyList()
+        if (debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.TODAY_FINISHED) {
+            if (tomorrow.isEmpty()) {
+                tomorrow = listOf(
+                    WidgetCourse("高等数学（模拟）", "东1-201", "08:10–09:50", false),
+                    WidgetCourse("数据结构（模拟）", "实验楼305", "13:30–15:10", false)
+                )
+            }
+            if (dayAfterTomorrow.isEmpty()) {
+                dayAfterTomorrow = listOf(
+                    WidgetCourse("大学英语（模拟）", "东2-104", "10:10–11:50", false),
+                    WidgetCourse("操作系统（模拟）", "主楼402", "15:30–17:10", false)
+                )
+            }
+        }
         val advance=if(table!=null) com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells=table.cells,
             overrides=overrides,
@@ -75,6 +112,8 @@ object WidgetDataSource {
             week==null->"打开应用同步教学周"
             else->""
         }
+        val hasExams=com.glassous.betterhrbust.core.util.ScheduleAdvance.hasUpcomingExams(exams)
+        val winter=com.glassous.betterhrbust.core.util.ScheduleAdvance.isWinterOn(date)
         return WidgetSnapshot(
             prefs = prefs,
             date = date,
@@ -86,6 +125,8 @@ object WidgetDataSource {
             dayAfterTomorrow = dayAfterTomorrow,
             dayAfterTomorrowUnknown = afterTomorrowWeek==null,
             semesterCoursesFinished = advance?.semesterCoursesFinished == true,
+            hasUpcomingExams = hasExams,
+            isWinterHoliday = winter,
             message = message
         )
     }

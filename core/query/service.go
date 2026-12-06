@@ -333,6 +333,8 @@ type ScheduleAdvanceStatus struct {
 	TodayFinished           bool
 	WeekFinished            bool
 	SemesterCoursesFinished bool
+	HasUpcomingExams        bool
+	HolidaySeason           string
 	NextDay                 academic.Date
 	NextDayWeek             int
 	HasNextDayWeek          bool
@@ -343,12 +345,16 @@ type ScheduleAdvanceStatus struct {
 
 // ScheduleAdvance 计算今天、本周与本学期的课程结束状态及推荐的下一天/下周目标。
 func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) ScheduleAdvanceStatus {
+	season := holidaySeasonOf(today)
+	hasExams := s.hasUpcomingExamsAt(today, minuteOfDay)
 	curWeek, hasWeek := academic.TeachingWeekOn(today)
 	if !hasWeek {
 		return ScheduleAdvanceStatus{
 			TodayFinished:           true,
 			WeekFinished:            true,
 			SemesterCoursesFinished: true,
+			HasUpcomingExams:        hasExams,
+			HolidaySeason:           season,
 			NextDay:                 today.AddDays(1),
 		}
 	}
@@ -383,6 +389,8 @@ func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) Schedule
 		TodayFinished:           todayFinished,
 		WeekFinished:            weekFinished,
 		SemesterCoursesFinished: semesterFinished,
+		HasUpcomingExams:        hasExams,
+		HolidaySeason:           season,
 		NextDay:                 nextDay,
 		NextDayWeek:             nextDayWeek,
 		HasNextDayWeek:          hasNextDayWeek,
@@ -390,6 +398,44 @@ func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) Schedule
 		NextWeek:                nextWeek,
 		HasNextWeek:             hasNextWeek,
 	}
+}
+
+func holidaySeasonOf(today academic.Date) string {
+	if sem, ok := academic.SemesterOn(today); ok {
+		if strings.Contains(sem.Label, "秋") {
+			return "winter"
+		}
+		if strings.Contains(sem.Label, "春") {
+			return "summer"
+		}
+	}
+	if today.Month >= 11 || today.Month <= 3 {
+		return "winter"
+	}
+	return "summer"
+}
+
+func (s *Service) hasUpcomingExamsAt(today academic.Date, minuteOfDay int) bool {
+	todayNum := today.DayNumber()
+	for _, exam := range s.Snapshot.Exams() {
+		parsed, ok := academic.ParseExamTime(exam.Time)
+		if !ok {
+			if strings.TrimSpace(exam.Time) == "" {
+				return true
+			}
+			continue
+		}
+		days := parsed.Date.DayNumber() - todayNum
+		if days > 0 {
+			return true
+		}
+		if days == 0 {
+			if !parsed.HasEnd || parsed.EndHour*60+parsed.EndMinute >= minuteOfDay {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Service) hasCoursesInWeekAfterDay(week int, afterDay int) bool {

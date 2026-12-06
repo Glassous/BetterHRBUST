@@ -14,6 +14,7 @@ import (
 	"github.com/imicola/mygo-md3e/tokens"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
@@ -280,19 +281,41 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	}
 
 	if len(displayCourses) == 0 {
+		isHolidayEgg := (summary.Semester.Holiday || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
 		theme.TonalSurfaceCard(c.Key("dash-today-hero"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(16).Children(func() {
-				ui.Row(c).Grow(1).MinWidth(240).Gap(14).AlignItems(ui.Center).Children(func() {
-					theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
-						Shape:          theme.OrganicClover4Leaf,
-						Size:           50,
-						ContainerColor: cs.PrimaryContainer,
-						IconColor:      cs.OnPrimaryContainer,
-					})
+				ui.Row(c).Grow(1).MinWidth(240).Gap(16).AlignItems(ui.Center).Children(func() {
+					if isHolidayEgg {
+						bmp := assets.HolidaySummerBitmap()
+						if adv.HolidaySeason == "winter" {
+							bmp = assets.HolidayWinterBitmap()
+						}
+						if bmp != nil {
+							md3e.Image(c.Key("dash-holiday-egg-img"), bmp, md3e.ImageOptions{
+								Width:  110,
+								Height: 88,
+								Fit:    ui.Contain,
+							})
+						} else {
+							theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
+								Shape:          theme.OrganicClover4Leaf,
+								Size:           50,
+								ContainerColor: cs.PrimaryContainer,
+								IconColor:      cs.OnPrimaryContainer,
+							})
+						}
+					} else {
+						theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
+							Shape:          theme.OrganicClover4Leaf,
+							Size:           50,
+							ContainerColor: cs.PrimaryContainer,
+							IconColor:      cs.OnPrimaryContainer,
+						})
+					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 							title := "今日课程已全部结束"
-							if summary.Semester.Holiday || adv.SemesterCoursesFinished {
+							if isHolidayEgg || summary.Semester.Holiday || adv.SemesterCoursesFinished {
 								title = "假期快乐"
 							}
 							md3e.TitleText(c, title, md3e.TextOptions{
@@ -300,14 +323,22 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 								Emphasized: true,
 								Color:      cs.OnSurface,
 							})
-							theme.MetricPill(c, "今日课程焦点", theme.MetricPillOptions{
-								ContainerColor: cs.SurfaceContainerHigh,
-								ContentColor:   cs.OnSurfaceVariant,
-								Radius:         theme.RadiusBentoTag,
-							})
+							if !isHolidayEgg {
+								theme.MetricPill(c, "今日课程焦点", theme.MetricPillOptions{
+									ContainerColor: cs.SurfaceContainerHigh,
+									ContentColor:   cs.OnSurfaceVariant,
+									Radius:         theme.RadiusBentoTag,
+								})
+							}
 						})
 						sub := "放松一下，或提前浏览本周课表与空教室自习"
-						if summary.Semester.Holiday {
+						if isHolidayEgg {
+							if adv.HolidaySeason == "winter" {
+								sub = "去享受寒假吧"
+							} else {
+								sub = "去享受暑假吧"
+							}
+						} else if summary.Semester.Holiday {
 							sub = "当前不在教学周内，可前往课表或成绩页核对下学期安排"
 						} else if adv.SemesterCoursesFinished {
 							sub = "本学期课程已全部结束，祝你假期快乐！"

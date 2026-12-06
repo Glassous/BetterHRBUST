@@ -13,6 +13,12 @@ var appLogoWebP []byte
 //go:embed ai-copilot.webp
 var aiCopilotWebP []byte
 
+//go:embed holiday-winter.webp
+var holidayWinterWebP []byte
+
+//go:embed holiday-summer.webp
+var holidaySummerWebP []byte
+
 //go:embed SKILL.md
 var cliSkillDoc []byte
 
@@ -27,6 +33,12 @@ var (
 
 	aiAvatarOnce sync.Once
 	aiAvatarBmp  *ui.Bitmap
+
+	holidayWinterOnce sync.Once
+	holidayWinterBmp  *ui.Bitmap
+
+	holidaySummerOnce sync.Once
+	holidaySummerBmp  *ui.Bitmap
 )
 
 // AppLogoBytes 返回嵌入的 BetterHRBUST 品牌标志原始 WebP 字节。
@@ -52,4 +64,24 @@ func AICopilotBitmap() *ui.Bitmap {
 		}
 	})
 	return aiAvatarBmp
+}
+
+// HolidayWinterBitmap 惰性解码寒假彩蛋插画 WebP 位图。
+func HolidayWinterBitmap() *ui.Bitmap {
+	holidayWinterOnce.Do(func() {
+		if bmp, err := ui.DecodeBitmap(holidayWinterWebP); err == nil {
+			holidayWinterBmp = bmp
+		}
+	})
+	return holidayWinterBmp
+}
+
+// HolidaySummerBitmap 惰性解码暑假彩蛋插画 WebP 位图。
+func HolidaySummerBitmap() *ui.Bitmap {
+	holidaySummerOnce.Do(func() {
+		if bmp, err := ui.DecodeBitmap(holidaySummerWebP); err == nil {
+			holidaySummerBmp = bmp
+		}
+	})
+	return holidaySummerBmp
 }

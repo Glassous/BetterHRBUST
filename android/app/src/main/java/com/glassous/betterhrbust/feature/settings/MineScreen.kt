@@ -679,6 +679,21 @@ fun MineScreen(
                                         }
                                     }
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val debugScheduleMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+                                MineActionRow(
+                                    icon = Icons.Default.BugReport,
+                                    title = "课表与假期彩蛋模拟：${debugScheduleMode.label}",
+                                    subtitle = debugScheduleMode.description + "（点击切换并刷新桌面小部件）",
+                                    onClick = {
+                                        val all = com.glassous.betterhrbust.core.util.DebugScheduleMode.entries
+                                        val next = all[(all.indexOf(debugScheduleMode) + 1) % all.size]
+                                        com.glassous.betterhrbust.core.util.DebugScheduleMock.mode = next
+                                        coroutineScope.launch {
+                                            com.glassous.betterhrbust.widget.TimetableWidgetUpdater.refreshAllWidgets(context)
+                                        }
+                                    }
+                                )
                             }
                     }
                 }

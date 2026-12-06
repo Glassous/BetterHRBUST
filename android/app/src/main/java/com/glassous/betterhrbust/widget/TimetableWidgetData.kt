@@ -109,7 +109,10 @@ internal data class TimetableWidgetData(
     val weekDisplayWeek: Int = currentWeek,
     val weekDisplayAnchorDate: LocalDate = todayDate,
     /** 本学期后续已无任何课程（含假期或结课） */
-    val isSemesterFinished: Boolean = false
+    val isSemesterFinished: Boolean = false,
+    /** 是否满足假期彩蛋条件（没课且没考试） */
+    val isHolidayEgg: Boolean = false,
+    val isWinterHoliday: Boolean = false
 ) {
     /** 本周是否有任何课程 */
     val hasWeekCourses: Boolean get() = weekRows.any { it.occupied }
@@ -159,10 +162,22 @@ internal object TimetableWidgetLoader {
 
         // 与双日组件共享已核验的账号快照；错误身份缓存不进入原有组件。
         val snapshot = WidgetDataSource.load(app) ?: return TimetableWidgetData.empty(todayDay)
+        if (snapshot.isHolidayEgg) return TimetableWidgetData.empty(todayDay).copy(
+            hasSession = true,
+            hasTimetable = true,
+            todayDate = snapshot.date,
+            currentWeek = snapshot.prefs.semesterTeachingWeeks,
+            calendarMessage = "假期快乐",
+            isSemesterFinished = true,
+            isHolidayEgg = true,
+            isWinterHoliday = snapshot.isWinterHoliday
+        )
         if (snapshot.message == "假期快乐" || snapshot.message == "当前处于假期") return TimetableWidgetData.empty(todayDay).copy(
             hasSession=true, hasTimetable=true, todayDate=snapshot.date,
             currentWeek=snapshot.prefs.semesterTeachingWeeks, calendarMessage="假期快乐",
-            isSemesterFinished=true)
+            isSemesterFinished=true,
+            isHolidayEgg=!snapshot.hasUpcomingExams,
+            isWinterHoliday=snapshot.isWinterHoliday)
         if (snapshot.message.isNotEmpty()) return TimetableWidgetData.empty(todayDay)
         val prefs = snapshot.prefs
 
@@ -262,7 +277,9 @@ internal object TimetableWidgetLoader {
             isWeekShiftedToNext = shiftWeek,
             weekDisplayWeek = weekTargetWeek,
             weekDisplayAnchorDate = weekAnchorDate,
-            isSemesterFinished = advance.semesterCoursesFinished
+            isSemesterFinished = advance.semesterCoursesFinished,
+            isHolidayEgg = advance.semesterCoursesFinished && !advance.hasUpcomingExams,
+            isWinterHoliday = advance.isWinterHoliday
         )
     }
 
