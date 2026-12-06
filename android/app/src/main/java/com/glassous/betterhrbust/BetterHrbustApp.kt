@@ -58,8 +58,11 @@ class BetterHrbustApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        com.glassous.betterhrbust.core.util.DebugScheduleMock.init(this)
-        com.glassous.betterhrbust.core.util.DebugFestivalMock.init(this)
+        if (com.glassous.betterhrbust.core.notify.isDebuggable(this)) {
+            com.glassous.betterhrbust.core.util.DebugScheduleMock.init(this)
+            com.glassous.betterhrbust.core.util.DebugFestivalMock.init(this)
+            com.glassous.betterhrbust.core.util.DebugWinterSnowMock.init(this)
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityStarted(activity: android.app.Activity) {

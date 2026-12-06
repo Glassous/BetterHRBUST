@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -82,13 +85,17 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.DashboardTopSnowfallOverlay
+import com.glassous.betterhrbust.core.ui.components.DashboardWinterSkyBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
+import com.glassous.betterhrbust.core.ui.components.WinterFrostedHeroCardContainer
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -99,6 +106,7 @@ import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.core.util.CourseSchedule
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
+import com.glassous.betterhrbust.core.util.WinterSnowSeason
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.timetable.SectionMode
@@ -361,13 +369,37 @@ fun DashboardScreen(
         }
     }
 
+    val isWinterSnowActive = WinterSnowSeason.isActive(today) && LocalLiquidGlassEnabled.current
+    val topInset = LocalTopContentInset.current
+    val gridState = rememberLazyStaggeredGridState()
+    val snowScrollFade by remember(gridState) {
+        derivedStateOf {
+            if (gridState.firstVisibleItemIndex > 0) {
+                0f
+            } else {
+                (1f - gridState.firstVisibleItemScrollOffset / 220f).coerceIn(0f, 1f)
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
+        if (isWinterSnowActive) {
+            DashboardWinterSkyBackdrop(
+                isDark = isDark,
+                scrollFade = snowScrollFade,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .height(topInset + 190.dp)
+            )
+        }
+
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
             modifier = Modifier.fillMaxSize()
         ) {
             LazyVerticalStaggeredGrid(
+                state = gridState,
                 columns = gridCells,
                 modifier = Modifier
                     .fillMaxSize()
@@ -375,7 +407,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
                 contentPadding = PaddingValues(
-                    top = LocalTopContentInset.current + 24.dp,
+                    top = topInset + 24.dp,
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
@@ -389,19 +421,25 @@ fun DashboardScreen(
                     )
                 }
 
-                // 2. 今日课程 Hero 焦点卡（FullLine）
+                // 2. 今日课程 Hero 焦点卡（FullLine，12-1月叠加顶部积雪与略微冰封效果）
                 item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
-                    TodayCourseHeroCard(
-                        todayCourses = todayCourses,
-                        tomorrowCourses = tomorrowCourses,
-                        isDataReady = isScheduleDataReady,
-                        isVacation = activeTeachingWeek == null,
-                        isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
-                        hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
-                        isWinterHoliday = scheduleAdvance.isWinterHoliday,
-                        isDark = isDark,
-                        onOpenTimetable = { onNavigate(TimetableRoute, null) }
-                    )
+                    WinterFrostedHeroCardContainer(
+                        enabled = isWinterSnowActive,
+                        isDark = isDark
+                    ) {
+                        TodayCourseHeroCard(
+                            todayCourses = todayCourses,
+                            tomorrowCourses = tomorrowCourses,
+                            isDataReady = isScheduleDataReady,
+                            isVacation = activeTeachingWeek == null,
+                            isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                            hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
+                            isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                            isDark = isDark,
+                            extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
+                            onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                        )
+                    }
                 }
 
                 // 3. 左高卡：GPA 与绩点仪表卡（瀑布流非对称起点）
@@ -527,6 +565,16 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+
+        if (isWinterSnowActive) {
+            DashboardTopSnowfallOverlay(
+                isDark = isDark,
+                scrollFade = snowScrollFade,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .height(topInset + 230.dp)
+            )
         }
 
         // 通知详情 FloatingBottomSheet
@@ -677,13 +725,20 @@ private fun TodayCourseHeroCard(
     hasUpcomingExams: Boolean,
     isWinterHoliday: Boolean,
     isDark: Boolean,
+    extraTopPadding: Dp = 0.dp,
     onOpenTimetable: () -> Unit
 ) {
+    val cardPadding = PaddingValues(
+        start = 20.dp,
+        top = 20.dp + extraTopPadding,
+        end = 20.dp,
+        bottom = 20.dp
+    )
     if (!isDataReady) {
         TonalSurfaceCard(
             shape = AppShapes.Hero,
             onClick = onOpenTimetable,
-            contentPadding = PaddingValues(20.dp)
+            contentPadding = cardPadding
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -726,7 +781,7 @@ private fun TodayCourseHeroCard(
         TonalSurfaceCard(
             shape = AppShapes.Hero,
             onClick = onOpenTimetable,
-            contentPadding = PaddingValues(20.dp)
+            contentPadding = cardPadding
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -813,7 +868,7 @@ private fun TodayCourseHeroCard(
         decorSize = 128.dp,
         decorOffsetX = 32.dp,
         decorOffsetY = (-26).dp,
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = cardPadding,
         onClick = onOpenTimetable
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

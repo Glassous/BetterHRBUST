@@ -114,14 +114,14 @@ type TimetableUIState struct {
 	DayAutoAdvanced       bool
 	ShowSemesterTimetable bool
 	BaseMode              bool // false=大节(6), true=小节(12)
-	ActiveOnly       bool // 仅看本周
-	HideEmptyWeekend bool // 智能隐藏无课周末（默认开启）
-	AgendaMode       bool // false=周网格, true=当日日程
-	SelectedDay      int  // 1..7（当日日程模式）
-	WeekPopoverOpen  bool
-	DetailOpen       bool
-	SelectedCell     *model.TimetableCell
-	DetailActiveWeek bool
+	ActiveOnly            bool // 仅看本周
+	HideEmptyWeekend      bool // 智能隐藏无课周末（默认开启）
+	AgendaMode            bool // false=周网格, true=当日日程
+	SelectedDay           int  // 1..7（当日日程模式）
+	WeekPopoverOpen       bool
+	DetailOpen            bool
+	SelectedCell          *model.TimetableCell
+	DetailActiveWeek      bool
 }
 
 // AcademicUIState 持有学业中心（成绩单 & 等级考试）的筛选状态。

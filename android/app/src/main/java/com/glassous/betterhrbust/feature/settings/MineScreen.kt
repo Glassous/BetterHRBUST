@@ -706,16 +706,28 @@ fun MineScreen(
                                     subtitle = mockedFestival?.description ?: "按真实日期自动判断节日彩蛋（点击选择模拟节日）",
                                     onClick = { showFestivalMockDialog = true }
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val winterSnowMode = com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode
+                                MineActionRow(
+                                    icon = Icons.Default.BugReport,
+                                    title = "冬日下雪模拟：${winterSnowMode.label}",
+                                    subtitle = winterSnowMode.description + "（点击切换）",
+                                    onClick = {
+                                        val all = com.glassous.betterhrbust.core.util.DebugWinterSnowMode.entries
+                                        val next = all[(all.indexOf(winterSnowMode) + 1) % all.size]
+                                        com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode = next
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                Spacer(modifier = Modifier.height(6.dp))
+                                MineActionRow(
+                                    icon = Icons.Default.BugReport,
+                                    title = "彩蛋应用图标：${appIconMode.label}",
+                                    subtitle = appIconMode.description + "（切换后将在返回桌面时生效）",
+                                    onClick = { showAppIconDialog = true }
+                                )
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(6.dp))
-                            MineActionRow(
-                                icon = Icons.Default.BugReport,
-                                title = "彩蛋应用图标：${appIconMode.label}",
-                                subtitle = appIconMode.description + "（切换后将在返回桌面时生效）",
-                                onClick = { showAppIconDialog = true }
-                            )
                     }
                 }
 
@@ -1106,7 +1118,7 @@ fun MineScreen(
             )
         }
 
-        if (showAppIconDialog) {
+        if (debugBuild && showAppIconDialog) {
             GlassAlertDialog(
                 onDismissRequest = { showAppIconDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,

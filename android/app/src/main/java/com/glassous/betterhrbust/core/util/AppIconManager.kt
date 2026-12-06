@@ -65,6 +65,9 @@ object AppIconManager {
     }
 
     fun getMode(context: Context): AppIconMode {
+        if (!com.glassous.betterhrbust.core.notify.isDebuggable(context)) {
+            return AppIconMode.AUTO
+        }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_MODE, AppIconMode.AUTO.name) ?: AppIconMode.AUTO.name
         return runCatching { AppIconMode.valueOf(raw) }.getOrDefault(AppIconMode.AUTO)

@@ -44,11 +44,11 @@ type Timetable struct {
 	week            int
 	autoInitialized bool
 	base            bool
-	dayView     bool
-	hideWeekend bool
-	showUn      bool
-	cursorDay   int
-	cursorSlot  int
+	dayView         bool
+	hideWeekend     bool
+	showUn          bool
+	cursorDay       int
+	cursorSlot      int
 
 	keys struct {
 		PrevWeek    key.Binding
