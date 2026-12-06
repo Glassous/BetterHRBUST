@@ -81,6 +81,7 @@ fun MineScreen(
     onPortalFiles: () -> Unit = {},
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
+    onOpenSource: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
     modifier: Modifier = Modifier
@@ -796,8 +797,13 @@ fun MineScreen(
                     TonalSurfaceCard(
                         shape = AppShapes.Card,
                         containerColor = surfaceCardColor,
-                        contentPadding = PaddingValues(18.dp)
+                        contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -935,6 +941,15 @@ fun MineScreen(
                                     }
                                 }
                             }
+                        }
+
+                            MineActionRow(
+                                icon = Icons.Outlined.VerifiedUser,
+                                title = "开源清单与许可声明",
+                                subtitle = "MIT License · 查看第三方开源组件与协议",
+                                sharedOrigin = SecondarySharedOrigin.MINE_OPEN_SOURCE,
+                                onClick = onOpenSource
+                            )
                     }
                 }
             }

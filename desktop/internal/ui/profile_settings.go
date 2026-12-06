@@ -360,12 +360,14 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 
 		buildSettingsCLI(c, s)
 		buildSettingsServices(c, s)
+		buildSettingsAbout(c, s)
 		buildSettingsUninstall(c, s)
 	})
 	// 弹窗统一放在 pageContainer 外层，避免 0x0 锚点参与 Gap(16) 产生多余间距
 	buildSettingsMonetDialog(c, s)
 	buildSettingsAIDialog(c, s)
 	buildSettingsCLIDialog(c, s)
+	buildSettingsAboutDialog(c, s)
 	buildClearCacheDialog(c, s)
 	buildFeedbackDialog(c, s)
 }

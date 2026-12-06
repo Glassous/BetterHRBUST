@@ -88,6 +88,9 @@ data class WebContainerRoute(
 @Serializable
 data object FeedbackRoute
 
+@Serializable
+data object OpenSourceLicensesRoute
+
 /** 本科教学进程（二级页面，数据来自随包内置的教务处公开快照） */
 @Serializable
 data object TeachingProcessRoute

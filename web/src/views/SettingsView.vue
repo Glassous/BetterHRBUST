@@ -54,7 +54,7 @@
             class="font-semibold text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-2 hover:decoration-[var(--accent)] transition-colors"
           >MIT License</a> 协议发布，任何人都可以自由获取、修改与分发源码。欢迎前往仓库提交 Issue 或 Pull Request 参与共建，也欢迎点亮 Star 支持项目发展。
         </p>
-        <div class="pt-1.5">
+        <div class="pt-1.5 flex flex-wrap items-center gap-2.5">
           <a
             href="https://github.com/Glassous/BetterHRBUST"
             target="_blank"
@@ -66,9 +66,78 @@
             <span class="font-mono text-[13px] text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)] transition-colors">Glassous/BetterHRBUST</span>
             <Icon name="external-link" custom-class="w-3.5 h-3.5 text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)] transition-colors" />
           </a>
+          <UiButton variant="outline" size="sm" @click="licenseModalOpen = true">
+            许可声明（MIT）
+          </UiButton>
+          <UiButton variant="outline" size="sm" @click="noticesModalOpen = true">
+            第三方开源清单（{{ OPEN_SOURCE_LIBRARIES.length }} 项）
+          </UiButton>
         </div>
       </div>
     </UiCard>
+
+    <!-- 许可声明弹窗 -->
+    <UiModal v-model="licenseModalOpen" title="开源许可声明" maxWidth="lg">
+      <div class="space-y-4 text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+        <div class="p-3.5 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1.5">
+          <div class="font-semibold text-[var(--ink-primary)]">{{ PROJECT_LICENSE.name }} · {{ PROJECT_LICENSE.license }}</div>
+          <div>{{ PROJECT_LICENSE.copyright }}</div>
+          <p class="text-[var(--ink-muted)]">{{ PROJECT_LICENSE.disclaimer }}</p>
+        </div>
+        <pre class="p-4 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] border border-[var(--border-hairline)] font-mono text-[12px] leading-relaxed text-[var(--ink-primary)] whitespace-pre-wrap overflow-x-auto">{{ PROJECT_LICENSE.text }}</pre>
+      </div>
+      <template #footer>
+        <a
+          :href="PROJECT_LICENSE.licenseUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--radius-control)] text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)] transition-colors"
+        >
+          在 GitHub 查看原文
+          <Icon name="external-link" custom-class="w-3.5 h-3.5" />
+        </a>
+        <UiButton variant="primary" size="sm" @click="licenseModalOpen = false">关闭</UiButton>
+      </template>
+    </UiModal>
+
+    <!-- 第三方开源清单弹窗 -->
+    <UiModal v-model="noticesModalOpen" title="第三方开源清单" maxWidth="lg">
+      <div class="space-y-3 text-[13px] text-[var(--ink-secondary)]">
+        <p class="text-[var(--ink-muted)]">
+          BetterHRBUST Web 端与油猴脚本构建使用了以下开源软件与工具库，谨向各项目作者与开源社区致谢：
+        </p>
+        <div class="space-y-2.5">
+          <div
+            v-for="lib in OPEN_SOURCE_LIBRARIES"
+            :key="lib.packageName"
+            class="p-3.5 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1.5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-[14px] text-[var(--ink-primary)]">{{ lib.name }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[var(--bg-hover)] text-[var(--ink-muted)]">v{{ lib.version }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent)]">{{ lib.license }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] text-[var(--ink-muted)] border border-[var(--border-hairline)]">{{ lib.category }}</span>
+              </div>
+              <a
+                :href="lib.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
+              >
+                主页
+                <Icon name="external-link" custom-class="w-3 h-3" />
+              </a>
+            </div>
+            <div class="font-mono text-[11.5px] text-[var(--ink-muted)]">{{ lib.packageName }}</div>
+            <p class="text-[12.5px] text-[var(--ink-secondary)] leading-relaxed">{{ lib.description }}</p>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" size="sm" @click="noticesModalOpen = false">关闭</UiButton>
+      </template>
+    </UiModal>
 
     <!-- AI 对话（配置与 Key 保存在浏览器本地存储） -->
     <AiSettingsCard />
@@ -76,15 +145,21 @@
 </template>
 
 <script setup>
+import { ref } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiModal from '@/components/ui/UiModal.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import AcademicBaseCard from '@/components/settings/AcademicBaseCard.vue';
 import AiSettingsCard from '@/components/settings/AiSettingsCard.vue';
+import { OPEN_SOURCE_LIBRARIES, PROJECT_LICENSE } from '@/data/licenses.js';
 import { useTheme } from '@/composables/useTheme.js';
 import { useSession } from '@/composables/useSession.js';
 
 const { themeMode, setTheme } = useTheme();
 const { isLoggedIn, openLoginModal } = useSession();
+
+const licenseModalOpen = ref(false);
+const noticesModalOpen = ref(false);
 </script>

@@ -206,6 +206,9 @@ type SettingsDraft struct {
 	MonetDialogOpen bool
 	AIDialogOpen    bool
 	CLIDialogOpen   bool
+	AboutDialogOpen bool
+	AboutTab        int
+	AboutScroll     ui.ScrollState
 }
 
 // State 是桌面端根状态模型（不持有任何 ui.Element 或 *ui.Context）。

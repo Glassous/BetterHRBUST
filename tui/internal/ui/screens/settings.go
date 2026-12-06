@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Glassous/BetterHRBUST/core/about"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
@@ -39,14 +41,26 @@ type settingRow struct {
 	hint string
 }
 
+// settingsViewerMode 表示设置页当前打开的只读文本浮层。
+type settingsViewerMode int
+
+const (
+	viewerNone settingsViewerMode = iota
+	viewerLicense
+	viewerNotices
+)
+
 // Settings 是设置页。
 type Settings struct {
 	ui.Base
-	deps  ui.Deps
-	state components.State
-	win   components.Window
-	edit  searchBox
-	rows  []settingRow
+	deps         ui.Deps
+	state        components.State
+	win          components.Window
+	edit         searchBox
+	rows         []settingRow
+	viewer       settingsViewerMode
+	viewerOffset int
+	viewerLines  []string
 }
 
 // NewSettings 构造设置页。
@@ -212,6 +226,20 @@ func (s *Settings) buildRows() []settingRow {
 			apply: func(c config.Config) config.Config { c.LLM.SilentLogin = !c.LLM.SilentLogin; return c },
 			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示",
 		},
+		{
+			label: "许可声明", kind: settingInfo,
+			value: func(config.Config) string { return about.ProjectLicense + " · " + about.ProjectCopyright },
+			apply: func(c config.Config) config.Config { return c },
+			hint:  "按 Enter 查看 BetterHRBUST 完整 MIT License 协议原文与项目声明（" + about.RepoURL + "）",
+		},
+		{
+			label: "开源清单", kind: settingInfo,
+			value: func(config.Config) string {
+				return fmt.Sprintf("共 %d 项第三方开源依赖", len(about.TUIDependencies()))
+			},
+			apply: func(c config.Config) config.Config { return c },
+			hint:  "按 Enter 浏览 TUI 客户端使用的第三方开源软件及其许可证信息",
+		},
 	}
 }
 
@@ -224,6 +252,9 @@ func (s *Settings) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 
 	if s.edit.Active() {
 		return s.handleEdit(keyMsg)
+	}
+	if s.viewer != viewerNone {
+		return s.handleViewer(keyMsg)
 	}
 
 	switch keyMsg.String() {
@@ -272,6 +303,12 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 
 	switch row.kind {
 	case settingInfo:
+		switch row.label {
+		case "许可声明":
+			s.openLicenseViewer()
+		case "开源清单":
+			s.openNoticesViewer()
+		}
 		return s, nil
 	case settingText:
 		s.edit.Open(row.label)
@@ -397,11 +434,17 @@ func (s *Settings) save(updated config.Config, toast string) tea.Cmd {
 	}
 }
 
-// WantsInput 在编辑时接管键盘。
-func (s *Settings) WantsInput() bool { return s.edit.Active() }
+// WantsInput 在编辑或浏览协议浮层时接管键盘。
+func (s *Settings) WantsInput() bool { return s.edit.Active() || s.viewer != viewerNone }
 
 // Keys 返回页面按键。
 func (s *Settings) Keys() []key.Binding {
+	if s.viewer != viewerNone {
+		return []key.Binding{
+			key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", "滚动")),
+			key.NewBinding(key.WithKeys("esc", "q"), key.WithHelp("esc", "返回")),
+		}
+	}
 	return []key.Binding{
 		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "修改")),
 		key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", "选择")),
@@ -411,6 +454,9 @@ func (s *Settings) Keys() []key.Binding {
 // View 渲染设置页：左侧设置项 + 右侧说明。
 func (s *Settings) View() string {
 	th := s.deps.Themes.Get()
+	if s.viewer != viewerNone {
+		return s.renderViewer(th)
+	}
 
 	if s.Width < 64 || s.Height < 16 {
 		return s.renderRows(th, s.Width, s.Height)
@@ -569,4 +615,97 @@ func onOff(value bool) string {
 		return "开"
 	}
 	return "关"
+}
+
+func (s *Settings) openLicenseViewer() {
+	s.viewer = viewerLicense
+	s.viewerOffset = 0
+	lines := []string{
+		about.ProjectName + " · " + about.ProjectLicense,
+		about.ProjectCopyright,
+		"项目仓库：" + about.RepoURL,
+		"协议链接：" + about.LicenseURL,
+		"",
+		about.DisclaimerSummary,
+		"",
+		strings.Repeat("─", 48),
+		"",
+	}
+	lines = append(lines, strings.Split(about.MITLicenseText, "\n")...)
+	s.viewerLines = lines
+}
+
+func (s *Settings) openNoticesViewer() {
+	s.viewer = viewerNotices
+	s.viewerOffset = 0
+	deps := about.TUIDependencies()
+	lines := []string{
+		fmt.Sprintf("BetterHRBUST TUI 端使用了以下 %d 项第三方开源软件：", len(deps)),
+		"",
+	}
+	for _, dep := range deps {
+		lines = append(lines,
+			fmt.Sprintf("• %s (%s)  [%s]", dep.Name, dep.Version, dep.License),
+			"  模块："+dep.Module,
+			"  用途："+dep.Description+" · "+about.LicenseSummary(dep.License),
+			"  主页："+dep.URL,
+			"",
+		)
+	}
+	s.viewerLines = lines
+}
+
+func (s *Settings) handleViewer(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	page := maxInt(1, s.Height-6)
+	maxOffset := maxInt(0, len(s.viewerLines)-page)
+
+	switch msg.String() {
+	case "esc", "q", "enter":
+		s.viewer = viewerNone
+		s.viewerOffset = 0
+		s.viewerLines = nil
+	case "up", "k":
+		s.viewerOffset = maxInt(0, s.viewerOffset-1)
+	case "down", "j":
+		s.viewerOffset = minInt(maxOffset, s.viewerOffset+1)
+	case "pgup", "ctrl+u":
+		s.viewerOffset = maxInt(0, s.viewerOffset-page)
+	case "pgdown", "ctrl+d", " ":
+		s.viewerOffset = minInt(maxOffset, s.viewerOffset+page)
+	case "home", "g":
+		s.viewerOffset = 0
+	case "end", "G":
+		s.viewerOffset = maxOffset
+	}
+	return s, nil
+}
+
+func (s *Settings) renderViewer(th theme.Theme) string {
+	title := "开源许可声明"
+	subtitle := about.ProjectLicense + " · " + about.ProjectCopyright
+	if s.viewer == viewerNotices {
+		title = "第三方开源清单"
+		subtitle = fmt.Sprintf("TUI 客户端依赖（共 %d 项）", len(about.TUIDependencies()))
+	}
+
+	page := maxInt(1, s.Height-4)
+	maxOffset := maxInt(0, len(s.viewerLines)-page)
+	offset := minInt(s.viewerOffset, maxOffset)
+	end := minInt(len(s.viewerLines), offset+page)
+
+	inner := maxInt(20, s.Width-4)
+	visible := make([]string, 0, end-offset)
+	for _, line := range s.viewerLines[offset:end] {
+		visible = append(visible, th.Body().Render(components.Truncate(line, inner)))
+	}
+
+	return components.Card{
+		Icon:     th.Glyphs.Icons.Info,
+		Title:    title,
+		Subtitle: subtitle,
+		Body:     strings.Join(visible, "\n"),
+		Footer:   fmt.Sprintf("↑/↓ 滚动 · esc/q 返回 · %d/%d", minInt(end, len(s.viewerLines)), len(s.viewerLines)),
+		Width:    s.Width,
+		Height:   s.Height,
+	}.Render(th)
 }

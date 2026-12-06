@@ -60,6 +60,7 @@ enum class SecondarySharedOrigin(
     MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
     MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
+    MINE_OPEN_SOURCE("card_mine_open_source", "title_mine_open_source", 16.dp),
     DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp, scaleOriginContent = false),
 
     /** 三级页面：全部公告 / 全部教学新闻，标题与二级分区标题共享 */
