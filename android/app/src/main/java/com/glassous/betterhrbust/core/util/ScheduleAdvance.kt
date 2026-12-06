@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.core.util
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,7 +22,38 @@ enum class DebugScheduleMode(val label: String, val description: String) {
 }
 
 object DebugScheduleMock {
-    var mode by mutableStateOf(DebugScheduleMode.NONE)
+    private const val PREFS_NAME = "debug_mock_prefs"
+    private const val KEY_SCHEDULE_MODE = "schedule_mode"
+    private var appContext: Context? = null
+    private var modeState by mutableStateOf(DebugScheduleMode.NONE)
+
+    var mode: DebugScheduleMode
+        get() = modeState
+        set(value) {
+            modeState = value
+            appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.putString(KEY_SCHEDULE_MODE, value.name)
+                ?.apply()
+        }
+
+    fun init(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val isDebuggable = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!isDebuggable) {
+            modeState = DebugScheduleMode.NONE
+            prefs.edit().remove(KEY_SCHEDULE_MODE).apply()
+            return
+        }
+        val raw = prefs.getString(KEY_SCHEDULE_MODE, null)
+        modeState = if (raw.isNullOrBlank()) {
+            DebugScheduleMode.NONE
+        } else {
+            runCatching { DebugScheduleMode.valueOf(raw) }.getOrDefault(DebugScheduleMode.NONE)
+        }
+    }
 
     fun sampleTomorrowCells(day: Int): List<TimetableCell> = listOf(
         TimetableCell(
@@ -58,6 +91,7 @@ data class ScheduleAdvanceStatus(
     val semesterCoursesFinished: Boolean,
     val hasUpcomingExams: Boolean,
     val isWinterHoliday: Boolean,
+    val activeFestival: FestivalTheme? = null,
     val tomorrow: LocalDate,
     val tomorrowDay: Int,
     val tomorrowWeek: Int?,
@@ -89,6 +123,7 @@ object ScheduleAdvance {
         val tomorrow = today.plusDays(1)
         val tomorrowDay = tomorrow.dayOfWeek.value
         val maxWeeks = semesterTeachingWeeks.coerceAtLeast(1)
+        val festival = FestivalThemes.resolve(today)
         when (DebugScheduleMock.mode) {
             DebugScheduleMode.WINTER_HOLIDAY, DebugScheduleMode.SUMMER_HOLIDAY -> {
                 return ScheduleAdvanceStatus(
@@ -97,6 +132,7 @@ object ScheduleAdvance {
                     semesterCoursesFinished = true,
                     hasUpcomingExams = false,
                     isWinterHoliday = DebugScheduleMock.mode == DebugScheduleMode.WINTER_HOLIDAY,
+                    activeFestival = festival,
                     tomorrow = tomorrow,
                     tomorrowDay = tomorrowDay,
                     tomorrowWeek = null,
@@ -113,6 +149,7 @@ object ScheduleAdvance {
                     semesterCoursesFinished = false,
                     hasUpcomingExams = false,
                     isWinterHoliday = isWinterOn(today),
+                    activeFestival = festival,
                     tomorrow = tomorrow,
                     tomorrowDay = tomorrowDay,
                     tomorrowWeek = tw,
@@ -129,6 +166,7 @@ object ScheduleAdvance {
                     semesterCoursesFinished = false,
                     hasUpcomingExams = false,
                     isWinterHoliday = isWinterOn(today),
+                    activeFestival = festival,
                     tomorrow = tomorrow,
                     tomorrowDay = tomorrowDay,
                     tomorrowWeek = if (tomorrowDay == 1) nw else cw,
@@ -147,6 +185,7 @@ object ScheduleAdvance {
                 semesterCoursesFinished = true,
                 hasUpcomingExams = hasExams,
                 isWinterHoliday = winter,
+                activeFestival = festival,
                 tomorrow = tomorrow,
                 tomorrowDay = tomorrowDay,
                 tomorrowWeek = null,
@@ -197,6 +236,7 @@ object ScheduleAdvance {
             semesterCoursesFinished = semesterFinished,
             hasUpcomingExams = hasExams,
             isWinterHoliday = winter,
+            activeFestival = festival,
             tomorrow = tomorrow,
             tomorrowDay = tomorrowDay,
             tomorrowWeek = tomorrowWeek,

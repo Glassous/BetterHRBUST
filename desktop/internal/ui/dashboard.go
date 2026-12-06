@@ -53,43 +53,67 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 	}
 
 	pageContainer(c, &s.DashboardScroll, func() {
-		// 1. 顶部编辑式问候栏（左：问候与日期 + 主标题「概览」+ 教学周徽章；右：上次同步 + 刷新/登录）
+		// 1. 顶部编辑式问候栏（命中节日彩蛋时替换左侧日期与「概览」为图片+祝福；右：上次同步 + 刷新/登录）
+		festivalMeta, hasFestival := query.FestivalThemeByID(query.ActiveFestivalOn(s.Clock.Today))
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.End).Wrap().Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				name := strings.TrimSpace(summary.Profile.RealName)
-				greet := app.GreetingText(s.Clock.MinuteOfDay)
-				if name != "" {
-					greet += "，" + name
-				}
-				dateLine := fmt.Sprintf("%s · %s (%s)", greet, summary.Date, query.WeekdayNames[s.Clock.Today.Weekday()])
-				md3e.LabelText(c, dateLine, md3e.TextOptions{
-					Role:        tokens.LabelLarge,
-					Emphasized:  true,
-					Color:       cs.Primary,
-					TabularNums: true,
-				})
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-					md3e.HeadlineText(c, "概览", md3e.TextOptions{
-						Role:       tokens.HeadlineMedium,
-						Emphasized: true,
-						Color:      cs.OnBackground,
-					})
-					if summary.Semester.Label != nil {
-						weekText := *summary.Semester.Label
-						if summary.Semester.TeachingWeek != nil {
-							weekText = fmt.Sprintf("%s · 第 %d 周", *summary.Semester.Label, *summary.Semester.TeachingWeek)
-						} else if summary.Semester.Holiday {
-							weekText = *summary.Semester.Label + " · 假期"
-						}
-						theme.MetricPill(c, weekText, theme.MetricPillOptions{
-							ContainerColor: cs.PrimaryContainer,
-							ContentColor:   cs.OnPrimaryContainer,
-							Icon:           symbols.CalendarToday.Draw,
-							TabularNums:    true,
+			if hasFestival {
+				ui.Row(c).Grow(1).MinWidth(0).Gap(14).AlignItems(ui.Center).Children(func() {
+					if bmp := assets.FestivalBitmap(festivalMeta.ID); bmp != nil {
+						md3e.Image(c.Key("dash-festival-egg-img-"+festivalMeta.ID), bmp, md3e.ImageOptions{
+							Width:  84,
+							Height: 77,
+							Fit:    ui.Contain,
 						})
 					}
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						md3e.HeadlineText(c, festivalMeta.Title, md3e.TextOptions{
+							Role:       tokens.HeadlineSmall,
+							Emphasized: true,
+							Color:      cs.OnBackground,
+						})
+						md3e.BodyText(c, festivalMeta.Subtitle, md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
 				})
-			})
+			} else {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					name := strings.TrimSpace(summary.Profile.RealName)
+					greet := app.GreetingText(s.Clock.MinuteOfDay)
+					if name != "" {
+						greet += "，" + name
+					}
+					dateLine := fmt.Sprintf("%s · %s (%s)", greet, summary.Date, query.WeekdayNames[s.Clock.Today.Weekday()])
+					md3e.LabelText(c, dateLine, md3e.TextOptions{
+						Role:        tokens.LabelLarge,
+						Emphasized:  true,
+						Color:       cs.Primary,
+						TabularNums: true,
+					})
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+						md3e.HeadlineText(c, "概览", md3e.TextOptions{
+							Role:       tokens.HeadlineMedium,
+							Emphasized: true,
+							Color:      cs.OnBackground,
+						})
+						if summary.Semester.Label != nil {
+							weekText := *summary.Semester.Label
+							if summary.Semester.TeachingWeek != nil {
+								weekText = fmt.Sprintf("%s · 第 %d 周", *summary.Semester.Label, *summary.Semester.TeachingWeek)
+							} else if summary.Semester.Holiday {
+								weekText = *summary.Semester.Label + " · 假期"
+							}
+							theme.MetricPill(c, weekText, theme.MetricPillOptions{
+								ContainerColor: cs.PrimaryContainer,
+								ContentColor:   cs.OnPrimaryContainer,
+								Icon:           symbols.CalendarToday.Draw,
+								TabularNums:    true,
+							})
+						}
+					})
+				})
+			}
 
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Shrink(0).Children(func() {
 				if s.Snapshot.LoggedIn() {
@@ -281,7 +305,9 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	}
 
 	if len(displayCourses) == 0 {
-		isHolidayEgg := (summary.Semester.Holiday || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
+		rawTable := s.Snapshot.Timetable(false)
+		hasTableData := len(rawTable.Cells) > 0 || len(rawTable.Unarranged) > 0 || len(s.Snapshot.CustomCourses()) > 0
+		isHolidayEgg := hasTableData && (summary.Semester.Holiday || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
 		theme.TonalSurfaceCard(c.Key("dash-today-hero"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(16).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(240).Gap(16).AlignItems(ui.Center).Children(func() {

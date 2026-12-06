@@ -58,6 +58,8 @@ class BetterHrbustApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        com.glassous.betterhrbust.core.util.DebugScheduleMock.init(this)
+        com.glassous.betterhrbust.core.util.DebugFestivalMock.init(this)
 
         database = AppDatabase.getInstance(this)
         preferencesManager = UserPreferencesManager(this)

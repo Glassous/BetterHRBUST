@@ -30,9 +30,25 @@
 
     <!-- 已登录或持离线缓存：对标 Android DashboardScreen 的 M3E Bento 瀑布流 -->
     <template v-else>
-      <!-- 1. 顶部编辑式问候栏 -->
-      <div class="flex flex-wrap items-end justify-between gap-3 pt-1">
-        <div>
+      <!-- 1. 顶部编辑式问候栏（命中节日彩蛋时替换左侧日期与「概览」为图片+祝福） -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div v-if="activeFestival" class="flex items-center gap-3.5 min-w-0">
+          <img
+            v-if="festivalImage"
+            :src="festivalImage"
+            :alt="activeFestival.title"
+            class="w-20 sm:w-22 h-auto shrink-0 rounded-2xl object-contain"
+          />
+          <div class="min-w-0">
+            <h2 class="text-[22px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+              {{ activeFestival.title }}
+            </h2>
+            <p class="text-[13px] text-[var(--ink-secondary)] mt-1 leading-relaxed">
+              {{ activeFestival.subtitle }}
+            </p>
+          </div>
+        </div>
+        <div v-else>
           <div class="text-[13px] font-semibold text-[var(--md-primary)] tracking-wide">
             {{ greeting }} · {{ todayDateLabel }} ({{ currentDayName }})
           </div>
@@ -593,6 +609,7 @@ import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
 import holidayWinterImg from '@/assets/holiday-winter.webp';
 import holidaySummerImg from '@/assets/holiday-summer.webp';
+import holidayChristmasImg from '@/assets/holiday-christmas.webp';
 
 defineEmits(['navigate']);
 
@@ -718,7 +735,21 @@ const tomorrowCourses = computed(() => {
 
 const isTomorrowHero = computed(() => todayCourses.value.length === 0 && tomorrowCourses.value.length > 0);
 const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses.value : tomorrowCourses.value));
+const activeFestival = computed(() => scheduleAdvance.value.activeFestival);
+const FESTIVAL_IMAGES = {
+  christmas: holidayChristmasImg
+};
+const festivalImage = computed(() =>
+  activeFestival.value ? FESTIVAL_IMAGES[activeFestival.value.id] || '' : ''
+);
+
+const hasTimetableData = computed(() =>
+  (timetableCombine.value?.cells?.length || 0) > 0 ||
+  (timetableCombine.value?.unarranged?.length || 0) > 0 ||
+  (timetableCustomCourses.value?.length || 0) > 0
+);
 const isHolidayEgg = computed(() =>
+  hasTimetableData.value &&
   heroCourses.value.length === 0 &&
   (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) &&
   upcomingExams.value.length === 0

@@ -94,4 +94,16 @@ class ScheduleAdvanceTest {
         assertTrue(adv.semesterCoursesFinished)
         assertFalse(adv.hasNextWeek)
     }
+
+    @Test
+    fun `christmas festival resolves only on dec 25 unless mocked`() {
+        DebugFestivalMock.selectedFestival = null
+        assertEquals(FestivalId.CHRISTMAS, FestivalThemes.resolve(LocalDate.of(2026, 12, 25))?.id)
+        assertEquals(null, FestivalThemes.resolve(LocalDate.of(2026, 12, 24)))
+        assertEquals(null, FestivalThemes.resolve(LocalDate.of(2026, 12, 26)))
+
+        DebugFestivalMock.selectedFestival = FestivalId.CHRISTMAS
+        assertEquals(FestivalId.CHRISTMAS, FestivalThemes.resolve(LocalDate.of(2026, 11, 13))?.id)
+        DebugFestivalMock.selectedFestival = null
+    }
 }

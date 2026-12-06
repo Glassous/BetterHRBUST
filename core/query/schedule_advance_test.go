@@ -55,3 +55,15 @@ func TestScheduleAdvance(t *testing.T) {
 		t.Fatalf("expected HasNextWeek=false when semester courses finished")
 	}
 }
+
+func TestActiveFestivalOn(t *testing.T) {
+	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 25}); got != "christmas" {
+		t.Fatalf("expected christmas on 12/25, got %q", got)
+	}
+	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 24}); got != "" {
+		t.Fatalf("expected empty on 12/24, got %q", got)
+	}
+	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 26}); got != "" {
+		t.Fatalf("expected empty on 12/26, got %q", got)
+	}
+}

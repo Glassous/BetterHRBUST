@@ -800,10 +800,13 @@ fun TimetableScreen(
                             result.unarranged.isNotEmpty() ||
                             timetableOverrides.customCourses.isNotEmpty()
                         )
-                    val isHolidayEgg = (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
+                    val isHolidayEgg = (prefs != null && result != null ||
+                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) &&
+                        (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
                         !scheduleAdvance.hasUpcomingExams
                     when {
-                        result == null && (isRefreshing || isSyncing) -> LoadingView(message = "正在加载课表...")
+                        result == null && (isRefreshing || isSyncing || prefs == null) -> LoadingView(message = "正在加载课表...")
                         result == null -> EmptyView(
                             title = "暂无课表数据",
                             description = cacheError.ifEmpty { "请下拉或使用「更多」页首行按钮手动刷新数据" }

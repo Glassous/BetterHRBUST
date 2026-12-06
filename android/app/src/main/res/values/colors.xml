@@ -4,4 +4,7 @@
     <color name="app_window_background">#FCF8FF</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="ic_launcher_winter_bg">#FFE8F3FF</color>
+    <color name="ic_launcher_summer_bg">#FFFFF3E0</color>
+    <color name="ic_launcher_christmas_bg">#FFE3F2FD</color>
 </resources>

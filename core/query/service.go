@@ -328,6 +328,47 @@ func sortEntries[T any](items []T, less func(T, T) bool) {
 	}
 }
 
+// FestivalTheme 描述单个节日彩蛋的日期与展示文案。
+type FestivalTheme struct {
+	ID       string
+	Month    int
+	Day      int
+	Title    string
+	Subtitle string
+	Badge    string
+}
+
+var festivalThemes = []FestivalTheme{
+	{
+		ID:       "christmas",
+		Month:    12,
+		Day:      25,
+		Title:    "圣诞快乐",
+		Subtitle: "愿冬日暖意与好运常伴，祝你圣诞快乐！",
+		Badge:    "圣诞彩蛋",
+	},
+}
+
+// ActiveFestivalOn 返回指定日期命中的节日彩蛋 ID（未命中返回空字符串）。
+func ActiveFestivalOn(today academic.Date) string {
+	for _, f := range festivalThemes {
+		if today.Month == f.Month && today.Day == f.Day {
+			return f.ID
+		}
+	}
+	return ""
+}
+
+// FestivalThemeByID 根据节日 ID 查询主题元数据。
+func FestivalThemeByID(id string) (FestivalTheme, bool) {
+	for _, f := range festivalThemes {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return FestivalTheme{}, false
+}
+
 // ScheduleAdvanceStatus 描述今天/本周/本学期课程是否已全部结束及自动切至下一天/下周的目标。
 type ScheduleAdvanceStatus struct {
 	TodayFinished           bool
@@ -335,6 +376,7 @@ type ScheduleAdvanceStatus struct {
 	SemesterCoursesFinished bool
 	HasUpcomingExams        bool
 	HolidaySeason           string
+	ActiveFestival          string
 	NextDay                 academic.Date
 	NextDayWeek             int
 	HasNextDayWeek          bool
@@ -346,6 +388,7 @@ type ScheduleAdvanceStatus struct {
 // ScheduleAdvance 计算今天、本周与本学期的课程结束状态及推荐的下一天/下周目标。
 func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) ScheduleAdvanceStatus {
 	season := holidaySeasonOf(today)
+	festival := ActiveFestivalOn(today)
 	hasExams := s.hasUpcomingExamsAt(today, minuteOfDay)
 	curWeek, hasWeek := academic.TeachingWeekOn(today)
 	if !hasWeek {
@@ -355,6 +398,7 @@ func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) Schedule
 			SemesterCoursesFinished: true,
 			HasUpcomingExams:        hasExams,
 			HolidaySeason:           season,
+			ActiveFestival:          festival,
 			NextDay:                 today.AddDays(1),
 		}
 	}
@@ -391,6 +435,7 @@ func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) Schedule
 		SemesterCoursesFinished: semesterFinished,
 		HasUpcomingExams:        hasExams,
 		HolidaySeason:           season,
+		ActiveFestival:          festival,
 		NextDay:                 nextDay,
 		NextDayWeek:             nextDayWeek,
 		HasNextDayWeek:          hasNextDayWeek,

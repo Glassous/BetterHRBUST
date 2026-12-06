@@ -3,6 +3,7 @@ import { isCourseActiveInWeek } from './courseWeeks.js';
 import { hasCourseEnded } from './periodTimes.js';
 import { buildEffectiveTimetableCells } from './timetableOverrides.js';
 import { parseExamDateTime } from './examTime.js';
+import { resolveFestivalTheme } from './festivalThemes.js';
 
 /** 按当前教学周所在周的周一计算所选周，使用本地日期避免时区导致跨日。 */
 export function timetableDayDate(currentWeek, selectedWeek, day, today = new Date()) {
@@ -61,6 +62,7 @@ export function resolveScheduleAdvance({
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const tomorrowDay = tomorrow.getDay() || 7;
   const holidaySeason = holidaySeasonOf(now);
+  const activeFestival = resolveFestivalTheme(now);
   const hasUpcomingExams = hasUpcomingExamsList(exams, now);
   if (isSchoolHoliday) {
     return {
@@ -69,6 +71,7 @@ export function resolveScheduleAdvance({
       semesterCoursesFinished: true,
       hasUpcomingExams,
       holidaySeason,
+      activeFestival,
       tomorrow,
       tomorrowDay,
       tomorrowWeek: null,
@@ -136,6 +139,7 @@ export function resolveScheduleAdvance({
     semesterCoursesFinished,
     hasUpcomingExams,
     holidaySeason,
+    activeFestival,
     tomorrow,
     tomorrowDay,
     tomorrowWeek,

@@ -137,6 +137,9 @@ fun MineScreen(
     var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
     var selectedNotice by remember { mutableStateOf<NoticeItem?>(null) }
     var showAllNoticesSheet by remember { mutableStateOf(false) }
+    var showAppIconDialog by remember { mutableStateOf(false) }
+    var showFestivalMockDialog by remember { mutableStateOf(false) }
+    var appIconMode by remember { mutableStateOf(com.glassous.betterhrbust.core.util.AppIconManager.getMode(context)) }
     var syncMessage by remember { mutableStateOf("") }
     var cacheError by remember { mutableStateOf("") }
     val sheetState = rememberFloatingBottomSheetState()
@@ -691,10 +694,28 @@ fun MineScreen(
                                         com.glassous.betterhrbust.core.util.DebugScheduleMock.mode = next
                                         coroutineScope.launch {
                                             com.glassous.betterhrbust.widget.TimetableWidgetUpdater.refreshAllWidgets(context)
+                                            com.glassous.betterhrbust.core.util.AppIconManager.sync(context)
                                         }
                                     }
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val mockedFestival = com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival
+                                MineActionRow(
+                                    icon = Icons.Default.BugReport,
+                                    title = "节日彩蛋模拟：${mockedFestival?.label ?: "关闭（真实日期）"}",
+                                    subtitle = mockedFestival?.description ?: "按真实日期自动判断节日彩蛋（点击选择模拟节日）",
+                                    onClick = { showFestivalMockDialog = true }
+                                )
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "彩蛋应用图标：${appIconMode.label}",
+                                subtitle = appIconMode.description + "（点击切换，部分桌面可能延迟 1-3 秒生效）",
+                                onClick = { showAppIconDialog = true }
+                            )
                     }
                 }
 
@@ -1030,6 +1051,111 @@ fun MineScreen(
                     }
                 }
             }
+        }
+
+        if (showFestivalMockDialog) {
+            val currentMock = com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival
+            GlassAlertDialog(
+                onDismissRequest = { showFestivalMockDialog = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                title = { Text("选择模拟节日") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val options: List<com.glassous.betterhrbust.core.util.FestivalId?> =
+                            listOf(null) + com.glassous.betterhrbust.core.util.FestivalId.entries
+                        options.forEach { item ->
+                            val selected = currentMock == item
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival = item
+                                        showFestivalMockDialog = false
+                                        coroutineScope.launch {
+                                            com.glassous.betterhrbust.widget.TimetableWidgetUpdater.refreshAllWidgets(context)
+                                            com.glassous.betterhrbust.core.util.AppIconManager.sync(context)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selected, onClick = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = item?.label ?: "关闭（真实日期）",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = item?.description ?: "按系统当前日期判断是否命中节日彩蛋",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showFestivalMockDialog = false }) {
+                        Text("关闭")
+                    }
+                }
+            )
+        }
+
+        if (showAppIconDialog) {
+            GlassAlertDialog(
+                onDismissRequest = { showAppIconDialog = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                title = { Text("彩蛋应用图标") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        com.glassous.betterhrbust.core.util.AppIconMode.entries.forEach { mode ->
+                            val selected = appIconMode == mode
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        appIconMode = mode
+                                        com.glassous.betterhrbust.core.util.AppIconManager.setModeAndApply(context, mode)
+                                        showAppIconDialog = false
+                                        Toast.makeText(
+                                            context,
+                                            "已切换为：${mode.label}（桌面图标可能延迟数秒刷新）",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selected, onClick = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = mode.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAppIconDialog = false }) {
+                        Text("关闭")
+                    }
+                }
+            )
         }
 
         if (showClearCacheDialog) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolveScheduleAdvance } from '../src/utils/timetableDates.js';
+import { resolveFestivalTheme } from '../src/utils/festivalThemes.js';
 
 const cells = [
   { id: 'c1', courseName: '高等数学', day: 5, sectionIndex: 1, weeks: '1-12周' },
@@ -46,5 +47,10 @@ assert.equal(adv3.todayFinished, true);
 assert.equal(adv3.weekFinished, true);
 assert.equal(adv3.semesterCoursesFinished, true);
 assert.equal(adv3.hasNextWeek, false);
+
+// Festival tests: Christmas only on Dec 25
+assert.equal(resolveFestivalTheme(new Date(2026, 11, 25))?.id, 'christmas');
+assert.equal(resolveFestivalTheme(new Date(2026, 11, 24)), null);
+assert.equal(resolveFestivalTheme(new Date(2026, 11, 26)), null);
 
 console.log('test-schedule-advance.mjs passed');

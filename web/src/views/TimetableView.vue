@@ -789,7 +789,13 @@ const scheduleAdvance = computed(() =>
   })
 );
 
+const hasTimetableData = computed(() =>
+  rawCourses.value.length > 0 ||
+  unarrangedCourses.value.length > 0 ||
+  (timetableCustomCourses.value?.length || 0) > 0
+);
 const isHolidayEgg = computed(() =>
+  hasTimetableData.value &&
   (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) &&
   !scheduleAdvance.value.hasUpcomingExams
 );

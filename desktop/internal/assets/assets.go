@@ -19,6 +19,9 @@ var holidayWinterWebP []byte
 //go:embed holiday-summer.webp
 var holidaySummerWebP []byte
 
+//go:embed holiday-christmas.webp
+var holidayChristmasWebP []byte
+
 //go:embed SKILL.md
 var cliSkillDoc []byte
 
@@ -39,6 +42,9 @@ var (
 
 	holidaySummerOnce sync.Once
 	holidaySummerBmp  *ui.Bitmap
+
+	holidayChristmasOnce sync.Once
+	holidayChristmasBmp  *ui.Bitmap
 )
 
 // AppLogoBytes 返回嵌入的 BetterHRBUST 品牌标志原始 WebP 字节。
@@ -84,4 +90,24 @@ func HolidaySummerBitmap() *ui.Bitmap {
 		}
 	})
 	return holidaySummerBmp
+}
+
+// HolidayChristmasBitmap 惰性解码圣诞节彩蛋插画 WebP 位图。
+func HolidayChristmasBitmap() *ui.Bitmap {
+	holidayChristmasOnce.Do(func() {
+		if bmp, err := ui.DecodeBitmap(holidayChristmasWebP); err == nil {
+			holidayChristmasBmp = bmp
+		}
+	})
+	return holidayChristmasBmp
+}
+
+// FestivalBitmap 根据节日 ID 返回对应的彩蛋插画位图。
+func FestivalBitmap(id string) *ui.Bitmap {
+	switch id {
+	case "christmas":
+		return HolidayChristmasBitmap()
+	default:
+		return nil
+	}
 }

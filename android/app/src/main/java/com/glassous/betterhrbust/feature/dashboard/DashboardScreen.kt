@@ -249,6 +249,8 @@ fun DashboardScreen(
     }.collectAsState(initial = TimetableOverridesPayload())
 
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+    val isScheduleDataReady = (prefs != null && timetable != null) ||
+        debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE
     val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, activeTeachingWeek, clock, debugMockMode) {
         if (debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) {
             return@remember emptyList()
@@ -377,10 +379,11 @@ fun DashboardScreen(
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                // 1. 顶部编辑式问候栏（FullLine，名字脱敏）
+                // 1. 顶部编辑式问候栏（FullLine，命中节日彩蛋时替换左侧日期与「概览」为图片+祝福）
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
                     DashboardHeaderBar(
                         greeting = greeting,
+                        activeFestival = scheduleAdvance.activeFestival,
                         isSyncing = isSyncing,
                         onSyncClick = { refreshAll(fromPullDown = false) }
                     )
@@ -391,6 +394,7 @@ fun DashboardScreen(
                     TodayCourseHeroCard(
                         todayCourses = todayCourses,
                         tomorrowCourses = tomorrowCourses,
+                        isDataReady = isScheduleDataReady,
                         isVacation = activeTeachingWeek == null,
                         isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
                         hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
@@ -570,6 +574,7 @@ fun DashboardScreen(
 @Composable
 private fun DashboardHeaderBar(
     greeting: String,
+    activeFestival: com.glassous.betterhrbust.core.util.FestivalTheme? = null,
     isSyncing: Boolean,
     onSyncClick: () -> Unit
 ) {
@@ -578,26 +583,62 @@ private fun DashboardHeaderBar(
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = if (activeFestival != null) Alignment.CenterVertically else Alignment.Bottom
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "概览",
-                style = MaterialTheme.typography.displayMedium.copy(
-                    letterSpacing = (-1.2).sp,
-                    lineHeight = 52.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        if (activeFestival != null) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = activeFestival.drawableRes),
+                    contentDescription = activeFestival.title,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier
+                        .width(76.dp)
+                        .height(70.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeFestival.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = activeFestival.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "概览",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        letterSpacing = (-1.2).sp,
+                        lineHeight = 52.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -630,6 +671,7 @@ private fun DashboardHeaderBar(
 private fun TodayCourseHeroCard(
     todayCourses: List<TimetableCell>,
     tomorrowCourses: List<TimetableCell>,
+    isDataReady: Boolean,
     isVacation: Boolean,
     isSemesterFinished: Boolean,
     hasUpcomingExams: Boolean,
@@ -637,6 +679,45 @@ private fun TodayCourseHeroCard(
     isDark: Boolean,
     onOpenTimetable: () -> Unit
 ) {
+    if (!isDataReady) {
+        TonalSurfaceCard(
+            shape = AppShapes.Hero,
+            onClick = onOpenTimetable,
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrganicIconBadge(
+                    icon = Icons.Outlined.WbSunny,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    shape = AppShapes.Clover,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = "正在加载今日课程…",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "正在读取本地课表与校历缓存",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        return
+    }
     val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished && tomorrowCourses.isNotEmpty()
     val displayCourses = if (todayCourses.isNotEmpty()) todayCourses else if (isTomorrowMode) tomorrowCourses else emptyList()
     val isHolidayEgg = displayCourses.isEmpty() && (isVacation || isSemesterFinished) && !hasUpcomingExams

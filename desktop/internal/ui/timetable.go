@@ -44,7 +44,9 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 	cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
 
 	adv := s.Query.ScheduleAdvance(today, s.Clock.MinuteOfDay)
-	isHolidayEgg := (!hasWeek || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
+	rawTable := s.Snapshot.Timetable(s.Timetable.BaseMode)
+	hasTableData := len(rawTable.Cells) > 0 || len(rawTable.Unarranged) > 0 || len(s.Snapshot.CustomCourses()) > 0
+	isHolidayEgg := hasTableData && (!hasWeek || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams
 
 	pageContainer(c, &s.TimetableScroll, func() {
 		if isHolidayEgg && !s.Timetable.ShowSemesterTimetable {

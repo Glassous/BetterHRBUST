@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             com.glassous.betterhrbust.widget.TimetableWidgetProvider.refreshAll(this@MainActivity)
+            com.glassous.betterhrbust.core.util.AppIconManager.sync(this@MainActivity)
         }
         com.glassous.betterhrbust.core.notify.ClassReminderTicker.refreshAsync(this@MainActivity)
     }
