@@ -273,6 +273,43 @@ fun DashboardScreen(
             }
     }
 
+    val scheduleAdvance = remember(timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock) {
+        com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
+            rawCells = timetable?.cells.orEmpty(),
+            overrides = timetableOverrides,
+            exams = exams,
+            currentWeek = activeTeachingWeek,
+            semesterTeachingWeeks = totalTeachingWeeks,
+            today = today,
+            now = clock.toLocalTime(),
+            weekForDate = { d -> prefs?.teachingWeekOn(d) }
+        )
+    }
+
+    val tomorrowCourses = remember(timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek) {
+        if (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) return@remember emptyList()
+        val nextWeek = scheduleAdvance.tomorrowWeek ?: return@remember emptyList()
+        val effective = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells = timetable?.cells.orEmpty(),
+            week = nextWeek,
+            sectionMode = SectionMode.COMBINE,
+            overrides = timetableOverrides,
+            exams = exams,
+            weekForDate = prefs?.let { p -> p::teachingWeekOn }
+        )
+        effective
+            .filter { cell ->
+                !cell.isMovedOut &&
+                    !cell.isCancelled &&
+                    cell.day == scheduleAdvance.tomorrowDay &&
+                    AcademicParsers.isCourseActiveInWeek(cell.weeks, nextWeek)
+            }
+            .sortedBy { cell ->
+                TimetableOverrides.effectiveTimeRangeOf(cell)?.first
+                    ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
+            }
+    }
+
     val upcomingExam = remember(exams, today) {
         exams.firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
     }
@@ -342,7 +379,9 @@ fun DashboardScreen(
                 item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
                     TodayCourseHeroCard(
                         todayCourses = todayCourses,
+                        tomorrowCourses = tomorrowCourses,
                         isVacation = activeTeachingWeek == null,
+                        isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
                         isDark = isDark,
                         onOpenTimetable = { onNavigate(TimetableRoute, null) }
                     )
@@ -577,11 +616,16 @@ private fun DashboardHeaderBar(
 @Composable
 private fun TodayCourseHeroCard(
     todayCourses: List<TimetableCell>,
+    tomorrowCourses: List<TimetableCell>,
     isVacation: Boolean,
+    isSemesterFinished: Boolean,
     isDark: Boolean,
     onOpenTimetable: () -> Unit
 ) {
-    if (todayCourses.isEmpty()) {
+    val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished && tomorrowCourses.isNotEmpty()
+    val displayCourses = if (todayCourses.isNotEmpty()) todayCourses else if (isTomorrowMode) tomorrowCourses else emptyList()
+
+    if (displayCourses.isEmpty()) {
         TonalSurfaceCard(
             shape = AppShapes.Hero,
             onClick = onOpenTimetable,
@@ -607,14 +651,18 @@ private fun TodayCourseHeroCard(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (isVacation) "假期愉快" else "今日课程已全部结束",
+                            text = if (isVacation || isSemesterFinished) "假期快乐" else "今日课程已全部结束",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isVacation) "当前不在教学周内，好好休息" else "放松一下，或提前浏览本周课表",
+                            text = when {
+                                isVacation -> "当前不在教学周内，好好休息"
+                                isSemesterFinished -> "本学期课程已全部结束，祝你假期快乐！"
+                                else -> "放松一下，或提前浏览本周课表"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -633,8 +681,8 @@ private fun TodayCourseHeroCard(
         return
     }
 
-    val nextCourse = todayCourses.first()
-    val upcomingRest = todayCourses.drop(1)
+    val nextCourse = displayCourses.first()
+    val upcomingRest = displayCourses.drop(1)
     val courseKey = CourseColorPalette.keyOf(
         nextCourse.courseName,
         nextCourse.courseSeq,
@@ -673,7 +721,7 @@ private fun TodayCourseHeroCard(
                             .background(colors.accent)
                     )
                     Text(
-                        text = "下一节",
+                        text = if (isTomorrowMode) "明日第一节" else "下一节",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.content
@@ -687,7 +735,7 @@ private fun TodayCourseHeroCard(
                 }
 
                 MetricPill(
-                    text = "${todayCourses.size} 节待上",
+                    text = if (isTomorrowMode) "明日 ${displayCourses.size} 节" else "${displayCourses.size} 节待上",
                     containerColor = colors.accent.copy(alpha = if (isDark) 0.28f else 0.20f),
                     contentColor = colors.content
                 )

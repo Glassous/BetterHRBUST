@@ -327,3 +327,132 @@ func sortEntries[T any](items []T, less func(T, T) bool) {
 		}
 	}
 }
+
+// ScheduleAdvanceStatus 描述今天/本周/本学期课程是否已全部结束及自动切至下一天/下周的目标。
+type ScheduleAdvanceStatus struct {
+	TodayFinished           bool
+	WeekFinished            bool
+	SemesterCoursesFinished bool
+	NextDay                 academic.Date
+	NextDayWeek             int
+	HasNextDayWeek          bool
+	NextDayCourses          []model.TimetableCell
+	NextWeek                int
+	HasNextWeek             bool
+}
+
+// ScheduleAdvance 计算今天、本周与本学期的课程结束状态及推荐的下一天/下周目标。
+func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) ScheduleAdvanceStatus {
+	curWeek, hasWeek := academic.TeachingWeekOn(today)
+	if !hasWeek {
+		return ScheduleAdvanceStatus{
+			TodayFinished:           true,
+			WeekFinished:            true,
+			SemesterCoursesFinished: true,
+			NextDay:                 today.AddDays(1),
+		}
+	}
+
+	todayCourses := s.dayCoursesInWeek(today, curWeek, false, false, "")
+	todayRemaining := 0
+	for _, cell := range todayCourses {
+		if !hasCellEndedAt(cell, minuteOfDay) {
+			todayRemaining++
+		}
+	}
+	todayFinished := todayRemaining == 0
+
+	weekFinished := todayFinished && !s.hasCoursesInWeekAfterDay(curWeek, today.Weekday())
+	totalWeeks := academic.TeachingWeeks(today)
+	if totalWeeks < curWeek {
+		totalWeeks = curWeek
+	}
+	semesterFinished := weekFinished && !s.hasCoursesInWeeksRange(curWeek+1, totalWeeks)
+
+	nextDay := today.AddDays(1)
+	nextDayWeek, hasNextDayWeek := academic.TeachingWeekOn(nextDay)
+	var nextDayCourses []model.TimetableCell
+	if hasNextDayWeek {
+		nextDayCourses = s.dayCoursesInWeek(nextDay, nextDayWeek, false, false, "")
+	}
+
+	nextWeek := curWeek + 1
+	hasNextWeek := nextWeek <= totalWeeks && !semesterFinished
+
+	return ScheduleAdvanceStatus{
+		TodayFinished:           todayFinished,
+		WeekFinished:            weekFinished,
+		SemesterCoursesFinished: semesterFinished,
+		NextDay:                 nextDay,
+		NextDayWeek:             nextDayWeek,
+		HasNextDayWeek:          hasNextDayWeek,
+		NextDayCourses:          nextDayCourses,
+		NextWeek:                nextWeek,
+		HasNextWeek:             hasNextWeek,
+	}
+}
+
+func (s *Service) hasCoursesInWeekAfterDay(week int, afterDay int) bool {
+	if week <= 0 || afterDay >= 7 {
+		return false
+	}
+	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
+	effectiveCells := academic.BuildEffectiveTimetableCells(
+		table.Cells,
+		week,
+		false,
+		s.Snapshot.Reschedules(),
+		s.Snapshot.CustomCourses(),
+		s.Snapshot.CancelledCourses(),
+	)
+	for _, cell := range effectiveCells {
+		if cell.IsMovedOut || cell.IsCancelled || cell.Day <= afterDay {
+			continue
+		}
+		if academic.IsCourseActiveInWeek(cell.Weeks, week) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) hasCoursesInWeeksRange(startWeek, endWeek int) bool {
+	if startWeek > endWeek {
+		return false
+	}
+	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
+	reschedules := s.Snapshot.Reschedules()
+	customCourses := s.Snapshot.CustomCourses()
+	cancelled := s.Snapshot.CancelledCourses()
+	for week := startWeek; week <= endWeek; week++ {
+		effectiveCells := academic.BuildEffectiveTimetableCells(
+			table.Cells,
+			week,
+			false,
+			reschedules,
+			customCourses,
+			cancelled,
+		)
+		for _, cell := range effectiveCells {
+			if !cell.IsMovedOut && !cell.IsCancelled && academic.IsCourseActiveInWeek(cell.Weeks, week) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasCellEndedAt(cell model.TimetableCell, minuteOfDay int) bool {
+	if text := strings.TrimSpace(cell.CustomTime); text != "" {
+		if idx := strings.LastIndex(text, "-"); idx >= 0 {
+			endPart := strings.TrimSpace(text[idx+1:])
+			if parts := strings.SplitN(endPart, ":", 2); len(parts) == 2 {
+				var h, m int
+				if _, err := fmt.Sscanf(endPart, "%d:%d", &h, &m); err == nil && h >= 0 && h <= 23 && m >= 0 && m <= 59 {
+					return minuteOfDay >= h*60+m
+				}
+			}
+		}
+	}
+	return academic.HasCombineSlotEnded(cell.SectionIndex, minuteOfDay)
+}

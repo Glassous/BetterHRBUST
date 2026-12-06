@@ -98,7 +98,18 @@ internal data class TimetableWidgetData(
     val updatedAt: LocalTime = LocalTime.now(),
     /** 今天已上完的大节数 / 今天（本周有效）的课程数 */
     val todayDone: Int = 0,
-    val todayTotal: Int = 0
+    val todayTotal: Int = 0,
+    /** 日视图自动切换至明日（今日课程全部结束且明日在教学周内） */
+    val isDayShiftedToTomorrow: Boolean = false,
+    val dayDisplayDate: LocalDate = todayDate,
+    val dayDisplayDay: Int = todayDay,
+    val dayDisplayWeek: Int = currentWeek,
+    /** 周视图自动切换至下周（本周课程全部结束且下周在教学周内） */
+    val isWeekShiftedToNext: Boolean = false,
+    val weekDisplayWeek: Int = currentWeek,
+    val weekDisplayAnchorDate: LocalDate = todayDate,
+    /** 本学期后续已无任何课程（含假期或结课） */
+    val isSemesterFinished: Boolean = false
 ) {
     /** 本周是否有任何课程 */
     val hasWeekCourses: Boolean get() = weekRows.any { it.occupied }
@@ -148,9 +159,10 @@ internal object TimetableWidgetLoader {
 
         // 与双日组件共享已核验的账号快照；错误身份缓存不进入原有组件。
         val snapshot = WidgetDataSource.load(app) ?: return TimetableWidgetData.empty(todayDay)
-        if (snapshot.message == "当前处于假期") return TimetableWidgetData.empty(todayDay).copy(
+        if (snapshot.message == "假期快乐" || snapshot.message == "当前处于假期") return TimetableWidgetData.empty(todayDay).copy(
             hasSession=true, hasTimetable=true, todayDate=snapshot.date,
-            currentWeek=snapshot.prefs.semesterTeachingWeeks, calendarMessage=snapshot.message)
+            currentWeek=snapshot.prefs.semesterTeachingWeeks, calendarMessage="假期快乐",
+            isSemesterFinished=true)
         if (snapshot.message.isNotEmpty()) return TimetableWidgetData.empty(todayDay)
         val prefs = snapshot.prefs
 
@@ -179,24 +191,78 @@ internal object TimetableWidgetLoader {
 
         // CourseColorPalette 约定仅主线程访问（与 App 内取色共用同一张槽位表），故在 Main 上取色
         val now = snapshot.time
-        val styles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, todayDay, now) }
+        val advance = com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
+            rawCells = timetable.cells,
+            overrides = overrides,
+            exams = exams,
+            currentWeek = week,
+            semesterTeachingWeeks = prefs.semesterTeachingWeeks,
+            today = snapshot.date,
+            now = now,
+            weekForDate = prefs::teachingWeekOn
+        )
+        val shiftDay = advance.todayFinished && !advance.semesterCoursesFinished && advance.tomorrowWeek != null
+        val dayTargetDate = if (shiftDay) advance.tomorrow else snapshot.date
+        val dayTargetWeek = if (shiftDay) (advance.tomorrowWeek ?: week) else week
+        val dayTargetDay = dayTargetDate.dayOfWeek.value
+        val daySourceCells = if (dayTargetWeek == week) {
+            mergedCells
+        } else {
+            TimetableOverrides.buildEffectiveTimetableCells(
+                rawCells = timetable.cells,
+                week = dayTargetWeek,
+                sectionMode = SectionMode.COMBINE,
+                overrides = overrides,
+                exams = exams,
+                weekForDate = prefs::teachingWeekOn
+            ).filterNot { it.isMovedOut }
+        }
+
+        val shiftWeek = advance.weekFinished && advance.hasNextWeek
+        val weekTargetWeek = if (shiftWeek) advance.nextWeek else week
+        val weekSourceCells = if (weekTargetWeek == week) {
+            mergedCells
+        } else {
+            TimetableOverrides.buildEffectiveTimetableCells(
+                rawCells = timetable.cells,
+                week = weekTargetWeek,
+                sectionMode = SectionMode.COMBINE,
+                overrides = overrides,
+                exams = exams,
+                weekForDate = prefs::teachingWeekOn
+            ).filterNot { it.isMovedOut }
+        }
+        val weekAnchorDate = if (shiftWeek) snapshot.date.plusWeeks(1) else snapshot.date
+
+        val todayStyles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, todayDay, now) }
+        val dayStyles = if (dayTargetWeek == week) todayStyles else withContext(Dispatchers.Main) { resolveStyles(daySourceCells, dayTargetWeek, -1, now) }
+        val weekStyles = if (weekTargetWeek == week) todayStyles else withContext(Dispatchers.Main) { resolveStyles(weekSourceCells, weekTargetWeek, -1, now) }
 
         val current = app.preferencesManager.preferencesFlow.firstOrNull()
         if (current?.username != prefs.username || current.studentId != prefs.studentId || current.lastLoginAt != prefs.lastLoginAt)
             return TimetableWidgetData.empty(todayDay)
-        val todayRows = buildTodayRows(mergedCells, styles, todayDay)
-        val todayCells = todayRows.flatMap { it.cells }.filter { it.activeInWeek }
+        val actualTodayRows = buildTodayRows(mergedCells, todayStyles, todayDay)
+        val todayCells = actualTodayRows.flatMap { it.cells }.filter { it.activeInWeek }
+        val displayDayRows = if (shiftDay) buildTodayRows(daySourceCells, dayStyles, dayTargetDay) else actualTodayRows
         return TimetableWidgetData(
             hasSession = true,
             hasTimetable = timetable.cells.isNotEmpty() || timetable.unarranged.isNotEmpty() || overrides.customCourses.isNotEmpty(),
             currentWeek = week,
             todayDay = todayDay,
-            weekRows = buildWeekRows(mergedCells, styles),
+            weekRows = buildWeekRows(weekSourceCells, weekStyles),
             todayDate = snapshot.date,
-            todayRows = todayRows,
+            todayRows = displayDayRows,
             updatedAt = now,
             todayDone = todayCells.count { cell -> finishedBy(cell.course, now) },
-            todayTotal = todayCells.size
+            todayTotal = todayCells.size,
+            isDayShiftedToTomorrow = shiftDay,
+            dayDisplayDate = dayTargetDate,
+            dayDisplayDay = dayTargetDay,
+            dayDisplayWeek = dayTargetWeek,
+            isWeekShiftedToNext = shiftWeek,
+            weekDisplayWeek = weekTargetWeek,
+            weekDisplayAnchorDate = weekAnchorDate,
+            isSemesterFinished = advance.semesterCoursesFinished
         )
     }
 

@@ -115,6 +115,25 @@
             </button>
 
             <span
+              v-if="scheduleAdvance.semesterCoursesFinished && !isSchoolHoliday"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+            >
+              本学期已结课 · 假期快乐
+            </span>
+            <span
+              v-else-if="mobileLayout === 'week' && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek === scheduleAdvance.nextWeek"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+            >
+              本周已结束 · 下周
+            </span>
+            <span
+              v-else-if="mobileLayout === 'day' && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek === selectedWeek && mobileSelectedDay === scheduleAdvance.tomorrowDay"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+            >
+              今日已结束 · 明日
+            </span>
+
+            <span
               v-if="selectedWeek === currentWeek"
               class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--sem-success-soft)] text-[var(--sem-success)] inline-flex items-center gap-1.5 select-none font-medium"
             >
@@ -655,7 +674,7 @@ import {
   isDifferentRescheduleTarget
 } from '@/utils/timetableOverrides.js';
 
-import { timetableDayDate } from '@/utils/timetableDates.js';
+import { timetableDayDate, resolveScheduleAdvance } from '@/utils/timetableDates.js';
 import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
@@ -688,6 +707,7 @@ const { showToast } = useToast();
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);
 
 const selectedWeek = ref(currentWeek.value);
+const autoAdvanceApplied = ref(false);
 
 /**
  * 所选周次的教务阶段；进程表与当前学期不一致时不展示，避免误导。
@@ -737,6 +757,37 @@ const mobileSelectedDay = ref(new Date().getDay() || 7);
 const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 const layoutMode = ref(isNarrowViewport ? 'day' : 'week'); // 'day' | 'week'
 const mobileLayout = layoutMode;
+
+const scheduleAdvance = computed(() =>
+  resolveScheduleAdvance({
+    rawCells: timetableCombine.value?.cells || [],
+    reschedules: timetableReschedules.value,
+    customCourses: timetableCustomCourses.value,
+    cancelledCourses: timetableCancelledCourses.value,
+    exams: exams.value,
+    currentWeek: currentWeek.value,
+    semesterTeachingWeeks: semesterTeachingWeeks.value,
+    isSchoolHoliday: isSchoolHoliday.value,
+    now: new Date(),
+    weekForDate: teachingWeekOn
+  })
+);
+
+watch(
+  [() => rawCourses.value.length, () => currentWeek.value, () => layoutMode.value],
+  ([len]) => {
+    if (autoAdvanceApplied.value || len === 0) return;
+    autoAdvanceApplied.value = true;
+    const adv = scheduleAdvance.value;
+    if (layoutMode.value === 'day' && adv.todayFinished && adv.tomorrowWeek) {
+      selectedWeek.value = adv.tomorrowWeek;
+      mobileSelectedDay.value = adv.tomorrowDay;
+    } else if (adv.weekFinished && adv.hasNextWeek) {
+      selectedWeek.value = adv.nextWeek;
+    }
+  },
+  { immediate: true }
+);
 
 const loading = computed(() => syncing.value && activeTimetable.value.cells.length === 0);
 

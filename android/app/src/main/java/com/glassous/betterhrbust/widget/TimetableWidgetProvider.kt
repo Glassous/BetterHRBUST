@@ -62,7 +62,23 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 val options = manager.getAppWidgetOptions(id)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
-                val views = render(context, snapshot.date, snapshot.time, snapshot.week, snapshot.today, snapshot.message, height, snapshot.tomorrow, width, snapshot.tomorrowUnknown, id, snapshot.prefs)
+                val views = render(
+                    context = context,
+                    today = snapshot.date,
+                    now = snapshot.time,
+                    week = snapshot.week,
+                    courses = snapshot.today,
+                    message = snapshot.message,
+                    height = height,
+                    tomorrowCourses = snapshot.tomorrow,
+                    width = width,
+                    tomorrowUnknown = snapshot.tomorrowUnknown,
+                    widgetId = id,
+                    owner = snapshot.prefs,
+                    dayAfterTomorrowCourses = snapshot.dayAfterTomorrow,
+                    dayAfterTomorrowUnknown = snapshot.dayAfterTomorrowUnknown,
+                    semesterCoursesFinished = snapshot.semesterCoursesFinished
+                )
                 manager.updateAppWidget(id, views)
                 if (android.os.Build.VERSION.SDK_INT < 31) {
                     @Suppress("DEPRECATION")
@@ -74,7 +90,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         }
         /** 双日布局由真实 RemoteViews 渲染；空课表与缺少可靠数据分别提示。 */
         fun render(context: Context, today: LocalDate, now: LocalTime, week: Int?, courses: List<WidgetCourse>, message: String, height: Int,
-                   tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null): RemoteViews {
+                   tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null,
+                   dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false): RemoteViews {
             val nextOnly = height < 140
             val singleDay = width < 260 || nextOnly
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
@@ -83,6 +100,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             val completed=progress.completed
             // 「下一节课」回落时跳过已停课课程：停课的那节课不会上，不能当作下一节
             val nextFallback = if (tomorrowUnknown) emptyList() else tomorrowCourses.filterNot { it.cancelled }
+            val shiftToTomorrow = message.isEmpty() && !semesterCoursesFinished && remaining.isEmpty() && !tomorrowUnknown
             val weekdays=listOf("周一","周二","周三","周四","周五","周六","周日")
             val views = RemoteViews(context.packageName, if(nextOnly) R.layout.widget_timetable_compact else R.layout.widget_timetable)
             // 每个底板只发送一次非零背景操作，避免宿主合并更新时保留清空操作。
@@ -96,7 +114,18 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             )) views.setInt(viewId, "setBackgroundResource", drawableId)
             views.setViewVisibility(R.id.widget_tomorrow_panel,if(singleDay) android.view.View.GONE else android.view.View.VISIBLE)
             views.setViewVisibility(R.id.widget_column_gap,if(singleDay) android.view.View.GONE else android.view.View.VISIBLE)
-            views.setTextViewText(R.id.widget_heading,if(nextOnly) "下一节课" else if(singleDay) "今日课表" else "双日课表")
+            views.setTextViewText(
+                R.id.widget_heading,
+                when {
+                    semesterCoursesFinished && message.isEmpty() -> if (nextOnly) "下一节课 · 假期快乐" else if (singleDay) "今日课表 · 假期快乐" else "双日课表 · 假期快乐"
+                    nextOnly && remaining.isEmpty() && nextFallback.isNotEmpty() -> "下一节课 · 明日"
+                    nextOnly -> "下一节课"
+                    singleDay && shiftToTomorrow -> "明日课表 · 今日已结束"
+                    singleDay -> "今日课表"
+                    shiftToTomorrow -> "双日课表 · 明后两天"
+                    else -> "双日课表"
+                }
+            )
             if(nextOnly) {
                 views.setViewVisibility(R.id.widget_footer_container,android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_today_label,android.view.View.GONE)
@@ -122,23 +151,30 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 views.setViewPadding(R.id.widget_today_panel, dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6))
                 views.setViewPadding(R.id.widget_tomorrow_panel, dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6))
             }
-            views.setTextViewText(R.id.widget_today_label,"今天 ${today.format(DateTimeFormatter.ofPattern("MM/dd"))}")
-            views.setTextViewText(R.id.widget_tomorrow_label,"明天 ${today.plusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))}")
-            val shownDate=if(nextOnly && remaining.isEmpty() && nextFallback.isNotEmpty()) today.plusDays(1) else today
+            val leftDate = if (shiftToTomorrow) today.plusDays(1) else today
+            val rightDate = if (shiftToTomorrow) today.plusDays(2) else today.plusDays(1)
+            views.setTextViewText(R.id.widget_today_label, (if (shiftToTomorrow) "明天 " else "今天 ") + leftDate.format(DateTimeFormatter.ofPattern("MM/dd")))
+            views.setTextViewText(R.id.widget_tomorrow_label, (if (shiftToTomorrow) "后天 " else "明天 ") + rightDate.format(DateTimeFormatter.ofPattern("MM/dd")))
+            val shownDate=if((nextOnly && remaining.isEmpty() && nextFallback.isNotEmpty()) || shiftToTomorrow) today.plusDays(1) else today
             val shownWeek = com.glassous.betterhrbust.core.util.SchoolCalendar.weekOn(shownDate) ?: week
             views.setTextViewText(R.id.widget_date, "${shownDate.format(DateTimeFormatter.ofPattern("MM/dd"))} ${weekdays[shownDate.dayOfWeek.value-1]}" + if(fontScale<1.5f) (shownWeek?.let { " · ${it}周" } ?: "") else "")
             if(fontScale>=1.5f) views.setTextViewText(R.id.widget_heading,shownWeek?.let { "第${it}周" } ?: "课表")
             val open=Intent(context,MainActivity::class.java).putExtra(OPEN_TIMETABLE,true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             fun column(viewId: Int, emptyId: Int, titleId: Int, detailId: Int, items: List<WidgetCourse>, day: Int, unknown: Boolean) {
-                val rows=if(message.isEmpty() && !unknown) items.map { courseRow(context,it,nextOnly) } else emptyList()
+                val rows=if(message.isEmpty() && !unknown && !semesterCoursesFinished) items.map { courseRow(context,it,nextOnly) } else emptyList()
                 views.setEmptyView(viewId,emptyId)
                 views.setTextViewText(titleId, when {
                     message.isNotEmpty()->message
+                    semesterCoursesFinished->"假期快乐"
                     unknown->"教学周待同步"
-                    day==0 && completed>0->"今天的课已上完"
+                    day==0 && !shiftToTomorrow && completed>0->"今天的课已上完"
                     else->"没有课程"
                 })
-                views.setTextViewText(detailId,if(message.isNotEmpty() || unknown) "点击打开课表" else "自由安排的一天")
+                views.setTextViewText(detailId, when {
+                    message.isNotEmpty() || unknown -> "点击打开课表"
+                    semesterCoursesFinished -> "本学期课程已全部结束"
+                    else -> "自由安排的一天"
+                })
                 views.setViewVisibility(detailId,if(height>=260 && fontScale<1.6f) android.view.View.VISIBLE else android.view.View.GONE)
                 if(android.os.Build.VERSION.SDK_INT>=31) {
                     val builder=RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1).setHasStableIds(false)
@@ -156,8 +192,15 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 val pending=PendingIntent.getActivity(context,day+1,open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 views.setPendingIntentTemplate(viewId,pending)
             }
-            column(R.id.widget_courses,R.id.widget_today_empty,R.id.widget_today_empty_title,R.id.widget_today_empty_detail,if(nextOnly) (remaining.ifEmpty { nextFallback }).take(1) else remaining,if(nextOnly) 2 else 0,false)
-            column(R.id.widget_tomorrow_courses,R.id.widget_tomorrow_empty,R.id.widget_tomorrow_empty_title,R.id.widget_tomorrow_empty_detail,tomorrowCourses,1,tomorrowUnknown)
+            val leftItems = when {
+                nextOnly -> (remaining.ifEmpty { nextFallback }).take(1)
+                shiftToTomorrow -> tomorrowCourses
+                else -> remaining
+            }
+            val rightItems = if (shiftToTomorrow) dayAfterTomorrowCourses else tomorrowCourses
+            val rightUnknown = if (shiftToTomorrow) dayAfterTomorrowUnknown else tomorrowUnknown
+            column(R.id.widget_courses,R.id.widget_today_empty,R.id.widget_today_empty_title,R.id.widget_today_empty_detail,leftItems,if(nextOnly) 2 else 0,false)
+            column(R.id.widget_tomorrow_courses,R.id.widget_tomorrow_empty,R.id.widget_tomorrow_empty_title,R.id.widget_tomorrow_empty_detail,rightItems,1,rightUnknown)
             views.setTextViewText(R.id.widget_footer,now.format(DateTimeFormatter.ofPattern("HH:mm")))
             views.setTextViewText(R.id.widget_done,if(message.isEmpty()) "今天已上 ${completed}/${progress.total} 节" else "今天已上 —/— 节")
             views.setContentDescription(android.R.id.background,"${today} ${weekdays[today.dayOfWeek.value-1]}，今天已上${completed}/${progress.total}节。$message")

@@ -89,6 +89,8 @@ private fun WeekWidgetContent(data: TimetableWidgetData, strings: WidgetStrings,
             // 未登录 / 本地无课表：提示打开应用同步（与「本周无课」区分开）
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+            data.isSemesterFinished ->
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
             !data.hasWeekCourses -> WidgetEmptyState(strings.weekEmpty)
             else -> WeekGrid(data = data, strings = strings, size = size)
         }
@@ -115,14 +117,19 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
     val days = data.visibleWeekDays
     val rowHeight = (gridHeight / rows.size.coerceAtLeast(1)).coerceAtLeast(WidgetRowLabelMinHeight)
 
-    // 标题：教学周胶囊 + 今天
+    // 标题：教学周胶囊 + 今天（或下周标识）
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(WidgetHeaderHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = GlanceModifier.defaultWeight()) {
+            val weekChipText = when {
+                data.calendarMessage.isNotEmpty() -> data.calendarMessage
+                data.isWeekShiftedToNext -> strings.weekTitle(data.weekDisplayWeek) + " · 下周"
+                else -> strings.weekTitle(data.weekDisplayWeek)
+            }
             WidgetChip(
-                text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
+                text = weekChipText,
                 container = WidgetPalette.PrimaryContainer,
                 content = WidgetPalette.OnPrimaryContainer,
                 sizeSp = 10
@@ -166,10 +173,11 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
 /** 星期表头：只渲染 [days]（本周有课的星期）；「今天」列用 primaryContainer 高亮（与课表页表头一致）。 */
 @Composable
 private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>) {
+    val anchorMonday = data.weekDisplayAnchorDate.minusDays((data.weekDisplayAnchorDate.dayOfWeek.value - 1).toLong())
     Row(modifier = GlanceModifier.fillMaxWidth().height(WidgetWeekdayHeight)) {
         Box(modifier = GlanceModifier.width(WidgetTimeColumnWidth).height(WidgetWeekdayHeight)) {}
         for (day in days) {
-            val isToday = day == data.todayDay
+            val isToday = !data.isWeekShiftedToNext && day == data.todayDay
             Box(
                 modifier = GlanceModifier
                     .defaultWeight()
@@ -186,7 +194,7 @@ private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = DayShortNames[day - 1] + "\n" + data.todayDate.minusDays((data.todayDay - 1).toLong()).plusDays((day - 1).toLong()).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")),
+                        text = DayShortNames[day - 1] + "\n" + anchorMonday.plusDays((day - 1).toLong()).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")),
                         style = widgetText(
                             color = if (isToday) WidgetPalette.OnPrimaryContainer else WidgetPalette.OnSurfaceVariant,
                             sizeSp = 9,

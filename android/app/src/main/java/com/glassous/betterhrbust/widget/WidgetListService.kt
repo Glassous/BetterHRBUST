@@ -14,13 +14,14 @@ class WidgetListService : RemoteViewsService() {
         override fun onDataSetChanged() = runBlocking {
             rows=emptyList()
             val snapshot=WidgetDataSource.load(this@WidgetListService) ?: return@runBlocking
-            if(snapshot.prefs.username!=intent.getStringExtra("owner") || snapshot.prefs.lastLoginAt!=intent.getLongExtra("epoch",-1) || snapshot.message.isNotEmpty())return@runBlocking
+            if(snapshot.prefs.username!=intent.getStringExtra("owner") || snapshot.prefs.lastLoginAt!=intent.getLongExtra("epoch",-1) || snapshot.message.isNotEmpty() || snapshot.semesterCoursesFinished)return@runBlocking
             val remaining=TimetableWidgetModel.progress(snapshot.today,snapshot.time).remaining
+            val shiftToTomorrow = remaining.isEmpty() && !snapshot.tomorrowUnknown
             val list=when(intent.getIntExtra("column",0)) {
-                0->remaining
+                0->if (shiftToTomorrow) snapshot.tomorrow else remaining
                 // 「下一节课」回落：跳过已停课课程
                 2->remaining.ifEmpty { if(snapshot.tomorrowUnknown) emptyList() else snapshot.tomorrow.filterNot { it.cancelled } }
-                else->snapshot.tomorrow
+                else->if (shiftToTomorrow) (if (snapshot.dayAfterTomorrowUnknown) emptyList() else snapshot.dayAfterTomorrow) else snapshot.tomorrow
             }
             val compact=intent.getBooleanExtra("nextOnly",false)
             rows=(if(compact) list.take(1) else list).map { TimetableWidgetProvider.courseRow(this@WidgetListService,it,compact) }

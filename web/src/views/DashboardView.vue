@@ -52,7 +52,7 @@
 
       <!-- 2. 全宽今日课程 Hero 焦点卡（对标 Android TodayCourseHeroCard） -->
       <UiBentoCard
-        v-if="todayCourses.length === 0"
+        v-if="heroCourses.length === 0"
         tone="surface"
         shape="hero"
         padding="lg"
@@ -69,10 +69,16 @@
             />
             <div class="min-w-0">
               <div class="text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
-                {{ isSchoolHoliday ? '假期愉快' : '今日课程已全部结束' }}
+                {{ isSchoolHoliday || scheduleAdvance.semesterCoursesFinished ? '假期快乐' : '今日课程已全部结束' }}
               </div>
               <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
-                {{ isSchoolHoliday ? '当前不在教学周内，可前往课表或成绩页核对下学期安排' : '放松一下，或提前浏览本周课表与空教室自习' }}
+                {{
+                  isSchoolHoliday
+                    ? '当前不在教学周内，可前往课表或成绩页核对下学期安排'
+                    : scheduleAdvance.semesterCoursesFinished
+                      ? '本学期课程已全部结束，祝你假期快乐！'
+                      : '放松一下，或提前浏览本周课表与空教室自习'
+                }}
               </div>
             </div>
           </div>
@@ -95,7 +101,7 @@
         decor-shape="soft-burst"
         decor-position="top-right"
         :decor-size="148"
-        :card-style="getCourseColor(todayCourses[0]).style"
+        :card-style="getCourseColor(heroCourses[0]).style"
         interactive
         @click="$emit('navigate', 'timetable')"
       >
@@ -103,54 +109,54 @@
           <!-- 顶栏：下一节状态 + 时间胶囊 + 今日待上数量 -->
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full course-dot shrink-0" :style="getCourseColor(todayCourses[0]).style" />
-              <span class="text-[13px] font-bold">下一节</span>
+              <span class="w-2.5 h-2.5 rounded-full course-dot shrink-0" :style="getCourseColor(heroCourses[0]).style" />
+              <span class="text-[13px] font-bold">{{ isTomorrowHero ? '明日第一节' : '下一节' }}</span>
               <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-semibold num-tabular bg-current/10">
                 <Icon name="clock" customClass="w-3.5 h-3.5 opacity-80" />
-                <span>{{ todayCourses[0].customTimeText || getCombineSlotTime(todayCourses[0].sectionIndex) || todayCourses[0].sectionLabel }}</span>
+                <span>{{ heroCourses[0].customTimeText || getCombineSlotTime(heroCourses[0].sectionIndex) || heroCourses[0].sectionLabel }}</span>
               </span>
               <span
-                v-if="todayCourses[0].category === 'lab'"
+                v-if="heroCourses[0].category === 'lab'"
                 class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
               >实验</span>
               <span
-                v-else-if="todayCourses[0].category === 'custom'"
+                v-else-if="heroCourses[0].category === 'custom'"
                 class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
               >自定</span>
               <span
-                v-if="todayCourses[0].isRescheduled"
+                v-if="heroCourses[0].isRescheduled"
                 class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]"
               >调课</span>
             </div>
             <span class="px-3 py-1 rounded-full text-[12px] font-semibold num-tabular bg-current/15">
-              {{ todayCourses.length }} 节待上
+              {{ isTomorrowHero ? `明日 ${heroCourses.length} 节` : `${heroCourses.length} 节待上` }}
             </span>
           </div>
 
           <!-- 课程主标题 -->
           <div>
             <h3 class="text-[22px] sm:text-[26px] leading-tight font-bold tracking-tight">
-              {{ todayCourses[0].courseName }}
+              {{ heroCourses[0].courseName }}
             </h3>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13.5px] opacity-85 mt-2">
-              <span v-if="todayCourses[0].location" class="inline-flex items-center gap-1.5 font-medium">
+              <span v-if="heroCourses[0].location" class="inline-flex items-center gap-1.5 font-medium">
                 <Icon name="map-pin" customClass="w-4 h-4 shrink-0" />
-                {{ todayCourses[0].location }}
+                {{ heroCourses[0].location }}
               </span>
-              <span v-if="todayCourses[0].teacher" class="inline-flex items-center gap-1.5">
+              <span v-if="heroCourses[0].teacher" class="inline-flex items-center gap-1.5">
                 <Icon name="profile" customClass="w-4 h-4 shrink-0" />
-                {{ todayCourses[0].teacher }}
+                {{ heroCourses[0].teacher }}
               </span>
-              <span v-if="todayCourses[0].weeks" class="text-[12.5px] opacity-75 num-tabular">
-                {{ todayCourses[0].weeks }}
+              <span v-if="heroCourses[0].weeks" class="text-[12.5px] opacity-75 num-tabular">
+                {{ heroCourses[0].weeks }}
               </span>
             </div>
           </div>
 
           <!-- 今日后续课程紧凑预告条 -->
-          <div v-if="todayCourses.length > 1" class="pt-3 border-t border-current/15 space-y-1.5">
+          <div v-if="heroCourses.length > 1" class="pt-3 border-t border-current/15 space-y-1.5">
             <div
-              v-for="(later, idx) in todayCourses.slice(1, 3)"
+              v-for="(later, idx) in heroCourses.slice(1, 3)"
               :key="later.courseName + later.sectionIndex + idx"
               class="flex items-center justify-between gap-3 text-[13px]"
             >
@@ -164,8 +170,8 @@
                 {{ later.location }}
               </span>
             </div>
-            <div v-if="todayCourses.length > 3" class="text-[12px] opacity-70 pt-0.5">
-              还有 {{ todayCourses.length - 3 }} 节课程 · 点击查看完整课表
+            <div v-if="heroCourses.length > 3" class="text-[12px] opacity-70 pt-0.5">
+              还有 {{ heroCourses.length - 3 }} 节课程 · 点击查看完整课表
             </div>
           </div>
         </div>
@@ -573,11 +579,13 @@ import { getCombineSlotTime, getCourseTimeRange, hasCourseEnded } from '@/utils/
 import { getCourseColor } from '@/utils/courseColors.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
+import { resolveScheduleAdvance } from '@/utils/timetableDates.js';
+import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
 
 defineEmits(['navigate']);
 
-const { isLoggedIn, authChecked, currentWeek, isSchoolHoliday } = useSession();
+const { isLoggedIn, authChecked, currentWeek, semesterTeachingWeeks, isSchoolHoliday } = useSession();
 // 登录后数据全部走本地缓存，仅顶栏刷新按钮与每日首次打开会触网
 const {
   scores,
@@ -585,6 +593,7 @@ const {
   timetableCombine,
   timetableReschedules,
   timetableCustomCourses,
+  timetableCancelledCourses,
   exams,
   notices,
   hasCachedData
@@ -651,6 +660,53 @@ const todayCourses = computed(() => {
       return ta - tb;
     });
 });
+
+const scheduleAdvance = computed(() =>
+  resolveScheduleAdvance({
+    rawCells: timetableCombine.value?.cells || [],
+    reschedules: timetableReschedules.value,
+    customCourses: timetableCustomCourses.value,
+    cancelledCourses: timetableCancelledCourses.value,
+    exams: exams.value,
+    currentWeek: currentWeek.value,
+    semesterTeachingWeeks: semesterTeachingWeeks.value,
+    isSchoolHoliday: isSchoolHoliday.value,
+    now: now.value,
+    weekForDate: teachingWeekOn
+  })
+);
+
+const tomorrowCourses = computed(() => {
+  if (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) return [];
+  const targetWeek = scheduleAdvance.value.tomorrowWeek;
+  if (!targetWeek) return [];
+  const cells = buildEffectiveTimetableCells({
+    rawCells: timetableCombine.value?.cells || [],
+    week: targetWeek,
+    viewMode: 'combine',
+    reschedules: timetableReschedules.value,
+    customCourses: timetableCustomCourses.value,
+    cancelledCourses: timetableCancelledCourses.value,
+    exams: exams.value,
+    weekForDate: teachingWeekOn
+  });
+  return cells
+    .filter(
+      c =>
+        !c.isMovedOut &&
+        !c.isCancelled &&
+        c.day === scheduleAdvance.value.tomorrowDay &&
+        isCourseActiveInWeek(c, targetWeek)
+    )
+    .toSorted((a, b) => {
+      const ta = getCourseTimeRange(a, 'combine')?.startMinutes ?? a.sectionIndex * 100;
+      const tb = getCourseTimeRange(b, 'combine')?.startMinutes ?? b.sectionIndex * 100;
+      return ta - tb;
+    });
+});
+
+const isTomorrowHero = computed(() => todayCourses.value.length === 0 && tomorrowCourses.value.length > 0);
+const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses.value : tomorrowCourses.value));
 
 function isUpcomingExam(exam) {
   if (!exam.time) return true;

@@ -39,6 +39,7 @@ type dashboardPayload struct {
 	Summary   query.SummaryData
 	Status    query.StatusData
 	Timetable query.TimetableData
+	Advance   query.ScheduleAdvanceStatus
 }
 
 // Dashboard 是概览页：卡片栅格 + 可聚焦跳转。
@@ -53,6 +54,7 @@ type Dashboard struct {
 	data  query.SummaryData
 	stat  query.StatusData
 	week  query.TimetableData
+	adv   query.ScheduleAdvanceStatus
 	focus components.Focus
 
 	keys struct {
@@ -88,6 +90,7 @@ func (s *Dashboard) load() tea.Cmd {
 			Summary:   service.Summary(query.Options{}),
 			Status:    service.Status(),
 			Timetable: service.Timetable(query.Options{}),
+			Advance:   service.ScheduleAdvance(service.Clock.Today, service.Clock.MinuteOfDay),
 		}
 	})
 }
@@ -109,6 +112,7 @@ func (s *Dashboard) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			s.data = payload.Summary
 			s.stat = payload.Status
 			s.week = payload.Timetable
+			s.adv = payload.Advance
 		}
 		return s, nil
 	case tea.KeyPressMsg:
@@ -405,17 +409,26 @@ func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
 		return true
 	}
 
-	if len(s.data.TodayCourses) == 0 {
+	displayCourses := s.data.TodayCourses
+	isTomorrowMode := false
+	if len(displayCourses) == 0 && !s.data.Semester.Holiday && !s.adv.SemesterCoursesFinished && s.adv.HasNextDayWeek && len(s.adv.NextDayCourses) > 0 {
+		displayCourses = s.adv.NextDayCourses
+		isTomorrowMode = true
+	}
+
+	if len(displayCourses) == 0 {
 		reason := "今天没有课"
 		switch {
 		case s.data.Semester.Holiday:
-			reason = "不在校历教学周内"
+			reason = "假期快乐 · 不在校历教学周内"
+		case s.adv.SemesterCoursesFinished:
+			reason = "假期快乐 · 本学期课程已全部结束"
 		case s.data.IsToday:
 			reason = "今日无课或课程已结束"
 		}
 		lines = append(lines, th.SubtleStyle().Render(reason))
 	} else {
-		for _, cell := range s.data.TodayCourses {
+		for _, cell := range displayCourses {
 			if !appendCourse(cell) {
 				break
 			}
@@ -440,10 +453,17 @@ func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
 		}
 	}
 
+	title := s.courseTitle()
 	subtitle := fmt.Sprintf("%d 门", len(s.data.TodayCourses))
+	if isTomorrowMode {
+		title = "明日课程"
+		subtitle = fmt.Sprintf("明日 %d 门", len(displayCourses))
+	} else if (s.data.Semester.Holiday || s.adv.SemesterCoursesFinished) && len(s.data.TodayCourses) == 0 {
+		subtitle = "假期快乐"
+	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Timetable,
-		Title:    s.courseTitle(),
+		Title:    title,
 		Subtitle: subtitle,
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(cardCourses)),

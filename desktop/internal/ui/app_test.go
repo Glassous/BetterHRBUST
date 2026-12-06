@@ -1100,8 +1100,18 @@ func TestTimetableHideEmptyWeekendSettingAndGridColumns(t *testing.T) {
 
 func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
 	s := newFixtureState(t, true)
-	// 切到周日（无今日课程）以完整覆盖空态 Hero 卡与概览顶部栏的右上角区域
+	// 先验证周日（今日无课但明日周一有课）时自动切至「明日」预告并带标识
 	s.Clock.Today = academic.Date{Year: 2026, Month: 10, Day: 18}
+	s.Query = query.New(s.Snapshot, s.Clock, app.AppVersion)
+	ttTomorrow := ui.NewTester(BuildView(s), 1280, 820)
+	ttTomorrow.SetPreferences(ui.Preferences{ReduceMotion: true})
+	ttTomorrow.Frame()
+	if !ttTomorrow.HasText("明日第一节") {
+		t.Fatalf("expected tomorrow hero on Sunday when Monday has classes")
+	}
+
+	// 切到假期日期以完整覆盖空态 Hero 卡与概览顶部栏的右上角区域
+	s.Clock.Today = academic.Date{Year: 2026, Month: 8, Day: 18}
 	s.Query = query.New(s.Snapshot, s.Clock, app.AppVersion)
 
 	tt := ui.NewTester(BuildView(s), 1280, 820)

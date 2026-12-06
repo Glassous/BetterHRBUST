@@ -246,6 +246,21 @@ fun TimetableScreen(
     val today = remember { LocalDate.now() }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
     var selectedDay by remember { mutableStateOf(todayDay) }
+    var autoAdvanceApplied by remember { mutableStateOf(false) }
+
+    val activeTeachingWeek = prefs?.teachingWeekOn(today)
+    val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes) {
+        com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
+            rawCells = timetableResult?.cells.orEmpty(),
+            overrides = timetableOverrides,
+            exams = exams,
+            currentWeek = activeTeachingWeek,
+            semesterTeachingWeeks = maxTeachingWeek,
+            today = today,
+            now = LocalTime.of(nowMinutes / 60, nowMinutes % 60),
+            weekForDate = { d -> prefs?.teachingWeekOn(d) }
+        )
+    }
 
     // 详情底部面板：分别承载已排课程与未排课课程
     var selectedCourseDetail by remember { mutableStateOf<TimetableCell?>(null) }
@@ -291,6 +306,22 @@ fun TimetableScreen(
                 val day = dayOfPage(page)
                 if (day != selectedDay) selectedDay = day
             }
+        }
+    }
+
+    LaunchedEffect(timetableResult != null, displayModeTouched, viewMode) {
+        if (autoAdvanceApplied || timetableResult == null || !displayModeTouched) return@LaunchedEffect
+        autoAdvanceApplied = true
+        if (isDayView && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek != null) {
+            val targetWeek = scheduleAdvance.tomorrowWeek!!
+            val targetDay = scheduleAdvance.tomorrowDay
+            selectedWeek = targetWeek
+            selectedDay = targetDay
+            pagerState.scrollToPage(pageOf(viewMode, targetWeek, targetDay, maxTeachingWeek))
+        } else if (!isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek) {
+            val targetWeek = scheduleAdvance.nextWeek
+            selectedWeek = targetWeek
+            pagerState.scrollToPage(pageOf(viewMode, targetWeek, selectedDay, maxTeachingWeek))
         }
     }
 
@@ -746,7 +777,13 @@ fun TimetableScreen(
                     },
                     selectedDay = selectedDay,
                     todayDay = todayDay,
-                    onSelectDay = { day -> navigateTo(selectedWeek, day) }
+                    onSelectDay = { day -> navigateTo(selectedWeek, day) },
+                    advanceTag = when {
+                        scheduleAdvance.semesterCoursesFinished && activeTeachingWeek != null -> "本学期已结课 · 假期快乐"
+                        !isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek == scheduleAdvance.nextWeek -> "本周已结束 · 下周"
+                        isDayView && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek == selectedWeek && selectedDay == scheduleAdvance.tomorrowDay -> "今日已结束 · 明日"
+                        else -> null
+                    }
                 )
 
                 AppPullToRefreshBox(
@@ -1030,6 +1067,7 @@ private fun TimetableControlBar(
     selectedDay: Int,
     todayDay: Int,
     onSelectDay: (Int) -> Unit,
+    advanceTag: String? = null,
     modifier: Modifier = Modifier
 ) {
     var showOptionsSheet by remember { mutableStateOf(false) }
@@ -1044,7 +1082,8 @@ private fun TimetableControlBar(
         todayDay,
         selectedWeekStart,
         selectedWeekCourseCount,
-        selectedDayCourseCount
+        selectedDayCourseCount,
+        advanceTag
     ) {
         if (isDayView) {
             val date = selectedWeekStart?.plusDays((selectedDay - 1).toLong())
@@ -1053,6 +1092,7 @@ private fun TimetableControlBar(
             val parts = listOfNotNull(
                 datePrefix,
                 dayStatus.takeIf { it != datePrefix },
+                advanceTag,
                 if (selectedDayCourseCount > 0) "${selectedDayCourseCount} 节课" else "无课"
             )
             parts.joinToString(" · ")
@@ -1060,7 +1100,7 @@ private fun TimetableControlBar(
             val monthPrefix = selectedWeekStart?.let { "${it.monthValue}月" }
             val weekTag = if (selectedWeek == currentWeek) "本周" else "非本周"
             val countTag = if (selectedWeekCourseCount > 0) "${selectedWeekCourseCount} 节课" else "本周无课"
-            listOfNotNull(monthPrefix, weekTag, countTag).joinToString(" · ")
+            listOfNotNull(monthPrefix, weekTag, advanceTag, countTag).joinToString(" · ")
         }
     }
 

@@ -28,15 +28,22 @@ const (
 //
 // 方向键在网格里移动光标，tab 在"网格 / 详情"之间换焦点——
 // 与前端表格里 tab 跳出单元格、方向键在表内移动是同一套模型。
+type timetablePayload struct {
+	Data    query.TimetableData
+	Advance query.ScheduleAdvanceStatus
+}
+
 type Timetable struct {
 	ui.Base
 	deps  ui.Deps
 	state components.State
 	data  query.TimetableData
+	adv   query.ScheduleAdvanceStatus
 	focus components.Focus
 
-	week        int
-	base        bool
+	week            int
+	autoInitialized bool
+	base            bool
 	dayView     bool
 	hideWeekend bool
 	showUn      bool
@@ -97,8 +104,23 @@ func (s *Timetable) load() tea.Cmd {
 		week := s.week
 		options.Week = &week
 	}
+	autoInit := !s.autoInitialized
+	dayView := s.dayView
 	return loadCmd(s.deps, ui.ScreenTimetable, func(service *query.Service) any {
-		return service.Timetable(options)
+		adv := service.ScheduleAdvance(service.Clock.Today, service.Clock.MinuteOfDay)
+		if autoInit && options.Week == nil {
+			if !dayView && adv.WeekFinished && adv.HasNextWeek {
+				week := adv.NextWeek
+				options.Week = &week
+			} else if dayView && adv.TodayFinished && adv.HasNextDayWeek {
+				week := adv.NextDayWeek
+				options.Week = &week
+			}
+		}
+		return timetablePayload{
+			Data:    service.Timetable(options),
+			Advance: adv,
+		}
 	})
 }
 
@@ -116,8 +138,20 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		}
 		s.state.Err = nil
 		hadData := len(s.data.Days) > 0
-		s.data, _ = typed.Data.(query.TimetableData)
+		switch payload := typed.Data.(type) {
+		case timetablePayload:
+			s.data = payload.Data
+			s.adv = payload.Advance
+		case query.TimetableData:
+			s.data = payload
+		}
 		s.week = s.data.Week
+		if !s.autoInitialized {
+			s.autoInitialized = true
+			if s.dayView && s.adv.TodayFinished && s.adv.HasNextDayWeek && s.week == s.adv.NextDayWeek {
+				s.cursorDay = s.adv.NextDay.Weekday()
+			}
+		}
 		// 首次加载或当前格变成空时，自动落到第一门课上。
 		if !hadData || s.cellAt(s.cursorDay, s.cursorSlot) == nil {
 			s.focusFirstCourse()
@@ -316,9 +350,18 @@ func (s *Timetable) View() string {
 		gridHeight = s.Height - statsHeight - 1
 	}
 
+	title := labelWeek(s.week, s.data.CurrentWeek)
+	if s.adv.SemesterCoursesFinished && !s.data.Holiday {
+		title += " · 本学期已结课 [假期快乐]"
+	} else if !s.dayView && s.adv.WeekFinished && s.adv.HasNextWeek && s.week == s.adv.NextWeek {
+		title += " · 本周已结束 [下周]"
+	} else if s.dayView && s.adv.TodayFinished && s.adv.HasNextDayWeek && s.week == s.adv.NextDayWeek && s.cursorDay == s.adv.NextDay.Weekday() {
+		title += " · 今日已结束 [明日]"
+	}
+
 	gridCard := components.Card{
 		Icon:     th.Glyphs.Icons.Timetable,
-		Title:    labelWeek(s.week, s.data.CurrentWeek),
+		Title:    title,
 		Subtitle: s.gridSubtitle(),
 		Body:     s.renderGridBody(th, widths[0]-4, gridHeight-2),
 		Focused:  s.focus.Is(int(paneGrid)),

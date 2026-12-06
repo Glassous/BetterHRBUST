@@ -268,7 +268,18 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 
 func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
 	cs := th.Colors
-	if len(summary.TodayCourses) == 0 {
+	displayCourses := summary.TodayCourses
+	isTomorrowMode := false
+	var adv query.ScheduleAdvanceStatus
+	if len(displayCourses) == 0 {
+		adv = s.Query.ScheduleAdvance(s.Clock.Today, s.Clock.MinuteOfDay)
+		if !summary.Semester.Holiday && !adv.SemesterCoursesFinished && adv.HasNextDayWeek && len(adv.NextDayCourses) > 0 {
+			displayCourses = adv.NextDayCourses
+			isTomorrowMode = true
+		}
+	}
+
+	if len(displayCourses) == 0 {
 		theme.TonalSurfaceCard(c.Key("dash-today-hero"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(16).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(240).Gap(14).AlignItems(ui.Center).Children(func() {
@@ -281,8 +292,8 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 							title := "今日课程已全部结束"
-							if summary.Semester.Holiday {
-								title = "假期愉快"
+							if summary.Semester.Holiday || adv.SemesterCoursesFinished {
+								title = "假期快乐"
 							}
 							md3e.TitleText(c, title, md3e.TextOptions{
 								Role:       tokens.TitleMedium,
@@ -298,6 +309,8 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 						sub := "放松一下，或提前浏览本周课表与空教室自习"
 						if summary.Semester.Holiday {
 							sub = "当前不在教学周内，可前往课表或成绩页核对下学期安排"
+						} else if adv.SemesterCoursesFinished {
+							sub = "本学期课程已全部结束，祝你假期快乐！"
 						}
 						md3e.BodyText(c, sub, md3e.TextOptions{
 							Role:  tokens.BodySmall,
@@ -332,7 +345,7 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 		return
 	}
 
-	first := summary.TodayCourses[0]
+	first := displayCourses[0]
 	ckey := academic.CourseKeyOfCell(first)
 	cc := s.Palette.CardColors(ckey, th.Dark, false)
 	slotText := academic.CombineSlotTime(first.SectionIndex)
@@ -349,7 +362,11 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 					ui.Box(c).Size(9, 9).Radius(5).Background(cc.Accent).Shrink(0)
-					md3e.LabelText(c, "下一节", md3e.TextOptions{
+					leadLabel := "下一节"
+					if isTomorrowMode {
+						leadLabel = "明日第一节"
+					}
+					md3e.LabelText(c, leadLabel, md3e.TextOptions{
 						Role:       tokens.LabelLarge,
 						Emphasized: true,
 						Color:      cc.Content,
@@ -382,11 +399,17 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 				})
 
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-					md3e.LabelText(c, "今日课程焦点", md3e.TextOptions{
+					focusLabel := "今日课程焦点"
+					countText := fmt.Sprintf("%d 节待上", len(displayCourses))
+					if isTomorrowMode {
+						focusLabel = "明日课程预告"
+						countText = fmt.Sprintf("明日 %d 节", len(displayCourses))
+					}
+					md3e.LabelText(c, focusLabel, md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cc.Content.Alpha(0.70),
 					})
-					theme.MetricPill(c, fmt.Sprintf("%d 节待上", len(summary.TodayCourses)), theme.MetricPillOptions{
+					theme.MetricPill(c, countText, theme.MetricPillOptions{
 						ContainerColor: cc.Content.Alpha(0.14),
 						ContentColor:   cc.Content,
 						TabularNums:    true,
@@ -439,12 +462,12 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 			})
 
 			// 下方分割线：后续 2 节紧凑预告
-			if len(summary.TodayCourses) > 1 {
+			if len(displayCourses) > 1 {
 				ui.Box(c).FillWidth().Height(1).Background(cc.Content.Alpha(0.16))
 				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					limit := min(len(summary.TodayCourses), 3)
+					limit := min(len(displayCourses), 3)
 					for i := 1; i < limit; i++ {
-						later := summary.TodayCourses[i]
+						later := displayCourses[i]
 						laterSlot := academic.CombineSlotTime(later.SectionIndex)
 						if later.CustomTime != "" {
 							laterSlot = later.CustomTime
@@ -481,8 +504,8 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 								}
 							})
 					}
-					if len(summary.TodayCourses) > 3 {
-						md3e.LabelText(c, fmt.Sprintf("还有 %d 节课程 · 点击查看完整课表", len(summary.TodayCourses)-3), md3e.TextOptions{
+					if len(displayCourses) > 3 {
+						md3e.LabelText(c, fmt.Sprintf("还有 %d 节课程 · 点击查看完整课表", len(displayCourses)-3), md3e.TextOptions{
 							Role:  tokens.LabelSmall,
 							Color: cc.Content.Alpha(0.72),
 						})

@@ -90,6 +90,27 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						}).Clicked() {
 							s.Timetable.Week++
 						}
+
+						adv := s.Query.ScheduleAdvance(today, s.Clock.MinuteOfDay)
+						if adv.SemesterCoursesFinished && hasWeek {
+							theme.MetricPill(c, "本学期已结课 · 假期快乐", theme.MetricPillOptions{
+								ContainerColor: cs.TertiaryContainer,
+								ContentColor:   cs.OnTertiaryContainer,
+								Radius:         theme.RadiusBentoTag,
+							})
+						} else if !s.Timetable.AgendaMode && adv.WeekFinished && adv.HasNextWeek && s.Timetable.Week == adv.NextWeek {
+							theme.MetricPill(c, "本周已结束 · 下周", theme.MetricPillOptions{
+								ContainerColor: cs.SecondaryContainer,
+								ContentColor:   cs.OnSecondaryContainer,
+								Radius:         theme.RadiusBentoTag,
+							})
+						} else if s.Timetable.AgendaMode && adv.TodayFinished && adv.HasNextDayWeek && s.Timetable.SelectedDay == adv.NextDay.Weekday() && s.Timetable.Week == adv.NextDayWeek {
+							theme.MetricPill(c, "今日已结束 · 明日", theme.MetricPillOptions{
+								ContainerColor: cs.SecondaryContainer,
+								ContentColor:   cs.OnSecondaryContainer,
+								Radius:         theme.RadiusBentoTag,
+							})
+						}
 					})
 
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {

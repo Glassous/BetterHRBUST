@@ -110,6 +110,8 @@ type LoginFormState struct {
 type TimetableUIState struct {
 	Week             int
 	WeekInitialized  bool
+	WeekAutoAdvanced bool
+	DayAutoAdvanced  bool
 	BaseMode         bool // false=大节(6), true=小节(12)
 	ActiveOnly       bool // 仅看本周
 	HideEmptyWeekend bool // 智能隐藏无课周末（默认开启）
@@ -405,6 +407,19 @@ func New(opts Options) *State {
 	if parsed, ok := theme.ParseHexColor(cfg.UI.SeedColor); ok {
 		seedColor = parsed
 	}
+	adv := qSvc.ScheduleAdvance(clk.Today, clk.MinuteOfDay)
+	initialWeek := curWeek
+	weekAutoAdvanced := false
+	if adv.WeekFinished && adv.HasNextWeek {
+		initialWeek = adv.NextWeek
+		weekAutoAdvanced = true
+	}
+	initialDay := clk.Today.Weekday()
+	dayAutoAdvanced := false
+	if adv.TodayFinished && adv.HasNextDayWeek {
+		initialDay = adv.NextDay.Weekday()
+		dayAutoAdvanced = true
+	}
 	s := &State{
 		runAsync:        runAsync,
 		Classroom:       ClassroomState{MinSpan: academic.ClassroomMinFreeSpan},
@@ -436,10 +451,12 @@ func New(opts Options) *State {
 		SaveFile:        mygo.Dialog.Save,
 		OpenFile:        mygo.Dialog.Open,
 		Timetable: TimetableUIState{
-			Week:             curWeek,
+			Week:             initialWeek,
 			WeekInitialized:  true,
+			WeekAutoAdvanced: weekAutoAdvanced,
+			DayAutoAdvanced:  dayAutoAdvanced,
 			HideEmptyWeekend: readHideEmptyWeekend(snap, writer, opts.DisableIO),
-			SelectedDay:      clk.Today.Weekday(),
+			SelectedDay:      initialDay,
 		},
 		Portal: PortalUIState{
 			Page: 1,

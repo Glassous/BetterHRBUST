@@ -131,7 +131,10 @@ private fun DayWidgetContent(
             // 未登录 / 本地无课表：提示打开应用同步（与「今天没有课」区分开）
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
-            !data.hasTodayCourses -> WidgetEmptyState(strings.dayEmpty)
+            data.isSemesterFinished ->
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
+            !data.hasTodayCourses ->
+                WidgetEmptyState(if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty)
             else -> DayGrid(data = data, strings = strings, size = size)
         }
     }
@@ -277,8 +280,9 @@ private fun DayHeader(
     strings: WidgetStrings,
     headerHeight: Dp
 ) {
-    val title = data.todayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.todayDay - 1]
-    val week = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) }
+    val dateLabel = data.dayDisplayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.dayDisplayDay - 1]
+    val title = if (data.isDayShiftedToTomorrow) "$dateLabel · 明日" else dateLabel
+    val week = data.calendarMessage.ifEmpty { strings.weekTitle(data.dayDisplayWeek) }
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(headerHeight),
         verticalAlignment = Alignment.CenterVertically
@@ -319,7 +323,10 @@ private fun NarrowDayContent(
         when {
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
-            !data.hasTodayCourses -> WidgetEmptyState(strings.dayEmpty)
+            data.isSemesterFinished ->
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
+            !data.hasTodayCourses ->
+                WidgetEmptyState(if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty)
             else -> NarrowDayList(data = data, strings = strings, size = size)
         }
     }
@@ -337,10 +344,14 @@ private fun NarrowDayList(
 
     // 只保留今天尚未结束的课程（按课程真实起止时间，自定义时段 / 调入小节 / 考试同样准确）；
     // 本周已停课与非本周课程不计入。紧凑布局最多展示 3 条，总数由页脚 x/y 体现
-    val remaining = data.todayRows.filter { slot ->
-        slot.cells.any { cell ->
-            cell.activeInWeek &&
-                TimetableOverrides.effectiveTimeRangeOf(cell.course)?.second?.isAfter(data.updatedAt) == true
+    val remaining = if (data.isDayShiftedToTomorrow) {
+        data.todayRows.filter { slot -> slot.cells.any { it.activeInWeek } }
+    } else {
+        data.todayRows.filter { slot ->
+            slot.cells.any { cell ->
+                cell.activeInWeek &&
+                    TimetableOverrides.effectiveTimeRangeOf(cell.course)?.second?.isAfter(data.updatedAt) == true
+            }
         }
     }
     val shown = remaining.take(3)
@@ -351,15 +362,16 @@ private fun NarrowDayList(
         modifier = GlanceModifier.fillMaxWidth().height(DayNarrowHeaderHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val narrowDate = data.dayDisplayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.dayDisplayDay - 1]
         Text(
-            text = data.todayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.todayDay - 1],
+            text = if (data.isDayShiftedToTomorrow) "$narrowDate · 明日" else narrowDate,
             modifier = GlanceModifier.defaultWeight(),
             style = widgetText(WidgetPalette.OnSurface, 11, FontWeight.Bold),
             maxLines = 1
         )
         Box(modifier = GlanceModifier.width(DayNarrowWeekWidth), contentAlignment = Alignment.CenterEnd) {
             WidgetChip(
-                text = data.calendarMessage.ifEmpty { strings.weekTitle(data.currentWeek) },
+                text = data.calendarMessage.ifEmpty { strings.weekTitle(data.dayDisplayWeek) },
                 container = WidgetPalette.PrimaryContainer,
                 content = WidgetPalette.OnPrimaryContainer,
                 sizeSp = 8,
