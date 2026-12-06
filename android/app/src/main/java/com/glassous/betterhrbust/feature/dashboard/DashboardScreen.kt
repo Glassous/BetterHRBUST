@@ -85,6 +85,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
+import com.glassous.betterhrbust.core.ui.components.ChristmasGroundedHeaderWithHero
 import com.glassous.betterhrbust.core.ui.components.DashboardTopSnowfallOverlay
 import com.glassous.betterhrbust.core.ui.components.DashboardWinterSkyBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
@@ -369,7 +370,11 @@ fun DashboardScreen(
         }
     }
 
-    val isWinterSnowActive = WinterSnowSeason.isActive(today) && LocalLiquidGlassEnabled.current
+    val activeFestival = scheduleAdvance.activeFestival
+    val isEnhancedChristmas = activeFestival?.id == com.glassous.betterhrbust.core.util.FestivalId.CHRISTMAS &&
+        LocalLiquidGlassEnabled.current
+    val isWinterSnowActive = (WinterSnowSeason.isActive(today) || isEnhancedChristmas) &&
+        LocalLiquidGlassEnabled.current
     val topInset = LocalTopContentInset.current
     val gridState = rememberLazyStaggeredGridState()
     val snowScrollFade by remember(gridState) {
@@ -411,34 +416,71 @@ fun DashboardScreen(
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                // 1. 顶部编辑式问候栏（FullLine，命中节日彩蛋时替换左侧日期与「概览」为图片+祝福）
-                item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                    DashboardHeaderBar(
-                        greeting = greeting,
-                        activeFestival = scheduleAdvance.activeFestival,
-                        isSyncing = isSyncing,
-                        onSyncClick = { refreshAll(fromPullDown = false) }
-                    )
-                }
-
-                // 2. 今日课程 Hero 焦点卡（FullLine，12-1月叠加顶部积雪与略微冰封效果）
-                item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
-                    WinterFrostedHeroCardContainer(
-                        enabled = isWinterSnowActive,
-                        isDark = isDark
-                    ) {
-                        TodayCourseHeroCard(
-                            todayCourses = todayCourses,
-                            tomorrowCourses = tomorrowCourses,
-                            isDataReady = isScheduleDataReady,
-                            isVacation = activeTeachingWeek == null,
-                            isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
-                            hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
-                            isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                val christmasFestival = activeFestival?.takeIf { isEnhancedChristmas }
+                if (christmasFestival != null) {
+                    // 圣诞节深度适配：顶栏高度与普通态完全一致（首卡顶沿仍位于 112dp），人物与写实圣诞树直接站在首卡积雪地面上
+                    item(key = "christmas_header_hero", span = StaggeredGridItemSpan.FullLine) {
+                        ChristmasGroundedHeaderWithHero(
+                            drawableRes = christmasFestival.drawableRes,
+                            contentDescription = christmasFestival.title,
                             isDark = isDark,
-                            extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
-                            onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                            syncButton = {
+                                DashboardSyncButton(
+                                    isSyncing = isSyncing,
+                                    onSyncClick = { refreshAll(fromPullDown = false) }
+                                )
+                            },
+                            heroCard = {
+                                WinterFrostedHeroCardContainer(
+                                    enabled = true,
+                                    isDark = isDark
+                                ) {
+                                    TodayCourseHeroCard(
+                                        todayCourses = todayCourses,
+                                        tomorrowCourses = tomorrowCourses,
+                                        isDataReady = isScheduleDataReady,
+                                        isVacation = activeTeachingWeek == null,
+                                        isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                                        hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
+                                        isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                                        isDark = isDark,
+                                        extraTopPadding = 6.dp,
+                                        onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                                    )
+                                }
+                            }
                         )
+                    }
+                } else {
+                    // 1. 顶部编辑式问候栏（FullLine，命中节日彩蛋时替换左侧日期与「概览」为图片+祝福）
+                    item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+                        DashboardHeaderBar(
+                            greeting = greeting,
+                            activeFestival = activeFestival,
+                            isSyncing = isSyncing,
+                            onSyncClick = { refreshAll(fromPullDown = false) }
+                        )
+                    }
+
+                    // 2. 今日课程 Hero 焦点卡（FullLine，12-1月叠加顶部积雪与略微冰封效果）
+                    item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
+                        WinterFrostedHeroCardContainer(
+                            enabled = isWinterSnowActive,
+                            isDark = isDark
+                        ) {
+                            TodayCourseHeroCard(
+                                todayCourses = todayCourses,
+                                tomorrowCourses = tomorrowCourses,
+                                isDataReady = isScheduleDataReady,
+                                isVacation = activeTeachingWeek == null,
+                                isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                                hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
+                                isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                                isDark = isDark,
+                                extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
+                                onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                            )
+                        }
                     }
                 }
 
@@ -691,26 +733,37 @@ private fun DashboardHeaderBar(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        FilledTonalIconButton(
-            onClick = onSyncClick,
-            enabled = !isSyncing,
-            modifier = Modifier
-                .padding(bottom = 4.dp)
-                .size(48.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = defaultTonalCardColor(),
-                contentColor = MaterialTheme.colorScheme.onSurface
+        DashboardSyncButton(
+            isSyncing = isSyncing,
+            onSyncClick = onSyncClick,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun DashboardSyncButton(
+    isSyncing: Boolean,
+    onSyncClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FilledTonalIconButton(
+        onClick = onSyncClick,
+        enabled = !isSyncing,
+        modifier = modifier.size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = defaultTonalCardColor(),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        if (isSyncing) {
+            LoadingIndicator(modifier = Modifier.size(22.dp))
+        } else {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "同步教务数据",
+                modifier = Modifier.size(22.dp)
             )
-        ) {
-            if (isSyncing) {
-                LoadingIndicator(modifier = Modifier.size(22.dp))
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "同步教务数据",
-                    modifier = Modifier.size(22.dp)
-                )
-            }
         }
     }
 }
