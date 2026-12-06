@@ -7,4 +7,8 @@
     <color name="ic_launcher_winter_bg">#FFE8F3FF</color>
     <color name="ic_launcher_summer_bg">#FFFFF3E0</color>
     <color name="ic_launcher_christmas_bg">#FFE3F2FD</color>
+    <color name="ic_launcher_christmas_eve_bg">#FFE8EAF6</color>
+    <color name="ic_launcher_new_year_bg">#FFFFF3E0</color>
+    <color name="ic_launcher_easter_bg">#FFE8F5E9</color>
+    <color name="ic_launcher_halloween_bg">#FFF3E5F5</color>
 </resources>

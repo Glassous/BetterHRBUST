@@ -48,9 +48,13 @@ assert.equal(adv3.weekFinished, true);
 assert.equal(adv3.semesterCoursesFinished, true);
 assert.equal(adv3.hasNextWeek, false);
 
-// Festival tests: Christmas only on Dec 25
+// Festival tests: fixed & dynamic dates
+assert.equal(resolveFestivalTheme(new Date(2026, 0, 1))?.id, 'new_year');
+assert.equal(resolveFestivalTheme(new Date(2026, 3, 5))?.id, 'easter');
+assert.equal(resolveFestivalTheme(new Date(2027, 2, 28))?.id, 'easter');
+assert.equal(resolveFestivalTheme(new Date(2026, 9, 31))?.id, 'halloween');
+assert.equal(resolveFestivalTheme(new Date(2026, 11, 24))?.id, 'christmas_eve');
 assert.equal(resolveFestivalTheme(new Date(2026, 11, 25))?.id, 'christmas');
-assert.equal(resolveFestivalTheme(new Date(2026, 11, 24)), null);
 assert.equal(resolveFestivalTheme(new Date(2026, 11, 26)), null);
 
 console.log('test-schedule-advance.mjs passed');

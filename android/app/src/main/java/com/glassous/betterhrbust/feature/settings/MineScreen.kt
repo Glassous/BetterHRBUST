@@ -713,7 +713,7 @@ fun MineScreen(
                             MineActionRow(
                                 icon = Icons.Default.BugReport,
                                 title = "彩蛋应用图标：${appIconMode.label}",
-                                subtitle = appIconMode.description + "（点击切换，部分桌面可能延迟 1-3 秒生效）",
+                                subtitle = appIconMode.description + "（切换后将在返回桌面时生效）",
                                 onClick = { showAppIconDialog = true }
                             )
                     }
@@ -1125,7 +1125,7 @@ fun MineScreen(
                                         showAppIconDialog = false
                                         Toast.makeText(
                                             context,
-                                            "已切换为：${mode.label}（桌面图标可能延迟数秒刷新）",
+                                            "已设为：${mode.label}（返回桌面后生效）",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }

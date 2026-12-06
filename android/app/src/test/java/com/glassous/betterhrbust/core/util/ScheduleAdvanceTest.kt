@@ -96,14 +96,18 @@ class ScheduleAdvanceTest {
     }
 
     @Test
-    fun `christmas festival resolves only on dec 25 unless mocked`() {
+    fun `festivals resolve fixed and dynamic dates unless mocked`() {
         DebugFestivalMock.selectedFestival = null
+        assertEquals(FestivalId.NEW_YEAR, FestivalThemes.resolve(LocalDate.of(2026, 1, 1))?.id)
+        assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2026, 4, 5))?.id)
+        assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2027, 3, 28))?.id)
+        assertEquals(FestivalId.HALLOWEEN, FestivalThemes.resolve(LocalDate.of(2026, 10, 31))?.id)
+        assertEquals(FestivalId.CHRISTMAS_EVE, FestivalThemes.resolve(LocalDate.of(2026, 12, 24))?.id)
         assertEquals(FestivalId.CHRISTMAS, FestivalThemes.resolve(LocalDate.of(2026, 12, 25))?.id)
-        assertEquals(null, FestivalThemes.resolve(LocalDate.of(2026, 12, 24)))
         assertEquals(null, FestivalThemes.resolve(LocalDate.of(2026, 12, 26)))
 
-        DebugFestivalMock.selectedFestival = FestivalId.CHRISTMAS
-        assertEquals(FestivalId.CHRISTMAS, FestivalThemes.resolve(LocalDate.of(2026, 11, 13))?.id)
+        DebugFestivalMock.selectedFestival = FestivalId.EASTER
+        assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2026, 11, 13))?.id)
         DebugFestivalMock.selectedFestival = null
     }
 }

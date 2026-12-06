@@ -60,6 +60,19 @@ class BetterHrbustApp : Application() {
         instance = this
         com.glassous.betterhrbust.core.util.DebugScheduleMock.init(this)
         com.glassous.betterhrbust.core.util.DebugFestivalMock.init(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {
+                com.glassous.betterhrbust.core.util.AppIconManager.onActivityStarted()
+            }
+            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {
+                com.glassous.betterhrbust.core.util.AppIconManager.onActivityStopped(this@BetterHrbustApp)
+            }
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
 
         database = AppDatabase.getInstance(this)
         preferencesManager = UserPreferencesManager(this)

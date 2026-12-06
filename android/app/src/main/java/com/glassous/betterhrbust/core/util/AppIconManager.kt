@@ -3,6 +3,10 @@ package com.glassous.betterhrbust.core.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 enum class AppIconMode(val label: String, val description: String) {
@@ -10,6 +14,10 @@ enum class AppIconMode(val label: String, val description: String) {
     DEFAULT("默认图标", "始终使用 BetterHRBUST 默认桌面图标"),
     WINTER("寒假彩蛋图标", "使用冬日滑雪插画作为桌面图标"),
     SUMMER("暑假彩蛋图标", "使用夏日旅行插画作为桌面图标"),
+    NEW_YEAR("元旦彩蛋图标", "使用元旦节日插画作为桌面图标"),
+    EASTER("复活节彩蛋图标", "使用复活节彩蛋插画作为桌面图标"),
+    HALLOWEEN("万圣节彩蛋图标", "使用万圣节彩蛋插画作为桌面图标"),
+    CHRISTMAS_EVE("平安夜彩蛋图标", "使用平安夜彩蛋插画作为桌面图标"),
     CHRISTMAS("圣诞节彩蛋图标", "使用圣诞猫耳少女插画作为桌面图标")
 }
 
@@ -17,12 +25,44 @@ enum class AppIconAlias(val className: String) {
     DEFAULT("com.glassous.betterhrbust.MainActivityDefault"),
     WINTER("com.glassous.betterhrbust.MainActivityWinter"),
     SUMMER("com.glassous.betterhrbust.MainActivitySummer"),
+    NEW_YEAR("com.glassous.betterhrbust.MainActivityNewYear"),
+    EASTER("com.glassous.betterhrbust.MainActivityEaster"),
+    HALLOWEEN("com.glassous.betterhrbust.MainActivityHalloween"),
+    CHRISTMAS_EVE("com.glassous.betterhrbust.MainActivityChristmasEve"),
     CHRISTMAS("com.glassous.betterhrbust.MainActivityChristmas")
 }
 
 object AppIconManager {
     private const val PREFS_NAME = "app_icon_prefs"
     private const val KEY_MODE = "app_icon_mode"
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var startedActivityCount = 0
+
+    @Volatile
+    private var pendingApply = false
+
+    @Volatile
+    private var pendingDate: LocalDate = LocalDate.now()
+
+    fun onActivityStarted() {
+        startedActivityCount += 1
+    }
+
+    fun onActivityStopped(context: Context) {
+        startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+        if (startedActivityCount == 0 && pendingApply) {
+            pendingApply = false
+            val appContext = context.applicationContext
+            val targetDate = pendingDate
+            ioScope.launch {
+                val mode = getMode(appContext)
+                val target = resolveTargetAlias(mode, targetDate)
+                applyAlias(appContext, target)
+            }
+        }
+    }
 
     fun getMode(context: Context): AppIconMode {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -39,9 +79,17 @@ object AppIconManager {
     }
 
     fun sync(context: Context, today: LocalDate = LocalDate.now()) {
-        val mode = getMode(context)
+        val appContext = context.applicationContext
+        if (startedActivityCount > 0) {
+            // 前台禁止直接 disable 当前 LAUNCHER alias，否则部分系统/ROM 会直接强杀前台进程导致闪退；
+            // 延后到所有 Activity 退至后台（onStop）后再安全切换。
+            pendingDate = today
+            pendingApply = true
+            return
+        }
+        val mode = getMode(appContext)
         val target = resolveTargetAlias(mode, today)
-        applyAlias(context, target)
+        applyAlias(appContext, target)
     }
 
     fun resolveTargetAlias(mode: AppIconMode, today: LocalDate = LocalDate.now()): AppIconAlias {
@@ -49,11 +97,19 @@ object AppIconManager {
             AppIconMode.DEFAULT -> AppIconAlias.DEFAULT
             AppIconMode.WINTER -> AppIconAlias.WINTER
             AppIconMode.SUMMER -> AppIconAlias.SUMMER
+            AppIconMode.NEW_YEAR -> AppIconAlias.NEW_YEAR
+            AppIconMode.EASTER -> AppIconAlias.EASTER
+            AppIconMode.HALLOWEEN -> AppIconAlias.HALLOWEEN
+            AppIconMode.CHRISTMAS_EVE -> AppIconAlias.CHRISTMAS_EVE
             AppIconMode.CHRISTMAS -> AppIconAlias.CHRISTMAS
             AppIconMode.AUTO -> {
-                val festival = FestivalThemes.resolve(today)?.id
-                if (festival == FestivalId.CHRISTMAS) {
-                    return AppIconAlias.CHRISTMAS
+                when (FestivalThemes.resolve(today)?.id) {
+                    FestivalId.NEW_YEAR -> return AppIconAlias.NEW_YEAR
+                    FestivalId.EASTER -> return AppIconAlias.EASTER
+                    FestivalId.HALLOWEEN -> return AppIconAlias.HALLOWEEN
+                    FestivalId.CHRISTMAS_EVE -> return AppIconAlias.CHRISTMAS_EVE
+                    FestivalId.CHRISTMAS -> return AppIconAlias.CHRISTMAS
+                    null -> Unit
                 }
                 when (DebugScheduleMock.mode) {
                     DebugScheduleMode.WINTER_HOLIDAY -> return AppIconAlias.WINTER

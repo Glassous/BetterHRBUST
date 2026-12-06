@@ -57,13 +57,21 @@ func TestScheduleAdvance(t *testing.T) {
 }
 
 func TestActiveFestivalOn(t *testing.T) {
-	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 25}); got != "christmas" {
-		t.Fatalf("expected christmas on 12/25, got %q", got)
+	cases := []struct {
+		date academic.Date
+		want string
+	}{
+		{academic.Date{Year: 2026, Month: 1, Day: 1}, "new_year"},
+		{academic.Date{Year: 2026, Month: 4, Day: 5}, "easter"},
+		{academic.Date{Year: 2027, Month: 3, Day: 28}, "easter"},
+		{academic.Date{Year: 2026, Month: 10, Day: 31}, "halloween"},
+		{academic.Date{Year: 2026, Month: 12, Day: 24}, "christmas_eve"},
+		{academic.Date{Year: 2026, Month: 12, Day: 25}, "christmas"},
+		{academic.Date{Year: 2026, Month: 12, Day: 26}, ""},
 	}
-	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 24}); got != "" {
-		t.Fatalf("expected empty on 12/24, got %q", got)
-	}
-	if got := ActiveFestivalOn(academic.Date{Year: 2026, Month: 12, Day: 26}); got != "" {
-		t.Fatalf("expected empty on 12/26, got %q", got)
+	for _, tc := range cases {
+		if got := ActiveFestivalOn(tc.date); got != tc.want {
+			t.Fatalf("ActiveFestivalOn(%+v) = %q, want %q", tc.date, got, tc.want)
+		}
 	}
 }

@@ -328,31 +328,84 @@ func sortEntries[T any](items []T, less func(T, T) bool) {
 	}
 }
 
-// FestivalTheme 描述单个节日彩蛋的日期与展示文案。
+// FestivalTheme 描述单个节日彩蛋的日期匹配规则与展示文案。
 type FestivalTheme struct {
 	ID       string
-	Month    int
-	Day      int
 	Title    string
 	Subtitle string
 	Badge    string
+	Match    func(academic.Date) bool
+}
+
+func fixedDateMatch(month, day int) func(academic.Date) bool {
+	return func(d academic.Date) bool {
+		return d.Month == month && d.Day == day
+	}
+}
+
+// easterSunday 计算公历 year 年的复活节主日（Meeus/Jones/Butcher 算法）。
+func easterSunday(year int) (month, day int) {
+	a := year % 19
+	b := year / 100
+	c := year % 100
+	d := b / 4
+	e := b % 4
+	f := (b + 8) / 25
+	g := (b - f + 1) / 3
+	h := (19*a + b - d - g + 15) % 30
+	i := c / 4
+	k := c % 4
+	l := (32 + 2*e + 2*i - h - k) % 7
+	m := (a + 11*h + 22*l) / 451
+	n := h + l - 7*m + 114
+	return n / 31, (n % 31) + 1
 }
 
 var festivalThemes = []FestivalTheme{
 	{
+		ID:       "new_year",
+		Title:    "元旦快乐",
+		Subtitle: "新年伊始，万事胜意，祝你元旦快乐！",
+		Badge:    "元旦彩蛋",
+		Match:    fixedDateMatch(1, 1),
+	},
+	{
+		ID:       "easter",
+		Title:    "复活节快乐",
+		Subtitle: "春意盎然，愿惊喜与好运常伴！",
+		Badge:    "复活节彩蛋",
+		Match: func(d academic.Date) bool {
+			m, day := easterSunday(d.Year)
+			return d.Month == m && d.Day == day
+		},
+	},
+	{
+		ID:       "halloween",
+		Title:    "万圣节快乐",
+		Subtitle: "不给糖就捣蛋，祝你今晚开心！",
+		Badge:    "万圣节彩蛋",
+		Match:    fixedDateMatch(10, 31),
+	},
+	{
+		ID:       "christmas_eve",
+		Title:    "平安夜快乐",
+		Subtitle: "岁岁平安，夜夜好梦，祝你平安夜快乐！",
+		Badge:    "平安夜彩蛋",
+		Match:    fixedDateMatch(12, 24),
+	},
+	{
 		ID:       "christmas",
-		Month:    12,
-		Day:      25,
 		Title:    "圣诞快乐",
 		Subtitle: "愿冬日暖意与好运常伴，祝你圣诞快乐！",
 		Badge:    "圣诞彩蛋",
+		Match:    fixedDateMatch(12, 25),
 	},
 }
 
 // ActiveFestivalOn 返回指定日期命中的节日彩蛋 ID（未命中返回空字符串）。
 func ActiveFestivalOn(today academic.Date) string {
 	for _, f := range festivalThemes {
-		if today.Month == f.Month && today.Day == f.Day {
+		if f.Match != nil && f.Match(today) {
 			return f.ID
 		}
 	}

@@ -610,6 +610,10 @@ import { parseExamDateTime } from '@/utils/examTime.js';
 import holidayWinterImg from '@/assets/holiday-winter.webp';
 import holidaySummerImg from '@/assets/holiday-summer.webp';
 import holidayChristmasImg from '@/assets/holiday-christmas.webp';
+import holidayChristmasEveImg from '@/assets/holiday-christmas-eve.webp';
+import holidayNewYearImg from '@/assets/holiday-new-year.webp';
+import holidayEasterImg from '@/assets/holiday-easter.webp';
+import holidayHalloweenImg from '@/assets/holiday-halloween.webp';
 
 defineEmits(['navigate']);
 
@@ -737,6 +741,10 @@ const isTomorrowHero = computed(() => todayCourses.value.length === 0 && tomorro
 const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses.value : tomorrowCourses.value));
 const activeFestival = computed(() => scheduleAdvance.value.activeFestival);
 const FESTIVAL_IMAGES = {
+  new_year: holidayNewYearImg,
+  easter: holidayEasterImg,
+  halloween: holidayHalloweenImg,
+  christmas_eve: holidayChristmasEveImg,
   christmas: holidayChristmasImg
 };
 const festivalImage = computed(() =>

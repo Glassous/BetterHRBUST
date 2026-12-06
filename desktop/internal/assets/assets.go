@@ -22,6 +22,18 @@ var holidaySummerWebP []byte
 //go:embed holiday-christmas.webp
 var holidayChristmasWebP []byte
 
+//go:embed holiday-christmas-eve.webp
+var holidayChristmasEveWebP []byte
+
+//go:embed holiday-new-year.webp
+var holidayNewYearWebP []byte
+
+//go:embed holiday-easter.webp
+var holidayEasterWebP []byte
+
+//go:embed holiday-halloween.webp
+var holidayHalloweenWebP []byte
+
 //go:embed SKILL.md
 var cliSkillDoc []byte
 
@@ -45,6 +57,18 @@ var (
 
 	holidayChristmasOnce sync.Once
 	holidayChristmasBmp  *ui.Bitmap
+
+	holidayChristmasEveOnce sync.Once
+	holidayChristmasEveBmp  *ui.Bitmap
+
+	holidayNewYearOnce sync.Once
+	holidayNewYearBmp  *ui.Bitmap
+
+	holidayEasterOnce sync.Once
+	holidayEasterBmp  *ui.Bitmap
+
+	holidayHalloweenOnce sync.Once
+	holidayHalloweenBmp  *ui.Bitmap
 )
 
 // AppLogoBytes 返回嵌入的 BetterHRBUST 品牌标志原始 WebP 字节。
@@ -107,7 +131,24 @@ func FestivalBitmap(id string) *ui.Bitmap {
 	switch id {
 	case "christmas":
 		return HolidayChristmasBitmap()
+	case "christmas_eve":
+		return decodeOnce(&holidayChristmasEveOnce, &holidayChristmasEveBmp, holidayChristmasEveWebP)
+	case "new_year":
+		return decodeOnce(&holidayNewYearOnce, &holidayNewYearBmp, holidayNewYearWebP)
+	case "easter":
+		return decodeOnce(&holidayEasterOnce, &holidayEasterBmp, holidayEasterWebP)
+	case "halloween":
+		return decodeOnce(&holidayHalloweenOnce, &holidayHalloweenBmp, holidayHalloweenWebP)
 	default:
 		return nil
 	}
+}
+
+func decodeOnce(once *sync.Once, dst **ui.Bitmap, raw []byte) *ui.Bitmap {
+	once.Do(func() {
+		if bmp, err := ui.DecodeBitmap(raw); err == nil {
+			*dst = bmp
+		}
+	})
+	return *dst
 }
