@@ -9,12 +9,16 @@ import androidx.compose.runtime.setValue
 import com.glassous.betterhrbust.R
 import java.time.LocalDate
 
-enum class FestivalId(val label: String, val description: String) {
-    NEW_YEAR("元旦", "1月1日当天展示元旦彩蛋与新年祝福"),
-    EASTER("复活节", "按公历复活节算法动态计算每年日期并展示彩蛋"),
-    HALLOWEEN("万圣节", "10月31日万圣夜当天展示万圣节彩蛋"),
-    CHRISTMAS_EVE("平安夜", "12月24日当天展示平安夜彩蛋与祝福"),
-    CHRISTMAS("圣诞节", "12月25日当天展示圣诞节彩蛋与节日祝福")
+enum class FestivalId(
+    val label: String,
+    val description: String,
+    val isWinterSnowSeason: Boolean
+) {
+    NEW_YEAR("元旦", "1月1日当天展示元旦彩蛋与新年祝福", isWinterSnowSeason = true),
+    EASTER("复活节", "按公历复活节算法动态计算每年日期并展示彩蛋", isWinterSnowSeason = false),
+    HALLOWEEN("万圣节", "10月31日万圣夜当天展示万圣节彩蛋", isWinterSnowSeason = false),
+    CHRISTMAS_EVE("平安夜", "12月24日当天展示平安夜彩蛋与祝福", isWinterSnowSeason = true),
+    CHRISTMAS("圣诞节", "12月25日当天展示圣诞节彩蛋与节日祝福", isWinterSnowSeason = true)
 }
 
 data class FestivalTheme(

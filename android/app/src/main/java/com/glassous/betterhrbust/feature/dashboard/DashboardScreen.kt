@@ -85,7 +85,6 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.ChristmasGroundedHeaderWithHero
 import com.glassous.betterhrbust.core.ui.components.DashboardTopSnowfallOverlay
 import com.glassous.betterhrbust.core.ui.components.DashboardWinterSkyBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
@@ -93,10 +92,12 @@ import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
+import com.glassous.betterhrbust.core.ui.components.SeasonalFestivalHeaderBar
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.WinterFrostedHeroCardContainer
+import com.glassous.betterhrbust.core.ui.components.WinterGroundedFestivalHeaderWithHero
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -105,6 +106,8 @@ import com.glassous.betterhrbust.core.ui.theme.Emerald500
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.core.util.CourseSchedule
+import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
+import com.glassous.betterhrbust.core.util.DebugWinterSnowMode
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.core.util.WinterSnowSeason
@@ -371,10 +374,14 @@ fun DashboardScreen(
     }
 
     val activeFestival = scheduleAdvance.activeFestival
-    val isEnhancedChristmas = activeFestival?.id == com.glassous.betterhrbust.core.util.FestivalId.CHRISTMAS &&
-        LocalLiquidGlassEnabled.current
-    val isWinterSnowActive = (WinterSnowSeason.isActive(today) || isEnhancedChristmas) &&
-        LocalLiquidGlassEnabled.current
+    val isLiquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val isFestivalEnhanced = activeFestival != null && isLiquidGlassEnabled
+    val isWinterGroundedFestival = activeFestival != null &&
+        isFestivalEnhanced &&
+        activeFestival.id.isWinterSnowSeason &&
+        DebugWinterSnowMock.mode != DebugWinterSnowMode.FORCE_OFF
+    val isWinterSnowActive = (WinterSnowSeason.isActive(today) || isWinterGroundedFestival) &&
+        isLiquidGlassEnabled
     val topInset = LocalTopContentInset.current
     val gridState = rememberLazyStaggeredGridState()
     val snowScrollFade by remember(gridState) {
@@ -416,13 +423,17 @@ fun DashboardScreen(
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                val christmasFestival = activeFestival?.takeIf { isEnhancedChristmas }
-                if (christmasFestival != null) {
-                    // 圣诞节深度适配：顶栏高度与普通态完全一致（首卡顶沿仍位于 112dp），人物与写实圣诞树直接站在首卡积雪地面上
-                    item(key = "christmas_header_hero", span = StaggeredGridItemSpan.FullLine) {
-                        ChristmasGroundedHeaderWithHero(
-                            drawableRes = christmasFestival.drawableRes,
-                            contentDescription = christmasFestival.title,
+                val winterFestival = activeFestival?.takeIf { isWinterGroundedFestival }
+                val seasonalFestival = activeFestival?.takeIf {
+                    isFestivalEnhanced && !isWinterGroundedFestival && !it.id.isWinterSnowSeason
+                }
+                if (winterFestival != null) {
+                    // 12–2 月冬季节日深度适配：顶栏高度与普通态完全一致（首卡顶沿仍位于 112dp），人物与节日场景直接站在首卡积雪地面上
+                    item(key = "winter_festival_header_hero", span = StaggeredGridItemSpan.FullLine) {
+                        WinterGroundedFestivalHeaderWithHero(
+                            festivalId = winterFestival.id,
+                            drawableRes = winterFestival.drawableRes,
+                            contentDescription = winterFestival.title,
                             isDark = isDark,
                             syncButton = {
                                 DashboardSyncButton(
@@ -452,17 +463,32 @@ fun DashboardScreen(
                         )
                     }
                 } else {
-                    // 1. 顶部编辑式问候栏（FullLine，命中节日彩蛋时替换左侧日期与「概览」为图片+祝福）
+                    // 1. 顶部问候栏（FullLine：非冬季节日使用独立强化顶栏，节能模式或常规态使用默认 DashboardHeaderBar）
                     item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                        DashboardHeaderBar(
-                            greeting = greeting,
-                            activeFestival = activeFestival,
-                            isSyncing = isSyncing,
-                            onSyncClick = { refreshAll(fromPullDown = false) }
-                        )
+                        if (seasonalFestival != null) {
+                            SeasonalFestivalHeaderBar(
+                                festivalId = seasonalFestival.id,
+                                drawableRes = seasonalFestival.drawableRes,
+                                contentDescription = seasonalFestival.title,
+                                isDark = isDark,
+                                syncButton = {
+                                    DashboardSyncButton(
+                                        isSyncing = isSyncing,
+                                        onSyncClick = { refreshAll(fromPullDown = false) }
+                                    )
+                                }
+                            )
+                        } else {
+                            DashboardHeaderBar(
+                                greeting = greeting,
+                                activeFestival = activeFestival,
+                                isSyncing = isSyncing,
+                                onSyncClick = { refreshAll(fromPullDown = false) }
+                            )
+                        }
                     }
 
-                    // 2. 今日课程 Hero 焦点卡（FullLine，12-1月叠加顶部积雪与略微冰封效果）
+                    // 2. 今日课程 Hero 焦点卡（FullLine，12-2月叠加顶部积雪与略微冰封效果）
                     item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
                         WinterFrostedHeroCardContainer(
                             enabled = isWinterSnowActive,

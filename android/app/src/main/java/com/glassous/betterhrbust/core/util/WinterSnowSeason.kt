@@ -8,9 +8,9 @@ import androidx.compose.runtime.setValue
 import java.time.LocalDate
 
 enum class DebugWinterSnowMode(val label: String, val description: String) {
-    AUTO("自动（12-1月）", "仅在 12 月与 1 月自动开启概览页下雪与首卡积雪冰封"),
+    AUTO("自动（12-2月）", "仅在 12 月、1 月与 2 月自动开启概览页下雪与首卡积雪冰封"),
     FORCE_ON("强制开启", "无视当前月份，在概览页强制预览冬日下雪与积雪冰封"),
-    FORCE_OFF("强制关闭", "即使处于 12 月或 1 月也不显示冬日下雪与积雪冰封")
+    FORCE_OFF("强制关闭", "即使处于 12 月至 2 月也不显示冬日下雪与积雪冰封")
 }
 
 object DebugWinterSnowMock {
@@ -55,9 +55,9 @@ object DebugWinterSnowMock {
 }
 
 object WinterSnowSeason {
-    /** 仅 12 月与 1 月启用冬日下雪与首卡积雪冰封效果。 */
+    /** 12 月、1 月与 2 月启用冬日下雪与首卡积雪冰封效果。 */
     fun isWinterSnowMonth(date: LocalDate): Boolean =
-        date.monthValue == 12 || date.monthValue == 1
+        date.monthValue == 12 || date.monthValue == 1 || date.monthValue == 2
 
     fun isActive(date: LocalDate): Boolean = when (DebugWinterSnowMock.mode) {
         DebugWinterSnowMode.AUTO -> isWinterSnowMonth(date)
