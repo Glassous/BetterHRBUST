@@ -99,9 +99,16 @@ class ScheduleAdvanceTest {
     fun `festivals resolve fixed and dynamic dates unless mocked`() {
         DebugFestivalMock.selectedFestival = null
         assertEquals(FestivalId.NEW_YEAR, FestivalThemes.resolve(LocalDate.of(2026, 1, 1))?.id)
+        assertEquals(FestivalId.CHUXI, FestivalThemes.resolve(LocalDate.of(2026, 2, 16))?.id)
+        assertEquals(FestivalId.SPRING_FESTIVAL, FestivalThemes.resolve(LocalDate.of(2026, 2, 17))?.id)
+        assertEquals(FestivalId.LANTERN_FESTIVAL, FestivalThemes.resolve(LocalDate.of(2026, 3, 3))?.id)
         assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2026, 4, 5))?.id)
         assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2027, 3, 28))?.id)
+        assertEquals(FestivalId.DRAGON_BOAT, FestivalThemes.resolve(LocalDate.of(2026, 6, 19))?.id)
+        assertEquals(FestivalId.MID_AUTUMN, FestivalThemes.resolve(LocalDate.of(2026, 9, 25))?.id)
         assertEquals(FestivalId.HALLOWEEN, FestivalThemes.resolve(LocalDate.of(2026, 10, 31))?.id)
+        assertEquals(FestivalId.THANKSGIVING, FestivalThemes.resolve(LocalDate.of(2026, 11, 26))?.id)
+        assertEquals(FestivalId.THANKSGIVING, FestivalThemes.resolve(LocalDate.of(2027, 11, 25))?.id)
         assertEquals(FestivalId.CHRISTMAS_EVE, FestivalThemes.resolve(LocalDate.of(2026, 12, 24))?.id)
         assertEquals(FestivalId.CHRISTMAS, FestivalThemes.resolve(LocalDate.of(2026, 12, 25))?.id)
         assertEquals(null, FestivalThemes.resolve(LocalDate.of(2026, 12, 26)))

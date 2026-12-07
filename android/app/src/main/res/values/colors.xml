@@ -11,4 +11,10 @@
     <color name="ic_launcher_new_year_bg">#FFFFF3E0</color>
     <color name="ic_launcher_easter_bg">#FFE8F5E9</color>
     <color name="ic_launcher_halloween_bg">#FFF3E5F5</color>
+    <color name="ic_launcher_chuxi_bg">#FFFFEBEE</color>
+    <color name="ic_launcher_spring_festival_bg">#FFFFF3E0</color>
+    <color name="ic_launcher_lantern_festival_bg">#FFFFF8E1</color>
+    <color name="ic_launcher_dragon_boat_bg">#FFE0F7FA</color>
+    <color name="ic_launcher_mid_autumn_bg">#FFE8EAF6</color>
+    <color name="ic_launcher_thanksgiving_bg">#FFFBE9E7</color>
 </resources>

@@ -34,6 +34,24 @@ var holidayEasterWebP []byte
 //go:embed holiday-halloween.webp
 var holidayHalloweenWebP []byte
 
+//go:embed holiday-chuxi.webp
+var holidayChuxiWebP []byte
+
+//go:embed holiday-spring-festival.webp
+var holidaySpringFestivalWebP []byte
+
+//go:embed holiday-lantern-festival.webp
+var holidayLanternFestivalWebP []byte
+
+//go:embed holiday-dragon-boat.webp
+var holidayDragonBoatWebP []byte
+
+//go:embed holiday-mid-autumn.webp
+var holidayMidAutumnWebP []byte
+
+//go:embed holiday-thanksgiving.webp
+var holidayThanksgivingWebP []byte
+
 //go:embed SKILL.md
 var cliSkillDoc []byte
 
@@ -69,6 +87,24 @@ var (
 
 	holidayHalloweenOnce sync.Once
 	holidayHalloweenBmp  *ui.Bitmap
+
+	holidayChuxiOnce sync.Once
+	holidayChuxiBmp  *ui.Bitmap
+
+	holidaySpringFestivalOnce sync.Once
+	holidaySpringFestivalBmp  *ui.Bitmap
+
+	holidayLanternFestivalOnce sync.Once
+	holidayLanternFestivalBmp  *ui.Bitmap
+
+	holidayDragonBoatOnce sync.Once
+	holidayDragonBoatBmp  *ui.Bitmap
+
+	holidayMidAutumnOnce sync.Once
+	holidayMidAutumnBmp  *ui.Bitmap
+
+	holidayThanksgivingOnce sync.Once
+	holidayThanksgivingBmp  *ui.Bitmap
 )
 
 // AppLogoBytes 返回嵌入的 BetterHRBUST 品牌标志原始 WebP 字节。
@@ -139,6 +175,18 @@ func FestivalBitmap(id string) *ui.Bitmap {
 		return decodeOnce(&holidayEasterOnce, &holidayEasterBmp, holidayEasterWebP)
 	case "halloween":
 		return decodeOnce(&holidayHalloweenOnce, &holidayHalloweenBmp, holidayHalloweenWebP)
+	case "chuxi":
+		return decodeOnce(&holidayChuxiOnce, &holidayChuxiBmp, holidayChuxiWebP)
+	case "spring_festival":
+		return decodeOnce(&holidaySpringFestivalOnce, &holidaySpringFestivalBmp, holidaySpringFestivalWebP)
+	case "lantern_festival":
+		return decodeOnce(&holidayLanternFestivalOnce, &holidayLanternFestivalBmp, holidayLanternFestivalWebP)
+	case "dragon_boat":
+		return decodeOnce(&holidayDragonBoatOnce, &holidayDragonBoatBmp, holidayDragonBoatWebP)
+	case "mid_autumn":
+		return decodeOnce(&holidayMidAutumnOnce, &holidayMidAutumnBmp, holidayMidAutumnWebP)
+	case "thanksgiving":
+		return decodeOnce(&holidayThanksgivingOnce, &holidayThanksgivingBmp, holidayThanksgivingWebP)
 	default:
 		return nil
 	}

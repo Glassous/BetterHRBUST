@@ -574,3 +574,266 @@ internal fun DrawScope.drawSnowyFence(
         )
     }
 }
+
+internal fun DrawScope.drawFireworkBurst(
+    center: Offset,
+    radius: Float,
+    primaryColor: Color,
+    accentColor: Color,
+    alpha: Float
+) {
+    val rays = 10
+    for (i in 0 until rays) {
+        val angle = (i * 2f * PI.toFloat() / rays)
+        val innerR = radius * 0.25f
+        val outerR = radius * (if (i % 2 == 0) 1.0f else 0.72f)
+        val c = if (i % 2 == 0) primaryColor else accentColor
+        val start = Offset(center.x + cos(angle) * innerR, center.y + sin(angle) * innerR)
+        val end = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR)
+        drawLine(
+            color = c.copy(alpha = 0.85f * alpha),
+            start = start,
+            end = end,
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.9f * alpha),
+            radius = 1.1.dp.toPx(),
+            center = end
+        )
+    }
+}
+
+internal fun DrawScope.drawFullMoon(
+    center: Offset,
+    radius: Float,
+    moonColor: Color,
+    glowColor: Color
+) {
+    drawCircle(
+        color = glowColor,
+        radius = radius * 1.85f,
+        center = center
+    )
+    drawCircle(
+        color = glowColor.copy(alpha = glowColor.alpha * 1.35f),
+        radius = radius * 1.32f,
+        center = center
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = 0.85f),
+            0.55f to moonColor,
+            1f to moonColor.copy(alpha = 0.92f),
+            center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f),
+            radius = radius * 1.4f
+        ),
+        radius = radius,
+        center = center
+    )
+    drawCircle(
+        color = Color(0xFFD97706).copy(alpha = 0.14f),
+        radius = radius * 0.22f,
+        center = Offset(center.x - radius * 0.30f, center.y - radius * 0.15f)
+    )
+    drawCircle(
+        color = Color(0xFFD97706).copy(alpha = 0.12f),
+        radius = radius * 0.16f,
+        center = Offset(center.x + radius * 0.26f, center.y + radius * 0.28f)
+    )
+}
+
+internal fun DrawScope.drawRedLantern(
+    center: Offset,
+    rx: Float,
+    ry: Float,
+    isDark: Boolean,
+    pulse: Float,
+    isPalace: Boolean = false
+) {
+    // 暖光光晕
+    drawCircle(
+        color = Color(0xFFEF4444).copy(alpha = (if (isDark) 0.36f else 0.20f) * pulse),
+        radius = ry * 1.85f,
+        center = center
+    )
+    drawCircle(
+        color = Color(0xFFFBBF24).copy(alpha = (if (isDark) 0.22f else 0.14f) * pulse),
+        radius = ry * 1.25f,
+        center = center
+    )
+    // 灯笼主体
+    if (isPalace) {
+        val hex = Path().apply {
+            moveTo(center.x - rx * 0.65f, center.y - ry)
+            lineTo(center.x + rx * 0.65f, center.y - ry)
+            lineTo(center.x + rx * 1.05f, center.y)
+            lineTo(center.x + rx * 0.65f, center.y + ry)
+            lineTo(center.x - rx * 0.65f, center.y + ry)
+            lineTo(center.x - rx * 1.05f, center.y)
+            close()
+        }
+        drawPath(
+            path = hex,
+            brush = Brush.radialGradient(
+                0f to Color(0xFFFEF08A),
+                0.55f to Color(0xFFEF4444),
+                1f to Color(0xFF991B1B),
+                center = center,
+                radius = ry * 1.2f
+            )
+        )
+        drawPath(
+            path = hex,
+            color = Color(0xFFFACC15),
+            style = Stroke(width = 0.85.dp.toPx())
+        )
+    } else {
+        drawOval(
+            brush = Brush.radialGradient(
+                0f to Color(0xFFFDE047).copy(alpha = 0.90f),
+                0.55f to Color(0xFFEF4444),
+                1f to Color(0xFF991B1B),
+                center = Offset(center.x - rx * 0.18f, center.y - ry * 0.15f),
+                radius = ry * 1.3f
+            ),
+            topLeft = Offset(center.x - rx, center.y - ry),
+            size = Size(rx * 2f, ry * 2f)
+        )
+        // 灯笼纵向筋骨
+        drawOval(
+            color = Color(0xFFFACC15).copy(alpha = 0.55f),
+            topLeft = Offset(center.x - rx * 0.48f, center.y - ry),
+            size = Size(rx * 0.96f, ry * 2f),
+            style = Stroke(width = 0.75.dp.toPx())
+        )
+    }
+    // 上下金盖与穗子
+    drawRoundRect(
+        color = Color(0xFFFACC15),
+        topLeft = Offset(center.x - rx * 0.52f, center.y - ry - 1.2.dp.toPx()),
+        size = Size(rx * 1.04f, 1.8.dp.toPx()),
+        cornerRadius = CornerRadius(0.6.dp.toPx(), 0.6.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFFACC15),
+        topLeft = Offset(center.x - rx * 0.45f, center.y + ry - 0.6.dp.toPx()),
+        size = Size(rx * 0.90f, 1.6.dp.toPx()),
+        cornerRadius = CornerRadius(0.6.dp.toPx(), 0.6.dp.toPx())
+    )
+    drawLine(
+        color = Color(0xFFF59E0B),
+        start = Offset(center.x, center.y + ry + 1.dp.toPx()),
+        end = Offset(center.x, center.y + ry + 4.5.dp.toPx()),
+        strokeWidth = 1.1.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+}
+
+internal fun DrawScope.drawSkyLantern(
+    center: Offset,
+    width: Float,
+    height: Float,
+    phase: Float,
+    isDark: Boolean
+) {
+    val glowPulse = 0.80f + 0.20f * sin(phase)
+    drawCircle(
+        color = Color(0xFFFB923C).copy(alpha = (if (isDark) 0.28f else 0.16f) * glowPulse),
+        radius = height * 1.15f,
+        center = Offset(center.x, center.y + height * 0.1f)
+    )
+    val lanternBody = Path().apply {
+        moveTo(center.x - width * 0.36f, center.y - height * 0.50f)
+        quadraticTo(center.x, center.y - height * 0.64f, center.x + width * 0.36f, center.y - height * 0.50f)
+        lineTo(center.x + width * 0.50f, center.y - height * 0.08f)
+        lineTo(center.x + width * 0.30f, center.y + height * 0.50f)
+        lineTo(center.x - width * 0.30f, center.y + height * 0.50f)
+        lineTo(center.x - width * 0.50f, center.y - height * 0.08f)
+        close()
+    }
+    drawPath(
+        path = lanternBody,
+        brush = Brush.verticalGradient(
+            0f to Color(0xFFEA580C),
+            0.55f to Color(0xFFFB923C),
+            1f to Color(0xFFFEF08A),
+            startY = center.y - height * 0.55f,
+            endY = center.y + height * 0.50f
+        )
+    )
+    drawCircle(
+        color = Color(0xFFFFFBEB),
+        radius = width * 0.14f,
+        center = Offset(center.x, center.y + height * 0.38f)
+    )
+}
+
+internal fun DrawScope.drawSnowyPlumTree(
+    centerX: Float,
+    baseY: Float,
+    treeHeight: Float,
+    treeWidth: Float,
+    isDark: Boolean,
+    blossomColor: Color,
+    phase: Float
+) {
+    val trunkColor = if (isDark) Color(0xFF5C3A28) else Color(0xFF4A2E1B)
+    val mainTrunk = Path().apply {
+        moveTo(centerX - 3.dp.toPx(), baseY)
+        quadraticTo(centerX - 4.dp.toPx(), baseY - treeHeight * 0.45f, centerX + 2.dp.toPx(), baseY - treeHeight * 0.85f)
+    }
+    drawPath(
+        path = mainTrunk,
+        color = trunkColor,
+        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round)
+    )
+    // 伸展花枝
+    val boughs = arrayOf(
+        Pair(Offset(centerX - 1.dp.toPx(), baseY - treeHeight * 0.42f), Offset(centerX - treeWidth * 0.42f, baseY - treeHeight * 0.68f)),
+        Pair(Offset(centerX + 0.5.dp.toPx(), baseY - treeHeight * 0.58f), Offset(centerX + treeWidth * 0.44f, baseY - treeHeight * 0.78f)),
+        Pair(Offset(centerX + 1.5.dp.toPx(), baseY - treeHeight * 0.76f), Offset(centerX - treeWidth * 0.18f, baseY - treeHeight * 0.96f))
+    )
+    for ((start, end) in boughs) {
+        drawLine(
+            color = trunkColor,
+            start = start,
+            end = end,
+            strokeWidth = 2.4.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        // 枝条积雪
+        val mid = Offset((start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f - 1.2.dp.toPx())
+        drawOval(
+            color = Color.White.copy(alpha = if (isDark) 0.82f else 0.94f),
+            topLeft = Offset(mid.x - 4.dp.toPx(), mid.y - 1.1.dp.toPx()),
+            size = Size(8.dp.toPx(), 2.2.dp.toPx())
+        )
+    }
+    // 梅花簇
+    val flowerSpots = arrayOf(
+        Triple(Offset(centerX - treeWidth * 0.40f, baseY - treeHeight * 0.68f), 3.4f, 0f),
+        Triple(Offset(centerX - treeWidth * 0.25f, baseY - treeHeight * 0.56f), 2.8f, 1.1f),
+        Triple(Offset(centerX + treeWidth * 0.40f, baseY - treeHeight * 0.78f), 3.5f, 2.0f),
+        Triple(Offset(centerX + treeWidth * 0.22f, baseY - treeHeight * 0.66f), 2.7f, 0.7f),
+        Triple(Offset(centerX - treeWidth * 0.14f, baseY - treeHeight * 0.95f), 3.3f, 1.6f),
+        Triple(Offset(centerX + treeWidth * 0.08f, baseY - treeHeight * 0.86f), 3.0f, 2.5f)
+    )
+    for ((pos, rDp, offsetPhase) in flowerSpots) {
+        val r = rDp.dp.toPx() * (0.94f + 0.06f * sin(phase + offsetPhase))
+        for (p in 0 until 5) {
+            val a = p * 2f * PI.toFloat() / 5f
+            drawCircle(
+                color = blossomColor,
+                radius = r * 0.46f,
+                center = Offset(pos.x + cos(a) * r * 0.54f, pos.y + sin(a) * r * 0.54f)
+            )
+        }
+        drawCircle(
+            color = Color(0xFFFDE047),
+            radius = r * 0.28f,
+            center = pos
+        )
+    }
+}

@@ -110,6 +110,9 @@ fun WinterGroundedFestivalHeaderWithHero(
                     FestivalId.CHRISTMAS -> drawChristmasGroundedScene(w, groundY, isDark, twinklePhase)
                     FestivalId.CHRISTMAS_EVE -> drawChristmasEveGroundedScene(w, groundY, isDark, twinklePhase)
                     FestivalId.NEW_YEAR -> drawNewYearGroundedScene(w, groundY, isDark, twinklePhase)
+                    FestivalId.CHUXI -> drawChuxiGroundedScene(w, groundY, isDark, twinklePhase)
+                    FestivalId.SPRING_FESTIVAL -> drawSpringFestivalGroundedScene(w, groundY, isDark, twinklePhase)
+                    FestivalId.LANTERN_FESTIVAL -> drawLanternFestivalGroundedScene(w, groundY, isDark, twinklePhase)
                     else -> Unit
                 }
             }
@@ -177,6 +180,24 @@ fun WinterGroundedFestivalHeaderWithHero(
                     if (isDark) Color(0xFFFDE047) else Color(0xFF1D4ED8),
                     14.sp
                 )
+                FestivalId.CHUXI -> Quad(
+                    "Happy New Year's Eve",
+                    FontFamily.Serif,
+                    if (isDark) Color(0xFFFDE68A) else Color(0xFFB91C1C),
+                    12.5.sp
+                )
+                FestivalId.SPRING_FESTIVAL -> Quad(
+                    "Happy Chinese New Year",
+                    FontFamily.Serif,
+                    if (isDark) Color(0xFFFDE047) else Color(0xFFB91C1C),
+                    12.sp
+                )
+                FestivalId.LANTERN_FESTIVAL -> Quad(
+                    "Happy Lantern Festival",
+                    FontFamily.Serif,
+                    if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C),
+                    12.sp
+                )
                 else -> Quad(
                     "",
                     FontFamily.Serif,
@@ -185,7 +206,13 @@ fun WinterGroundedFestivalHeaderWithHero(
                 )
             }
             if (greetingText.isNotEmpty()) {
-                val endClearance = if (festivalId == FestivalId.NEW_YEAR) 56.dp else 94.dp
+                val endClearance = when (festivalId) {
+                    FestivalId.NEW_YEAR,
+                    FestivalId.CHUXI,
+                    FestivalId.SPRING_FESTIVAL,
+                    FestivalId.LANTERN_FESTIVAL -> 56.dp
+                    else -> 94.dp
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -262,6 +289,9 @@ fun SeasonalFestivalHeaderBar(
                 when (festivalId) {
                     FestivalId.EASTER -> drawEasterScene(w, h, isDark, phase)
                     FestivalId.HALLOWEEN -> drawHalloweenScene(w, h, isDark, phase)
+                    FestivalId.DRAGON_BOAT -> drawDragonBoatScene(w, h, isDark, phase)
+                    FestivalId.MID_AUTUMN -> drawMidAutumnScene(w, h, isDark, phase)
+                    FestivalId.THANKSGIVING -> drawThanksgivingScene(w, h, isDark, phase)
                     else -> Unit
                 }
             }
@@ -292,6 +322,21 @@ fun SeasonalFestivalHeaderBar(
                         "Happy Halloween",
                         if (isDark) Color(0xFFFB923C) else Color(0xFFC2410C),
                         13.5.sp
+                    )
+                    FestivalId.DRAGON_BOAT -> Triple(
+                        "Happy Dragon Boat",
+                        if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E),
+                        13.sp
+                    )
+                    FestivalId.MID_AUTUMN -> Triple(
+                        "Happy Mid-Autumn",
+                        if (isDark) Color(0xFFFDE68A) else Color(0xFF3730A3),
+                        13.5.sp
+                    )
+                    FestivalId.THANKSGIVING -> Triple(
+                        "Happy Thanksgiving",
+                        if (isDark) Color(0xFFFDBA74) else Color(0xFFB45309),
+                        12.5.sp
                     )
                     else -> Triple("", Color.Unspecified, 15.sp)
                 }
@@ -1562,36 +1607,6 @@ private fun DrawScope.drawNewYearBellPavilion(
     )
 }
 
-private fun DrawScope.drawFireworkBurst(
-    center: Offset,
-    radius: Float,
-    primaryColor: Color,
-    accentColor: Color,
-    alpha: Float
-) {
-    val rays = 10
-    for (i in 0 until rays) {
-        val angle = (i * 2f * PI.toFloat() / rays)
-        val innerR = radius * 0.25f
-        val outerR = radius * (if (i % 2 == 0) 1.0f else 0.72f)
-        val c = if (i % 2 == 0) primaryColor else accentColor
-        val start = Offset(center.x + cos(angle) * innerR, center.y + sin(angle) * innerR)
-        val end = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR)
-        drawLine(
-            color = c.copy(alpha = 0.85f * alpha),
-            start = start,
-            end = end,
-            strokeWidth = 1.2.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.9f * alpha),
-            radius = 1.1.dp.toPx(),
-            center = end
-        )
-    }
-}
-
 private fun DrawScope.drawNewYearConfetti(
     startX: Float,
     endX: Float,
@@ -2086,4 +2101,1374 @@ private fun DrawScope.drawWrappedCandy(
             cap = StrokeCap.Round
         )
     }
+}
+
+// =============================================================================
+// 6. 除夕（农历腊月最后一天 — 冬季贴地，团圆暖窗亭台、红灯笼、梅花枝与烟花）
+// =============================================================================
+
+private fun DrawScope.drawChuxiGroundedScene(
+    w: Float,
+    groundY: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
+    val sideTreeX = mainRightX - 30.dp.toPx()
+
+    // 顶部夜空烟花（避开祝福文字与同步按钮）
+    val fw1 = 0.55f + 0.45f * ((sin(twinklePhase) + 1f) * 0.5f)
+    val fw2 = 0.55f + 0.45f * ((sin(twinklePhase + 1.9f) + 1f) * 0.5f)
+    drawFireworkBurst(
+        center = Offset(w - 30.dp.toPx(), 16.dp.toPx()),
+        radius = 10.5.dp.toPx(),
+        primaryColor = Color(0xFFFDE047),
+        accentColor = Color(0xFFFB7185),
+        alpha = fw1
+    )
+    drawFireworkBurst(
+        center = Offset(w - 66.dp.toPx(), 12.dp.toPx()),
+        radius = 7.dp.toPx(),
+        primaryColor = Color(0xFFF97316),
+        accentColor = Color(0xFFFDE68A),
+        alpha = fw2
+    )
+
+    // 中间地面：暖光除夕团圆阁亭 + 悬垂红灯笼
+    val gapStart = 104.dp.toPx()
+    val gapEnd = sideTreeX - 17.dp.toPx()
+    val gapW = gapEnd - gapStart
+    if (gapW >= 46.dp.toPx()) {
+        val pavW = (gapW * 0.80f).coerceIn(48.dp.toPx(), 78.dp.toPx())
+        val pavH = (pavW * 0.74f).coerceIn(42.dp.toPx(), 55.dp.toPx())
+        val pavCenterX = gapStart + gapW * 0.48f
+
+        drawSnowContactShadow(
+            center = Offset(pavCenterX, groundY + 0.5.dp.toPx()),
+            width = pavW * 1.05f,
+            height = 5.dp.toPx(),
+            isDark = isDark
+        )
+        drawReunionPavilion(
+            centerX = pavCenterX,
+            baseY = groundY,
+            width = pavW,
+            height = pavH,
+            isDark = isDark,
+            twinklePhase = twinklePhase
+        )
+    }
+
+    // 右侧：雪松与挂红灯笼的寒梅花树 + 雪地福袋与礼盒
+    drawSnowContactShadow(
+        center = Offset(sideTreeX, groundY + 0.5.dp.toPx()),
+        width = 22.dp.toPx(),
+        height = 4.dp.toPx(),
+        isDark = isDark
+    )
+    drawRealisticPineTree(
+        centerX = sideTreeX,
+        baseY = groundY,
+        treeHeight = 46.dp.toPx(),
+        treeWidth = 26.dp.toPx(),
+        isDark = isDark,
+        isMain = false,
+        twinklePhase = twinklePhase,
+        style = PineStyle.BLUE_SPRUCE
+    )
+
+    drawSnowContactShadow(
+        center = Offset(mainRightX, groundY + 0.5.dp.toPx()),
+        width = 36.dp.toPx(),
+        height = 5.dp.toPx(),
+        isDark = isDark
+    )
+    drawSnowyPlumTree(
+        centerX = mainRightX,
+        baseY = groundY,
+        treeHeight = 76.dp.toPx(),
+        treeWidth = 46.dp.toPx(),
+        isDark = isDark,
+        blossomColor = Color(0xFFEF4444),
+        phase = twinklePhase
+    )
+
+    val lanternPulse = 0.80f + 0.20f * ((sin(twinklePhase) + 1f) * 0.5f)
+    drawRedLantern(
+        center = Offset(mainRightX + 18.dp.toPx(), groundY - 50.dp.toPx()),
+        rx = 4.2.dp.toPx(),
+        ry = 4.8.dp.toPx(),
+        isDark = isDark,
+        pulse = lanternPulse
+    )
+    drawRedLantern(
+        center = Offset(mainRightX - 18.dp.toPx(), groundY - 43.dp.toPx()),
+        rx = 3.2.dp.toPx(),
+        ry = 3.8.dp.toPx(),
+        isDark = isDark,
+        pulse = lanternPulse
+    )
+
+    // 树下福袋与年货红礼盒（位于同步按钮下方安全区域）
+    drawLuckyPouch(
+        centerX = mainRightX - 16.dp.toPx(),
+        baseY = groundY,
+        sizePx = 13.dp.toPx()
+    )
+    drawGiftBox(
+        bottomLeft = Offset(mainRightX + 7.dp.toPx(), groundY),
+        boxWidth = 14.dp.toPx(),
+        boxHeight = 11.dp.toPx(),
+        boxColor = Color(0xFFDC2626),
+        ribbonColor = Color(0xFFFDE047)
+    )
+}
+
+// =============================================================================
+// 7. 春节（农历正月初一 — 冬季贴地，红门楼春联、鞭炮、金元宝与红包）
+// =============================================================================
+
+private fun DrawScope.drawSpringFestivalGroundedScene(
+    w: Float,
+    groundY: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
+    val sideTreeX = mainRightX - 30.dp.toPx()
+
+    // 顶部红金花灯串与贺岁烟花
+    drawFestiveGarlandLights(
+        startX = 24.dp.toPx(),
+        endX = (w - 60.dp.toPx()).coerceAtLeast(120.dp.toPx()),
+        topY = 4.5.dp.toPx(),
+        sag = 5.0.dp.toPx(),
+        phase = twinklePhase,
+        isDark = isDark,
+        bulbPalette = arrayOf(
+            Color(0xFFEF4444),
+            Color(0xFFFDE047),
+            Color(0xFFEF4444),
+            Color(0xFFF59E0B),
+            Color(0xFFEF4444),
+            Color(0xFFFDE047)
+        )
+    )
+    val fwAlpha = 0.55f + 0.45f * ((sin(twinklePhase) + 1f) * 0.5f)
+    drawFireworkBurst(
+        center = Offset(w - 28.dp.toPx(), 18.dp.toPx()),
+        radius = 10.dp.toPx(),
+        primaryColor = Color(0xFFEF4444),
+        accentColor = Color(0xFFFDE047),
+        alpha = fwAlpha
+    )
+
+    // 中间地面：雪顶新春牌坊门楼（贴红春联 + 悬大红灯笼）
+    val gapStart = 104.dp.toPx()
+    val gapEnd = sideTreeX - 17.dp.toPx()
+    val gapW = gapEnd - gapStart
+    if (gapW >= 46.dp.toPx()) {
+        val archW = (gapW * 0.82f).coerceIn(48.dp.toPx(), 78.dp.toPx())
+        val archH = (archW * 0.72f).coerceIn(42.dp.toPx(), 54.dp.toPx())
+        val archCenterX = gapStart + gapW * 0.48f
+
+        drawSnowContactShadow(
+            center = Offset(archCenterX, groundY + 0.5.dp.toPx()),
+            width = archW * 1.04f,
+            height = 5.dp.toPx(),
+            isDark = isDark
+        )
+        drawFestiveArchway(
+            centerX = archCenterX,
+            baseY = groundY,
+            width = archW,
+            height = archH,
+            isDark = isDark,
+            twinklePhase = twinklePhase
+        )
+    }
+
+    // 右侧：雪松 + 红梅树（挂鞭炮串与大灯笼）+ 金元宝/红包/福袋
+    drawSnowContactShadow(
+        center = Offset(sideTreeX, groundY + 0.5.dp.toPx()),
+        width = 22.dp.toPx(),
+        height = 4.dp.toPx(),
+        isDark = isDark
+    )
+    drawRealisticPineTree(
+        centerX = sideTreeX,
+        baseY = groundY,
+        treeHeight = 45.dp.toPx(),
+        treeWidth = 26.dp.toPx(),
+        isDark = isDark,
+        isMain = false,
+        twinklePhase = twinklePhase,
+        style = PineStyle.CLASSIC_GREEN,
+        showGarlandAndOrnaments = false,
+        showTopStar = false
+    )
+
+    drawSnowContactShadow(
+        center = Offset(mainRightX, groundY + 0.5.dp.toPx()),
+        width = 36.dp.toPx(),
+        height = 5.dp.toPx(),
+        isDark = isDark
+    )
+    drawSnowyPlumTree(
+        centerX = mainRightX,
+        baseY = groundY,
+        treeHeight = 78.dp.toPx(),
+        treeWidth = 48.dp.toPx(),
+        isDark = isDark,
+        blossomColor = Color(0xFFF43F5E),
+        phase = twinklePhase
+    )
+
+    drawFirecrackerString(
+        topAnchor = Offset(mainRightX - 18.dp.toPx(), groundY - 52.dp.toPx()),
+        lengthPx = 28.dp.toPx(),
+        phase = twinklePhase
+    )
+    drawRedLantern(
+        center = Offset(mainRightX + 18.dp.toPx(), groundY - 50.dp.toPx()),
+        rx = 4.2.dp.toPx(),
+        ry = 4.8.dp.toPx(),
+        isDark = isDark,
+        pulse = 0.85f + 0.15f * sin(twinklePhase)
+    )
+
+    drawGoldIngot(
+        center = Offset(mainRightX - 14.dp.toPx(), groundY - 4.5.dp.toPx()),
+        width = 16.dp.toPx(),
+        height = 9.dp.toPx()
+    )
+    drawRedEnvelopeProp(
+        bottomCenter = Offset(mainRightX + 10.dp.toPx(), groundY),
+        width = 10.dp.toPx(),
+        height = 13.dp.toPx()
+    )
+    drawLuckyPouch(
+        centerX = mainRightX + 24.dp.toPx(),
+        baseY = groundY,
+        sizePx = 12.dp.toPx()
+    )
+}
+
+// =============================================================================
+// 8. 元宵节（农历正月十五 — 冬季贴地，明月孔明灯、赏灯亭架、宫灯与粉梅）
+// =============================================================================
+
+private fun DrawScope.drawLanternFestivalGroundedScene(
+    w: Float,
+    groundY: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
+    val sideTreeX = mainRightX - 30.dp.toPx()
+
+    // 夜空满月 + 缓缓升空飘摇的孔明灯（位于顶空安全区域）
+    drawFullMoon(
+        center = Offset(w - 28.dp.toPx(), 17.dp.toPx()),
+        radius = 8.5.dp.toPx(),
+        moonColor = if (isDark) Color(0xFFFEF08A) else Color(0xFFFBBF24),
+        glowColor = Color(0xFFFDE047).copy(alpha = if (isDark) 0.24f else 0.14f)
+    )
+    val drift1 = sin(twinklePhase) * 2.dp.toPx()
+    val drift2 = sin(twinklePhase + 1.7f) * 1.8.dp.toPx()
+    drawSkyLantern(
+        center = Offset(w - 58.dp.toPx(), 15.dp.toPx() + drift1),
+        width = 9.dp.toPx(),
+        height = 12.dp.toPx(),
+        phase = twinklePhase,
+        isDark = isDark
+    )
+    drawSkyLantern(
+        center = Offset(w - 90.dp.toPx(), 24.dp.toPx() + drift2),
+        width = 7.dp.toPx(),
+        height = 9.5.dp.toPx(),
+        phase = twinklePhase + 1.4f,
+        isDark = isDark
+    )
+
+    // 中间地面：雪顶花灯长廊架（悬挂 3 盏六角宫灯）
+    val gapStart = 104.dp.toPx()
+    val gapEnd = sideTreeX - 17.dp.toPx()
+    val gapW = gapEnd - gapStart
+    if (gapW >= 46.dp.toPx()) {
+        val rackW = (gapW * 0.82f).coerceIn(48.dp.toPx(), 78.dp.toPx())
+        val rackH = (rackW * 0.72f).coerceIn(42.dp.toPx(), 54.dp.toPx())
+        val rackCenterX = gapStart + gapW * 0.48f
+
+        drawSnowContactShadow(
+            center = Offset(rackCenterX, groundY + 0.5.dp.toPx()),
+            width = rackW * 1.04f,
+            height = 5.dp.toPx(),
+            isDark = isDark
+        )
+        drawLanternViewingRack(
+            centerX = rackCenterX,
+            baseY = groundY,
+            width = rackW,
+            height = rackH,
+            isDark = isDark,
+            twinklePhase = twinklePhase
+        )
+    }
+
+    // 右侧：雪地蓝杉 + 粉梅花树（挂发光宫灯）+ 暖心汤圆红碗与福袋
+    drawSnowContactShadow(
+        center = Offset(sideTreeX, groundY + 0.5.dp.toPx()),
+        width = 22.dp.toPx(),
+        height = 4.dp.toPx(),
+        isDark = isDark
+    )
+    drawRealisticPineTree(
+        centerX = sideTreeX,
+        baseY = groundY,
+        treeHeight = 44.dp.toPx(),
+        treeWidth = 26.dp.toPx(),
+        isDark = isDark,
+        isMain = false,
+        twinklePhase = twinklePhase,
+        style = PineStyle.BLUE_SPRUCE
+    )
+
+    drawSnowContactShadow(
+        center = Offset(mainRightX, groundY + 0.5.dp.toPx()),
+        width = 36.dp.toPx(),
+        height = 5.dp.toPx(),
+        isDark = isDark
+    )
+    drawSnowyPlumTree(
+        centerX = mainRightX,
+        baseY = groundY,
+        treeHeight = 76.dp.toPx(),
+        treeWidth = 46.dp.toPx(),
+        isDark = isDark,
+        blossomColor = Color(0xFFFB7185),
+        phase = twinklePhase
+    )
+
+    val palacePulse = 0.82f + 0.18f * sin(twinklePhase)
+    drawRedLantern(
+        center = Offset(mainRightX + 18.dp.toPx(), groundY - 49.dp.toPx()),
+        rx = 4.4.dp.toPx(),
+        ry = 5.0.dp.toPx(),
+        isDark = isDark,
+        pulse = palacePulse,
+        isPalace = true
+    )
+
+    drawTangyuanBowl(
+        centerX = mainRightX - 13.dp.toPx(),
+        baseY = groundY,
+        width = 18.dp.toPx(),
+        height = 10.dp.toPx()
+    )
+    drawLuckyPouch(
+        centerX = mainRightX + 12.dp.toPx(),
+        baseY = groundY,
+        sizePx = 12.dp.toPx()
+    )
+}
+
+// =============================================================================
+// 9. 端午节（农历五月初五 — 无雪独立顶栏，碧波江浪、龙舟竞渡、翠绿粽子与白荷）
+// =============================================================================
+
+private fun DrawScope.drawDragonBoatScene(
+    w: Float,
+    h: Float,
+    isDark: Boolean,
+    phase: Float
+) {
+    val waterBaseY = h - 3.dp.toPx()
+    val sceneStartX = 82.dp.toPx()
+    val rightEdge = w - 6.dp.toPx()
+    val sceneW = (rightEdge - sceneStartX).coerceAtLeast(100.dp.toPx())
+
+    // 1. 底部双层碧波江浪（平滑波峰微动）
+    drawRiverWaves(w = w, h = h, baseY = waterBaseY, isDark = isDark, phase = phase)
+
+    // 2. 右上初夏暖阳与微光
+    val sunCenter = Offset(rightEdge - 16.dp.toPx(), 15.dp.toPx())
+    drawCircle(
+        color = Color(0xFFFDE047).copy(alpha = if (isDark) 0.18f else 0.24f),
+        radius = 12.dp.toPx(),
+        center = sunCenter
+    )
+    drawCircle(
+        color = Color(0xFFFACC15).copy(alpha = if (isDark) 0.70f else 0.85f),
+        radius = 5.5.dp.toPx(),
+        center = sunCenter
+    )
+
+    // 3. 乘风破浪的端午小龙舟（中右江面，位于英文祝福下方）
+    val boatBob = sin(phase * 1.6f) * 1.5.dp.toPx()
+    val boatWidth = (sceneW * 0.42f).coerceIn(58.dp.toPx(), 86.dp.toPx())
+    val boatCenterX = rightEdge - boatWidth * 0.56f
+    drawDragonBoat(
+        centerX = boatCenterX,
+        waterY = waterBaseY - 12.dp.toPx() + boatBob,
+        width = boatWidth,
+        phase = phase,
+        isDark = isDark
+    )
+
+    // 4. 左侧水畔荷叶白莲与翠绿粽子
+    if (sceneW >= 110.dp.toPx()) {
+        drawLotusFlower(
+            center = Offset(sceneStartX + 18.dp.toPx(), waterBaseY - 11.dp.toPx()),
+            sizePx = 11.dp.toPx()
+        )
+        drawZongzi(
+            center = Offset(sceneStartX + 42.dp.toPx(), waterBaseY - 8.dp.toPx()),
+            sizePx = 14.dp.toPx()
+        )
+    }
+    drawZongzi(
+        center = Offset(rightEdge - 12.dp.toPx(), waterBaseY - 6.dp.toPx()),
+        sizePx = 11.5.dp.toPx()
+    )
+}
+
+// =============================================================================
+// 10. 中秋节（农历八月十五 — 无雪独立顶栏，金秋满月、玉兔、祥云楼阁、孔明灯与桂花）
+// =============================================================================
+
+private fun DrawScope.drawMidAutumnScene(
+    w: Float,
+    h: Float,
+    isDark: Boolean,
+    phase: Float
+) {
+    val groundY = h - 3.dp.toPx()
+    val sceneStartX = 82.dp.toPx()
+    val rightEdge = w - 6.dp.toPx()
+    val sceneW = (rightEdge - sceneStartX).coerceAtLeast(100.dp.toPx())
+
+    // 1. 底部月夜深靛青坡与祥云带
+    drawAuspiciousClouds(w = w, h = h, groundY = groundY, isDark = isDark)
+
+    // 2. 右上辉光满月 + 飘升孔明灯 + 闪烁星点
+    drawFullMoon(
+        center = Offset(rightEdge - 18.dp.toPx(), 18.dp.toPx()),
+        radius = 9.5.dp.toPx(),
+        moonColor = if (isDark) Color(0xFFFEF08A) else Color(0xFFFBBF24),
+        glowColor = Color(0xFFFDE047).copy(alpha = if (isDark) 0.26f else 0.16f)
+    )
+    drawSkyLantern(
+        center = Offset(rightEdge - 46.dp.toPx(), 17.dp.toPx() + sin(phase * 1.4f) * 1.8.dp.toPx()),
+        width = 7.5.dp.toPx(),
+        height = 10.dp.toPx(),
+        phase = phase,
+        isDark = isDark
+    )
+    val starAlpha = 0.50f + 0.50f * ((sin(phase * 2f) + 1f) * 0.5f)
+    drawFourPointSparkle(
+        center = Offset(rightEdge - 66.dp.toPx(), 14.dp.toPx()),
+        radius = 2.8.dp.toPx(),
+        color = Color(0xFFFEF08A).copy(alpha = starAlpha)
+    )
+
+    // 3. 右下月下古韵飞檐阁楼剪影
+    drawMoonlightPavilion(
+        centerX = rightEdge - 26.dp.toPx(),
+        baseY = groundY - 2.dp.toPx(),
+        width = 36.dp.toPx(),
+        height = 30.dp.toPx(),
+        isDark = isDark
+    )
+
+    // 4. 左侧草坡赏月小玉兔与金桂花枝
+    if (sceneW >= 110.dp.toPx()) {
+        drawJadeRabbit(
+            baseCenter = Offset(sceneStartX + 26.dp.toPx(), groundY - 3.dp.toPx()),
+            heightPx = 19.dp.toPx(),
+            isDark = isDark
+        )
+        drawOsmanthusBranch(
+            base = Offset(sceneStartX + 54.dp.toPx(), groundY - 2.dp.toPx()),
+            heightPx = 15.dp.toPx()
+        )
+    }
+}
+
+// =============================================================================
+// 11. 感恩节（11月第4个周四 — 无雪独立顶栏，金秋丰收草坡、南瓜、麦穗、向日葵与枫叶）
+// =============================================================================
+
+private fun DrawScope.drawThanksgivingScene(
+    w: Float,
+    h: Float,
+    isDark: Boolean,
+    phase: Float
+) {
+    val groundY = h - 3.dp.toPx()
+    val sceneStartX = 82.dp.toPx()
+    val rightEdge = w - 6.dp.toPx()
+    val sceneW = (rightEdge - sceneStartX).coerceAtLeast(100.dp.toPx())
+
+    // 1. 金秋丰收暖琥珀小山坡
+    val hillPath = Path().apply {
+        moveTo(14.dp.toPx(), h)
+        quadraticTo(w * 0.45f, groundY - 12.dp.toPx(), w - 2.dp.toPx(), groundY - 3.dp.toPx())
+        lineTo(w - 2.dp.toPx(), h)
+        close()
+    }
+    drawPath(
+        path = hillPath,
+        brush = Brush.verticalGradient(
+            0f to if (isDark) Color(0xFF92400E).copy(alpha = 0.78f) else Color(0xFFFDBA74).copy(alpha = 0.85f),
+            1f to if (isDark) Color(0xFF451A03).copy(alpha = 0.88f) else Color(0xFFFB923C).copy(alpha = 0.70f),
+            startY = groundY - 11.dp.toPx(),
+            endY = h
+        )
+    )
+
+    // 2. 右上飘落秋日枫叶（红枫、橙枫、金叶随风微摆）
+    drawMapleLeaf(
+        center = Offset(rightEdge - 18.dp.toPx(), 16.dp.toPx() + sin(phase * 1.5f) * 2.dp.toPx()),
+        sizePx = 7.dp.toPx(),
+        color = Color(0xFFEF4444),
+        angleDeg = -18f + sin(phase) * 10f
+    )
+    drawMapleLeaf(
+        center = Offset(rightEdge - 46.dp.toPx(), 23.dp.toPx() + sin(phase * 1.5f + 1.8f) * 1.8.dp.toPx()),
+        sizePx = 5.5.dp.toPx(),
+        color = Color(0xFFF59E0B),
+        angleDeg = 22f - sin(phase) * 12f
+    )
+
+    // 3. 右侧金黄麦穗 + 丰收大小南瓜
+    drawWheatStalks(
+        base = Offset(rightEdge - 44.dp.toPx(), groundY - 3.dp.toPx()),
+        heightPx = 26.dp.toPx(),
+        swayPx = sin(phase * 1.4f) * 1.6.dp.toPx()
+    )
+    drawHarvestPumpkin(
+        center = Offset(rightEdge - 20.dp.toPx(), groundY - 9.dp.toPx()),
+        width = 21.dp.toPx(),
+        height = 16.dp.toPx(),
+        bodyColor = Color(0xFFF97316),
+        ribColor = Color(0xFFC2410C)
+    )
+    drawHarvestPumpkin(
+        center = Offset(rightEdge - 36.dp.toPx(), groundY - 6.dp.toPx()),
+        width = 13.5.dp.toPx(),
+        height = 11.dp.toPx(),
+        bodyColor = Color(0xFFFEF3C7),
+        ribColor = Color(0xFFD97706)
+    )
+
+    // 4. 左侧丰收向日葵与小枫叶点缀
+    if (sceneW >= 110.dp.toPx()) {
+        drawSunflower(
+            base = Offset(sceneStartX + 26.dp.toPx(), groundY - 3.dp.toPx()),
+            stemHeight = 17.dp.toPx()
+        )
+        drawMapleLeaf(
+            center = Offset(sceneStartX + 54.dp.toPx(), groundY - 5.dp.toPx()),
+            sizePx = 5.dp.toPx(),
+            color = Color(0xFFEA580C),
+            angleDeg = -28f
+        )
+    }
+}
+
+// =============================================================================
+// 新增节日专属建筑与道具绘制函数
+// =============================================================================
+
+private fun DrawScope.drawReunionPavilion(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val bodyW = width * 0.74f
+    val leftX = centerX - bodyW * 0.5f
+    val rightX = centerX + bodyW * 0.5f
+    val eaveY = baseY - height * 0.60f
+    val peakY = baseY - height
+    val stepH = 3.5.dp.toPx()
+
+    // 底座台阶
+    drawRoundRect(
+        color = if (isDark) Color(0xFF475569) else Color(0xFF94A3B8),
+        topLeft = Offset(leftX - 3.dp.toPx(), baseY - stepH),
+        size = Size(bodyW + 6.dp.toPx(), stepH),
+        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+    )
+
+    // 暖灯窗棂墙面
+    drawRect(
+        color = if (isDark) Color(0xFF7F1D1D) else Color(0xFF991B1B),
+        topLeft = Offset(leftX + 1.dp.toPx(), eaveY),
+        size = Size(bodyW - 2.dp.toPx(), baseY - stepH - eaveY)
+    )
+    val winW = bodyW * 0.54f
+    val winH = (baseY - stepH - eaveY) * 0.62f
+    val winTop = eaveY + (baseY - stepH - eaveY - winH) * 0.55f
+    drawRoundRect(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFFFFBEB),
+            0.65f to Color(0xFFFDE047),
+            1f to Color(0xFFF59E0B),
+            center = Offset(centerX, winTop + winH * 0.5f),
+            radius = winW
+        ),
+        topLeft = Offset(centerX - winW * 0.5f, winTop),
+        size = Size(winW, winH),
+        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+    )
+    // 窗格十字木棂
+    drawLine(
+        color = Color(0xFF78350F),
+        start = Offset(centerX, winTop),
+        end = Offset(centerX, winTop + winH),
+        strokeWidth = 1.dp.toPx()
+    )
+    drawLine(
+        color = Color(0xFF78350F),
+        start = Offset(centerX - winW * 0.5f, winTop + winH * 0.5f),
+        end = Offset(centerX + winW * 0.5f, winTop + winH * 0.5f),
+        strokeWidth = 1.dp.toPx()
+    )
+
+    // 飞檐屋顶与积雪
+    val roofLeft = centerX - width * 0.54f
+    val roofRight = centerX + width * 0.54f
+    val roof = Path().apply {
+        moveTo(roofLeft, eaveY + 1.dp.toPx())
+        quadraticTo((roofLeft + centerX) * 0.5f, eaveY - 2.dp.toPx(), centerX, peakY)
+        quadraticTo((centerX + roofRight) * 0.5f, eaveY - 2.dp.toPx(), roofRight, eaveY + 1.dp.toPx())
+        lineTo(roofRight - 2.dp.toPx(), eaveY + 3.5.dp.toPx())
+        lineTo(roofLeft + 2.dp.toPx(), eaveY + 3.5.dp.toPx())
+        close()
+    }
+    drawPath(path = roof, color = if (isDark) Color(0xFF991B1B) else Color(0xFFB91C1C))
+    val snowRoof = Path().apply {
+        moveTo(roofLeft - 0.5.dp.toPx(), eaveY + 1.dp.toPx())
+        quadraticTo((roofLeft + centerX) * 0.5f, eaveY - 4.dp.toPx(), centerX, peakY - 2.dp.toPx())
+        quadraticTo((centerX + roofRight) * 0.5f, eaveY - 4.dp.toPx(), roofRight + 0.5.dp.toPx(), eaveY + 1.dp.toPx())
+        quadraticTo((centerX + roofRight) * 0.5f, eaveY - 0.8.dp.toPx(), centerX, peakY + 1.5.dp.toPx())
+        quadraticTo((roofLeft + centerX) * 0.5f, eaveY - 0.8.dp.toPx(), roofLeft - 0.5.dp.toPx(), eaveY + 1.dp.toPx())
+        close()
+    }
+    drawPath(path = snowRoof, color = Color.White.copy(alpha = 0.94f))
+
+    // 檐角双红灯笼
+    val pulse = 0.82f + 0.18f * sin(twinklePhase)
+    drawRedLantern(Offset(leftX - 1.dp.toPx(), eaveY + 6.5.dp.toPx()), 2.8.dp.toPx(), 3.2.dp.toPx(), isDark, pulse)
+    drawRedLantern(Offset(rightX + 1.dp.toPx(), eaveY + 6.5.dp.toPx()), 2.8.dp.toPx(), 3.2.dp.toPx(), isDark, pulse)
+}
+
+private fun DrawScope.drawFestiveArchway(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val span = width * 0.72f
+    val leftX = centerX - span * 0.5f
+    val rightX = centerX + span * 0.5f
+    val beamY = baseY - height * 0.68f
+    val peakY = baseY - height
+
+    // 朱红双柱 + 对联红条
+    val pillarW = 4.dp.toPx()
+    for (px in floatArrayOf(leftX, rightX - pillarW)) {
+        drawRoundRect(
+            color = Color(0xFFB91C1C),
+            topLeft = Offset(px, beamY),
+            size = Size(pillarW, baseY - beamY),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+        drawRect(
+            color = Color(0xFFEF4444),
+            topLeft = Offset(px + 0.8.dp.toPx(), beamY + 6.dp.toPx()),
+            size = Size(pillarW - 1.6.dp.toPx(), (baseY - beamY) * 0.58f)
+        )
+    }
+
+    // 牌坊横梁 + 金字匾额
+    drawRect(
+        color = Color(0xFF991B1B),
+        topLeft = Offset(leftX - 3.dp.toPx(), beamY),
+        size = Size(span + 6.dp.toPx(), 4.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFF59E0B),
+        topLeft = Offset(centerX - 8.dp.toPx(), beamY - 2.dp.toPx()),
+        size = Size(16.dp.toPx(), 6.dp.toPx()),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+
+    // 牌坊飞檐顶 + 积雪
+    val roof = Path().apply {
+        moveTo(centerX - width * 0.54f, beamY + 0.5.dp.toPx())
+        quadraticTo(centerX, peakY - 1.dp.toPx(), centerX + width * 0.54f, beamY + 0.5.dp.toPx())
+        lineTo(centerX + width * 0.46f, beamY + 2.5.dp.toPx())
+        lineTo(centerX - width * 0.46f, beamY + 2.5.dp.toPx())
+        close()
+    }
+    drawPath(path = roof, color = Color(0xFFDC2626))
+    drawOval(
+        color = Color.White.copy(alpha = 0.94f),
+        topLeft = Offset(centerX - width * 0.46f, peakY + 1.dp.toPx()),
+        size = Size(width * 0.92f, 4.dp.toPx())
+    )
+
+    // 中央大红灯笼
+    drawRedLantern(
+        center = Offset(centerX, beamY + 11.dp.toPx()),
+        rx = 4.0.dp.toPx(),
+        ry = 4.6.dp.toPx(),
+        isDark = isDark,
+        pulse = 0.85f + 0.15f * sin(twinklePhase)
+    )
+}
+
+private fun DrawScope.drawLanternViewingRack(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val span = width * 0.80f
+    val leftX = centerX - span * 0.5f
+    val rightX = centerX + span * 0.5f
+    val beamY = baseY - height * 0.72f
+
+    // 底座与双木柱
+    val pillarW = 3.4.dp.toPx()
+    val woodColor = if (isDark) Color(0xFF78350F) else Color(0xFF92400E)
+    drawRoundRect(
+        color = woodColor,
+        topLeft = Offset(leftX, beamY),
+        size = Size(pillarW, baseY - beamY),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+    drawRoundRect(
+        color = woodColor,
+        topLeft = Offset(rightX - pillarW, beamY),
+        size = Size(pillarW, baseY - beamY),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+    // 顶部横梁与积雪
+    drawRoundRect(
+        color = Color(0xFFB91C1C),
+        topLeft = Offset(leftX - 4.dp.toPx(), beamY - 2.dp.toPx()),
+        size = Size(span + 8.dp.toPx(), 4.dp.toPx()),
+        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.94f),
+        topLeft = Offset(leftX - 3.dp.toPx(), beamY - 3.8.dp.toPx()),
+        size = Size(span + 6.dp.toPx(), 2.4.dp.toPx()),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+
+    // 悬垂三盏宫灯
+    val xs = floatArrayOf(centerX - span * 0.28f, centerX, centerX + span * 0.28f)
+    for (i in xs.indices) {
+        val lx = xs[i]
+        val ly = beamY + (if (i == 1) 13.dp.toPx() else 10.dp.toPx())
+        drawLine(
+            color = Color(0xFFFACC15),
+            start = Offset(lx, beamY + 2.dp.toPx()),
+            end = Offset(lx, ly - 4.dp.toPx()),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawRedLantern(
+            center = Offset(lx, ly),
+            rx = if (i == 1) 4.4.dp.toPx() else 3.4.dp.toPx(),
+            ry = if (i == 1) 5.0.dp.toPx() else 4.0.dp.toPx(),
+            isDark = isDark,
+            pulse = 0.80f + 0.20f * sin(twinklePhase + i * 1.1f),
+            isPalace = true
+        )
+    }
+}
+
+private fun DrawScope.drawFirecrackerString(
+    topAnchor: Offset,
+    lengthPx: Float,
+    phase: Float
+) {
+    drawLine(
+        color = Color(0xFFFACC15),
+        start = topAnchor,
+        end = Offset(topAnchor.x, topAnchor.y + lengthPx),
+        strokeWidth = 1.2.dp.toPx()
+    )
+    val count = 5
+    for (i in 0 until count) {
+        val fy = topAnchor.y + 4.dp.toPx() + i * (lengthPx - 6.dp.toPx()) / count
+        val sign = if (i % 2 == 0) -1f else 1f
+        rotate(degrees = sign * 24f, pivot = Offset(topAnchor.x + sign * 2.dp.toPx(), fy)) {
+            drawRoundRect(
+                color = Color(0xFFDC2626),
+                topLeft = Offset(topAnchor.x + sign * 0.5.dp.toPx(), fy - 1.5.dp.toPx()),
+                size = Size(5.5.dp.toPx(), 2.6.dp.toPx()),
+                cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx())
+            )
+            drawRect(
+                color = Color(0xFFFDE047),
+                topLeft = Offset(topAnchor.x + sign * 0.5.dp.toPx(), fy - 1.5.dp.toPx()),
+                size = Size(1.3.dp.toPx(), 2.6.dp.toPx())
+            )
+        }
+    }
+    val sparkAlpha = 0.55f + 0.45f * sin(phase * 3f)
+    drawFourPointSparkle(
+        center = Offset(topAnchor.x, topAnchor.y + lengthPx + 1.dp.toPx()),
+        radius = 3.5.dp.toPx(),
+        color = Color(0xFFFDE047).copy(alpha = sparkAlpha)
+    )
+}
+
+private fun DrawScope.drawGoldIngot(
+    center: Offset,
+    width: Float,
+    height: Float
+) {
+    val boat = Path().apply {
+        moveTo(center.x - width * 0.50f, center.y - height * 0.25f)
+        quadraticTo(center.x, center.y + height * 0.15f, center.x + width * 0.50f, center.y - height * 0.25f)
+        lineTo(center.x + width * 0.34f, center.y + height * 0.50f)
+        lineTo(center.x - width * 0.34f, center.y + height * 0.50f)
+        close()
+    }
+    drawPath(
+        path = boat,
+        brush = Brush.horizontalGradient(
+            0f to Color(0xFFD97706),
+            0.5f to Color(0xFFFDE047),
+            1f to Color(0xFFB45309),
+            startX = center.x - width * 0.5f,
+            endX = center.x + width * 0.5f
+        )
+    )
+    drawOval(
+        brush = Brush.verticalGradient(
+            0f to Color(0xFFFEF08A),
+            1f to Color(0xFFF59E0B),
+            startY = center.y - height * 0.55f,
+            endY = center.y + height * 0.05f
+        ),
+        topLeft = Offset(center.x - width * 0.24f, center.y - height * 0.55f),
+        size = Size(width * 0.48f, height * 0.58f)
+    )
+}
+
+private fun DrawScope.drawRedEnvelopeProp(
+    bottomCenter: Offset,
+    width: Float,
+    height: Float
+) {
+    val top = bottomCenter.y - height
+    val left = bottomCenter.x - width * 0.5f
+    drawRoundRect(
+        color = Color(0xFFDC2626),
+        topLeft = Offset(left, top),
+        size = Size(width, height),
+        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+    )
+    val flap = Path().apply {
+        moveTo(left, top)
+        lineTo(bottomCenter.x, top + height * 0.34f)
+        lineTo(left + width, top)
+    }
+    drawPath(
+        path = flap,
+        color = Color(0xFFFDE047),
+        style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawCircle(
+        color = Color(0xFFFACC15),
+        radius = 1.6.dp.toPx(),
+        center = Offset(bottomCenter.x, top + height * 0.44f)
+    )
+}
+
+private fun DrawScope.drawLuckyPouch(
+    centerX: Float,
+    baseY: Float,
+    sizePx: Float
+) {
+    drawOval(
+        brush = Brush.verticalGradient(
+            0f to Color(0xFFEF4444),
+            1f to Color(0xFF991B1B),
+            startY = baseY - sizePx * 0.85f,
+            endY = baseY
+        ),
+        topLeft = Offset(centerX - sizePx * 0.48f, baseY - sizePx * 0.82f),
+        size = Size(sizePx * 0.96f, sizePx * 0.82f)
+    )
+    val topFrill = Path().apply {
+        moveTo(centerX - sizePx * 0.30f, baseY - sizePx * 1.05f)
+        lineTo(centerX + sizePx * 0.30f, baseY - sizePx * 1.05f)
+        lineTo(centerX + sizePx * 0.16f, baseY - sizePx * 0.78f)
+        lineTo(centerX - sizePx * 0.16f, baseY - sizePx * 0.78f)
+        close()
+    }
+    drawPath(path = topFrill, color = Color(0xFFDC2626))
+    drawRoundRect(
+        color = Color(0xFFFACC15),
+        topLeft = Offset(centerX - sizePx * 0.22f, baseY - sizePx * 0.82f),
+        size = Size(sizePx * 0.44f, 1.8.dp.toPx()),
+        cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx())
+    )
+    drawCircle(
+        color = Color(0xFFFDE047),
+        radius = sizePx * 0.13f,
+        center = Offset(centerX, baseY - sizePx * 0.42f)
+    )
+}
+
+private fun DrawScope.drawTangyuanBowl(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float
+) {
+    // 热腾汤圆白球
+    for (dx in floatArrayOf(-0.24f, 0f, 0.24f)) {
+        drawCircle(
+            color = Color.White,
+            radius = 2.4.dp.toPx(),
+            center = Offset(centerX + width * dx, baseY - height * 0.76f)
+        )
+    }
+    // 喜庆红瓷碗身
+    val bowl = Path().apply {
+        moveTo(centerX - width * 0.50f, baseY - height * 0.75f)
+        lineTo(centerX + width * 0.50f, baseY - height * 0.75f)
+        cubicTo(
+            centerX + width * 0.46f, baseY - height * 0.10f,
+            centerX + width * 0.28f, baseY,
+            centerX + width * 0.24f, baseY
+        )
+        lineTo(centerX - width * 0.24f, baseY)
+        cubicTo(
+            centerX - width * 0.28f, baseY,
+            centerX - width * 0.46f, baseY - height * 0.10f,
+            centerX - width * 0.50f, baseY - height * 0.75f
+        )
+        close()
+    }
+    drawPath(path = bowl, color = Color(0xFFDC2626))
+    drawLine(
+        color = Color(0xFFFACC15),
+        start = Offset(centerX - width * 0.46f, baseY - height * 0.68f),
+        end = Offset(centerX + width * 0.46f, baseY - height * 0.68f),
+        strokeWidth = 1.dp.toPx()
+    )
+}
+
+private fun DrawScope.drawRiverWaves(
+    w: Float,
+    h: Float,
+    baseY: Float,
+    isDark: Boolean,
+    phase: Float
+) {
+    val shift = sin(phase) * 5.dp.toPx()
+    val backWave = Path().apply {
+        moveTo(14.dp.toPx(), h)
+        lineTo(14.dp.toPx(), baseY - 9.dp.toPx())
+        var x = 14.dp.toPx()
+        val seg = 28.dp.toPx()
+        while (x < w) {
+            quadraticTo(x + seg * 0.5f + shift, baseY - 14.dp.toPx(), x + seg, baseY - 9.dp.toPx())
+            x += seg
+        }
+        lineTo(w - 2.dp.toPx(), h)
+        close()
+    }
+    drawPath(
+        path = backWave,
+        brush = Brush.verticalGradient(
+            0f to if (isDark) Color(0xFF0E7490).copy(alpha = 0.75f) else Color(0xFF38BDF8).copy(alpha = 0.78f),
+            1f to if (isDark) Color(0xFF164E63).copy(alpha = 0.88f) else Color(0xFF0284C7).copy(alpha = 0.75f),
+            startY = baseY - 14.dp.toPx(),
+            endY = h
+        )
+    )
+    val frontWave = Path().apply {
+        moveTo(14.dp.toPx(), h)
+        lineTo(14.dp.toPx(), baseY - 4.dp.toPx())
+        var x = 14.dp.toPx()
+        val seg = 24.dp.toPx()
+        while (x < w) {
+            quadraticTo(x + seg * 0.5f - shift, baseY - 8.dp.toPx(), x + seg, baseY - 4.dp.toPx())
+            x += seg
+        }
+        lineTo(w - 2.dp.toPx(), h)
+        close()
+    }
+    drawPath(
+        path = frontWave,
+        color = if (isDark) Color(0xFF155E75).copy(alpha = 0.85f) else Color(0xFF0EA5E9).copy(alpha = 0.65f)
+    )
+}
+
+private fun DrawScope.drawDragonBoat(
+    centerX: Float,
+    waterY: Float,
+    width: Float,
+    phase: Float,
+    isDark: Boolean
+) {
+    val hullLeft = centerX - width * 0.42f
+    val hullRight = centerX + width * 0.44f
+    // 船体
+    val hull = Path().apply {
+        moveTo(hullLeft, waterY - 4.dp.toPx())
+        quadraticTo(centerX, waterY + 3.dp.toPx(), hullRight, waterY - 5.dp.toPx())
+        lineTo(hullRight - 5.dp.toPx(), waterY + 4.dp.toPx())
+        lineTo(hullLeft + 5.dp.toPx(), waterY + 4.dp.toPx())
+        close()
+    }
+    drawPath(path = hull, color = Color(0xFF0F766E))
+    drawLine(
+        color = Color(0xFFFACC15),
+        start = Offset(hullLeft + 4.dp.toPx(), waterY - 1.dp.toPx()),
+        end = Offset(hullRight - 4.dp.toPx(), waterY - 1.5.dp.toPx()),
+        strokeWidth = 1.3.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+
+    // 龙头翘首（左侧朝向）
+    val head = Path().apply {
+        moveTo(hullLeft + 3.dp.toPx(), waterY)
+        quadraticTo(hullLeft - 7.dp.toPx(), waterY - 4.dp.toPx(), hullLeft - 6.dp.toPx(), waterY - 11.dp.toPx())
+        lineTo(hullLeft + 1.dp.toPx(), waterY - 9.dp.toPx())
+        lineTo(hullLeft + 5.dp.toPx(), waterY - 3.dp.toPx())
+        close()
+    }
+    drawPath(path = head, color = Color(0xFFDC2626))
+    drawCircle(color = Color(0xFFFDE047), radius = 1.4.dp.toPx(), center = Offset(hullLeft - 4.dp.toPx(), waterY - 9.dp.toPx()))
+    // 龙尾彩旗
+    drawLine(
+        color = Color(0xFF78350F),
+        start = Offset(hullRight - 3.dp.toPx(), waterY - 3.dp.toPx()),
+        end = Offset(hullRight + 1.dp.toPx(), waterY - 15.dp.toPx()),
+        strokeWidth = 1.3.dp.toPx()
+    )
+    val flag = Path().apply {
+        moveTo(hullRight + 1.dp.toPx(), waterY - 15.dp.toPx())
+        lineTo(hullRight + 9.dp.toPx(), waterY - 12.dp.toPx() + sin(phase * 2f) * 1.2.dp.toPx())
+        lineTo(hullRight + 0.5.dp.toPx(), waterY - 9.dp.toPx())
+        close()
+    }
+    drawPath(path = flag, color = if (isDark) Color(0xFF2DD4BF) else Color(0xFF14B8A6))
+
+    // 船鼓与动态船桨
+    drawRoundRect(
+        color = Color(0xFFB91C1C),
+        topLeft = Offset(hullLeft + 9.dp.toPx(), waterY - 7.dp.toPx()),
+        size = Size(5.5.dp.toPx(), 5.dp.toPx()),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+    val paddleSwing = sin(phase * 2f) * 10f
+    for (k in 0..2) {
+        val px = centerX - width * 0.14f + k * width * 0.14f
+        rotate(degrees = 24f + paddleSwing, pivot = Offset(px, waterY - 1.dp.toPx())) {
+            drawLine(
+                color = Color(0xFFF59E0B),
+                start = Offset(px, waterY - 4.dp.toPx()),
+                end = Offset(px - 2.dp.toPx(), waterY + 8.dp.toPx()),
+                strokeWidth = 1.4.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawZongzi(
+    center: Offset,
+    sizePx: Float
+) {
+    val tri = Path().apply {
+        moveTo(center.x, center.y - sizePx * 0.52f)
+        quadraticTo(center.x + sizePx * 0.54f, center.y + sizePx * 0.18f, center.x + sizePx * 0.44f, center.y + sizePx * 0.42f)
+        quadraticTo(center.x, center.y + sizePx * 0.54f, center.x - sizePx * 0.44f, center.y + sizePx * 0.42f)
+        quadraticTo(center.x - sizePx * 0.54f, center.y + sizePx * 0.18f, center.x, center.y - sizePx * 0.52f)
+        close()
+    }
+    drawPath(
+        path = tri,
+        brush = Brush.verticalGradient(
+            0f to Color(0xFF4ADE80),
+            1f to Color(0xFF15803D),
+            startY = center.y - sizePx * 0.52f,
+            endY = center.y + sizePx * 0.50f
+        )
+    )
+    // 金色捆绳
+    drawLine(
+        color = Color(0xFFFDE047),
+        start = Offset(center.x - sizePx * 0.25f, center.y - sizePx * 0.05f),
+        end = Offset(center.x + sizePx * 0.30f, center.y + sizePx * 0.32f),
+        strokeWidth = 1.1.dp.toPx()
+    )
+    drawLine(
+        color = Color(0xFFFDE047),
+        start = Offset(center.x + sizePx * 0.22f, center.y - sizePx * 0.08f),
+        end = Offset(center.x - sizePx * 0.28f, center.y + sizePx * 0.35f),
+        strokeWidth = 1.1.dp.toPx()
+    )
+}
+
+private fun DrawScope.drawLotusFlower(
+    center: Offset,
+    sizePx: Float
+) {
+    // 碧绿荷叶
+    drawOval(
+        color = Color(0xFF16A34A),
+        topLeft = Offset(center.x - sizePx * 0.72f, center.y + sizePx * 0.12f),
+        size = Size(sizePx * 1.44f, sizePx * 0.48f)
+    )
+    // 玉白花瓣
+    for (angle in floatArrayOf(-30f, 0f, 30f)) {
+        rotate(degrees = angle, pivot = Offset(center.x, center.y + sizePx * 0.20f)) {
+            drawOval(
+                color = Color(0xFFFFFBEB),
+                topLeft = Offset(center.x - sizePx * 0.18f, center.y - sizePx * 0.45f),
+                size = Size(sizePx * 0.36f, sizePx * 0.65f)
+            )
+        }
+    }
+    drawCircle(
+        color = Color(0xFFFACC15),
+        radius = sizePx * 0.14f,
+        center = Offset(center.x, center.y - sizePx * 0.05f)
+    )
+}
+
+private fun DrawScope.drawAuspiciousClouds(
+    w: Float,
+    h: Float,
+    groundY: Float,
+    isDark: Boolean
+) {
+    val hillPath = Path().apply {
+        moveTo(14.dp.toPx(), h)
+        quadraticTo(w * 0.46f, groundY - 12.dp.toPx(), w - 2.dp.toPx(), groundY - 3.dp.toPx())
+        lineTo(w - 2.dp.toPx(), h)
+        close()
+    }
+    drawPath(
+        path = hillPath,
+        brush = Brush.verticalGradient(
+            0f to if (isDark) Color(0xFF312E81).copy(alpha = 0.85f) else Color(0xFF4F46E5).copy(alpha = 0.65f),
+            1f to if (isDark) Color(0xFF1E1B4B).copy(alpha = 0.92f) else Color(0xFF3730A3).copy(alpha = 0.82f),
+            startY = groundY - 11.dp.toPx(),
+            endY = h
+        )
+    )
+    // 浅金祥云卷
+    val cloudColor = Color(0xFFFEF3C7).copy(alpha = if (isDark) 0.22f else 0.35f)
+    drawOval(color = cloudColor, topLeft = Offset(w * 0.45f, groundY - 13.dp.toPx()), size = Size(22.dp.toPx(), 7.dp.toPx()))
+    drawOval(color = cloudColor, topLeft = Offset(w * 0.49f, groundY - 16.dp.toPx()), size = Size(14.dp.toPx(), 7.dp.toPx()))
+}
+
+private fun DrawScope.drawMoonlightPavilion(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float,
+    isDark: Boolean
+) {
+    val silColor = if (isDark) Color(0xFF1E1B4B) else Color(0xFF312E81)
+    val bodyW = width * 0.68f
+    val eaveY = baseY - height * 0.56f
+    drawRect(
+        color = silColor,
+        topLeft = Offset(centerX - bodyW * 0.5f, eaveY),
+        size = Size(bodyW, baseY - eaveY)
+    )
+    // 暖黄月夜轩窗
+    drawRoundRect(
+        color = Color(0xFFFDE047).copy(alpha = 0.85f),
+        topLeft = Offset(centerX - bodyW * 0.22f, eaveY + 3.dp.toPx()),
+        size = Size(bodyW * 0.44f, (baseY - eaveY) * 0.55f),
+        cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+    )
+    val roof = Path().apply {
+        moveTo(centerX - width * 0.52f, eaveY + 1.dp.toPx())
+        quadraticTo(centerX, baseY - height, centerX + width * 0.52f, eaveY + 1.dp.toPx())
+        close()
+    }
+    drawPath(path = roof, color = silColor)
+}
+
+private fun DrawScope.drawJadeRabbit(
+    baseCenter: Offset,
+    heightPx: Float,
+    isDark: Boolean
+) {
+    val bodyR = heightPx * 0.30f
+    val headR = heightPx * 0.21f
+    val bodyCenter = Offset(baseCenter.x, baseCenter.y - bodyR)
+    val headCenter = Offset(baseCenter.x + bodyR * 0.4f, bodyCenter.y - bodyR * 0.8f)
+    val furColor = Color(0xFFFFFBEB)
+    val outline = if (isDark) Color(0xFF93C5FD).copy(alpha = 0.45f) else Color(0xFF4F46E5).copy(alpha = 0.30f)
+
+    drawCircle(color = furColor, radius = bodyR * 0.36f, center = Offset(baseCenter.x - bodyR * 0.9f, bodyCenter.y + bodyR * 0.2f))
+    drawOval(color = furColor, topLeft = Offset(bodyCenter.x - bodyR, bodyCenter.y - bodyR * 0.85f), size = Size(bodyR * 1.9f, bodyR * 1.7f))
+    drawCircle(color = furColor, radius = headR, center = headCenter)
+    drawCircle(color = outline, radius = headR, center = headCenter, style = Stroke(0.7.dp.toPx()))
+    for (angle in floatArrayOf(-14f, 12f)) {
+        rotate(degrees = angle, pivot = Offset(headCenter.x, headCenter.y - headR * 0.7f)) {
+            drawOval(
+                color = furColor,
+                topLeft = Offset(headCenter.x - headR * 0.25f, headCenter.y - headR * 2.3f),
+                size = Size(headR * 0.50f, headR * 1.6f)
+            )
+            drawOval(
+                color = Color(0xFFF9A8D4),
+                topLeft = Offset(headCenter.x - headR * 0.12f, headCenter.y - headR * 2.0f),
+                size = Size(headR * 0.24f, headR * 1.1f)
+            )
+        }
+    }
+    drawCircle(color = Color(0xFFEF4444), radius = 0.9.dp.toPx(), center = Offset(headCenter.x + headR * 0.38f, headCenter.y - headR * 0.12f))
+}
+
+private fun DrawScope.drawOsmanthusBranch(
+    base: Offset,
+    heightPx: Float
+) {
+    val tip = Offset(base.x + 4.dp.toPx(), base.y - heightPx)
+    drawLine(
+        color = Color(0xFF78350F),
+        start = base,
+        end = tip,
+        strokeWidth = 1.4.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    for (p in arrayOf(
+        Offset(base.x + 1.dp.toPx(), base.y - heightPx * 0.45f),
+        Offset(base.x + 3.dp.toPx(), base.y - heightPx * 0.75f),
+        tip
+    )) {
+        drawCircle(color = Color(0xFFFBBF24), radius = 1.6.dp.toPx(), center = p)
+        drawCircle(color = Color(0xFFFEF08A), radius = 1.1.dp.toPx(), center = Offset(p.x - 1.8.dp.toPx(), p.y - 1.dp.toPx()))
+    }
+}
+
+private fun DrawScope.drawHarvestPumpkin(
+    center: Offset,
+    width: Float,
+    height: Float,
+    bodyColor: Color,
+    ribColor: Color
+) {
+    drawRoundRect(
+        color = Color(0xFF15803D),
+        topLeft = Offset(center.x - 1.3.dp.toPx(), center.y - height * 0.64f),
+        size = Size(2.6.dp.toPx(), height * 0.24f),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+    drawOval(
+        color = bodyColor,
+        topLeft = Offset(center.x - width * 0.5f, center.y - height * 0.5f),
+        size = Size(width, height)
+    )
+    drawOval(
+        color = ribColor.copy(alpha = 0.55f),
+        topLeft = Offset(center.x - width * 0.26f, center.y - height * 0.49f),
+        size = Size(width * 0.52f, height * 0.98f),
+        style = Stroke(width = 1.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawWheatStalks(
+    base: Offset,
+    heightPx: Float,
+    swayPx: Float
+) {
+    for (offsetAngle in floatArrayOf(-12f, 4f)) {
+        val tip = Offset(base.x + offsetAngle * 0.3f + swayPx, base.y - heightPx)
+        drawLine(
+            color = Color(0xFFD97706),
+            start = base,
+            end = tip,
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        for (i in 0..3) {
+            val gy = tip.y + i * 3.dp.toPx()
+            val gx = tip.x - i * swayPx * 0.15f
+            drawOval(color = Color(0xFFFACC15), topLeft = Offset(gx - 2.2.dp.toPx(), gy), size = Size(2.2.dp.toPx(), 1.5.dp.toPx()))
+            drawOval(color = Color(0xFFF59E0B), topLeft = Offset(gx + 0.5.dp.toPx(), gy), size = Size(2.2.dp.toPx(), 1.5.dp.toPx()))
+        }
+    }
+}
+
+private fun DrawScope.drawMapleLeaf(
+    center: Offset,
+    sizePx: Float,
+    color: Color,
+    angleDeg: Float
+) {
+    rotate(degrees = angleDeg, pivot = center) {
+        val leaf = Path().apply {
+            moveTo(center.x, center.y - sizePx * 0.7f)
+            lineTo(center.x + sizePx * 0.25f, center.y - sizePx * 0.2f)
+            lineTo(center.x + sizePx * 0.72f, center.y - sizePx * 0.25f)
+            lineTo(center.x + sizePx * 0.35f, center.y + sizePx * 0.15f)
+            lineTo(center.x + sizePx * 0.45f, center.y + sizePx * 0.55f)
+            lineTo(center.x, center.y + sizePx * 0.30f)
+            lineTo(center.x - sizePx * 0.45f, center.y + sizePx * 0.55f)
+            lineTo(center.x - sizePx * 0.35f, center.y + sizePx * 0.15f)
+            lineTo(center.x - sizePx * 0.72f, center.y - sizePx * 0.25f)
+            lineTo(center.x - sizePx * 0.25f, center.y - sizePx * 0.2f)
+            close()
+        }
+        drawPath(path = leaf, color = color)
+        drawLine(
+            color = color.copy(alpha = 0.85f),
+            start = Offset(center.x, center.y + sizePx * 0.3f),
+            end = Offset(center.x, center.y + sizePx * 0.85f),
+            strokeWidth = 0.9.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawSunflower(
+    base: Offset,
+    stemHeight: Float
+) {
+    val head = Offset(base.x, base.y - stemHeight)
+    drawLine(
+        color = Color(0xFF15803D),
+        start = base,
+        end = head,
+        strokeWidth = 1.5.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    for (i in 0 until 8) {
+        val a = i * 2f * PI.toFloat() / 8f
+        drawCircle(
+            color = Color(0xFFFACC15),
+            radius = 1.9.dp.toPx(),
+            center = Offset(head.x + cos(a) * 3.0.dp.toPx(), head.y + sin(a) * 3.0.dp.toPx())
+        )
+    }
+    drawCircle(color = Color(0xFF78350F), radius = 2.2.dp.toPx(), center = head)
 }

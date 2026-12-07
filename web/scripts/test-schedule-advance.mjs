@@ -50,9 +50,16 @@ assert.equal(adv3.hasNextWeek, false);
 
 // Festival tests: fixed & dynamic dates
 assert.equal(resolveFestivalTheme(new Date(2026, 0, 1))?.id, 'new_year');
+assert.equal(resolveFestivalTheme(new Date(2026, 1, 16))?.id, 'chuxi');
+assert.equal(resolveFestivalTheme(new Date(2026, 1, 17))?.id, 'spring_festival');
+assert.equal(resolveFestivalTheme(new Date(2026, 2, 3))?.id, 'lantern_festival');
 assert.equal(resolveFestivalTheme(new Date(2026, 3, 5))?.id, 'easter');
 assert.equal(resolveFestivalTheme(new Date(2027, 2, 28))?.id, 'easter');
+assert.equal(resolveFestivalTheme(new Date(2026, 5, 19))?.id, 'dragon_boat');
+assert.equal(resolveFestivalTheme(new Date(2026, 8, 25))?.id, 'mid_autumn');
 assert.equal(resolveFestivalTheme(new Date(2026, 9, 31))?.id, 'halloween');
+assert.equal(resolveFestivalTheme(new Date(2026, 10, 26))?.id, 'thanksgiving');
+assert.equal(resolveFestivalTheme(new Date(2027, 10, 25))?.id, 'thanksgiving');
 assert.equal(resolveFestivalTheme(new Date(2026, 11, 24))?.id, 'christmas_eve');
 assert.equal(resolveFestivalTheme(new Date(2026, 11, 25))?.id, 'christmas');
 assert.equal(resolveFestivalTheme(new Date(2026, 11, 26)), null);

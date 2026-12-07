@@ -614,6 +614,12 @@ import holidayChristmasEveImg from '@/assets/holiday-christmas-eve.webp';
 import holidayNewYearImg from '@/assets/holiday-new-year.webp';
 import holidayEasterImg from '@/assets/holiday-easter.webp';
 import holidayHalloweenImg from '@/assets/holiday-halloween.webp';
+import holidayChuxiImg from '@/assets/holiday-chuxi.webp';
+import holidaySpringFestivalImg from '@/assets/holiday-spring-festival.webp';
+import holidayLanternFestivalImg from '@/assets/holiday-lantern-festival.webp';
+import holidayDragonBoatImg from '@/assets/holiday-dragon-boat.webp';
+import holidayMidAutumnImg from '@/assets/holiday-mid-autumn.webp';
+import holidayThanksgivingImg from '@/assets/holiday-thanksgiving.webp';
 
 defineEmits(['navigate']);
 
@@ -742,8 +748,14 @@ const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses
 const activeFestival = computed(() => scheduleAdvance.value.activeFestival);
 const FESTIVAL_IMAGES = {
   new_year: holidayNewYearImg,
+  chuxi: holidayChuxiImg,
+  spring_festival: holidaySpringFestivalImg,
+  lantern_festival: holidayLanternFestivalImg,
   easter: holidayEasterImg,
+  dragon_boat: holidayDragonBoatImg,
+  mid_autumn: holidayMidAutumnImg,
   halloween: holidayHalloweenImg,
+  thanksgiving: holidayThanksgivingImg,
   christmas_eve: holidayChristmasEveImg,
   christmas: holidayChristmasImg
 };
