@@ -60,6 +60,7 @@ func main() {
 
 	feedbackRepo := repository.NewFeedbackRepository(db)
 	adminRepo := repository.NewAdminRepository(db)
+	settingsRepo := repository.NewSettingsRepository(db)
 
 	// SMTP 未配置时返回 nil，管理端「回复邮件」自动降级为不可用
 	mailClient := mailer.New(mailer.Config{
@@ -80,6 +81,7 @@ func main() {
 
 	feedbackService := service.NewFeedbackService(feedbackRepo, mailClient, cfg.ReplyTemplates, notifyEmail)
 	adminService := service.NewAdminService(adminRepo, cfg.JWTSecret, cfg.JWTTTL)
+	oauthSettingsService := service.NewOAuthSettingsService(settingsRepo)
 
 	limiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.FeedbackRules...)
 	loginLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.LoginRules...)
@@ -89,10 +91,11 @@ func main() {
 	}
 
 	engine := router.New(router.Deps{
-		Config:       cfg,
-		Feedback:     feedbackService,
-		Admins:       adminService,
-		AdminRepo:    adminRepo,
+		Config:        cfg,
+		Feedback:      feedbackService,
+		Admins:        adminService,
+		OAuthSettings: oauthSettingsService,
+		AdminRepo:     adminRepo,
 		Limiter:      limiter,
 		LoginLimiter: loginLimiter,
 		HealthCheck: func(ctx context.Context) error {

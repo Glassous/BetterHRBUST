@@ -220,11 +220,53 @@ func WriteUninstallEntry(scope Scope, dir, version string) error {
 }
 
 // RemoveUninstallEntry 删除两种范围的卸载注册表项。
+// RemoveUninstallEntry 清理所有安装范围下的卸载注册表项与自定义协议注册。
 func RemoveUninstallEntry() {
 	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
 		for _, key := range []string{uninstallKey, uninstallKeyWow} {
 			_ = registry.DeleteKey(root, key)
 		}
+	}
+	UnregisterURLProtocol()
+}
+
+// RegisterURLProtocol 注册 betterhrbust:// 自定义 URL Scheme。
+func RegisterURLProtocol(scope Scope, exePath string) error {
+	exePath = strings.TrimSpace(exePath)
+	if exePath == "" {
+		return fmt.Errorf("可执行文件路径为空")
+	}
+	root := scope.root()
+	baseKey, _, err := registry.CreateKey(root, `Software\Classes\betterhrbust`, registry.SET_VALUE|registry.QUERY_VALUE)
+	if err != nil {
+		return err
+	}
+	_ = baseKey.SetStringValue("", "URL:BetterHRBUST Protocol")
+	_ = baseKey.SetStringValue("URL Protocol", "")
+	baseKey.Close()
+
+	iconKey, _, err := registry.CreateKey(root, `Software\Classes\betterhrbust\DefaultIcon`, registry.SET_VALUE)
+	if err == nil {
+		_ = iconKey.SetStringValue("", fmt.Sprintf(`"%s",0`, exePath))
+		iconKey.Close()
+	}
+
+	cmdKey, _, err := registry.CreateKey(root, `Software\Classes\betterhrbust\shell\open\command`, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer cmdKey.Close()
+	return cmdKey.SetStringValue("", fmt.Sprintf(`"%s" "%%1"`, exePath))
+}
+
+// UnregisterURLProtocol 清理 betterhrbust:// 自定义 URL Scheme 注册。
+func UnregisterURLProtocol() {
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open\command`)
+		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open`)
+		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell`)
+		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\DefaultIcon`)
+		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust`)
 	}
 }
 

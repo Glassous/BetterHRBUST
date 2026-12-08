@@ -71,7 +71,13 @@ func (p installPlan) ops(payload *payload, warn *string) []installOp {
 		return wininstall.CreateShortcuts(p.Scope, p.Dir, p.DesktopShortcut)
 	}})
 	ops = append(ops, installOp{Title: "注册应用信息", Run: func() error {
-		return wininstall.WriteUninstallEntry(p.Scope, p.Dir, version)
+		if err := wininstall.WriteUninstallEntry(p.Scope, p.Dir, version); err != nil {
+			return err
+		}
+		if err := wininstall.RegisterURLProtocol(p.Scope, filepath.Join(p.Dir, wininstall.AppName+".exe")); err != nil {
+			*warn = "自定义协议注册失败：" + err.Error()
+		}
+		return nil
 	}})
 	if p.AddPath && (p.CLI || p.TUI) {
 		scope := p.Scope

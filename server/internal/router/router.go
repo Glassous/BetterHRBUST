@@ -35,9 +35,10 @@ var (
 // Deps 路由依赖集合。
 type Deps struct {
 	Config       config.Config
-	Feedback     *service.FeedbackService
-	Admins       *service.AdminService
-	AdminRepo    *repository.AdminRepository
+	Feedback      *service.FeedbackService
+	Admins        *service.AdminService
+	OAuthSettings *service.OAuthSettingsService
+	AdminRepo     *repository.AdminRepository
 	Limiter      *middleware.RateLimiter
 	LoginLimiter *middleware.RateLimiter
 	// HealthCheck 探活依赖，为空时 /api/healthz 仅返回进程存活。
@@ -68,6 +69,10 @@ func New(deps Deps) *gin.Engine {
 	authHandler := handler.NewAdminAuthHandler(deps.Admins)
 	userHandler := handler.NewAdminUserHandler(deps.Admins)
 	feedbackHandler := handler.NewAdminFeedbackHandler(deps.Feedback)
+	var oauthHandler *handler.OAuthSettingsHandler
+	if deps.OAuthSettings != nil {
+		oauthHandler = handler.NewOAuthSettingsHandler(deps.OAuthSettings)
+	}
 
 	api := engine.Group("/api")
 
@@ -77,6 +82,9 @@ func New(deps Deps) *gin.Engine {
 		deps.Limiter.Middleware("feedback", nil),
 		publicHandler.SubmitFeedback,
 	)
+	if oauthHandler != nil {
+		api.GET("/oauth/trusted-origins", oauthHandler.PublicListTrustedOrigins)
+	}
 
 	// ---------------- 管理端接口 ----------------
 	adminGroup := api.Group("/admin")
@@ -97,6 +105,10 @@ func New(deps Deps) *gin.Engine {
 	authorized.DELETE("/feedback/:id", feedbackHandler.Delete)
 	// 快捷回复文案独立成枝，避免与 /feedback/:id 在同一层级产生路由冲突
 	authorized.GET("/reply-templates", feedbackHandler.ReplyTemplates)
+	if oauthHandler != nil {
+		authorized.GET("/oauth/trusted-origins", oauthHandler.AdminGetTrustedOrigins)
+		authorized.PUT("/oauth/trusted-origins", oauthHandler.AdminUpdateTrustedOrigins)
+	}
 
 	superOnly := authorized.Group("")
 	superOnly.Use(middleware.RequireSuper())

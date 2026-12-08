@@ -235,6 +235,43 @@ func (s *Service) personalInfo(ctx context.Context) (Profile, error) {
 	return parsePersonalInfo(response.HTML), nil
 }
 
+// StudentIdentity 是对外身份授权（类 OAuth）允许披露的非敏感学籍信息。
+// 绝不包含姓名、身份证号、手机号、邮箱、地址、照片、密码或教务 Cookie。
+type StudentIdentity struct {
+	StudentNumber string `json:"student_id"`
+	College       string `json:"college,omitempty"`
+	Major         string `json:"major,omitempty"`
+	Grade         string `json:"grade,omitempty"`
+	ClassName     string `json:"class_name,omitempty"`
+	StudentType   string `json:"student_type,omitempty"`
+	Status        string `json:"status,omitempty"`
+}
+
+// LiveStudentIdentity 强制绕过本地缓存，直接向教务在线验证会话并拉取实时学籍身份。
+// 未登录、无 Cookie 或会话已过期时均返回 ErrSessionExpired。
+func (s *Service) LiveStudentIdentity(ctx context.Context) (StudentIdentity, error) {
+	if !s.session.HasCookies() {
+		return StudentIdentity{}, ErrSessionExpired
+	}
+	profile, err := s.personalInfo(ctx)
+	if err != nil {
+		return StudentIdentity{}, err
+	}
+	studentNumber := strings.TrimSpace(profile.StudentNumber)
+	if studentNumber == "" {
+		return StudentIdentity{}, ErrSessionExpired
+	}
+	return StudentIdentity{
+		StudentNumber: studentNumber,
+		College:       strings.TrimSpace(profile.College),
+		Major:         strings.TrimSpace(profile.Major),
+		Grade:         strings.TrimSpace(profile.Grade),
+		ClassName:     strings.TrimSpace(profile.ClassName),
+		StudentType:   strings.TrimSpace(profile.StudentType),
+		Status:        strings.TrimSpace(profile.Status),
+	}, nil
+}
+
 // StudentPhoto 拉取学籍页里的学生照片（需要有效会话）。
 func (s *Service) StudentPhoto(ctx context.Context, photoURL string) ([]byte, error) {
 	path := strings.TrimSpace(photoURL)

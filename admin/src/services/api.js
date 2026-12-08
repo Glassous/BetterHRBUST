@@ -108,7 +108,11 @@ export const adminApi = {
   listUsers: () => request('/admin/users'),
   createUser: payload => request('/admin/users', { method: 'POST', body: payload }),
   setUserStatus: (id, status) =>
-    request(`/admin/users/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } })
+    request(`/admin/users/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
+
+  getTrustedOrigins: () => request('/admin/oauth/trusted-origins'),
+  updateTrustedOrigins: origins =>
+    request('/admin/oauth/trusted-origins', { method: 'PUT', body: { origins } })
 };
 
 function buildQuery(params = {}) {

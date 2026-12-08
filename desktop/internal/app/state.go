@@ -299,6 +299,7 @@ type State struct {
 	UpdateDialogOpen     bool
 	IgnoredUpdateVersion string
 	CLI                  CLIInfo
+	OAuth                OAuthState
 	// 学籍档案隐私开关与照片异步加载。
 	ProfileReveal   bool
 	ProfilePhoto    LoadState[[]byte]
@@ -1174,6 +1175,7 @@ func (s *State) SubmitLogin() {
 			} else {
 				s.Navigate("dashboard")
 			}
+			s.ResumePendingOAuth()
 		})
 	}()
 }

@@ -4,6 +4,7 @@
     [ValidateSet("amd64", "arm64")]
     [string]$Arch = "amd64",
     [string]$OutputDir = "",
+    [string]$OAuthPrivateKey = "",
     [switch]$SkipInstaller
 )
 
@@ -32,7 +33,14 @@ $WinStage = (Resolve-Path $WinStage).Path
 Write-Host "==> 构建桌面端 BetterHRBUST.exe (windows/$Arch, version=$AppVersion)"
 Push-Location $DesktopDir
 try {
-    $env:MYGO_LDFLAGS = "-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$AppVersion"
+    $ldflags = "-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$AppVersion"
+    if ([string]::IsNullOrWhiteSpace($OAuthPrivateKey)) {
+        $OAuthPrivateKey = $env:BETTERHRBUST_OAUTH_PRIVATE_KEY
+    }
+    if (-not [string]::IsNullOrWhiteSpace($OAuthPrivateKey)) {
+        $ldflags = "$ldflags -X github.com/Glassous/BetterHRBUST/core/oauth.embeddedPrivateKeyB64=$OAuthPrivateKey"
+    }
+    $env:MYGO_LDFLAGS = $ldflags
     go tool mygo build -platform "windows/$Arch" -skip-installer -version "$PackageVersion"
     if ($LASTEXITCODE -ne 0) {
         throw "mygo build 失败，退出码 $LASTEXITCODE"

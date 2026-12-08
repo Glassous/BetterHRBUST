@@ -34,6 +34,7 @@ import LoginView from '@/views/LoginView.vue';
 import PasswordView from '@/views/PasswordView.vue';
 import FeedbackView from '@/views/FeedbackView.vue';
 import AdminsView from '@/views/AdminsView.vue';
+import TrustedOriginsView from '@/views/TrustedOriginsView.vue';
 import AdminLayout from '@/components/layout/AdminLayout.vue';
 import UiToast from '@/components/ui/UiToast.vue';
 import { useAuth } from '@/composables/useAuth.js';
@@ -58,6 +59,7 @@ watch(isSuperAdmin, value => {
 
 const views = {
   feedback: FeedbackView,
+  oauth: TrustedOriginsView,
   admins: AdminsView,
   password: PasswordView
 };

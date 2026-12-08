@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -28,7 +30,7 @@ func main() {
 		state.OpenInAppFn = state.OpenInAppBrowser
 	}
 
-	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		state.Dispatch(func() {
 			if state.Win != nil && !state.Win.IsDestroyed() {
 				state.Win.Restore()
@@ -36,6 +38,12 @@ func main() {
 				state.Win.Focus()
 			}
 		})
+		for _, arg := range args {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "betterhrbust://") {
+				state.HandleDeepLink(arg)
+				break
+			}
+		}
 	})
 
 	var offTheme func()
@@ -79,8 +87,15 @@ func main() {
 			Content:           ui.View(desktopui.BuildView(state)),
 		})
 		state.SyncWindowTheme(initTheme)
+		app.EnsureURLProtocol()
 		state.TrySilentLogin()
 		state.MaybeAutoCheckUpdate()
+		for _, arg := range os.Args[1:] {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "betterhrbust://") {
+				state.HandleDeepLink(arg)
+				break
+			}
+		}
 	})
 
 	err := mygo.App.Run()

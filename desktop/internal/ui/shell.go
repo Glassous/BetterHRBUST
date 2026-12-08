@@ -389,6 +389,8 @@ func buildGlobalOverlays(c *ui.Context, s *app.State) {
 	buildNoticeDetailDialog(c, s)
 	// 全局版本更新提醒弹窗
 	buildGlobalUpdateDialog(c, s)
+	// 外部链接唤起的学生身份认证弹窗（不外显于侧边栏）
+	buildOAuthDialogs(c, s)
 
 	// Toast 队列
 	for _, msg := range s.PendingToasts {

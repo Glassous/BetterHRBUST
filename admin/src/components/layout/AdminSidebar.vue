@@ -171,6 +171,10 @@ const navGroups = computed(() => [
     items: [{ id: 'feedback', label: '意见反馈阅读', icon: 'inbox' }]
   },
   {
+    title: '系统',
+    items: [{ id: 'oauth', label: 'OAuth 可信来源', icon: 'lock' }]
+  },
+  {
     title: '账号',
     items: [
       ...(isSuperAdmin.value ? [{ id: 'admins', label: '管理员管理', icon: 'users' }] : []),
