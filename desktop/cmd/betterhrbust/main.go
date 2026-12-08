@@ -31,6 +31,13 @@ func main() {
 	}
 
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		for _, arg := range args {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "betterhrbust://") {
+				// HandleDeepLink 会先识别原浏览器再置顶主窗口，避免焦点抢占影响浏览器识别。
+				state.HandleDeepLink(arg)
+				return
+			}
+		}
 		state.Dispatch(func() {
 			if state.Win != nil && !state.Win.IsDestroyed() {
 				state.Win.Restore()
@@ -38,12 +45,6 @@ func main() {
 				state.Win.Focus()
 			}
 		})
-		for _, arg := range args {
-			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "betterhrbust://") {
-				state.HandleDeepLink(arg)
-				break
-			}
-		}
 	})
 
 	var offTheme func()

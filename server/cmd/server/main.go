@@ -96,8 +96,8 @@ func main() {
 		Admins:        adminService,
 		OAuthSettings: oauthSettingsService,
 		AdminRepo:     adminRepo,
-		Limiter:      limiter,
-		LoginLimiter: loginLimiter,
+		Limiter:       limiter,
+		LoginLimiter:  loginLimiter,
 		HealthCheck: func(ctx context.Context) error {
 			return mongoClient.Ping(ctx, nil)
 		},

@@ -28,6 +28,7 @@ type OAuthState struct {
 	LiveIdentity      *campus.StudentIdentity
 	GeneratedToken    string
 	WaitingLogin      bool
+	SourceBrowserExe  string
 }
 
 // HandleDeepLink 处理命令行或单实例唤醒传入的 betterhrbust:// 链接。
@@ -36,6 +37,8 @@ func (s *State) HandleDeepLink(raw string) {
 	if trimmed == "" || !strings.HasPrefix(strings.ToLower(trimmed), oauth.Scheme+"://") {
 		return
 	}
+	// 在窗口置顶抢占焦点之前，先识别当前唤起方浏览器（或 Z 序最靠前的浏览器）。
+	sourceBrowser := DetectSourceBrowserExe()
 	req, err := oauth.ParseAuthURL(trimmed)
 	if err != nil {
 		s.Dispatch(func() {
@@ -47,7 +50,8 @@ func (s *State) HandleDeepLink(raw string) {
 	s.Dispatch(func() {
 		s.bringWindowToFront()
 		s.OAuth = OAuthState{
-			PendingReq: &req,
+			PendingReq:       &req,
+			SourceBrowserExe: sourceBrowser,
 		}
 		s.beginOAuthLiveCheck()
 	})
@@ -168,7 +172,9 @@ func (s *State) ApproveOAuth() {
 			s.Toast("构造回调链接失败：" + err.Error())
 			return
 		}
-		s.OpenExternal(callbackURL)
+		if !OpenURLInBrowser(s.OAuth.SourceBrowserExe, callbackURL) {
+			s.OpenInSystemBrowser(callbackURL)
+		}
 		s.OAuth = OAuthState{}
 		s.Toast("已授权并返回浏览器完成认证")
 		return

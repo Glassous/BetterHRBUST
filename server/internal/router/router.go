@@ -34,13 +34,13 @@ var (
 
 // Deps 路由依赖集合。
 type Deps struct {
-	Config       config.Config
+	Config        config.Config
 	Feedback      *service.FeedbackService
 	Admins        *service.AdminService
 	OAuthSettings *service.OAuthSettingsService
 	AdminRepo     *repository.AdminRepository
-	Limiter      *middleware.RateLimiter
-	LoginLimiter *middleware.RateLimiter
+	Limiter       *middleware.RateLimiter
+	LoginLimiter  *middleware.RateLimiter
 	// HealthCheck 探活依赖，为空时 /api/healthz 仅返回进程存活。
 	HealthCheck func(ctx context.Context) error
 }

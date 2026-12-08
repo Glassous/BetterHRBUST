@@ -1,9 +1,6 @@
 package ui
 
 import (
-	"time"
-
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -132,27 +129,6 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 				md3e.TextWith(c, "隐私保护：不会提供真实姓名、身份证号、手机号、邮箱、教务密码或会话 Cookie。", md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
-				})
-
-				ui.Row(c).FillWidth().Justify(ui.Start).Gap(8).Children(func() {
-					if md3e.Button(c.Key("oauth-copy-token-btn"), "仅复制凭证", md3e.ButtonOptions{
-						Variant:     md3e.ButtonOutlined,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.ContentCopy.Draw,
-					}).Clicked() {
-						priv, err := oauth.LoadSigningKey()
-						if err != nil {
-							s.Toast(err.Error())
-							return
-						}
-						tok, err := oauth.SignIdentityToken(*req, *id, priv, time.Now(), oauth.DefaultTokenTTL)
-						if err != nil {
-							s.Toast("签发凭证失败：" + err.Error())
-							return
-						}
-						mygo.Clipboard.WriteText(tok)
-						s.Toast("已复制授权凭证到剪贴板（3 分钟内有效）")
-					}
 				})
 
 				if s.OAuth.VerifyError != "" {
