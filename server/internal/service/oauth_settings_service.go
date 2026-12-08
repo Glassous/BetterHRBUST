@@ -9,7 +9,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/server/internal/repository"
 )
 
-var ErrInvalidTrustedOrigin = errors.New("来源域名格式无效，仅支持 https:// 或本地 http://localhost / http://127.0.0.1")
+var ErrInvalidTrustedOrigin = errors.New("来源域名格式无效，仅支持 https:// 开头的线上域名")
 
 // OAuthSettingsService 管理桌面端 OAuth 回调的可信来源域名列表。
 type OAuthSettingsService struct {
@@ -56,16 +56,8 @@ func normalizeTrustedOrigin(raw string) (string, error) {
 	if err != nil || !u.IsAbs() || u.Host == "" {
 		return "", ErrInvalidTrustedOrigin
 	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	switch scheme {
-	case "https":
-	case "http":
-		if host != "localhost" && host != "127.0.0.1" {
-			return "", ErrInvalidTrustedOrigin
-		}
-	default:
+	if strings.ToLower(u.Scheme) != "https" {
 		return "", ErrInvalidTrustedOrigin
 	}
-	return scheme + "://" + strings.ToLower(u.Host), nil
+	return "https://" + strings.ToLower(u.Host), nil
 }

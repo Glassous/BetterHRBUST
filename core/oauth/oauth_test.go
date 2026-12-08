@@ -40,8 +40,11 @@ func TestIsTrustedRedirectURI(t *testing.T) {
 	if err := IsTrustedRedirectURI("https://hrbustnekohub.vodyanitsa.top/#/profile", trusted); err != nil {
 		t.Fatalf("expected trusted origin to pass: %v", err)
 	}
-	if err := IsTrustedRedirectURI("http://localhost:5173/#/profile", trusted); err != nil {
-		t.Fatalf("expected localhost to pass: %v", err)
+	if err := IsTrustedRedirectURI("http://localhost:5173/#/profile", trusted); err == nil {
+		t.Fatal("localhost must no longer be trusted")
+	}
+	if err := IsTrustedRedirectURI("http://hrbustnekohub.vodyanitsa.top/", trusted); err == nil {
+		t.Fatal("plain http must be rejected")
 	}
 	if err := IsTrustedRedirectURI("https://evil.example.com/cb", trusted); err == nil {
 		t.Fatal("expected untrusted origin to be rejected")

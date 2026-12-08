@@ -155,35 +155,25 @@ func NormalizeScopes(raw string) []string {
 	return out
 }
 
-// ValidateRedirectURIFormat 校验回调地址的基本协议安全性。
-// 仅放行 https:// 或本地开发地址 http://localhost[:port] / http://127.0.0.1[:port]。
+// ValidateRedirectURIFormat 校验回调地址的基本协议安全性：仅放行 https://。
 func ValidateRedirectURIFormat(rawURI string) error {
 	u, err := url.Parse(strings.TrimSpace(rawURI))
-	if err != nil || !u.IsAbs() || u.Host == "" {
+	if err != nil || !u.IsAbs() || u.Host == "" || u.User != nil {
 		return ErrInvalidRedirectURI
 	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	if scheme == "https" {
-		return nil
+	if strings.ToLower(u.Scheme) != "https" {
+		return ErrInvalidRedirectURI
 	}
-	if scheme == "http" && (host == "localhost" || host == "127.0.0.1") {
-		return nil
-	}
-	return ErrInvalidRedirectURI
+	return nil
 }
 
-// IsTrustedRedirectURI 判断回调地址是否属于可信来源列表（或本地开发地址）。
+// IsTrustedRedirectURI 判断回调地址是否属于可信来源列表（不再放行 localhost）。
 func IsTrustedRedirectURI(rawURI string, trustedOrigins []string) error {
 	if err := ValidateRedirectURIFormat(rawURI); err != nil {
 		return err
 	}
 	u, _ := url.Parse(strings.TrimSpace(rawURI))
 	origin := strings.ToLower(u.Scheme + "://" + u.Host)
-	hostname := strings.ToLower(u.Hostname())
-	if strings.EqualFold(u.Scheme, "http") && (hostname == "localhost" || hostname == "127.0.0.1") {
-		return nil
-	}
 	for _, item := range trustedOrigins {
 		norm := NormalizeOrigin(item)
 		if norm != "" && norm == origin {
@@ -204,7 +194,7 @@ func NormalizeOrigin(raw string) string {
 		return ""
 	}
 	scheme := strings.ToLower(u.Scheme)
-	if scheme != "https" && scheme != "http" {
+	if scheme != "https" {
 		return ""
 	}
 	// 拒绝包含路径、查询或用户信息以外的异常 host

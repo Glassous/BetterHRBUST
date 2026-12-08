@@ -27,7 +27,7 @@
       <div v-if="loading" class="text-sm text-zinc-500 py-4">正在加载可信来源列表…</div>
 
       <div v-else-if="origins.length === 0" class="text-sm text-zinc-500 py-4">
-        暂未配置任何外部可信来源（桌面端仍默认放行本机 localhost / 127.0.0.1 调试）。
+        暂未配置管理端覆盖项，桌面端将使用内置默认来源 https://hrbustnekohub.vodyanitsa.top。
       </div>
 
       <ul v-else class="divide-y divide-zinc-100 dark:divide-zinc-800">
