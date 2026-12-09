@@ -156,4 +156,16 @@ class OAuthTest {
         assertEquals(OAuthProtocol.PURPOSE_CLIENT_DETECT, claims["purpose"]?.jsonPrimitive?.content)
         assertEquals("1700000120", claims["exp"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun parsePrivateKeySeedB64_supports32ByteSeedAnd64ByteGoPrivateKey() {
+        val seed = hexToBytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        val pk = Ed25519Signer.publicKeyFromSeed(seed)
+        val combined64 = seed + pk
+        val b64Seed = Base64.getEncoder().encodeToString(seed)
+        val b64Combined = Base64.getEncoder().encodeToString(combined64)
+
+        assertEquals(bytesToHex(seed), bytesToHex(Ed25519Signer.parsePrivateKeySeedB64(b64Seed)))
+        assertEquals(bytesToHex(seed), bytesToHex(Ed25519Signer.parsePrivateKeySeedB64(b64Combined)))
+    }
 }

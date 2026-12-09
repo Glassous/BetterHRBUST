@@ -26,6 +26,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,12 +84,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.oauth.OAuthManager
 import com.glassous.betterhrbust.core.oauth.OAuthProtocol
@@ -171,7 +174,7 @@ fun NekoHubScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val loggedInStudentId = when (val st = authState) {
-        is AuthState.Authenticated -> st.studentId.ifBlank { st.username }
+        is AuthState.Authenticated -> st.username.trim().ifBlank { st.studentId.trim() }
         else -> ""
     }
     val latestStudentId by rememberUpdatedState(loggedInStudentId)
@@ -583,11 +586,10 @@ private fun NekoHubLoadingOverlay(progress: Int) {
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Pets,
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_nekohub),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(34.dp)
                         )
                     }
                 }

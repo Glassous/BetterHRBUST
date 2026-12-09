@@ -66,12 +66,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.CreditsProgress
 import com.glassous.betterhrbust.core.model.CurriculumPlanResult
 import com.glassous.betterhrbust.core.model.ExamItem
@@ -628,9 +630,10 @@ fun DashboardScreen(
                 item(key = "nekohub_bento") {
                     QuickFeatureBentoCard(
                         title = "NekoHub",
-                        subtitle = "哈理工学习资料共享平台 · 页内身份验证",
+                        subtitle = "学习资料共享平台",
                         badgeText = "校园社区",
                         icon = Icons.Outlined.Pets,
+                        iconRes = R.drawable.ic_nekohub,
                         iconShape = AppShapes.Clover,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1523,6 +1526,7 @@ private fun QuickFeatureBentoCard(
     subtitle: String,
     badgeText: String = "",
     icon: ImageVector,
+    iconRes: Int? = null,
     iconShape: androidx.compose.ui.graphics.Shape,
     iconContainerColor: Color,
     iconContentColor: Color,
@@ -1536,14 +1540,30 @@ private fun QuickFeatureBentoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OrganicIconBadge(
-                    icon = icon,
-                    containerColor = iconContainerColor,
-                    contentColor = iconContentColor,
-                    shape = iconShape,
-                    size = 40.dp,
-                    iconSize = 20.dp
-                )
+                if (iconRes != null) {
+                    Surface(
+                        shape = iconShape,
+                        color = iconContainerColor,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = title,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                } else {
+                    OrganicIconBadge(
+                        icon = icon,
+                        containerColor = iconContainerColor,
+                        contentColor = iconContentColor,
+                        shape = iconShape,
+                        size = 40.dp,
+                        iconSize = 20.dp
+                    )
+                }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,

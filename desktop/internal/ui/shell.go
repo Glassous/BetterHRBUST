@@ -11,6 +11,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/update"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
@@ -129,9 +130,13 @@ func buildNekoHubTitleBarLeading(c *ui.Context, s *app.State) ui.Element {
 			AlignItems(ui.Center).
 			Gap(6).
 			Children(func() {
-				ui.Box(c).Size(15, 15).Draw(func(p *ui.Painter, r ui.Rect) {
-					symbols.Verified.Draw(p, r, cs.OnSecondaryContainer)
-				})
+				if bmp := assets.NekoHubBitmap(); bmp != nil {
+					ui.Image(c.Key("title-nekohub-bmp"), bmp).Size(16, 16).Radius(4)
+				} else {
+					ui.Box(c).Size(15, 15).Draw(func(p *ui.Painter, r ui.Rect) {
+						symbols.Verified.Draw(p, r, cs.OnSecondaryContainer)
+					})
+				}
 				md3e.TextWith(c, "NekoHub", md3e.TextOptions{
 					Role:       tokens.LabelLarge,
 					Emphasized: true,

@@ -22,9 +22,10 @@ import (
 // 文字始终布局只淡入淡出；分组标题高 24↔0；nav 内边距 12↔14。
 
 type sidebarNavItem struct {
-	id    string
-	label string
-	icon  md3e.IconDraw
+	id     string
+	label  string
+	icon   md3e.IconDraw
+	bitmap func() *ui.Bitmap
 }
 
 type sidebarNavGroup struct {
@@ -50,7 +51,7 @@ var sidebarNavGroups = []sidebarNavGroup{
 		{id: "evaluation", label: "教学评教", icon: symbols.Star.Draw},
 		{id: "process", label: "教学进程", icon: symbols.Schedule.Draw},
 		{id: "resources", label: "资料查找", icon: symbols.Search.Draw},
-		{id: "nekohub", label: "NekoHub", icon: symbols.Verified.Draw},
+		{id: "nekohub", label: "NekoHub", icon: symbols.Verified.Draw, bitmap: assets.NekoHubBitmap},
 	}},
 	{label: "个人", items: []sidebarNavItem{
 		{id: "profile", label: "学籍档案", icon: symbols.AccountCircle.Draw},
@@ -221,6 +222,12 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 		ui.Box(c).Size(48, 48).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).
 			Scale(iconScale, iconScale).TransformOrigin(0.5, 0.5).
 			Children(func() {
+				if item.bitmap != nil {
+					if bmp := item.bitmap(); bmp != nil {
+						ui.Image(c.Key("sidebar-bmp-"+item.id), bmp).Size(22, 22).Radius(5)
+						return
+					}
+				}
 				ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, r ui.Rect) {
 					item.icon(p, r, fg)
 				})

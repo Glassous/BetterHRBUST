@@ -13,6 +13,9 @@ var appLogoWebP []byte
 //go:embed ai-copilot.webp
 var aiCopilotWebP []byte
 
+//go:embed nekohub.webp
+var nekoHubWebP []byte
+
 //go:embed holiday-winter.webp
 var holidayWinterWebP []byte
 
@@ -66,6 +69,9 @@ var (
 
 	aiAvatarOnce sync.Once
 	aiAvatarBmp  *ui.Bitmap
+
+	nekoHubOnce sync.Once
+	nekoHubBmp  *ui.Bitmap
 
 	holidayWinterOnce sync.Once
 	holidayWinterBmp  *ui.Bitmap
@@ -130,6 +136,16 @@ func AICopilotBitmap() *ui.Bitmap {
 		}
 	})
 	return aiAvatarBmp
+}
+
+// NekoHubBitmap 惰性解码压缩后的 NekoHub 图标 WebP 位图（零 init，按需解码）。
+func NekoHubBitmap() *ui.Bitmap {
+	nekoHubOnce.Do(func() {
+		if bmp, err := ui.DecodeBitmap(nekoHubWebP); err == nil {
+			nekoHubBmp = bmp
+		}
+	})
+	return nekoHubBmp
 }
 
 // HolidayWinterBitmap 惰性解码寒假彩蛋插画 WebP 位图。
