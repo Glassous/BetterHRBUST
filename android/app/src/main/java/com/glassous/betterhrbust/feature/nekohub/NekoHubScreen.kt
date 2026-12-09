@@ -368,9 +368,28 @@ fun NekoHubScreen(
                                     return false
                                 }
 
+                                if (isNekoHubDownloadUrl(target)) {
+                                    enqueueNekoHubDownload(
+                                        context = context,
+                                        url = target,
+                                        userAgent = view?.settings?.userAgentString
+                                    )
+                                    return true
+                                }
+
                                 ExternalLinks.open(context, target)
                                 return true
                             }
+                        }
+
+                        setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                            enqueueNekoHubDownload(
+                                context = context,
+                                url = url,
+                                userAgent = userAgent,
+                                contentDisposition = contentDisposition,
+                                mimeType = mimetype
+                            )
                         }
 
                         webViewRef = this

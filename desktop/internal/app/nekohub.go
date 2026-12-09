@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -100,7 +102,7 @@ func (s *State) EnsureNekoHubWebView() {
 			})
 			return nil
 		}
-		if isNekoHubHostURL(target) {
+		if isNekoHubHostURL(target) || isNekoHubDownloadURL(target) {
 			s.Dispatch(func() {
 				if s.NekoHub.View != nil {
 					_ = s.NekoHub.View.Page().LoadURL(target)
@@ -112,6 +114,42 @@ func (s *State) EnsureNekoHubWebView() {
 			s.OpenInSystemBrowser(target)
 		})
 		return nil
+	})
+	page.OnWillDownload(func(e *mygo.DownloadEvent) {
+		if e == nil {
+			return
+		}
+		if strings.TrimSpace(e.Path) == "" {
+			if fallback := defaultDesktopDownloadPath(e.SuggestedName); fallback != "" {
+				e.Path = fallback
+			}
+		}
+		name := strings.TrimSpace(filepath.Base(e.Path))
+		if name == "" || name == "." {
+			name = strings.TrimSpace(e.SuggestedName)
+		}
+		if name == "" {
+			name = "文件"
+		}
+		s.Dispatch(func() {
+			s.Toast("正在下载：" + name)
+		})
+	})
+	page.OnDownloadDone(func(d *mygo.Download) {
+		if d == nil {
+			return
+		}
+		s.Dispatch(func() {
+			if d.Err != nil {
+				s.Toast("下载失败：" + d.Err.Error())
+				return
+			}
+			name := strings.TrimSpace(filepath.Base(d.Path))
+			if name == "" || name == "." {
+				name = "文件"
+			}
+			s.Toast("已下载到下载目录：" + name)
+		})
 	})
 	page.OnDOMReady(func() {
 		s.Dispatch(func() {
@@ -341,4 +379,46 @@ func isNekoHubHostURL(raw string) bool {
 	}
 	host := strings.ToLower(u.Hostname())
 	return host == "hrbustnekohub.vodyanitsa.top" || strings.HasSuffix(host, ".hrbustnekohub.vodyanitsa.top")
+}
+
+func isNekoHubDownloadURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "blob:") {
+		return true
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return false
+	}
+	for k, vals := range u.Query() {
+		lk := strings.ToLower(strings.TrimSpace(k))
+		if lk == "response-content-disposition" || lk == "content-disposition" {
+			for _, v := range vals {
+				if strings.Contains(strings.ToLower(v), "attachment") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func defaultDesktopDownloadPath(suggestedName string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return ""
+	}
+	downloadsDir := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
+		return ""
+	}
+	name := strings.TrimSpace(filepath.Base(suggestedName))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "download"
+	}
+	return filepath.Join(downloadsDir, name)
 }
