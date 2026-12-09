@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '构建版本号 tag（如 v1.8.0，留空则自动取最新 tag）'
+        description: '构建版本号 tag（如 v1.9.0，留空则自动取最新 tag）'
         required: false
         type: string
 

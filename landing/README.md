@@ -46,7 +46,7 @@ npm run capture:tui
 # 1) 构建并安装独立预览包（包名后缀 .debug.widgetpreview，与 debug/release 完全隔离）
 cd android
 .\gradlew.bat -PlocalWidgetPreview=true :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r -t app\build\outputs\apk\debug\BetterHRBUST-1.8.0-android-debug.apk
+adb install -r -t app\build\outputs\apk\debug\BetterHRBUST-1.9.0-android-debug.apk
 adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
 
 # 2) 运行自动化采集脚本（注入脱敏数据 + 切换浅/深双主题并拉取全部页面截图）
