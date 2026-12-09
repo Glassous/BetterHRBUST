@@ -8,6 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.glassous.betterhrbust.R
 import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.floor
+import kotlin.math.round
+import kotlin.math.sin
 
 enum class FestivalId(
     val label: String,
@@ -17,11 +21,13 @@ enum class FestivalId(
     NEW_YEAR("元旦", "1月1日当天展示元旦彩蛋与新年祝福", isWinterSnowSeason = true),
     CHUXI("除夕", "农历腊月最后一天展示除夕彩蛋与团圆祝福", isWinterSnowSeason = true),
     SPRING_FESTIVAL("春节", "农历正月初一当天展示春节彩蛋与新春祝福", isWinterSnowSeason = true),
+    SETSUBUN("节分", "立春前一日展示节分彩蛋与撒豆迎春祝福", isWinterSnowSeason = true),
     LANTERN_FESTIVAL("元宵节", "农历正月十五当天展示元宵节彩蛋与节日祝福", isWinterSnowSeason = true),
     EASTER("复活节", "按公历复活节算法动态计算每年日期并展示彩蛋", isWinterSnowSeason = false),
     DRAGON_BOAT("端午节", "农历五月初五当天展示端午节彩蛋与安康祝福", isWinterSnowSeason = false),
     MID_AUTUMN("中秋节", "农历八月十五当天展示中秋节彩蛋与团圆祝福", isWinterSnowSeason = false),
     HALLOWEEN("万圣节", "10月31日万圣夜当天展示万圣节彩蛋", isWinterSnowSeason = false),
+    YI_PENG("天灯节", "泰历十二月满月夜展示天灯节彩蛋与祈愿祝福", isWinterSnowSeason = false),
     THANKSGIVING("感恩节", "11月第4个星期四展示感恩节彩蛋与温暖祝福", isWinterSnowSeason = false),
     CHRISTMAS_EVE("平安夜", "12月24日当天展示平安夜彩蛋与祝福", isWinterSnowSeason = true),
     CHRISTMAS("圣诞节", "12月25日当天展示圣诞节彩蛋与节日祝福", isWinterSnowSeason = true)
@@ -139,6 +145,51 @@ object FestivalThemes {
         return LocalDate.of(year, 11, day)
     }
 
+    /** 计算公历 year 年日本节分日期（日本标准时 UTC+9 立春前一日）。 */
+    fun computeSetsubunDate(year: Int): LocalDate {
+        var jd = 2440587.5 + LocalDate.of(year, 2, 1).toEpochDay().toDouble()
+        repeat(12) {
+            val t = (jd - 2451545.0) / 36525.0
+            val l0 = (280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360.0
+            val m = (357.52911 + 35999.05029 * t - 0.0001537 * t * t) * PI / 180.0
+            val c = (1.914602 - 0.004817 * t - 0.000014 * t * t) * sin(m) +
+                (0.019993 - 0.000101 * t) * sin(2.0 * m) +
+                0.000289 * sin(3.0 * m)
+            val omega = (125.04 - 1934.136 * t) * PI / 180.0
+            val lon = l0 + c - 0.00569 - 0.00478 * sin(omega)
+            var diff = (315.0 - lon) % 360.0
+            if (diff > 180.0) diff -= 360.0 else if (diff < -180.0) diff += 360.0
+            jd += diff / 0.9856
+        }
+        val jstDayNum = floor(jd + 9.0 / 24.0 - 2440587.5).toLong()
+        return LocalDate.ofEpochDay(jstDayNum - 1L)
+    }
+
+    /** 计算公历 year 年泰国天灯节/水灯节日期（11 月泰历满月夜）。 */
+    fun computeYiPengDate(year: Int): LocalDate? {
+        val k0 = round((year + 10.6 / 12.0 - 2000.0) * 12.3685)
+        for (dk in -1..1) {
+            val k = k0 + dk + 0.5
+            val t = k / 1236.85
+            var jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * t * t - 0.000000150 * t * t * t
+            val m = (2.5534 + 29.10535670 * k - 0.0000014 * t * t) * PI / 180.0
+            val mp = (201.5643 + 385.81693528 * k + 0.0107582 * t * t) * PI / 180.0
+            val f = (160.7108 + 390.67050284 * k - 0.0016118 * t * t) * PI / 180.0
+            jde += -0.40614 * sin(mp) +
+                0.17302 * sin(m) +
+                0.01614 * sin(2.0 * mp) +
+                0.01043 * sin(2.0 * f) +
+                0.00734 * sin(mp - m) -
+                0.00515 * sin(mp + m)
+            val dayNum = floor(jde + 1.0 / 24.0 - 2440587.5).toLong()
+            val d = LocalDate.ofEpochDay(dayNum)
+            if (d.year == year && d.monthValue == 11) {
+                return d
+            }
+        }
+        return null
+    }
+
     /** 计算公历 year 年的复活节主日（Meeus/Jones/Butcher 算法）。 */
     fun computeEasterSunday(year: Int): LocalDate {
         val a = year % 19
@@ -183,6 +234,14 @@ object FestivalThemes {
             matcher = { d -> lunarToSolar(d.year, 1, 1) == d }
         ),
         FestivalTheme(
+            id = FestivalId.SETSUBUN,
+            title = "节分快乐",
+            subtitle = "福气临门，驱邪纳吉，祝你节分迎春顺遂！",
+            badge = "节分彩蛋",
+            drawableRes = R.drawable.holiday_setsubun,
+            matcher = { d -> computeSetsubunDate(d.year) == d }
+        ),
+        FestivalTheme(
             id = FestivalId.LANTERN_FESTIVAL,
             title = "元宵节快乐",
             subtitle = "花好月圆，灯火可亲，祝你元宵节快乐！",
@@ -221,6 +280,14 @@ object FestivalThemes {
             badge = "万圣节彩蛋",
             drawableRes = R.drawable.holiday_halloween,
             matcher = { d -> d.monthValue == 10 && d.dayOfMonth == 31 }
+        ),
+        FestivalTheme(
+            id = FestivalId.YI_PENG,
+            title = "天灯节快乐",
+            subtitle = "万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！",
+            badge = "天灯节彩蛋",
+            drawableRes = R.drawable.holiday_yi_peng,
+            matcher = { d -> computeYiPengDate(d.year) == d }
         ),
         FestivalTheme(
             id = FestivalId.THANKSGIVING,

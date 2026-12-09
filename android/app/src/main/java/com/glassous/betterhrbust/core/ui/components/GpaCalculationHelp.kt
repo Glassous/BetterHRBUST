@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.AlertDialog
@@ -58,7 +56,7 @@ fun GpaCalculationHelp(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("GPA 计算说明") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 Text("五分制：低于60分为0绩点；60分以上按（成绩−50）÷10。优秀4.5、良好3.5、中等2.5、及格1.5、不及格0。\n")
                 Text("平均绩点 = Σ（课程绩点×学分）÷Σ学分，0学分及无法折算的成绩不参与加权。\n")
                 Text("基础GPA与学业风险按必修课统计。学位绩点包括学业课，另选最高E类一门，再排除该课，从剩余A–E类选最高一门，第二门可以仍为E类。其余通识选修不纳入。\n")

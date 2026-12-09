@@ -92,6 +92,71 @@ function computeThanksgivingDay(year) {
   return 22 + ((4 - nov1Dow + 7) % 7);
 }
 
+function daysFromCivil(year, month, day) {
+  let y = year;
+  if (month <= 2) y -= 1;
+  const era = Math.floor((y >= 0 ? y : y - 399) / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+function dateFromDayNumber(dayNum) {
+  const dt = new Date(Date.UTC(1970, 0, 1 + dayNum));
+  return {
+    year: dt.getUTCFullYear(),
+    month: dt.getUTCMonth() + 1,
+    day: dt.getUTCDate()
+  };
+}
+
+/** 计算公历 year 年日本节分日期（日本标准时 UTC+9 立春前一日）。 */
+export function computeSetsubunDate(year) {
+  let jd = 2440587.5 + daysFromCivil(year, 2, 1);
+  for (let i = 0; i < 12; i += 1) {
+    const t = (jd - 2451545.0) / 36525.0;
+    const l0 = (280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360.0;
+    const m = ((357.52911 + 35999.05029 * t - 0.0001537 * t * t) * Math.PI) / 180.0;
+    const c =
+      (1.914602 - 0.004817 * t - 0.000014 * t * t) * Math.sin(m) +
+      (0.019993 - 0.000101 * t) * Math.sin(2 * m) +
+      0.000289 * Math.sin(3 * m);
+    const omega = ((125.04 - 1934.136 * t) * Math.PI) / 180.0;
+    const lon = l0 + c - 0.00569 - 0.00478 * Math.sin(omega);
+    let diff = (315.0 - lon) % 360.0;
+    if (diff > 180.0) diff -= 360.0;
+    if (diff < -180.0) diff += 360.0;
+    jd += diff / 0.9856;
+  }
+  const jstDayNum = Math.floor(jd + 9.0 / 24.0 - 2440587.5);
+  return dateFromDayNumber(jstDayNum - 1);
+}
+
+/** 计算公历 year 年泰国天灯节/水灯节日期（11 月泰历满月夜）。 */
+export function computeYiPengDate(year) {
+  const k0 = Math.round((year + 10.6 / 12.0 - 2000.0) * 12.3685);
+  for (let dk = -1; dk <= 1; dk += 1) {
+    const k = k0 + dk + 0.5;
+    const t = k / 1236.85;
+    let jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * t * t - 0.00000015 * t * t * t;
+    const m = ((2.5534 + 29.1053567 * k - 0.0000014 * t * t) * Math.PI) / 180.0;
+    const mp = ((201.5643 + 385.81693528 * k + 0.0107582 * t * t) * Math.PI) / 180.0;
+    const f = ((160.7108 + 390.67050284 * k - 0.0016118 * t * t) * Math.PI) / 180.0;
+    jde +=
+      -0.40614 * Math.sin(mp) +
+      0.17302 * Math.sin(m) +
+      0.01614 * Math.sin(2 * mp) +
+      0.01043 * Math.sin(2 * f) +
+      0.00734 * Math.sin(mp - m) -
+      0.00515 * Math.sin(mp + m);
+    const dayNum = Math.floor(jde + 1.0 / 24.0 - 2440587.5);
+    const d = dateFromDayNumber(dayNum);
+    if (d.year === year && d.month === 11) return d;
+  }
+  return null;
+}
+
 /** 节日彩蛋主题注册表：支持固定日期与动态日期解析函数。 */
 export const FESTIVAL_THEMES = [
   {
@@ -114,6 +179,16 @@ export const FESTIVAL_THEMES = [
     subtitle: '岁岁常欢愉，年年皆胜意，祝你新春快乐！',
     badge: '春节彩蛋',
     match: matchLunar(1, 1)
+  },
+  {
+    id: 'setsubun',
+    title: '节分快乐',
+    subtitle: '福气临门，驱邪纳吉，祝你节分迎春顺遂！',
+    badge: '节分彩蛋',
+    match: (year, month, day) => {
+      const s = computeSetsubunDate(year);
+      return Boolean(s && s.year === year && s.month === month && s.day === day);
+    }
   },
   {
     id: 'lantern_festival',
@@ -152,6 +227,16 @@ export const FESTIVAL_THEMES = [
     subtitle: '不给糖就捣蛋，祝你今晚开心！',
     badge: '万圣节彩蛋',
     match: (_, month, day) => month === 10 && day === 31
+  },
+  {
+    id: 'yi_peng',
+    title: '天灯节快乐',
+    subtitle: '万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！',
+    badge: '天灯节彩蛋',
+    match: (year, month, day) => {
+      const y = computeYiPengDate(year);
+      return Boolean(y && y.year === year && y.month === month && y.day === day);
+    }
   },
   {
     id: 'thanksgiving',

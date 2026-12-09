@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -111,6 +112,7 @@ import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.core.util.CourseSchedule
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMode
+import com.glassous.betterhrbust.core.util.FestivalId
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.core.util.WinterSnowSeason
@@ -378,6 +380,8 @@ fun DashboardScreen(
     }
 
     val activeFestival = scheduleAdvance.activeFestival
+    val isSpringFestivalHero = activeFestival?.id == FestivalId.CHUXI ||
+        activeFestival?.id == FestivalId.SPRING_FESTIVAL
     val isLiquidGlassEnabled = LocalLiquidGlassEnabled.current
     val isFestivalEnhanced = activeFestival != null && isLiquidGlassEnabled
     val isWinterGroundedFestival = activeFestival != null &&
@@ -448,7 +452,8 @@ fun DashboardScreen(
                             heroCard = {
                                 WinterFrostedHeroCardContainer(
                                     enabled = true,
-                                    isDark = isDark
+                                    isDark = isDark,
+                                    springFestivalPaperCut = isSpringFestivalHero
                                 ) {
                                     TodayCourseHeroCard(
                                         todayCourses = todayCourses,
@@ -458,6 +463,7 @@ fun DashboardScreen(
                                         isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
                                         hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
                                         isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                                        springFestivalId = winterFestival.id.takeIf { isSpringFestivalHero },
                                         isDark = isDark,
                                         extraTopPadding = 6.dp,
                                         onOpenTimetable = { onNavigate(TimetableRoute, null) }
@@ -496,7 +502,8 @@ fun DashboardScreen(
                     item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
                         WinterFrostedHeroCardContainer(
                             enabled = isWinterSnowActive,
-                            isDark = isDark
+                            isDark = isDark,
+                            springFestivalPaperCut = isSpringFestivalHero
                         ) {
                             TodayCourseHeroCard(
                                 todayCourses = todayCourses,
@@ -506,6 +513,7 @@ fun DashboardScreen(
                                 isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
                                 hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
                                 isWinterHoliday = scheduleAdvance.isWinterHoliday,
+                                springFestivalId = activeFestival?.id?.takeIf { isSpringFestivalHero },
                                 isDark = isDark,
                                 extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
                                 onOpenTimetable = { onNavigate(TimetableRoute, null) }
@@ -825,6 +833,7 @@ private fun TodayCourseHeroCard(
     isSemesterFinished: Boolean,
     hasUpcomingExams: Boolean,
     isWinterHoliday: Boolean,
+    springFestivalId: FestivalId? = null,
     isDark: Boolean,
     extraTopPadding: Dp = 0.dp,
     onOpenTimetable: () -> Unit
@@ -835,6 +844,46 @@ private fun TodayCourseHeroCard(
         end = 20.dp,
         bottom = 20.dp
     )
+    if (springFestivalId == FestivalId.CHUXI || springFestivalId == FestivalId.SPRING_FESTIVAL) {
+        TonalSurfaceCard(
+            shape = AppShapes.Hero,
+            onClick = onOpenTimetable,
+            contentPadding = cardPadding
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 104.dp)
+                ) {
+                    Text(
+                        text = "假期快乐",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDark) Color(0xFFFDE68A) else Color(0xFF991B1B)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (springFestivalId == FestivalId.CHUXI) {
+                            "辞旧迎新，除夕团圆平安"
+                        } else {
+                            "新春大吉，万事顺遂安康"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        return
+    }
     if (!isDataReady) {
         TonalSurfaceCard(
             shape = AppShapes.Hero,

@@ -17,11 +17,13 @@ enum class AppIconMode(val label: String, val description: String) {
     NEW_YEAR("元旦彩蛋图标", "使用元旦节日插画作为桌面图标"),
     CHUXI("除夕彩蛋图标", "使用除夕节日插画作为桌面图标"),
     SPRING_FESTIVAL("春节彩蛋图标", "使用春节节日插画作为桌面图标"),
+    SETSUBUN("节分彩蛋图标", "使用节分节日插画作为桌面图标"),
     LANTERN_FESTIVAL("元宵节彩蛋图标", "使用元宵节插画作为桌面图标"),
     EASTER("复活节彩蛋图标", "使用复活节彩蛋插画作为桌面图标"),
     DRAGON_BOAT("端午节彩蛋图标", "使用端午节彩蛋插画作为桌面图标"),
     MID_AUTUMN("中秋节彩蛋图标", "使用中秋节彩蛋插画作为桌面图标"),
     HALLOWEEN("万圣节彩蛋图标", "使用万圣节彩蛋插画作为桌面图标"),
+    YI_PENG("天灯节彩蛋图标", "使用天灯节彩蛋插画作为桌面图标"),
     THANKSGIVING("感恩节彩蛋图标", "使用感恩节彩蛋插画作为桌面图标"),
     CHRISTMAS_EVE("平安夜彩蛋图标", "使用平安夜彩蛋插画作为桌面图标"),
     CHRISTMAS("圣诞节彩蛋图标", "使用圣诞猫耳少女插画作为桌面图标")
@@ -34,11 +36,13 @@ enum class AppIconAlias(val className: String) {
     NEW_YEAR("com.glassous.betterhrbust.MainActivityNewYear"),
     CHUXI("com.glassous.betterhrbust.MainActivityChuxi"),
     SPRING_FESTIVAL("com.glassous.betterhrbust.MainActivitySpringFestival"),
+    SETSUBUN("com.glassous.betterhrbust.MainActivitySetsubun"),
     LANTERN_FESTIVAL("com.glassous.betterhrbust.MainActivityLanternFestival"),
     EASTER("com.glassous.betterhrbust.MainActivityEaster"),
     DRAGON_BOAT("com.glassous.betterhrbust.MainActivityDragonBoat"),
     MID_AUTUMN("com.glassous.betterhrbust.MainActivityMidAutumn"),
     HALLOWEEN("com.glassous.betterhrbust.MainActivityHalloween"),
+    YI_PENG("com.glassous.betterhrbust.MainActivityYiPeng"),
     THANKSGIVING("com.glassous.betterhrbust.MainActivityThanksgiving"),
     CHRISTMAS_EVE("com.glassous.betterhrbust.MainActivityChristmasEve"),
     CHRISTMAS("com.glassous.betterhrbust.MainActivityChristmas")
@@ -115,11 +119,13 @@ object AppIconManager {
             AppIconMode.NEW_YEAR -> AppIconAlias.NEW_YEAR
             AppIconMode.CHUXI -> AppIconAlias.CHUXI
             AppIconMode.SPRING_FESTIVAL -> AppIconAlias.SPRING_FESTIVAL
+            AppIconMode.SETSUBUN -> AppIconAlias.SETSUBUN
             AppIconMode.LANTERN_FESTIVAL -> AppIconAlias.LANTERN_FESTIVAL
             AppIconMode.EASTER -> AppIconAlias.EASTER
             AppIconMode.DRAGON_BOAT -> AppIconAlias.DRAGON_BOAT
             AppIconMode.MID_AUTUMN -> AppIconAlias.MID_AUTUMN
             AppIconMode.HALLOWEEN -> AppIconAlias.HALLOWEEN
+            AppIconMode.YI_PENG -> AppIconAlias.YI_PENG
             AppIconMode.THANKSGIVING -> AppIconAlias.THANKSGIVING
             AppIconMode.CHRISTMAS_EVE -> AppIconAlias.CHRISTMAS_EVE
             AppIconMode.CHRISTMAS -> AppIconAlias.CHRISTMAS
@@ -128,11 +134,13 @@ object AppIconManager {
                     FestivalId.NEW_YEAR -> return AppIconAlias.NEW_YEAR
                     FestivalId.CHUXI -> return AppIconAlias.CHUXI
                     FestivalId.SPRING_FESTIVAL -> return AppIconAlias.SPRING_FESTIVAL
+                    FestivalId.SETSUBUN -> return AppIconAlias.SETSUBUN
                     FestivalId.LANTERN_FESTIVAL -> return AppIconAlias.LANTERN_FESTIVAL
                     FestivalId.EASTER -> return AppIconAlias.EASTER
                     FestivalId.DRAGON_BOAT -> return AppIconAlias.DRAGON_BOAT
                     FestivalId.MID_AUTUMN -> return AppIconAlias.MID_AUTUMN
                     FestivalId.HALLOWEEN -> return AppIconAlias.HALLOWEEN
+                    FestivalId.YI_PENG -> return AppIconAlias.YI_PENG
                     FestivalId.THANKSGIVING -> return AppIconAlias.THANKSGIVING
                     FestivalId.CHRISTMAS_EVE -> return AppIconAlias.CHRISTMAS_EVE
                     FestivalId.CHRISTMAS -> return AppIconAlias.CHRISTMAS

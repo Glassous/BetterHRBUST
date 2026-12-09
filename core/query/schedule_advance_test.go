@@ -61,15 +61,21 @@ func TestActiveFestivalOn(t *testing.T) {
 		date academic.Date
 		want string
 	}{
+		{academic.Date{Year: 2025, Month: 2, Day: 2}, "setsubun"},
 		{academic.Date{Year: 2026, Month: 1, Day: 1}, "new_year"},
+		{academic.Date{Year: 2026, Month: 2, Day: 3}, "setsubun"},
 		{academic.Date{Year: 2026, Month: 2, Day: 16}, "chuxi"},
 		{academic.Date{Year: 2026, Month: 2, Day: 17}, "spring_festival"},
+		{academic.Date{Year: 2030, Month: 2, Day: 3}, "spring_festival"},
 		{academic.Date{Year: 2026, Month: 3, Day: 3}, "lantern_festival"},
 		{academic.Date{Year: 2026, Month: 4, Day: 5}, "easter"},
 		{academic.Date{Year: 2027, Month: 3, Day: 28}, "easter"},
 		{academic.Date{Year: 2026, Month: 6, Day: 19}, "dragon_boat"},
 		{academic.Date{Year: 2026, Month: 9, Day: 25}, "mid_autumn"},
 		{academic.Date{Year: 2026, Month: 10, Day: 31}, "halloween"},
+		{academic.Date{Year: 2025, Month: 11, Day: 5}, "yi_peng"},
+		{academic.Date{Year: 2026, Month: 11, Day: 24}, "yi_peng"},
+		{academic.Date{Year: 2027, Month: 11, Day: 14}, "yi_peng"},
 		{academic.Date{Year: 2026, Month: 11, Day: 26}, "thanksgiving"},
 		{academic.Date{Year: 2027, Month: 11, Day: 25}, "thanksgiving"},
 		{academic.Date{Year: 2026, Month: 12, Day: 24}, "christmas_eve"},

@@ -291,7 +291,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
         GlassAlertDialog(onDismissRequest = { confirming = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("确认批量教学评价") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            text = { Column {
                 Text("将向学校提交 ${chosen.size} 门课程的评价，使用以下配置：")
                 Spacer(Modifier.height(8.dp))
                 form.questions.forEachIndexed { index, question -> Text("${question.title}：${question.options.getOrNull(ratings[index])?.label.orEmpty()}", style = MaterialTheme.typography.bodyMedium) }

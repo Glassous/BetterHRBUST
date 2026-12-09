@@ -10,6 +10,7 @@ package query
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -445,6 +446,51 @@ func thanksgivingDay(year int) int {
 	return 22 + ((4 - nov1.Weekday() + 7) % 7)
 }
 
+// setsubunDate 计算公历 year 年日本节分日期（日本标准时 UTC+9 立春前一日）。
+func setsubunDate(year int) academic.Date {
+	jd := 2440587.5 + float64(academic.Date{Year: year, Month: 2, Day: 1}.DayNumber())
+	for i := 0; i < 12; i++ {
+		t := (jd - 2451545.0) / 36525.0
+		l0 := math.Mod(280.46646+36000.76983*t+0.0003032*t*t, 360.0)
+		m := (357.52911 + 35999.05029*t - 0.0001537*t*t) * math.Pi / 180.0
+		c := (1.914602-0.004817*t-0.000014*t*t)*math.Sin(m) +
+			(0.019993-0.000101*t)*math.Sin(2*m) +
+			0.000289*math.Sin(3*m)
+		omega := (125.04 - 1934.136*t) * math.Pi / 180.0
+		lon := l0 + c - 0.00569 - 0.00478*math.Sin(omega)
+		diff := math.Mod(315.0-lon, 360.0)
+		if diff > 180.0 {
+			diff -= 360.0
+		} else if diff < -180.0 {
+			diff += 360.0
+		}
+		jd += diff / 0.9856
+	}
+	jstDayNum := int64(math.Floor((jd + 9.0/24.0) - 2440587.5))
+	return academic.FromDayNumber(jstDayNum - 1)
+}
+
+// yiPengDate 计算公历 year 年泰国天灯节/水灯节日期（泰历十二月十五满月夜，UTC+7 减 6 小时对齐传统夜算日）。
+func yiPengDate(year int) academic.Date {
+	k0 := math.Round((float64(year) + 10.6/12.0 - 2000.0) * 12.3685)
+	for dk := -1; dk <= 1; dk++ {
+		k := k0 + float64(dk) + 0.5
+		t := k / 1236.85
+		jde := 2451550.09766 + 29.530588861*k + 0.00015437*t*t - 0.000000150*t*t*t
+		m := (2.5534 + 29.10535670*k - 0.0000014*t*t) * math.Pi / 180.0
+		mp := (201.5643 + 385.81693528*k + 0.0107582*t*t) * math.Pi / 180.0
+		f := (160.7108 + 390.67050284*k - 0.0016118*t*t) * math.Pi / 180.0
+		jde += -0.40614*math.Sin(mp) + 0.17302*math.Sin(m) + 0.01614*math.Sin(2*mp) +
+			0.01043*math.Sin(2*f) + 0.00734*math.Sin(mp-m) - 0.00515*math.Sin(mp+m)
+		dayNum := int64(math.Floor((jde + 1.0/24.0) - 2440587.5))
+		d := academic.FromDayNumber(dayNum)
+		if d.Year == year && d.Month == 11 {
+			return d
+		}
+	}
+	return academic.Date{}
+}
+
 var festivalThemes = []FestivalTheme{
 	{
 		ID:       "new_year",
@@ -469,6 +515,15 @@ var festivalThemes = []FestivalTheme{
 		Subtitle: "岁岁常欢愉，年年皆胜意，祝你新春快乐！",
 		Badge:    "春节彩蛋",
 		Match:    lunarDateMatch(1, 1),
+	},
+	{
+		ID:       "setsubun",
+		Title:    "节分快乐",
+		Subtitle: "福气临门，驱邪纳吉，祝你节分迎春顺遂！",
+		Badge:    "节分彩蛋",
+		Match: func(d academic.Date) bool {
+			return setsubunDate(d.Year) == d
+		},
 	},
 	{
 		ID:       "lantern_festival",
@@ -507,6 +562,15 @@ var festivalThemes = []FestivalTheme{
 		Subtitle: "不给糖就捣蛋，祝你今晚开心！",
 		Badge:    "万圣节彩蛋",
 		Match:    fixedDateMatch(10, 31),
+	},
+	{
+		ID:       "yi_peng",
+		Title:    "天灯节快乐",
+		Subtitle: "万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！",
+		Badge:    "天灯节彩蛋",
+		Match: func(d academic.Date) bool {
+			return yiPengDate(d.Year) == d
+		},
 	},
 	{
 		ID:       "thanksgiving",

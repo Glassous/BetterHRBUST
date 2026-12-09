@@ -34,6 +34,7 @@ class WinterSnowSeasonTest {
         assertTrue(FestivalId.NEW_YEAR.isWinterSnowSeason)
         assertTrue(FestivalId.CHUXI.isWinterSnowSeason)
         assertTrue(FestivalId.SPRING_FESTIVAL.isWinterSnowSeason)
+        assertTrue(FestivalId.SETSUBUN.isWinterSnowSeason)
         assertTrue(FestivalId.LANTERN_FESTIVAL.isWinterSnowSeason)
         assertTrue(FestivalId.CHRISTMAS_EVE.isWinterSnowSeason)
         assertTrue(FestivalId.CHRISTMAS.isWinterSnowSeason)
@@ -41,6 +42,7 @@ class WinterSnowSeasonTest {
         assertFalse(FestivalId.DRAGON_BOAT.isWinterSnowSeason)
         assertFalse(FestivalId.MID_AUTUMN.isWinterSnowSeason)
         assertFalse(FestivalId.HALLOWEEN.isWinterSnowSeason)
+        assertFalse(FestivalId.YI_PENG.isWinterSnowSeason)
         assertFalse(FestivalId.THANKSGIVING.isWinterSnowSeason)
     }
 

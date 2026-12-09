@@ -620,6 +620,8 @@ import holidayLanternFestivalImg from '@/assets/holiday-lantern-festival.webp';
 import holidayDragonBoatImg from '@/assets/holiday-dragon-boat.webp';
 import holidayMidAutumnImg from '@/assets/holiday-mid-autumn.webp';
 import holidayThanksgivingImg from '@/assets/holiday-thanksgiving.webp';
+import holidaySetsubunImg from '@/assets/holiday-setsubun.webp';
+import holidayYiPengImg from '@/assets/holiday-yi-peng.webp';
 
 defineEmits(['navigate']);
 
@@ -755,7 +757,9 @@ const FESTIVAL_IMAGES = {
   dragon_boat: holidayDragonBoatImg,
   mid_autumn: holidayMidAutumnImg,
   halloween: holidayHalloweenImg,
+  yi_peng: holidayYiPengImg,
   thanksgiving: holidayThanksgivingImg,
+  setsubun: holidaySetsubunImg,
   christmas_eve: holidayChristmasEveImg,
   christmas: holidayChristmasImg
 };

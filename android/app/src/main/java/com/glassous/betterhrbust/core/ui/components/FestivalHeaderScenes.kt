@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.util.FestivalId
@@ -112,6 +113,7 @@ fun WinterGroundedFestivalHeaderWithHero(
                     FestivalId.NEW_YEAR -> drawNewYearGroundedScene(w, groundY, isDark, twinklePhase)
                     FestivalId.CHUXI -> drawChuxiGroundedScene(w, groundY, isDark, twinklePhase)
                     FestivalId.SPRING_FESTIVAL -> drawSpringFestivalGroundedScene(w, groundY, isDark, twinklePhase)
+                    FestivalId.SETSUBUN -> drawSetsubunGroundedScene(w, groundY, isDark, twinklePhase)
                     FestivalId.LANTERN_FESTIVAL -> drawLanternFestivalGroundedScene(w, groundY, isDark, twinklePhase)
                     else -> Unit
                 }
@@ -160,56 +162,71 @@ fun WinterGroundedFestivalHeaderWithHero(
                 )
             }
 
-            // 紧凑英文祝福语（替代原中文标题与祝福）
-            val (greetingText, fontFamily, textColor, fontSize) = when (festivalId) {
-                FestivalId.CHRISTMAS -> Quad(
+            // 紧凑节日祝福语（中式传统节日与节分/天灯节使用中文，西式节日保留优雅英文）
+            val greetingSpec = when (festivalId) {
+                FestivalId.CHRISTMAS -> HeaderGreetingSpec(
                     "Merry Christmas",
                     FontFamily.Cursive,
                     if (isDark) Color(0xFFFDE68A) else Color(0xFFC2303F),
-                    15.5.sp
+                    15.5.sp,
+                    FontStyle.Italic
                 )
-                FestivalId.CHRISTMAS_EVE -> Quad(
+                FestivalId.CHRISTMAS_EVE -> HeaderGreetingSpec(
                     "Silent Night",
                     FontFamily.Cursive,
                     if (isDark) Color(0xFFFDE68A) else Color(0xFF2B4C8C),
-                    16.sp
+                    16.sp,
+                    FontStyle.Italic
                 )
-                FestivalId.NEW_YEAR -> Quad(
+                FestivalId.NEW_YEAR -> HeaderGreetingSpec(
                     "Happy New Year",
                     FontFamily.Serif,
                     if (isDark) Color(0xFFFDE047) else Color(0xFF1D4ED8),
-                    14.sp
+                    14.sp,
+                    FontStyle.Italic
                 )
-                FestivalId.CHUXI -> Quad(
-                    "Happy New Year's Eve",
+                FestivalId.CHUXI -> HeaderGreetingSpec(
+                    "除夕快乐",
                     FontFamily.Serif,
                     if (isDark) Color(0xFFFDE68A) else Color(0xFFB91C1C),
-                    12.5.sp
+                    16.sp,
+                    FontStyle.Normal
                 )
-                FestivalId.SPRING_FESTIVAL -> Quad(
-                    "Happy Chinese New Year",
+                FestivalId.SPRING_FESTIVAL -> HeaderGreetingSpec(
+                    "春节快乐",
                     FontFamily.Serif,
                     if (isDark) Color(0xFFFDE047) else Color(0xFFB91C1C),
-                    12.sp
+                    16.sp,
+                    FontStyle.Normal
                 )
-                FestivalId.LANTERN_FESTIVAL -> Quad(
-                    "Happy Lantern Festival",
+                FestivalId.SETSUBUN -> HeaderGreetingSpec(
+                    "节分快乐",
+                    FontFamily.Serif,
+                    if (isDark) Color(0xFFFDBA74) else Color(0xFFB91C1C),
+                    16.sp,
+                    FontStyle.Normal
+                )
+                FestivalId.LANTERN_FESTIVAL -> HeaderGreetingSpec(
+                    "元宵节快乐",
                     FontFamily.Serif,
                     if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C),
-                    12.sp
+                    15.5.sp,
+                    FontStyle.Normal
                 )
-                else -> Quad(
+                else -> HeaderGreetingSpec(
                     "",
                     FontFamily.Serif,
                     Color.Unspecified,
-                    15.sp
+                    15.sp,
+                    FontStyle.Normal
                 )
             }
-            if (greetingText.isNotEmpty()) {
+            if (greetingSpec.text.isNotEmpty()) {
                 val endClearance = when (festivalId) {
                     FestivalId.NEW_YEAR,
                     FestivalId.CHUXI,
                     FestivalId.SPRING_FESTIVAL,
+                    FestivalId.SETSUBUN,
                     FestivalId.LANTERN_FESTIVAL -> 56.dp
                     else -> 94.dp
                 }
@@ -219,13 +236,13 @@ fun WinterGroundedFestivalHeaderWithHero(
                         .padding(start = 100.dp, top = 19.dp, end = endClearance)
                 ) {
                     Text(
-                        text = greetingText,
-                        fontFamily = fontFamily,
-                        fontStyle = FontStyle.Italic,
-                        fontWeight = if (fontFamily == FontFamily.Serif) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = fontSize,
+                        text = greetingSpec.text,
+                        fontFamily = greetingSpec.fontFamily,
+                        fontStyle = greetingSpec.fontStyle,
+                        fontWeight = if (greetingSpec.fontFamily == FontFamily.Serif) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = greetingSpec.fontSize,
                         letterSpacing = 0.2.sp,
-                        color = textColor,
+                        color = greetingSpec.color,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -291,6 +308,7 @@ fun SeasonalFestivalHeaderBar(
                     FestivalId.HALLOWEEN -> drawHalloweenScene(w, h, isDark, phase)
                     FestivalId.DRAGON_BOAT -> drawDragonBoatScene(w, h, isDark, phase)
                     FestivalId.MID_AUTUMN -> drawMidAutumnScene(w, h, isDark, phase)
+                    FestivalId.YI_PENG -> drawYiPengScene(w, h, isDark, phase)
                     FestivalId.THANKSGIVING -> drawThanksgivingScene(w, h, isDark, phase)
                     else -> Unit
                 }
@@ -312,33 +330,50 @@ fun SeasonalFestivalHeaderBar(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                val (text, color, fontSize) = when (festivalId) {
-                    FestivalId.EASTER -> Triple(
+                val seasonalSpec = when (festivalId) {
+                    FestivalId.EASTER -> HeaderGreetingSpec(
                         "Happy Easter",
+                        FontFamily.Serif,
                         if (isDark) Color(0xFFFDE68A) else Color(0xFF0284C7),
-                        15.sp
+                        15.sp,
+                        FontStyle.Italic
                     )
-                    FestivalId.HALLOWEEN -> Triple(
+                    FestivalId.HALLOWEEN -> HeaderGreetingSpec(
                         "Happy Halloween",
+                        FontFamily.Serif,
                         if (isDark) Color(0xFFFB923C) else Color(0xFFC2410C),
-                        13.5.sp
+                        13.5.sp,
+                        FontStyle.Italic
                     )
-                    FestivalId.DRAGON_BOAT -> Triple(
-                        "Happy Dragon Boat",
+                    FestivalId.DRAGON_BOAT -> HeaderGreetingSpec(
+                        "端午安康",
+                        FontFamily.Serif,
                         if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E),
-                        13.sp
+                        16.sp,
+                        FontStyle.Normal
                     )
-                    FestivalId.MID_AUTUMN -> Triple(
-                        "Happy Mid-Autumn",
+                    FestivalId.MID_AUTUMN -> HeaderGreetingSpec(
+                        "中秋快乐",
+                        FontFamily.Serif,
                         if (isDark) Color(0xFFFDE68A) else Color(0xFF3730A3),
-                        13.5.sp
+                        16.sp,
+                        FontStyle.Normal
                     )
-                    FestivalId.THANKSGIVING -> Triple(
+                    FestivalId.YI_PENG -> HeaderGreetingSpec(
+                        "天灯节快乐",
+                        FontFamily.Serif,
+                        if (isDark) Color(0xFFFDBA74) else Color(0xFF3730A3),
+                        15.5.sp,
+                        FontStyle.Normal
+                    )
+                    FestivalId.THANKSGIVING -> HeaderGreetingSpec(
                         "Happy Thanksgiving",
+                        FontFamily.Serif,
                         if (isDark) Color(0xFFFDBA74) else Color(0xFFB45309),
-                        12.5.sp
+                        12.5.sp,
+                        FontStyle.Italic
                     )
-                    else -> Triple("", Color.Unspecified, 15.sp)
+                    else -> HeaderGreetingSpec("", FontFamily.Serif, Color.Unspecified, 15.sp, FontStyle.Normal)
                 }
 
                 Box(
@@ -348,13 +383,13 @@ fun SeasonalFestivalHeaderBar(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = text,
-                        fontFamily = FontFamily.Serif,
-                        fontStyle = FontStyle.Italic,
+                        text = seasonalSpec.text,
+                        fontFamily = seasonalSpec.fontFamily,
+                        fontStyle = seasonalSpec.fontStyle,
                         fontWeight = FontWeight.Bold,
-                        fontSize = fontSize,
+                        fontSize = seasonalSpec.fontSize,
                         letterSpacing = 0.2.sp,
-                        color = color,
+                        color = seasonalSpec.color,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -367,7 +402,13 @@ fun SeasonalFestivalHeaderBar(
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class HeaderGreetingSpec(
+    val text: String,
+    val fontFamily: FontFamily,
+    val color: Color,
+    val fontSize: TextUnit,
+    val fontStyle: FontStyle
+)
 
 // =============================================================================
 // 1. 圣诞节（12月25日 — 冬季贴地）
@@ -2116,6 +2157,22 @@ private fun DrawScope.drawChuxiGroundedScene(
     val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
     val sideTreeX = mainRightX - 30.dp.toPx()
 
+    // 背景剪纸窗花团花纹样（低饱和淡彩，烘托除夕传统剪纸氛围且不抢前景文字）
+    drawPaperCutMedallion(
+        center = Offset(128.dp.toPx(), 42.dp.toPx()),
+        radius = 24.dp.toPx(),
+        primaryColor = Color(0xFFDC2626),
+        accentColor = Color(0xFFF59E0B),
+        alpha = if (isDark) 0.16f else 0.13f
+    )
+    drawPaperCutMedallion(
+        center = Offset(mainRightX - 24.dp.toPx(), 26.dp.toPx()),
+        radius = 16.dp.toPx(),
+        primaryColor = Color(0xFFEF4444),
+        accentColor = Color(0xFFFDE047),
+        alpha = if (isDark) 0.15f else 0.11f
+    )
+
     // 顶部夜空烟花（避开祝福文字与同步按钮）
     val fw1 = 0.55f + 0.45f * ((sin(twinklePhase) + 1f) * 0.5f)
     val fw2 = 0.55f + 0.45f * ((sin(twinklePhase + 1.9f) + 1f) * 0.5f)
@@ -2208,6 +2265,13 @@ private fun DrawScope.drawChuxiGroundedScene(
         isDark = isDark,
         pulse = lanternPulse
     )
+    // 梅枝悬挂传统中国结
+    drawChineseKnot(
+        topAnchor = Offset(mainRightX + 4.dp.toPx(), groundY - 58.dp.toPx()),
+        sizePx = 14.dp.toPx(),
+        isDark = isDark,
+        swayDeg = sin(twinklePhase) * 3.5f
+    )
 
     // 树下福袋与年货红礼盒（位于同步按钮下方安全区域）
     drawLuckyPouch(
@@ -2236,6 +2300,22 @@ private fun DrawScope.drawSpringFestivalGroundedScene(
 ) {
     val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
     val sideTreeX = mainRightX - 30.dp.toPx()
+
+    // 背景剪纸窗花团花纹样（低饱和淡彩，丰富新春年味背景）
+    drawPaperCutMedallion(
+        center = Offset(132.dp.toPx(), 44.dp.toPx()),
+        radius = 25.dp.toPx(),
+        primaryColor = Color(0xFFDC2626),
+        accentColor = Color(0xFFF59E0B),
+        alpha = if (isDark) 0.16f else 0.13f
+    )
+    drawPaperCutMedallion(
+        center = Offset(mainRightX - 22.dp.toPx(), 28.dp.toPx()),
+        radius = 16.dp.toPx(),
+        primaryColor = Color(0xFFEF4444),
+        accentColor = Color(0xFFFDE047),
+        alpha = if (isDark) 0.15f else 0.11f
+    )
 
     // 顶部红金花灯串与贺岁烟花
     drawFestiveGarlandLights(
@@ -2335,6 +2415,13 @@ private fun DrawScope.drawSpringFestivalGroundedScene(
         ry = 4.8.dp.toPx(),
         isDark = isDark,
         pulse = 0.85f + 0.15f * sin(twinklePhase)
+    )
+    // 梅枝悬挂新春中国结（呼应春节.png 右侧中国结）
+    drawChineseKnot(
+        topAnchor = Offset(mainRightX + 6.dp.toPx(), groundY - 56.dp.toPx()),
+        sizePx = 15.dp.toPx(),
+        isDark = isDark,
+        swayDeg = sin(twinklePhase) * 3.5f
     )
 
     drawGoldIngot(
@@ -2761,10 +2848,14 @@ private fun DrawScope.drawReunionPavilion(
     }
     drawPath(path = snowRoof, color = Color.White.copy(alpha = 0.94f))
 
-    // 檐角双红灯笼
+    // 檐角双红灯笼 + 檐下中国结与门楣福字斗方
     val pulse = 0.82f + 0.18f * sin(twinklePhase)
     drawRedLantern(Offset(leftX - 1.dp.toPx(), eaveY + 6.5.dp.toPx()), 2.8.dp.toPx(), 3.2.dp.toPx(), isDark, pulse)
     drawRedLantern(Offset(rightX + 1.dp.toPx(), eaveY + 6.5.dp.toPx()), 2.8.dp.toPx(), 3.2.dp.toPx(), isDark, pulse)
+    drawFuDiamondPlaque(
+        center = Offset(centerX, eaveY + 3.dp.toPx()),
+        sizePx = 7.dp.toPx()
+    )
 }
 
 private fun DrawScope.drawFestiveArchway(
@@ -2825,13 +2916,23 @@ private fun DrawScope.drawFestiveArchway(
         size = Size(width * 0.92f, 4.dp.toPx())
     )
 
-    // 中央大红灯笼
+    // 中央大红灯笼 + 左右柱悬挂中国结与匾额福字
     drawRedLantern(
         center = Offset(centerX, beamY + 11.dp.toPx()),
         rx = 4.0.dp.toPx(),
         ry = 4.6.dp.toPx(),
         isDark = isDark,
         pulse = 0.85f + 0.15f * sin(twinklePhase)
+    )
+    drawChineseKnot(
+        topAnchor = Offset(leftX - 1.dp.toPx(), beamY + 2.dp.toPx()),
+        sizePx = 11.dp.toPx(),
+        isDark = isDark,
+        swayDeg = sin(twinklePhase + 1f) * 3f
+    )
+    drawFuDiamondPlaque(
+        center = Offset(centerX, beamY + 1.dp.toPx()),
+        sizePx = 6.5.dp.toPx()
     )
 }
 
@@ -3471,4 +3572,448 @@ private fun DrawScope.drawSunflower(
         )
     }
     drawCircle(color = Color(0xFF78350F), radius = 2.2.dp.toPx(), center = head)
+}
+
+// =============================================================================
+// 12. 节分（立春前一日 — 冬季贴地，雪顶神社鸟居、红白冬梅、升盒福豆、赤鬼面具与惠方卷）
+// =============================================================================
+
+private fun DrawScope.drawSetsubunGroundedScene(
+    w: Float,
+    groundY: Float,
+    isDark: Boolean,
+    twinklePhase: Float
+) {
+    val mainRightX = (w - 86.dp.toPx()).coerceAtLeast(212.dp.toPx())
+    val sideTreeX = mainRightX - 30.dp.toPx()
+
+    // 1. 空中飞舞的金色福豆（「鬼は外、福は内」）与飘落梅瓣
+    for (i in 0 until 6) {
+        val bx = 112.dp.toPx() + i * 24.dp.toPx()
+        val by = 22.dp.toPx() + (i % 3) * 9.dp.toPx() + sin(twinklePhase + i * 1.1f) * 2.5.dp.toPx()
+        rotate(degrees = 20f * i + twinklePhase * 15f, pivot = Offset(bx, by)) {
+            drawOval(
+                color = Color(0xFFFDE047),
+                topLeft = Offset(bx - 2.3.dp.toPx(), by - 1.5.dp.toPx()),
+                size = Size(4.6.dp.toPx(), 3.dp.toPx())
+            )
+            drawOval(
+                color = Color(0xFFD97706).copy(alpha = 0.45f),
+                topLeft = Offset(bx - 2.3.dp.toPx(), by - 1.5.dp.toPx()),
+                size = Size(4.6.dp.toPx(), 3.dp.toPx()),
+                style = Stroke(width = 0.6.dp.toPx())
+            )
+        }
+    }
+
+    // 2. 中间雪地：雪顶神社鸟居
+    val gapStart = 104.dp.toPx()
+    val gapEnd = sideTreeX - 17.dp.toPx()
+    val gapW = gapEnd - gapStart
+    if (gapW >= 46.dp.toPx()) {
+        val toriiW = (gapW * 0.78f).coerceIn(46.dp.toPx(), 74.dp.toPx())
+        val toriiH = (toriiW * 0.74f).coerceIn(40.dp.toPx(), 52.dp.toPx())
+        val toriiCenterX = gapStart + gapW * 0.48f
+
+        drawSnowContactShadow(
+            center = Offset(toriiCenterX, groundY + 0.5.dp.toPx()),
+            width = toriiW * 1.02f,
+            height = 5.dp.toPx(),
+            isDark = isDark
+        )
+        drawSnowyToriiGate(
+            centerX = toriiCenterX,
+            baseY = groundY,
+            width = toriiW,
+            height = toriiH
+        )
+    }
+
+    // 3. 右侧：雪松 + 红白双色冬梅树 + 木制升盒福豆 + 赤鬼面具 + 惠方卷
+    drawSnowContactShadow(
+        center = Offset(sideTreeX, groundY + 0.5.dp.toPx()),
+        width = 22.dp.toPx(),
+        height = 4.dp.toPx(),
+        isDark = isDark
+    )
+    drawRealisticPineTree(
+        centerX = sideTreeX,
+        baseY = groundY,
+        treeHeight = 44.dp.toPx(),
+        treeWidth = 26.dp.toPx(),
+        isDark = isDark,
+        isMain = false,
+        twinklePhase = twinklePhase,
+        style = PineStyle.CLASSIC_GREEN,
+        showGarlandAndOrnaments = false,
+        showTopStar = false
+    )
+
+    drawSnowContactShadow(
+        center = Offset(mainRightX, groundY + 0.5.dp.toPx()),
+        width = 36.dp.toPx(),
+        height = 5.dp.toPx(),
+        isDark = isDark
+    )
+    drawSnowyPlumTree(
+        centerX = mainRightX,
+        baseY = groundY,
+        treeHeight = 76.dp.toPx(),
+        treeWidth = 46.dp.toPx(),
+        isDark = isDark,
+        blossomColor = Color(0xFFEF4444),
+        phase = twinklePhase,
+        secondaryBlossomColor = Color(0xFFFFFBEB)
+    )
+
+    // 梅枝上的赤鬼面具
+    drawOniMask(
+        center = Offset(mainRightX + 16.dp.toPx(), groundY - 50.dp.toPx()),
+        sizePx = 11.dp.toPx()
+    )
+    // 树下木升盒福豆与惠方卷寿司
+    drawMasuBeanBox(
+        bottomCenter = Offset(mainRightX - 13.dp.toPx(), groundY),
+        width = 14.dp.toPx(),
+        height = 10.dp.toPx()
+    )
+    drawEhomakiPlate(
+        bottomCenter = Offset(mainRightX + 14.dp.toPx(), groundY),
+        width = 18.dp.toPx()
+    )
+}
+
+private fun DrawScope.drawSnowyToriiGate(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float
+) {
+    val span = width * 0.64f
+    val leftX = centerX - span * 0.5f
+    val rightX = centerX + span * 0.5f
+    val topY = baseY - height
+    val pillarW = 4.2.dp.toPx()
+    val vermilion = Color(0xFFDC2626)
+
+    // 柱基黑石 + 朱红立柱
+    for (px in floatArrayOf(leftX, rightX - pillarW)) {
+        drawRoundRect(
+            color = vermilion,
+            topLeft = Offset(px, topY + 6.dp.toPx()),
+            size = Size(pillarW, baseY - topY - 6.dp.toPx()),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+        drawRoundRect(
+            color = Color(0xFF1E293B),
+            topLeft = Offset(px - 0.8.dp.toPx(), baseY - 4.dp.toPx()),
+            size = Size(pillarW + 1.6.dp.toPx(), 4.dp.toPx()),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+    }
+    // 贯（下横梁）
+    drawRect(
+        color = vermilion,
+        topLeft = Offset(leftX - 4.dp.toPx(), topY + height * 0.28f),
+        size = Size(span + 8.dp.toPx(), 3.2.dp.toPx())
+    )
+    // 笠木（顶翘梁）与积雪
+    val kasagi = Path().apply {
+        moveTo(centerX - width * 0.54f, topY + 2.dp.toPx())
+        quadraticTo(centerX, topY + 6.dp.toPx(), centerX + width * 0.54f, topY + 2.dp.toPx())
+        lineTo(centerX + width * 0.48f, topY + 7.dp.toPx())
+        quadraticTo(centerX, topY + 9.5.dp.toPx(), centerX - width * 0.48f, topY + 7.dp.toPx())
+        close()
+    }
+    drawPath(path = kasagi, color = Color(0xFF1E293B))
+    val snow = Path().apply {
+        moveTo(centerX - width * 0.54f, topY + 2.dp.toPx())
+        quadraticTo(centerX, topY - 1.dp.toPx(), centerX + width * 0.54f, topY + 2.dp.toPx())
+        quadraticTo(centerX, topY + 5.dp.toPx(), centerX - width * 0.54f, topY + 2.dp.toPx())
+        close()
+    }
+    drawPath(path = snow, color = Color.White.copy(alpha = 0.95f))
+    // 扁额
+    drawRoundRect(
+        color = Color(0xFF0F172A),
+        topLeft = Offset(centerX - 3.5.dp.toPx(), topY + 7.dp.toPx()),
+        size = Size(7.dp.toPx(), height * 0.22f),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawOniMask(
+    center: Offset,
+    sizePx: Float
+) {
+    val r = sizePx * 0.48f
+    // 双金角
+    for (sign in floatArrayOf(-1f, 1f)) {
+        val horn = Path().apply {
+            moveTo(center.x + sign * r * 0.25f, center.y - r * 0.7f)
+            lineTo(center.x + sign * r * 0.55f, center.y - r * 1.35f)
+            lineTo(center.x + sign * r * 0.72f, center.y - r * 0.55f)
+            close()
+        }
+        drawPath(path = horn, color = Color(0xFFFACC15))
+    }
+    drawOval(
+        color = Color(0xFFEF4444),
+        topLeft = Offset(center.x - r, center.y - r * 0.85f),
+        size = Size(r * 2f, r * 1.75f)
+    )
+    drawCircle(color = Color.White, radius = r * 0.18f, center = Offset(center.x - r * 0.34f, center.y - r * 0.1f))
+    drawCircle(color = Color.White, radius = r * 0.18f, center = Offset(center.x + r * 0.34f, center.y - r * 0.1f))
+    drawCircle(color = Color(0xFF1E293B), radius = r * 0.09f, center = Offset(center.x - r * 0.34f, center.y - r * 0.1f))
+    drawCircle(color = Color(0xFF1E293B), radius = r * 0.09f, center = Offset(center.x + r * 0.34f, center.y - r * 0.1f))
+    drawArc(
+        color = Color(0xFF7F1D1D),
+        startAngle = 15f,
+        sweepAngle = 150f,
+        useCenter = false,
+        topLeft = Offset(center.x - r * 0.4f, center.y + r * 0.05f),
+        size = Size(r * 0.8f, r * 0.45f),
+        style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+    )
+}
+
+private fun DrawScope.drawMasuBeanBox(
+    bottomCenter: Offset,
+    width: Float,
+    height: Float
+) {
+    // 堆满金黄福豆
+    for (dx in floatArrayOf(-0.28f, 0f, 0.28f, -0.14f, 0.14f)) {
+        drawCircle(
+            color = Color(0xFFFDE047),
+            radius = 2.dp.toPx(),
+            center = Offset(bottomCenter.x + width * dx, bottomCenter.y - height * 0.85f)
+        )
+    }
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to Color(0xFFFDE68A),
+            1f to Color(0xFFD97706),
+            startY = bottomCenter.y - height * 0.78f,
+            endY = bottomCenter.y
+        ),
+        topLeft = Offset(bottomCenter.x - width * 0.5f, bottomCenter.y - height * 0.78f),
+        size = Size(width, height * 0.78f),
+        cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawEhomakiPlate(
+    bottomCenter: Offset,
+    width: Float
+) {
+    drawOval(
+        color = Color(0xFF9A3412),
+        topLeft = Offset(bottomCenter.x - width * 0.5f, bottomCenter.y - 4.dp.toPx()),
+        size = Size(width, 4.dp.toPx())
+    )
+    for (dx in floatArrayOf(-0.22f, 0.16f)) {
+        val cx = bottomCenter.x + width * dx
+        val cy = bottomCenter.y - 4.5.dp.toPx()
+        drawCircle(color = Color(0xFF1E293B), radius = 3.2.dp.toPx(), center = Offset(cx, cy))
+        drawCircle(color = Color.White, radius = 2.3.dp.toPx(), center = Offset(cx, cy))
+        drawCircle(color = Color(0xFF22C55E), radius = 0.8.dp.toPx(), center = Offset(cx - 0.7.dp.toPx(), cy))
+        drawCircle(color = Color(0xFFFB7185), radius = 0.8.dp.toPx(), center = Offset(cx + 0.7.dp.toPx(), cy + 0.5.dp.toPx()))
+    }
+}
+
+// =============================================================================
+// 13. 天灯节（泰历十二月满月夜 — 无雪独立顶栏，暮色河面水灯、兰纳金塔、升空天灯与鸡蛋花）
+// =============================================================================
+
+private fun DrawScope.drawYiPengScene(
+    w: Float,
+    h: Float,
+    isDark: Boolean,
+    phase: Float
+) {
+    val waterY = h - 3.dp.toPx()
+    val sceneStartX = 82.dp.toPx()
+    val rightEdge = w - 6.dp.toPx()
+    val sceneW = (rightEdge - sceneStartX).coerceAtLeast(100.dp.toPx())
+
+    // 1. 暮色河面与微光倒影
+    val riverPath = Path().apply {
+        moveTo(14.dp.toPx(), h)
+        quadraticTo(w * 0.48f, waterY - 11.dp.toPx(), w - 2.dp.toPx(), waterY - 2.dp.toPx())
+        lineTo(w - 2.dp.toPx(), h)
+        close()
+    }
+    drawPath(
+        path = riverPath,
+        brush = Brush.verticalGradient(
+            0f to if (isDark) Color(0xFF1E1B4B).copy(alpha = 0.86f) else Color(0xFF3730A3).copy(alpha = 0.68f),
+            1f to if (isDark) Color(0xFF0F172A).copy(alpha = 0.94f) else Color(0xFF1E3A8A).copy(alpha = 0.82f),
+            startY = waterY - 11.dp.toPx(),
+            endY = h
+        )
+    )
+    // 河面金灯倒影细波
+    for (i in 0..3) {
+        val rx = sceneStartX + 24.dp.toPx() + i * 32.dp.toPx()
+        if (rx < rightEdge - 10.dp.toPx()) {
+            drawLine(
+                color = Color(0xFFFDE047).copy(alpha = 0.36f + 0.20f * sin(phase + i)),
+                start = Offset(rx - 6.dp.toPx(), waterY - 3.dp.toPx()),
+                end = Offset(rx + 6.dp.toPx(), waterY - 3.dp.toPx()),
+                strokeWidth = 1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
+    // 2. 右上飘升的三盏暖光天灯（Khom Loi）
+    val d1 = sin(phase * 1.4f) * 2.dp.toPx()
+    val d2 = sin(phase * 1.4f + 1.8f) * 1.8.dp.toPx()
+    drawSkyLantern(
+        center = Offset(rightEdge - 16.dp.toPx(), 16.dp.toPx() + d1),
+        width = 9.dp.toPx(),
+        height = 12.dp.toPx(),
+        phase = phase,
+        isDark = isDark
+    )
+    drawSkyLantern(
+        center = Offset(rightEdge - 40.dp.toPx(), 24.dp.toPx() + d2),
+        width = 7.dp.toPx(),
+        height = 9.5.dp.toPx(),
+        phase = phase + 1.3f,
+        isDark = isDark
+    )
+    if (sceneW >= 120.dp.toPx()) {
+        drawSkyLantern(
+            center = Offset(rightEdge - 62.dp.toPx(), 13.dp.toPx() - d1 * 0.7f),
+            width = 5.5.dp.toPx(),
+            height = 7.5.dp.toPx(),
+            phase = phase + 2.4f,
+            isDark = isDark
+        )
+    }
+
+    // 3. 右下金色兰纳尖顶佛塔殿宇剪影
+    drawLannaTempleSilhouette(
+        centerX = rightEdge - 28.dp.toPx(),
+        baseY = waterY - 5.dp.toPx(),
+        width = 36.dp.toPx(),
+        height = 28.dp.toPx(),
+        isDark = isDark
+    )
+
+    // 4. 河面漂浮的泰式荷花水灯（Krathong）与鸡蛋花
+    if (sceneW >= 110.dp.toPx()) {
+        drawKrathongWaterLantern(
+            center = Offset(sceneStartX + 26.dp.toPx(), waterY - 8.dp.toPx() + sin(phase) * 0.8.dp.toPx()),
+            width = 16.dp.toPx(),
+            phase = phase
+        )
+        drawPlumeriaFlower(
+            center = Offset(sceneStartX + 54.dp.toPx(), waterY - 6.dp.toPx()),
+            radius = 5.dp.toPx()
+        )
+    }
+    drawKrathongWaterLantern(
+        center = Offset(rightEdge - 10.dp.toPx(), waterY - 6.dp.toPx() + sin(phase + 1.4f) * 0.8.dp.toPx()),
+        width = 12.dp.toPx(),
+        phase = phase + 1f
+    )
+}
+
+private fun DrawScope.drawLannaTempleSilhouette(
+    centerX: Float,
+    baseY: Float,
+    width: Float,
+    height: Float,
+    isDark: Boolean
+) {
+    val goldDark = if (isDark) Color(0xFFB45309) else Color(0xFF92400E)
+    val goldBright = Color(0xFFFBBF24)
+    val bodyW = width * 0.72f
+    val eaveY = baseY - height * 0.45f
+
+    drawRect(
+        color = goldDark,
+        topLeft = Offset(centerX - bodyW * 0.5f, eaveY),
+        size = Size(bodyW, baseY - eaveY)
+    )
+    // 发光佛殿窗柱
+    for (dx in floatArrayOf(-0.24f, 0f, 0.24f)) {
+        drawRoundRect(
+            color = goldBright.copy(alpha = 0.85f),
+            topLeft = Offset(centerX + bodyW * dx - 1.5.dp.toPx(), eaveY + 3.dp.toPx()),
+            size = Size(3.dp.toPx(), (baseY - eaveY) * 0.60f),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+    }
+    // 多重泰式尖顶塔刹
+    val roof = Path().apply {
+        moveTo(centerX - width * 0.54f, eaveY + 1.dp.toPx())
+        lineTo(centerX - width * 0.25f, eaveY - height * 0.26f)
+        lineTo(centerX, baseY - height)
+        lineTo(centerX + width * 0.25f, eaveY - height * 0.26f)
+        lineTo(centerX + width * 0.54f, eaveY + 1.dp.toPx())
+        close()
+    }
+    drawPath(
+        path = roof,
+        brush = Brush.verticalGradient(
+            0f to Color(0xFFFDE047),
+            1f to goldDark,
+            startY = baseY - height,
+            endY = eaveY
+        )
+    )
+}
+
+private fun DrawScope.drawKrathongWaterLantern(
+    center: Offset,
+    width: Float,
+    phase: Float
+) {
+    // 莲花瓣底座
+    drawOval(
+        color = Color(0xFFF472B6),
+        topLeft = Offset(center.x - width * 0.5f, center.y - 2.5.dp.toPx()),
+        size = Size(width, 5.dp.toPx())
+    )
+    drawOval(
+        color = Color(0xFF15803D),
+        topLeft = Offset(center.x - width * 0.36f, center.y + 0.5.dp.toPx()),
+        size = Size(width * 0.72f, 2.5.dp.toPx())
+    )
+    // 中央蜡烛与暖光火苗
+    drawRect(
+        color = Color(0xFFFDE047),
+        topLeft = Offset(center.x - 1.dp.toPx(), center.y - 6.5.dp.toPx()),
+        size = Size(2.dp.toPx(), 5.dp.toPx())
+    )
+    val flameAlpha = 0.75f + 0.25f * sin(phase * 2.5f)
+    drawCircle(
+        color = Color(0xFFFB923C).copy(alpha = 0.35f * flameAlpha),
+        radius = 4.dp.toPx(),
+        center = Offset(center.x, center.y - 8.dp.toPx())
+    )
+    drawCircle(
+        color = Color(0xFFFFFBEB),
+        radius = 1.3.dp.toPx(),
+        center = Offset(center.x, center.y - 8.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawPlumeriaFlower(
+    center: Offset,
+    radius: Float
+) {
+    for (i in 0 until 5) {
+        val a = i * 2f * PI.toFloat() / 5f
+        drawCircle(
+            color = Color(0xFFFFFBEB),
+            radius = radius * 0.42f,
+            center = Offset(center.x + cos(a) * radius * 0.5f, center.y + sin(a) * radius * 0.5f)
+        )
+    }
+    drawCircle(color = Color(0xFFFACC15), radius = radius * 0.30f, center = center)
 }

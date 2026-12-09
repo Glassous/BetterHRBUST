@@ -188,10 +188,11 @@ fun DashboardTopSnowfallOverlay(
 fun WinterFrostedHeroCardContainer(
     enabled: Boolean,
     isDark: Boolean,
+    springFestivalPaperCut: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (!enabled) {
+    if (!enabled && !springFestivalPaperCut) {
         content()
         return
     }
@@ -199,7 +200,7 @@ fun WinterFrostedHeroCardContainer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp)
+            .padding(top = if (enabled) 4.dp else 0.dp)
     ) {
         content()
 
@@ -218,80 +219,90 @@ fun WinterFrostedHeroCardContainer(
                 )
             }
 
-            val snowPath = buildSnowCapPath(width = w, cornerRadius = cornerRadiusPx)
+            val snowPath = if (enabled) buildSnowCapPath(width = w, cornerRadius = cornerRadiusPx) else null
 
-            // 1. 卡片内部的略微冰封效果 + 积雪底影（裁剪在 32dp 圆角内，避免边缘外溢）
+            // 1. 卡片内部的凝冰效果、积雪底影与（除夕/春节专属）窗花剪纸艺术（裁剪在 32dp 圆角内）
             clipPath(cardPath) {
-                // 顶部淡冰雾层：克制透明度，不干扰标题与时间胶囊可读性
-                val frostHeight = 46.dp.toPx().coerceAtMost(h * 0.55f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to if (isDark) Color(0xFFBAE6FD).copy(alpha = 0.20f) else Color(0xFFE6F4FF).copy(alpha = 0.44f),
-                        0.55f to if (isDark) Color(0xFF7DD3FC).copy(alpha = 0.07f) else Color(0xFFD6ECFF).copy(alpha = 0.16f),
-                        1f to Color.Transparent,
-                        startY = 0f,
-                        endY = frostHeight
-                    ),
-                    size = Size(w, frostHeight)
-                )
+                if (springFestivalPaperCut) {
+                    drawSpringFestivalPaperCutOverlay(width = w, height = h, isDark = isDark)
+                }
 
-                // 顶部冰晶高光描边（沿顶部圆角延伸并在两侧柔和衰减）
-                val rimStrokePx = 1.4.dp.toPx()
-                val rimFadeY = 56.dp.toPx().coerceAtMost(h * 0.6f)
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        0f to if (isDark) Color(0xFFE0F2FE).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.85f),
-                        0.45f to if (isDark) Color(0xFF7DD3FC).copy(alpha = 0.22f) else Color(0xFFBAE6FD).copy(alpha = 0.42f),
-                        1f to Color.Transparent,
-                        startY = 0f,
-                        endY = rimFadeY
-                    ),
-                    topLeft = Offset(rimStrokePx / 2f, rimStrokePx / 2f),
-                    size = Size(w - rimStrokePx, h - rimStrokePx),
-                    cornerRadius = CornerRadius(cornerRadiusPx - rimStrokePx / 2f, cornerRadiusPx - rimStrokePx / 2f),
-                    style = Stroke(width = rimStrokePx)
-                )
-
-                // 略微冰封的细小冰棱（挂在积雪下沿，严格控制在顶部安全留白内）
-                drawDelicateIcicles(width = w, isDark = isDark)
-
-                // 柔和冰蓝底影（裁剪在卡片内），确保浅色纯白卡片上积雪轮廓分明
-                translate(top = 2.dp.toPx()) {
-                    drawPath(
-                        path = snowPath,
-                        color = if (isDark) {
-                            Color(0xFF020617).copy(alpha = 0.34f)
-                        } else {
-                            Color(0xFF6488B8).copy(alpha = 0.18f)
-                        }
+                if (enabled) {
+                    // 顶部淡冰雾层：克制透明度，不干扰标题与时间胶囊可读性
+                    val frostHeight = 46.dp.toPx().coerceAtMost(h * 0.55f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to if (isDark) Color(0xFFBAE6FD).copy(alpha = 0.20f) else Color(0xFFE6F4FF).copy(alpha = 0.44f),
+                            0.55f to if (isDark) Color(0xFF7DD3FC).copy(alpha = 0.07f) else Color(0xFFD6ECFF).copy(alpha = 0.16f),
+                            1f to Color.Transparent,
+                            startY = 0f,
+                            endY = frostHeight
+                        ),
+                        size = Size(w, frostHeight)
                     )
+
+                    // 顶部冰晶高光描边（沿顶部圆角延伸并在两侧柔和衰减）
+                    val rimStrokePx = 1.4.dp.toPx()
+                    val rimFadeY = 56.dp.toPx().coerceAtMost(h * 0.6f)
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            0f to if (isDark) Color(0xFFE0F2FE).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.85f),
+                            0.45f to if (isDark) Color(0xFF7DD3FC).copy(alpha = 0.22f) else Color(0xFFBAE6FD).copy(alpha = 0.42f),
+                            1f to Color.Transparent,
+                            startY = 0f,
+                            endY = rimFadeY
+                        ),
+                        topLeft = Offset(rimStrokePx / 2f, rimStrokePx / 2f),
+                        size = Size(w - rimStrokePx, h - rimStrokePx),
+                        cornerRadius = CornerRadius(cornerRadiusPx - rimStrokePx / 2f, cornerRadiusPx - rimStrokePx / 2f),
+                        style = Stroke(width = rimStrokePx)
+                    )
+
+                    // 略微冰封的细小冰棱（挂在积雪下沿，严格控制在顶部安全留白内）
+                    drawDelicateIcicles(width = w, isDark = isDark)
+
+                    // 柔和冰蓝底影（裁剪在卡片内），确保浅色纯白卡片上积雪轮廓分明
+                    if (snowPath != null) {
+                        translate(top = 2.dp.toPx()) {
+                            drawPath(
+                                path = snowPath,
+                                color = if (isDark) {
+                                    Color(0xFF020617).copy(alpha = 0.34f)
+                                } else {
+                                    Color(0xFF6488B8).copy(alpha = 0.18f)
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
-            // 2. 顶部完整包覆双侧圆角的自然起伏积雪层
-            drawPath(
-                path = snowPath,
-                brush = Brush.verticalGradient(
-                    0f to Color.White,
-                    0.55f to if (isDark) Color(0xFFEAF5FF) else Color(0xFFF5FAFF),
-                    1f to if (isDark) Color(0xFFCDE6FF) else Color(0xFFDCEEFF),
-                    startY = (-3).dp.toPx(),
-                    endY = cornerRadiusPx
+            if (enabled && snowPath != null) {
+                // 2. 顶部完整包覆双侧圆角的自然起伏积雪层
+                drawPath(
+                    path = snowPath,
+                    brush = Brush.verticalGradient(
+                        0f to Color.White,
+                        0.55f to if (isDark) Color(0xFFEAF5FF) else Color(0xFFF5FAFF),
+                        1f to if (isDark) Color(0xFFCDE6FF) else Color(0xFFDCEEFF),
+                        startY = (-3).dp.toPx(),
+                        endY = cornerRadiusPx
+                    )
                 )
-            )
 
-            // 积雪表层细微高光描边
-            drawPath(
-                path = snowPath,
-                brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.95f),
-                    0.55f to Color(0xFFBAE6FD).copy(alpha = if (isDark) 0.32f else 0.42f),
-                    1f to Color.Transparent,
-                    startY = (-3).dp.toPx(),
-                    endY = cornerRadiusPx
-                ),
-                style = Stroke(width = 0.9.dp.toPx())
-            )
+                // 积雪表层细微高光描边
+                drawPath(
+                    path = snowPath,
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.95f),
+                        0.55f to Color(0xFFBAE6FD).copy(alpha = if (isDark) 0.32f else 0.42f),
+                        1f to Color.Transparent,
+                        startY = (-3).dp.toPx(),
+                        endY = cornerRadiusPx
+                    ),
+                    style = Stroke(width = 0.9.dp.toPx())
+                )
+            }
         }
     }
 }
@@ -431,5 +442,87 @@ private fun DrawScope.drawDelicateIcicles(width: Float, isDark: Boolean) {
             strokeWidth = 0.8.dp.toPx(),
             cap = StrokeCap.Round
         )
+    }
+}
+
+/**
+ * 除夕与春节专属：在概览 Hero 卡片圆角轮廓内部绘制传统窗花剪纸艺术（四角回纹窗棂 + 右侧八瓣团花窗花）。
+ */
+private fun DrawScope.drawSpringFestivalPaperCutOverlay(
+    width: Float,
+    height: Float,
+    isDark: Boolean
+) {
+    val crimson = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626)
+    val gold = if (isDark) Color(0xFFFDE047) else Color(0xFFD97706)
+
+    // 1. 右侧暖红金渐变喜庆底晕，保持左侧文字高对比度
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            0.42f to crimson.copy(alpha = if (isDark) 0.05f else 0.04f),
+            1f to crimson.copy(alpha = if (isDark) 0.16f else 0.12f),
+            startX = 0f,
+            endX = width
+        ),
+        size = Size(width, height)
+    )
+
+    // 2. 四角回纹窗棂角花（内嵌于 32dp 圆角内侧，留出顶部积雪带）
+    val cornerInset = 11.dp.toPx()
+    val topInset = 13.dp.toPx()
+    val fretSize = 14.dp.toPx()
+    val fretColor = crimson.copy(alpha = if (isDark) 0.34f else 0.28f)
+    drawPaperCutCornerFret(Offset(cornerInset, topInset), fretSize, dirX = 1f, dirY = 1f, color = fretColor)
+    drawPaperCutCornerFret(Offset(width - cornerInset, topInset), fretSize, dirX = -1f, dirY = 1f, color = fretColor)
+    drawPaperCutCornerFret(Offset(cornerInset, height - cornerInset), fretSize, dirX = 1f, dirY = -1f, color = fretColor)
+    drawPaperCutCornerFret(Offset(width - cornerInset, height - cornerInset), fretSize, dirX = -1f, dirY = -1f, color = fretColor)
+
+    // 3. 右侧主体八瓣镂空团花窗花剪纸
+    val mainRadius = minOf(height * 0.39f, 34.dp.toPx())
+    val mainCenter = Offset(width - 48.dp.toPx(), height * 0.54f)
+    drawCircle(
+        color = crimson.copy(alpha = if (isDark) 0.12f else 0.08f),
+        radius = mainRadius * 1.18f,
+        center = mainCenter
+    )
+    drawPaperCutMedallion(
+        center = mainCenter,
+        radius = mainRadius,
+        primaryColor = crimson,
+        accentColor = gold,
+        alpha = if (isDark) 0.58f else 0.50f
+    )
+
+    // 4. 伴生小号窗花与菱格剪纸点缀
+    val subCenter = Offset(width - 92.dp.toPx(), height * 0.70f)
+    if (subCenter.x > width * 0.45f) {
+        drawPaperCutMedallion(
+            center = subCenter,
+            radius = minOf(height * 0.20f, 16.dp.toPx()),
+            primaryColor = crimson,
+            accentColor = gold,
+            alpha = if (isDark) 0.32f else 0.26f
+        )
+    }
+    // 顶部细长剪纸菱格虚线连接窗花
+    val latticeY = height - 8.5.dp.toPx()
+    val step = 10.dp.toPx()
+    var lx = width * 0.46f
+    while (lx < width - 28.dp.toPx()) {
+        val d = 2.2.dp.toPx()
+        val diamond = Path().apply {
+            moveTo(lx, latticeY - d)
+            lineTo(lx + d, latticeY)
+            lineTo(lx, latticeY + d)
+            lineTo(lx - d, latticeY)
+            close()
+        }
+        drawPath(
+            path = diamond,
+            color = gold.copy(alpha = if (isDark) 0.34f else 0.28f),
+            style = Stroke(width = 0.9.dp.toPx())
+        )
+        lx += step
     }
 }

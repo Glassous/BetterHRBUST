@@ -243,6 +243,32 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".MainActivitySetsubun"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_setsubun"
+            android:roundIcon="@mipmap/ic_launcher_setsubun_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityYiPeng"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_yi_peng"
+            android:roundIcon="@mipmap/ic_launcher_yi_peng_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <receiver android:name=".widget.TimetableWidgetProvider" android:exported="false" android:label="@string/widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/timetable_widget_info"/>

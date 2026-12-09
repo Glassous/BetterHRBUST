@@ -777,7 +777,8 @@ internal fun DrawScope.drawSnowyPlumTree(
     treeWidth: Float,
     isDark: Boolean,
     blossomColor: Color,
-    phase: Float
+    phase: Float,
+    secondaryBlossomColor: Color? = null
 ) {
     val trunkColor = if (isDark) Color(0xFF5C3A28) else Color(0xFF4A2E1B)
     val mainTrunk = Path().apply {
@@ -820,12 +821,14 @@ internal fun DrawScope.drawSnowyPlumTree(
         Triple(Offset(centerX - treeWidth * 0.14f, baseY - treeHeight * 0.95f), 3.3f, 1.6f),
         Triple(Offset(centerX + treeWidth * 0.08f, baseY - treeHeight * 0.86f), 3.0f, 2.5f)
     )
-    for ((pos, rDp, offsetPhase) in flowerSpots) {
+    for (idx in flowerSpots.indices) {
+        val (pos, rDp, offsetPhase) = flowerSpots[idx]
+        val petalColor = if (secondaryBlossomColor != null && idx % 2 == 1) secondaryBlossomColor else blossomColor
         val r = rDp.dp.toPx() * (0.94f + 0.06f * sin(phase + offsetPhase))
         for (p in 0 until 5) {
             val a = p * 2f * PI.toFloat() / 5f
             drawCircle(
-                color = blossomColor,
+                color = petalColor,
                 radius = r * 0.46f,
                 center = Offset(pos.x + cos(a) * r * 0.54f, pos.y + sin(a) * r * 0.54f)
             )
@@ -836,4 +839,230 @@ internal fun DrawScope.drawSnowyPlumTree(
             center = pos
         )
     }
+}
+
+/**
+ * 绘制传统中国结（盘长结菱形结心 + 耳环 + 金珠与红金流苏）。
+ */
+internal fun DrawScope.drawChineseKnot(
+    topAnchor: Offset,
+    sizePx: Float,
+    isDark: Boolean,
+    swayDeg: Float = 0f
+) {
+    rotate(degrees = swayDeg, pivot = topAnchor) {
+        val knotRed = if (isDark) Color(0xFFEF4444) else Color(0xFFDC2626)
+        val knotDark = Color(0xFF991B1B)
+        val gold = Color(0xFFFACC15)
+
+        // 顶部挂绳
+        val cy = topAnchor.y + sizePx * 0.42f
+        drawLine(
+            color = knotRed,
+            start = topAnchor,
+            end = Offset(topAnchor.x, cy - sizePx * 0.26f),
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // 四个对称耳环
+        val earR = sizePx * 0.14f
+        val earOffset = sizePx * 0.22f
+        for (dx in floatArrayOf(-1f, 1f)) {
+            for (dy in floatArrayOf(-1f, 1f)) {
+                drawCircle(
+                    color = knotRed,
+                    radius = earR,
+                    center = Offset(topAnchor.x + dx * earOffset, cy + dy * earOffset * 0.85f),
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
+        }
+
+        // 中心菱形盘长结
+        val r = sizePx * 0.28f
+        val diamond = Path().apply {
+            moveTo(topAnchor.x, cy - r)
+            lineTo(topAnchor.x + r, cy)
+            lineTo(topAnchor.x, cy + r)
+            lineTo(topAnchor.x - r, cy)
+            close()
+        }
+        drawPath(path = diamond, color = knotRed)
+        drawPath(path = diamond, color = knotDark, style = Stroke(width = 1.dp.toPx()))
+        // 编织十字纹
+        drawLine(
+            color = gold.copy(alpha = 0.85f),
+            start = Offset(topAnchor.x - r * 0.55f, cy - r * 0.55f),
+            end = Offset(topAnchor.x + r * 0.55f, cy + r * 0.55f),
+            strokeWidth = 0.9.dp.toPx()
+        )
+        drawLine(
+            color = gold.copy(alpha = 0.85f),
+            start = Offset(topAnchor.x + r * 0.55f, cy - r * 0.55f),
+            end = Offset(topAnchor.x - r * 0.55f, cy + r * 0.55f),
+            strokeWidth = 0.9.dp.toPx()
+        )
+        drawCircle(color = gold, radius = sizePx * 0.08f, center = Offset(topAnchor.x, cy))
+
+        // 下方金珠与双股红流苏
+        val beadY = cy + r + 1.5.dp.toPx()
+        drawCircle(color = gold, radius = 1.6.dp.toPx(), center = Offset(topAnchor.x, beadY))
+        for (dx in floatArrayOf(-1.2f, 0f, 1.2f)) {
+            drawLine(
+                color = knotRed,
+                start = Offset(topAnchor.x + dx * 0.5.dp.toPx(), beadY + 1.dp.toPx()),
+                end = Offset(topAnchor.x + dx * 1.4.dp.toPx(), beadY + sizePx * 0.42f),
+                strokeWidth = 1.1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+/**
+ * 绘制传统红底金边菱形「福」斗方小装饰。
+ */
+internal fun DrawScope.drawFuDiamondPlaque(
+    center: Offset,
+    sizePx: Float
+) {
+    val half = sizePx * 0.5f
+    val diamond = Path().apply {
+        moveTo(center.x, center.y - half)
+        lineTo(center.x + half, center.y)
+        lineTo(center.x, center.y + half)
+        lineTo(center.x - half, center.y)
+        close()
+    }
+    drawPath(path = diamond, color = Color(0xFFDC2626))
+    drawPath(path = diamond, color = Color(0xFFFDE047), style = Stroke(width = 0.9.dp.toPx()))
+    // 简笔吉祥交叉线寓意「福」纹
+    drawLine(
+        color = Color(0xFFFDE047),
+        start = Offset(center.x, center.y - half * 0.48f),
+        end = Offset(center.x, center.y + half * 0.48f),
+        strokeWidth = 0.85.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = Color(0xFFFDE047),
+        start = Offset(center.x - half * 0.45f, center.y),
+        end = Offset(center.x + half * 0.45f, center.y),
+        strokeWidth = 0.85.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+}
+
+/**
+ * 绘制八瓣对称传统窗花剪纸团花（可用于顶栏背景纹样与概览 Hero 卡片内窗花艺术）。
+ */
+internal fun DrawScope.drawPaperCutMedallion(
+    center: Offset,
+    radius: Float,
+    primaryColor: Color,
+    accentColor: Color,
+    alpha: Float
+) {
+    val mainStroke = (radius * 0.036f).coerceIn(1.dp.toPx(), 2.0.dp.toPx())
+    val fineStroke = (radius * 0.022f).coerceIn(0.75.dp.toPx(), 1.3.dp.toPx())
+    val cMain = primaryColor.copy(alpha = alpha)
+    val cSoft = primaryColor.copy(alpha = alpha * 0.55f)
+    val cGold = accentColor.copy(alpha = alpha * 0.85f)
+
+    // 1. 外圈花边锯齿与双同心细环
+    drawCircle(color = cMain, radius = radius, center = center, style = Stroke(width = mainStroke))
+    drawCircle(color = cSoft, radius = radius * 0.88f, center = center, style = Stroke(width = fineStroke))
+    val scallopCount = 16
+    for (i in 0 until scallopCount) {
+        val a = i * 2f * PI.toFloat() / scallopCount
+        val dotPos = Offset(center.x + cos(a) * radius * 0.94f, center.y + sin(a) * radius * 0.94f)
+        drawCircle(color = if (i % 2 == 0) cMain else cGold, radius = radius * 0.045f, center = dotPos)
+    }
+
+    // 2. 八瓣镂空水滴/如意花瓣 + 瓣间吉祥云芽
+    for (i in 0 until 8) {
+        val deg = i * 45f
+        rotate(degrees = deg, pivot = center) {
+            val petal = Path().apply {
+                moveTo(center.x, center.y - radius * 0.24f)
+                cubicTo(
+                    center.x + radius * 0.17f, center.y - radius * 0.44f,
+                    center.x + radius * 0.14f, center.y - radius * 0.72f,
+                    center.x, center.y - radius * 0.84f
+                )
+                cubicTo(
+                    center.x - radius * 0.14f, center.y - radius * 0.72f,
+                    center.x - radius * 0.17f, center.y - radius * 0.44f,
+                    center.x, center.y - radius * 0.24f
+                )
+                close()
+            }
+            drawPath(path = petal, color = cSoft.copy(alpha = alpha * 0.22f))
+            drawPath(path = petal, color = cMain, style = Stroke(width = mainStroke * 0.85f))
+
+            // 花瓣内镂空细芯
+            val innerPetal = Path().apply {
+                moveTo(center.x, center.y - radius * 0.36f)
+                quadraticTo(center.x + radius * 0.06f, center.y - radius * 0.56f, center.x, center.y - radius * 0.71f)
+                quadraticTo(center.x - radius * 0.06f, center.y - radius * 0.56f, center.x, center.y - radius * 0.36f)
+                close()
+            }
+            drawPath(path = innerPetal, color = cGold, style = Stroke(width = fineStroke))
+        }
+
+        // 瓣间 45° 小菱芽
+        rotate(degrees = deg + 22.5f, pivot = center) {
+            val tip = Offset(center.x, center.y - radius * 0.72f)
+            drawCircle(color = cGold, radius = radius * 0.032f, center = tip)
+            drawLine(
+                color = cSoft,
+                start = Offset(center.x, center.y - radius * 0.42f),
+                end = tip,
+                strokeWidth = fineStroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
+    // 3. 中心对称菱形窗花花心
+    val coreR = radius * 0.24f
+    val diamond = Path().apply {
+        moveTo(center.x, center.y - coreR)
+        lineTo(center.x + coreR, center.y)
+        lineTo(center.x, center.y + coreR)
+        lineTo(center.x - coreR, center.y)
+        close()
+    }
+    drawPath(path = diamond, color = cMain, style = Stroke(width = mainStroke * 0.9f))
+    drawCircle(color = cGold, radius = coreR * 0.34f, center = center)
+}
+
+/**
+ * 绘制中式四角回纹窗棂剪纸角花。
+ */
+internal fun DrawScope.drawPaperCutCornerFret(
+    corner: Offset,
+    sizePx: Float,
+    dirX: Float,
+    dirY: Float,
+    color: Color
+) {
+    val stroke = 1.25.dp.toPx()
+    val fret = Path().apply {
+        moveTo(corner.x, corner.y + dirY * sizePx)
+        lineTo(corner.x, corner.y)
+        lineTo(corner.x + dirX * sizePx, corner.y)
+        moveTo(corner.x + dirX * sizePx * 0.26f, corner.y + dirY * sizePx * 0.85f)
+        lineTo(corner.x + dirX * sizePx * 0.26f, corner.y + dirY * sizePx * 0.26f)
+        lineTo(corner.x + dirX * sizePx * 0.85f, corner.y + dirY * sizePx * 0.26f)
+        moveTo(corner.x + dirX * sizePx * 0.52f, corner.y + dirY * sizePx * 0.62f)
+        lineTo(corner.x + dirX * sizePx * 0.52f, corner.y + dirY * sizePx * 0.52f)
+        lineTo(corner.x + dirX * sizePx * 0.62f, corner.y + dirY * sizePx * 0.52f)
+    }
+    drawPath(
+        path = fret,
+        color = color,
+        style = Stroke(width = stroke, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+    )
 }

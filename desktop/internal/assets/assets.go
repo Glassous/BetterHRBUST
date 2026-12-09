@@ -55,6 +55,12 @@ var holidayMidAutumnWebP []byte
 //go:embed holiday-thanksgiving.webp
 var holidayThanksgivingWebP []byte
 
+//go:embed holiday-setsubun.webp
+var holidaySetsubunWebP []byte
+
+//go:embed holiday-yi-peng.webp
+var holidayYiPengWebP []byte
+
 //go:embed SKILL.md
 var cliSkillDoc []byte
 
@@ -111,6 +117,12 @@ var (
 
 	holidayThanksgivingOnce sync.Once
 	holidayThanksgivingBmp  *ui.Bitmap
+
+	holidaySetsubunOnce sync.Once
+	holidaySetsubunBmp  *ui.Bitmap
+
+	holidayYiPengOnce sync.Once
+	holidayYiPengBmp  *ui.Bitmap
 )
 
 // AppLogoBytes 返回嵌入的 BetterHRBUST 品牌标志原始 WebP 字节。
@@ -203,6 +215,10 @@ func FestivalBitmap(id string) *ui.Bitmap {
 		return decodeOnce(&holidayMidAutumnOnce, &holidayMidAutumnBmp, holidayMidAutumnWebP)
 	case "thanksgiving":
 		return decodeOnce(&holidayThanksgivingOnce, &holidayThanksgivingBmp, holidayThanksgivingWebP)
+	case "setsubun":
+		return decodeOnce(&holidaySetsubunOnce, &holidaySetsubunBmp, holidaySetsubunWebP)
+	case "yi_peng":
+		return decodeOnce(&holidayYiPengOnce, &holidayYiPengBmp, holidayYiPengWebP)
 	default:
 		return nil
 	}
