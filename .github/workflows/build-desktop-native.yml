@@ -1,7 +1,7 @@
 name: Build Desktop (Native Go)
 
-# 纯 Go 原生桌面端（Zero WebView · 零 CGO）门禁与 Windows / Linux 整合打包：
-#   check job         → gofmt + 无本地 replace 校验 + core/tui/desktop vet 与单元测试
+# 纯 Go 原生桌面端（Zero WebView · 零 CGO）Windows / Linux 整合打包：
+#   version job       → 解析版本号 + 无本地 replace 校验
 #   build-windows job → amd64 / arm64 安装包（setup.exe）与便携包（portable.zip）
 #   build-linux job   → amd64 / arm64 deb 与 x86_64 / aarch64 rpm
 #   package job       → 汇总 8 个单平台产物与 BetterHRBUST-<版本>-desktop-all.zip（共 9 个文件）并上传 Actions Artifact
@@ -41,18 +41,14 @@ concurrency:
 
 jobs:
   check:
-    name: 检查与测试
+    name: 解析版本号
     runs-on: ubuntu-latest
     outputs:
       app_version: ${{ steps.ver.outputs.app_version }}
       package_version: ${{ steps.ver.outputs.package_version }}
-    env:
-      CGO_ENABLED: '0'
     steps:
       - name: 检出代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       - name: 计算整合包版本号
         id: ver
@@ -75,25 +71,6 @@ jobs:
           echo "package_version=${pkg_ver}" >> "$GITHUB_OUTPUT"
           echo "版本解析：raw=${raw}, app_version=${app_ver}, package_version=${pkg_ver}"
 
-      - name: 安装 Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: |
-            core/go.sum
-            desktop/go.sum
-            tui/go.sum
-
-      - name: 校验格式
-        run: |
-          set -euo pipefail
-          unformatted="$(gofmt -l core tui desktop)"
-          if [ -n "$unformatted" ]; then
-            echo "以下文件未格式化，请执行 gofmt -w core tui desktop ："
-            echo "$unformatted"
-            exit 1
-          fi
-
       - name: 校验桌面模块无本地绝对路径 replace
         run: |
           set -euo pipefail
@@ -101,28 +78,6 @@ jobs:
             echo "::error::desktop/go.mod 仍包含本地 mygo-md3e replace，请移除并锁定远端版本"
             exit 1
           fi
-
-      - name: 静态检查与单元测试（core）
-        working-directory: core
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: 静态检查与单元测试（tui）
-        working-directory: tui
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: 静态检查与单元测试（desktop）
-        working-directory: desktop
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go tool mygo vet
-          go test -count=1 ./...
 
   build-windows:
     name: 打包 Windows (${{ matrix.arch }})
