@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '构建版本号 tag（如 v1.9.0，留空则自动取最新 tag）'
+        description: '可选覆盖版本号（如 1.9.0 或 v1.9.0，留空则读取代码中的版本号）'
         required: false
         type: string
 
@@ -60,7 +60,10 @@ jobs:
           set -euo pipefail
           raw="${{ inputs.tag }}"
           if [ -z "$raw" ]; then
-            raw="$(git describe --tags --abbrev=0 2>/dev/null || echo dev)"
+            raw="$(sed -nE 's/^[[:space:]]*\[string\]\$AppVersion[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' desktop/packaging/windows/build-installer.ps1 | head -n1)"
+          fi
+          if [ -z "$raw" ]; then
+            raw="dev"
           fi
           app_ver="${raw#native-v}"
           app_ver="${app_ver#v}"
