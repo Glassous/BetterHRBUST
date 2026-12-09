@@ -114,11 +114,13 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 func buildNekoHubTitleBarLeading(c *ui.Context, s *app.State) ui.Element {
 	cs := md3e.CurrentTheme(c).Colors
 	return ui.Row(c.Key("title-nekohub-leading")).AlignItems(ui.Center).Gap(6).Children(func() {
-		if s.NekoHub.View != nil && s.NekoHub.CanGoBack {
+		if s.NekoHub.View != nil {
+			canGoBack := s.NekoHub.CanGoBack || s.NekoHub.View.Page().CanGoBack()
 			if md3e.IconButton(c.Key("title-nekohub-back"), "返回上一页", symbols.ArrowBack.Draw, md3e.IconButtonOptions{
-				Variant: md3e.IconButtonStandard,
-				Size:    tokens.SizeXS,
-			}).Clicked() {
+				Variant:  md3e.IconButtonStandard,
+				Size:     tokens.SizeXS,
+				Disabled: !canGoBack,
+			}).Clicked() && canGoBack {
 				s.NekoHub.View.Page().GoBack()
 			}
 		}

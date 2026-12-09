@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -36,6 +39,22 @@ type NekoHubState struct {
 	ErrorCardMessage string
 	LiveIdentity     *campus.StudentIdentity
 	WaitingLogin     bool
+	LastDownloadAt   time.Time
+	DownloadCard     *NekoHubDownloadTask
+	nextDownloadID   uint64
+}
+
+// NekoHubDownloadTask 表示桌面端 NekoHub 页内发起的内置下载任务及实时进度。
+type NekoHubDownloadTask struct {
+	ID         uint64
+	URL        string
+	FileName   string
+	SavePath   string
+	Received   int64
+	Total      int64
+	Status     string // downloading, done, error, canceled
+	ErrMessage string
+	cancel     context.CancelFunc
 }
 
 // EnsureNekoHubWebView 按需在主窗口内初始化嵌入 NekoHub 的 WebView。
@@ -102,7 +121,21 @@ func (s *State) EnsureNekoHubWebView() {
 			})
 			return nil
 		}
-		if isNekoHubHostURL(target) || isNekoHubDownloadURL(target) {
+		if isNekoHubHostURL(target) {
+			s.Dispatch(func() {
+				if s.NekoHub.View != nil {
+					_ = s.NekoHub.View.Page().LoadURL(target)
+				}
+			})
+			return nil
+		}
+		if isNekoHubDownloadURL(target) {
+			if strings.HasPrefix(strings.ToLower(target), "http://") || strings.HasPrefix(strings.ToLower(target), "https://") {
+				s.Dispatch(func() {
+					s.StartNekoHubDownload(target, "")
+				})
+				return nil
+			}
 			s.Dispatch(func() {
 				if s.NekoHub.View != nil {
 					_ = s.NekoHub.View.Page().LoadURL(target)
@@ -119,6 +152,18 @@ func (s *State) EnsureNekoHubWebView() {
 		if e == nil {
 			return
 		}
+		lowerURL := strings.ToLower(strings.TrimSpace(e.URL))
+		if strings.HasPrefix(lowerURL, "http://") || strings.HasPrefix(lowerURL, "https://") {
+			e.PreventDefault()
+			suggested := e.Path
+			if strings.TrimSpace(suggested) == "" {
+				suggested = e.SuggestedName
+			}
+			s.Dispatch(func() {
+				s.StartNekoHubDownload(e.URL, suggested)
+			})
+			return
+		}
 		if strings.TrimSpace(e.Path) == "" {
 			if fallback := defaultDesktopDownloadPath(e.SuggestedName); fallback != "" {
 				e.Path = fallback
@@ -131,8 +176,17 @@ func (s *State) EnsureNekoHubWebView() {
 		if name == "" {
 			name = "文件"
 		}
+		savePath := e.Path
 		s.Dispatch(func() {
-			s.Toast("正在下载：" + name)
+			s.NekoHub.LastDownloadAt = time.Now()
+			s.NekoHub.nextDownloadID++
+			s.NekoHub.DownloadCard = &NekoHubDownloadTask{
+				ID:       s.NekoHub.nextDownloadID,
+				FileName: name,
+				SavePath: savePath,
+				Total:    -1,
+				Status:   "downloading",
+			}
 		})
 	})
 	page.OnDownloadDone(func(d *mygo.Download) {
@@ -140,15 +194,35 @@ func (s *State) EnsureNekoHubWebView() {
 			return
 		}
 		s.Dispatch(func() {
-			if d.Err != nil {
-				s.Toast("下载失败：" + d.Err.Error())
+			card := s.NekoHub.DownloadCard
+			if card == nil || card.cancel != nil {
 				return
 			}
-			name := strings.TrimSpace(filepath.Base(d.Path))
-			if name == "" || name == "." {
-				name = "文件"
+			if d.Err != nil {
+				card.Status = "error"
+				card.ErrMessage = d.Err.Error()
+				return
 			}
-			s.Toast("已下载到下载目录：" + name)
+			if strings.TrimSpace(d.Path) != "" {
+				card.SavePath = d.Path
+				card.FileName = filepath.Base(d.Path)
+			}
+			card.Status = "done"
+			id := card.ID
+			time.AfterFunc(6*time.Second, func() {
+				s.Dispatch(func() {
+					if s.NekoHub.DownloadCard != nil && s.NekoHub.DownloadCard.ID == id && s.NekoHub.DownloadCard.Status == "done" {
+						s.NekoHub.DownloadCard = nil
+					}
+				})
+			})
+		})
+	})
+	page.OnDidNavigate(func(_ string) {
+		s.Dispatch(func() {
+			if s.NekoHub.View != nil {
+				s.NekoHub.CanGoBack = s.NekoHub.View.Page().CanGoBack()
+			}
 		})
 	})
 	page.OnDOMReady(func() {
@@ -171,7 +245,11 @@ func (s *State) EnsureNekoHubWebView() {
 	})
 	page.OnDidFailLoad(func(loadErr *mygo.LoadError) {
 		s.Dispatch(func() {
+			wasInitial := s.NekoHub.InitialLoading
 			s.NekoHub.InitialLoading = false
+			if isAbortedNekoHubLoad(loadErr) && (!wasInitial || time.Since(s.NekoHub.LastDownloadAt) < 10*time.Second) {
+				return
+			}
 			if loadErr != nil {
 				s.NekoHub.LoadError = loadErr.Error()
 			} else {
@@ -407,6 +485,19 @@ func isNekoHubDownloadURL(raw string) bool {
 	return false
 }
 
+func isAbortedNekoHubLoad(loadErr *mygo.LoadError) bool {
+	if loadErr == nil {
+		return false
+	}
+	// WebView2 COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED (9) 与 Chromium ERR_ABORTED (-3)
+	// 常在触发附件下载或取消跳转时产生，不应覆盖已加载的页面。
+	if loadErr.Code == 9 || loadErr.Code == -3 {
+		return true
+	}
+	msg := strings.ToUpper(loadErr.Error())
+	return strings.Contains(msg, "COREWEBVIEW2_WEB_ERROR_STATUS 9") || strings.Contains(msg, "ERR_ABORTED")
+}
+
 func defaultDesktopDownloadPath(suggestedName string) string {
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
@@ -416,9 +507,340 @@ func defaultDesktopDownloadPath(suggestedName string) string {
 	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
 		return ""
 	}
-	name := strings.TrimSpace(filepath.Base(suggestedName))
-	if name == "" || name == "." || name == string(filepath.Separator) {
+	name := sanitizeDesktopFileName(filepath.Base(suggestedName))
+	if name == "" {
 		name = "download"
 	}
-	return filepath.Join(downloadsDir, name)
+	return uniqueDesktopDownloadPath(downloadsDir, name)
+}
+
+// StartNekoHubDownload 在应用内通过 HTTP 流式下载文件到系统下载目录，并在右下角卡片实时汇报进度。
+func (s *State) StartNekoHubDownload(rawURL, suggestedPath string) {
+	if s == nil {
+		return
+	}
+	trimmedURL := strings.TrimSpace(rawURL)
+	if trimmedURL == "" {
+		return
+	}
+	if card := s.NekoHub.DownloadCard; card != nil && card.Status == "downloading" && card.URL == trimmedURL {
+		return
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		s.Toast("无法定位系统下载目录")
+		return
+	}
+	downloadsDir := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
+		s.Toast("创建下载目录失败：" + err.Error())
+		return
+	}
+
+	fileName := resolveDesktopDownloadFileName(trimmedURL, "", suggestedPath)
+	savePath := uniqueDesktopDownloadPath(downloadsDir, fileName)
+	fileName = filepath.Base(savePath)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	s.NekoHub.LastDownloadAt = time.Now()
+	s.NekoHub.nextDownloadID++
+	taskID := s.NekoHub.nextDownloadID
+	s.NekoHub.DownloadCard = &NekoHubDownloadTask{
+		ID:       taskID,
+		URL:      trimmedURL,
+		FileName: fileName,
+		SavePath: savePath,
+		Total:    -1,
+		Status:   "downloading",
+		cancel:   cancel,
+	}
+
+	if s.DisableIO {
+		return
+	}
+
+	go func() {
+		defer cancel()
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, trimmedURL, nil)
+		if err != nil {
+			s.failNekoHubDownload(taskID, err.Error())
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				s.cancelNekoHubDownloadDone(taskID)
+				return
+			}
+			s.failNekoHubDownload(taskID, err.Error())
+			return
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			s.failNekoHubDownload(taskID, fmt.Sprintf("HTTP %d", resp.StatusCode))
+			return
+		}
+
+		if cd := resp.Header.Get("Content-Disposition"); cd != "" {
+			betterName := resolveDesktopDownloadFileName(trimmedURL, cd, suggestedPath)
+			if betterName != "" && betterName != fileName {
+				savePath = uniqueDesktopDownloadPath(downloadsDir, betterName)
+				fileName = filepath.Base(savePath)
+			}
+		}
+		total := resp.ContentLength
+		if total <= 0 {
+			total = -1
+		}
+
+		out, err := os.CreateTemp(downloadsDir, ".bth-*.part")
+		if err != nil {
+			s.failNekoHubDownload(taskID, err.Error())
+			return
+		}
+		partPath := out.Name()
+
+		s.Dispatch(func() {
+			if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID {
+				card.FileName = fileName
+				card.SavePath = savePath
+				card.Total = total
+			}
+		})
+
+		buf := make([]byte, 32*1024)
+		var received int64
+		lastTick := time.Now()
+		for {
+			n, readErr := resp.Body.Read(buf)
+			if n > 0 {
+				if _, writeErr := out.Write(buf[:n]); writeErr != nil {
+					_ = out.Close()
+					_ = os.Remove(partPath)
+					s.failNekoHubDownload(taskID, writeErr.Error())
+					return
+				}
+				received += int64(n)
+				if time.Since(lastTick) >= 90*time.Millisecond {
+					lastTick = time.Now()
+					snap := received
+					s.Dispatch(func() {
+						if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID {
+							card.Received = snap
+						}
+					})
+				}
+			}
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				_ = out.Close()
+				_ = os.Remove(partPath)
+				if errors.Is(readErr, context.Canceled) {
+					s.cancelNekoHubDownloadDone(taskID)
+					return
+				}
+				s.failNekoHubDownload(taskID, readErr.Error())
+				return
+			}
+		}
+
+		if err := out.Close(); err != nil {
+			_ = os.Remove(partPath)
+			s.failNekoHubDownload(taskID, err.Error())
+			return
+		}
+		savePath = uniqueDesktopDownloadPath(downloadsDir, fileName)
+		fileName = filepath.Base(savePath)
+		if err := renameFileWithRetry(partPath, savePath); err != nil {
+			_ = os.Remove(partPath)
+			s.failNekoHubDownload(taskID, err.Error())
+			return
+		}
+
+		s.Dispatch(func() {
+			if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID {
+				card.FileName = fileName
+				card.SavePath = savePath
+				card.Received = received
+				if card.Total <= 0 {
+					card.Total = received
+				}
+				card.Status = "done"
+				card.cancel = nil
+			}
+		})
+
+		time.AfterFunc(6*time.Second, func() {
+			s.Dispatch(func() {
+				if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID && card.Status == "done" {
+					s.NekoHub.DownloadCard = nil
+				}
+			})
+		})
+	}()
+}
+
+func (s *State) failNekoHubDownload(taskID uint64, msg string) {
+	s.Dispatch(func() {
+		if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID {
+			card.Status = "error"
+			card.ErrMessage = msg
+			card.cancel = nil
+		}
+	})
+}
+
+func (s *State) cancelNekoHubDownloadDone(taskID uint64) {
+	s.Dispatch(func() {
+		if card := s.NekoHub.DownloadCard; card != nil && card.ID == taskID {
+			card.Status = "canceled"
+			card.cancel = nil
+		}
+	})
+}
+
+// CancelNekoHubDownload 取消当前正在进行的 NekoHub 下载任务。
+func (s *State) CancelNekoHubDownload() {
+	if s == nil || s.NekoHub.DownloadCard == nil {
+		return
+	}
+	if s.NekoHub.DownloadCard.cancel != nil {
+		s.NekoHub.DownloadCard.cancel()
+	}
+	s.NekoHub.DownloadCard = nil
+}
+
+// DismissNekoHubDownloadCard 关闭右下角下载进度卡片。
+func (s *State) DismissNekoHubDownloadCard() {
+	if s == nil {
+		return
+	}
+	s.NekoHub.DownloadCard = nil
+}
+
+func resolveDesktopDownloadFileName(rawURL, contentDisposition, suggestedPath string) string {
+	if name := parseFileNameFromDisposition(contentDisposition); name != "" {
+		return name
+	}
+	if u, err := url.Parse(strings.TrimSpace(rawURL)); err == nil {
+		for k, vals := range u.Query() {
+			lk := strings.ToLower(strings.TrimSpace(k))
+			if lk == "response-content-disposition" || lk == "content-disposition" {
+				for _, v := range vals {
+					if name := parseFileNameFromDisposition(v); name != "" {
+						return name
+					}
+				}
+			}
+		}
+		if base := filepath.Base(u.Path); base != "" && base != "." && base != "/" {
+			if decoded, err := url.PathUnescape(base); err == nil {
+				if clean := sanitizeDesktopFileName(decoded); clean != "" {
+					return clean
+				}
+			}
+		}
+	}
+	if strings.TrimSpace(suggestedPath) != "" {
+		if clean := sanitizeDesktopFileName(filepath.Base(suggestedPath)); clean != "" {
+			return clean
+		}
+	}
+	return "nekohub-download"
+}
+
+func parseFileNameFromDisposition(disposition string) string {
+	trimmed := strings.TrimSpace(disposition)
+	if trimmed == "" {
+		return ""
+	}
+	_, params, err := mime.ParseMediaType(trimmed)
+	if err == nil {
+		if name := sanitizeDesktopFileName(params["filename"]); name != "" {
+			return name
+		}
+	}
+	// 兜底解析形如 attachment; filename*=UTF-8''%E5%A4%8D%E5%8F%98.pdf
+	lower := strings.ToLower(trimmed)
+	if idx := strings.Index(lower, "filename*="); idx >= 0 {
+		rest := trimmed[idx+len("filename*="):]
+		if semi := strings.IndexByte(rest, ';'); semi >= 0 {
+			rest = rest[:semi]
+		}
+		rest = strings.TrimSpace(strings.Trim(rest, `"'`))
+		if qq := strings.Index(rest, "''"); qq >= 0 {
+			rest = rest[qq+2:]
+		}
+		if decoded, err := url.PathUnescape(rest); err == nil {
+			if clean := sanitizeDesktopFileName(decoded); clean != "" {
+				return clean
+			}
+		}
+	}
+	if idx := strings.Index(lower, "filename="); idx >= 0 {
+		rest := trimmed[idx+len("filename="):]
+		if semi := strings.IndexByte(rest, ';'); semi >= 0 {
+			rest = rest[:semi]
+		}
+		rest = strings.TrimSpace(strings.Trim(rest, `"'`))
+		if clean := sanitizeDesktopFileName(rest); clean != "" {
+			return clean
+		}
+	}
+	return ""
+}
+
+func sanitizeDesktopFileName(name string) string {
+	clean := strings.TrimSpace(name)
+	clean = strings.ReplaceAll(clean, "/", "_")
+	clean = strings.ReplaceAll(clean, `\`, "_")
+	clean = strings.Map(func(r rune) rune {
+		if r < 32 || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' {
+			return '_'
+		}
+		return r
+	}, clean)
+	clean = strings.TrimSpace(clean)
+	if clean == "" || clean == "." || clean == ".." {
+		return ""
+	}
+	return clean
+}
+
+func renameFileWithRetry(src, dst string) error {
+	var lastErr error
+	for i := 0; i < 5; i++ {
+		if err := os.Rename(src, dst); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	return lastErr
+}
+
+func uniqueDesktopDownloadPath(dir, fileName string) string {
+	clean := sanitizeDesktopFileName(fileName)
+	if clean == "" {
+		clean = "nekohub-download"
+	}
+	candidate := filepath.Join(dir, clean)
+	if _, err := os.Stat(candidate); errors.Is(err, os.ErrNotExist) {
+		return candidate
+	}
+	ext := filepath.Ext(clean)
+	stem := strings.TrimSuffix(clean, ext)
+	for i := 1; i < 1000; i++ {
+		next := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, i, ext))
+		if _, err := os.Stat(next); errors.Is(err, os.ErrNotExist) {
+			return next
+		}
+	}
+	return filepath.Join(dir, fmt.Sprintf("%s-%d%s", stem, time.Now().Unix(), ext))
 }

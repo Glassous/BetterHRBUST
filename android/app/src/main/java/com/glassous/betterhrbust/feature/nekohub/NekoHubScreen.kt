@@ -1,14 +1,17 @@
 package com.glassous.betterhrbust.feature.nekohub
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -17,6 +20,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -192,6 +197,29 @@ fun NekoHubScreen(
 
     var oauthCardState by remember { mutableStateOf<NekoHubOAuthCardState>(NekoHubOAuthCardState.Hidden) }
     var pendingRequestForReLogin by remember { mutableStateOf<OAuthProtocol.AuthRequest?>(null) }
+    var pendingFilePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = pendingFilePathCallback
+        pendingFilePathCallback = null
+        if (callback == null) return@rememberLauncherForActivityResult
+
+        val data = result.data
+        val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip != null && clip.itemCount > 0) {
+                Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+            } else {
+                data.data?.let { arrayOf(it) }
+                    ?: WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            }
+        } else {
+            null
+        }
+        callback.onReceiveValue(uris?.takeIf { it.isNotEmpty() })
+    }
 
     fun injectAndroidLayoutTailoring(view: WebView?, notifyBridge: Boolean = false) {
         if (view == null) return
@@ -265,6 +293,8 @@ fun NekoHubScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            pendingFilePathCallback?.onReceiveValue(null)
+            pendingFilePathCallback = null
             webViewRef?.apply {
                 stopLoading()
                 removeJavascriptInterface("BetterHRBUSTAndroidBridge")
@@ -319,6 +349,39 @@ fun NekoHubScreen(
                                 progress = newProgress
                                 if (newProgress >= 90 && initialLoading && loadError == null) {
                                     initialLoading = false
+                                }
+                            }
+
+                            override fun onShowFileChooser(
+                                webView: WebView?,
+                                filePathCallback: ValueCallback<Array<Uri>>?,
+                                fileChooserParams: FileChooserParams?
+                            ): Boolean {
+                                pendingFilePathCallback?.onReceiveValue(null)
+                                pendingFilePathCallback = filePathCallback
+
+                                val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                                val baseIntent = runCatching { fileChooserParams?.createIntent() }.getOrNull()
+                                    ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                        addCategory(Intent.CATEGORY_OPENABLE)
+                                        type = "*/*"
+                                    }
+                                if (baseIntent.type.isNullOrBlank() || !baseIntent.type.orEmpty().contains('/')) {
+                                    baseIntent.type = "*/*"
+                                }
+                                if (allowMultiple) {
+                                    baseIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                }
+
+                                return runCatching {
+                                    val title = fileChooserParams?.title?.takeIf { it.isNotBlank() } ?: "选择上传文件"
+                                    fileChooserLauncher.launch(Intent.createChooser(baseIntent, title))
+                                    true
+                                }.getOrElse {
+                                    pendingFilePathCallback?.onReceiveValue(null)
+                                    pendingFilePathCallback = null
+                                    Toast.makeText(context, "无法打开文件选择器", Toast.LENGTH_SHORT).show()
+                                    false
                                 }
                             }
                         }
