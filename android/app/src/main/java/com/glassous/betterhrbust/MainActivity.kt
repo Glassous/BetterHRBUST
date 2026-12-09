@@ -114,6 +114,9 @@ import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
+import com.glassous.betterhrbust.feature.nekohub.NekoHubScreen
+import com.glassous.betterhrbust.feature.oauth.ExternalOAuthDialogHost
+import com.glassous.betterhrbust.feature.oauth.ExternalOAuthDialogState
 import com.glassous.betterhrbust.feature.portal.PortalAllArticlesScreen
 import com.glassous.betterhrbust.feature.portal.PortalAllColumn
 import com.glassous.betterhrbust.feature.portal.PortalFilesScreen
@@ -146,14 +149,19 @@ class MainActivity : ComponentActivity() {
     /** 桌面小部件点击请求打开的一级 Tab 索引（null = 无待处理请求） */
     private val pendingTab = MutableStateFlow<Int?>(null)
 
+    /** 外部浏览器通过 betterhrbust:// 唤起的 OAuth 授权链接（null = 无待处理请求） */
+    private val pendingOAuthUrl = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingTab.value = intent?.requestedTab()
+        pendingOAuthUrl.value = intent?.requestedOAuthUrl()
 
         setContent {
             val app = remember { BetterHrbustApp.instance }
             val requestedTab by pendingTab.collectAsState()
+            val requestedOAuthUrl by pendingOAuthUrl.collectAsState()
             val prefs by app.preferencesManager.preferencesFlow.collectAsState(initial = null)
             // 会话状态初始为 null（尚未从 DataStore 读出）：
             // 若直接给 Unauthenticated 作为初值，会先渲染登录页再跳到首页，出现"一闪而过的登录页"
@@ -234,7 +242,9 @@ class MainActivity : ComponentActivity() {
                                         sessionPromptDismissed = sessionPromptDismissed,
                                         dockCollapsed = prefs?.navigationDockCollapsed ?: false,
                                         pendingTab = requestedTab,
-                                        onPendingTabHandled = ::consumePendingTab
+                                        onPendingTabHandled = ::consumePendingTab,
+                                        pendingOAuthUrl = requestedOAuthUrl,
+                                        onPendingOAuthUrlHandled = ::consumePendingOAuthUrl
                                     )
                                 }
                             }
@@ -253,6 +263,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingTab.value = intent.requestedTab()
+        intent.requestedOAuthUrl()?.let { pendingOAuthUrl.value = it }
     }
 
     /** 消费一次性跳转请求：同时移除意图 extra，避免配置变更重建后再次跳转 */
@@ -260,6 +271,20 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra(EXTRA_OPEN_TAB)
         intent?.removeExtra(com.glassous.betterhrbust.widget.TimetableWidgetProvider.OPEN_TIMETABLE)
         pendingTab.value = null
+    }
+
+    private fun consumePendingOAuthUrl() {
+        if (intent?.data?.scheme.equals(com.glassous.betterhrbust.core.oauth.OAuthProtocol.SCHEME, ignoreCase = true)) {
+            intent?.data = null
+        }
+        pendingOAuthUrl.value = null
+    }
+
+    private fun Intent.requestedOAuthUrl(): String? {
+        val dataUri = data ?: return null
+        return dataUri.toString().takeIf {
+            dataUri.scheme.equals(com.glassous.betterhrbust.core.oauth.OAuthProtocol.SCHEME, ignoreCase = true)
+        }
     }
 
     /** 解析小部件携带的目标 Tab；extra 缺失或越界一律忽略 */
@@ -287,7 +312,10 @@ fun MainAppScaffold(
     /** 桌面小部件点击请求打开的一级 Tab（null = 无请求） */
     pendingTab: Int? = null,
     /** 消费小部件跳转请求（跳转后调用，避免重复触发） */
-    onPendingTabHandled: () -> Unit = {}
+    onPendingTabHandled: () -> Unit = {},
+    /** 外部浏览器唤起的 betterhrbust:// 授权请求 */
+    pendingOAuthUrl: String? = null,
+    onPendingOAuthUrlHandled: () -> Unit = {}
 ) {
     // NavHost 会保留路由内容；用 State 转发新意图，避免闭包只保留第一次的跳转值。
     val latestRequestedTab by rememberUpdatedState(pendingTab)
@@ -295,12 +323,15 @@ fun MainAppScaffold(
     val syncManager = remember { BetterHrbustApp.instance.syncManager }
     val updateRepo = remember { BetterHrbustApp.instance.updateRepository }
     val prefsManager = remember { BetterHrbustApp.instance.preferencesManager }
+    val oauthManager = remember { BetterHrbustApp.instance.oauthManager }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
     var showReLogin by remember { mutableStateOf(false) }
     var pendingTimetableJump by remember { mutableStateOf<TimetableJumpRequest?>(null) }
+    var externalOAuthState by remember { mutableStateOf<ExternalOAuthDialogState>(ExternalOAuthDialogState.Hidden) }
+    var pendingOAuthForLogin by remember { mutableStateOf<com.glassous.betterhrbust.core.oauth.OAuthProtocol.AuthRequest?>(null) }
     val bannerBackdrop = rememberLayerBackdrop()
     val syncScope = rememberCoroutineScope()
     // 重新登录覆盖层：打开滑入、关闭滑出；返回交给系统默认处理
@@ -593,6 +624,63 @@ fun MainAppScaffold(
             onDismiss = { updateRepo.dismissPrompt() }
         )
     }
+
+    fun startExternalOAuthVerification(req: com.glassous.betterhrbust.core.oauth.OAuthProtocol.AuthRequest) {
+        pendingOAuthForLogin = null
+        externalOAuthState = ExternalOAuthDialogState.Verifying(req)
+        syncScope.launch {
+            externalOAuthState = when (val outcome = oauthManager.verifyRequestLive(req)) {
+                is com.glassous.betterhrbust.core.oauth.OAuthManager.CheckOutcome.Ready ->
+                    ExternalOAuthDialogState.Consent(outcome.request, outcome.identity)
+                is com.glassous.betterhrbust.core.oauth.OAuthManager.CheckOutcome.Unauthenticated ->
+                    ExternalOAuthDialogState.Unauthenticated(outcome.request, outcome.detail)
+                is com.glassous.betterhrbust.core.oauth.OAuthManager.CheckOutcome.UntrustedOrigin ->
+                    ExternalOAuthDialogState.Error("已拦截不受信任的回调来源：${outcome.host}")
+            }
+        }
+    }
+
+    LaunchedEffect(pendingOAuthUrl) {
+        val raw = pendingOAuthUrl ?: return@LaunchedEffect
+        onPendingOAuthUrlHandled()
+        com.glassous.betterhrbust.core.oauth.OAuthProtocol.parseAuthUrl(raw)
+            .onSuccess { req -> startExternalOAuthVerification(req) }
+            .onFailure { err ->
+                externalOAuthState = ExternalOAuthDialogState.Error(
+                    "无法处理外部身份认证请求：${err.message ?: "参数无效"}"
+                )
+            }
+    }
+
+    LaunchedEffect(authState, isSessionExpired) {
+        val pending = pendingOAuthForLogin
+        if (pending != null && authState is AuthState.Authenticated && !isSessionExpired) {
+            startExternalOAuthVerification(pending)
+        }
+    }
+
+    ExternalOAuthDialogHost(
+        state = externalOAuthState,
+        oauthManager = oauthManager,
+        onDismiss = {
+            pendingOAuthForLogin = null
+            externalOAuthState = ExternalOAuthDialogState.Hidden
+        },
+        onGoLogin = { req ->
+            pendingOAuthForLogin = req
+            externalOAuthState = ExternalOAuthDialogState.Hidden
+            if (authState is AuthState.Authenticated) {
+                showReLogin = true
+            } else {
+                navController.navigate(AuthRoute) {
+                    launchSingleTop = true
+                }
+            }
+        },
+        onUpdateError = { req, identity, msg ->
+            externalOAuthState = ExternalOAuthDialogState.Consent(req, identity, msg)
+        }
+    )
 }
 
 /** 重新登录覆盖层的滑入 / 滑出时长（毫秒）。 */
@@ -618,6 +706,7 @@ private enum class SecondaryPageId {
     PORTAL_ALL_NEWS,
     COURSE_LIBRARY,
     NATIVE_ENTRIES,
+    NEKOHUB,
     FEEDBACK,
     OPEN_SOURCE_LICENSES,
     WEB_CONTAINER
@@ -699,6 +788,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is PortalAllNewsRoute, PortalAllNewsRoute -> SecondaryPageId.PORTAL_ALL_NEWS
     is CourseLibraryRoute, CourseLibraryRoute -> SecondaryPageId.COURSE_LIBRARY
     is NativeEntriesRoute, NativeEntriesRoute -> SecondaryPageId.NATIVE_ENTRIES
+    is NekoHubRoute, NekoHubRoute -> SecondaryPageId.NEKOHUB
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     is OpenSourceLicensesRoute, OpenSourceLicensesRoute -> SecondaryPageId.OPEN_SOURCE_LICENSES
     is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
@@ -1113,6 +1203,11 @@ private fun MainPagerWithSecondaryHost(
                         )
                         SecondaryPageId.NATIVE_ENTRIES -> NativeEntriesScreen(
                             onBack = { closeSecondary() }
+                        )
+                        SecondaryPageId.NEKOHUB -> NekoHubScreen(
+                            onBack = { closeSecondary() },
+                            onGoLogin = onGoLogin,
+                            onReLogin = onReLogin
                         )
                         SecondaryPageId.FEEDBACK -> FeedbackScreen(
                             onBack = { closeSecondary() },

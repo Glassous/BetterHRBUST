@@ -63,6 +63,7 @@ const (
 	RouteEvaluation = "/evaluation"
 	RouteProcess    = "/process"
 	RouteResources  = "/resources"
+	RouteNekoHub    = "/nekohub"
 )
 
 // ThemeMode 表示外观主题模式。
@@ -300,6 +301,7 @@ type State struct {
 	IgnoredUpdateVersion string
 	CLI                  CLIInfo
 	OAuth                OAuthState
+	NekoHub              NekoHubState
 	// 学籍档案隐私开关与照片异步加载。
 	ProfileReveal   bool
 	ProfilePhoto    LoadState[[]byte]
@@ -852,6 +854,10 @@ func (s *State) Navigate(navID string) {
 			s.FetchEvaluations()
 		}
 	}
+	if navID == "nekohub" {
+		s.EnsureNekoHubWebView()
+		s.injectNekoHubBridge()
+	}
 	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
 		s.RefreshCaptcha()
 	}
@@ -868,6 +874,8 @@ func RouteForNav(navID string) string {
 		return RouteProcess
 	case "resources":
 		return RouteResources
+	case "nekohub":
+		return RouteNekoHub
 	case "timetable":
 		return RouteTimetable
 	case "academic":
@@ -904,6 +912,8 @@ func NavTitle(navID string) string {
 		return "本科教学进程"
 	case "resources":
 		return "资料查找"
+	case "nekohub":
+		return "NekoHub"
 	case "timetable":
 		return "课程表"
 	case "academic":

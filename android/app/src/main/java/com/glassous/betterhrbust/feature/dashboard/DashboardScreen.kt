@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
@@ -119,6 +120,7 @@ import com.glassous.betterhrbust.navigation.CourseLibraryRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
 import com.glassous.betterhrbust.navigation.EvaluationRoute
 import com.glassous.betterhrbust.navigation.ExamsRoute
+import com.glassous.betterhrbust.navigation.NekoHubRoute
 import com.glassous.betterhrbust.navigation.PortalNewsRoute
 import com.glassous.betterhrbust.navigation.ProgramRoute
 import com.glassous.betterhrbust.navigation.ResourcesRoute
@@ -619,6 +621,23 @@ fun DashboardScreen(
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         sharedOrigin = null,
                         onClick = { onNavigate(ScoresRoute, null) }
+                    )
+                }
+
+                // 11. NekoHub 校园社区入口卡
+                item(key = "nekohub_bento") {
+                    QuickFeatureBentoCard(
+                        title = "NekoHub",
+                        subtitle = "哈理工学习资料共享平台 · 页内身份验证",
+                        badgeText = "校园社区",
+                        icon = Icons.Outlined.Pets,
+                        iconShape = AppShapes.Clover,
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_NEKOHUB,
+                        onClick = {
+                            onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
+                        }
                     )
                 }
 

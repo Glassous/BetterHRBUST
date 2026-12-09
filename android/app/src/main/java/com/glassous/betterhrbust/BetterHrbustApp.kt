@@ -55,6 +55,9 @@ class BetterHrbustApp : Application() {
     lateinit var portalRepository: PortalRepository
         private set
 
+    lateinit var oauthManager: com.glassous.betterhrbust.core.oauth.OAuthManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -113,6 +116,7 @@ class BetterHrbustApp : Application() {
         )
         feedbackRepository = FeedbackRepository()
         teachingProcessRepository = TeachingProcessRepository(this)
+        oauthManager = com.glassous.betterhrbust.core.oauth.OAuthManager(httpClient)
         // 上课提示：全设备启动调度，通知通道按需创建，形态由系统能力决定（超级岛 / 实况通知 / 普通通知）
         com.glassous.betterhrbust.core.notify.ClassReminderTicker.start(this)
     }

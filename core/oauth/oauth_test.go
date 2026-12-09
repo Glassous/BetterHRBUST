@@ -101,3 +101,25 @@ func TestSignAndVerifyIdentityToken(t *testing.T) {
 		t.Fatalf("expected ErrAudienceMismatch, got %v", err)
 	}
 }
+
+func TestSignClientAssertion(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey failed: %v", err)
+	}
+	now := time.Unix(1700000000, 0)
+	tok, err := SignClientAssertion("2023010001", "hrbust-nekohub", PurposeClientDetect, priv, now, 5*time.Minute)
+	if err != nil {
+		t.Fatalf("SignClientAssertion failed: %v", err)
+	}
+	claims, err := VerifyIdentityToken(tok, pub, "hrbust-nekohub", now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("VerifyIdentityToken failed: %v", err)
+	}
+	if claims.Purpose != PurposeClientDetect {
+		t.Fatalf("expected purpose %q, got %q", PurposeClientDetect, claims.Purpose)
+	}
+	if claims.StudentID != "2023010001" {
+		t.Fatalf("expected student_id 2023010001, got %q", claims.StudentID)
+	}
+}

@@ -23,6 +23,12 @@ const (
 
 	// DefaultTokenTTL 是授权凭证的默认有效期。
 	DefaultTokenTTL = 3 * time.Minute
+	// DefaultClientAssertionTTL 是客户端学号识别与快捷登录凭证的默认有效期。
+	DefaultClientAssertionTTL = 10 * time.Minute
+
+	PurposeCampusVerify = "campus_verify"
+	PurposeClientDetect = "nekohub_client_detect"
+	PurposeQuickLogin   = "nekohub_quick_login"
 
 	ScopeStudentID   = "student_id"
 	ScopeCollege     = "college"
@@ -76,6 +82,7 @@ type Claims struct {
 	IssuedAt    int64  `json:"iat"`
 	ExpiresAt   int64  `json:"exp"`
 	JWTID       string `json:"jti"`
+	Purpose     string `json:"purpose,omitempty"`
 	Nonce       string `json:"nonce,omitempty"`
 	StudentID   string `json:"student_id"`
 	College     string `json:"college,omitempty"`
@@ -330,6 +337,7 @@ func SignIdentityToken(req AuthRequest, id campus.StudentIdentity, priv ed25519.
 		IssuedAt:  now.Unix(),
 		ExpiresAt: now.Add(ttl).Unix(),
 		JWTID:     hex.EncodeToString(jtiBytes),
+		Purpose:   PurposeCampusVerify,
 		Nonce:     req.Nonce,
 		StudentID: studentID,
 	}
@@ -350,6 +358,60 @@ func SignIdentityToken(req AuthRequest, id campus.StudentIdentity, priv ed25519.
 	}
 	if scopeSet[ScopeStatus] {
 		claims.Status = id.Status
+	}
+
+	headerJSON, _ := json.Marshal(map[string]string{
+		"alg": "EdDSA",
+		"typ": "JWT",
+	})
+	claimsJSON, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+
+	signingInput := base64.RawURLEncoding.EncodeToString(headerJSON) + "." + base64.RawURLEncoding.EncodeToString(claimsJSON)
+	sig := ed25519.Sign(priv, []byte(signingInput))
+	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig), nil
+}
+
+// SignClientAssertion 签发客户端已登录学号声明 JWT（用于 NekoHub 账号识别或快捷登录），与校园认证隔离 purpose。
+func SignClientAssertion(studentID, audience, purpose string, priv ed25519.PrivateKey, now time.Time, ttl time.Duration) (string, error) {
+	if len(priv) != ed25519.PrivateKeySize {
+		return "", ErrSigningKeyMissing
+	}
+	normID := strings.TrimSpace(studentID)
+	if normID == "" {
+		return "", errors.New("缺少学号")
+	}
+	aud := strings.TrimSpace(audience)
+	if aud == "" {
+		return "", ErrMissingClientID
+	}
+	purp := strings.TrimSpace(purpose)
+	if purp == "" {
+		return "", errors.New("缺少 purpose 参数")
+	}
+	if ttl <= 0 {
+		ttl = DefaultClientAssertionTTL
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	jtiBytes := make([]byte, 16)
+	if _, err := rand.Read(jtiBytes); err != nil {
+		return "", err
+	}
+
+	claims := Claims{
+		Issuer:    Issuer,
+		Subject:   normID,
+		Audience:  aud,
+		IssuedAt:  now.Unix(),
+		ExpiresAt: now.Add(ttl).Unix(),
+		JWTID:     hex.EncodeToString(jtiBytes),
+		Purpose:   purp,
+		StudentID: normID,
 	}
 
 	headerJSON, _ := json.Marshal(map[string]string{

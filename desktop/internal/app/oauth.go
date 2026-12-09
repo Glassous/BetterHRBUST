@@ -129,8 +129,15 @@ func (s *State) beginOAuthLiveCheck() {
 
 // ResumePendingOAuth 在用户完成教务登录后自动续接待处理的身份授权请求。
 func (s *State) ResumePendingOAuth() {
+	if s.NekoHub.View != nil {
+		s.injectNekoHubBridge()
+	}
 	if s.OAuth.PendingReq != nil && s.OAuth.WaitingLogin {
 		s.beginOAuthLiveCheck()
+	}
+	if s.NekoHub.PendingReq != nil && s.NekoHub.WaitingLogin {
+		s.Navigate("nekohub")
+		s.beginNekoHubLiveCheck()
 	}
 }
 

@@ -93,7 +93,16 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 		}
 		if class != md3e.WindowCompact {
 			opts.Leading = func() ui.Element {
-				return buildSidebarToggle(c, s)
+				return ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					buildSidebarToggle(c, s)
+					if s.NavID == "nekohub" {
+						buildNekoHubTitleBarLeading(c, s)
+					}
+				})
+			}
+		} else if s.NavID == "nekohub" {
+			opts.Leading = func() ui.Element {
+				return buildNekoHubTitleBarLeading(c, s)
 			}
 		}
 		return md3e.WindowTitleBar(c, opts)
@@ -101,9 +110,51 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 	return buildCustomTitleBar(c, s, cs, class, barH)
 }
 
-// buildTitleBarTrailing 返回标题栏右侧的同步、配色、主题与 AI 按钮。
+func buildNekoHubTitleBarLeading(c *ui.Context, s *app.State) ui.Element {
+	cs := md3e.CurrentTheme(c).Colors
+	return ui.Row(c.Key("title-nekohub-leading")).AlignItems(ui.Center).Gap(6).Children(func() {
+		if s.NekoHub.View != nil && s.NekoHub.CanGoBack {
+			if md3e.IconButton(c.Key("title-nekohub-back"), "返回上一页", symbols.ArrowBack.Draw, md3e.IconButtonOptions{
+				Variant: md3e.IconButtonStandard,
+				Size:    tokens.SizeXS,
+			}).Clicked() {
+				s.NekoHub.View.Page().GoBack()
+			}
+		}
+		ui.Row(c).
+			Height(28).
+			Padding(0, 10, 0, 10).
+			Radius(theme.RadiusLarge).
+			Background(cs.SecondaryContainer.Alpha(0.75)).
+			AlignItems(ui.Center).
+			Gap(6).
+			Children(func() {
+				ui.Box(c).Size(15, 15).Draw(func(p *ui.Painter, r ui.Rect) {
+					symbols.Verified.Draw(p, r, cs.OnSecondaryContainer)
+				})
+				md3e.TextWith(c, "NekoHub", md3e.TextOptions{
+					Role:       tokens.LabelLarge,
+					Emphasized: true,
+					Color:      cs.OnSecondaryContainer,
+				})
+			})
+	})
+}
+
+// buildTitleBarTrailing 返回标题栏右侧的 NekoHub 刷新、同步、配色、主题与 AI 按钮。
 func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.Element {
 	return ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		if s.NavID == "nekohub" && s.NekoHub.UnsupportedReason == "" {
+			if md3e.Button(c.Key("title-nekohub-reload"), "刷新", md3e.ButtonOptions{
+				Variant:     md3e.ButtonText,
+				Size:        tokens.SizeXS,
+				LeadingIcon: symbols.Refresh.Draw,
+				Label:       "刷新 NekoHub 页面",
+			}).Clicked() {
+				s.ReloadNekoHub()
+			}
+		}
+
 		if s.Snapshot.LoggedIn() && class != md3e.WindowCompact {
 			syncLabel := "同步"
 			if s.Syncing {
@@ -165,8 +216,15 @@ func buildCustomTitleBar(c *ui.Context, s *app.State, cs tokens.ColorScheme, cla
 		DragWindow()
 	root.Children(func() {
 		if class != md3e.WindowCompact {
-			ui.Box(c).Shrink(0).Padding(0, 8, 0, 8).Children(func() {
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Padding(0, 8, 0, 8).Children(func() {
 				buildSidebarToggle(c, s)
+				if s.NavID == "nekohub" {
+					buildNekoHubTitleBarLeading(c, s)
+				}
+			})
+		} else if s.NavID == "nekohub" {
+			ui.Box(c).Shrink(0).Padding(0, 8, 0, 8).Children(func() {
+				buildNekoHubTitleBarLeading(c, s)
 			})
 		} else {
 			ui.Box(c).Width(8).Shrink(0)
@@ -355,6 +413,9 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			case r.Match(app.RouteResources):
 				r.Title("资料查找")
 				buildResourcesView(c, s)
+			case r.Match(app.RouteNekoHub):
+				r.Title("NekoHub")
+				buildNekoHubView(c, s)
 			case r.Match(app.RouteSettings):
 				r.Title("设置")
 				buildSettingsView(c, s)

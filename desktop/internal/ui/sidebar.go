@@ -50,6 +50,7 @@ var sidebarNavGroups = []sidebarNavGroup{
 		{id: "evaluation", label: "教学评教", icon: symbols.Star.Draw},
 		{id: "process", label: "教学进程", icon: symbols.Schedule.Draw},
 		{id: "resources", label: "资料查找", icon: symbols.Search.Draw},
+		{id: "nekohub", label: "NekoHub", icon: symbols.Verified.Draw},
 	}},
 	{label: "个人", items: []sidebarNavItem{
 		{id: "profile", label: "学籍档案", icon: symbols.AccountCircle.Draw},

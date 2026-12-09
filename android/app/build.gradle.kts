@@ -49,6 +49,21 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val dotEnvOAuthKey = rootProject.file("../.env").takeIf { it.exists() }?.useLines { lines ->
+            lines.firstOrNull { it.startsWith("BETTERHRBUST_OAUTH_PRIVATE_KEY=") }
+                ?.substringAfter("BETTERHRBUST_OAUTH_PRIVATE_KEY=")
+                ?.trim()
+        }
+        val oauthPrivateKey = (System.getenv("BETTERHRBUST_OAUTH_PRIVATE_KEY")
+            ?: findProperty("betterhrbustOauthPrivateKey") as String?
+            ?: dotEnvOAuthKey
+            ?: "").trim()
+        buildConfigField(
+            "String",
+            "OAUTH_PRIVATE_KEY",
+            "\"${oauthPrivateKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+        )
     }
 
     buildTypes {
@@ -97,6 +112,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

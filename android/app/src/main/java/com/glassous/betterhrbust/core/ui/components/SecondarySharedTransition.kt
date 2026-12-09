@@ -54,6 +54,7 @@ enum class SecondarySharedOrigin(
     DASHBOARD_RESOURCES("card_dash_resources", "title_dash_resources", 16.dp),
     DASHBOARD_PORTAL("card_dash_portal", "title_dash_portal", 24.dp),
     DASHBOARD_COURSE_LIBRARY("card_dash_course_library", "title_dash_course_library", 16.dp),
+    DASHBOARD_NEKOHUB("card_dash_nekohub", null, 24.dp),
     MINE_PROFILE("card_mine_profile", null, 32.dp),
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),

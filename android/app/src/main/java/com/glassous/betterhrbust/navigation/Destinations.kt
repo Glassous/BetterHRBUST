@@ -99,6 +99,10 @@ data object TeachingProcessRoute
 @Serializable
 data object NoticeImportRoute
 
+/** NekoHub 校园社区独立页面（含页内学生身份验证） */
+@Serializable
+data object NekoHubRoute
+
 enum class TopLevelDestination(
     val route: Any,
     val selectedIcon: ImageVector,
