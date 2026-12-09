@@ -125,10 +125,21 @@ private sealed interface NekoHubOAuthCardState {
 
 private class NekoHubAndroidBridge(
     private val oauthManager: OAuthManager,
-    private val studentIdProvider: () -> String
+    private val studentIdProvider: () -> String,
+    private val onShellBackVisibilityChange: (Boolean) -> Unit
 ) {
     @JavascriptInterface
     fun getPlatform(): String = "android"
+
+    /**
+     * 网页回报外壳左上角原生返回按钮是否显示。
+     *
+     * 注意：JS 桥运行在 WebView 的后台线程，回调方需自行切回主线程。
+     */
+    @JavascriptInterface
+    fun setShellBackVisible(visible: Boolean) {
+        onShellBackVisibilityChange(visible)
+    }
 
     @JavascriptInterface
     fun getClientDetectToken(): String {
@@ -194,6 +205,16 @@ fun NekoHubScreen(
     var initialLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // 网页回报的外壳返回按钮可见性；默认显示，旧版网页未回报时保持现状。
+    var shellBackVisible by remember { mutableStateOf(true) }
+
+    // 入口 HTML 未设置 Cache-Control，WebView 会按启发式规则缓存上次部署的 index.html，
+    // 导致网页更新后内部仍是旧前端；每次进入页面用时间戳破缓存，静态资源仍走正常缓存。
+    val entryUrl = remember {
+        val base = OAuthManager.NEKOHUB_URL
+        val separator = if (base.contains('?')) '&' else '?'
+        "$base${separator}_t=${System.currentTimeMillis()}"
+    }
 
     var oauthCardState by remember { mutableStateOf<NekoHubOAuthCardState>(NekoHubOAuthCardState.Hidden) }
     var pendingRequestForReLogin by remember { mutableStateOf<OAuthProtocol.AuthRequest?>(null) }
@@ -225,12 +246,14 @@ fun NekoHubScreen(
         if (view == null) return
         val top = latestTopDp
         val bottom = latestBottomDp
+        // 原生返回按钮隐藏时不再需要避让留白，网页顶栏控件回到常规位置。
+        val leadingAvoid = if (shellBackVisible) ANDROID_LEADING_AVOID_DP else 0
         val script = buildString {
             append("(function(){try{")
             append("var d=document.documentElement;")
             append("d.classList.add('bth-android');")
             append("d.style.setProperty('--bth-android-top-inset','${top}px');")
-            append("d.style.setProperty('--bth-android-leading-avoid','${ANDROID_LEADING_AVOID_DP}px');")
+            append("d.style.setProperty('--bth-android-leading-avoid','${leadingAvoid}px');")
             append("d.style.setProperty('--bth-android-bottom-inset','${bottom}px');")
             if (notifyBridge) {
                 append("window.dispatchEvent(new CustomEvent('betterhrbust:bridge-ready'));")
@@ -268,6 +291,11 @@ fun NekoHubScreen(
 
     LaunchedEffect(statusBarTopDp, navBarBottomDp, loggedInStudentId) {
         injectAndroidLayoutTailoring(webViewRef, notifyBridge = loggedInStudentId.isNotEmpty())
+    }
+
+    // 网页回报的可见性变化即时写回页面，让顶栏避让留白随之过渡。
+    LaunchedEffect(shellBackVisible) {
+        injectAndroidLayoutTailoring(webViewRef)
     }
 
     // 用户在未登录卡片点击“重新登录”并完成登录后，自动续接身份核验
@@ -335,7 +363,11 @@ fun NekoHubScreen(
                         addJavascriptInterface(
                             NekoHubAndroidBridge(
                                 oauthManager = oauthManager,
-                                studentIdProvider = { latestStudentId }
+                                studentIdProvider = { latestStudentId },
+                                onShellBackVisibilityChange = { visible ->
+                                    // JS 桥回调位于后台线程，切回主线程再更新 Compose 状态
+                                    post { shellBackVisible = visible }
+                                }
                             ),
                             "BetterHRBUSTAndroidBridge"
                         )
@@ -418,6 +450,9 @@ fun NekoHubScreen(
                             ): Boolean {
                                 val target = request?.url?.toString().orEmpty()
                                 if (target.isEmpty()) return false
+                                // 子框架（如文件预览 iframe）的加载交还 WebView，
+                                // 否则内嵌资源会被误判成下载或外部链接。
+                                if (request?.isForMainFrame != true) return false
 
                                 if (target.startsWith("${OAuthProtocol.SCHEME}://", ignoreCase = true)) {
                                     handleBetterHrbustUrl(target)
@@ -456,7 +491,7 @@ fun NekoHubScreen(
                         }
 
                         webViewRef = this
-                        loadUrl(OAuthManager.NEKOHUB_URL)
+                        loadUrl(entryUrl)
                     }
                 }
             )
@@ -511,7 +546,7 @@ fun NekoHubScreen(
                                     loadError = null
                                     initialLoading = true
                                     progress = 0
-                                    webViewRef?.loadUrl(OAuthManager.NEKOHUB_URL)
+                                    webViewRef?.loadUrl(entryUrl)
                                 }
                             ) {
                                 Text("重新加载")
@@ -521,7 +556,8 @@ fun NekoHubScreen(
                 }
             }
 
-            // 全透明特调顶栏：无背景遮罩、无标题、无刷新按钮，仅保留左侧关闭按钮
+            // 全透明特调顶栏：无背景遮罩、无标题、无刷新按钮，
+            // 仅在网页自身没有返回控件（首页等）时显示左侧关闭按钮，避免与网页返回箭头重复
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -530,23 +566,31 @@ fun NekoHubScreen(
                     .padding(start = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Surface(
-                    onClick = onBack,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(
-                        width = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.size(42.dp)
+                AnimatedVisibility(
+                    visible = shellBackVisible,
+                    enter = fadeIn(tween(180)) +
+                        scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
+                    exit = fadeOut(tween(140)) +
+                        scaleOut(targetScale = 0.9f, animationSpec = tween(140))
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "关闭 NekoHub",
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(
+                            width = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "关闭 NekoHub",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
