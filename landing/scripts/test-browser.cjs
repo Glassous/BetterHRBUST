@@ -27,17 +27,17 @@ const server = createServer((req, res) => {
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="28" viewBox="0 0 200 28"><rect width="200" height="28" rx="6" fill="#3fd3f5"/></svg>'
       }));
       await page.route('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', route => route.fulfill({
-        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.9.0', assets: [
-          { name: 'BetterHRBUST-1.9.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-android.apk' },
-          { name: 'BetterHRBUST-1.9.0-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-windows-setup.exe' },
-          { name: 'BetterHRBUST-1.9.0-windows-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-windows-portable.zip' },
-          { name: 'BetterHRBUST-1.9.0-windows-arm64-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-windows-arm64-setup.exe' },
-          { name: 'BetterHRBUST-1.9.0-windows-arm64-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-windows-arm64-portable.zip' },
-          { name: 'BetterHRBUST-1.9.0-desktop-all.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-desktop-all.zip' },
-          { name: 'BetterHRBUST-1.9.0-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-linux-amd64.deb' },
-          { name: 'BetterHRBUST-1.9.0-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-linux-x86_64.rpm' },
-          { name: 'BetterHRBUST-1.9.0-linux-arm64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-linux-arm64.deb' },
-          { name: 'BetterHRBUST-1.9.0-linux-aarch64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.0/BetterHRBUST-1.9.0-linux-aarch64.rpm' }
+        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.9.1', assets: [
+          { name: 'BetterHRBUST-1.9.1-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-android.apk' },
+          { name: 'BetterHRBUST-1.9.1-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-windows-setup.exe' },
+          { name: 'BetterHRBUST-1.9.1-windows-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-windows-portable.zip' },
+          { name: 'BetterHRBUST-1.9.1-windows-arm64-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-windows-arm64-setup.exe' },
+          { name: 'BetterHRBUST-1.9.1-windows-arm64-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-windows-arm64-portable.zip' },
+          { name: 'BetterHRBUST-1.9.1-desktop-all.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-desktop-all.zip' },
+          { name: 'BetterHRBUST-1.9.1-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-linux-amd64.deb' },
+          { name: 'BetterHRBUST-1.9.1-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-linux-x86_64.rpm' },
+          { name: 'BetterHRBUST-1.9.1-linux-arm64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-linux-arm64.deb' },
+          { name: 'BetterHRBUST-1.9.1-linux-aarch64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v1.9.1/BetterHRBUST-1.9.1-linux-aarch64.rpm' }
         ] })
       }));
       await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });

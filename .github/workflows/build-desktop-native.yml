@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '可选覆盖版本号（如 1.9.0 或 v1.9.0，留空则读取代码中的版本号）'
+        description: '可选覆盖版本号（如 1.9.1 或 v1.9.1，留空则读取代码中的版本号）'
         required: false
         type: string
 
