@@ -787,7 +787,14 @@ func TestSettingsFeedbackAndUpdate(t *testing.T) {
 	if !s.UpdateDialogOpen || !tt.HasText("测试更新说明") {
 		t.Fatalf("expected global update dialog and release notes, got %+v", s.Update)
 	}
-	clickText(t, tt, "稍后再说")
+	var dialogOpenedInApp, dialogOpenedInBrowser string
+	s.OpenInAppFn = func(raw, _ string) error { dialogOpenedInApp = raw; return nil }
+	s.OpenExternalFn = func(raw string) error { dialogOpenedInBrowser = raw; return nil }
+	clickText(t, tt, "前往下载")
+	if dialogOpenedInApp != "" || !strings.HasSuffix(dialogOpenedInBrowser, "/v2.2.0") {
+		t.Fatalf("expected update dialog to open in system browser only, inApp=%q browser=%q", dialogOpenedInApp, dialogOpenedInBrowser)
+	}
+	s.OpenInAppFn = nil
 	var opened string
 	s.OpenExternalFn = func(raw string) error { opened = raw; return nil }
 	clickText(t, tt, "浏览器打开下载页")

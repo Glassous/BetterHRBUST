@@ -535,7 +535,8 @@ func buildGlobalUpdateDialog(c *ui.Context, s *app.State) {
 		Confirm: &md3e.DialogAction{
 			Label: "前往下载",
 			OnClick: func() {
-				s.OpenExternal(nonEmptyText(release.ReleaseURL, update.ReleasesPage))
+				// 特例：更新下载页改由系统默认浏览器打开，避免在应用内窗口下载安装包时受限。
+				s.OpenInSystemBrowser(nonEmptyText(release.ReleaseURL, update.ReleasesPage))
 			},
 		},
 	})
