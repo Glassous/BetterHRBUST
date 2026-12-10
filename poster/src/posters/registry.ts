@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import Release191Poster from './Release191Poster.vue'
 import Release180Poster from './Release180Poster.vue'
 import Release170Poster from './Release170Poster.vue'
 import PlatformQaPoster from './PlatformQaPoster.vue'
@@ -21,6 +22,15 @@ export interface PosterItem {
 // 海报清单：新增海报时写一个 xxxPoster.vue（固定宽高、内容硬编码），在这里追加一项即可。
 // 只有一张海报时不会显示切换按钮。
 export const posters: PosterItem[] = [
+  {
+    id: 'release-1.9.1',
+    name: '版本更新 · 教务登录修复',
+    meta: 'v1.9.0 → v1.9.1',
+    width: 1200,
+    height: 1600,
+    fileName: 'BetterHRBUST-v1.9.1-教务登录修复.png',
+    component: Release191Poster
+  },
   {
     id: 'release-1.8.0',
     name: '版本更新 · 纯 Go 原生桌面端 & 考试排序修复',

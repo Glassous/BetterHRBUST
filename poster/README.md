@@ -29,6 +29,8 @@ poster/
 ├─ public/
 │  ├─ BetterHRBUST.png             # 图标（复制自 landing/public）
 │  ├─ 门户.png                      # 教务处门户页面截图
+│  ├─ academic-login-error-android.png   # v1.9.1 海报：Android 旧版登录报错
+│  ├─ academic-login-error-desktop.png   # v1.9.1 海报：桌面端旧版登录报错
 │  ├─ 微信图片_20261202004314_76_21.jpg # Android 对话式 AI 助手截图
 │  └─ *.jpg / *.png                # 历史版本素材（当前海报未引用）
 ├─ scripts/
@@ -37,9 +39,10 @@ poster/
 └─ src/
    ├─ App.vue                      # 工具条 + 预览缩放 + 导出逻辑
    ├─ posters/registry.ts          # 海报清单
-   ├─ posters/Release170Poster.vue # v1.6.0 → v1.7.0 海报（内容硬编码）
+   ├─ posters/Release191Poster.vue # v1.9.0 → v1.9.1 教务登录修复海报（内容硬编码）
+   ├─ posters/Release180Poster.vue # v1.7.0 → v1.8.0 海报（内容硬编码）
    ├─ posters/PlatformQaPoster.vue # 平台答疑海报（MacOS / iOS / 鸿蒙 / 网页版）
-   └─ assets/                      # Android 图标与下载二维码
+   └─ assets/                      # Android 图标与下载二维码（android-qr-1.9.1.png 为当前版本）
 ```
 
 ## 截图脚本说明
