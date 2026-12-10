@@ -15,9 +15,12 @@ import {
 } from './client.js';
 import {
   parseStudentContext,
+  parseStudentRecordId,
+  parseSelectedSemester,
   parsePersonalInfo,
   parseScores,
   parseTimetable,
+  hasTimetableGrid,
   parseExams,
   parseCalendarInfo,
   parseCurriculumPlan,
@@ -39,7 +42,7 @@ const CLASSROOM_FORM_DEFAULTS = {
  * 教务会用 HTTP 200 返回「提示信息」错误页，必须在这里拦下来，
  * 否则错误页会被当成「没有教室」的空数据。
  */
-function assertNoClassroomError(html) {
+function assertNoAcademicError(html) {
   const error = parseUrupError(html);
   if (!error) return;
   const err = new Error(error.message);
@@ -55,7 +58,7 @@ async function postClassroomQueryPage(body) {
     body: { ...CLASSROOM_FORM_DEFAULTS, ...body },
     encoding: 'gbk'
   });
-  assertNoClassroomError(res.html);
+  assertNoAcademicError(res.html);
   return parseClassroomQueryOptions(res.html);
 }
 
@@ -72,8 +75,22 @@ export const academicApi = {
    * 校验会话有效性并拉取核心上下文
    */
   async getStudentContext() {
-    const res = await request('student/currcourse/currcourse.jsdo', { encoding: 'gbk' });
-    return parseStudentContext(res.html);
+    const coursePage = await request('student/currcourse/currcourse.jsdo', { encoding: 'gbk' }).catch(() => null);
+    const context = coursePage && !parseUrupError(coursePage.html)
+      ? parseStudentContext(coursePage.html)
+      : { studentId: '', year: '', term: '', courses: null };
+    if (context.studentId && /^\d+$/.test(context.year) && /^[12]$/.test(context.term)) return context;
+
+    if (!context.studentId) {
+      const record = await request('student/studentinfo/studentInfoModifyIndex.do');
+      assertNoAcademicError(record.html);
+      context.studentId = parseStudentRecordId(record.html);
+      if (!context.studentId) throw new Error('教务学籍页缺少内部学生 ID');
+    }
+
+    const scores = await request('manager/score/studentOwnScore.do').catch(() => null);
+    const semester = scores ? parseSelectedSemester(scores.html) : { year: '', term: '' };
+    return { ...context, ...semester };
   },
 
   /**
@@ -81,7 +98,10 @@ export const academicApi = {
    */
   async getPersonalInfo() {
     const res = await request('showPersonalInfo.do', { encoding: 'utf-8' });
-    return parsePersonalInfo(res.html);
+    assertNoAcademicError(res.html);
+    const profile = parsePersonalInfo(res.html);
+    if (!profile.studentNumber) throw new Error('教务个人资料页缺少账号字段');
+    return profile;
   },
 
   /**
@@ -108,7 +128,10 @@ export const academicApi = {
     const res = await request(`manager/score/studentOwnScore.do?${query.toString()}`, {
       encoding: 'utf-8'
     });
-    return parseScores(res.html);
+    assertNoAcademicError(res.html);
+    const scores = parseScores(res.html);
+    if (!scores.scores.length && !scores.yearOptions.length) throw new Error('教务成绩页结构无法识别，已保留本地成绩');
+    return scores;
   },
 
   /**
@@ -124,6 +147,8 @@ export const academicApi = {
       `manager/coursearrange/showTimetable.do?id=${studentId}&yearid=${yearId}&termid=${termId}&timetableType=STUDENT&sectionType=${sectionType}`,
       { encoding: 'gbk' }
     );
+    assertNoAcademicError(res.html);
+    if (!hasTimetableGrid(res.html)) throw new Error('教务课表结构无法识别，已保留本地课表');
     return parseTimetable(res.html);
   },
 
@@ -176,7 +201,7 @@ export const academicApi = {
     const res = await request('teacher/teachresource/roomschedulequery.jsdo', {
       encoding: 'gbk'
     });
-    assertNoClassroomError(res.html);
+    assertNoAcademicError(res.html);
     return parseClassroomQueryOptions(res.html);
   },
 
@@ -217,7 +242,7 @@ export const academicApi = {
       },
       encoding: 'gbk'
     });
-    assertNoClassroomError(res.html);
+    assertNoAcademicError(res.html);
     return parseClassroomDaySchedule(res.html, day);
   }
 };

@@ -141,9 +141,9 @@ class AcademicHttpClient(
         url.contains("login") || url.contains("logout") ||
             url.contains("getCaptcha") || url.contains("j_acegi_security_check")
 
-    /** 鉴权失败状态码：业务请求遇到 401/403 等价于会话失效 */
+    /** 401 表示需要身份认证；403 可能是已登录账号没有对应模块权限。 */
     private fun isSessionLostByCode(originUrl: String, code: Int): Boolean =
-        !isAuthEndpoint(originUrl) && code in listOf(401, 403)
+        !isAuthEndpoint(originUrl) && code == 401
 
     /**
      * 会话失效判定。

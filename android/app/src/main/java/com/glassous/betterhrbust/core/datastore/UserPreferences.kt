@@ -255,6 +255,22 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
+    /** 更新教务已确认的学期，并让周次在新学期重新计算。 */
+    suspend fun updateSemester(year: String, term: String, expected: AppPreferences) {
+        store.edit { prefs ->
+            if (prefs[KEY_USERNAME] != expected.username || prefs[KEY_STUDENT_ID] != expected.studentId ||
+                (prefs[KEY_LAST_LOGIN_AT] ?: 0L) != expected.lastLoginAt) return@edit
+            if (prefs[KEY_YEAR] == year && prefs[KEY_TERM] == term) return@edit
+            prefs[KEY_YEAR] = year
+            prefs[KEY_TERM] = term
+            prefs.remove(KEY_LAST_FULL_SYNC_DATE)
+            prefs.remove(KEY_WEEK_REFERENCE_DATE)
+            prefs.remove(KEY_CURRENT_WEEK)
+            prefs.remove(KEY_SELECTED_WEEK)
+            prefs.remove(KEY_SEMESTER_WEEKS)
+        }
+    }
+
     /** 记录上一次成功登录时间 */
     suspend fun setLastLoginAt(timestamp: Long) {
         store.edit { prefs ->

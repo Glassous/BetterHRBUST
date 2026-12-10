@@ -56,7 +56,7 @@ vm.runInContext(source, redirected);
 assert.equal((await redirected.postLogin('test', 'test', '0000')).success, true);
 assert.equal(redirectCalls[0].options.redirect, 'manual');
 assert.equal(redirectCalls[1].options.method, 'GET');
-assert.equal(redirectCalls[1].url, 'http://jwzx.hrbust.edu.cn/academic/student/currcourse/currcourse.jsdo');
+assert.equal(redirectCalls[1].url, 'http://jwzx.hrbust.edu.cn/academic/showPersonalInfo.do');
 authenticated = false;
 assert.equal((await redirected.postLogin('test', 'test', '0000')).success, false);
 const evaluation = await redirected.request('eva/index/save.jsdo', { method: 'POST', body: 'rating=3', checkAuth: false });
@@ -64,6 +64,13 @@ assert.equal(evaluation.status, 202);
 assert.equal(evaluation.html, '');
 assert.equal(redirectCalls.filter(call => call.options.method === 'POST').length, 3);
 assert.equal(redirected.isLoginPage('<script>var captcha="getCaptcha.do";</script><table>course</table>'), false);
+for (const status of [401, 403, 503]) {
+  const unavailable = vm.createContext({ ...context, unsafeWindow: {
+    fetch: async () => new Response('unavailable', { status })
+  } });
+  vm.runInContext(source, unavailable);
+  await assert.rejects(unavailable.request('showPersonalInfo.do'), error => !!error.isSessionExpired === (status === 401));
+}
 console.log('PASS: HTTP origin, shared cookies, GET/POST, no replay, manual redirect, login validation, pending evaluation');
 
 const { describeLoginFailure } = await import('../../tools/probe/lib/auth.mjs');
@@ -74,6 +81,15 @@ assert.equal(describeLoginFailure(loginLabels + '<script>const msg="验证码错
 const { isLoginPage: probeIsLoginPage } = await import('../../tools/probe/lib/auth.mjs');
 assert.equal(probeIsLoginPage('<script>const url="getCaptcha.do";</script><p>已登录</p>'),false);
 assert.equal(probeIsLoginPage('<form action="j_acegi_security_check"><input name="j_captcha"></form>'),true);
+
+const { verifySession } = await import('../../tools/probe/lib/auth.mjs');
+const probeResponses = {
+  'student/currcourse/currcourse.jsdo': { ok: false, status: 403, text: 'Forbidden' },
+  'student/studentinfo/studentInfoModifyIndex.do': { ok: true, text: '<input type="hidden" value="12345" name="stuUserId">' },
+  'manager/score/studentOwnScore.do': { ok: true, text: '<select name="year"><option value="46" selected>2026</option></select><select name="term"><option selected value="2">秋</option></select>' }
+};
+const proof = await verifySession({ get: async path => probeResponses[path] });
+assert.deepEqual([proof.loggedIn, proof.studentId, proof.year, proof.term], [true, '12345', '46', '2']);
 
 const utf8Body = new TextEncoder().encode('毕业总学分：160');
 assert.equal(await context.decodeResponse(utf8Body.buffer, 'text/html; charset=utf-8', 'gbk'), '毕业总学分：160');

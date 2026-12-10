@@ -17,9 +17,9 @@ import (
 // 全量同步。
 //
 // 与 `web/src/composables/useAcademicData.js` 的 syncAll 对齐：
-//   1. 先取上下文（内部学号 + 学年学期），后面的课表请求依赖它；
-//   2. 成绩 / 培养方案 / 考试 / 档案 / 公告 / 课表(大节、小节) 并发拉取；
-//   3. 任一环节判定会话失效即整体失败，但**已成功的数据照样写入**；
+//   1. 核对个人档案，再取课表需要的内部学生 ID 和学年学期；
+//   2. 成绩 / 培养方案 / 考试 / 公告 / 课表(大节、小节) 并发拉取；
+//   3. 业务接口报告未登录时，用个人档案复核再决定是否标记失效；
 //   4. 最后写同步元信息，图形界面据此判断"今天已经同步过"，不会重复联网。
 
 // ErrNoSession 表示本地没有可用的教务会话。
@@ -51,28 +51,44 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 		return SyncResult{}, ErrNoSession
 	}
 
+	account := strings.TrimSpace(options.Account)
+	if account == "" {
+		account = s.session.StudentNumber()
+	}
+	profileCtx, cancelProfile := contextWithTimeout(ctx, RequestTimeout)
+	profile, profileErr := s.profileForAccount(profileCtx, account)
+	cancelProfile()
+	if errors.Is(profileErr, ErrSessionExpired) || errors.Is(profileErr, errUnexpectedAccount) {
+		return s.expire(ctx)
+	}
+	if profileErr != nil {
+		return SyncResult{}, fmt.Errorf("无法验证教务账号：%w", profileErr)
+	}
+
 	// 上下文决定后续课表参数，必须顺序执行
 	contextCtx, cancel := contextWithTimeout(ctx, RequestTimeout)
 	contextInfo, err := s.studentContext(contextCtx)
 	cancel()
-	if errors.Is(err, ErrSessionExpired) {
-		return s.expire(ctx)
-	}
-
 	patch := Patch{Set: map[string]string{}}
 	var failures []string
 	if err != nil {
-		failures = append(failures, "上下文："+err.Error())
-	} else {
+		if errors.Is(err, ErrSessionExpired) {
+			failures = append(failures, "上下文：教务拒绝读取学生上下文")
+		} else {
+			failures = append(failures, "上下文："+err.Error())
+		}
+	} else if contextInfo.Courses != nil {
 		patch.Set[KeyCurrentCourses] = encodeJSON(contextInfo.Courses)
+	} else if contextInfo.StudentID != "" {
+		failures = append(failures, "本学期课程：教务未返回课程名录")
 	}
 
 	studentID := contextInfo.StudentID
 	yearID := contextInfo.Year
 	termID := contextInfo.Term
-	account := strings.TrimSpace(options.Account)
-	if account == "" {
-		account = s.session.StudentNumber()
+	if studentID != "" {
+		profile.InternalID = studentID
+		patch.Set[KeyProfile] = encodeJSON(profile)
 	}
 
 	type outcome struct {
@@ -108,17 +124,6 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 				return nil, err
 			}
 			return map[string]string{KeyExams: encodeJSON(exams)}, nil
-		}},
-		{label: "个人档案", run: func(ctx context.Context) (map[string]string, error) {
-			profile, err := s.personalInfo(ctx)
-			if err != nil {
-				return nil, err
-			}
-			if account != "" && strings.TrimSpace(profile.StudentNumber) != account {
-				return nil, errors.New("档案账号与当前登录账号不一致，已拒绝更新")
-			}
-			profile.InternalID = studentID
-			return map[string]string{KeyProfile: encodeJSON(profile)}, nil
 		}},
 		{label: "公告", run: func(ctx context.Context) (map[string]string, error) {
 			info, err := s.fetchCalendar(ctx, -1)
@@ -180,6 +185,7 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 	for index, result := range results {
 		if result.gone {
 			expired = true
+			failures = append(failures, tasks[index].label+"：教务拒绝访问该接口")
 			continue
 		}
 		if result.err != nil {
@@ -192,7 +198,18 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 	}
 
 	if expired {
-		return s.expire(ctx)
+		verifyCtx, cancel := contextWithTimeout(ctx, RequestTimeout)
+		_, err := s.profileForAccount(verifyCtx, profile.StudentNumber)
+		cancel()
+		if errors.Is(err, ErrSessionExpired) || errors.Is(err, errUnexpectedAccount) {
+			return s.expire(ctx)
+		}
+		if err != nil {
+			return SyncResult{}, fmt.Errorf("无法验证教务账号：%w", err)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return SyncResult{}, err
 	}
 
 	now := s.now()
@@ -248,14 +265,15 @@ func (s *Service) fetchScores(ctx context.Context) (ScoresResult, error) {
 	query.Set("para", "0")
 	query.Set("sortColumn", "")
 
-	response, err := s.clientFor().Get(ctx, "manager/score/studentOwnScore.do?"+query.Encode())
+	source, err := studentPage(ctx, s.clientFor(), "manager/score/studentOwnScore.do?"+query.Encode())
 	if err != nil {
 		return ScoresResult{}, err
 	}
-	if isLoginPage(response.HTML) {
-		return ScoresResult{}, ErrSessionExpired
+	scores := parseScores(source)
+	if len(scores.Scores) == 0 && len(scores.YearOptions) == 0 {
+		return ScoresResult{}, errors.New("教务成绩页结构无法识别，已保留本地成绩")
 	}
-	return parseScores(response.HTML), nil
+	return scores, nil
 }
 
 // fetchTimetable 拉取课表。sectionType 为 COMBINE（大节）或 BASE（小节）。
@@ -269,14 +287,14 @@ func (s *Service) fetchTimetable(
 	query.Set("timetableType", "STUDENT")
 	query.Set("sectionType", sectionType)
 
-	response, err := s.clientFor().Get(ctx, "manager/coursearrange/showTimetable.do?"+query.Encode())
+	source, err := studentPage(ctx, s.clientFor(), "manager/coursearrange/showTimetable.do?"+query.Encode())
 	if err != nil {
 		return Timetable{}, err
 	}
-	if isLoginPage(response.HTML) {
-		return Timetable{}, ErrSessionExpired
+	if queryFirst(parseDocument(source), "table#timetable tr.infolist_hr_common td") == nil {
+		return Timetable{}, errors.New("教务课表结构无法识别，已保留本地课表")
 	}
-	return parseTimetable(response.HTML), nil
+	return parseTimetable(source), nil
 }
 
 // fetchExams 拉取考试安排：优先全量接口，空结果时回退近期考试接口。

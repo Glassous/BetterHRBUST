@@ -380,7 +380,11 @@ func isLoginPage(source string) bool {
 	}
 	content := commentBlockPattern.ReplaceAllString(source, "")
 	content = scriptBlockPattern.ReplaceAllString(content, "")
-	return loginFormPattern.MatchString(content) || captchaInputPattern.MatchString(content)
+	if loginFormPattern.MatchString(content) || captchaInputPattern.MatchString(content) {
+		return true
+	}
+	prompt := ParseUrupError(content)
+	return prompt != nil && strings.TrimRight(prompt.Code, "！!") == "请重新登录"
 }
 
 // loginFailureMarkers 是登录失败页面的特征串。

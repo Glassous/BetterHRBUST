@@ -91,7 +91,7 @@ export function parseStudentContext(html) {
   }
 
   // 2. 学期
-  let term = '2';
+  let term = '';
   const termSelect = doc.querySelector('select[name="term"]');
   if (termSelect) {
     const selectedOption = termSelect.querySelector('option[selected]') || termSelect.selectedOptions?.[0];
@@ -127,8 +127,20 @@ export function parseStudentContext(html) {
     studentId,
     year,
     term,
-    courses
+    courses: table ? courses : null
   };
+}
+
+export function parseStudentRecordId(html) {
+  const id = createDom(html).querySelector('input[type="hidden"][name="stuUserId"]')?.getAttribute('value') || '';
+  return /^\d+$/.test(id) ? id : '';
+}
+
+export function parseSelectedSemester(html) {
+  const doc = createDom(html);
+  const year = doc.querySelector('select[name="year"] option[selected]')?.getAttribute('value') || '';
+  const term = doc.querySelector('select[name="term"] option[selected]')?.getAttribute('value') || '';
+  return /^\d+$/.test(year) && /^[12]$/.test(term) ? { year, term } : { year: '', term: '' };
 }
 
 /**
@@ -415,6 +427,10 @@ export function parseTimetable(html) {
     cells,
     unarranged
   };
+}
+
+export function hasTimetableGrid(html) {
+  return !!createDom(html).querySelector('table#timetable tr.infolist_hr_common td');
 }
 
 /**

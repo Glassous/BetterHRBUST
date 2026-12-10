@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { CookieJar } from './http.mjs';
+import { parseAttributes } from './portal.mjs';
 
 function visibleLoginText(html) {
   return String(html || '').replace(/<!--[\s\S]*?-->/g, ' ')
@@ -34,7 +35,9 @@ export function isLoginPage(html) {
   const content = String(html).replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   return /<form\b[^>]*\baction\s*=\s*["'][^"']*j_acegi_security_check/i.test(content)
-    || /<input\b[^>]*\bname\s*=\s*["']j_captcha["']/i.test(content);
+    || /<input\b[^>]*\bname\s*=\s*["']j_captcha["']/i.test(content)
+    || (/<title>\s*提示信息\s*<\/title>/i.test(content)
+      && /\bid=["']content_margin["'][^>]*>\s*请重新登录[！!]?\s*</i.test(content));
 }
 
 /** 从登录失败页中提取可读原因 */
@@ -244,30 +247,44 @@ export async function verifySession(client) {
   }
 
   const res = await client.get('student/currcourse/currcourse.jsdo');
-
-  if (!res.ok) {
-    return { loggedIn: false, studentId: '', year: '', term: '', raw: '', status: res.status };
-  }
-
   const html = res.text || '';
-  if (isLoginPage(html)) {
-    return { loggedIn: false, studentId: '', year: '', term: '', raw: html, status: res.status };
-  }
+  const diagnostics = { raw: html, status: res.status };
 
   const pick = (name) => {
     const m =
-      html.match(new RegExp(`${name}\\s*=\\s*["']([^"']+)["']`, 'i')) ||
-      html.match(new RegExp(`${name}\\s*=\\s*([\\w.-]+)`, 'i'));
+      html.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i')) ||
+      html.match(new RegExp(`\\b${name}\\s*=\\s*([\\w.-]+)`, 'i'));
     return m ? m[1] : '';
   };
 
-  const studentId = pick('studentid') || pick('studentId');
-  const year = pick('year');
-  const term = pick('term');
+  let studentId = res.ok && !isLoginPage(html) ? pick('studentid') : '';
+  let year = pick('year');
+  let term = selectedOption(html, 'term');
+  if (!/^\d+$/.test(studentId)) {
+    const record = await client.get('student/studentinfo/studentInfoModifyIndex.do');
+    const input = Array.from((record.text || '').matchAll(/<input\b([^>]*)>/gi), match => parseAttributes(match[1]))
+      .find(attrs => attrs.type === 'hidden' && attrs.name === 'stuUserId');
+    if (!record.ok || isLoginPage(record.text) || !/^\d+$/.test(input?.value || '')) {
+      return { loggedIn: false, studentId: '', year: '', term: '', ...diagnostics };
+    }
+    studentId = input.value;
+    year = term = '';
+  }
 
-  // 命中 studentid 才认为会话真正有效
-  const loggedIn = Boolean(studentId) || !isLoginPage(html);
-  return { loggedIn, studentId, year, term, raw: html, status: res.status };
+  if (!/^\d+$/.test(year) || !/^[12]$/.test(term)) {
+    const scores = await client.get('manager/score/studentOwnScore.do');
+    year = scores.ok ? selectedOption(scores.text, 'year') : '';
+    term = scores.ok ? selectedOption(scores.text, 'term') : '';
+  }
+  const semester = /^\d+$/.test(year) && /^[12]$/.test(term) ? { year, term } : { year: '', term: '' };
+  return { loggedIn: true, studentId, ...semester, ...diagnostics };
+}
+
+function selectedOption(html, name) {
+  const select = Array.from((html || '').matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi))
+    .find(match => parseAttributes(match[1]).name === name);
+  const options = Array.from((select?.[2] || '').matchAll(/<option\b([^>]*)>/gi), match => parseAttributes(match[1]));
+  return options.find(attrs => Object.hasOwn(attrs, 'selected'))?.value || '';
 }
 
 /** 登出（清理服务端会话） */

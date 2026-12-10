@@ -227,7 +227,7 @@ function recordLoginTime() {
 /**
  * 校验当前会话并同步身份
  * @param {Object} [options]
- * @param {boolean} [options.light] 轻量模式：仅校验上下文，不拉取档案与校历（用于日常打开时的静默校验）
+ * @param {boolean} [options.light] 轻量模式：上下文可用时跳过档案与校历
  */
 async function checkAuth(options = {}) {
   const light = options.light === true;
@@ -235,76 +235,60 @@ async function checkAuth(options = {}) {
   isCheckingAuth.value = true;
   const generation = authGeneration;
   try {
-    const ctx = await academicApi.getStudentContext();
+    const ctx = await academicApi.getStudentContext().catch(() => null);
     if (generation !== authGeneration) return false;
-    if (studentId.value && ctx.studentId && studentId.value !== ctx.studentId) {
+    const hasContext = !!ctx?.studentId;
+    const profile = hasContext && light ? null : await academicApi.getPersonalInfo();
+    if (generation !== authGeneration) return false;
+
+    if ((studentId.value && hasContext && studentId.value !== ctx.studentId) ||
+        (userProfile.studentNumber && profile && profile.studentNumber !== userProfile.studentNumber)) {
       clearRegisteredDataCaches();
       resetProfile();
       studentId.value = '';
       markSessionExpired({ manual: false });
       return false;
     }
-    if (ctx.studentId) {
-      isLoggedIn.value = true;
-      clearSessionExpired();
+    if (!hasContext && (!profile?.studentNumber || !studentId.value)) return isLoggedIn.value;
+
+    isLoggedIn.value = true;
+    clearSessionExpired();
+    if (hasContext) {
       studentId.value = ctx.studentId;
-      userProfile.internalId = ctx.studentId;
-      if (ctx.year) currentSemester.yearId = ctx.year;
-      if (ctx.term) currentSemester.termId = ctx.term;
+      currentSemester.yearId = ctx.year || '';
+      currentSemester.termId = ctx.term || '';
+    }
+    if (profile) {
+      Object.assign(userProfile, profile);
+      studentNumber.value = profile.studentNumber;
+    }
+    userProfile.internalId = studentId.value;
+    if (profile) storageSetItem(SESSION_CACHE_KEY, JSON.stringify(userProfile));
+    storageSetItem(SESSION_FLAG_KEY, 'true');
 
-      storageSetItem(SESSION_FLAG_KEY, 'true');
-
-      if (!light) {
-        // 顺带拉取个人基本信息与周次
-        try {
-          const info = await academicApi.getPersonalInfo();
-          if (generation !== authGeneration) return false;
-          Object.assign(userProfile, info);
-          userProfile.internalId = ctx.studentId;
-          if (info.studentNumber) studentNumber.value = info.studentNumber;
-          storageSetItem(SESSION_CACHE_KEY, JSON.stringify(userProfile));
-        } catch {
-          // 忽略局部非关键错误
-        }
-
-        try {
-          const cal = await academicApi.getCalendarInfo();
-          if (generation !== authGeneration) return false;
-          if (cal.teachingWeeks) {
-            semesterTeachingWeeks.value = cal.teachingWeeks;
-            calendarWeekCountKnown.value = true;
-          }
-          if (cal.currentWeek >= 1 && cal.currentWeek <= semesterTeachingWeeks.value) currentWeek.value = cal.currentWeek;
-          if (cal.semesterName) currentSemester.name = cal.semesterName;
-        } catch {
-          // 忽略
-        }
+    if (!light) {
+      const cal = await academicApi.getCalendarInfo().catch(() => null);
+      if (generation !== authGeneration) return false;
+      if (cal?.teachingWeeks) {
+        semesterTeachingWeeks.value = cal.teachingWeeks;
+        calendarWeekCountKnown.value = true;
       }
-
-      return true;
+      if (cal?.currentWeek >= 1 && cal.currentWeek <= semesterTeachingWeeks.value) currentWeek.value = cal.currentWeek;
+      if (cal?.semesterName) currentSemester.name = cal.semesterName;
     }
-
-    // 未检测到有效 studentId，判定为会话失效
-    if (studentNumber.value || hasSavedSession) {
-      markSessionExpired({ manual: false });
-    } else {
-      isLoggedIn.value = false;
-    }
-  } catch {
+    return true;
+  } catch (error) {
     if (generation !== authGeneration) return false;
-    // 异常（如重定向登录页/断网），若先前有学号或会话标记则判定为会话过期
-    if (studentNumber.value || hasSavedSession) {
+    if ((error.isSessionExpired || error.status === 401) && (studentNumber.value || isLoggedIn.value)) {
       markSessionExpired({ manual: false });
-    } else {
-      isLoggedIn.value = false;
     }
+    return isLoggedIn.value;
   } finally {
     if (generation === authGeneration) {
       isCheckingAuth.value = false;
       authChecked.value = true;
     }
   }
-  return false;
 }
 
 /**
@@ -345,13 +329,15 @@ async function login({ username, password, captcha, remember = true }) {
       loginError.value = res.message || '登录失败';
       return { success: false, message: loginError.value };
     }
-    const ctx = await academicApi.getStudentContext();
     const profile = await academicApi.getPersonalInfo();
     if (generation !== authGeneration) throw new Error('登录请求已失效，请重新登录');
-    if (!ctx.studentId || String(profile.studentNumber || '').trim() !== username) {
+    if (String(profile.studentNumber || '').trim() !== username) {
       await logout();
       throw new Error('教务返回的账号与输入学号不一致，请刷新验证码重新登录');
     }
+    const ctx = await academicApi.getStudentContext();
+    if (generation !== authGeneration) throw new Error('登录请求已失效，请重新登录');
+    if (!ctx.studentId) throw new Error('教务未返回学生标识，请重试');
     clearRegisteredDataCaches();
     resetProfile();
     Object.assign(userProfile, profile, { studentNumber: username, internalId: ctx.studentId });

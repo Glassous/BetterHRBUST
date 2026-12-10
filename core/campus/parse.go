@@ -194,11 +194,29 @@ var studentIDPattern = regexp.MustCompile(`(?i)studentid\s*=\s*["']?(\d+)["']?`)
 // yearPattern 是单独的 year 匹配。
 var yearPattern = regexp.MustCompile(`(?i)\byear\s*=\s*["']?(\d+)["']?`)
 
+func parseStudentRecordID(source string) string {
+	id := attrOf(queryFirst(parseDocument(source), `input[type="hidden"][name="stuUserId"]`), "value")
+	if isDigits(id) {
+		return id
+	}
+	return ""
+}
+
+func parseSelectedSemester(source string) (year, term string) {
+	root := parseDocument(source)
+	year = attrOf(queryFirst(root, `select[name="year"] option[selected]`), "value")
+	term = attrOf(queryFirst(root, `select[name="term"] option[selected]`), "value")
+	if !isDigits(year) || (term != "1" && term != "2") {
+		return "", ""
+	}
+	return year, term
+}
+
 // parseStudentContext 对应 parser.js 的 parseStudentContext。
 func parseStudentContext(source string) StudentContext {
 	root := parseDocument(source)
 
-	context := StudentContext{Term: "2", Courses: []CurrentCourse{}}
+	var context StudentContext
 	if match := studentIDYearPattern.FindStringSubmatch(source); match != nil {
 		context.StudentID = match[1]
 		context.Year = match[2]
@@ -220,6 +238,7 @@ func parseStudentContext(source string) StudentContext {
 	}
 
 	if table := queryFirst(root, "table.infolist_tab"); table != nil {
+		context.Courses = []CurrentCourse{}
 		for _, row := range queryAll(table, "tr.infolist_common") {
 			cells := rowCells(row)
 			if len(cells) < 6 {

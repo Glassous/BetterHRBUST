@@ -22,7 +22,12 @@ const fakeLoginPage = `<html><body><form action="/academic/j_acegi_security_chec
 <input name="j_username"><input name="j_captcha"></form></body></html>`
 
 // fakeCampus 构造一个最小可用的教务系统。
-func fakeCampus(t *testing.T) *httptest.Server {
+func fakeCampus(t *testing.T, coursePage string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(fakeCampusHandler(t, coursePage))
+}
+
+func fakeCampusHandler(t *testing.T, coursePage string) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
 
@@ -66,7 +71,13 @@ func fakeCampus(t *testing.T) *httptest.Server {
 		if !requireSession(w, r) {
 			return
 		}
-		writeHTML(w, contextHTML)
+		writeHTML(w, coursePage)
+	})
+	mux.HandleFunc("/academic/student/studentinfo/studentInfoModifyIndex.do", func(w http.ResponseWriter, r *http.Request) {
+		if !requireSession(w, r) {
+			return
+		}
+		writeHTML(w, `<input type="hidden" name="stuUserId" value="12345">`)
 	})
 	mux.HandleFunc("/academic/showPersonalInfo.do", func(w http.ResponseWriter, r *http.Request) {
 		if !requireSession(w, r) {
@@ -76,6 +87,11 @@ func fakeCampus(t *testing.T) *httptest.Server {
 	})
 	mux.HandleFunc("/academic/manager/score/studentOwnScore.do", func(w http.ResponseWriter, r *http.Request) {
 		if !requireSession(w, r) {
+			return
+		}
+		if r.URL.RawQuery == "" {
+			writeHTML(w, `<select name="year"><option value="">全部</option><option value="46" selected>2026</option></select>
+<select name="term"><option value="1">春</option><option selected value="2">秋</option></select>`)
 			return
 		}
 		writeHTML(w, scoresHTML)
@@ -121,10 +137,16 @@ func fakeCampus(t *testing.T) *httptest.Server {
 		if !requireSession(w, r) {
 			return
 		}
+		if coursePage != contextHTML {
+			query := r.URL.Query()
+			if query.Get("id") != "12345" || query.Get("yearid") != "46" || query.Get("termid") != "2" {
+				t.Errorf("课表没有使用学籍与成绩页提供的参数")
+			}
+		}
 		writeHTML(w, timetableHTML)
 	})
 
-	return httptest.NewServer(mux)
+	return mux
 }
 
 // patchRecorder 记录写回内容，替代真实的 storage.json。
@@ -156,7 +178,7 @@ func (r *patchRecorder) get(key string) string {
 }
 
 func TestLoginAndSyncEndToEnd(t *testing.T) {
-	server := fakeCampus(t)
+	server := fakeCampus(t, contextHTML)
 	defer server.Close()
 
 	dir := t.TempDir()
@@ -270,6 +292,114 @@ func TestLoginAndSyncEndToEnd(t *testing.T) {
 	}
 }
 
+func TestLoginAndSyncWhenCoursePageDenied(t *testing.T) {
+	const denied = `<title>提示信息</title><table><tr><td id="content_margin">您的权限不够，请联系管理员！</td></tr></table>`
+	server := fakeCampus(t, denied)
+	defer server.Close()
+
+	service := NewService(t.TempDir(), nil)
+	service.client = NewClientAt(service.session, server.URL+"/academic/")
+	recorder := newPatchRecorder()
+	const cachedCourses = `[{"courseName":"已缓存课程"}]`
+	recorder.data[KeyCurrentCourses] = cachedCourses
+	service.SetWriter(recorder.apply)
+
+	ctx := context.Background()
+	result, err := service.Login(ctx, LoginRequest{Username: "2023000001", Password: "pw", Captcha: "1234"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.InternalID != "12345" || result.Profile.InternalID != "12345" || result.Year != "46" || result.Term != "2" {
+		t.Fatalf("未使用学籍页和成绩页的上下文：%+v", result)
+	}
+	if !service.CheckSession(ctx) {
+		t.Fatal("真实会话被课程页的权限提示判定为失效")
+	}
+	syncResult, err := service.Sync(ctx, SyncOptions{})
+	if err != nil || syncResult.Expired {
+		t.Fatalf("同步失败：%+v，%v", syncResult, err)
+	}
+	if recorder.get(KeyTimetableBase) == "" || recorder.get(KeyTimetableCombine) == "" {
+		t.Fatal("应同步两种课表")
+	}
+	if recorder.get(KeyCurrentCourses) != cachedCourses {
+		t.Fatal("课程页返回权限提示时覆盖了已有缓存")
+	}
+}
+
+func TestSyncPreservesCachedDataDuringUpstreamChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		profileStatus int
+		timetableHTML string
+		noSemester    bool
+	}{
+		{name: "课表拒绝访问", timetableHTML: fakeLoginPage},
+		{name: "课表页面改版", timetableHTML: `<title>学生课表</title><div>载入中</div>`},
+		{name: "默认学期字段缺失", noSemester: true},
+		{name: "个人档案暂时不可用", profileStatus: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fallback := fakeCampusHandler(t, "")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/academic/student/currcourse/currcourse.jsdo":
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				case "/academic/showPersonalInfo.do":
+					if tc.profileStatus != 0 {
+						http.Error(w, "unavailable", tc.profileStatus)
+						return
+					}
+				case "/academic/manager/score/studentOwnScore.do":
+					if tc.noSemester && r.URL.RawQuery == "" {
+						_, _ = w.Write([]byte(`<select name="year"><option value="47" selected>2027</option></select>`))
+						return
+					}
+				case "/academic/manager/coursearrange/showTimetable.do":
+					if tc.noSemester {
+						t.Error("学期不完整时不应请求课表")
+					}
+					_, _ = w.Write([]byte(tc.timetableHTML))
+					return
+				}
+				fallback.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+
+			service := NewService(t.TempDir(), nil)
+			service.client = NewClientAt(service.session, server.URL+"/academic/")
+			service.session.SetCookies(service.client.resolve(""), []*http.Cookie{
+				{Name: "JSESSIONID", Value: "ok", Path: "/academic"},
+			})
+			if err := service.session.Save(); err != nil {
+				t.Fatal(err)
+			}
+			recorder := newPatchRecorder()
+			recorder.data[KeySessionFlag] = "true"
+			recorder.data[KeyTimetableBase] = "已有课表"
+			recorder.data[KeyCurrentCourses] = "已有课程"
+			service.SetWriter(recorder.apply)
+
+			ctx := context.Background()
+			if err := service.VerifySession(ctx); (err != nil) != (tc.profileStatus != 0) ||
+				errors.Is(err, ErrSessionExpired) {
+				t.Fatalf("会话判定错误：%v", err)
+			}
+			result, err := service.Sync(ctx, SyncOptions{Account: "2023000001"})
+			if result.Expired || errors.Is(err, ErrSessionExpired) || recorder.get(KeySessionFlag) != "true" {
+				t.Fatalf("上游模块变动不应使已登录用户掉线：%+v, %v", result, err)
+			}
+			if recorder.get(KeyTimetableBase) != "已有课表" || recorder.get(KeyCurrentCourses) != "已有课程" {
+				t.Fatal("覆盖了已缓存的数据")
+			}
+			if tc.profileStatus == 0 && (err != nil || recorder.get(KeyScores) == "") {
+				t.Fatalf("独立可用的成绩接口仍应同步：%v", err)
+			}
+		})
+	}
+}
+
 func TestFetchPlanDistinguishesUrupErrorsFromEmptyResults(t *testing.T) {
 	const entryLink = `<a href="studentScheduleShowByTerm.do?z=z&amp;studentId=term%2Btoken&amp;classId=">按学期</a>`
 	const errorPage = `<title>提示信息</title><table><tr><td id="content_margin">For input string</td></tr></table>`
@@ -338,7 +468,7 @@ func TestCaptchaRejectsNonImageBody(t *testing.T) {
 }
 
 func TestSyncMarksOfflineWhenSessionExpired(t *testing.T) {
-	server := fakeCampus(t)
+	server := fakeCampus(t, contextHTML)
 	defer server.Close()
 
 	dir := t.TempDir()
