@@ -119,6 +119,28 @@ const selected = termMatch[1].match(/<option[^>]*value=["'](\d+)["'][^>]*selecte
 
 比用 `index.jsp` 可靠——后者必然 302 回登录页，无法反映真实会话状态。
 
+### 1.7 课程页被拒绝时获取上下文
+
+2026-12-10 使用已登录学生会话复测：`currcourse.jsdo` 返回 HTTP 200，但内容是「提示信息」页，提示「您的权限不够，请联系管理员」。同一会话仍可读取个人资料和学籍页。已确认客户端故障由课程接口拒绝访问引起，学校服务端触发这项权限变化的原因未得到证实。
+
+1. GET `student/studentinfo/studentInfoModifyIndex.do`，从隐藏字段 `stuUserId` 读取明文内部学生 ID。
+2. GET `manager/score/studentOwnScore.do`，不传筛选参数，从 `year` 和 `term` 下拉框显式选中的选项读取学年、学期 ID。
+3. 仍用 `showPersonalInfo.do` 的「用户名」核对登录账号。使用上述参数已验证大节和小节课表均返回有效课表。
+
+权限提示页不包含课程名录。刷新时应保留已有课程名录缓存。学籍页包含敏感资料，提取 ID 后无需缓存该页。
+
+### 1.8 上游变动后的兼容验证
+
+- 会话验证以个人资料页返回的账号为准。登录表单、明确的「请重新登录」提示或身份端点的 HTTP 401 用于确认会话状态。普通 HTTP 403、服务故障和无法解析的身份页应返回各自的错误。
+- 学生上下文优先使用课程页，其次使用经过验证的学籍字段与成绩页默认选项。缺少当期学年或学期时跳过课表刷新。课表页结构无法识别时继续读取本地缓存。
+- 路径、字段或认证机制出现新变化时，先从教务原站菜单和实际响应确认新接口，再为对应解析器实现兼容。学号、明文内部 ID 和培养方案的加密参数用途不同，不能互相替代。
+- 定向复测可用仓库的探测工具。使用已登录的本机会话，保持默认脱敏，只提交合成或脱敏后的回归样本。
+
+```bash
+node tools/probe/probe.mjs --skip-login --depth 1 --no-portal --no-discover \
+  --only student.myInfo,student.context,student.infoModify,score.allGet,timetable.student,timetable.studentBase
+```
+
 ---
 
 ## 2. 我的信息
@@ -401,7 +423,7 @@ GET /academic/student/queryscore/skilltestscore.jsdo
 3. studentInfoModifyIndex.do → 完整学籍（进入详情页时再拉）
 ```
 
-第 3 步数据量大且含敏感字段，建议**按需加载**，不要放在首屏。
+第 3 步按需请求。课程页未提供内部 ID 时，用它补齐登录上下文。
 
 ### 10.2 敏感字段处理
 

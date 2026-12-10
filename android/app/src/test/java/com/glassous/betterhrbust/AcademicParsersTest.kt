@@ -14,6 +14,19 @@ import java.io.File
 
 class AcademicParsersTest {
 
+    @Test
+    fun separatesPermissionPromptFromExpiredSessionAndRecognizesFallbackFields() {
+        val prompt = """<title>提示信息</title><table><tr><td id="content_margin">%s<br>
+            2026-12-10 00:00:00 TA1</td></tr></table>"""
+        assertFalse(AcademicParsers.isLoginPage(prompt.format("您的权限不够，请联系管理员！")))
+        assertTrue(AcademicParsers.isLoginPage(prompt.format("请重新登录！")))
+        assertFalse(AcademicParsers.hasTimetableGrid(prompt.format("您的权限不够，请联系管理员！")))
+        assertTrue(AcademicParsers.hasTimetableGrid("""<table id="timetable"><tr class="infolist_hr_common"><td>&nbsp;</td></tr></table>"""))
+        assertEquals("12345", AcademicParsers.parseStudentRecordId("""<input value="12345" name="stuUserId" type="hidden">"""))
+        assertEquals("", AcademicParsers.parseStudentContext("""<script>var studentid="12345"; var year="46";</script>""").term)
+        assertEquals("" to "", AcademicParsers.parseSelectedSemester("""<select name="year"><option selected value="46">2026</option></select>"""))
+    }
+
     private fun loadFixture(filename: String): String {
         val stream = javaClass.classLoader?.getResourceAsStream("fixtures/$filename")
             ?: File("src/test/resources/fixtures/$filename").inputStream()

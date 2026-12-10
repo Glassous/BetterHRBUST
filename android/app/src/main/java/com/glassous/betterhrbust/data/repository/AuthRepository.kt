@@ -13,12 +13,14 @@ import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.model.StudentContext
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
+import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 class AuthRepository(
     private val client: AcademicHttpClient,
@@ -180,15 +182,37 @@ class AuthRepository(
         return client.checkCaptcha(code)
     }
 
-    /** 校验当前教务会话是否仍然有效（未过期）。 */
-    suspend fun checkSessionValid(): Boolean {
-        return try {
-            val html = client.get("student/currcourse/currcourse.jsdo", preferredCharset = CharsetDecoderHelper.GBK)
-            if (AcademicParsers.isLoginPage(html)) return false
-            AcademicParsers.parseStudentContext(html).studentId.isNotEmpty()
-        } catch (_: Exception) {
-            false
+    private suspend fun fetchPersonalInfo() =
+        AcademicParsers.parsePersonalInfo(client.get("showPersonalInfo.do", CharsetDecoderHelper.UTF_8)).also {
+            if (it.studentNumber.isBlank()) throw IOException("教务个人资料页缺少账号字段")
         }
+
+    private suspend fun fetchContextPage(path: String): String {
+        // 可选接口的权限提示或登录页只影响该接口，身份由个人资料接口确认。
+        val html = client.get(path, preferredCharset = CharsetDecoderHelper.GBK, sessionSensitive = false)
+        return if (AcademicParsers.isLoginPage(html) || AcademicParsers.isUrupErrorPage(html)) "" else html
+    }
+
+    internal suspend fun fetchStudentContext(): StudentContext {
+        val context = AcademicParsers.parseStudentContext(try {
+            fetchContextPage("student/currcourse/currcourse.jsdo")
+        } catch (_: IOException) {
+            ""
+        })
+        if (context.studentId.isNotEmpty() && context.year.toIntOrNull() != null &&
+            (context.term == "1" || context.term == "2")) return context
+
+        val studentId = context.studentId.ifEmpty {
+            AcademicParsers.parseStudentRecordId(fetchContextPage("student/studentinfo/studentInfoModifyIndex.do"))
+        }
+        if (studentId.isEmpty()) throw IOException("教务学籍页缺少内部学生 ID")
+
+        val (year, term) = try {
+            AcademicParsers.parseSelectedSemester(fetchContextPage("manager/score/studentOwnScore.do"))
+        } catch (_: IOException) {
+            "" to ""
+        }
+        return context.copy(studentId = studentId, year = year, term = term)
     }
 
     /**
@@ -207,9 +231,16 @@ class AuthRepository(
         val password = UserPreferencesManager.resolveSavedPassword(username, snapshot.savedCredential)
         if (username.isEmpty() || password.isNullOrEmpty()) return false
 
-        if (client.cookieJar.hasSession() && checkSessionValid()) {
-            markSessionExpired(false)
-            return true
+        if (client.cookieJar.hasSession()) {
+            try {
+                if (fetchPersonalInfo().studentNumber != username) return false
+                markSessionExpired(false)
+                return true
+            } catch (_: SessionExpiredException) {
+                // 教务确认会话已失效，继续尝试重登。
+            } catch (_: IOException) {
+                return false
+            }
         }
 
         val nonRetryable = Regex("学号|密码|账号|不存在|锁定|不一致")
@@ -273,26 +304,13 @@ class AuthRepository(
                 return@flow
             }
 
-            // Successfully logged in! Now fetch student context
-            val contextHtml = client.get("student/currcourse/currcourse.jsdo", preferredCharset = CharsetDecoderHelper.GBK)
-            if (AcademicParsers.isLoginPage(contextHtml)) {
-                emit(Resource.Error("提取学生上下文失败，会话未建立"))
-                return@flow
-            }
-
-            val studentContext = AcademicParsers.parseStudentContext(contextHtml)
-            if (studentContext.studentId.isEmpty()) {
-                // If internal studentId wasn't found, try year calculation fallback
-                emit(Resource.Error("未获取到内部学生 ID，请重试"))
-                return@flow
-            }
-
-            val profile = AcademicParsers.parsePersonalInfo(client.get("showPersonalInfo.do", CharsetDecoderHelper.UTF_8))
+            val profile = fetchPersonalInfo()
             if (profile.studentNumber.trim() != username.trim()) {
                 client.logout()
                 emit(Resource.Error("教务返回的账号与输入学号不一致，请刷新验证码重新登录"))
                 return@flow
             }
+            val studentContext = fetchStudentContext()
 
             val isSameStudent = !previous?.studentId.isNullOrEmpty() &&
                 previous?.studentId == studentContext.studentId

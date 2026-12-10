@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ const loginFormPath = "j_acegi_security_check"
 //
 // 与 `web/src/composables/useSession.js` 的 login / logout 对齐：
 //   1. 提交 j_acegi_security_check（学号 / 密码 / 验证码）；
-//   2. 用 currcourse.jsdo 取上下文（内部学号、学年学期）验证会话真的可用；
+//   2. 取内部学生 ID 和学年学期，优先使用本学期课程页；
 //   3. 用 showPersonalInfo.do 取档案，并校验档案学号与输入一致；
 //   4. 一次性写入图形界面读的那批缓存键，图形界面打开即已登录。
 
@@ -102,12 +103,19 @@ func (s *Service) CheckCaptcha(ctx context.Context, code string) bool {
 
 // CheckSession 检测当前教务会话是否仍然有效（未过期）。
 func (s *Service) CheckSession(ctx context.Context) bool {
-	if !s.session.HasCookies() {
-		return false
-	}
-	info, err := s.studentContext(ctx)
-	return err == nil && info.StudentID != ""
+	return s.VerifySession(ctx) == nil
 }
+
+// VerifySession 用个人档案验证会话。请求失败或档案结构无法识别时返回原错误，供调用方保留会话。
+func (s *Service) VerifySession(ctx context.Context) error {
+	if !s.session.HasCookies() {
+		return ErrSessionExpired
+	}
+	_, err := s.profileForAccount(ctx, s.session.StudentNumber())
+	return err
+}
+
+var errUnexpectedAccount = errors.New("档案账号与当前登录账号不一致")
 
 // Login 完成一次登录并写回共享缓存。
 func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult, error) {
@@ -138,21 +146,20 @@ func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult,
 		return LoginResult{}, errors.New(loginFailureReason(response.HTML))
 	}
 
+	profile, err := s.profileForAccount(ctx, username)
+	if errors.Is(err, errUnexpectedAccount) {
+		_ = s.Logout(ctx)
+		return LoginResult{}, errors.New("教务返回的账号与输入学号不一致，请刷新验证码重新登录")
+	}
+	if err != nil {
+		return LoginResult{}, err
+	}
 	contextInfo, err := s.studentContext(ctx)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if contextInfo.StudentID == "" {
-		return LoginResult{}, errors.New("教务未返回学生标识，登录未生效，请重试")
-	}
-
-	profile, err := s.personalInfo(ctx)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return LoginResult{}, err
-	}
-	if strings.TrimSpace(profile.StudentNumber) != username {
-		_ = s.Logout(ctx)
-		return LoginResult{}, errors.New("教务返回的账号与输入学号不一致，请刷新验证码重新登录")
 	}
 	profile.InternalID = contextInfo.StudentID
 
@@ -165,7 +172,9 @@ func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult,
 	patch := Patch{Set: map[string]string{}}
 	patch.Set[KeySessionFlag] = "true"
 	patch.Set[KeyLastLogin] = strconv.FormatInt(time.Now().UnixMilli(), 10)
-	patch.Set[KeyCurrentCourses] = encodeJSON(contextInfo.Courses)
+	if contextInfo.Courses != nil {
+		patch.Set[KeyCurrentCourses] = encodeJSON(contextInfo.Courses)
+	}
 	patch.Set[KeyProfile] = encodeJSON(profile)
 	if request.Remember {
 		patch.Set[KeySavedNumber] = username
@@ -213,26 +222,72 @@ func (s *Service) Logout(ctx context.Context) error {
 
 // studentContext 拉取教务上下文；会话失效时返回 ErrSessionExpired。
 func (s *Service) studentContext(ctx context.Context) (StudentContext, error) {
-	response, err := s.clientFor().Get(ctx, "student/currcourse/currcourse.jsdo")
-	if err != nil {
-		return StudentContext{}, err
+	client := s.clientFor()
+	var info StudentContext
+	if source, err := studentPage(ctx, client, "student/currcourse/currcourse.jsdo"); err == nil {
+		info = parseStudentContext(source)
 	}
-	if isLoginPage(response.HTML) {
-		return StudentContext{}, ErrSessionExpired
+	if info.StudentID != "" && isDigits(info.Year) && (info.Term == "1" || info.Term == "2") {
+		return info, nil
 	}
-	return parseStudentContext(response.HTML), nil
+
+	// 学籍页提供课表使用的明文 ID。
+	if info.StudentID == "" {
+		record, err := studentPage(ctx, client, "student/studentinfo/studentInfoModifyIndex.do")
+		if err != nil {
+			return StudentContext{}, err
+		}
+		info.StudentID = parseStudentRecordID(record)
+		if info.StudentID == "" {
+			return StudentContext{}, errors.New("教务学籍页缺少内部学生 ID")
+		}
+	}
+
+	// 成绩页的默认选项提供完整学期；缺失时留空，由调用方保留旧课表。
+	scores, err := studentPage(ctx, client, "manager/score/studentOwnScore.do")
+	info.Year, info.Term = "", ""
+	if err == nil {
+		info.Year, info.Term = parseSelectedSemester(scores)
+	}
+	return info, nil
 }
 
-// personalInfo 拉取学籍档案；会话失效时返回 ErrSessionExpired。
+func studentPage(ctx context.Context, client *Client, path string) (string, error) {
+	response, err := client.Get(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	if response.Status == http.StatusUnauthorized || isLoginPage(response.HTML) {
+		return "", ErrSessionExpired
+	}
+	if response.Status != http.StatusOK {
+		return "", fmt.Errorf("教务请求失败（HTTP %d）", response.Status)
+	}
+	if err := checkUrupError(response.HTML); err != nil {
+		return "", err
+	}
+	return response.HTML, nil
+}
+
+// personalInfo 拉取学籍档案；只有登录提示或 401 表示会话失效。
 func (s *Service) personalInfo(ctx context.Context) (Profile, error) {
-	response, err := s.clientFor().Get(ctx, "showPersonalInfo.do")
+	source, err := studentPage(ctx, s.clientFor(), "showPersonalInfo.do")
 	if err != nil {
 		return Profile{}, err
 	}
-	if isLoginPage(response.HTML) {
-		return Profile{}, ErrSessionExpired
+	profile := parsePersonalInfo(source)
+	if profile.StudentNumber == "" {
+		return Profile{}, errors.New("教务个人资料页缺少账号字段")
 	}
-	return parsePersonalInfo(response.HTML), nil
+	return profile, nil
+}
+
+func (s *Service) profileForAccount(ctx context.Context, account string) (Profile, error) {
+	profile, err := s.personalInfo(ctx)
+	if err == nil && account != "" && profile.StudentNumber != account {
+		return Profile{}, errUnexpectedAccount
+	}
+	return profile, err
 }
 
 // StudentIdentity 是对外身份授权（类 OAuth）允许披露的非敏感学籍信息。

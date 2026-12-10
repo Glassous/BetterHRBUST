@@ -445,10 +445,13 @@ async function handleLogin(req, res) {
   const identity = await verifySession(state.client);
   state.identity = {
     loggedIn: identity.loggedIn,
-    studentId: identity.studentId || username,
+    studentId: identity.studentId,
     year: identity.year,
     term: identity.term
   };
+  if (!identity.loggedIn) {
+    return sendJson(res, 200, { success: false, stage: 'session', message: '未能确认教务会话或获取内部学生 ID' });
+  }
 
   // 登录跳转落点通常就是门户页（如 index_new.jsp），记录下来供门户捕获优先使用
   state.landingPath = toRelativePath(result.finalUrl, state.client.baseUrl);

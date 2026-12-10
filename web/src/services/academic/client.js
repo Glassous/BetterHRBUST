@@ -128,7 +128,7 @@ function executeRequest(url, { method = 'GET', headers = {}, body = null, referr
       if (manual && response.type === 'opaqueredirect') {
         if (logout) return { ok: true, status: 202, contentType: '', buffer: new ArrayBuffer(0), finalUrl: url };
         if (context) return executeRequest(absoluteUrl('common/security/login.jsp'));
-        if (login) return executeRequest(absoluteUrl('student/currcourse/currcourse.jsdo'));
+        if (login) return executeRequest(absoluteUrl('showPersonalInfo.do'));
         return { ok: true, status: 202, contentType: '', buffer: new ArrayBuffer(0), finalUrl: url };
       }
       return {
@@ -309,7 +309,9 @@ export function isLoginPage(html) {
   const content = String(html).replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   return /<form\b[^>]*\baction\s*=\s*["'][^"']*j_acegi_security_check/i.test(content)
-    || /<input\b[^>]*\bname\s*=\s*["']j_captcha["']/i.test(content);
+    || /<input\b[^>]*\bname\s*=\s*["']j_captcha["']/i.test(content)
+    || (/<title>\s*提示信息\s*<\/title>/i.test(content)
+      && /\bid=["']content_margin["'][^>]*>\s*请重新登录[！!]?\s*</i.test(content));
 }
 
 /**
@@ -437,15 +439,14 @@ export async function request(path, options = {}) {
   }
 
   const html = await decodeResponse(response.buffer, response.contentType, encoding);
-  if (!response.ok) throw new Error(`教务请求失败（HTTP ${response.status}），请稍后重试`);
-
   // 会话过期判定
-  if (checkAuth && isLoginPage(html)) {
+  if (checkAuth && (response.status === 401 || isLoginPage(html))) {
     const error = new Error('教务会话已失效或未登录');
     error.isSessionExpired = true;
     error.status = 401;
     throw error;
   }
+  if (!response.ok) throw new Error(`教务请求失败（HTTP ${response.status}），请稍后重试`);
 
   return {
     ok: response.ok,
@@ -570,7 +571,7 @@ export async function postLogin(username, password, captcha) {
 export async function postLogout() {
   const response = await executeRequest(absoluteUrl('logout_security_check'), { method: 'GET' });
   if (!response.ok) throw new Error(`退出旧会话失败（HTTP ${response.status}），请重试`);
-  const probe = await executeRequest(absoluteUrl('student/currcourse/currcourse.jsdo'));
+  const probe = await executeRequest(absoluteUrl('showPersonalInfo.do'));
   const html = await decodeResponse(probe.buffer, probe.contentType, 'gbk');
-  if (!probe.ok || !isLoginPage(html)) throw new Error('旧账号会话尚未结束，请重试后再输入验证码');
+  if (probe.status !== 401 && !isLoginPage(html)) throw new Error('旧账号会话尚未结束，请重试后再输入验证码');
 }

@@ -108,6 +108,9 @@ class AcademicRepository(
                 throw SessionExpiredException("会话已过期，请重新登录")
             }
             AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
+            if (!AcademicParsers.hasCurrentCoursesTable(html)) {
+                throw java.io.IOException("教务课程名录结构无法识别")
+            }
             val parsed = AcademicParsers.parseStudentContext(html).courses
 
             if (parsed.isEmpty() && localEntity != null) {
@@ -180,8 +183,13 @@ class AcademicRepository(
 
         // 2. Fetch remote
         try {
+            if (year.isBlank() || term.isBlank()) throw java.io.IOException("未取得当前学年学期")
             val url = "manager/coursearrange/showTimetable.do?id=$studentId&yearid=$year&termid=$term&timetableType=STUDENT&sectionType=COMBINE"
             val html = client.get(url, preferredCharset = CharsetDecoderHelper.GBK)
+            AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
+            if (!AcademicParsers.hasTimetableGrid(html)) {
+                throw java.io.IOException("教务课表结构无法识别，已保留本地课表")
+            }
             val parsed = AcademicParsers.parseTimetable(html)
 
             // 远端返回空（异常页 / 登录页被解析为空结果）时保留既有缓存，
@@ -263,7 +271,11 @@ class AcademicRepository(
                 formBody = mapOf("para" to "0"),
                 preferredCharset = CharsetDecoderHelper.UTF_8
             )
+            AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
             val parsed = AcademicParsers.parseScores(html)
+            if (parsed.scores.isEmpty() && parsed.yearOptions.isEmpty()) {
+                throw java.io.IOException("教务成绩页结构无法识别，已保留本地成绩")
+            }
 
             // 远端返回空（异常页 / 登录页被解析为空结果）时保留既有缓存，
             // 避免一次失败的刷新把已持久化的成绩永久覆盖为空

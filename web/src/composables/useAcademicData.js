@@ -207,39 +207,62 @@ async function syncAll({ markManual = false } = {}) {
 
   let expired = false;
   const failures = [];
+  const applyResults = [];
+  const accountChanged = () => {
+    clearRegisteredDataCaches();
+    resetProfile();
+    studentId.value = '';
+    markSessionExpired({ manual: markManual });
+    return { success: false, expired: true, message: '教务会话账号已变化，请重新登录' };
+  };
 
   try {
-    // 先取上下文：内部学生 ID 与当前学年学期是课表请求的必要参数
+    let profile;
     try {
-      const ctx = await academicApi.getStudentContext();
+      profile = await academicApi.getPersonalInfo();
+    } catch (error) {
       if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
-      if (expectedStudentId && ctx.studentId && ctx.studentId !== expectedStudentId) {
-        // 与 checkAuth 对同一事件的处理保持一致：完整清理旧账号的数据缓存与档案 PII
-        // （clearRegisteredDataCaches 会连带调用本模块的 clearDataCache）
-        clearRegisteredDataCaches();
-        resetProfile();
-        studentId.value = '';
-        markSessionExpired({ manual: markManual });
-        return { success: false, expired: true, message: '教务会话账号已变化，请重新登录' };
-      }
-      if (ctx.studentId) studentId.value = ctx.studentId;
-      if (ctx.year) currentSemester.yearId = ctx.year;
-      if (ctx.term) currentSemester.termId = ctx.term;
-      currentCourses.value = ctx.courses || [];
-      writeJson(CACHE_KEYS.currentCourses, currentCourses.value);
-    } catch (err) {
-      if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
-      if (isSessionExpiredError(err)) {
+      if (isSessionExpiredError(error)) {
         markSessionExpired({ manual: markManual });
         return { success: false, expired: true, message: '会话已失效，请重新登录' };
       }
-      failures.push(`上下文：${err.message}`);
+      syncError.value = `无法验证教务账号：${error.message}`;
+      return { success: false, expired: false, message: syncError.value };
+    }
+    if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
+    if (String(profile.studentNumber || '').trim() !== account) return accountChanged();
+
+    // 先取上下文：内部学生 ID 与当前学年学期是课表请求的必要参数
+    let yearId = '';
+    let termId = '';
+    try {
+      const ctx = await academicApi.getStudentContext();
+      if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
+      if (expectedStudentId && ctx.studentId && ctx.studentId !== expectedStudentId) return accountChanged();
+      if (ctx.studentId) studentId.value = ctx.studentId;
+      yearId = ctx.year || '';
+      termId = ctx.term || '';
+      if (ctx.courses) {
+        applyResults.push(() => {
+          currentCourses.value = ctx.courses;
+          writeJson(CACHE_KEYS.currentCourses, currentCourses.value);
+        });
+      } else if (ctx.studentId) {
+        failures.push('本学期课程：教务未返回课程名录');
+      }
+    } catch (err) {
+      if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
+      failures.push(isSessionExpiredError(err) ? '上下文：教务拒绝访问该接口' : `上下文：${err.message}`);
     }
 
-    // 不使用硬编码学期兜底：上下文未取到真实学年学期时跳过课表请求，避免用错误学期覆盖本地正确缓存
-    const yearId = currentSemester.yearId;
-    const termId = currentSemester.termId;
+    // 课表只使用本轮确认的完整学期，避免换学期时用旧参数覆写缓存。
+    currentSemester.yearId = yearId;
+    currentSemester.termId = termId;
     const sid = studentId.value;
+    applyResults.push(() => {
+      Object.assign(userProfile, profile, { internalId: sid });
+      writeJson('better_hrbust_cached_profile', { ...userProfile });
+    });
     if (!yearId || !termId) {
       failures.push('课表：未获取到当前学年学期，已跳过本次课表同步');
     }
@@ -248,12 +271,13 @@ async function syncAll({ markManual = false } = {}) {
       try {
         const res = await fn();
         if (!isCurrent()) return false;
-        apply(res);
+        applyResults.push(() => apply(res));
         return true;
       } catch (err) {
         if (!isCurrent()) return false;
         if (isSessionExpiredError(err)) {
           expired = true;
+          failures.push(`${label}：教务拒绝访问该接口`);
           return false;
         }
         failures.push(`${label}：${err.message}`);
@@ -286,17 +310,6 @@ async function syncAll({ markManual = false } = {}) {
         res => {
           exams.value = Array.isArray(res) ? res : [];
           writeJson(CACHE_KEYS.exams, exams.value);
-        }
-      ),
-      run(
-        '个人档案',
-        () => academicApi.getPersonalInfo(),
-        res => {
-          if (String(res.studentNumber || '').trim() !== account) throw new Error('档案账号与当前登录账号不一致，已拒绝更新');
-          Object.assign(userProfile, res);
-          userProfile.internalId = sid;
-          if (res.studentNumber) studentNumber.value = res.studentNumber;
-          writeJson('better_hrbust_cached_profile', { ...userProfile });
         }
       ),
       run(
@@ -346,9 +359,23 @@ async function syncAll({ markManual = false } = {}) {
     if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
 
     if (expired) {
-      markSessionExpired({ manual: markManual });
-      return { success: false, expired: true, message: '会话已失效，请重新登录' };
+      try {
+        const confirmed = await academicApi.getPersonalInfo();
+        if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
+        if (confirmed.studentNumber !== account) return accountChanged();
+      } catch (error) {
+        if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
+        if (isSessionExpiredError(error)) {
+          markSessionExpired({ manual: markManual });
+          return { success: false, expired: true, message: '会话已失效，请重新登录' };
+        }
+        failures.push(`会话复核：${error.message}`);
+        syncError.value = failures.join('；');
+        return { success: false, expired: false, message: syncError.value };
+      }
     }
+
+    for (const apply of applyResults) apply();
 
     syncMeta.lastSyncAt = Date.now();
     syncMeta.lastSyncDate = todayKey();

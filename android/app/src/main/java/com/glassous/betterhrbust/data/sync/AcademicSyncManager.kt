@@ -4,6 +4,7 @@ import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.data.repository.AcademicRepository
 import com.glassous.betterhrbust.data.repository.AuthRepository
 import com.glassous.betterhrbust.data.repository.Resource
+import java.io.IOException
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -101,6 +102,22 @@ class AcademicSyncManager(
 
             return try {
                 val studentId = snapshot.studentId
+                val context = try {
+                    authRepo.fetchStudentContext()
+                } catch (_: IOException) {
+                    null
+                }
+                val afterContext = prefs.preferencesFlow.firstOrNull()
+                if (afterContext?.studentId != studentId || afterContext?.username != snapshot.username ||
+                    afterContext?.lastLoginAt != snapshot.lastLoginAt) {
+                    return SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
+                }
+                if (context != null && context.studentId != studentId) {
+                    authRepo.markSessionExpired(true)
+                    return SyncOutcome(success = false, expired = true, message = "教务会话账号已变化，请重新登录")
+                }
+                val hasSemester = context != null && context.year.isNotEmpty() && context.term.isNotEmpty()
+                if (context != null && hasSemester) prefs.updateSemester(context.year, context.term, expected = snapshot)
                 val results = coroutineScope {
                     val tasks = mutableListOf(
                         async { academicRepo.getCurrentCourses(studentId, forceRefresh = true).last() },
@@ -113,13 +130,13 @@ class AcademicSyncManager(
                     if (snapshot.username.isNotEmpty()) {
                         tasks.add(async { academicRepo.getPersonalInfo(snapshot.username, forceRefresh = true).last() })
                     }
-                    if (snapshot.year.isNotEmpty() && snapshot.term.isNotEmpty()) {
+                    if (context != null && hasSemester) {
                         tasks.add(
                             async {
                                 academicRepo.getTimetable(
                                     studentId = studentId,
-                                    year = snapshot.year,
-                                    term = snapshot.term,
+                                    year = context.year,
+                                    term = context.term,
                                     forceRefresh = true
                                 ).last()
                             }
@@ -135,13 +152,14 @@ class AcademicSyncManager(
                 if (authRepo.isSessionExpired.value) {
                     SyncOutcome(success = false, expired = true, message = "登录状态已失效，请重新登录后再刷新数据")
                 } else {
-                    val failed = results.filterIsInstance<Resource.Error>()
+                    val failures = results.filterIsInstance<Resource.Error>().map { it.message }.toMutableList()
+                    if (!hasSemester) failures.add("未取得当前学年学期，已保留本地课表")
                     val cached = results.filterIsInstance<Resource.Success<*>>().count { it.isOfflineCache }
-                    val complete = wasFullyRefreshed(results)
+                    val complete = hasSemester && wasFullyRefreshed(results)
                     if (complete) prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
                     val message = when {
                         complete -> "数据已全部同步"
-                        failed.isNotEmpty() -> "部分数据同步失败（${failed.size} 项）：${failed.first().message}"
+                        failures.isNotEmpty() -> "部分数据同步失败（${failures.size} 项）：${failures.first()}"
                         else -> "${cached} 项未取得新数据，继续显示本地缓存，请稍后重试"
                     }
                     _lastSyncMessage.value = message

@@ -66,7 +66,9 @@ object AcademicParsers {
 
     fun isLoginPage(html: String?): Boolean {
         if (html.isNullOrEmpty()) return false
-        return Jsoup.parse(html).select("form[action*=j_acegi_security_check], input[name=j_captcha]").isNotEmpty()
+        val doc = Jsoup.parse(html)
+        return doc.selectFirst("form[action*=j_acegi_security_check], input[name=j_captcha]") != null ||
+            parseUrupErrorMessage(html)?.trimEnd('！', '!') == "请重新登录"
     }
 
     fun parseLoginFailureReason(html: String?): String {
@@ -97,7 +99,7 @@ object AcademicParsers {
             if (yrM != null) year = yrM.groupValues[1]
         }
 
-        var term = "2"
+        var term = ""
         val termSelect = doc.selectFirst("select[name=term]")
         if (termSelect != null) {
             val selectedOption = termSelect.selectFirst("option[selected]") ?: termSelect.selectFirst("option")
@@ -132,6 +134,24 @@ object AcademicParsers {
 
         return StudentContext(studentId = studentId, year = year, term = term, courses = courses)
     }
+
+    fun parseStudentRecordId(html: String): String =
+        Jsoup.parse(html).selectFirst("input[type=hidden][name=stuUserId]")?.attr("value")
+            ?.takeIf { it.matches(Regex("[0-9]+")) }.orEmpty()
+
+    fun parseSelectedSemester(html: String): Pair<String, String> {
+        val doc = Jsoup.parse(html)
+        val year = doc.selectFirst("select[name=year] option[selected]")?.attr("value").orEmpty()
+        val term = doc.selectFirst("select[name=term] option[selected]")?.attr("value").orEmpty()
+        return if (year.matches(Regex("[0-9]+")) && (term == "1" || term == "2")) year to term
+        else "" to ""
+    }
+
+    fun hasTimetableGrid(html: String): Boolean =
+        Jsoup.parse(html).selectFirst("table#timetable tr.infolist_hr_common td") != null
+
+    fun hasCurrentCoursesTable(html: String): Boolean =
+        Jsoup.parse(html).selectFirst("table.infolist_tab") != null
 
     fun parsePersonalInfo(html: String): PersonalInfo {
         val doc: Document = Jsoup.parse(html)

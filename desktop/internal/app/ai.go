@@ -649,11 +649,11 @@ func (s *State) TrySilentLogin() {
 	if s.DisableIO || !s.Config.LLM.SilentLogin {
 		return
 	}
-	if s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
+	if s.Campus.Status().HasSession {
 		checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		valid := s.Campus.CheckSession(checkCtx)
+		err := s.Campus.VerifySession(checkCtx)
 		cancel()
-		if valid {
+		if !errors.Is(err, campus.ErrSessionExpired) {
 			return
 		}
 	}

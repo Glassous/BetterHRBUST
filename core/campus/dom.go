@@ -246,6 +246,9 @@ func walkElements(node *html.Node, visit func(*html.Node) bool) bool {
 
 // attrOf 返回属性值，缺失为空串。
 func attrOf(node *html.Node, key string) string {
+	if node == nil {
+		return ""
+	}
 	value, _ := attrValue(node, key)
 	return value
 }
