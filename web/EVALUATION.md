@@ -12,6 +12,6 @@
 
 在 `web` 目录运行 `npm test`，覆盖同源 HTTP 请求、登录重定向与失败判定、提交不重放，以及评价配置、GBK 编码、问卷结构和重复记录检查。`npm run build` 和 `npm run build:userscript` 分别构建网页与油猴版本。
 
-已安装 Playwright 和 Microsoft Edge 时，可先构建油猴版本，再运行 `npm run test:browser`。如果 Playwright 位于其他目录，通过环境变量 `PLAYWRIGHT_MODULE_PATH` 指定模块路径。测试使用独立无头浏览器，拦截全部请求并模拟学校列表和问卷，验证预览不提交、隐藏字段刷新、中文表单编码、单次提交、HTTPS 重定向阻止与失败停止，不使用真实账号或访问真实教务服务器。
+已安装 Playwright 和 Microsoft Edge 时，可先构建油猴版本，再运行 `npm run test:evaluation-browser`。如果 Playwright 位于其他目录，通过环境变量 `PLAYWRIGHT_MODULE_PATH` 指定模块路径。测试使用独立无头浏览器，拦截全部请求并模拟学校列表和问卷，验证预览不提交、隐藏字段刷新、中文表单编码、单次提交、HTTPS 重定向阻止与失败停止，不使用真实账号或访问真实教务服务器。
 
 真实环境中需要学校开放评价并返回待评价课程，才能读取真实问卷和进行提交；空列表不代表已经完成全部教学评价。不要将模拟问卷测试结果作为真实提交记录。

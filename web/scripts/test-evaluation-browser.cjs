@@ -7,7 +7,10 @@ const playwrightModule = process.env.PLAYWRIGHT_MODULE_PATH || 'playwright';
 const { chromium } = require(playwrightModule);
 
 const webRoot = path.resolve(__dirname, '..');
-const bundlePath = path.resolve(process.argv[2] || path.join(webRoot, 'dist-userscript', 'better-hrbust.user.js'));
+const args = process.argv.slice(2);
+const evaluationOnly = args.includes('--evaluation-only');
+const customBundle = args.find(arg => arg !== '--evaluation-only');
+const bundlePath = path.resolve(customBundle || path.join(webRoot, 'dist-userscript', 'better-hrbust.user.js'));
 
 let gbkMap;
 function encodeGbk(text) {
@@ -108,6 +111,89 @@ async function startUnusedServer() {
   return server;
 }
 
+async function checkOtherScreens(page) {
+  await page.getByRole('button', { name: '学籍档案与隐私', exact: true }).click();
+  await page.getByText('2024级', { exact: true }).waitFor();
+  assert.equal(await page.getByText('2024级 级', { exact: true }).count(), 0);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  // 跟随系统模式遇系统深色应自动生效，顶栏快捷主题开关应同步展示并可快速切换
+  await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
+  await page.getByRole('button', { name: '切换浅色模式', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '切换浅色模式', exact: true }).count(), 1);
+  await page.getByRole('button', { name: '切换浅色模式', exact: true }).click();
+  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.getByRole('button', { name: '切换深色模式', exact: true }).click();
+  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
+  // 设置页「外观与个性化设置」同步生效
+  await page.getByRole('button', { name: '设置与系统状态', exact: true }).click();
+  await page.getByText('外观与个性化设置', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: '浅色', exact: true }).click();
+  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('tab', { name: '深色', exact: true }).click();
+  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
+  await page.getByRole('tab', { name: '跟随系统', exact: true }).click();
+  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.getByRole('button', { name: '概览', exact: true }).click();
+  await page.getByText('今日剩余课程', { exact: true }).waitFor();
+  await page.getByText('GPA 计算说明', { exact: true }).click();
+  assert.equal(await page.locator('details[open]').count(), 1);
+  assert.match(await page.locator('details[open]').innerText(), /剩余 A–E/);
+  await page.getByText('GPA 计算说明', { exact: true }).click();
+  for (const scale of [1.25, 1.5, 1.75, 2]) {
+    await page.setViewportSize({width:Math.floor(1920/scale),height:Math.floor(1080/scale)});
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `缩放 ${scale*100}% 的有效宽度不得溢出`);
+    if (scale === 1.5) {
+      assert.equal(await page.locator('.academic-summary-grid').last().evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2, '缩放后按主内容宽度使用两列卡片');
+    }
+  }
+  await page.setViewportSize({width:1440,height:1050});
+
+  assert.equal(await page.getByText('已结束测试课程', { exact: true }).count(), 0);
+  assert.match(await page.getByText('今日剩余课程', { exact: true }).locator('..').innerText(), /0\s*门/);
+  assert.equal(await page.getByText('提前毕业', { exact: true }).count(), 0);
+  assert.match(await page.locator('main').innerText(), /158\.5/);
+  await page.getByRole('button', { name: '成绩与GPA分析', exact: true }).click();
+  const low = page.getByText('69', { exact: true });
+  const boundary = page.getByText('70', { exact: true });
+  assert.match(await low.getAttribute('class'), /text-rose/);
+  assert.doesNotMatch(await boundary.getAttribute('class'), /text-rose/);
+  assert.equal(await page.getByText('提前毕业判定', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: '培养方案与学分', exact: true }).click();
+  await page.getByText('毕业方案总学分达成进度', { exact: true }).waitFor();
+  assert.match(await page.locator('main').innerText(), /10 选 4/);
+  assert.doesNotMatch(await page.locator('main').innerText(), /studentScheduleShowByTerm\.do|级级/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '培养方案手机排版不得横向溢出');
+  await page.setViewportSize({ width: 1440, height: 1050 });
+
+  assert.match(await page.locator('main').innerText(), /158\.5/);
+  for (const [label, heading] of [['考试日程与倒计时', '全部考试日程列表'], ['学籍档案与隐私', '学籍详细档案'], ['空教室与自习', '教室占用矩阵'], ['教学公告与校历', '教学运行公告']]) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await page.getByText(heading, { exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(), /[a-zA-Z][a-zA-Z/]*\.(?:jsdo|do)/);
+  }
+  assert.equal(await page.getByRole('button', { name: '我的课程名录', exact: true }).count(), 1);
+  await page.getByRole('button', { name: '资料查找', exact: true }).click();
+  await page.getByLabel('搜索资料').fill('补办学生证');
+  await page.getByText('补办学生证申请（新版）', { exact: true }).waitFor();
+  await page.getByLabel('资料分类').click();
+  await page.getByRole('option', { name: '学籍管理', exact: true }).click();
+  assert.match(await page.getByLabel('资料分类').innerText(), /学籍管理/);
+  const file = page.getByRole('link', { name: /补办学生证申请.*\.doc/ });
+  assert.match(await file.getAttribute('href'), /^http:\/\/jwzx\.hrbust\.edu\.cn\/homepage\/downloadTheolFile\.do\?id=/);
+  await page.getByLabel('搜索资料').fill('不存在的资料关键词');
+  await page.getByRole('status').filter({ hasText: '未找到匹配资料' }).waitFor();
+  await page.getByLabel('搜索资料').fill('');
+  await page.getByLabel('资料分类').click();
+  await page.getByRole('option', { name: '全部分类', exact: true }).click();
+  assert.match(await page.getByLabel('资料分类').innerText(), /全部分类/);
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  await page.getByText('2 / 5', { exact: true }).waitFor();
+}
+
 async function runScenario({ failSubmit = false } = {}) {
   const server = await startUnusedServer();
   let browser;
@@ -194,86 +280,7 @@ async function runScenario({ failSubmit = false } = {}) {
     }));
   });
   await page.addScriptTag({ content: readFileSync(bundlePath, 'utf8') });
-  await page.getByRole('button', { name: '学籍档案与隐私', exact: true }).click();
-  await page.getByText('2024级', { exact: true }).waitFor();
-  assert.equal(await page.getByText('2024级 级', { exact: true }).count(), 0);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  // 跟随系统模式遇系统深色应自动生效，顶栏快捷主题开关应同步展示并可快速切换
-  await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
-  await page.getByRole('button', { name: '切换浅色模式', exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: '切换浅色模式', exact: true }).count(), 1);
-  await page.getByRole('button', { name: '切换浅色模式', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
-  await page.getByRole('button', { name: '切换深色模式', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
-  // 设置页「外观与个性化设置」同步生效
-  await page.getByRole('button', { name: '设置与系统状态', exact: true }).click();
-  await page.getByText('外观与个性化设置', { exact: true }).waitFor();
-  await page.getByRole('button', { name: '浅色', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.getByRole('button', { name: '深色', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
-  await page.getByRole('button', { name: '跟随系统', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
-  await page.getByRole('button', { name: '概览', exact: true }).click();
-  await page.getByText('今日剩余课程', { exact: true }).waitFor();
-  await page.getByText('GPA 计算说明', { exact: true }).click();
-  assert.equal(await page.locator('details[open]').count(), 1);
-  assert.match(await page.locator('details[open]').innerText(), /剩余 A–E/);
-  await page.getByText('GPA 计算说明', { exact: true }).click();
-  for (const scale of [1.25, 1.5, 1.75, 2]) {
-    await page.setViewportSize({width:Math.floor(1920/scale),height:Math.floor(1080/scale)});
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `缩放 ${scale*100}% 的有效宽度不得溢出`);
-    if (scale === 1.5) {
-      assert.equal(await page.locator('.academic-summary-grid').last().evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2, '缩放后按主内容宽度使用两列卡片');
-    }
-  }
-  await page.setViewportSize({width:1440,height:1050});
-
-  assert.equal(await page.getByText('已结束测试课程', { exact: true }).count(), 0);
-  assert.match(await page.getByText('今日剩余课程', { exact: true }).locator('..').innerText(), /0\s*门/);
-  assert.equal(await page.getByText('提前毕业', { exact: true }).count(), 0);
-  assert.match(await page.locator('main').innerText(), /158\.5/);
-  await page.getByRole('button', { name: '成绩与GPA分析', exact: true }).click();
-  const low = page.getByText('69', { exact: true });
-  const boundary = page.getByText('70', { exact: true });
-  assert.match(await low.getAttribute('class'), /text-rose/);
-  assert.doesNotMatch(await boundary.getAttribute('class'), /text-rose/);
-  assert.equal(await page.getByText('提前毕业判定', { exact: true }).count(), 0);
-  await page.getByRole('button', { name: '培养方案与学分', exact: true }).click();
-  await page.getByText('毕业方案总学分达成进度', { exact: true }).waitFor();
-  assert.match(await page.locator('main').innerText(), /10 选 4/);
-  assert.doesNotMatch(await page.locator('main').innerText(), /studentScheduleShowByTerm\.do|级级/);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '培养方案手机排版不得横向溢出');
-  await page.setViewportSize({ width: 1440, height: 1050 });
-
-  assert.match(await page.locator('main').innerText(), /158\.5/);
-  for (const [label, heading] of [['考试日程与倒计时', '全部考试日程列表'], ['学籍档案与隐私', '学籍详细档案'], ['空教室与自习', '教室占用矩阵'], ['教学公告与校历', '教学运行公告']]) {
-    await page.getByRole('button', { name: label, exact: true }).click();
-    await page.getByText(heading, { exact: true }).waitFor();
-    assert.doesNotMatch(await page.locator('main').innerText(), /[a-zA-Z][a-zA-Z/]*\.(?:jsdo|do)/);
-  }
-  assert.equal(await page.getByRole('button', { name: '我的课程名录', exact: true }).count(), 1);
-  await page.getByRole('button', { name: '资料查找', exact: true }).click();
-  await page.getByLabel('搜索资料').fill('补办学生证');
-  await page.getByText('补办学生证申请（新版）', { exact: true }).waitFor();
-  await page.getByLabel('资料分类').click();
-  await page.getByRole('option', { name: '学籍管理', exact: true }).click();
-  assert.match(await page.getByLabel('资料分类').innerText(), /学籍管理/);
-  const file = page.getByRole('link', { name: /补办学生证申请.*\.doc/ });
-  assert.match(await file.getAttribute('href'), /^http:\/\/jwzx\.hrbust\.edu\.cn\/homepage\/downloadTheolFile\.do\?id=/);
-  await page.getByLabel('搜索资料').fill('不存在的资料关键词');
-  await page.getByRole('status').filter({ hasText: '未找到匹配资料' }).waitFor();
-  await page.getByLabel('搜索资料').fill('');
-  await page.getByLabel('资料分类').click();
-  await page.getByRole('option', { name: '全部分类', exact: true }).click();
-  assert.match(await page.getByLabel('资料分类').innerText(), /全部分类/);
-  await page.getByRole('button', { name: '下一页', exact: true }).click();
-  await page.getByText('2 / 5', { exact: true }).waitFor();
+  if (!evaluationOnly) await checkOtherScreens(page);
   await page.getByRole('button', { name: '教学评价助手' }).click();
   await page.getByText('分布式系统 · 张老师').waitFor({ timeout: 10000 });
   await page.getByRole('button', { name: '一键评教' }).click();
@@ -330,9 +337,11 @@ async function runScenario({ failSubmit = false } = {}) {
   console.log(JSON.stringify({
     checks: [
       '评教列表解析通过',
-      '资料标题搜索、分类、附件链接、空结果与分页通过',
-      '顶栏快捷主题开关、设置页主题切换、跟随系统变化与实际配色切换通过',
-      '配置预览无 POST 通过',
+      ...(!evaluationOnly ? [
+        '资料标题搜索、分类、附件链接、空结果与分页通过',
+        '顶栏快捷主题开关、设置页主题切换、跟随系统变化与实际配色切换通过'
+      ] : []),
+      '一键预填和配置预览无 POST 通过',
       '提交前重新读取隐藏令牌通过',
       '选择的评分和中文评语按 GBK 表单提交通过',
       '单次 POST 后读取列表核对完成通过',
