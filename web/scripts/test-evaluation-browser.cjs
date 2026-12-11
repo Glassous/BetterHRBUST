@@ -276,12 +276,19 @@ async function runScenario({ failSubmit = false } = {}) {
   await page.getByText('2 / 5', { exact: true }).waitFor();
   await page.getByRole('button', { name: '教学评价助手' }).click();
   await page.getByText('分布式系统 · 张老师').waitFor({ timeout: 10000 });
-  await page.getByRole('button', { name: '读取问卷并配置' }).click();
-  await page.getByLabel('评价项目 1').selectOption('1');
-  await page.getByLabel('文字评价 1').fill('教学建议');
-  await page.getByRole('button', { name: '检查配置并开始批量提交' }).click();
-  await page.getByText('确认批量教学评价').waitFor();
-  assert.equal(state.posts.length, 0, 'Preview must not submit the evaluation form');
+  await page.getByRole('button', { name: '一键评教' }).click();
+  const preview = page.getByRole('dialog');
+  await preview.getByText('优秀', { exact: true }).waitFor();
+  await preview.getByText('无', { exact: true }).waitFor();
+  assert.equal(state.posts.length, 0, 'Quick evaluation must wait for confirmation');
+  if (!failSubmit) {
+    await preview.getByRole('button', { name: '返回修改' }).click();
+    await page.getByLabel('评价项目 1').selectOption('1');
+    await page.getByLabel('文字评价 1').fill('教学建议');
+    await page.getByRole('button', { name: '检查配置并开始批量提交' }).click();
+    await page.getByText('确认批量教学评价').waitFor();
+    assert.equal(state.posts.length, 0, 'Preview must not submit the evaluation form');
+  }
 
   await page.getByRole('button', { name: '确认使用以上配置提交' }).click();
   await page.waitForFunction(() => document.body.innerText.includes('批量任务已停止') || document.body.innerText.includes('已核对完成 1 门课程'), null, { timeout: 10000 });
@@ -313,6 +320,9 @@ async function runScenario({ failSubmit = false } = {}) {
 
   const failure = await runScenario({ failSubmit: true });
   assert.equal(failure.posts.length, 1, 'Failed submit must not be retried automatically');
+  const preset = parseFormBody(failure.posts[0].body);
+  assert.equal(preset.get('rating')?.[0], '5');
+  assert.equal(preset.get('comment')?.[0], '无');
   assert.equal(failure.completed, false, 'Failure scenario must not mark the task as completed');
   assert.equal(failure.pageErrors.length, 0, failure.pageErrors.join('\n'));
   assert.deepEqual(failure.unexpectedRequests, []);

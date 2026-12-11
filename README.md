@@ -54,7 +54,7 @@ BetterHRBUST/
 
 ## 🌟 核心特性
 
-- **教学评价助手**：从学校读取评价课程和真实问卷，使用你选择的选项与评语逐门提交。每门课程重新取得隐藏字段，提交后读取学校列表核对；问卷结构不同、记录重复或状态未确认时停止，不自动重发 POST。学校未开放评价或返回空列表时，不能进行真实提交。
+- **教学评价助手**：支持一键读取问卷、预填评分和评语，供确认或修改后逐门提交。Web、油猴、Android 和原生桌面端均支持，也可手动配置问卷。每门课程重新取得隐藏字段，提交后读取学校列表核对；问卷结构不同、记录重复或状态未确认时停止，不自动重发 POST。学校未开放评价或返回空列表时，不能进行真实提交。
 - **资料查找**：按标题与分类检索教学管理、教务管理、学籍管理、实践教学等公开资料，打开学校原文和附件。不复制附件文件、不处理登录 Cookie；目录索引可离线搜索，访问原文及下载仍需网络。抓取时间显示在页面内。
 
 - **100% 真实教务直连**：不使用任何模拟数据，数据全部直连哈理工教务在线系统，保障准确性。
@@ -610,6 +610,10 @@ BetterHRBUST 建立在众多开源项目之上。以下列出直接驱动各端�
 | [go-redis](https://github.com/redis/go-redis) | Redis 客户端与限流 | MIT |
 | [MongoDB Go Driver](https://github.com/mongodb/mongo-go-driver) | 反馈数据存储 | Apache-2.0 |
 | [golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto)（bcrypt） | 管理员口令哈希 | BSD-3-Clause |
+
+### 开源致谢
+
+感谢 Leisurelybear 的 [Hrbust-Auto-Eva](https://github.com/Leisurelybear/Hrbust-Auto-Eva)（MIT）。教学评价助手的一键预填参考了该项目的问卷填写和评分组合。
 
 ### 说明
 

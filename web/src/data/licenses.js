@@ -31,6 +31,15 @@ SOFTWARE.`
 
 export const OPEN_SOURCE_LIBRARIES = [
   {
+    name: 'Hrbust-Auto-Eva',
+    packageName: 'Leisurelybear/Hrbust-Auto-Eva',
+    version: '1.8',
+    license: 'MIT',
+    category: '实现参考',
+    url: 'https://github.com/Leisurelybear/Hrbust-Auto-Eva',
+    description: '感谢 Leisurelybear 提供教务问卷预填与自动评教的实现参考。'
+  },
+  {
     name: 'Vue 3',
     packageName: 'vue',
     version: '3.5.13',

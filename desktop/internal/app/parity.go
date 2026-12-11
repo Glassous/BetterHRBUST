@@ -249,6 +249,28 @@ func (s *State) FetchEvaluations() {
 }
 
 func (s *State) FetchEvaluationForm(task campus.EvaluationTask) {
+	s.fetchEvaluationForm(task, false)
+}
+
+func (s *State) PrepareQuickEvaluations() {
+	es := &s.Evaluation
+	if es.Tasks.Busy || es.Form.Busy || es.Submission.Busy {
+		return
+	}
+	if len(s.SelectedEvaluations()) == 0 {
+		es.Selected = make(map[string]bool)
+		for _, task := range es.Tasks.Value {
+			if task.Pending && task.URL != "" {
+				es.Selected[task.Key] = true
+			}
+		}
+	}
+	if tasks := s.SelectedEvaluations(); len(tasks) > 0 {
+		s.fetchEvaluationForm(tasks[0], true)
+	}
+}
+
+func (s *State) fetchEvaluationForm(task campus.EvaluationTask, quick bool) {
 	es := &s.Evaluation
 	load(s, &es.Form, 30*time.Second, func(ctx context.Context) (campus.EvaluationForm, error) {
 		return s.Campus.EvaluationForm(ctx, task.URL)
@@ -265,6 +287,15 @@ func (s *State) FetchEvaluationForm(task campus.EvaluationTask) {
 		es.Selected[task.Key] = true
 		es.Comment, es.Message = "", ""
 		es.Rating = 0
+		if quick {
+			settings, err := campus.QuickEvaluationSettings(form)
+			if err != nil {
+				es.Message = err.Error()
+				return
+			}
+			es.Settings = settings
+			s.ConfirmEvaluations()
+		}
 	})
 }
 
@@ -278,7 +309,7 @@ func (s *State) OpenEvaluationResult(task campus.EvaluationTask) {
 func (s *State) SelectedEvaluations() []campus.EvaluationTask {
 	var tasks []campus.EvaluationTask
 	for _, task := range s.Evaluation.Tasks.Value {
-		if task.Pending && s.Evaluation.Selected[task.Key] {
+		if task.Pending && task.URL != "" && s.Evaluation.Selected[task.Key] {
 			tasks = append(tasks, task)
 		}
 	}

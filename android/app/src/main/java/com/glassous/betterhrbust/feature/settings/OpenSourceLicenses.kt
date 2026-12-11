@@ -90,6 +90,14 @@ SOFTWARE."""
 
     val libraries: List<OpenSourceLibrary> = listOf(
         OpenSourceLibrary(
+            name = "Hrbust-Auto-Eva",
+            coordinates = "Leisurelybear/Hrbust-Auto-Eva",
+            version = "1.8",
+            license = "MIT",
+            url = "https://github.com/Leisurelybear/Hrbust-Auto-Eva",
+            description = "感谢 Leisurelybear 提供教务问卷预填与自动评教的实现参考。"
+        ),
+        OpenSourceLibrary(
             name = "Jetpack Compose & Material 3",
             coordinates = "androidx.compose.material3:material3",
             version = "1.5.0-rc01 (BOM 2026.09.00)",

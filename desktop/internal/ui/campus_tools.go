@@ -810,10 +810,12 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 
 		// 统计待评/已评数量
 		var pendingTasks, completedTasks []campus.EvaluationTask
+		canQuickEvaluate := false
 		if e.Tasks.Ready {
 			for _, task := range e.Tasks.Value {
 				if task.Pending {
 					pendingTasks = append(pendingTasks, task)
+					canQuickEvaluate = canQuickEvaluate || task.URL != ""
 				} else if task.Completed {
 					completedTasks = append(completedTasks, task)
 				}
@@ -830,11 +832,18 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.Refresh.Draw,
-							Disabled:    e.Tasks.Busy || e.Submission.Busy,
+							Disabled:    e.Tasks.Busy || e.Form.Busy || e.Submission.Busy,
 						}).Clicked() {
 							s.FetchEvaluations()
 						}
 						if len(pendingTasks) > 0 && !e.ShowCompleted {
+							if md3e.Button(c.Key("eval-quick"), "一键评教", md3e.ButtonOptions{
+								Variant:  md3e.ButtonFilled,
+								Size:     tokens.SizeS,
+								Disabled: !canQuickEvaluate || e.Tasks.Busy || e.Form.Busy || e.Submission.Busy,
+							}).Clicked() {
+								s.PrepareQuickEvaluations()
+							}
 							allSelected := len(selectedTasks) == len(pendingTasks)
 							selLabel := "全选待评"
 							if allSelected {
@@ -843,7 +852,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 							if md3e.Button(c.Key("eval-select-all"), selLabel, md3e.ButtonOptions{
 								Variant:  md3e.ButtonOutlined,
 								Size:     tokens.SizeS,
-								Disabled: e.Submission.Busy,
+								Disabled: e.Form.Busy || e.Submission.Busy,
 							}).Clicked() {
 								if e.Selected == nil {
 									e.Selected = make(map[string]bool)
@@ -953,7 +962,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 										Children(func() {
 											if md3e.Checkbox(c.Key("eval-check-"+taskCopy.Key), &selected, md3e.CheckboxOptions{
 												Label:    "",
-												Disabled: e.Submission.Busy,
+												Disabled: taskCopy.URL == "" || e.Form.Busy || e.Submission.Busy,
 											}).Changed() {
 												if e.Selected == nil {
 													e.Selected = make(map[string]bool)
@@ -977,7 +986,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 											if md3e.Button(c.Key("eval-form-"+taskCopy.Key), "加载问卷", md3e.ButtonOptions{
 												Variant:  md3e.ButtonTonal,
 												Size:     tokens.SizeXS,
-												Disabled: e.Form.Busy || e.Submission.Busy,
+												Disabled: taskCopy.URL == "" || e.Form.Busy || e.Submission.Busy,
 											}).Clicked() {
 												s.FetchEvaluationForm(taskCopy)
 											}

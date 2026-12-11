@@ -65,6 +65,33 @@ fun EvaluationScreen(onBack: () -> Unit) {
             finally { loading = false }
         }
     }
+    fun loadForm(quick: Boolean) {
+        val task = chosen.firstOrNull() ?: return
+        if (loading || running) return
+        loading = true
+        error = ""
+        scope.launch {
+            try {
+                val form = repository.form(task)
+                template = form
+                ratings = form.questions.map { -1 }
+                comments = form.comments.map { "" }
+                if (quick) {
+                    val (presetRatings, presetComments) = form.quickSettings()
+                    ratings = presetRatings
+                    comments = presetComments
+                    confirming = true
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                error = failure.message ?: "问卷读取失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
     /** 已评估课程的评教结果：参数由列表页给出，原样回传 */
     fun openResult(task: EvaluationTask) {
         resultTask = task
@@ -124,17 +151,15 @@ fun EvaluationScreen(onBack: () -> Unit) {
                             FilledTonalButton(
                                 enabled = chosen.isNotEmpty() && !loading && !running,
                                 shape = AppShapes.Pill,
-                                onClick = {
-                                    loading = true; error = ""
-                                    scope.launch {
-                                        try { val form = repository.form(chosen.first()); template = form; ratings = form.questions.map { -1 }; comments = form.comments.map { "" } }
-                                        catch (failure: CancellationException) { throw failure }
-                                        catch (failure: Exception) { error = failure.message ?: "问卷读取失败" }
-                                        finally { loading = false }
-                                    }
-                                }
+                                onClick = { loadForm(quick = false) }
                             ) { Text("读取问卷") }
                         }
+                        Button(
+                            onClick = { loadForm(quick = true) },
+                            enabled = chosen.isNotEmpty() && !loading && !running,
+                            shape = AppShapes.Pill,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("一键评教") }
                         if (loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                         if (message.isNotBlank()) {
                             Text(
