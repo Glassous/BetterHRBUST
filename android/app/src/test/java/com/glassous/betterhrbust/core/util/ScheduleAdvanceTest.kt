@@ -96,6 +96,26 @@ class ScheduleAdvanceTest {
     }
 
     @Test
+    fun `precomputed week respects cancellation and future courses`() {
+        val friday = LocalDate.of(2026, 11, 13)
+        val current = cells.map { it.copy(isCancelled = true) }
+        val status = ScheduleAdvance.resolve(
+            rawCells = cells,
+            overrides = TimetableOverridesPayload(),
+            exams = emptyList(),
+            currentWeek = 11,
+            semesterTeachingWeeks = 19,
+            today = friday,
+            now = LocalTime.of(9, 0),
+            weekForDate = { 11 },
+            currentWeekCells = current
+        )
+        assertTrue(status.todayFinished)
+        assertTrue(status.weekFinished)
+        assertFalse(status.semesterCoursesFinished)
+    }
+
+    @Test
     fun `festivals resolve fixed and dynamic dates unless mocked`() {
         DebugFestivalMock.selectedFestival = null
         assertEquals(FestivalId.NEW_YEAR, FestivalThemes.resolve(LocalDate.of(2026, 1, 1))?.id)

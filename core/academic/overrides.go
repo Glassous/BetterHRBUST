@@ -62,8 +62,7 @@ func BuildEffectiveTimetableCells(
 	cells := make([]model.TimetableCell, 0, len(rawCells)+len(movedIn)+len(customCourses))
 
 	for _, cell := range rawCells {
-		active := IsCourseActiveInWeek(cell.Weeks, week)
-		if active {
+		if (len(weekCancelled) != 0 || len(movedOut) != 0) && IsCourseActiveInWeek(cell.Weeks, week) {
 			if cancelRec, ok := findCancelledMatch(cell, weekCancelled, base); ok {
 				if !triggeredCancelled[cancelRec.ID] {
 					triggeredCancelled[cancelRec.ID] = true

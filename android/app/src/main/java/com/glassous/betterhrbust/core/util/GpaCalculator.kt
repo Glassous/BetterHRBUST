@@ -231,8 +231,11 @@ object GpaCalculator {
             ?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.first()
     }
 
-    fun degreeCourses(scores: List<ScoreItem>): List<ScoreItem> {
-        val courses = dedupeScores(scores).map { it.item }.filter { it.credit > 0 }
+    fun degreeCourses(scores: List<ScoreItem>): List<ScoreItem> =
+        selectDegreeCourses(dedupeScores(scores))
+
+    private fun selectDegreeCourses(deduped: List<DedupedScore>): List<ScoreItem> {
+        val courses = deduped.mapNotNull { it.item.takeIf { item -> item.credit > 0 } }
         val electives = courses.filter { electiveCategory(it) != null }
         val ranking = compareByDescending<ScoreItem> { parseScoreValue(it.score).estimated ?: Double.NEGATIVE_INFINITY }
             .thenBy { it.courseId }
@@ -282,8 +285,10 @@ object GpaCalculator {
     /**
      * 学业统计总入口（五分制 GPA + 必修课学分 + 四项特色算法）
      */
-    fun buildStats(scores: List<ScoreItem>): ScoreStats {
-        val deduped = dedupeScores(scores)
+    fun buildStats(scores: List<ScoreItem>): ScoreStats =
+        buildStatsFromDeduped(dedupeScores(scores), scores.size)
+
+    internal fun buildStatsFromDeduped(deduped: List<DedupedScore>, rawCount: Int): ScoreStats {
         // 统计口径：仅统计必修课（限选 / 任选均不参与任何计算）
         val requiredRecords = deduped.filter { isRequired(it.item.property) && it.item.credit > 0 }
         val requiredCourses = requiredRecords.map { it.item }
@@ -299,7 +304,7 @@ object GpaCalculator {
         // 必修课加权：GPA / 加权平均分 / 优秀率
         val overall = calcWeighted(requiredCourses)
 
-        val selectedDegreeCourses = degreeCourses(scores)
+        val selectedDegreeCourses = selectDegreeCourses(deduped)
         val degreeWeight = calcWeighted(selectedDegreeCourses)
         val degreeAllPassed = selectedDegreeCourses.isNotEmpty() && selectedDegreeCourses.all { it.passed }
         val degreeCredits = selectedDegreeCourses.filter { it.credit > 0 && parseScoreValue(it.score).estimated != null }.sumOf { it.credit }
@@ -345,7 +350,7 @@ object GpaCalculator {
             },
             failedCredits = failedCredits,
             courseCount = requiredCourses.size,
-            rawCourseCount = scores.size,
+            rawCourseCount = rawCount,
             dedupedCount = deduped.size,
             retakeCount = deduped.count { it.isRetake && it.item.credit > 0 },
             degree = DegreeStats(
