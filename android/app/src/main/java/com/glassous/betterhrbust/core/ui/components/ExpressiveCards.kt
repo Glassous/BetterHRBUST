@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -112,14 +113,19 @@ fun BentoAccentCard(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (decorShape != null) {
-                Box(
-                    modifier = Modifier
-                        .align(decorAlignment)
-                        .offset(x = decorOffsetX, y = decorOffsetY)
-                        .size(decorSize)
-                        .clip(decorShape)
-                        .background(decorColor)
-                )
+                // 装饰底纹只作背景：外层 matchParentSize 不参与测量，卡片高度完全由内容决定；
+                // requiredSize 保证底纹仍按 decorSize 溢出后被卡片形状裁切。
+                // 若让底纹直接参与测量，内容较少的卡片会被撑高，内容贴顶导致上下内边距不等。
+                Box(modifier = Modifier.matchParentSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(decorAlignment)
+                            .offset(x = decorOffsetX, y = decorOffsetY)
+                            .requiredSize(decorSize)
+                            .clip(decorShape)
+                            .background(decorColor)
+                    )
+                }
             }
             CompositionLocalProvider(LocalContentColor provides contentColor) {
                 Box(
