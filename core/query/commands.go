@@ -123,42 +123,7 @@ func (s *Service) Timetable(options Options) TimetableData {
 		week = *options.Week
 	}
 
-	table := academic.NormalizeTimetable(s.Snapshot.Timetable(options.Base))
-	effectiveCells := academic.BuildEffectiveTimetableCells(
-		table.Cells,
-		week,
-		options.Base,
-		s.Snapshot.Reschedules(),
-		s.Snapshot.CustomCourses(),
-		s.Snapshot.CancelledCourses(),
-	)
-	days := make([]DayBlock, 0, 7)
-	for day := 1; day <= 7; day++ {
-		block := DayBlock{
-			Day:     day,
-			Weekday: WeekdayNames[day],
-			Courses: []model.TimetableCell{},
-		}
-		if hasWeek {
-			block.Date = academic.TimetableDayDate(currentWeek, week, day, today)
-		}
-		for _, cell := range effectiveCells {
-			if cell.Day != day || (!options.IncludeOverrides && (cell.IsMovedOut || cell.IsCancelled)) {
-				continue
-			}
-			override := cell.IsMovedOut || cell.IsCancelled || cell.IsRescheduled || cell.IsCustom
-			if !options.IncludeInactive && !(options.IncludeOverrides && override) && !academic.IsCourseActiveInWeek(cell.Weeks, week) {
-				continue
-			}
-			if keyword != "" && !containsFold(cell.CourseName, keyword) && !containsFold(cell.CourseID, keyword) {
-				continue
-			}
-			block.Courses = append(block.Courses, cell)
-		}
-		sortBySection(block.Courses)
-		days = append(days, block)
-	}
-
+	var days []DayBlock
 	singleDay := options.Today || options.SingleDay
 	var unarranged []model.UnarrangedCourse
 	if singleDay {
@@ -180,16 +145,57 @@ func (s *Service) Timetable(options Options) TimetableData {
 		if options.Week == nil {
 			week = currentWeek
 		}
-	} else if options.Day != nil {
-		if *options.Day >= 1 && *options.Day <= 7 {
-			days = days[*options.Day-1 : *options.Day]
-		}
 	} else {
-		for _, course := range table.Unarranged {
-			if keyword != "" && !containsFold(course.CourseName, keyword) && !containsFold(course.CourseID, keyword) {
+		table := academic.NormalizeTimetable(s.Snapshot.Timetable(options.Base))
+		effectiveCells := academic.BuildEffectiveTimetableCells(
+			table.Cells,
+			week,
+			options.Base,
+			s.Snapshot.Reschedules(),
+			s.Snapshot.CustomCourses(),
+			s.Snapshot.CancelledCourses(),
+		)
+		days = make([]DayBlock, 0, 7)
+		for day := 1; day <= 7; day++ {
+			block := DayBlock{
+				Day:     day,
+				Weekday: WeekdayNames[day],
+				Courses: []model.TimetableCell{},
+			}
+			if hasWeek {
+				block.Date = academic.TimetableDayDate(currentWeek, week, day, today)
+			}
+			days = append(days, block)
+		}
+		for _, cell := range effectiveCells {
+			if cell.Day < 1 || cell.Day > 7 || (!options.IncludeOverrides && (cell.IsMovedOut || cell.IsCancelled)) {
 				continue
 			}
-			unarranged = append(unarranged, course)
+			override := cell.IsMovedOut || cell.IsCancelled || cell.IsRescheduled || cell.IsCustom
+			if !options.IncludeInactive && !(options.IncludeOverrides && override) && !academic.IsCourseActiveInWeek(cell.Weeks, week) {
+				continue
+			}
+			if keyword != "" && !containsFold(cell.CourseName, keyword) && !containsFold(cell.CourseID, keyword) {
+				continue
+			}
+			block := &days[cell.Day-1]
+			block.Courses = append(block.Courses, cell)
+		}
+		for _, block := range days {
+			sortBySection(block.Courses)
+		}
+
+		if options.Day != nil {
+			if *options.Day >= 1 && *options.Day <= 7 {
+				days = days[*options.Day-1 : *options.Day]
+			}
+		} else {
+			for _, course := range table.Unarranged {
+				if keyword != "" && !containsFold(course.CourseName, keyword) && !containsFold(course.CourseID, keyword) {
+					continue
+				}
+				unarranged = append(unarranged, course)
+			}
 		}
 	}
 	if unarranged == nil {
@@ -274,7 +280,7 @@ func (s *Service) Scores(options Options) ScoresData {
 		}
 		records = append(records, record)
 	}
-	records = sortScores(records)
+	sortScores(records)
 
 	deduped := academic.Dedupe(records)
 	courses := make([]CourseEntry, 0, len(deduped))
@@ -324,15 +330,12 @@ func (s *Service) Scores(options Options) ScoresData {
 }
 
 // sortScores 按学期时间轴倒序（最近的在前），同学期内保持稳定。
-func sortScores(records []model.ScoreRecord) []model.ScoreRecord {
-	sorted := make([]model.ScoreRecord, len(records))
-	copy(sorted, records)
+func sortScores(sorted []model.ScoreRecord) {
 	sort.SliceStable(sorted, func(left, right int) bool {
 		leftKey := academic.SemesterSortKey(sorted[left].Year, sorted[left].Term)
 		rightKey := academic.SemesterSortKey(sorted[right].Year, sorted[right].Term)
 		return leftKey > rightKey
 	})
-	return sorted
 }
 
 // ExamsData 是考试载荷。
@@ -356,13 +359,13 @@ func (s *Service) Exams(options Options) ExamsData {
 	}
 	filter := "recent"
 	var windowDays *int
-	list := s.recentExams(today, days)
+	var list []ExamWithStatus
 	if options.All {
 		filter = "all"
 		list = s.allExams(today)
 	} else {
-		copied := days
-		windowDays = &copied
+		list = s.recentExams(today, days)
+		windowDays = &days
 	}
 	keyword := strings.TrimSpace(options.Course)
 	var courseFilter *string

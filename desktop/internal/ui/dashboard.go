@@ -39,9 +39,7 @@ func examDaysUntil(rawTime string, today academic.Date) (int, bool) {
 func buildDashboardView(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
-	summary := s.Query.Summary(query.Options{})
-	planData := s.Query.Plan(query.Options{})
-	noticesData := s.Query.Notices(query.Options{})
+	summary, planData, noticesData := s.DashboardData()
 
 	totalWeeks := 20
 	if summary.Semester.TeachingWeeks != nil && *summary.Semester.TeachingWeeks > 0 {
@@ -295,7 +293,7 @@ func buildDashboardTodayHero(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	isTomorrowMode := false
 	var adv query.ScheduleAdvanceStatus
 	if len(displayCourses) == 0 {
-		adv = s.Query.ScheduleAdvance(s.Clock.Today, s.Clock.MinuteOfDay)
+		adv = s.ScheduleAdvance()
 		if !summary.Semester.Holiday && !adv.SemesterCoursesFinished && adv.HasNextDayWeek && len(adv.NextDayCourses) > 0 {
 			displayCourses = adv.NextDayCourses
 			isTomorrowMode = true

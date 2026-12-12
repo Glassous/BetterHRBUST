@@ -343,7 +343,10 @@ func isSpace(r rune) bool {
 //
 // 0 学分课程不参与。第二门可以仍是 E 类——规则只要求「其余 A–E 类最高」。
 func DegreeCourses(scores []model.ScoreRecord) []model.ScoreRecord {
-	deduped := Dedupe(scores)
+	return selectDegreeCourses(Dedupe(scores))
+}
+
+func selectDegreeCourses(deduped []model.ScoreRecord) []model.ScoreRecord {
 	courses := make([]model.ScoreRecord, 0, len(deduped))
 	for _, item := range deduped {
 		if item.Credit > 0 {
@@ -584,7 +587,7 @@ func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 
 	overall := calcWeighted(required)
 
-	degreeSelected := DegreeCourses(scores)
+	degreeSelected := selectDegreeCourses(deduped)
 	degreeWeight := calcWeighted(degreeSelected)
 	degreeAllPassed := len(degreeSelected) > 0
 	for _, item := range degreeSelected {

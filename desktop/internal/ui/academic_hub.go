@@ -60,25 +60,7 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 
 func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
-	opts := query.Options{
-		Course: s.Academic.ScoreQuery,
-		Merged: s.Academic.MergedScores,
-	}
-	switch s.Academic.PropertyFilter {
-	case 1:
-		p := academic.PropertyRequired
-		opts.Property = &p
-	case 2:
-		p := academic.PropertyLimited
-		opts.Property = &p
-	case 3:
-		p := academic.PropertyElective
-		opts.Property = &p
-	case 4:
-		p := academic.PropertyOther
-		opts.Property = &p
-	}
-	data := s.Query.Scores(opts)
+	data := s.ScoreData()
 	stats := data.Stats
 	allScores := s.Snapshot.Scores()
 	scores := filterScoreRecords(data.Scores, s.Academic.ScoreSemester, s.Academic.PassFilter)
@@ -191,8 +173,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		})
 
 		// 3. 图表区：GPA 走势图 + 分数分布柱状图
-		trend := academic.SemesterGPATrend(allScores)
-		distLabels, distCounts := academic.ScoreDistribution(allScores)
+		trend, distLabels, distCounts := s.ScoreCharts()
 		// 区分没有可统计的分数与某一分数段为零。
 		total := 0
 		for _, count := range distCounts {
@@ -407,6 +388,9 @@ func scoreMatchesFilters(record model.ScoreRecord, semester string, pass int) bo
 }
 
 func filterScoreRecords(records []model.ScoreRecord, semester string, pass int) []model.ScoreRecord {
+	if semester == "" && pass == 0 {
+		return records
+	}
 	out := make([]model.ScoreRecord, 0, len(records))
 	for _, record := range records {
 		if scoreMatchesFilters(record, semester, pass) {
@@ -417,6 +401,9 @@ func filterScoreRecords(records []model.ScoreRecord, semester string, pass int) 
 }
 
 func filterScoreCourses(courses []query.CourseEntry, semester string, pass int) []query.CourseEntry {
+	if semester == "" && pass == 0 {
+		return courses
+	}
 	out := make([]query.CourseEntry, 0, len(courses))
 	for _, entry := range courses {
 		if scoreMatchesFilters(entry.Record, semester, pass) {
@@ -572,7 +559,7 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 
 func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
-	data := s.Query.Exams(query.Options{All: s.Academic.ExamsAll})
+	data := s.ExamData()
 	kw := strings.ToLower(strings.TrimSpace(s.Academic.ExamQuery))
 	filtered := make([]query.ExamWithStatus, 0, len(data.Exams))
 	for _, ex := range data.Exams {
