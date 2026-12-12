@@ -113,7 +113,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 				})
 			}
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Shrink(0).Children(func() {
+			guideArea := ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Shrink(0).Children(func() {
 				if s.Snapshot.LoggedIn() {
 					dotColor := theme.SuccessColorsFor(th).Accent
 					syncCaption := "上次同步 " + s.Query.LastSyncText()
@@ -166,6 +166,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 					}
 				}
 			})
+			guideAnchor(c, s, "sync", guideArea)
 		})
 
 		// 2. 今日课程焦点 Hero 卡（有课采用下一节课黄金角主题色；无课/假期提供双快捷入口）

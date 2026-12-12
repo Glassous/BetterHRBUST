@@ -203,7 +203,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 		}
 
 		// 1. 顶部统一筛选 TonalSurfaceCard
-		theme.TonalSurfaceCard(c.Key("classroom-filter-card"), func() {
+		guideArea := theme.TonalSurfaceCard(c.Key("classroom-filter-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				if cs.Options.Ready {
 					ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
@@ -342,6 +342,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 			Padding: 20,
 			Radius:  theme.RadiusCard,
 		})
+		guideAnchor(c, s, "room", guideArea)
 
 		loadStatus(c, "classroom-options-progress", "正在加载校区选项", &cs.Options)
 		loadStatus(c, "classroom-buildings-progress", "正在加载教学楼列表", &cs.Buildings)
@@ -824,7 +825,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 		selectedTasks := s.SelectedEvaluations()
 
 		// 1. 顶部引导操作卡 + 状态反馈横幅
-		theme.TonalSurfaceCard(c.Key("eval-control-card"), func() {
+		guideArea := theme.TonalSurfaceCard(c.Key("eval-control-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
@@ -900,6 +901,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 			Padding: 18,
 			Radius:  theme.RadiusCard,
 		})
+		guideAnchor(c, s, "evaluation", guideArea)
 
 		// 2. SegmentedTabs 切换「待评课程 / 已评课程」（带计数）
 		tabIdx := 0

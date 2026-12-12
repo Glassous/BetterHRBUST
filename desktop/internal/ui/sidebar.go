@@ -193,6 +193,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 		Label(item.label).
 		ClipX()
 
+	guideAnchor(c, s, "nav-"+item.id, row)
 	hovered := row.Hovered()
 	switch {
 	case active:

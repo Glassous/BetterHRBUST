@@ -214,7 +214,8 @@ type SettingsDraft struct {
 
 // State 是桌面端根状态模型（不持有任何 ui.Element 或 *ui.Context）。
 type State struct {
-	mu sync.Mutex
+	Guide GuideState
+	mu    sync.Mutex
 
 	Win               *mygo.Window
 	SaveFile          func(mygo.SaveDialogOptions) (string, error)
@@ -495,6 +496,7 @@ func New(opts Options) *State {
 		s.IgnoredUpdateVersion = strings.TrimSpace(raw)
 	}
 	s.initAI()
+	s.RestoreGuide(false)
 	return s
 }
 
@@ -827,6 +829,13 @@ func (s *State) Navigate(navID string) {
 		s.CourseSearch.Mode = 1
 	}
 	route := RouteForNav(navID)
+	if s.Guide.Active && s.NavID != navID {
+		s.Guide.Reveal = true
+		s.Guide.Started = time.Time{}
+		if navID == "login" {
+			s.Guide = GuideState{}
+		}
+	}
 	s.NavID = navID
 	if s.Router.Path() != route {
 		s.Router.Push(route)
@@ -1185,7 +1194,11 @@ func (s *State) SubmitLogin() {
 				s.Classroom.QuickLoginPrompted = false
 				s.FetchClassroomOptions()
 			} else {
+				fromLogin := s.NavID == "login"
 				s.Navigate("dashboard")
+				if fromLogin && syncErr == nil && s.Snapshot.Account() == res.StudentNumber && (len(syncRes.Failures) == 0 || s.Snapshot.HasData()) {
+					s.RestoreGuide(true)
+				}
 			}
 			s.ResumePendingOAuth()
 		})

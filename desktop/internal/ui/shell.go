@@ -32,7 +32,7 @@ func BuildView(s *app.State) func(c *ui.Context) {
 
 		md3e.AnimatedThemeScope(c, th, func() {
 			curTh := md3e.CurrentTheme(c)
-			buildShell(c, s, curTh)
+			buildGuidedShell(c, s, curTh)
 			buildGlobalOverlays(c, s)
 		}).Fill()
 	}
