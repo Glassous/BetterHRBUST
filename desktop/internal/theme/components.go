@@ -94,7 +94,7 @@ func TonalSurfaceCard(c *ui.Context, content func(), opts ...TonalSurfaceCardOpt
 		ContentColor:   o.ContentColor,
 		Padding:        pad,
 		Radius:         radius,
-		Hairline:       o.Hairline || !th.Dark,
+		Hairline:       o.Hairline,
 		HairlineColor:  th.Colors.OutlineVariant.Alpha(0.55),
 		OnClick:        o.OnClick,
 		Disabled:       o.Disabled,

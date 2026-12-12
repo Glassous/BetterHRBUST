@@ -7,7 +7,7 @@ tool github.com/egoist/mygo/cmd/mygo
 require (
 	github.com/Glassous/BetterHRBUST/core v0.0.0
 	github.com/egoist/mygo v0.10.1-0.20261126131133-611bbf74402f
-	github.com/imicola/mygo-md3e v0.2.0
+	github.com/imicola/mygo-md3e v0.2.1
 	go.digitalxero.dev/rpm v0.3.4
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.48.0
