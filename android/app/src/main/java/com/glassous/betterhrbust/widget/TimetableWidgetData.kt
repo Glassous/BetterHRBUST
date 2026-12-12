@@ -195,14 +195,10 @@ internal object TimetableWidgetLoader {
         }.getOrNull().orEmpty()
 
         val week = (snapshot.week ?: return TimetableWidgetData.empty(todayDay)).coerceIn(1, prefs.semesterTeachingWeeks)
-        val mergedCells = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells = timetable.cells,
-            week = week,
-            sectionMode = SectionMode.COMBINE,
-            overrides = overrides,
-            exams = exams,
-            weekForDate = prefs::teachingWeekOn
+        fun cellsFor(target: Int) = TimetableOverrides.buildEffectiveTimetableCells(
+            timetable.cells, target, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn
         ).filterNot { it.isMovedOut }
+        val mergedCells = cellsFor(week)
 
         // CourseColorPalette 约定仅主线程访问（与 App 内取色共用同一张槽位表），故在 Main 上取色
         val now = snapshot.time
@@ -214,44 +210,31 @@ internal object TimetableWidgetLoader {
             semesterTeachingWeeks = prefs.semesterTeachingWeeks,
             today = snapshot.date,
             now = now,
-            weekForDate = prefs::teachingWeekOn
+            weekForDate = prefs::teachingWeekOn,
+            currentWeekCells = mergedCells
         )
         val shiftDay = advance.todayFinished && !advance.semesterCoursesFinished && advance.tomorrowWeek != null
         val dayTargetDate = if (shiftDay) advance.tomorrow else snapshot.date
         val dayTargetWeek = if (shiftDay) (advance.tomorrowWeek ?: week) else week
         val dayTargetDay = dayTargetDate.dayOfWeek.value
-        val daySourceCells = if (dayTargetWeek == week) {
-            mergedCells
-        } else {
-            TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells = timetable.cells,
-                week = dayTargetWeek,
-                sectionMode = SectionMode.COMBINE,
-                overrides = overrides,
-                exams = exams,
-                weekForDate = prefs::teachingWeekOn
-            ).filterNot { it.isMovedOut }
-        }
+        val daySourceCells = if (dayTargetWeek == week) mergedCells else cellsFor(dayTargetWeek)
 
         val shiftWeek = advance.weekFinished && advance.hasNextWeek
         val weekTargetWeek = if (shiftWeek) advance.nextWeek else week
-        val weekSourceCells = if (weekTargetWeek == week) {
-            mergedCells
-        } else {
-            TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells = timetable.cells,
-                week = weekTargetWeek,
-                sectionMode = SectionMode.COMBINE,
-                overrides = overrides,
-                exams = exams,
-                weekForDate = prefs::teachingWeekOn
-            ).filterNot { it.isMovedOut }
+        val weekSourceCells = when (weekTargetWeek) {
+            week -> mergedCells
+            dayTargetWeek -> daySourceCells
+            else -> cellsFor(weekTargetWeek)
         }
         val weekAnchorDate = if (shiftWeek) snapshot.date.plusWeeks(1) else snapshot.date
 
         val todayStyles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, todayDay, now) }
         val dayStyles = if (dayTargetWeek == week) todayStyles else withContext(Dispatchers.Main) { resolveStyles(daySourceCells, dayTargetWeek, -1, now) }
-        val weekStyles = if (weekTargetWeek == week) todayStyles else withContext(Dispatchers.Main) { resolveStyles(weekSourceCells, weekTargetWeek, -1, now) }
+        val weekStyles = when (weekTargetWeek) {
+            week -> todayStyles
+            dayTargetWeek -> dayStyles
+            else -> withContext(Dispatchers.Main) { resolveStyles(weekSourceCells, weekTargetWeek, -1, now) }
+        }
 
         val current = app.preferencesManager.preferencesFlow.firstOrNull()
         if (current?.username != prefs.username || current.studentId != prefs.studentId || current.lastLoginAt != prefs.lastLoginAt)
@@ -291,7 +274,7 @@ internal object TimetableWidgetLoader {
         cells: List<TimetableCell>,
         styles: Map<String, WidgetCell>
     ): List<WidgetWeekRow> {
-        val bySection = cells
+        val bySection = cells.asSequence()
             .mapNotNull { cell -> styles[cell.id] }
             .groupBy { it.course.sectionIndex }
         return CombineSlots.map { slot ->
@@ -311,10 +294,9 @@ internal object TimetableWidgetLoader {
         styles: Map<String, WidgetCell>,
         todayDay: Int
     ): List<WidgetDaySlot> {
-        val bySection = cells
+        val bySection = cells.asSequence()
             .filter { it.day == todayDay }
             .mapNotNull { cell -> styles[cell.id] }
-            .sortedBy { it.course.sectionIndex }
             .groupBy { it.course.sectionIndex }
         return CombineSlots.map { slot ->
             WidgetDaySlot(section = slot.period, cells = bySection[slot.period].orEmpty())

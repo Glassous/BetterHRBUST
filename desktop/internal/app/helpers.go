@@ -5,7 +5,6 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
-	"github.com/Glassous/BetterHRBUST/core/query"
 )
 
 // GreetingText 根据当前小时返回中文问候语（对齐 Android DashboardScreen）。
@@ -23,19 +22,6 @@ func GreetingText(minuteOfDay int) string {
 	default:
 		return "晚上好"
 	}
-}
-
-// EffectiveWeekCells 返回指定教学周与大/小节模式下的全部有效课表单元格。
-// 当 activeOnly 为 true 时仅保留本周激活课程（保留调课/停课标注由调用方决定）。
-func (s *State) EffectiveWeekCells(week int, base, activeOnly bool) ([]model.TimetableCell, []model.UnarrangedCourse) {
-	data := s.Query.Timetable(query.Options{
-		Week: &week, Base: base, IncludeInactive: !activeOnly, IncludeOverrides: true,
-	})
-	var cells []model.TimetableCell
-	for _, day := range data.Days {
-		cells = append(cells, day.Courses...)
-	}
-	return cells, data.Unarranged
 }
 
 // VisibleWeekDays 返回周网格应展示的天数（5 表示仅周一至周五，7 表示周一至周日）。

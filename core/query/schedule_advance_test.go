@@ -45,6 +45,15 @@ func TestScheduleAdvance(t *testing.T) {
 		t.Fatalf("expected TodayFinished=false at 09:00, got %+v", advMorning)
 	}
 
+	monday := svc.ScheduleAdvance(sunday, 20*60)
+	if monday.NextDayWeek != 12 || len(monday.NextDayCourses) != 1 || monday.NextDayCourses[0].ID != "c2" {
+		t.Fatalf("wrong next week courses: %+v", monday)
+	}
+	thursday := svc.ScheduleAdvance(friday.AddDays(-1), 20*60)
+	if !thursday.TodayFinished || thursday.WeekFinished || len(thursday.NextDayCourses) != 1 || thursday.NextDayCourses[0].ID != "c1" {
+		t.Fatalf("wrong same week courses: %+v", thursday)
+	}
+
 	// Sunday of week 12 after classes: week 12 is last active week -> SemesterCoursesFinished=true
 	sundayW12 := sunday.AddDays(7)
 	advLast := svc.ScheduleAdvance(sundayW12, 20*60)
@@ -87,4 +96,32 @@ func TestActiveFestivalOn(t *testing.T) {
 			t.Fatalf("ActiveFestivalOn(%+v) = %q, want %q", tc.date, got, tc.want)
 		}
 	}
+}
+
+func BenchmarkScheduleQueries(b *testing.B) {
+	today := academic.Date{Year: 2026, Month: 11, Day: 13}
+	cells := make([]model.TimetableCell, 60)
+	for i := range cells {
+		cells[i] = model.TimetableCell{CourseName: "Math", ID: string(rune('A' + i)), Day: i%5 + 1, SectionIndex: i%6 + 1, Weeks: "1-12周"}
+	}
+	raw, err := json.Marshal(model.Timetable{Cells: cells})
+	if err != nil {
+		b.Fatal(err)
+	}
+	svc := New(model.NewFromPairs("", map[string]string{model.KeyTimetableCombine: string(raw)}), Clock{Today: today}, "")
+	b.Run("Week", func(b *testing.B) {
+		for b.Loop() {
+			svc.Timetable(Options{})
+		}
+	})
+	b.Run("Day", func(b *testing.B) {
+		for b.Loop() {
+			svc.Timetable(Options{Today: true})
+		}
+	})
+	b.Run("Advance", func(b *testing.B) {
+		for b.Loop() {
+			svc.ScheduleAdvance(today, 22*60)
+		}
+	})
 }

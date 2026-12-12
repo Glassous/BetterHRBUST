@@ -38,7 +38,6 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
 import com.glassous.betterhrbust.core.model.ScoreStats
-import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
@@ -152,8 +151,12 @@ fun ScoresScreen(
         wasSyncing = isSyncing
     }
 
+    // 同一门课的重修/补考记录合并去重后展示
+    val dedupedScores = remember(scoreResult) {
+        scoreResult?.scores?.let { GpaCalculator.dedupeScores(it) } ?: emptyList()
+    }
     val stats = remember(scoreResult) {
-        scoreResult?.scores?.let { AcademicParsers.calculateGpaStats(it) }
+        scoreResult?.scores?.let { GpaCalculator.buildStatsFromDeduped(dedupedScores, it.size) }
     }
 
     // 数值刷新时滚动过渡，避免直接跳变
@@ -183,18 +186,15 @@ fun ScoresScreen(
         label = "failedCount"
     )
 
-    // 同一门课的重修/补考记录合并去重后展示
-    val dedupedScores = remember(scoreResult) {
-        scoreResult?.scores?.let { GpaCalculator.dedupeScores(it) } ?: emptyList()
-    }
     // 键规则与 GpaCalculator.courseKey 保持一致（courseId 为空时回退 courseName）
     val recordCountMap = remember(dedupedScores) {
         dedupedScores.associate { it.item.courseId.ifEmpty { it.item.courseName } to it.recordCount }
     }
 
     // 学期筛选项：各学期按时间先后倒序（最新在前），排序口径与 Web 端 semesterSortKey 一致
-    val semesterOptions = remember(dedupedScores) {
-        dedupedScores.map { it.item }
+    val scoreItems = remember(dedupedScores) { dedupedScores.map { it.item } }
+    val semesterOptions = remember(scoreItems) {
+        scoreItems
             .distinctBy { GpaCalculator.semesterLabel(it.year, it.term) }
             .sortedByDescending { GpaCalculator.semesterSortKey(it.year, it.term) }
             .map { GpaCalculator.semesterLabel(it.year, it.term) }
@@ -207,10 +207,10 @@ fun ScoresScreen(
         }
     }
 
-    val filteredScores = remember(dedupedScores, searchQuery, selectedSemester, selectedProperty, selectedPassStatus) {
-        val all = dedupedScores.map { it.item }
-        all.filter { item ->
-            val matchQuery = searchQuery.isBlank() || item.courseName.contains(searchQuery, ignoreCase = true) || item.courseId.contains(searchQuery, ignoreCase = true)
+    val filteredScores = remember(scoreItems, searchQuery, selectedSemester, selectedProperty, selectedPassStatus) {
+        val noQuery = searchQuery.isBlank()
+        scoreItems.filter { item ->
+            val matchQuery = noQuery || item.courseName.contains(searchQuery, ignoreCase = true) || item.courseId.contains(searchQuery, ignoreCase = true)
             val matchSemester = selectedSemester == "全部" || GpaCalculator.semesterLabel(item.year, item.term) == selectedSemester
             val matchProp = selectedProperty == "全部" || item.property.contains(selectedProperty)
             val matchPass = when (selectedPassStatus) {

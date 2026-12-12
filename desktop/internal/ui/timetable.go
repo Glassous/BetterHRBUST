@@ -43,7 +43,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 	// 对齐上游 6f59b53：将所选教学周内的考试安排投影入课表网格与当日日程
 	cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
 
-	adv := s.Query.ScheduleAdvance(today, s.Clock.MinuteOfDay)
+	adv := s.ScheduleAdvance()
 	rawTable := s.Snapshot.Timetable(s.Timetable.BaseMode)
 	hasTableData := len(rawTable.Cells) > 0 || len(rawTable.Unarranged) > 0 || len(s.Snapshot.CustomCourses()) > 0
 	isHolidayEgg := hasTableData && (!hasWeek || adv.SemesterCoursesFinished) && !adv.HasUpcomingExams

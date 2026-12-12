@@ -118,7 +118,8 @@ object ScheduleAdvance {
         semesterTeachingWeeks: Int,
         today: LocalDate,
         now: LocalTime,
-        weekForDate: (LocalDate) -> Int?
+        weekForDate: (LocalDate) -> Int?,
+        currentWeekCells: List<TimetableCell>? = null
     ): ScheduleAdvanceStatus {
         val tomorrow = today.plusDays(1)
         val tomorrowDay = tomorrow.dayOfWeek.value
@@ -195,38 +196,21 @@ object ScheduleAdvance {
         }
 
         val todayDay = today.dayOfWeek.value
-        val currentCells = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells = rawCells,
-            week = currentWeek,
-            sectionMode = SectionMode.COMBINE,
-            overrides = overrides,
-            exams = exams,
-            weekForDate = weekForDate
-        ).filter { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, currentWeek) }
+        fun cellsFor(week: Int) = TimetableOverrides.buildEffectiveTimetableCells(
+            rawCells, week, SectionMode.COMBINE, overrides, exams, weekForDate
+        )
 
-        val todayRemaining = currentCells.count { it.day == todayDay && !CourseSchedule.hasEnded(it, now) }
-        val todayFinished = todayRemaining == 0
-        val weekFinished = todayFinished && currentCells.none { it.day > todayDay }
+        fun TimetableCell.activeIn(week: Int) =
+            !isMovedOut && !isCancelled && AcademicParsers.isCourseActiveInWeek(weeks, week)
 
-        var hasFutureWeekCourses = !weekFinished
-        if (weekFinished && currentWeek < maxWeeks) {
-            for (w in (currentWeek + 1)..maxWeeks) {
-                val cells = TimetableOverrides.buildEffectiveTimetableCells(
-                    rawCells = rawCells,
-                    week = w,
-                    sectionMode = SectionMode.COMBINE,
-                    overrides = overrides,
-                    exams = exams,
-                    weekForDate = weekForDate
-                )
-                if (cells.any { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, w) }) {
-                    hasFutureWeekCourses = true
-                    break
-                }
-            }
+        val current = currentWeekCells ?: cellsFor(currentWeek)
+        val todayFinished = current.none {
+            it.day == todayDay && it.activeIn(currentWeek) && !CourseSchedule.hasEnded(it, now)
         }
-
-        val semesterFinished = weekFinished && !hasFutureWeekCourses
+        val weekFinished = todayFinished && current.none { it.day > todayDay && it.activeIn(currentWeek) }
+        val semesterFinished = weekFinished && (currentWeek + 1..maxWeeks).none { week ->
+            cellsFor(week).any { it.activeIn(week) }
+        }
         val tomorrowWeek = weekForDate(tomorrow)?.takeIf { it in 1..maxWeeks }
         val hasNextWeek = weekFinished && !semesterFinished && currentWeek < maxWeeks
 

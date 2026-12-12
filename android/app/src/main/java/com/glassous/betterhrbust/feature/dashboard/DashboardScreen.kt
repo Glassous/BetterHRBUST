@@ -269,36 +269,22 @@ fun DashboardScreen(
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
     val isScheduleDataReady = (prefs != null && timetable != null) ||
         debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE
-    val todayCourses = remember(timetable, timetableOverrides, exams, todayDayOfWeek, activeTeachingWeek, clock, debugMockMode) {
-        if (debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) {
-            return@remember emptyList()
-        }
-        // 教学周以教务处校历推算的当周为准（与课表页、小部件同一口径），假期 / 未同步时直接为空
-        val week = activeTeachingWeek ?: return@remember emptyList()
-        val effective = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells = timetable?.cells.orEmpty(),
-            week = week,
-            sectionMode = SectionMode.COMBINE,
-            overrides = timetableOverrides,
-            exams = exams,
-            weekForDate = prefs?.let { p -> p::teachingWeekOn }
+    val weekCells = remember(timetable, timetableOverrides, exams, activeTeachingWeek, prefs) {
+        val week = activeTeachingWeek ?: return@remember emptyList<TimetableCell>()
+        TimetableOverrides.buildEffectiveTimetableCells(
+            timetable?.cells.orEmpty(), week, SectionMode.COMBINE, timetableOverrides, exams,
+            prefs?.let { it::teachingWeekOn }
         )
-        effective
-            .filter { cell ->
-                // 已调出与本周已停课的课程不再算作「今日待上」；调入 / 加课 / 实验 / 考试照常计入
-                !cell.isMovedOut &&
-                    !cell.isCancelled &&
-                    cell.day == todayDayOfWeek &&
-                    AcademicParsers.isCourseActiveInWeek(cell.weeks, week) &&
-                    !CourseSchedule.hasEnded(cell, clock.toLocalTime())
-            }
-            .sortedBy { cell ->
-                TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-                    ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
-            }
+    }
+    val todayCourses = remember(weekCells, todayDayOfWeek, activeTeachingWeek, clock, debugMockMode) {
+        if (activeTeachingWeek == null || debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) {
+            emptyList()
+        } else {
+            dashboardCourses(weekCells, activeTeachingWeek, todayDayOfWeek, clock.toLocalTime())
+        }
     }
 
-    val scheduleAdvance = remember(timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
+    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -307,33 +293,22 @@ fun DashboardScreen(
             semesterTeachingWeeks = totalTeachingWeeks,
             today = today,
             now = clock.toLocalTime(),
-            weekForDate = { d -> prefs?.teachingWeekOn(d) }
+            weekForDate = { d -> prefs?.teachingWeekOn(d) },
+            currentWeekCells = weekCells
         )
     }
 
-    val tomorrowCourses = remember(timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek, debugMockMode) {
+    val tomorrowCourses = remember(prefs, timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek, debugMockMode) {
         if (scheduleAdvance.semesterCoursesFinished) return@remember emptyList()
         if (activeTeachingWeek == null && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) return@remember emptyList()
         val nextWeek = scheduleAdvance.tomorrowWeek ?: return@remember emptyList()
-        val effective = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells = timetable?.cells.orEmpty(),
-            week = nextWeek,
-            sectionMode = SectionMode.COMBINE,
-            overrides = timetableOverrides,
-            exams = exams,
-            weekForDate = prefs?.let { p -> p::teachingWeekOn }
-        )
-        val real = effective
-            .filter { cell ->
-                !cell.isMovedOut &&
-                    !cell.isCancelled &&
-                    cell.day == scheduleAdvance.tomorrowDay &&
-                    AcademicParsers.isCourseActiveInWeek(cell.weeks, nextWeek)
-            }
-            .sortedBy { cell ->
-                TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-                    ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
-            }
+        val effective = if (nextWeek == activeTeachingWeek) weekCells else {
+            TimetableOverrides.buildEffectiveTimetableCells(
+                timetable?.cells.orEmpty(), nextWeek, SectionMode.COMBINE, timetableOverrides, exams,
+                prefs?.let { it::teachingWeekOn }
+            )
+        }
+        val real = dashboardCourses(effective, nextWeek, scheduleAdvance.tomorrowDay)
         if (real.isEmpty() && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.TODAY_FINISHED) {
             com.glassous.betterhrbust.core.util.DebugScheduleMock.sampleTomorrowCells(scheduleAdvance.tomorrowDay)
         } else {
@@ -1793,3 +1768,17 @@ private fun LatestNoticeBentoCard(
 
 private fun trimNumber(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+
+private fun dashboardCourses(
+    cells: List<TimetableCell>,
+    week: Int,
+    day: Int,
+    now: LocalTime? = null
+): List<TimetableCell> = cells.filter { cell ->
+    cell.day == day && !cell.isMovedOut && !cell.isCancelled &&
+        AcademicParsers.isCourseActiveInWeek(cell.weeks, week) &&
+        (now == null || !CourseSchedule.hasEnded(cell, now))
+}.sortedBy { cell ->
+    TimetableOverrides.effectiveTimeRangeOf(cell)?.first
+        ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
+}

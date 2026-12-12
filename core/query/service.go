@@ -203,7 +203,7 @@ func (s *Service) dayCoursesInWeek(date academic.Date, week int, base bool, drop
 		s.Snapshot.CancelledCourses(),
 	)
 	for _, cell := range effectiveCells {
-		if cell.IsMovedOut || cell.IsCancelled || cell.Day != weekday || !academic.IsCourseActiveInWeek(cell.Weeks, week) {
+		if cell.Day != weekday || !activeCourse(cell, week) {
 			continue
 		}
 		if keyword != "" && !containsFold(cell.CourseName, keyword) && !containsFold(cell.CourseID, keyword) {
@@ -651,27 +651,58 @@ func (s *Service) ScheduleAdvance(today academic.Date, minuteOfDay int) Schedule
 		}
 	}
 
-	todayCourses := s.dayCoursesInWeek(today, curWeek, false, false, "")
-	todayRemaining := 0
-	for _, cell := range todayCourses {
-		if !hasCellEndedAt(cell, minuteOfDay) {
-			todayRemaining++
+	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
+	reschedules := s.Snapshot.Reschedules()
+	custom := s.Snapshot.CustomCourses()
+	cancelled := s.Snapshot.CancelledCourses()
+	loadWeek := func(week int) []model.TimetableCell {
+		return academic.BuildEffectiveTimetableCells(table.Cells, week, false, reschedules, custom, cancelled)
+	}
+	current := loadWeek(curWeek)
+	todayFinished, weekFinished := true, true
+	weekday := today.Weekday()
+	for _, cell := range current {
+		if cell.Day < weekday || !activeCourse(cell, curWeek) {
+			continue
+		}
+		if cell.Day == weekday && !hasCellEndedAt(cell, minuteOfDay) {
+			todayFinished = false
+			weekFinished = false
+			break
+		}
+		if cell.Day > weekday && weekday < 7 {
+			weekFinished = false
 		}
 	}
-	todayFinished := todayRemaining == 0
-
-	weekFinished := todayFinished && !s.hasCoursesInWeekAfterDay(curWeek, today.Weekday())
-	totalWeeks := academic.TeachingWeeks(today)
-	if totalWeeks < curWeek {
-		totalWeeks = curWeek
-	}
-	semesterFinished := weekFinished && !s.hasCoursesInWeeksRange(curWeek+1, totalWeeks)
-
 	nextDay := today.AddDays(1)
 	nextDayWeek, hasNextDayWeek := academic.TeachingWeekOn(nextDay)
-	var nextDayCourses []model.TimetableCell
+	var nextDayCourses, tomorrowTable []model.TimetableCell
 	if hasNextDayWeek {
-		nextDayCourses = s.dayCoursesInWeek(nextDay, nextDayWeek, false, false, "")
+		tomorrowTable = current
+		if nextDayWeek != curWeek {
+			tomorrowTable = loadWeek(nextDayWeek)
+		}
+		nextDayCourses = make([]model.TimetableCell, 0, 8)
+		for _, cell := range tomorrowTable {
+			if cell.Day == nextDay.Weekday() && activeCourse(cell, nextDayWeek) {
+				nextDayCourses = append(nextDayCourses, cell)
+			}
+		}
+		sortBySection(nextDayCourses)
+	}
+	totalWeeks := max(curWeek, academic.TeachingWeeks(today))
+	semesterFinished := weekFinished
+	for week := curWeek + 1; semesterFinished && week <= totalWeeks; week++ {
+		cells := tomorrowTable
+		if !hasNextDayWeek || week != nextDayWeek {
+			cells = loadWeek(week)
+		}
+		for _, cell := range cells {
+			if activeCourse(cell, week) {
+				semesterFinished = false
+				break
+			}
+		}
 	}
 
 	nextWeek := curWeek + 1
@@ -731,54 +762,8 @@ func (s *Service) hasUpcomingExamsAt(today academic.Date, minuteOfDay int) bool 
 	return false
 }
 
-func (s *Service) hasCoursesInWeekAfterDay(week int, afterDay int) bool {
-	if week <= 0 || afterDay >= 7 {
-		return false
-	}
-	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
-	effectiveCells := academic.BuildEffectiveTimetableCells(
-		table.Cells,
-		week,
-		false,
-		s.Snapshot.Reschedules(),
-		s.Snapshot.CustomCourses(),
-		s.Snapshot.CancelledCourses(),
-	)
-	for _, cell := range effectiveCells {
-		if cell.IsMovedOut || cell.IsCancelled || cell.Day <= afterDay {
-			continue
-		}
-		if academic.IsCourseActiveInWeek(cell.Weeks, week) {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Service) hasCoursesInWeeksRange(startWeek, endWeek int) bool {
-	if startWeek > endWeek {
-		return false
-	}
-	table := academic.NormalizeTimetable(s.Snapshot.Timetable(false))
-	reschedules := s.Snapshot.Reschedules()
-	customCourses := s.Snapshot.CustomCourses()
-	cancelled := s.Snapshot.CancelledCourses()
-	for week := startWeek; week <= endWeek; week++ {
-		effectiveCells := academic.BuildEffectiveTimetableCells(
-			table.Cells,
-			week,
-			false,
-			reschedules,
-			customCourses,
-			cancelled,
-		)
-		for _, cell := range effectiveCells {
-			if !cell.IsMovedOut && !cell.IsCancelled && academic.IsCourseActiveInWeek(cell.Weeks, week) {
-				return true
-			}
-		}
-	}
-	return false
+func activeCourse(cell model.TimetableCell, week int) bool {
+	return !cell.IsMovedOut && !cell.IsCancelled && academic.IsCourseActiveInWeek(cell.Weeks, week)
 }
 
 func hasCellEndedAt(cell model.TimetableCell, minuteOfDay int) bool {

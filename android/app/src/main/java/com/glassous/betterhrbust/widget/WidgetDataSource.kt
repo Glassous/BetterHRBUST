@@ -5,6 +5,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
+import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -71,10 +72,22 @@ object WidgetDataSource {
         val nextWeek=prefs.teachingWeekOn(date.plusDays(1))
         val afterTomorrowDate=date.plusDays(2)
         val afterTomorrowWeek=prefs.teachingWeekOn(afterTomorrowDate)
-        val todayCells=if(week!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, week, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
-        val tomorrowCells=if(nextWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, nextWeek, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
-        val afterTomorrowCells=if(afterTomorrowWeek!=null && table!=null) TimetableOverrides.buildEffectiveTimetableCells(table.cells, afterTomorrowWeek, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn) else emptyList()
-        CourseColorPalette.register((table?.cells.orEmpty() + todayCells + tomorrowCells + afterTomorrowCells).map { cell->CourseColorPalette.keyOf(cell.courseName,cell.courseSeq,cell.courseId,cell.id) })
+        val weeks = mutableMapOf<Int, List<TimetableCell>>()
+        fun cellsFor(target: Int?): List<TimetableCell> {
+            if (target == null || table == null) return emptyList()
+            return weeks.getOrPut(target) {
+                TimetableOverrides.buildEffectiveTimetableCells(
+                    table.cells, target, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn
+                )
+            }
+        }
+        val todayCells = cellsFor(week)
+        val tomorrowCells = cellsFor(nextWeek)
+        val afterTomorrowCells = cellsFor(afterTomorrowWeek)
+        CourseColorPalette.register(buildList {
+            for (cell in table?.cells.orEmpty()) add(colorKeyOf(cell))
+            for (cells in weeks.values) for (cell in cells) add(colorKeyOf(cell))
+        })
         val today=if(week!=null && table!=null && debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE)TimetableWidgetModel.dayCourses(todayCells,week,date,time) else emptyList()
         var tomorrow=if(nextWeek!=null && table!=null)TimetableWidgetModel.dayCourses(tomorrowCells,nextWeek,date.plusDays(1)) else emptyList()
         var dayAfterTomorrow=if(afterTomorrowWeek!=null && table!=null)TimetableWidgetModel.dayCourses(afterTomorrowCells,afterTomorrowWeek,afterTomorrowDate) else emptyList()
@@ -100,7 +113,8 @@ object WidgetDataSource {
             semesterTeachingWeeks=prefs.semesterTeachingWeeks,
             today=date,
             now=time,
-            weekForDate=prefs::teachingWeekOn
+            weekForDate = prefs::teachingWeekOn,
+            currentWeekCells = todayCells
         ) else null
         val current=app.preferencesManager.preferencesFlow.first()
         if(current.username!=prefs.username || current.studentId!=prefs.studentId || current.lastLoginAt!=prefs.lastLoginAt)return null

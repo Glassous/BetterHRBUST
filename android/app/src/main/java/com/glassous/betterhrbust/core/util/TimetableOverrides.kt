@@ -359,12 +359,20 @@ object TimetableOverrides {
         val weekCustomCourses = overrides.customCourses.filter { it.week == week }
         val weekCancelled = overrides.cancelledCourses.filter { it.week == week }
 
+        val examCells = if (exams.isNotEmpty() && weekForDate != null) {
+            buildExamTimetableCells(exams, week, weekForDate)
+        } else emptyList()
+        if (movedOutReschedules.isEmpty() && movedInReschedules.isEmpty() &&
+            weekCustomCourses.isEmpty() && weekCancelled.isEmpty() && examCells.isEmpty()
+        ) return rawCells
+
         val triggeredMovedOut = LinkedHashSet<String>()
         val triggeredCancelled = LinkedHashSet<String>()
         val result = ArrayList<TimetableCell>(rawCells.size + movedInReschedules.size + weekCustomCourses.size)
 
         for (cell in rawCells) {
-            val activeThisWeek = AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
+            val activeThisWeek = (weekCancelled.isNotEmpty() || movedOutReschedules.isNotEmpty()) &&
+                AcademicParsers.isCourseActiveInWeek(cell.weeks, week)
             val matchedCancel = if (activeThisWeek) {
                 weekCancelled.firstOrNull { matchesRescheduleSource(cell, it.sourceMatch) }
             } else {
@@ -477,9 +485,7 @@ object TimetableOverrides {
             result.add(customCourseToCell(custom, SectionMode.COMBINE))
         }
 
-        if (exams.isNotEmpty() && weekForDate != null) {
-            result.addAll(buildExamTimetableCells(exams, week, weekForDate))
-        }
+        result.addAll(examCells)
 
         return result
     }

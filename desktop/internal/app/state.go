@@ -231,6 +231,7 @@ type State struct {
 	Snapshot *model.Snapshot
 	Clock    query.Clock
 	Query    *query.Service
+	views    viewCache
 	Campus   *campus.Service
 	Writer   *store.Writer
 	Palette  *theme.CoursePalette
@@ -971,6 +972,7 @@ func (s *State) ReloadSnapshot() {
 		return
 	}
 	s.Snapshot = snap
+	s.views = viewCache{}
 	if snap.Account() != previousAccount {
 		s.MatchProcessClass()
 		s.ProfileBitmap = nil
