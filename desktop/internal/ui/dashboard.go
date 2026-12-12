@@ -142,8 +142,6 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 					}, md3e.CardOptions{
 						Variant:        md3e.CardFilled,
 						ContainerColor: cs.SurfaceContainerHigh,
-						Hairline:       !th.Dark,
-						HairlineColor:  cs.OutlineVariant.Alpha(0.55),
 						Padding:        7,
 						Radius:         theme.RadiusPill,
 						PressedScale:   0.975,

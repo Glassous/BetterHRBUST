@@ -94,7 +94,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					md3e.LabelText(c, "必修 GPA（五分制）", md3e.TextOptions{
 						Role:       tokens.LabelMedium,
 						Emphasized: true,
-						Color:      cs.OnPrimaryContainer.Alpha(0.84),
+						Color:      cs.OnPrimaryContainer,
 					})
 					ui.Row(c).Gap(5).AlignItems(ui.End).Children(func() {
 						md3e.HeadlineText(c, fmt.Sprintf("%.2f", stats.GPA), md3e.TextOptions{
@@ -105,7 +105,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						})
 						md3e.LabelText(c, "/ 5.0", md3e.TextOptions{
 							Role:        tokens.LabelMedium,
-							Color:       cs.OnPrimaryContainer.Alpha(0.70),
+							Color:       cs.OnPrimaryContainer,
 							TabularNums: true,
 						})
 					})
@@ -115,7 +115,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					})
 					md3e.LabelText(c, fmt.Sprintf("60 分=1.0 · 共 %d 门必修课", stats.CourseCount), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
-						Color:       cs.OnPrimaryContainer.Alpha(0.76),
+						Color:       cs.OnPrimaryContainer,
 						TabularNums: true,
 						MaxLines:    1,
 					})
@@ -130,13 +130,13 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				Radius:         theme.RadiusBentoCard,
 			})
 
-			scoreMetricCard(c, "sc-m-avg", "加权平均分", fmt.Sprintf("%.1f", stats.WeightedAvg), fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate), cs.SecondaryContainer, cs.OnSecondaryContainer)
-			scoreMetricCard(c, "sc-m-cred", "已获必修 / 已修必修", fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), "未出分/非必修规则以培养方案页为准", cs.TertiaryContainer, cs.OnTertiaryContainer)
+			scoreMetricCard(c, "sc-m-avg", "加权平均分", fmt.Sprintf("%.1f", stats.WeightedAvg), fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate), cs.OnSurface)
+			scoreMetricCard(c, "sc-m-cred", "已获必修 / 已修必修", fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), "未出分/非必修规则以培养方案页为准", cs.OnSurface)
 			failPal := theme.SuccessColorsFor(th)
 			if stats.FailedCount > 0 {
 				failPal = theme.DangerColorsFor(th)
 			}
-			scoreMetricCard(c, "sc-m-fail", "挂科门数", fmt.Sprintf("%d 门", stats.FailedCount), fmt.Sprintf("挂科学分 %s · 重修 %d", app.FormatCredits(stats.FailedCredits), stats.RetakeCount), failPal.Container, failPal.Content)
+			scoreMetricCard(c, "sc-m-fail", "挂科门数", fmt.Sprintf("%d 门", stats.FailedCount), fmt.Sprintf("挂科学分 %s · 重修 %d", app.FormatCredits(stats.FailedCredits), stats.RetakeCount), failPal.Accent)
 		}, md3e.BentoGridOptions{
 			CompactColumns:  2,
 			MediumColumns:   2,
@@ -155,7 +155,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				degTag = "已达标"
 			}
 			algoCard(c, "sc-algo-degree", "学位证资格", degTag,
-				fmt.Sprintf("学位绩点 %.2f（门槛 %.1f）", stats.Degree.GPA, stats.Degree.Threshold),
+				fmt.Sprintf("绩点 %.2f · 门槛 %.1f", stats.Degree.GPA, stats.Degree.Threshold),
 				fmt.Sprintf("纳入 %d 门学位课 · 已获 %s / %s 学分", stats.Degree.CourseCount, app.FormatCredits(stats.Degree.EarnedCredits), app.FormatCredits(stats.Degree.RequiredCredits)),
 				degPal)
 
@@ -167,7 +167,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				recTag = "符合初筛"
 			}
 			algoCard(c, "sc-algo-recommend", "推免资格自检", recTag,
-				fmt.Sprintf("补考/重修 %d 门（上限 %d 门）", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
+				fmt.Sprintf("补考/重修 %d 门 · 上限 %d 门", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
 				fmt.Sprintf("必修 GPA %.2f · 全部通过：%v", stats.Recommend.GPA, boolCN(stats.Recommend.AllPassed)),
 				recPal)
 
@@ -193,6 +193,14 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		// 3. 图表区：GPA 走势图 + 分数分布柱状图
 		trend := academic.SemesterGPATrend(allScores)
 		distLabels, distCounts := academic.ScoreDistribution(allScores)
+		// 区分没有可统计的分数与某一分数段为零。
+		total := 0
+		for _, count := range distCounts {
+			total += int(count)
+		}
+		if total == 0 {
+			distLabels, distCounts = nil, nil
+		}
 		if len(allScores) > 0 {
 			md3e.BentoGrid(c.Key("scores-charts-grid"), func() {
 				theme.TonalSurfaceCard(c.Key("scores-gpa-chart-card"), func() {
@@ -211,12 +219,13 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							{
 								Name:       "学期 GPA",
 								Values:     vals,
-								Color:      cs.Primary,
 								FillArea:   true,
 								ShowPoints: true,
 							},
 						}, charts.LineChartOptions{
 							Labels:     labels,
+							MaxXLabels: 6,
+							Curve:      charts.CurveLinear,
 							EmptyText:  "暂无可绘制的学期绩点数据",
 							Height:     200,
 							YMin:       0,
@@ -240,14 +249,26 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
+						// 单序列优先延续品牌辅助色，对比不足时采用图表色板。
+						barColor := cs.Tertiary
+						minRatio := 3.0
+						if th.Contrast >= tokens.ContrastHigh {
+							minRatio = 4.5
+						} else if th.Contrast >= tokens.ContrastMedium {
+							minRatio = 3.5
+						}
+						if tokens.ContrastRatio(barColor, cs.SurfaceContainer) < minRatio {
+							barColor = charts.SeriesColor(th, 1)
+						}
 						charts.BarChart(c.Key("scores-dist-bar-chart"), []charts.BarSeries{
 							{
 								Name:   "课程数",
 								Values: distCounts,
-								Color:  cs.Tertiary,
+								Color:  barColor,
 							},
 						}, charts.BarChartOptions{
 							Categories: distLabels,
+							EmptyText:  "暂无可统计的分数",
 							Height:     200,
 							ShowValues: true,
 							Label:      "分数段分布柱状图",
@@ -405,45 +426,45 @@ func filterScoreCourses(courses []query.CourseEntry, semester string, pass int) 
 	return out
 }
 
-func scoreMetricCard(c *ui.Context, key, title, value, sub string, bg, fg ui.Color) {
+func scoreMetricCard(c *ui.Context, key, title, value, sub string, valueColor ui.Color) {
+	cs := md3e.CurrentTheme(c).Colors
 	theme.TonalSurfaceCard(c.Key(key), func() {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			md3e.TextWith(c, title, md3e.TextOptions{
 				Role:  tokens.LabelMedium,
-				Color: fg.Alpha(0.80),
+				Color: cs.OnSurfaceVariant,
 			})
 			md3e.TextWith(c, value, md3e.TextOptions{
 				Role:        tokens.HeadlineSmall,
 				Emphasized:  true,
-				Color:       fg,
+				Color:       valueColor,
 				TabularNums: true,
 			})
 			md3e.TextWith(c, sub, md3e.TextOptions{
 				Role:        tokens.LabelSmall,
-				Color:       fg.Alpha(0.75),
+				Color:       cs.OnSurfaceVariant,
 				TabularNums: true,
-				MaxLines:    1,
+				MaxLines:    2,
 			})
 		})
 	}, theme.TonalSurfaceCardOptions{
-		ContainerColor: bg,
-		ContentColor:   fg,
-		Padding:        16,
-		Radius:         theme.RadiusBentoCard,
+		Padding: 16,
+		Radius:  theme.RadiusBentoCard,
 	})
 }
 
 func algoCard(c *ui.Context, key, title, badge, headline, desc string, pal theme.SemanticPalette) {
+	cs := md3e.CurrentTheme(c).Colors
 	theme.TonalSurfaceCard(c.Key(key), func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(4).Children(func() {
 				md3e.TextWith(c, title, md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
-					Color:      pal.Content,
+					Color:      cs.OnSurfaceVariant,
 				})
 				theme.MetricPill(c, badge, theme.MetricPillOptions{
-					ContainerColor: pal.Accent.Alpha(0.22),
+					ContainerColor: pal.Container,
 					ContentColor:   pal.Content,
 					Radius:         theme.RadiusBentoTag,
 				})
@@ -451,19 +472,17 @@ func algoCard(c *ui.Context, key, title, badge, headline, desc string, pal theme
 			md3e.TextWith(c, headline, md3e.TextOptions{
 				Role:        tokens.TitleMedium,
 				Emphasized:  true,
-				Color:       pal.Content,
+				Color:       cs.OnSurface,
 				TabularNums: true,
 			})
 			md3e.TextWith(c, desc, md3e.TextOptions{
 				Role:  tokens.BodySmall,
-				Color: pal.Content.Alpha(0.84),
+				Color: cs.OnSurfaceVariant,
 			})
 		})
 	}, theme.TonalSurfaceCardOptions{
-		ContainerColor: pal.Container,
-		ContentColor:   pal.Content,
-		Padding:        16,
-		Radius:         theme.RadiusBentoCard,
+		Padding: 16,
+		Radius:  theme.RadiusBentoCard,
 	})
 }
 
