@@ -147,6 +147,8 @@ private data class CompactToolItem(
 @Composable
 fun DashboardScreen(
     onNavigate: (Any, SecondarySharedOrigin?) -> Unit,
+    /** 本周课程已全部结束时，概览首页卡直接定位到指定教学周的课表 */
+    onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -316,6 +318,19 @@ fun DashboardScreen(
         }
     }
 
+    // 本周已结课但学期未完：概览卡片切到「本周课程已全部结束」，并把点击导向下一周课表
+    val nextWeekForOverview = scheduleAdvance.nextWeek.takeIf {
+        scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek
+    }
+    val openTimetableFromHero: () -> Unit = {
+        val targetWeek = nextWeekForOverview
+        if (targetWeek != null) {
+            onOpenTimetableWeek(targetWeek, todayDayOfWeek)
+        } else {
+            onNavigate(TimetableRoute, null)
+        }
+    }
+
     val upcomingExam = remember(exams, today) {
         exams.firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
     }
@@ -436,12 +451,14 @@ fun DashboardScreen(
                                         isDataReady = isScheduleDataReady,
                                         isVacation = activeTeachingWeek == null,
                                         isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                                        isWeekFinished = nextWeekForOverview != null,
+                                        nextWeek = nextWeekForOverview,
                                         hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
                                         isWinterHoliday = scheduleAdvance.isWinterHoliday,
                                         springFestivalId = winterFestival.id.takeIf { isSpringFestivalHero },
                                         isDark = isDark,
                                         extraTopPadding = 6.dp,
-                                        onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                                        onOpenTimetable = openTimetableFromHero
                                     )
                                 }
                             }
@@ -486,12 +503,14 @@ fun DashboardScreen(
                                 isDataReady = isScheduleDataReady,
                                 isVacation = activeTeachingWeek == null,
                                 isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
+                                isWeekFinished = nextWeekForOverview != null,
+                                nextWeek = nextWeekForOverview,
                                 hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
                                 isWinterHoliday = scheduleAdvance.isWinterHoliday,
                                 springFestivalId = activeFestival?.id?.takeIf { isSpringFestivalHero },
                                 isDark = isDark,
                                 extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
-                                onOpenTimetable = { onNavigate(TimetableRoute, null) }
+                                onOpenTimetable = openTimetableFromHero
                             )
                         }
                     }
@@ -806,6 +825,9 @@ private fun TodayCourseHeroCard(
     isDataReady: Boolean,
     isVacation: Boolean,
     isSemesterFinished: Boolean,
+    /** 本周课程已全部结束且下周仍有课（此时 [nextWeek] 为下一教学周） */
+    isWeekFinished: Boolean,
+    nextWeek: Int?,
     hasUpcomingExams: Boolean,
     isWinterHoliday: Boolean,
     springFestivalId: FestivalId? = null,
@@ -898,7 +920,10 @@ private fun TodayCourseHeroCard(
         }
         return
     }
-    val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished && tomorrowCourses.isNotEmpty()
+    // 本周已结课时不再把「明日课程」前置：优先展示本周结课状态与下周课表入口
+    val showWeekFinished = isWeekFinished && nextWeek != null && !isVacation && !isSemesterFinished
+    val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished &&
+        !showWeekFinished && tomorrowCourses.isNotEmpty()
     val displayCourses = if (todayCourses.isNotEmpty()) todayCourses else if (isTomorrowMode) tomorrowCourses else emptyList()
     val isHolidayEgg = displayCourses.isEmpty() && (isVacation || isSemesterFinished) && !hasUpcomingExams
 
@@ -943,7 +968,11 @@ private fun TodayCourseHeroCard(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (isHolidayEgg || isVacation || isSemesterFinished) "假期快乐" else "今日课程已全部结束",
+                            text = when {
+                                isHolidayEgg || isVacation || isSemesterFinished -> "假期快乐"
+                                showWeekFinished -> "本周课程已全部结束"
+                                else -> "今日课程已全部结束"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -954,6 +983,7 @@ private fun TodayCourseHeroCard(
                                 isHolidayEgg -> if (isWinterHoliday) "去享受寒假吧" else "去享受暑假吧"
                                 isVacation -> "当前不在教学周内，好好休息"
                                 isSemesterFinished -> "本学期课程已全部结束，祝你假期快乐！"
+                                showWeekFinished -> "点此浏览第 $nextWeek 周课表"
                                 else -> "放松一下，或提前浏览本周课表"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -965,7 +995,7 @@ private fun TodayCourseHeroCard(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 MetricPill(
-                    text = "看课表",
+                    text = if (showWeekFinished) "看下周" else "看课表",
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.primary
                 )

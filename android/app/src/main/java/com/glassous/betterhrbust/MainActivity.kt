@@ -489,6 +489,13 @@ fun MainAppScaffold(
                                     message = feedback
                                 )
                             },
+                            onOpenTimetableWeek = { targetWeek, targetDay ->
+                                pendingTimetableJump = TimetableJumpRequest(
+                                    week = targetWeek,
+                                    day = targetDay,
+                                    message = "已切到第 $targetWeek 周课表"
+                                )
+                            },
                             onGoLogin = { showReLogin = true },
                             onLogout = {
                                 navController.navigate(AuthRoute) {
@@ -517,6 +524,13 @@ fun MainAppScaffold(
                                     week = targetWeek,
                                     day = targetDay,
                                     message = feedback
+                                )
+                            },
+                            onOpenTimetableWeek = { targetWeek, targetDay ->
+                                pendingTimetableJump = TimetableJumpRequest(
+                                    week = targetWeek,
+                                    day = targetDay,
+                                    message = "已切到第 $targetWeek 周课表"
                                 )
                             },
                             onGoLogin = { showReLogin = true },
@@ -814,6 +828,8 @@ private fun MainPagerWithSecondaryHost(
     pendingTimetableJump: TimetableJumpRequest?,
     onTimetableJumpHandled: () -> Unit,
     onNoticeImportSaved: (week: Int, day: Int, feedback: String) -> Unit,
+    /** 概览页本周结课后直接定位到指定教学周的课表 */
+    onOpenTimetableWeek: (week: Int, day: Int) -> Unit,
     onGoLogin: () -> Unit,
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
@@ -1106,6 +1122,7 @@ private fun MainPagerWithSecondaryHost(
                         pendingTimetableJump = pendingTimetableJump,
                         onTimetableJumpHandled = onTimetableJumpHandled,
                         onOpenNoticeImport = onOpenNoticeImportFromMain,
+                        onOpenTimetableWeek = onOpenTimetableWeek,
                         onLogout = onLogout,
                         onReLogin = onReLogin
                     )
@@ -1357,6 +1374,8 @@ fun MainPagerScreen(
     onTimetableJumpHandled: () -> Unit = {},
     /** 打开独立 AI 通知导入页面（可携带共享来源） */
     onOpenNoticeImport: (origin: SecondarySharedOrigin?) -> Unit = {},
+    /** 概览页本周结课后直接定位到指定教学周的课表（week, day） */
+    onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -1529,7 +1548,10 @@ fun MainPagerScreen(
             userScrollEnabled = false,
         ) { page ->
             when (page) {
-                0 -> DashboardScreen(onNavigate = onDashboardNavigate)
+                0 -> DashboardScreen(
+                    onNavigate = onDashboardNavigate,
+                    onOpenTimetableWeek = onOpenTimetableWeek
+                )
                 1 -> TimetableScreen(
                     openRequest = timetableOpenRequest,
                     onOpenNoticeImport = onTimetableOpenNotice,
