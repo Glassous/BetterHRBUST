@@ -10,18 +10,11 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -40,8 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.NoticeItem
 import com.glassous.betterhrbust.core.model.PersonalInfo
+import com.glassous.betterhrbust.core.model.PortalArticle
+import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.model.UpdateState
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.notify.HyperIslandSupport
@@ -53,8 +47,6 @@ import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
@@ -62,16 +54,17 @@ import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.components.rememberSolidColorBackdrop
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
+import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
 import com.glassous.betterhrbust.feature.ai.AiAssistantSettings
 import com.glassous.betterhrbust.feature.ai.AiSettingsBottomSheet
+import com.glassous.betterhrbust.feature.portal.PortalArticleSheet
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,6 +74,7 @@ fun MineScreen(
     onEvaluation: () -> Unit = {},
     onResources: () -> Unit = {},
     onPortalFiles: () -> Unit = {},
+    onPortalNotices: () -> Unit = {},
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onOpenSource: () -> Unit = {},
@@ -90,6 +84,7 @@ fun MineScreen(
 ) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
+    val portalRepo = remember { app.portalRepository }
     val authRepo = remember { app.authRepository }
     val prefsManager = remember { app.preferencesManager }
     val database = remember { app.database }
@@ -137,15 +132,20 @@ fun MineScreen(
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
-    var selectedNotice by remember { mutableStateOf<NoticeItem?>(null) }
-    var showAllNoticesSheet by remember { mutableStateOf(false) }
+    // 公告取自教务处门户（columnId=354）；academic 的「教学运行公告」源站内容恒为空
+    var notices by remember { mutableStateOf<List<PortalListItem>>(emptyList()) }
+    var noticeTotal by remember { mutableStateOf(0) }
+    var noticeLoading by remember { mutableStateOf(true) }
+    var noticeError by remember { mutableStateOf("") }
+    var articleVisible by remember { mutableStateOf(false) }
+    var article by remember { mutableStateOf<PortalArticle?>(null) }
+    var articleLoading by remember { mutableStateOf(false) }
+    var articleError by remember { mutableStateOf("") }
+    var lastArticleId by remember { mutableStateOf("") }
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showFestivalMockDialog by remember { mutableStateOf(false) }
     var appIconMode by remember { mutableStateOf(com.glassous.betterhrbust.core.util.AppIconManager.getMode(context)) }
     var syncMessage by remember { mutableStateOf("") }
-    var cacheError by remember { mutableStateOf("") }
-    val sheetState = rememberFloatingBottomSheetState()
 
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -191,24 +191,75 @@ fun MineScreen(
                         if (res is Resource.Success) profile = res.data
                     }
                 }
-                academicRepo.getNotices(forceRefresh = false, cacheOnly = true).collect { res ->
-                    when (res) {
-                        is Resource.Success -> {
-                            notices = res.data
-                            cacheError = ""
-                        }
-                        is Resource.Error -> cacheError = res.message
-                        else -> Unit
-                    }
-                }
             } catch (_: AccountSwitchedException) {
             }
         }
     }
 
+    /** 教务公告来自门户 columnId=354（公开站，免登录）；手动刷新时绕过内存缓存 */
+    fun loadNotices(force: Boolean = false) {
+        coroutineScope.launch {
+            portalRepo.column(
+                columnId = PortalCatalog.NOTICES.id,
+                per = PortalCatalog.NOTICES.per,
+                force = force
+            ).collect { res ->
+                when (res) {
+                    Resource.Loading -> noticeLoading = true
+                    is Resource.Success -> {
+                        notices = res.data.items
+                        noticeTotal = res.data.pager?.total ?: res.data.items.size
+                        noticeError = ""
+                        noticeLoading = false
+                    }
+
+                    is Resource.Error -> {
+                        noticeError = res.message
+                        noticeLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    fun openArticleById(articleId: String) {
+        articleVisible = true
+        article = null
+        articleError = ""
+        articleLoading = true
+        lastArticleId = articleId
+        coroutineScope.launch {
+            portalRepo.article(articleId).collect { resource ->
+                when (resource) {
+                    Resource.Loading -> articleLoading = true
+                    is Resource.Success -> {
+                        article = resource.data
+                        articleLoading = false
+                    }
+
+                    is Resource.Error -> {
+                        articleError = resource.message
+                        articleLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    /** 与门户页一致：外链走浏览器，站内文章打开详情浮层 */
+    fun openPortalItem(item: PortalListItem) {
+        if (item.external || item.articleId.isBlank()) {
+            ExternalLinks.open(context, item.href)
+            return
+        }
+        openArticleById(item.articleId)
+    }
+
     fun refreshAll(fromPullDown: Boolean = false) {
         coroutineScope.launch {
             if (fromPullDown) isRefreshing = true
+            // 门户公告与教务同步互不影响：先并行拉取，避免等待 syncAll 结束后才更新卡片
+            loadNotices(force = fromPullDown)
             try {
                 val outcome = syncManager.syncAll(manual = true)
                 syncMessage = outcome.message
@@ -225,6 +276,10 @@ fun MineScreen(
 
     LaunchedEffect(prefs?.username, prefs?.lastFullSyncDate) {
         loadCache()
+    }
+
+    LaunchedEffect(Unit) {
+        loadNotices()
     }
 
     var wasSyncing by remember { mutableStateOf(false) }
@@ -376,13 +431,17 @@ fun MineScreen(
                     }
                 }
 
-                // 2. 教务通知聚合卡片（只展示最新 2 条 + 查看全部弹窗）
+                // 2. 教务公告卡片（门户 columnId=354）：展示最新 2 条，点击进详情，全部进门户公告列表
                 item {
-                    TonalSurfaceCard(
-                        shape = AppShapes.Card,
-                        containerColor = surfaceCardColor,
-                        contentPadding = PaddingValues(18.dp)
-                    ) {
+                    SharedCardOriginContainer(
+                        origin = SecondarySharedOrigin.MINE_NOTICES,
+                        shape = AppShapes.Card
+                    ) { noticeTitleModifier ->
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(18.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -401,16 +460,17 @@ fun MineScreen(
                                     Text(
                                         text = "教务通知",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = noticeTitleModifier
                                     )
                                 }
                                 if (notices.isNotEmpty()) {
                                     TextButton(
-                                        onClick = { showAllNoticesSheet = true },
+                                        onClick = onPortalNotices,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = "全部 (${notices.size})",
+                                            text = if (noticeTotal > 0) "全部 ($noticeTotal)" else "全部",
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                         Icon(
@@ -426,7 +486,10 @@ fun MineScreen(
 
                             if (notices.isEmpty()) {
                                 Text(
-                                    text = cacheError.ifEmpty { "暂无新的教务公告" },
+                                    text = when {
+                                        noticeLoading -> "正在加载教务公告…"
+                                        else -> noticeError.ifEmpty { "暂无新的教务公告" }
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 6.dp)
@@ -443,7 +506,7 @@ fun MineScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(AppShapes.InnerCard)
-                                            .clickable { selectedNotice = notice }
+                                            .clickable { openPortalItem(notice) }
                                             .padding(vertical = 8.dp, horizontal = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -473,6 +536,7 @@ fun MineScreen(
                                     }
                                 }
                             }
+                        }
                     }
                 }
 
@@ -957,130 +1021,16 @@ fun MineScreen(
             }
         }
 
-        // 全部教务通知列表 Sheet
-        if (showAllNoticesSheet) {
-            FloatingBottomSheet(
-                onDismissRequest = { showAllNoticesSheet = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = handleTopInset, bottom = 18.dp)
-                ) {
-                    Text(
-                        text = "全部教务通知 (${notices.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 560.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(notices) { notice ->
-                            Surface(
-                                shape = AppShapes.InnerCard,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(AppShapes.InnerCard)
-                                    .clickable {
-                                        showAllNoticesSheet = false
-                                        selectedNotice = notice
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = notice.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (notice.date.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Text(
-                                                text = notice.date,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 通知详情 Sheet
-        if (selectedNotice != null) {
-            val n = selectedNotice!!
-            var contentVisible by remember(n) { mutableStateOf(false) }
-            LaunchedEffect(n) { contentVisible = true }
-            FloatingBottomSheet(
-                onDismissRequest = { selectedNotice = null },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                dragHandle = { FloatingBottomSheetDefaults.DragHandle() }
-            ) {
-                AnimatedVisibility(
-                    visible = contentVisible,
-                    enter = fadeIn(tween(AppMotion.SmoothMillis, delayMillis = 40)) +
-                        slideInVertically(tween(AppMotion.ScreenMillis)) { it / 10 }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 24.dp)
-                            .padding(top = handleTopInset + 4.dp, bottom = 18.dp)
-                    ) {
-                        Text(text = n.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        if (n.date.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
-                            ) {
-                                Text(
-                                    text = "发布 ${n.date}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = n.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = { dismiss() },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Pill
-                        ) {
-                            Text("关闭")
-                        }
-                    }
-                }
-            }
+        // 门户文章详情（复用教务动态页的同一个详情浮层）
+        if (articleVisible) {
+            PortalArticleSheet(
+                article = article,
+                loading = articleLoading,
+                error = articleError,
+                onRetry = { if (lastArticleId.isNotBlank()) openArticleById(lastArticleId) },
+                onDismiss = { articleVisible = false },
+                onOpenExternal = { url -> ExternalLinks.open(context, url) }
+            )
         }
 
         if (showFestivalMockDialog) {

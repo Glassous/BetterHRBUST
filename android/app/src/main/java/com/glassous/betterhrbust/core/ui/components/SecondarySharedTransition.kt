@@ -59,6 +59,8 @@ enum class SecondarySharedOrigin(
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
     MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
+    /** 我的页「教务通知」卡片 → 门户全部公告（与「教务动态」入口区分键，避免同一目标页共享键冲突） */
+    MINE_NOTICES("card_mine_notices", "title_mine_notices", 28.dp),
     MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
     MINE_OPEN_SOURCE("card_mine_open_source", "title_mine_open_source", 16.dp),

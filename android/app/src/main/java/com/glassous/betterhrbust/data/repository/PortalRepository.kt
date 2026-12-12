@@ -45,11 +45,20 @@ class PortalRepository(private val client: AcademicHttpClient) {
     var lastSuccessAt: Long = 0L
         private set
 
-    /** 栏目分页列表；`infoArticleList` 无数据时回退到 `info.do` 取单篇栏目 */
-    fun column(columnId: Int, per: Int = 12, page: Int = 1): Flow<Resource<PortalColumnResult>> = flow {
+    /**
+     * 栏目分页列表；`infoArticleList` 无数据时回退到 `info.do` 取单篇栏目。
+     *
+     * [force] 供下拉刷新绕过 10 分钟内存缓存，避免手动刷新仍回放旧公告。
+     */
+    fun column(
+        columnId: Int,
+        per: Int = 12,
+        page: Int = 1,
+        force: Boolean = false
+    ): Flow<Resource<PortalColumnResult>> = flow {
         emit(Resource.Loading)
         try {
-            emit(Resource.Success(loadColumn(columnId, per, page)))
+            emit(Resource.Success(loadColumn(columnId, per, page, force)))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -121,8 +130,13 @@ class PortalRepository(private val client: AcademicHttpClient) {
 
     // ------------------------------------------------------------ 内部实现
 
-    private suspend fun loadColumn(columnId: Int, per: Int, page: Int): PortalColumnResult =
-        cached("col:$columnId:$page:$per") {
+    private suspend fun loadColumn(
+        columnId: Int,
+        per: Int,
+        page: Int,
+        force: Boolean = false
+    ): PortalColumnResult =
+        cached("col:$columnId:$page:$per", force) {
             withRetry {
                 semaphore.withPermit {
                     val query = buildString {
@@ -224,10 +238,10 @@ class PortalRepository(private val client: AcademicHttpClient) {
         sessionSensitive = false
     )
 
-    private suspend fun <T : Any> cached(key: String, loader: suspend () -> T): T {
+    private suspend fun <T : Any> cached(key: String, force: Boolean = false, loader: suspend () -> T): T {
         val hit = cache[key]
         val now = System.currentTimeMillis()
-        if (hit != null && now - hit.at < CACHE_TTL_MILLIS) {
+        if (!force && hit != null && now - hit.at < CACHE_TTL_MILLIS) {
             lastSuccessAt = hit.at
             @Suppress("UNCHECKED_CAST")
             return hit.value as T

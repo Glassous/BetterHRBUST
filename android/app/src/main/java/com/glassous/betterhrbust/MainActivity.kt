@@ -1510,6 +1510,7 @@ fun MainPagerScreen(
     val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) } }
     val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) } }
     val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES) } }
+    val onMinePortalNotices = remember { { latestOnOpenSecondary(PortalAllNoticesRoute, SecondarySharedOrigin.MINE_NOTICES) } }
     val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, SecondarySharedOrigin.MINE_OPEN_SOURCE) } }
@@ -1568,6 +1569,7 @@ fun MainPagerScreen(
                     onEvaluation = onMineEvaluation,
                     onResources = onMineResources,
                     onPortalFiles = onMinePortalFiles,
+                    onPortalNotices = onMinePortalNotices,
                     onNativeEntries = onMineNativeEntries,
                     onFeedback = onMineFeedback,
                     onOpenSource = onMineOpenSource,
