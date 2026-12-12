@@ -177,7 +177,12 @@ class AcademicHttpClient(
         executeAcademic(request, preferredCharset, sessionSensitive)
     }
 
-    /** 二进制 GET：门户正文图片走这里，避免先解码再回编码造成画质与内存浪费。 */
+    /**
+     * 二进制 GET：门户正文图片与教务证件照共用，避免先解码再回编码造成画质与内存浪费。
+     *
+     * [sessionSensitive] 为 true 时会校验会话：被重定向到登录页时按会话失效抛出，
+     * 其余文本页（错误提示页）按「未返回图片」处理。
+     */
     suspend fun getBytes(
         path: String,
         headers: Map<String, String> = emptyMap(),
@@ -188,8 +193,22 @@ class AcademicHttpClient(
             requestBuilder.header(k, v)
         }
         val raw = executeRaw(requestBuilder.build(), sessionSensitive)
-            ?: throw IOException("门户图片请求被重定向，未取得内容")
-        if (raw.bytes.isEmpty()) throw IOException("门户图片返回为空")
+            ?: throw IOException("图片请求被重定向，未取得内容")
+        if (raw.bytes.isEmpty()) throw IOException("图片返回为空")
+        if (sessionSensitive) {
+            val looksLikeHtml = raw.contentType.orEmpty().startsWith("text/html", ignoreCase = true)
+            val loginPage = looksLikeHtml &&
+                com.glassous.betterhrbust.core.parser.AcademicParsers.isLoginPage(
+                    CharsetDecoderHelper.decode(raw.bytes, raw.contentType)
+                )
+            if (raw.finalUrl.contains("login", ignoreCase = true) || loginPage) {
+                onSessionExpired?.invoke()
+                throw SessionExpiredException("会话已过期，请重新登录")
+            }
+            if (looksLikeHtml) {
+                throw IOException("图片接口返回了网页，可能缺少访问权限")
+            }
+        }
         raw.bytes
     }
 

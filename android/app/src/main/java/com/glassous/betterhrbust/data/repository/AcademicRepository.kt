@@ -486,6 +486,38 @@ class AcademicRepository(
         }
     }
 
+    /**
+     * 学生证件照（学籍页 `<img src>` 指向的二进制图片）。
+     *
+     * 照片地址只能从学籍页里取：`loadphoto_added.jsdo?primary=userid&kind=student&userid=<加密串>`，
+     * 加密串无法自行拼接（Web / Go 端同样是从页面解析）。因此 [photoUrl] 为空时会先拉一次
+     * `showPersonalInfo.do` 解析地址；证件照属隐私数据，不落库，由界面层在进程内保留解码结果。
+     */
+    fun getStudentPhoto(photoUrl: String = ""): Flow<Resource<ByteArray>> = flow {
+        val session = prefs.preferencesFlow.firstOrNull()
+        emit(Resource.Loading)
+        try {
+            var path = photoUrl.trim()
+            if (path.isEmpty()) {
+                val html = client.get("showPersonalInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
+                path = AcademicParsers.parsePersonalInfo(html).photoUrl.trim()
+            }
+            if (path.isEmpty()) {
+                emit(Resource.Error("学籍档案页未提供照片地址"))
+                return@flow
+            }
+            val bytes = client.getBytes(path, sessionSensitive = true)
+            requireCurrentSession(session)
+            emit(Resource.Success(bytes))
+        } catch (switched: AccountSwitchedException) {
+            throw switched
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            emit(Resource.Error(e.message ?: "获取证件照失败", e))
+        }
+    }
+
     companion object {
         /** 与 JS `decodeURIComponent` 一致：保留 `+` 原义，避免 Base64 加密串中的 `+` 被误解码为空格。 */
         internal fun decodeUriComponent(raw: String): String =

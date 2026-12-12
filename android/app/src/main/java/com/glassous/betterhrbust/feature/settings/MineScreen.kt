@@ -5,12 +5,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +70,9 @@ import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
 import com.glassous.betterhrbust.feature.ai.AiAssistantSettings
 import com.glassous.betterhrbust.feature.ai.AiSettingsBottomSheet
 import com.glassous.betterhrbust.feature.portal.PortalArticleSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,6 +139,9 @@ fun MineScreen(
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<PersonalInfo?>(null) }
+    // 证件照只保留在内存中（不落库）；取不到时退回姓名首字
+    var avatar by remember { mutableStateOf<ImageBitmap?>(null) }
+    var avatarLoading by remember { mutableStateOf(false) }
     // 公告取自教务处门户（columnId=354）；academic 的「教学运行公告」源站内容恒为空
     var notices by remember { mutableStateOf<List<PortalListItem>>(emptyList()) }
     var noticeTotal by remember { mutableStateOf(0) }
@@ -182,13 +192,37 @@ fun MineScreen(
         )
     }
 
+    /** 证件照解码放到后台线程；失败静默保留姓名首字占位 */
+    fun loadAvatar(photoUrl: String = "") {
+        if (avatarLoading) return
+        avatarLoading = true
+        coroutineScope.launch {
+            try {
+                academicRepo.getStudentPhoto(photoUrl).collect { res ->
+                    if (res is Resource.Success) {
+                        val decoded = withContext(Dispatchers.Default) {
+                            BitmapFactory.decodeByteArray(res.data, 0, res.data.size)?.asImageBitmap()
+                        }
+                        if (decoded != null) avatar = decoded
+                    }
+                }
+            } catch (_: AccountSwitchedException) {
+            } finally {
+                avatarLoading = false
+            }
+        }
+    }
+
     fun loadCache() {
         val currentPrefs = prefs
         coroutineScope.launch {
             try {
                 if (currentPrefs != null && currentPrefs.username.isNotEmpty()) {
                     academicRepo.getPersonalInfo(currentPrefs.username, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) profile = res.data
+                        if (res is Resource.Success) {
+                            profile = res.data
+                            if (avatar == null) loadAvatar(res.data.photoUrl)
+                        }
                     }
                 }
             } catch (_: AccountSwitchedException) {
@@ -260,6 +294,7 @@ fun MineScreen(
             if (fromPullDown) isRefreshing = true
             // 门户公告与教务同步互不影响：先并行拉取，避免等待 syncAll 结束后才更新卡片
             loadNotices(force = fromPullDown)
+            if (fromPullDown) loadAvatar(profile?.photoUrl.orEmpty())
             try {
                 val outcome = syncManager.syncAll(manual = true)
                 syncMessage = outcome.message
@@ -276,6 +311,12 @@ fun MineScreen(
 
     LaunchedEffect(prefs?.username, prefs?.lastFullSyncDate) {
         loadCache()
+    }
+
+    // 切号时先清空旧照片，再按新账号重新拉取（档案里的照片地址来自学籍页，仓库层会兜底解析）
+    LaunchedEffect(prefs?.username) {
+        avatar = null
+        if (!prefs?.username.isNullOrBlank()) loadAvatar(profile?.photoUrl.orEmpty())
     }
 
     LaunchedEffect(Unit) {
@@ -372,13 +413,25 @@ fun MineScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(56.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = profile?.realName?.firstOrNull()?.toString() ?: "学",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary
+                                    val photo = avatar
+                                    if (photo != null) {
+                                        Image(
+                                            bitmap = photo,
+                                            contentDescription = profile?.realName
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { "$it 证件照" } ?: "证件照",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
+                                    } else {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = profile?.realName?.firstOrNull()?.toString() ?: "学",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.width(16.dp))

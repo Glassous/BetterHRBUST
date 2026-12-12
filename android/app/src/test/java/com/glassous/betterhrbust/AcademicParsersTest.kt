@@ -250,6 +250,8 @@ class AcademicParsersTest {
         assertTrue("College should be extracted", info.college.isNotEmpty())
         assertTrue("Major should be extracted", info.major.isNotEmpty())
         assertEquals("在籍（注册）", info.status)
+        // 证件照地址只能从学籍页解析（userid 是加密串，不能自行拼接）
+        assertTrue("Photo url should be extracted", info.photoUrl.contains("loadphoto_added.jsdo"))
     }
 
     @Test

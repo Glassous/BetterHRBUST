@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.profile
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -26,7 +31,9 @@ import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +52,30 @@ fun ProfileScreen(
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<PersonalInfo?>(null) }
+    // 证件照只保留在内存中（不落库）；取不到时退回默认头像图标
+    var avatar by remember { mutableStateOf<ImageBitmap?>(null) }
+    var avatarLoading by remember { mutableStateOf(false) }
+
+    /** 照片地址来自学籍页 `<img src>`；[photoUrl] 为空时由仓库层重新解析档案页 */
+    fun loadAvatar(photoUrl: String = "") {
+        if (avatarLoading) return
+        avatarLoading = true
+        coroutineScope.launch {
+            try {
+                academicRepo.getStudentPhoto(photoUrl).collect { res ->
+                    if (res is Resource.Success) {
+                        val decoded = withContext(Dispatchers.Default) {
+                            BitmapFactory.decodeByteArray(res.data, 0, res.data.size)?.asImageBitmap()
+                        }
+                        if (decoded != null) avatar = decoded
+                    }
+                }
+            } catch (_: AccountSwitchedException) {
+            } finally {
+                avatarLoading = false
+            }
+        }
+    }
 
     /** 读取本地缓存（离线只读，不联网） */
     fun loadCache() {
@@ -54,6 +85,7 @@ fun ProfileScreen(
                 academicRepo.getPersonalInfo(currentPrefs.username, cacheOnly = true).collect { res ->
                     if (res is Resource.Success) {
                         profile = res.data
+                        if (avatar == null) loadAvatar(res.data.photoUrl)
                     }
                 }
             } catch (switched: AccountSwitchedException) {
@@ -72,6 +104,7 @@ fun ProfileScreen(
                     authRepo.markSessionExpired(true)
                 } else {
                     loadCache()
+                    loadAvatar(profile?.photoUrl.orEmpty())
                 }
             } finally {
                 isRefreshing = false
@@ -138,13 +171,23 @@ fun ProfileScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(72.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.AccountCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(52.dp)
+                                    val photo = avatar
+                                    if (photo != null) {
+                                        Image(
+                                            bitmap = photo,
+                                            contentDescription = "学生照片",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
+                                    } else {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.AccountCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(52.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.width(18.dp))
