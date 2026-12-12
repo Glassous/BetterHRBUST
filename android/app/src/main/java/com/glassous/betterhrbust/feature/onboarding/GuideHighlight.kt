@@ -1,11 +1,13 @@
 package com.glassous.betterhrbust.feature.onboarding
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
@@ -65,6 +67,7 @@ internal class GuideSpotlight(val blocking: Boolean) {
     var hint by mutableStateOf<String?>(null)
     var origin by mutableStateOf(Offset.Zero)
     var bottom by mutableStateOf(0)
+    var width by mutableStateOf(0)
     val path = Path().apply { fillType = PathFillType.NonZero }
     val focus = Animatable(0f)
     val feedback = Animatable(1f)
@@ -89,7 +92,18 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
     val rim = remember(glow) {
         Brush.linearGradient(listOf(glow, Color.White, glow, Color.White))
     }
-    val firstTarget = spot.targets.keys.firstOrNull()
+    // Keep a continuous background across steps, including the few frames between
+    // disposing the old target and positioning the next one in a scrolling list.
+    val firstTarget by remember(spot) { derivedStateOf { spot.targets.keys.firstOrNull() } }
+    val opacity by animateFloatAsState(
+        targetValue = when {
+            firstTarget == null -> 0.22f
+            spot.blocking -> 0.68f
+            else -> 0.55f
+        },
+        animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.StandardEasing),
+        label = "guideScrim"
+    )
     LaunchedEffect(spot, firstTarget) {
         if (firstTarget == null) return@LaunchedEffect
         spot.focus.snapTo(0f)
@@ -114,6 +128,7 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
     }
     return onGloballyPositioned {
         spot.origin = it.positionInRoot()
+        spot.width = it.size.width
         spot.bottom = spot.origin.y.toInt() + it.size.height
     }.pointerInput(spot) {
         awaitPointerEventScope {
@@ -126,7 +141,10 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
         }
     }.drawWithContent {
         drawContent()
-        if (spot.targets.isEmpty()) return@drawWithContent
+        if (spot.targets.isEmpty()) {
+            drawRect(Color.Black.copy(alpha = opacity))
+            return@drawWithContent
+        }
         val focus = spot.focus.value
         val margin = (3f + 18f * (1f - focus)).dp.toPx()
         spot.path.rewind()
@@ -136,8 +154,7 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
             spot.path.addRoundRect(RoundRect(rect.inflate(margin), CornerRadius(radius)))
         }
         clipPath(spot.path, ClipOp.Difference) {
-            val opacity = if (spot.blocking) 0.68f else 0.55f
-            drawRect(Color.Black.copy(alpha = opacity * focus))
+            drawRect(Color.Black.copy(alpha = opacity))
             drawPath(spot.path, glow.copy(alpha = 0.12f * focus), style = Stroke(16.dp.toPx()))
             drawPath(spot.path, rim, alpha = focus, style = Stroke(4.dp.toPx()))
             if (spot.blocking) {
@@ -172,6 +189,9 @@ internal fun SpotlightShield(spot: GuideSpotlight, modifier: Modifier) {
             Row(
                 modifier = Modifier.graphicsLayer {
                     alpha = spot.focus.value
+                    val target = spot.targets.values.firstOrNull()
+                    val direction = if (target != null && target.top > size.height + 30.dp.toPx()) -1 else 1
+                    translationY = direction * (1f - spot.focus.value) * 12.dp.toPx()
                     val press = kotlin.math.sin(spot.gesture.value * kotlin.math.PI).toFloat()
                     scaleX = 0.88f + 0.12f * spot.focus.value - 0.04f * press
                     scaleY = scaleX
@@ -180,7 +200,9 @@ internal fun SpotlightShield(spot: GuideSpotlight, modifier: Modifier) {
                     val above = target.top > size.height + 30.dp.toPx()
                     val tip = if (above) size.height else 0f
                     val direction = if (above) 1f else -1f
-                    val x = size.width / 2
+                    val bubbleLeft = (target.center.x - size.width / 2)
+                        .coerceIn(0f, (spot.width - size.width).coerceAtLeast(0f))
+                    val x = (target.center.x - bubbleLeft).coerceIn(size.width * 0.22f, size.width * 0.78f)
                     arrow.rewind()
                     arrow.moveTo(x - 8.dp.toPx(), tip - direction * 2.dp.toPx())
                     arrow.lineTo(x + 8.dp.toPx(), tip - direction * 2.dp.toPx())
@@ -194,7 +216,7 @@ internal fun SpotlightShield(spot: GuideSpotlight, modifier: Modifier) {
                 Icon(Icons.Outlined.TouchApp, null, tint = ink, modifier = Modifier.size(22.dp).graphicsLayer {
                     translationY = 3.dp.toPx() * kotlin.math.sin(spot.gesture.value * kotlin.math.PI).toFloat()
                 })
-                Text("点这里", Modifier.padding(start = 5.dp), color = ink,
+                Text("点击亮区", Modifier.padding(start = 5.dp), color = ink,
                     style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }

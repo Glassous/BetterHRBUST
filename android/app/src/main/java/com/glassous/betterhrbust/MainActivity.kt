@@ -1593,7 +1593,7 @@ internal fun MainPagerScreen(
     }
     suspend fun moveToGuideTab(destination: Int) {
         val distance = destination - pagerState.currentPage
-        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+        if (!animationsEnabled || powerManager?.isPowerSaveMode == true || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
             pagerState.scrollToPage(destination)
         } else if (distance in -1..1) {
             pagerState.animateScrollToPage(destination, animationSpec = tween(AppMotion.ScreenMillis, easing = AppMotion.StandardEasing))
@@ -1621,7 +1621,7 @@ internal fun MainPagerScreen(
         if (finished) {
             tabIndex = if (wasReplay) TopLevelDestination.MINE.ordinal else TopLevelDestination.DASHBOARD.ordinal
             if (!wasReplay) resetDashboard++
-            pagerState.scrollToPage(tabIndex)
+            moveToGuideTab(tabIndex)
             celebrating = GuideCelebrationTimeline.shouldPlayCelebration(
                 powerSavingMode = !animationsEnabled,
                 systemPowerSave = powerManager?.isPowerSaveMode == true,
@@ -1883,7 +1883,7 @@ internal fun MainPagerScreen(
                             active = index == tab,
                             pointer = false,
                             shape = AppShapes.Pill,
-                            awaitingTap = entryTab != null
+                            awaitingTap = true
                         )
                     }
                 },

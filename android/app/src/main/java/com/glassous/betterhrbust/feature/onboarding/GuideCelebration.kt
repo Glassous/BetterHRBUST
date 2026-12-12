@@ -6,10 +6,7 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -21,11 +18,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -89,7 +90,7 @@ private val CometFlightEasing = CubicBezierEasing(0.32f, 0.0f, 0.22f, 1.0f)
  * 新手导览完成庆祝动效的统一时间轴与纯数学曲线（总时长 3800ms）。
  *
  * 所有视觉阶段均由同一 `elapsedMs` 派生，保证背景、光晕、粒子、角色动画、文字错峰
- * 与星光回流零漂移同步，且纯函数可直接进行 JVM 单元测试。
+ * 与星光回流按同一时间轴播放，且纯函数可直接进行 JVM 单元测试。
  */
 internal object GuideCelebrationTimeline {
     const val TOTAL_DURATION_MS = 3800
@@ -352,7 +353,7 @@ internal object GuideCelebrationTimeline {
 }
 
 /**
- * 新手导览完成全屏庆祝浮层（总时长 3800ms，单主时钟零漂移）。
+ * 新手导览完成全屏庆祝浮层（总时长 3800ms，统一播放时钟）。
  *
  * - 全屏指针盾在 `PointerEventPass.Initial` 消费所有触摸，轻触抬手或按返回键即刻安全跳过，零穿透下层页面；
  * - 不对父级语义树调用 `clearAndSetSemantics`，保持底层无障碍与自动化测试兼容；
@@ -365,7 +366,8 @@ internal fun GuideCelebration(
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalDarkTheme.current
-    val masterProgress = remember { Animatable(0f) }
+    val elapsed = remember { mutableFloatStateOf(0f) }
+    var mascotReady by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf(false) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestOnAiEntryPulse by rememberUpdatedState(onAiEntryPulse)
@@ -378,14 +380,19 @@ internal fun GuideCelebration(
 
     BackHandler(onBack = ::dismissOnce)
 
+    // AnimatedImageDrawable plays in real time. A scaled Compose tween would cut the
+    // animation short at 0.5x or leave the mascot frozen at 2x. Zero scale is gated by the host.
     LaunchedEffect(Unit) {
-        masterProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(
-                durationMillis = GuideCelebrationTimeline.TOTAL_DURATION_MS,
-                easing = LinearEasing,
-            ),
-        )
+        val start = withFrameNanos { it }
+        var pausedMs = 0f
+        while (elapsed.floatValue < GuideCelebrationTimeline.TOTAL_DURATION_MS) {
+            val wallMs = withFrameNanos { (it - start) / 1_000_000f }
+            if (!mascotReady) {
+                // Keep the entrance glow moving while the decoder warms up, but never stall on I/O.
+                pausedMs = (wallMs - GuideCelebrationTimeline.MASCOT_START_MS).coerceIn(0f, 500f)
+            }
+            elapsed.floatValue = wallMs - pausedMs
+        }
         dismissOnce()
     }
 
@@ -393,8 +400,8 @@ internal fun GuideCelebration(
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var mascotCenterInRoot by remember { mutableStateOf<Offset?>(null) }
 
-    val elapsedMsProvider = remember(masterProgress) {
-        { masterProgress.value * GuideCelebrationTimeline.TOTAL_DURATION_MS }
+    val elapsedMsProvider = remember(elapsed) {
+        { elapsed.floatValue }
     }
 
     val targetAnchorLocal = remember(aiEntryAnchorInRoot, containerOriginInRoot, containerSize) {
@@ -484,11 +491,12 @@ internal fun GuideCelebration(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 28.dp),
+            modifier = Modifier.padding(horizontal = 22.dp),
         ) {
             MascotAnimation(
                 elapsedMsProvider = elapsedMsProvider,
                 onCenterInRootMeasured = { mascotCenterInRoot = it },
+                onReady = { mascotReady = true },
             )
             Spacer(Modifier.height(22.dp))
             CelebrationMessage(elapsedMsProvider = elapsedMsProvider)
@@ -848,6 +856,7 @@ private fun CelebrationParticles(
 private fun MascotAnimation(
     elapsedMsProvider: () -> Float,
     onCenterInRootMeasured: (Offset) -> Unit,
+    onReady: () -> Unit,
 ) {
     val context = LocalContext.current
     val latestOnMeasured by rememberUpdatedState(onCenterInRootMeasured)
@@ -876,6 +885,9 @@ private fun MascotAnimation(
         }
     }
 
+    LaunchedEffect(decodeState) {
+        if (decodeState !is MascotDecodeResult.Loading) onReady()
+    }
     val readyDrawable = (decodeState as? MascotDecodeResult.Ready)?.drawable
     DisposableEffect(readyDrawable) {
         onDispose {
@@ -893,7 +905,8 @@ private fun MascotAnimation(
 
     Box(
         modifier = Modifier
-            .size(248.dp)
+            .sizeIn(maxWidth = 248.dp, maxHeight = 248.dp)
+            .aspectRatio(1f)
             .onGloballyPositioned { coords ->
                 if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
                     val pos = coords.positionInRoot()
@@ -973,6 +986,7 @@ private fun CelebrationMessage(
     elapsedMsProvider: () -> Float,
 ) {
     val colors = MaterialTheme.colorScheme
+    val titleSize = minOf(30f, 48f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp
     val titleChars = remember { CELEBRATION_TITLE.map { it.toString() } }
 
     Column(
@@ -991,8 +1005,8 @@ private fun CelebrationMessage(
             titleChars.forEachIndexed { index, ch ->
                 Text(
                     text = ch,
-                    fontSize = 30.sp,
-                    lineHeight = 38.sp,
+                    fontSize = titleSize,
+                    lineHeight = titleSize * 1.25f,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.4.sp,
                     color = colors.onSurface,
@@ -1002,7 +1016,11 @@ private fun CelebrationMessage(
                             charIndex = index,
                         )
                         alpha = p
-                        translationY = 10.dp.toPx() * (1f - p)
+                        // A soft staggered landing as each glyph reaches the baseline.
+                        val lift = kotlin.math.sin(p * Math.PI).toFloat()
+                        translationY = (14f * (1f - p) - 6f * lift).dp.toPx()
+                        scaleX = 0.94f + 0.06f * p + 0.055f * lift
+                        scaleY = scaleX
                     },
                 )
             }
