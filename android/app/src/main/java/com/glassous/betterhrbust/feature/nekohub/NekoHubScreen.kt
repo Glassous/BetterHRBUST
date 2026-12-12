@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.nekohub
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import android.annotation.SuppressLint
@@ -206,6 +207,9 @@ fun NekoHubScreen(
     var progress by remember { mutableIntStateOf(0) }
     var initialLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    GuideHint(GuidePage.NEKOHUB, if (loadError == null) {
+        "可浏览学习资料，按需在站内登录并验证学生身份。点左上角关闭。"
+    } else "社区暂时无法打开，可重试或直接继续导览。")
     var canGoBack by remember { mutableStateOf(false) }
     // 网页回报的外壳返回按钮可见性；默认显示，旧版网页未回报时保持现状。
     var shellBackVisible by remember { mutableStateOf(true) }

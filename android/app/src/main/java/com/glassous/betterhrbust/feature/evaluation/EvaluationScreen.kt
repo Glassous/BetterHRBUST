@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.evaluation
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
@@ -112,6 +113,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
             }
         }
     }
+    GuideHint(GuidePage.EVALUATION, "点「刷新列表」查看待评课程。填写和提交都由你决定。")
     LaunchedEffect(Unit) { refresh() }
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()

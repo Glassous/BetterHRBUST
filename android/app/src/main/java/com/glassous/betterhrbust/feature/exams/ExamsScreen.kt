@@ -57,12 +57,14 @@ fun ExamsScreen(
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
-    var examList by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
-    var cacheError by remember { mutableStateOf("") }
+    var examList by remember(prefs?.studentId) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var cacheLoaded by remember(prefs?.studentId) { mutableStateOf(false) }
+    var cacheError by remember(prefs?.studentId) { mutableStateOf("") }
     val syncReport by syncManager.report.collectAsState()
     val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
         ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.EXAMS)
     val emptyReason = syncFailure?.reason ?: cacheError
+    val readingCache = prefs == null || (!prefs?.studentId.isNullOrBlank() && !cacheLoaded && emptyReason.isBlank())
 
     /** 读取本地缓存（离线只读，不联网） */
     fun loadCache() {
@@ -73,6 +75,7 @@ fun ExamsScreen(
                     when (res) {
                         is Resource.Success -> {
                             examList = res.data
+                            cacheLoaded = true
                             cacheError = ""
                         }
                         is Resource.Error -> cacheError = res.message
@@ -138,15 +141,17 @@ fun ExamsScreen(
         ) {
             GuideHint(GuidePage.EXAMS, when {
                 isRefreshing || isSyncing -> "正在同步考试安排…"
+                readingCache -> "正在读取考试日程…"
+                emptyReason.isNotBlank() -> "考试日程读取失败，可下拉重试。"
                 examList.isEmpty() -> "目前没有待考安排，考试公布后可在这里查看。"
                 upcomingExams.isEmpty() -> "本期考试已结束，可在下方查看历史考试。"
                 else -> null
             })
-            if (examList.isEmpty() && (isRefreshing || isSyncing)) {
+            if (examList.isEmpty() && (isRefreshing || isSyncing || readingCache)) {
                 LoadingView(message = "正在获取考试安排...")
             } else if (examList.isEmpty()) {
                 EmptyView(
-                    title = "暂无考试安排",
+                    title = if (emptyReason.isBlank()) "暂无考试安排" else "考试日程读取失败",
                     description = emptyReason.ifEmpty { "教务系统目前未公布您的考试日程" }
                 )
             } else {

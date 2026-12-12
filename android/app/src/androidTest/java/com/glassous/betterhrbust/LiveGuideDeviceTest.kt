@@ -109,6 +109,7 @@ class LiveGuideDeviceTest {
                     screenshot("07-widget-highlight.png")
                     click("下一步")
                     waitFor("允许「闹钟和提醒」")
+                    waitFor("未添加桌面课表，可跳过")
                     waitFor("尚未允许闹钟和提醒", scroll = true)
                     screenshot("08-exact-alarm-highlight.png")
                     click("课表组件准点更新", scroll = true)
@@ -123,6 +124,7 @@ class LiveGuideDeviceTest {
                     click("Allow setting alarms and reminders", scroll = true)
                     shell("input keyevent KEYCODE_BACK")
                     waitFor("已允许闹钟和提醒", scroll = true)
+                    waitFor("外观与提醒 → 上课提示")
                     screenshot("06-return-with-permission.png")
                     click("下一步")
                     waitFor("学业概览")
@@ -141,7 +143,9 @@ class LiveGuideDeviceTest {
                     waitFor("点击「教学评价助手」")
                     click("教学评价助手", scroll = true)
                     waitFor("刷新列表")
+                    waitFor("填写和提交都由你决定")
                     shell("input keyevent KEYCODE_BACK")
+                    waitFor("以后从「我的 → 教务工具」进入教学评价助手")
                     waitFor("下一步", exact = true)
                     click("下一步")
                     waitFor("点击底栏的「概览」")
@@ -154,6 +158,7 @@ class LiveGuideDeviceTest {
                     waitFor("关闭 NekoHub", exact = true)
                     tap("关闭 NekoHub")
                     waitForDisappearance("关闭 NekoHub")
+                    waitFor("我的 → 资料查找")
                     waitFor("概览", exact = true)
                     waitFor("下一步", exact = true)
                     click("下一步")
@@ -168,6 +173,7 @@ class LiveGuideDeviceTest {
                     waitFor("测试连接", scroll = true)
                     shell("input keyevent KEYCODE_BACK")
                     waitFor("下一步", exact = true)
+                    waitFor("从导航栏的 AI 按钮打开教务助手")
                     click("下一步")
                     waitFor("清理离线缓存")
                     click("结束导览")
@@ -192,7 +198,7 @@ class LiveGuideDeviceTest {
                     waitFor("查看当前学期")
                     for (prompt in listOf(
                         "然后在桌面启动器中确认",
-                        "允许「闹钟和提醒」",
+                        "已允许「闹钟和提醒」",
                         "可按学期筛选成绩",
                         "目前没有待考安排",
                         "点击底栏的「我的」",
@@ -302,6 +308,9 @@ class LiveGuideDeviceTest {
         var stableSince = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() < deadline) {
             val bounds = Rect()
+            // The guide panel can change height while the new hint slides in.
+            // Observe fresh screen bounds, not a cached position from the previous step.
+            if (android.os.Build.VERSION.SDK_INT >= 34) ui.clearCache()
             val node = find(label, exact = true)
             node?.getBoundsInScreen(bounds)
             if (bounds != previous) {

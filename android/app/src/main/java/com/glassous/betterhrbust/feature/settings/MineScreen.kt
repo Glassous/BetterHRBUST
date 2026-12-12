@@ -27,6 +27,8 @@ import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
+import com.glassous.betterhrbust.feature.onboarding.GuideProgress
+import com.glassous.betterhrbust.feature.onboarding.LocalSpotlight
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.compose.ui.MotionDurationScale
@@ -189,6 +191,7 @@ internal fun MineScreen(
     val settingsList = rememberLazyListState()
     val evaluationRow = remember { BringIntoViewRequester() }
     val aiSettingsRow = remember { BringIntoViewRequester() }
+    val widgetRow = remember { BringIntoViewRequester() }
     val exactAlarmRow = remember { BringIntoViewRequester() }
     val clearCacheRow = remember { BringIntoViewRequester() }
     val widgetManager = remember(context) { AppWidgetManager.getInstance(context) }
@@ -290,6 +293,7 @@ internal fun MineScreen(
             else -> Unit
         }
         val targetRow = when (guidePage) {
+            GuidePage.WIDGET -> widgetRow
             GuidePage.WIDGET_UPDATE -> exactAlarmRow
             GuidePage.PRIVACY -> clearCacheRow
             GuidePage.EVALUATION -> evaluationRow
@@ -311,21 +315,24 @@ internal fun MineScreen(
 
     GuideHint(GuidePage.WIDGET, when {
         pinnedCount > 0 -> "桌面已有课表组件，可以直接继续。"
-        !widgetManager.isRequestPinAppWidgetSupported -> "长按桌面空白处，在小组件中选择 BetterHRBUST 课表。"
+        !widgetManager.isRequestPinAppWidgetSupported -> pinHelp
         pinRequested -> "请在桌面确认添加。若未出现提示，可长按桌面手动添加。"
         else -> null
     })
-    GuideHint(GuidePage.WIDGET_UPDATE, when {
-        Build.VERSION.SDK_INT < 31 -> "当前系统支持准点更新，可以直接继续。"
-        exactAlarmAllowed -> "已允许「闹钟和提醒」，课表组件可准点更新。"
-        else -> null
-    })
+    GuideHint(GuidePage.WIDGET_UPDATE, GuideProgress.widgetUpdateHint(
+        hasWidget = pinnedCount > 0,
+        needsPermission = Build.VERSION.SDK_INT >= 31,
+        allowed = exactAlarmAllowed
+    ))
+    GuideHint(GuidePage.AI, if (aiSettings.apiKeyConfigured && LocalSpotlight.current?.blocking == true) {
+        "已保存 API Key。可点击「AI 模型设置」测试连接，或直接跳过。"
+    } else null)
 
     if (showAiSettingsSheet) {
         AiSettingsBottomSheet(
             settings = aiSettings,
             showLoginAssist = true,
-            highlightApiKey = guidePage == GuidePage.AI,
+            highlightApiKey = guidePage == GuidePage.AI && !aiSettings.apiKeyConfigured,
             readApiKey = { aiConfigStore.readApiKey() },
             onDismiss = { showAiSettingsSheet = false },
             onSave = { apiKey, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
@@ -1046,8 +1053,9 @@ internal fun MineScreen(
                             val manualPinInstructions = pinHelp
                             MineActionRow(
                                 icon = Icons.Default.CalendarMonth,
-                                title = "添加到桌面",
-                                modifier = Modifier.guideHighlight(GuidePage.WIDGET),
+                                title = if (guidePage == GuidePage.WIDGET && pinnedCount > 0) "已添加到桌面" else "添加到桌面",
+                                enabled = GuideProgress.canAddWidget(guidePage, pinnedCount, pinRequested),
+                                modifier = Modifier.bringIntoViewRequester(widgetRow).guideHighlight(GuidePage.WIDGET),
                                 subtitle = when {
                                     pinnedCount > 0 -> "桌面已有 ${pinnedCount} 个课表组件"
                                     !pinSupported -> manualPinInstructions
@@ -1068,6 +1076,7 @@ internal fun MineScreen(
                             MineActionRow(
                                 icon = Icons.Default.Alarm,
                                 title = "课表组件准点更新",
+                                enabled = !exactAlarmAllowed,
                                 subtitle = when {
                                     Build.VERSION.SDK_INT < 31 -> "当前 Android 版本可直接安排准点更新"
                                     exactAlarmAllowed -> "已允许闹钟和提醒，已添加的组件可安排准点刷新"
@@ -1482,7 +1491,8 @@ private fun MineActionRow(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconContainerColor: Color? = null,
     iconTint: Color? = null,
-    sharedOrigin: SecondarySharedOrigin? = null
+    sharedOrigin: SecondarySharedOrigin? = null,
+    enabled: Boolean = true
 ) {
     val isError = tint == MaterialTheme.colorScheme.error
     val resolvedContainer = iconContainerColor ?: if (isError) {
@@ -1502,7 +1512,7 @@ private fun MineActionRow(
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 2.dp)
                 .clip(AppShapes.InnerCard)
-                .pressClickable(pressedScale = 0.985f, onClick = onClick)
+                .pressClickable(pressedScale = 0.985f, enabled = enabled, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1535,12 +1545,14 @@ private fun MineActionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+            if (enabled) {
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 

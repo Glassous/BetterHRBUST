@@ -26,6 +26,22 @@ class GuideProgressTest {
         assertEquals(GuideProgress.COMPLETE, GuideProgress.afterNext(count - 1, count))
     }
 
+    @Test fun widgetGuideAvoidsDuplicateRequestsAndKeepsRegularSettingsAvailable() {
+        assertTrue(GuideProgress.canAddWidget(GuidePage.WIDGET, pinnedCount = 0, pending = false))
+        assertFalse(GuideProgress.canAddWidget(GuidePage.WIDGET, pinnedCount = 0, pending = true))
+        assertFalse(GuideProgress.canAddWidget(GuidePage.WIDGET, pinnedCount = 1, pending = false))
+        assertTrue(GuideProgress.canAddWidget(null, pinnedCount = 1, pending = false))
+    }
+
+    @Test fun exactAlarmGuidanceDistinguishesSkippedWidgetsAndSystemPermission() {
+        assertTrue(GuideProgress.widgetUpdateHint(false, true, false)!!.contains("可跳过"))
+        assertNull(GuideProgress.widgetUpdateHint(true, true, false))
+        for (hasWidget in listOf(false, true)) {
+            assertTrue(GuideProgress.widgetUpdateHint(hasWidget, true, true)!!.contains("已允许"))
+            assertTrue(GuideProgress.widgetUpdateHint(hasWidget, false, true)!!.contains("无需额外授权"))
+        }
+    }
+
     @Test fun allFeaturePagesRemainInFirstRunWalkthrough() {
         assertEquals(
             listOf("TIMETABLE", "WIDGET", "WIDGET_UPDATE", "SCORES", "EXAMS", "EVALUATION", "NEKOHUB", "AI", "PRIVACY"),

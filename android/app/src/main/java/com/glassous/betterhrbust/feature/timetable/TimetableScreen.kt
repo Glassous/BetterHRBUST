@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
@@ -185,6 +186,11 @@ fun TimetableScreen(
     val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
         ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.TIMETABLE)
     val emptyReason = syncFailure?.reason ?: cacheError
+    GuideHint(GuidePage.TIMETABLE, when {
+        isRefreshing || isSyncing -> "正在同步教务数据…"
+        emptyReason.isNotBlank() -> "课表读取失败，可下拉重试。"
+        else -> null
+    })
 
     val studentId = prefs?.studentId.orEmpty()
     val timetableOverrides by remember(studentId) {
@@ -820,7 +826,7 @@ fun TimetableScreen(
                         result == null && (isRefreshing || isSyncing || prefs == null) -> LoadingView(message = "正在加载课表...")
                         result == null -> EmptyView(
                             title = "暂无课表数据",
-                            description = emptyReason.ifEmpty { "请下拉或使用「更多」页首行按钮手动刷新数据" }
+                            description = emptyReason.ifEmpty { "请下拉刷新课表" }
                         )
                         isHolidayEgg && !showSemesterTimetable -> Box(
                             modifier = Modifier

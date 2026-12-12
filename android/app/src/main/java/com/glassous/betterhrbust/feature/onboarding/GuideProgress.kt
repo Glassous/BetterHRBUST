@@ -10,6 +10,16 @@ internal object GuideProgress {
     fun needsInitialSync(step: Int?, date: String, accepted: Boolean, running: Boolean): Boolean =
         step == 0 && !accepted && (date.isBlank() || running)
 
+    fun canAddWidget(page: GuidePage?, pinnedCount: Int, pending: Boolean): Boolean =
+        !pending && (page != GuidePage.WIDGET || pinnedCount == 0)
+
+    fun widgetUpdateHint(hasWidget: Boolean, needsPermission: Boolean, allowed: Boolean): String? = when {
+        !needsPermission -> "当前系统无需额外授权。课前通知请在「外观与提醒 → 上课提示」设置。"
+        allowed -> "已允许「闹钟和提醒」。课前通知请在「外观与提醒 → 上课提示」设置。"
+        !hasWidget -> "未添加桌面课表，可跳过。允许「闹钟和提醒」可让组件准点刷新。"
+        else -> null
+    }
+
     fun afterNext(page: Int, count: Int): Int = if (page >= count - 1) COMPLETE else page + 1
 }
 

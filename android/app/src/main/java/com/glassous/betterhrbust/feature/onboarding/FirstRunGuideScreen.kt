@@ -46,15 +46,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val GuidePage.hint: String get() = when (this) {
-    GuidePage.TIMETABLE -> "点周次查看当前学期，试试用右侧的「日」看一天的课。"
+    GuidePage.TIMETABLE -> "点周次查看当前学期，右侧切换周／日视图，下拉可同步。"
     GuidePage.WIDGET -> "点「添加到桌面」，然后在桌面启动器中确认。"
-    GuidePage.WIDGET_UPDATE -> "允许「闹钟和提醒」，让桌面课表准点刷新。"
-    GuidePage.SCORES -> "上方是学业概览。下滑可按学期筛选成绩。"
+    GuidePage.WIDGET_UPDATE -> "允许「闹钟和提醒」，桌面课表可在下课和午夜准点刷新。"
+    GuidePage.SCORES -> "下方可按学期筛选成绩，点课程看详情。"
     GuidePage.EXAMS -> "查看待考安排，卡片上有考试时间、地点和倒计时。"
-    GuidePage.EVALUATION -> "你可以先查看待评课程，再自行填写和提交评价。"
-    GuidePage.NEKOHUB -> "在社区浏览学习资料，点左上角关闭即可返回。"
-    GuidePage.AI -> "以后可在「我的」里修改密钥或测试连接。"
-    GuidePage.PRIVACY -> "课表、成绩等教务缓存保存在本机。AI 请求发送至所选服务。"
+    GuidePage.EVALUATION -> "以后从「我的 → 教务工具」进入教学评价助手。"
+    GuidePage.NEKOHUB -> "「概览」可重进社区。「我的 → 资料查找」还能搜历年试卷。"
+    GuidePage.AI -> "从导航栏的 AI 按钮打开教务助手，可对话或识别调课通知。"
+    GuidePage.PRIVACY -> "课表、成绩等教务缓存保存在本机。AI 输入发往所选服务。可在「我的」重看导览。"
 }
 
 private val GuidePage.title: String get() = when (this) {
@@ -65,7 +65,7 @@ private val GuidePage.title: String get() = when (this) {
     GuidePage.EXAMS -> "查看考试安排"
     GuidePage.EVALUATION -> "教学评价"
     GuidePage.NEKOHUB -> "探索 NekoHub"
-    GuidePage.AI -> "配置 DeepSeek"
+    GuidePage.AI -> "配置 AI 助手"
     GuidePage.PRIVACY -> "数据与隐私"
 }
 
@@ -76,7 +76,7 @@ private fun GuidePage.entryPrompt(visibleTab: Int, entered: Boolean): String {
     return when (this) {
         GuidePage.EVALUATION -> "点击「教学评价助手」，查看待评课程。"
         GuidePage.NEKOHUB -> "点击 NekoHub 卡片，进入校园社区。"
-        GuidePage.AI -> "点击「AI 模型设置」，填写 API Key。"
+        GuidePage.AI -> "点击「AI 模型设置」，可配置 DeepSeek 或兼容接口。"
         else -> hint
     }
 }

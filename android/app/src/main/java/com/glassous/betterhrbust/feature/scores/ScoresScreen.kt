@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.scores
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
@@ -91,6 +92,11 @@ fun ScoresScreen(
     val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
         ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.SCORES)
     val emptyReason = syncFailure?.reason ?: cacheError
+    GuideHint(GuidePage.SCORES, when {
+        isRefreshing || isSyncing -> "正在同步教务数据…"
+        emptyReason.isNotBlank() -> "成绩读取失败，可下拉重试。"
+        else -> null
+    })
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedSemester by remember { mutableStateOf("全部") } // 全部 或 "2024 春" 形式的学期标签
