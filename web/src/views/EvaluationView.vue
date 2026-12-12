@@ -6,10 +6,13 @@
         <UiButton size="sm" variant="outline" :loading="loading" :disabled="running" @click="loadTasks">
           刷新评价列表
         </UiButton>
-        <UiButton size="sm" variant="secondary" :disabled="!selected.length || loading || running" @click="loadTemplate">
+        <UiButton size="sm" variant="primary" :disabled="!selected.length || loading || running" @click="loadTemplate(true)">
+          一键评教
+        </UiButton>
+        <UiButton size="sm" variant="secondary" :disabled="!selected.length || loading || running" @click="loadTemplate()">
           读取问卷并配置
         </UiButton>
-        <UiButton size="sm" variant="primary" :disabled="!template || !selected.length || running || loading" @click="review">
+        <UiButton size="sm" variant="secondary" :disabled="!template || !selected.length || running || loading" @click="review">
           检查配置并开始批量提交
         </UiButton>
         <UiButton v-if="running" size="sm" variant="danger" @click="stopRequested = true">
@@ -54,7 +57,7 @@
             v-model="chosen"
             type="checkbox"
             :value="task.key"
-            :disabled="running || !task.pending || !task.url"
+            :disabled="loading || running || !task.pending || !task.url"
             :aria-label="'选择 ' + task.course"
             class="w-4 h-4 rounded border-[var(--border-strong)] accent-[var(--accent)] cursor-pointer disabled:cursor-not-allowed shrink-0"
           />
@@ -199,6 +202,7 @@ import {
   getEvaluationTasks,
   getEvaluationForm,
   evaluationBody,
+  quickEvaluationSettings,
   runEvaluationBatch,
   getEvaluationResult
 } from '@/services/academic/evaluation.js';
@@ -227,12 +231,20 @@ async function loadTasks() {
   finally { loading.value = false; if (!running.value) progress.value = {}; }
 }
 
-async function loadTemplate() {
+async function loadTemplate(quick = false) {
   if (!selected.value.length || loading.value || running.value) return;
   loading.value = true; error.value = '';
   try {
-    template.value = await getEvaluationForm(selected.value[0]);
-    ratings.value = template.value.groups.map(() => ''); comments.value = template.value.comments.map(() => '');
+    const form = await getEvaluationForm(selected.value[0]);
+    template.value = form;
+    ratings.value = form.groups.map(() => '');
+    comments.value = form.comments.map(() => '');
+    if (quick) {
+      const settings = quickEvaluationSettings(form);
+      ratings.value = settings.ratings;
+      comments.value = settings.comments;
+      confirming.value = true;
+    }
   } catch (err) { error.value = err.message; }
   finally { loading.value = false; }
 }

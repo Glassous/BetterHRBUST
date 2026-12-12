@@ -70,6 +70,14 @@ func CoreDependencies() []Dependency {
 func DesktopDependencies() []Dependency {
 	return []Dependency{
 		{
+			Name:        "Hrbust-Auto-Eva",
+			Module:      "github.com/Leisurelybear/Hrbust-Auto-Eva",
+			Version:     "1.8",
+			License:     "MIT",
+			URL:         "https://github.com/Leisurelybear/Hrbust-Auto-Eva",
+			Description: "感谢 Leisurelybear 提供教务问卷预填与自动评教的实现参考",
+		},
+		{
 			Name:        "mygo",
 			Module:      "github.com/egoist/mygo",
 			Version:     "v0.10.1",

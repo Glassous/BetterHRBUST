@@ -23,6 +23,17 @@ data class EvaluationOption(val value: String, val label: String)
 data class EvaluationQuestion(val name: String, val title: String, val options: List<EvaluationOption>)
 data class EvaluationComment(val name: String, val title: String, val maxLength: Int)
 data class EvaluationForm(val url: String, val action: String, val questions: List<EvaluationQuestion>, val comments: List<EvaluationComment>, val fields: List<Pair<String, String>>) {
+    fun quickSettings(): Pair<List<Int>, List<String>> {
+        val ratings = questions.map { question -> question.options.indexOfFirst { it.label == "优秀" } }.toMutableList()
+        require(-1 !in ratings) { "此问卷的评分选项不支持一键预填，请手动配置" }
+        // 参照 Hrbust-Auto-Eva 的评分组合，保留末项总评。
+        val goodQuestion = questions.dropLast(1).indexOfFirst { question -> question.options.any { it.label == "良好" } }
+        if (goodQuestion >= 0) ratings[goodQuestion] = questions[goodQuestion].options.indexOfFirst { it.label == "良好" }
+        val text = comments.map { "无" }
+        body(ratings, text)
+        return ratings to text
+    }
+
     fun signature() = questions.map { it.title to it.options.map { option -> option.label } } to comments.map { it.title }
     fun body(ratings: List<Int>, text: List<String>): String {
         require(ratings.size == questions.size && text.size == comments.size) { "配置与问卷项目数量不一致" }

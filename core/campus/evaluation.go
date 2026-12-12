@@ -506,6 +506,42 @@ func FindUniqueEvaluationTask(list []EvaluationTask, target EvaluationTask) (Eva
 	return matches[0], true, nil
 }
 
+// QuickEvaluationSettings 按问卷标签预填评分和评语，供提交前核对。
+func QuickEvaluationSettings(form EvaluationForm) (EvaluationSettings, error) {
+	settings := EvaluationSettings{
+		Ratings:  make([]int, len(form.Groups)),
+		Comments: make([]string, len(form.Comments)),
+	}
+	findOption := func(group EvaluationGroup, label string) int {
+		for i, option := range group.Options {
+			if option.Label == label {
+				return i
+			}
+		}
+		return -1
+	}
+	goodUsed := false
+	for i, group := range form.Groups {
+		excellent := findOption(group, "优秀")
+		if excellent < 0 {
+			return EvaluationSettings{}, errors.New("此问卷的评分选项不支持一键预填，请手动配置")
+		}
+		settings.Ratings[i] = excellent
+		// 参照 Hrbust-Auto-Eva 的评分组合，保留末项总评。
+		if good := findOption(group, "良好"); !goodUsed && i < len(form.Groups)-1 && good >= 0 {
+			settings.Ratings[i] = good
+			goodUsed = true
+		}
+	}
+	for i := range settings.Comments {
+		settings.Comments[i] = "无"
+	}
+	if _, err := BuildEvaluationBody(form, settings); err != nil {
+		return EvaluationSettings{}, err
+	}
+	return settings, nil
+}
+
 // BuildEvaluationBody 校验评价配置并生成对应表单编码（GBK 或 UTF-8）的请求体。
 func BuildEvaluationBody(form EvaluationForm, settings EvaluationSettings) (string, error) {
 	if len(settings.Ratings) != len(form.Groups) || len(settings.Comments) != len(form.Comments) {

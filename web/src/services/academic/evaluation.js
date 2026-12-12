@@ -104,6 +104,17 @@ function encodeGbk(value) {
   }
   return bytes.map(byte => byte === 32 ? '+' : /[A-Za-z0-9*_.-]/.test(String.fromCharCode(byte)) ? String.fromCharCode(byte) : '%' + byte.toString(16).toUpperCase().padStart(2, '0')).join('');
 }
+export function quickEvaluationSettings(form) {
+  const ratings = form.groups.map(group => String(group.options.findIndex(option => option.label === '优秀')));
+  if (ratings.includes('-1')) throw new Error('此问卷的评分选项不支持一键预填，请手动配置');
+  // 参照 Hrbust-Auto-Eva 的评分组合，保留末项总评，预览时可修改。
+  const goodGroup = form.groups.slice(0, -1).findIndex(group => group.options.some(option => option.label === '良好'));
+  if (goodGroup >= 0) ratings[goodGroup] = String(form.groups[goodGroup].options.findIndex(option => option.label === '良好'));
+  const settings = { ratings, comments: form.comments.map(() => '无') };
+  evaluationBody(form, settings);
+  return settings;
+}
+
 export function evaluationBody(form, settings) {
   if (settings.ratings.length !== form.groups.length || settings.comments.length !== form.comments.length) throw new Error('评价配置与问卷项目数量不一致');
   const fields = [...form.fields];
