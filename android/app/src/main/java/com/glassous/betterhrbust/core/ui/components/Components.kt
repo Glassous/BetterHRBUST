@@ -530,7 +530,8 @@ fun <T> SegmentedControl(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    liquidGlass: Boolean = false
+    liquidGlass: Boolean = false,
+    itemDecoration: (@Composable (T) -> Modifier)? = null
 ) {
     val contentBackdrop = if (liquidGlass) LocalPageContentBackdrop.current else null
     if (options.isNotEmpty() && contentBackdrop != null && liquidGlassSurfaceAvailable(contentBackdrop)) {
@@ -539,14 +540,16 @@ fun <T> SegmentedControl(
             selected = selected,
             onSelect = onSelect,
             modifier = modifier,
-            backdrop = contentBackdrop
+            backdrop = contentBackdrop,
+            itemDecoration = itemDecoration
         )
     } else {
         SolidSegmentedControl(
             options = options,
             selected = selected,
             onSelect = onSelect,
-            modifier = modifier
+            modifier = modifier,
+            itemDecoration = itemDecoration
         )
     }
 }
@@ -557,7 +560,8 @@ private fun <T> SolidSegmentedControl(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier,
+    itemDecoration: (@Composable (T) -> Modifier)?
 ) {
     Surface(
         modifier = modifier,
@@ -593,6 +597,7 @@ private fun <T> SolidSegmentedControl(
                     modifier = Modifier
                         // 等分轨道宽度：避免选项在轨道内被挤到左侧、右侧留白
                         .weight(1f)
+                        .then(itemDecoration?.invoke(value) ?: Modifier)
                         .clip(AppShapes.Pill)
                         .background(container)
                         .clickable { if (!isSelected) onSelect(value) }
@@ -638,8 +643,9 @@ private fun <T> GlassSegmentedControl(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop
+    modifier: Modifier,
+    backdrop: Backdrop,
+    itemDecoration: (@Composable (T) -> Modifier)?
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -855,6 +861,7 @@ private fun <T> GlassSegmentedControl(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .then(itemDecoration?.invoke(value) ?: Modifier)
                         .semantics {
                             role = Role.Tab
                             semanticsSelected = isSelected

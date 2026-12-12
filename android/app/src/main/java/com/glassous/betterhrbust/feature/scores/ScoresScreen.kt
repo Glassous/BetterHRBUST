@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.scores
 
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -85,6 +87,10 @@ fun ScoresScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
     var cacheError by remember { mutableStateOf("") }
+    val syncReport by syncManager.report.collectAsState()
+    val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
+        ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.SCORES)
+    val emptyReason = syncFailure?.reason ?: cacheError
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedSemester by remember { mutableStateOf("全部") } // 全部 或 "2024 春" 形式的学期标签
@@ -122,6 +128,11 @@ fun ScoresScreen(
 
     /** 手动全量刷新：会话失效时要求重新登录 */
     fun refreshAll() {
+        val snapshot = prefs
+        if (snapshot != null && syncFailure != null && !authRepo.isSessionExpired.value) {
+            syncManager.startAfterLogin(snapshot, setOf(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.SCORES))
+            return
+        }
         coroutineScope.launch {
             isRefreshing = true
             try {
@@ -255,6 +266,7 @@ fun ScoresScreen(
                     // 学业概览 + 可展开特色算法（M3E Tonal Hero 卡片）
                     item {
                         BentoAccentCard(
+                            modifier = Modifier.guideHighlight(GuidePage.SCORES),
                             containerColor = defaultTonalCardColor(),
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             shape = AppShapes.Hero,
@@ -414,7 +426,7 @@ fun ScoresScreen(
                                 ) {
                                     FilledTonalIconButton(
                                         onClick = { showFilterSheet = true },
-                                        modifier = Modifier.size(52.dp),
+                                        modifier = Modifier.size(52.dp).guideHighlight(GuidePage.SCORES),
                                         shape = AppShapes.InnerCard
                                     ) {
                                         Icon(
@@ -509,8 +521,8 @@ fun ScoresScreen(
                             EmptyView(
                                 title = "未找到成绩记录",
                                 // 仅当本地确实没有成绩缓存时才提示刷新引导，避免筛选无结果时误报
-                                description = if (dedupedScores.isEmpty() && cacheError.isNotEmpty()) {
-                                    cacheError
+                                description = if (dedupedScores.isEmpty() && emptyReason.isNotEmpty()) {
+                                    emptyReason
                                 } else {
                                     "请尝试更换筛选条件"
                                 }

@@ -91,13 +91,11 @@ fun AuthScreen(
                 }
                 captchaBytes = bytes
                 captcha = ""
-                if (errorMessage == captchaErrorMessage) errorMessage = null
                 captchaErrorMessage = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                captchaErrorMessage = e.message ?: "获取验证码失败，请切换网络后重试"
-                errorMessage = captchaErrorMessage
+                captchaErrorMessage = "暂时无法取得教务验证码，请稍后重试。"
             } finally {
                 isCaptchaLoading = false
             }
@@ -260,6 +258,41 @@ fun AuthScreen(
                     }
 
                     Spacer(modifier = Modifier.height(28.dp))
+
+                    val showCampusHint = prefs?.studentId.isNullOrBlank() && !isSessionExpired
+                    val captchaUnavailable = captchaErrorMessage != null
+                    if (isCaptchaLoading) {
+                        Text("正在获取验证码…", style = MaterialTheme.typography.bodyMedium)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (showCampusHint || captchaUnavailable) {
+                        val colors = MaterialTheme.colorScheme
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppShapes.Card,
+                            color = if (captchaUnavailable) colors.secondaryContainer else colors.surfaceContainerLow,
+                            contentColor = if (captchaUnavailable) colors.onSecondaryContainer else colors.onSurface
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    if (captchaUnavailable) "暂时无法取得教务验证码" else "首次登录需要校园网",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    if (captchaUnavailable) "教务服务可能暂时不可用，也可检查校园网或学校 VPN。"
+                                    else "请在能够访问教务系统的网络上登录。",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (captchaUnavailable) {
+                                    TextButton(
+                                        onClick = { refreshCaptcha() },
+                                        enabled = !isCaptchaLoading && !isLoading
+                                    ) { Text("重试") }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
 
                     // 会话失效提示：不满足"一周节流"条件时此处仍会展示（仅登录页告知）
                     if (isSessionExpired) {

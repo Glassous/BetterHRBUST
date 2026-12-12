@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.ai
 
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -101,6 +102,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -414,6 +416,7 @@ fun AiAssistantScreen(
     if (showSettingsSheet) {
         AiSettingsBottomSheet(
             settings = vm.settings,
+            readApiKey = vm::readApiKey,
             onDismiss = { showSettingsSheet = false },
             onSave = { key, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 vm.saveSettings(
@@ -1794,6 +1797,8 @@ private fun AiComposerDock(
 fun AiSettingsBottomSheet(
     settings: AiAssistantSettings,
     showLoginAssist: Boolean = false,
+    highlightApiKey: Boolean = false,
+    readApiKey: () -> String = { "" },
     onDismiss: () -> Unit,
     onSave: (
         apiKey: String,
@@ -1814,6 +1819,9 @@ fun AiSettingsBottomSheet(
     var showSilentLoginConfirm by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(!settings.isDeepSeekOfficial) }
     val aiEnabled = settings.apiKeyConfigured || keyInput.isNotBlank()
+    val testScope = androidx.compose.runtime.rememberCoroutineScope()
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
     val visionSupported = remember(baseUrlInput, settings.model) {
         settings.copy(baseUrl = baseUrlInput).supportsVision
     }
@@ -1887,6 +1895,7 @@ fun AiSettingsBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .guideHighlight(highlightApiKey, registerTarget = false)
                     .registerInputField()
             )
 
@@ -2001,6 +2010,37 @@ fun AiSettingsBottomSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+
+            Text(
+                "测试连接会向当前接口发送 API Key 和一条测试消息。聊天、调课通知识别及开启后的验证码识别会发送对应输入。",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(
+                enabled = aiEnabled && !testing,
+                onClick = {
+                    testing = true
+                    testResult = null
+                    testScope.launch {
+                        try {
+                            val key = keyInput.trim().ifBlank(readApiKey)
+                            val result = DeepSeekAssistantClient().complete(
+                                settings.copy(baseUrl = baseUrlInput.trim().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }),
+                                key,
+                                listOf(WireMessage(role = "user", text = "Reply OK.")),
+                                kotlinx.serialization.json.JsonArray(emptyList())
+                            )
+                            testResult = if (result.content.isNotBlank()) "连接成功" else "接口未返回有效回复"
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            testResult = "连接失败，请检查接口地址、密钥和网络"
+                        } finally {
+                            testing = false
+                        }
+                    }
+                }
+            ) { Text(if (testing) "正在测试…" else "测试连接") }
+            testResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 
             // 底部同心操作区
             Surface(

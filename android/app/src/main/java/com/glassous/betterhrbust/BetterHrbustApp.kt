@@ -92,6 +92,7 @@ class BetterHrbustApp : Application() {
         academicRepository = AcademicRepository(httpClient, database, preferencesManager)
         portalRepository = PortalRepository(httpClient)
         syncManager = AcademicSyncManager(academicRepository, preferencesManager, authRepository)
+        authRepository.onLoginCommitted = { syncManager.startAfterLogin(it) }
         // 登录、退出、同步和教学周变动都刷新桌面；仅观察本地存储，不额外联网。
         // 外层只取身份键（studentId + username）且去重：DataStore 任意键写入
         // （主题/导航坞/更新检查等）不再触发内层重订阅——内层 combine 收集时

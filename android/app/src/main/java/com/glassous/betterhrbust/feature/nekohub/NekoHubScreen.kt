@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.nekohub
 
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -582,7 +584,7 @@ fun NekoHubScreen(
                             width = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         ),
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(42.dp).guideHighlight(GuidePage.NEKOHUB, pointer = false)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

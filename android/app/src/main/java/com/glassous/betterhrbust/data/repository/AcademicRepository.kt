@@ -137,7 +137,7 @@ class AcademicRepository(
                 try {
                     val cached = json.decodeFromString<List<CurrentCourseItem>>(localEntity.json)
                     requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
+                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
                 } catch (switched: AccountSwitchedException) {
                     throw switched
@@ -224,7 +224,7 @@ class AcademicRepository(
                 try {
                     val cached = decodeCachedTimetable(localEntity.json)
                     requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
+                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
                 } catch (switched: AccountSwitchedException) {
                     throw switched
@@ -303,7 +303,7 @@ class AcademicRepository(
                 try {
                     val cached = json.decodeFromString<ScoreResult>(localEntity.json)
                     requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
+                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
                 } catch (switched: AccountSwitchedException) {
                     throw switched
@@ -328,6 +328,8 @@ class AcademicRepository(
             val parsed = AcademicParsers.parseExams(html)
             if (parsed.isNotEmpty()) return parsed
         } catch (e: SessionExpiredException) {
+            throw e
+        } catch (e: com.glassous.betterhrbust.core.network.AcademicAccessDeniedException) {
             throw e
         } catch (switched: AccountSwitchedException) {
             throw switched
@@ -405,7 +407,7 @@ class AcademicRepository(
                         json.decodeFromString<List<ExamItem>>(localEntity.json)
                     )
                     requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
+                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
                 } catch (switched: AccountSwitchedException) {
                     throw switched
@@ -474,7 +476,7 @@ class AcademicRepository(
                     val cached = json.decodeFromString<PersonalInfo>(localEntity.json)
                     require(cached.studentNumber.trim() == studentNumber.trim()) { "档案缓存账号不一致" }
                     requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
+                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
                 } catch (switched: AccountSwitchedException) {
                     throw switched
@@ -662,7 +664,7 @@ class AcademicRepository(
                     val cached = json.decodeFromString<CurriculumPlanResult>(localEntity.json)
                     if (isValidPlan(cached)) {
                         requireCurrentSession(session)
-                        emit(Resource.Success(cached, isOfflineCache = true))
+                        emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                         return@flow
                     }
                 } catch (switched: AccountSwitchedException) {
@@ -897,7 +899,7 @@ class AcademicRepository(
         } catch (e: Exception) {
             if (!localEntities.isNullOrEmpty()) {
                 val list = localEntities.map { NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date) }
-                emit(Resource.Success(list, isOfflineCache = true))
+                emit(Resource.Success(list, isOfflineCache = true, refreshError = e))
                 return@flow
             }
             emit(Resource.Error(e.message ?: "获取教学公告失败", e))
@@ -973,6 +975,23 @@ class AcademicRepository(
     }
 
     /** 在事务内直接读取本地课表快照（不使用 Room Flow，避免 withTransaction 内阻塞或死锁）。 */
+    suspend fun latestUsableCacheUpdate(studentId: String, username: String): Long? {
+        val timetable = database.timetableDao().getTimetableOnce(studentId)
+        val scores = database.scoreDao().getScoresOnce(studentId)
+        val exams = database.examDao().getExamsOnce(studentId)
+        return listOfNotNull(
+            timetable?.updatedAt?.takeIf { getCachedTimetableOnce(studentId) != null },
+            scores?.updatedAt?.takeIf { getCachedScoresOnce(studentId) != null },
+            exams?.updatedAt?.takeIf { getCachedExamsOnce(studentId) != null },
+            database.profileDao().getProfile(username).firstOrNull()?.updatedAt
+                ?.takeIf { getCachedProfileOnce(username) != null },
+            database.curriculumDao().getPlanOnce(studentId)?.updatedAt
+                ?.takeIf { getCachedCurriculumOnce(studentId) != null },
+            database.currentCoursesDao().getCurrentCoursesOnce(studentId)?.updatedAt
+                ?.takeIf { getCachedCurrentCoursesOnce(studentId) != null }
+        ).maxOrNull()
+    }
+
     suspend fun getCachedTimetableOnce(studentId: String): TimetableResult? {
         if (studentId.isBlank()) return null
         val entity = database.timetableDao().getTimetableOnce(studentId) ?: return null

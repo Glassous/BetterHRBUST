@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.academic
 
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -195,7 +197,12 @@ private fun AcademicHubHeader(
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
                     .onSizeChanged { pillHeightPx = it.height },
-                liquidGlass = true
+                liquidGlass = true,
+                itemDecoration = { tab ->
+                    if (tab == activeTab) {
+                        Modifier.guideHighlight(if (tab == 0) GuidePage.SCORES else GuidePage.EXAMS, pointer = false)
+                    } else Modifier
+                }
             )
         }
     }

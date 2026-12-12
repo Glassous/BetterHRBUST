@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- API 31+ 的数据提取规则：云备份与设备迁移（D2D）均排除 DataStore
      （files/datastore/，含会话元数据与「记住密码」凭证的混淆密文）；
-     换机后重新登录即可，凭据类数据不随备份/迁移离开设备 -->
+     教务 Room 数据库另从云备份中排除，不改变其本机迁移行为 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore" />
+        <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore" />

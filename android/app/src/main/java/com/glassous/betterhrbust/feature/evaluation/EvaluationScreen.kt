@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.feature.evaluation
 
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,6 +147,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             FilledTonalButton(
                                 onClick = { refresh() },
+                                modifier = Modifier.guideHighlight(GuidePage.EVALUATION),
                                 enabled = !loading && !running,
                                 shape = AppShapes.Pill
                             ) { Text("刷新列表") }
