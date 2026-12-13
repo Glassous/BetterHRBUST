@@ -108,7 +108,7 @@ internal fun DashboardScenicHeader(
         Column(
             Modifier.fillMaxWidth().layout { measurable, constraints ->
                 // Only the first full-span item draws through both grid gutters.
-                val gutter = 16.dp.roundToPx()
+                val gutter = DashboardHorizontalPadding.roundToPx()
                 val child = measurable.measure(constraints.offset(horizontal = gutter * 2))
                 layout(child.width - gutter * 2, child.height) { child.place(-gutter, 0) }
             }.onSizeChanged { height.intValue = it.height }

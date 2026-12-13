@@ -117,6 +117,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+internal val DashboardHorizontalPadding = 8.dp
+
 private data class CompactToolItem(
     val title: String,
     val icon: ImageVector,
@@ -382,23 +384,26 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
                 contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp,
+                    start = DashboardHorizontalPadding, end = DashboardHorizontalPadding,
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                    DashboardScenicHeader(
-                        clock = clock, festival = activeFestival, greeting = greeting,
-                        gridState = gridState, isSelected = isSelected, isDark = isDark,
-                        isSyncing = isSyncing, onSync = { refreshAll(fromPullDown = false) },
-                        onOpen = openTimetableFromHero
-                    ) {
-                        DashboardCourseContent(
-                            todayCourses, tomorrowCourses, isScheduleDataReady,
-                            activeTeachingWeek == null, scheduleAdvance.semesterCoursesFinished,
-                            nextWeekForOverview, scheduleAdvance.hasUpcomingExams,
-                            scheduleAdvance.isWinterHoliday
-                        )
+                    Column {
+                        DashboardScenicHeader(
+                            clock = clock, festival = activeFestival, greeting = greeting,
+                            gridState = gridState, isSelected = isSelected, isDark = isDark,
+                            isSyncing = isSyncing, onSync = { refreshAll(fromPullDown = false) },
+                            onOpen = openTimetableFromHero
+                        ) {
+                            DashboardCourseContent(
+                                todayCourses, tomorrowCourses, isScheduleDataReady,
+                                activeTeachingWeek == null, scheduleAdvance.semesterCoursesFinished,
+                                nextWeekForOverview, scheduleAdvance.hasUpcomingExams,
+                                scheduleAdvance.isWinterHoliday
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
 
