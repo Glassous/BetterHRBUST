@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,11 +24,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -39,33 +36,24 @@ import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Pets
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +63,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -91,36 +78,25 @@ import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.DashboardTopSnowfallOverlay
-import com.glassous.betterhrbust.core.ui.components.DashboardWinterSkyBackdrop
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
-import com.glassous.betterhrbust.core.ui.components.SeasonalFestivalHeaderBar
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
 import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
-import com.glassous.betterhrbust.core.ui.components.WinterFrostedHeroCardContainer
-import com.glassous.betterhrbust.core.ui.components.WinterGroundedFestivalHeaderWithHero
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
-import com.glassous.betterhrbust.core.ui.theme.Emerald500
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.core.util.CourseSchedule
-import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
-import com.glassous.betterhrbust.core.util.DebugWinterSnowMode
-import com.glassous.betterhrbust.core.util.FestivalId
+import com.glassous.betterhrbust.core.util.DebugFestivalMock
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
-import com.glassous.betterhrbust.core.util.WinterSnowSeason
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.timetable.SectionMode
@@ -155,6 +131,7 @@ fun DashboardScreen(
     /** 本周课程已全部结束时，概览首页卡直接定位到指定教学周的课表 */
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    isSelected: Boolean = true,
     resetRequest: Int = 0
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -292,7 +269,7 @@ fun DashboardScreen(
         }
     }
 
-    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
+    val scheduleAdvance = remember(DebugFestivalMock.selectedFestival, prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -376,27 +353,15 @@ fun DashboardScreen(
     }
 
     val activeFestival = scheduleAdvance.activeFestival
-    val isSpringFestivalHero = activeFestival?.id == FestivalId.CHUXI ||
-        activeFestival?.id == FestivalId.SPRING_FESTIVAL
-    val isLiquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val isFestivalEnhanced = activeFestival != null && isLiquidGlassEnabled
-    val isWinterGroundedFestival = activeFestival != null &&
-        isFestivalEnhanced &&
-        activeFestival.id.isWinterSnowSeason &&
-        DebugWinterSnowMock.mode != DebugWinterSnowMode.FORCE_OFF
-    val isWinterSnowActive = (WinterSnowSeason.isActive(today) || isWinterGroundedFestival) &&
-        isLiquidGlassEnabled
-    val topInset = LocalTopContentInset.current
     val gridState = rememberLazyStaggeredGridState()
     LaunchedEffect(resetRequest) {
         if (resetRequest > 0) gridState.scrollToItem(0)
     }
     val guideNekoHub = LocalGuidePage.current == GuidePage.NEKOHUB
-    val winterFestival = activeFestival?.takeIf { isWinterGroundedFestival }
-    LaunchedEffect(guideNekoHub, winterFestival != null) {
+    LaunchedEffect(guideNekoHub) {
         if (guideNekoHub) {
-            // There are nine tools after the one winter header or the two regular header items.
-            val nekoHubIndex = if (winterFestival != null) 10 else 11
+            // One full-width header followed by nine tools.
+            val nekoHubIndex = 10
             if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
                 gridState.scrollToItem(nekoHubIndex)
             } else {
@@ -404,27 +369,7 @@ fun DashboardScreen(
             }
         }
     }
-    val snowScrollFade by remember(gridState) {
-        derivedStateOf {
-            if (gridState.firstVisibleItemIndex > 0) {
-                0f
-            } else {
-                (1f - gridState.firstVisibleItemScrollOffset / 220f).coerceIn(0f, 1f)
-            }
-        }
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
-        if (isWinterSnowActive) {
-            DashboardWinterSkyBackdrop(
-                isDark = isDark,
-                scrollFade = snowScrollFade,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .height(topInset + 190.dp)
-            )
-        }
-
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
@@ -433,107 +378,27 @@ fun DashboardScreen(
             LazyVerticalStaggeredGrid(
                 state = gridState,
                 columns = gridCells,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
                 contentPadding = PaddingValues(
-                    top = topInset + 24.dp,
+                    start = 16.dp, end = 16.dp,
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                val seasonalFestival = activeFestival?.takeIf {
-                    isFestivalEnhanced && !isWinterGroundedFestival && !it.id.isWinterSnowSeason
-                }
-                if (winterFestival != null) {
-                    // 12–2 月冬季节日深度适配：顶栏高度与普通态完全一致（首卡顶沿仍位于 112dp），人物与节日场景直接站在首卡积雪地面上
-                    item(key = "winter_festival_header_hero", span = StaggeredGridItemSpan.FullLine) {
-                        WinterGroundedFestivalHeaderWithHero(
-                            festivalId = winterFestival.id,
-                            drawableRes = winterFestival.drawableRes,
-                            contentDescription = winterFestival.title,
-                            isDark = isDark,
-                            syncButton = {
-                                DashboardSyncButton(
-                                    isSyncing = isSyncing,
-                                    onSyncClick = { refreshAll(fromPullDown = false) }
-                                )
-                            },
-                            heroCard = {
-                                WinterFrostedHeroCardContainer(
-                                    enabled = true,
-                                    isDark = isDark,
-                                    springFestivalPaperCut = isSpringFestivalHero
-                                ) {
-                                    TodayCourseHeroCard(
-                                        todayCourses = todayCourses,
-                                        tomorrowCourses = tomorrowCourses,
-                                        isDataReady = isScheduleDataReady,
-                                        isVacation = activeTeachingWeek == null,
-                                        isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
-                                        isWeekFinished = nextWeekForOverview != null,
-                                        nextWeek = nextWeekForOverview,
-                                        hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
-                                        isWinterHoliday = scheduleAdvance.isWinterHoliday,
-                                        springFestivalId = winterFestival.id.takeIf { isSpringFestivalHero },
-                                        isDark = isDark,
-                                        extraTopPadding = 6.dp,
-                                        onOpenTimetable = openTimetableFromHero
-                                    )
-                                }
-                            }
+                item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+                    DashboardScenicHeader(
+                        clock = clock, festival = activeFestival, greeting = greeting,
+                        gridState = gridState, isSelected = isSelected, isDark = isDark,
+                        isSyncing = isSyncing, onSync = { refreshAll(fromPullDown = false) },
+                        onOpen = openTimetableFromHero
+                    ) {
+                        DashboardCourseContent(
+                            todayCourses, tomorrowCourses, isScheduleDataReady,
+                            activeTeachingWeek == null, scheduleAdvance.semesterCoursesFinished,
+                            nextWeekForOverview, scheduleAdvance.hasUpcomingExams,
+                            scheduleAdvance.isWinterHoliday
                         )
-                    }
-                } else {
-                    // 1. 顶部问候栏（FullLine：非冬季节日使用独立强化顶栏，节能模式或常规态使用默认 DashboardHeaderBar）
-                    item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                        if (seasonalFestival != null) {
-                            SeasonalFestivalHeaderBar(
-                                festivalId = seasonalFestival.id,
-                                drawableRes = seasonalFestival.drawableRes,
-                                contentDescription = seasonalFestival.title,
-                                isDark = isDark,
-                                syncButton = {
-                                    DashboardSyncButton(
-                                        isSyncing = isSyncing,
-                                        onSyncClick = { refreshAll(fromPullDown = false) }
-                                    )
-                                }
-                            )
-                        } else {
-                            DashboardHeaderBar(
-                                greeting = greeting,
-                                activeFestival = activeFestival,
-                                isSyncing = isSyncing,
-                                onSyncClick = { refreshAll(fromPullDown = false) }
-                            )
-                        }
-                    }
-
-                    // 2. 今日课程 Hero 焦点卡（FullLine，12-2月叠加顶部积雪与略微冰封效果）
-                    item(key = "today_hero", span = StaggeredGridItemSpan.FullLine) {
-                        WinterFrostedHeroCardContainer(
-                            enabled = isWinterSnowActive,
-                            isDark = isDark,
-                            springFestivalPaperCut = isSpringFestivalHero
-                        ) {
-                            TodayCourseHeroCard(
-                                todayCourses = todayCourses,
-                                tomorrowCourses = tomorrowCourses,
-                                isDataReady = isScheduleDataReady,
-                                isVacation = activeTeachingWeek == null,
-                                isSemesterFinished = scheduleAdvance.semesterCoursesFinished,
-                                isWeekFinished = nextWeekForOverview != null,
-                                nextWeek = nextWeekForOverview,
-                                hasUpcomingExams = scheduleAdvance.hasUpcomingExams,
-                                isWinterHoliday = scheduleAdvance.isWinterHoliday,
-                                springFestivalId = activeFestival?.id?.takeIf { isSpringFestivalHero },
-                                isDark = isDark,
-                                extraTopPadding = if (isWinterSnowActive) 6.dp else 0.dp,
-                                onOpenTimetable = openTimetableFromHero
-                            )
-                        }
                     }
                 }
 
@@ -682,16 +547,6 @@ fun DashboardScreen(
             }
         }
 
-        if (isWinterSnowActive) {
-            DashboardTopSnowfallOverlay(
-                isDark = isDark,
-                scrollFade = snowScrollFade,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .height(topInset + 230.dp)
-            )
-        }
-
         // 通知详情 FloatingBottomSheet
         val selectedNotice = activeNotice
         if (selectedNotice != null) {
@@ -728,497 +583,6 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 22.sp
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DashboardHeaderBar(
-    greeting: String,
-    activeFestival: com.glassous.betterhrbust.core.util.FestivalTheme? = null,
-    isSyncing: Boolean,
-    onSyncClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = if (activeFestival != null) Alignment.CenterVertically else Alignment.Bottom
-    ) {
-        if (activeFestival != null) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Image(
-                    painter = androidx.compose.ui.res.painterResource(id = activeFestival.drawableRes),
-                    contentDescription = activeFestival.title,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier
-                        .width(76.dp)
-                        .height(70.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = activeFestival.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = activeFestival.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        } else {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "概览",
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        letterSpacing = (-1.2).sp,
-                        lineHeight = 52.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        DashboardSyncButton(
-            isSyncing = isSyncing,
-            onSyncClick = onSyncClick,
-            modifier = Modifier.padding(bottom = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun DashboardSyncButton(
-    isSyncing: Boolean,
-    onSyncClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilledTonalIconButton(
-        onClick = onSyncClick,
-        enabled = !isSyncing,
-        modifier = modifier.size(48.dp),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = defaultTonalCardColor(),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
-    ) {
-        if (isSyncing) {
-            LoadingIndicator(modifier = Modifier.size(22.dp))
-        } else {
-            Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = "同步教务数据",
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun TodayCourseHeroCard(
-    todayCourses: List<TimetableCell>,
-    tomorrowCourses: List<TimetableCell>,
-    isDataReady: Boolean,
-    isVacation: Boolean,
-    isSemesterFinished: Boolean,
-    /** 本周课程已全部结束且下周仍有课（此时 [nextWeek] 为下一教学周） */
-    isWeekFinished: Boolean,
-    nextWeek: Int?,
-    hasUpcomingExams: Boolean,
-    isWinterHoliday: Boolean,
-    springFestivalId: FestivalId? = null,
-    isDark: Boolean,
-    extraTopPadding: Dp = 0.dp,
-    onOpenTimetable: () -> Unit
-) {
-    val cardPadding = PaddingValues(
-        start = 20.dp,
-        top = 20.dp + extraTopPadding,
-        end = 20.dp,
-        bottom = 20.dp
-    )
-    if (springFestivalId == FestivalId.CHUXI || springFestivalId == FestivalId.SPRING_FESTIVAL) {
-        TonalSurfaceCard(
-            shape = AppShapes.Hero,
-            onClick = onOpenTimetable,
-            contentPadding = cardPadding
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 64.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 104.dp)
-                ) {
-                    Text(
-                        text = "假期快乐",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDark) Color(0xFFFDE68A) else Color(0xFF991B1B)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (springFestivalId == FestivalId.CHUXI) {
-                            "辞旧迎新，除夕团圆平安"
-                        } else {
-                            "新春大吉，万事顺遂安康"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        return
-    }
-    if (!isDataReady) {
-        TonalSurfaceCard(
-            shape = AppShapes.Hero,
-            onClick = onOpenTimetable,
-            contentPadding = cardPadding
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OrganicIconBadge(
-                    icon = Icons.Outlined.WbSunny,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    shape = AppShapes.Clover,
-                    size = 48.dp,
-                    iconSize = 24.dp
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = "正在加载今日课程…",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "正在读取本地课表与校历缓存",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        return
-    }
-    // 本周已结课时不再把「明日课程」前置：优先展示本周结课状态与下周课表入口
-    val showWeekFinished = isWeekFinished && nextWeek != null && !isVacation && !isSemesterFinished
-    val isTomorrowMode = todayCourses.isEmpty() && !isVacation && !isSemesterFinished &&
-        !showWeekFinished && tomorrowCourses.isNotEmpty()
-    val displayCourses = if (todayCourses.isNotEmpty()) todayCourses else if (isTomorrowMode) tomorrowCourses else emptyList()
-    val isHolidayEgg = displayCourses.isEmpty() && (isVacation || isSemesterFinished) && !hasUpcomingExams
-
-    if (displayCourses.isEmpty()) {
-        TonalSurfaceCard(
-            shape = AppShapes.Hero,
-            onClick = onOpenTimetable,
-            contentPadding = cardPadding
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (isHolidayEgg) {
-                        Image(
-                            painter = androidx.compose.ui.res.painterResource(
-                                id = if (isWinterHoliday) com.glassous.betterhrbust.R.drawable.holiday_winter
-                                else com.glassous.betterhrbust.R.drawable.holiday_summer
-                            ),
-                            contentDescription = if (isWinterHoliday) "寒假快乐" else "暑假快乐",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier
-                                .width(88.dp)
-                                .height(70.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                        )
-                    } else {
-                        OrganicIconBadge(
-                            icon = Icons.Outlined.WbSunny,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            shape = AppShapes.Clover,
-                            size = 48.dp,
-                            iconSize = 24.dp
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = when {
-                                isHolidayEgg || isVacation || isSemesterFinished -> "假期快乐"
-                                showWeekFinished -> "本周课程已全部结束"
-                                else -> "今日课程已全部结束"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = when {
-                                isHolidayEgg -> if (isWinterHoliday) "去享受寒假吧" else "去享受暑假吧"
-                                isVacation -> "当前不在教学周内，好好休息"
-                                isSemesterFinished -> "本学期课程已全部结束，祝你假期快乐！"
-                                showWeekFinished -> "点此浏览第 $nextWeek 周课表"
-                                else -> "放松一下，或提前浏览本周课表"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                MetricPill(
-                    text = if (showWeekFinished) "看下周" else "看课表",
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-        return
-    }
-
-    val nextCourse = displayCourses.first()
-    val upcomingRest = displayCourses.drop(1)
-    val courseKey = CourseColorPalette.keyOf(
-        nextCourse.courseName,
-        nextCourse.courseSeq,
-        nextCourse.courseId,
-        nextCourse.id
-    )
-    val colors = CourseColorPalette.cardColors(courseKey, dark = isDark)
-
-    BentoAccentCard(
-        containerColor = colors.container,
-        contentColor = colors.content,
-        shape = AppShapes.Hero,
-        decorShape = AppShapes.SoftBurst,
-        decorColor = colors.accent.copy(alpha = if (isDark) 0.16f else 0.14f),
-        decorSize = 128.dp,
-        decorOffsetX = 32.dp,
-        decorOffsetY = (-26).dp,
-        contentPadding = cardPadding,
-        onClick = onOpenTimetable
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // 顶栏：状态指示 + 时间段 + 今日剩余节数
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent)
-                    )
-                    Text(
-                        text = if (isTomorrowMode) "明日第一节" else "下一节",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.content
-                    )
-                    MetricPill(
-                        text = nextCourse.customTimeText.ifBlank { nextCourse.sectionLabel },
-                        containerColor = colors.content.copy(alpha = 0.10f),
-                        contentColor = colors.content,
-                        leadingIcon = Icons.Outlined.Schedule
-                    )
-                }
-
-                MetricPill(
-                    text = if (isTomorrowMode) "明日 ${displayCourses.size} 节" else "${displayCourses.size} 节待上",
-                    containerColor = colors.accent.copy(alpha = if (isDark) 0.28f else 0.20f),
-                    contentColor = colors.content
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 课程大标题与特殊徽标
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = nextCourse.courseName,
-                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.4).sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.content,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (nextCourse.isExam) {
-                    MetricPill(
-                        text = "考试",
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                } else if (nextCourse.isCustomCourse) {
-                    MetricPill(
-                        text = if (nextCourse.customCategory == "lab") "实验" else "自定",
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                } else if (nextCourse.isRescheduled) {
-                    MetricPill(
-                        text = "调课",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 地点与教师
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Place,
-                        contentDescription = null,
-                        tint = colors.content.copy(alpha = 0.78f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = nextCourse.location.ifBlank { "地点待定" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.content.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (nextCourse.teacher.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = null,
-                            tint = colors.content.copy(alpha = 0.78f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = nextCourse.teacher,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.content.copy(alpha = 0.82f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // 若今日还有后续课程，底部内嵌紧凑预告条
-            if (upcomingRest.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = colors.content.copy(alpha = 0.12f))
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    upcomingRest.take(2).forEach { later ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = later.customTimeText.ifBlank { later.sectionLabel },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.content.copy(alpha = 0.72f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = later.courseName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.content.copy(alpha = 0.92f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (later.location.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = later.location,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.content.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    if (upcomingRest.size > 2) {
-                        Text(
-                            text = "还有 ${upcomingRest.size - 2} 节课程 · 点击查看完整课表",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.content.copy(alpha = 0.68f)
-                        )
-                    }
                 }
             }
         }

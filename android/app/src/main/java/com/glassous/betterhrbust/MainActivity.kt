@@ -122,6 +122,7 @@ import com.glassous.betterhrbust.feature.classrooms.ClassroomsScreen
 import com.glassous.betterhrbust.feature.courselibrary.CourseLibraryScreen
 import com.glassous.betterhrbust.feature.courses.CoursesScreen
 import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
+import com.glassous.betterhrbust.feature.dashboard.LocalScenicStatusBar
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
@@ -228,9 +229,11 @@ class MainActivity : ComponentActivity() {
 
             // 系统栏图标明暗跟随应用内主题（支持与系统主题不一致的手动切换）
             val window = this@MainActivity.window
+            val scenicStatusBar = remember { mutableStateOf(false) }
+            val darkStatusIcons = !useDarkTheme && !scenicStatusBar.value
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !useDarkTheme
+                    isAppearanceLightStatusBars = darkStatusIcons
                     isAppearanceLightNavigationBars = !useDarkTheme
                 }
             }
@@ -242,6 +245,7 @@ class MainActivity : ComponentActivity() {
                 val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
 
                 CompositionLocalProvider(
+                    LocalScenicStatusBar provides scenicStatusBar,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalFloatingBottomSheetHost provides sheetHostState,
                 ) {
@@ -1834,6 +1838,7 @@ internal fun MainPagerScreen(
             ) {
                 when (page) {
                     0 -> DashboardScreen(
+                        isSelected = pagerState.currentPage == 0,
                         onNavigate = onDashboardNavigate,
                         onOpenTimetableWeek = onOpenTimetableWeek,
                         resetRequest = resetDashboard
