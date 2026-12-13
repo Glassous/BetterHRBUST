@@ -3,9 +3,17 @@ package ui
 import (
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
 	"github.com/egoist/mygo/ui"
+	"math"
 	"testing"
 	"time"
 )
+
+func rectNear(a, b ui.Rect) bool {
+	return math.Abs(float64(a.X-b.X)) < 0.5 &&
+		math.Abs(float64(a.Y-b.Y)) < 0.5 &&
+		math.Abs(float64(a.W-b.W)) < 0.5 &&
+		math.Abs(float64(a.H-b.H)) < 0.5
+}
 
 func TestGuideWalkthrough(t *testing.T) {
 	for _, width := range []int{1280, 540} {
@@ -39,6 +47,19 @@ func TestGuideWalkthrough(t *testing.T) {
 			}
 			if s.Guide.Target.W <= 0 || s.Guide.Target.Y > 790 {
 				t.Fatalf("%s: unpositioned highlight %+v", step.ID, s.Guide.Target)
+			}
+			if step.ID == "sync" {
+				if width > 900 {
+					syncInfo, ok := tt.Access("同步教务数据")
+					if !ok {
+						t.Fatalf("missing top bar sync button at width %d", width)
+					}
+					if !rectNear(s.Guide.Target, syncInfo.Bounds) || s.Guide.Target.Y+s.Guide.Target.H > 42 {
+						t.Fatalf("sync guide target %+v does not match top bar button %+v", s.Guide.Target, syncInfo.Bounds)
+					}
+				} else if s.Guide.Target.Y < 42 {
+					t.Fatalf("compact sync guide target %+v unexpectedly in top bar", s.Guide.Target)
+				}
 			}
 			if i == 1 {
 				click("上一步")
@@ -76,5 +97,32 @@ func TestGuideAnimationEnds(t *testing.T) {
 	tt.Frame()
 	if !s.Guide.Celebration.IsZero() {
 		t.Fatal("celebration did not finish")
+	}
+}
+
+func TestGuideShadeCoversTopBar(t *testing.T) {
+	s := newFixtureState(t, true)
+	s.Navigate("dashboard")
+	tt := ui.NewTester(BuildView(s), 1280, 800)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	basePixel := tt.Image().RGBAAt(400, 12)
+
+	s.StartGuide(false)
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	shadedPixel := tt.Image().RGBAAt(400, 12)
+
+	if shadedPixel.R >= basePixel.R || shadedPixel.G >= basePixel.G || shadedPixel.B >= basePixel.B {
+		t.Fatalf("expected top bar to be dimmed by guide shade: base=%+v shaded=%+v", basePixel, shadedPixel)
+	}
+
+	syncInfo, ok := tt.Access("同步教务数据")
+	if !ok {
+		t.Fatal("missing top bar sync button")
+	}
+	if !rectNear(s.Guide.Target, syncInfo.Bounds) {
+		t.Fatalf("expected sync target %+v, got %+v", syncInfo.Bounds, s.Guide.Target)
 	}
 }

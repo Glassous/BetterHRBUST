@@ -78,8 +78,8 @@ func buildGuidedShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 }
 
 func drawGuideSpot(p *ui.Painter, r, t ui.Rect, glow ui.Color, enter, pulse float32) {
-	// The title bar and its window controls stay visible.
-	top := r.Y + 42
+	// Extend the shade across the entire stage, including the top bar.
+	top := r.Y
 	bottom := r.Y + r.H
 	right := r.X + r.W
 	pad := 5 + 12*(1-enter)
@@ -117,8 +117,12 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 			shortcut = "⌘ J"
 		}
 		hint += "  用 " + shortcut + " 开关助手。"
-	} else if step.ID == "sync" && !s.Snapshot.LoggedIn() {
-		hint = "这里会显示离线缓存时间。登录教务后可手动刷新课表、成绩和考试。"
+	} else if step.ID == "sync" {
+		if !s.Snapshot.LoggedIn() {
+			hint = "这里会显示离线缓存时间。登录教务后可手动刷新课表、成绩和考试。"
+		} else if md3e.WindowSizeClassOf(c) != md3e.WindowCompact {
+			hint = "点顶栏的「同步」按钮，随时刷新本地课表、成绩和考试；概览页也会显示上次同步时间。"
+		}
 	}
 	panel := ui.Column(c.Key("guide-panel")).FillWidth().Shrink(0).Background(cs.SurfaceContainerLow).Padding(16, 24, 18, 24).Gap(12)
 	progress := float32(g.Index+1) / float32(len(app.GuideSteps))
@@ -214,7 +218,7 @@ func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 	}
 	cs := th.Colors
 	alpha := min(1, float32(ms)/180, float32(3800-ms)/330)
-	veil := ui.ButtonBase(c.Key("guide-finish")).Absolute().Top(42).Left(0).Right(0).Bottom(0).Label("关闭导览动画").Background(ui.RGBA(7, 11, 22, 0.7)).Opacity(alpha).Justify(ui.Center).AlignItems(ui.Center)
+	veil := ui.ButtonBase(c.Key("guide-finish")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Label("关闭导览动画").Background(ui.RGBA(7, 11, 22, 0.7)).Opacity(alpha).Justify(ui.Center).AlignItems(ui.Center)
 	veil.Children(func() {
 		ui.Column(c).AlignItems(ui.Center).Gap(10).Padding(16, 32, 24, 32).Radius(32).Background(cs.SurfaceContainerLow).Children(func() {
 			_, h := c.Size()

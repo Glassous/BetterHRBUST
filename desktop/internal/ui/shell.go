@@ -167,15 +167,17 @@ func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeCla
 			if s.Syncing {
 				syncLabel = "同步中…"
 			}
-			if md3e.Button(c.Key("title-sync-btn"), syncLabel, md3e.ButtonOptions{
+			syncBtn := md3e.Button(c.Key("title-sync-btn"), syncLabel, md3e.ButtonOptions{
 				Variant:     md3e.ButtonText,
 				Size:        tokens.SizeXS,
 				LeadingIcon: symbols.Sync.Draw,
 				Disabled:    s.Syncing,
 				Label:       "同步教务数据",
-			}).Clicked() {
+			})
+			if syncBtn.Clicked() {
 				s.TriggerSync()
 			}
+			guideAnchor(c, s, "sync", syncBtn)
 		}
 
 		themeIcon := symbols.DarkMode.Draw

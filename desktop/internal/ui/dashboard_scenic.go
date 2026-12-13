@@ -82,29 +82,23 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 		Clip().
 		Background(ink.Base).
 		Children(func() {
-			// 上半部分：动态风景画背景 + 问候/标题/日期/同步状态前景
+			// 上半部分：动态风景画背景（在容器 Draw 中先于子层绘制）+ 问候/标题/日期/同步状态前景
 			ui.Box(c.Key("dash-scenic-hero")).
 				FillWidth().
 				MinHeight(topMinH).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 0 || r.H <= 0 {
+						return
+					}
+					t := float32(0)
+					animate := spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
+					if animate {
+						p.AnimationFrameRate(30)
+						t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
+					}
+					drawScenicLandscape(p, r, spec, ink, hasFestival, t)
+				}).
 				Children(func() {
-					// 风景画背景层（绝对定位铺满上半区域，不拦截鼠标事件）
-					ui.Box(c.Key("dash-scenic-canvas")).
-						Absolute().
-						Fill().
-						IgnoreInput(true).
-						Draw(func(p *ui.Painter, r ui.Rect) {
-							if r.W <= 0 || r.H <= 0 {
-								return
-							}
-							t := float32(0)
-							animate := spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
-							if animate {
-								p.AnimationFrameRate(30)
-								t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
-							}
-							drawScenicLandscape(p, r, spec, ink, hasFestival, t)
-						})
-
 					// 顶部前景信息层
 					ui.Row(c).
 						FillWidth().
@@ -224,7 +218,9 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 									}
 								}
 							})
-							guideAnchor(c, s, "sync", guideArea)
+							if !s.Snapshot.LoggedIn() || md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
+								guideAnchor(c, s, "sync", guideArea)
+							}
 						})
 				})
 
