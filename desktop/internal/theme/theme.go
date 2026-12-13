@@ -385,6 +385,7 @@ type ThemeConfig struct {
 	Source       ColorSource
 	Seed         ui.Color
 	Variant      tokens.Variant
+	Ambient      *AmbientThemeOptions
 }
 
 // Shapes 返回与 Android Shapes.kt 8 档完全对齐的 MD3E 圆角刻度。
@@ -550,13 +551,20 @@ func BuildThemeWithConfig(cfg ThemeConfig) *md3e.Theme {
 		OnWarningContainer: warnPal.Content,
 	}
 
+	var baseScheme tokens.ColorScheme
 	if source == ColorSourceBrand {
 		if cfg.Dark {
-			return md3e.ThemeFromColorScheme(DarkColorScheme(), opts)
+			baseScheme = DarkColorScheme()
+		} else {
+			baseScheme = LightColorScheme()
 		}
-		return md3e.ThemeFromColorScheme(LightColorScheme(), opts)
+	} else {
+		baseScheme = md3e.ThemeFromSeed(seed, opts).Colors
 	}
-	return md3e.ThemeFromSeed(seed, opts)
+	if cfg.Ambient != nil {
+		baseScheme = ApplyAmbientColorScheme(baseScheme, cfg.Dark, *cfg.Ambient)
+	}
+	return md3e.ThemeFromColorScheme(baseScheme, opts)
 }
 
 // BuildTheme 基于 md3e.ThemeFromColorScheme 构造 BetterHRBUST 专属 MD3E 品牌主题。

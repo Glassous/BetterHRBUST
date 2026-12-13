@@ -247,13 +247,16 @@ type State struct {
 	ExtractedPalette []ui.Color
 	ThemePopoverOpen bool
 	ReduceMotion     bool
-	cachedTheme      *md3e.Theme
-	themeDark        bool
-	themeReduce      bool
-	themeSource      theme.ColorSource
-	themeSeed        ui.Color
-	themeVariant     tokens.Variant
-	hasSyncedWin     bool
+	cachedTheme        *md3e.Theme
+	themeDark          bool
+	themeReduce        bool
+	themeSource        theme.ColorSource
+	themeSeed          ui.Color
+	themeVariant       tokens.Variant
+	themeAmbientStep   int
+	themeAmbientTint   ui.Color
+	themeAmbientFest   bool
+	hasSyncedWin       bool
 	syncedSource     mygo.ThemeSource
 	syncedBg         ui.Color
 
@@ -555,18 +558,62 @@ func (s *State) EffectiveSeedColor() ui.Color {
 	}
 }
 
-// CurrentTheme 返回缓存的 BetterHRBUST MD3E 主题（支持品牌色与莫奈动态取色）。
+// HarbinNow 返回与 s.Clock 对齐的哈尔滨本地时刻（Asia/Shanghai）。
+func (s *State) HarbinNow() time.Time {
+	loc := theme.HarbinLocation()
+	d := s.Clock.Today
+	if d.Year == 0 {
+		return time.Now().In(loc)
+	}
+	mins := s.Clock.MinuteOfDay
+	if mins < 0 {
+		mins = 0
+	}
+	if mins >= 24*60 {
+		mins = 24*60 - 1
+	}
+	return time.Date(d.Year, time.Month(d.Month), d.Day, mins/60, mins%60, 0, 0, loc)
+}
+
+// DashboardSceneSpec 返回当前哈尔滨天文昼夜、季节与节日对应的概览风景规格。
+func (s *State) DashboardSceneSpec() theme.DashboardSceneSpec {
+	now := s.HarbinNow()
+	sky := theme.HarbinCelestialAt(now)
+	date := s.Clock.Today
+	if date.Year == 0 {
+		date = academic.Date{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}
+	}
+	festivalID := query.ActiveFestivalOn(date)
+	return theme.BuildDashboardSceneSpec(date, sky, festivalID, s.IsDark(), !s.ReduceMotion)
+}
+
+// CurrentTheme 返回缓存的 BetterHRBUST MD3E 主题（支持品牌色、莫奈动态取色与哈尔滨昼夜/节日氛围着色）。
 func (s *State) CurrentTheme() *md3e.Theme {
 	dark := s.IsDark()
 	source := theme.NormalizeColorSource(string(s.ColorSource))
 	seed := s.EffectiveSeedColor()
 	variant := s.ColorVariant
+	spec := s.DashboardSceneSpec()
+	night := spec.Sky.Darkness()
+	nightStep := int(night*50 + 0.5)
+	if nightStep < 0 {
+		nightStep = 0
+	} else if nightStep > 50 {
+		nightStep = 50
+	}
+	quantizedNight := float32(nightStep) / 50.0
+	ambientTint := theme.SceneAccent(spec.Season, spec.FestivalID)
+	ambientFest := spec.FestivalID != ""
+
 	if s.cachedTheme != nil &&
 		s.themeDark == dark &&
 		s.themeReduce == s.ReduceMotion &&
 		s.themeSource == source &&
 		s.themeSeed == seed &&
-		s.themeVariant == variant {
+		s.themeVariant == variant &&
+		s.themeAmbientStep == nightStep &&
+		s.themeAmbientTint == ambientTint &&
+		s.themeAmbientFest == ambientFest {
 		return s.cachedTheme
 	}
 	s.cachedTheme = theme.BuildThemeWithConfig(theme.ThemeConfig{
@@ -575,12 +622,20 @@ func (s *State) CurrentTheme() *md3e.Theme {
 		Source:       source,
 		Seed:         seed,
 		Variant:      variant,
+		Ambient: &theme.AmbientThemeOptions{
+			Night:      quantizedNight,
+			Tint:       ambientTint,
+			IsFestival: ambientFest,
+		},
 	})
 	s.themeDark = dark
 	s.themeReduce = s.ReduceMotion
 	s.themeSource = source
 	s.themeSeed = seed
 	s.themeVariant = variant
+	s.themeAmbientStep = nightStep
+	s.themeAmbientTint = ambientTint
+	s.themeAmbientFest = ambientFest
 	return s.cachedTheme
 }
 
