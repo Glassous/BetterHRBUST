@@ -8,11 +8,13 @@
     <color name="widget_text">#E6E8F0</color>
     <color name="widget_secondary">#B3B8C7</color>
     <color name="widget_accent">#E6E8F0</color>
-    <color name="widget_today_surface">#1B202B</color>
-    <color name="widget_tomorrow_surface">#1B202B</color>
+    <color name="widget_today_surface">#161A23</color>
+    <color name="widget_tomorrow_surface">#161A23</color>
     <color name="widget_time_surface">#232936</color>
     <color name="widget_chip_container">#272D3C</color>
     <color name="widget_chip_text">#E2E6F5</color>
     <color name="widget_primary_container">#2B397A</color>
     <color name="widget_on_primary_container">#E0E4FF</color>
+    <color name="widget_live_surface">#173F36</color>
+    <color name="widget_live_text">#88E5C2</color>
 </resources>

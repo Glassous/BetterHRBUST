@@ -48,7 +48,7 @@ class WidgetLayoutTest {
                     bitmap.recycle()
                 }
                 val panel=root!!.findViewById<View>(R.id.widget_today_panel).background as android.graphics.drawable.GradientDrawable
-                assertEquals(if(night) android.graphics.Color.parseColor("#2A2E36") else android.graphics.Color.parseColor("#ECECEF"),panel.color!!.defaultColor)
+                assertEquals(context.getColor(R.color.widget_today_surface),panel.color!!.defaultColor)
             }
         }
     }
@@ -72,7 +72,9 @@ class WidgetLayoutTest {
                 instrumentation.waitForIdleSync()
                 scenario.onActivity {
                     assertEquals(if(width>=260) View.VISIBLE else View.GONE,root!!.findViewById<View>(R.id.widget_tomorrow_panel).visibility)
-                    assertEquals(count,root!!.findViewById<android.widget.ListView>(R.id.widget_courses).count)
+                    val pinned = root!!.findViewById<View>(R.id.widget_featured)?.visibility == View.VISIBLE
+                    assertEquals(width >= 260 && height >= 176, pinned)
+                    assertEquals(count, root!!.findViewById<android.widget.ListView>(R.id.widget_courses).count + if (pinned) 1 else 0)
                     assertTrue(root!!.findViewById<android.widget.TextView>(R.id.widget_date).text.toString().contains("10/10"))
                     assertEquals("今天 10/10",root!!.findViewById<android.widget.TextView>(R.id.widget_today_label).text.toString())
                     assertEquals("明天 10/11",root!!.findViewById<android.widget.TextView>(R.id.widget_tomorrow_label).text.toString())
@@ -110,14 +112,17 @@ class WidgetLayoutTest {
             }
             instrumentation.waitForIdleSync()
             scenario.onActivity {
-                assertEquals(12,left!!.count);assertEquals(12,right!!.count)
+                assertEquals("课程1", left!!.rootView.findViewById<android.widget.TextView>(R.id.widget_featured_name).text.toString())
+                assertEquals(11, left!!.count)
+                assertEquals(12, right!!.count)
                 assertTrue(left!!.canScrollVertically(1));assertTrue(right!!.canScrollVertically(1))
-                left!!.setSelection(8)
+                // Aim at an interior row. At the end ListView backfills the viewport with earlier rows.
+                left!!.setSelection(4)
             }
             instrumentation.waitForIdleSync()
-            scenario.onActivity { assertTrue(left!!.firstVisiblePosition>=8);assertEquals(0,right!!.firstVisiblePosition);right!!.setSelection(6) }
+            scenario.onActivity { assertEquals(4, left!!.firstVisiblePosition);assertEquals(0,right!!.firstVisiblePosition);right!!.setSelection(5) }
             instrumentation.waitForIdleSync()
-            scenario.onActivity { assertTrue(right!!.firstVisiblePosition>=6);assertTrue(left!!.firstVisiblePosition>=8) }
+            scenario.onActivity { assertEquals(5, right!!.firstVisiblePosition);assertEquals(4, left!!.firstVisiblePosition) }
         } finally { scenario.close() }
     }
 
@@ -178,12 +183,14 @@ class WidgetLayoutTest {
                 val density=context.resources.displayMetrics.density
                 val width=(size.first*density).toInt(); val height=(size.second*density).toInt()
                 val views=TimetableWidgetProvider.render(context, LocalDate.parse("2026-10-09"), LocalTime.parse("09:00"), 6,
-                    listOf(WidgetCourse("示例课程A", "示例楼A-110", "08:10–09:50", true), WidgetCourse("示例课程I", "示例楼A-109", "10:10–11:50", false), WidgetCourse("示例课程E", "示例楼A-117", "13:30–15:10", false)), "", size.second, tomorrowCourses=if (hasTomorrow) listOf(WidgetCourse("计算机网络", "示例楼A-112", "10:10–11:50", false), WidgetCourse("操作系统", "示例楼A-119", "13:30–15:10", false)) else emptyList(), width=size.first)
+                    listOf(WidgetCourse("计算机网络", "西区1号楼·110", "08:10–09:50", true), WidgetCourse("数据库原理", "西区1号楼·109", "10:10–11:50", false), WidgetCourse("软件工程", "西区1号楼·117", "13:30–15:10", false)), "", size.second, tomorrowCourses=if (hasTomorrow) listOf(WidgetCourse("离散数学", "西区1号楼·112", "10:10–11:50", false), WidgetCourse("操作系统", "西区1号楼·119", "13:30–15:10", false)) else emptyList(), width=size.first)
                 val parent=android.appwidget.AppWidgetHostView(context)
                 val provider=android.content.ComponentName(context,TimetableWidgetProvider::class.java)
                 val info=android.appwidget.AppWidgetManager.getInstance(context).installedProviders.single { it.provider==provider }
                 parent.setAppWidget(0,info)
                 val root=views.apply(context,parent)
+                // Detached RemoteViews do not inherit a launcher layout direction for drawableStart.
+                root.layoutDirection = configuration.layoutDirection
                 root.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY))
                 root.layout(0,0,width,height)
                 for (id in listOf(R.id.widget_courses,R.id.widget_tomorrow_courses)) {
@@ -202,13 +209,31 @@ class WidgetLayoutTest {
                 }
                 val left=root.findViewById<android.widget.ListView>(R.id.widget_courses)
                 val right=root.findViewById<android.widget.ListView>(R.id.widget_tomorrow_courses)
-                assertEquals(3,left.count)
+                assertEquals("计算机网络", root.findViewById<android.widget.TextView>(R.id.widget_featured_name).text.toString())
+                val time = root.findViewById<android.widget.TextView>(R.id.widget_featured_time)
+                val place = root.findViewById<android.widget.TextView>(R.id.widget_featured_place)
+                val badge = root.findViewById<android.widget.TextView>(R.id.widget_featured_state)
+                assertEquals("08:10–09:50", time.text.toString())
+                assertEquals("西区1号楼·110", place.text.toString())
+                assertTrue(time.right <= place.left && time.parent == place.parent)
+                for (field in listOf(time, place)) {
+                    assertTrue("时间和地点图标须可见", field.compoundDrawables.any { it != null })
+                }
+                for (field in listOf(time, place, badge)) {
+                    assertEquals("顶部信息应完整显示 ${field.text} $size $scale", 0, field.layout.getEllipsisCount(0))
+                }
+                assertEquals(2, left.count)
+
+                assertEquals("周五",root.findViewById<android.widget.TextView>(R.id.widget_today_weekday).text.toString())
+                assertEquals("周六",root.findViewById<android.widget.TextView>(R.id.widget_tomorrow_weekday).text.toString())
                 assertEquals(if(hasTomorrow) 2 else 0,right.count)
                 assertTrue(root.findViewById<android.widget.TextView>(R.id.widget_done).text.toString().contains("0/3"))
                 val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
                 File(output,"${if(night) "dark" else "light"}-${size.first}x${size.second}-$scale${if(hasTomorrow) "" else "-empty"}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
                 bitmap.recycle()
+                assertTrue("首门课必须完整可见 size=$size scale=$scale night=$night list=${left.height} row=${left.getChildAt(0)?.height}",
+                    left.childCount > 0 && left.height >= left.getChildAt(0).height)
             }
         }
     }

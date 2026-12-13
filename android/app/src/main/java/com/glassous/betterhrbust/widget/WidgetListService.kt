@@ -24,7 +24,12 @@ class WidgetListService : RemoteViewsService() {
                 else->if (shiftToTomorrow) (if (snapshot.dayAfterTomorrowUnknown) emptyList() else snapshot.dayAfterTomorrow) else snapshot.tomorrow
             }
             val compact=intent.getBooleanExtra("nextOnly",false)
-            rows=(if(compact) list.take(1) else list).map { TimetableWidgetProvider.courseRow(this@WidgetListService,it,compact) }
+            val visible = when {
+                compact -> list.take(1)
+                intent.getBooleanExtra("featured", false) -> list.drop(1)
+                else -> list
+            }
+            rows=visible.map { TimetableWidgetProvider.courseRow(this@WidgetListService,it,compact) }
         }
         override fun getCount()=rows.size
         override fun getViewAt(position: Int)=rows.getOrNull(position)

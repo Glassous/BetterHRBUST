@@ -167,7 +167,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             for (viewId in listOf(R.id.widget_heading, R.id.widget_date, R.id.widget_footer)) {
                 textColor(viewId, R.color.widget_secondary)
             }
-            // 页脚进度是 secondaryContainer 胶囊，文字用对应的 onSecondaryContainer
+            // 页脚进度使用高对比度正文色。
             textColor(R.id.widget_done, R.color.widget_chip_text)
             textColor(R.id.widget_today_label, R.color.widget_text)
             textColor(R.id.widget_tomorrow_label, R.color.widget_text)
@@ -176,10 +176,12 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 textColor(R.id.widget_holiday_subtitle, R.color.widget_secondary)
             }
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
-            if (height < 240) {
-                views.setViewPadding(android.R.id.background, dp(12), dp(if(nextOnly) 6 else 12), dp(12), dp(if(nextOnly) 6 else 12))
-                views.setViewPadding(R.id.widget_today_panel, dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6))
-                views.setViewPadding(R.id.widget_tomorrow_panel, dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6), dp(if(nextOnly) 4 else 6))
+            val tight = height < 200 || width < 310
+            val edge = if (nextOnly || tight) 6 else 8
+            val inset = if (nextOnly) 3 else if (tight) 6 else 9
+            views.setViewPadding(android.R.id.background, dp(edge), dp(edge), dp(edge), dp(edge))
+            for (id in listOf(R.id.widget_today_panel, R.id.widget_tomorrow_panel)) {
+                views.setViewPadding(id, dp(inset), dp(inset), dp(inset), 0)
             }
             val leftDate = if (shiftToTomorrow) today.plusDays(1) else today
             val rightDate = if (shiftToTomorrow) today.plusDays(2) else today.plusDays(1)
@@ -189,6 +191,60 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             val shownWeek = com.glassous.betterhrbust.core.util.SchoolCalendar.weekOn(shownDate) ?: week
             views.setTextViewText(R.id.widget_date, "${shownDate.format(DateTimeFormatter.ofPattern("MM/dd"))} ${weekdays[shownDate.dayOfWeek.value-1]}" + if(fontScale<1.5f) (shownWeek?.let { " · ${it}周" } ?: "") else "")
             if(fontScale>=1.5f) views.setTextViewText(R.id.widget_heading,shownWeek?.let { "第${it}周" } ?: "课表")
+            if (!nextOnly) {
+                // Dates already live in the two column headers. Keep the shared header only for holidays.
+                views.setViewVisibility(R.id.widget_header, if (isHolidayEgg) android.view.View.VISIBLE else android.view.View.GONE)
+                val columnWidth = if (singleDay) width else (width - 8) / 2
+                val showWeekday = columnWidth >= 142 * fontScale
+                for ((id, date) in listOf(R.id.widget_today_weekday to leftDate, R.id.widget_tomorrow_weekday to rightDate)) {
+                    views.setTextViewText(id, weekdays[date.dayOfWeek.value - 1])
+                    views.setViewVisibility(id, if (showWeekday) android.view.View.VISIBLE else android.view.View.GONE)
+                    textColor(id, R.color.widget_secondary)
+                }
+                textColor(R.id.widget_today_label, R.color.widget_on_primary_container)
+                for (id in listOf(R.id.widget_today_label, R.id.widget_tomorrow_label)) {
+                    views.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP,
+                        minOf(14f * fontScale, (columnWidth - 2 * inset) / 5.3f, 17f))
+                }
+                val hideFooter = height < 219 || (height < 260 && fontScale >= 1.5f)
+                views.setViewVisibility(R.id.widget_footer_container, if (hideFooter) android.view.View.GONE else android.view.View.VISIBLE)
+            }
+            val leftItems = when {
+                nextOnly -> (remaining.ifEmpty { nextFallback }).take(1)
+                shiftToTomorrow -> tomorrowCourses
+                else -> remaining
+            }
+            val featured = leftItems.firstOrNull()?.takeIf {
+                !singleDay && height >= 176 && message.isEmpty() && !semesterCoursesFinished && !it.cancelled
+            }
+            if (!nextOnly) {
+                views.setViewVisibility(R.id.widget_featured, if (featured == null) android.view.View.GONE else android.view.View.VISIBLE)
+                if (featured != null) {
+                    val status = when {
+                        featured.ongoing -> "●  上课中"
+                        shiftToTomorrow -> "明天 · 下一节"
+                        else -> "下一节"
+                    }
+                    val badge = R.id.widget_featured_state
+                    views.setInt(badge, "setBackgroundResource",
+                        if (featured.ongoing) R.drawable.widget_live else R.drawable.widget_chip)
+                    textColor(badge, if (featured.ongoing) R.color.widget_live_text else R.color.widget_on_primary_container)
+                    textColor(R.id.widget_featured_name, R.color.widget_text)
+                    textColor(R.id.widget_featured_time, R.color.widget_secondary)
+                    textColor(R.id.widget_featured_place, R.color.widget_secondary)
+                    views.setTextViewText(badge,
+                        if (featured.tag.isBlank()) status else "$status · ${featured.tag}")
+                    views.setTextViewText(R.id.widget_featured_name, featured.name)
+                    views.setTextViewText(R.id.widget_featured_place, featured.location)
+                    views.setTextViewText(R.id.widget_featured_time, featured.time)
+                    val py = if (tight) 4 else 8
+                    views.setViewPadding(R.id.widget_featured_content, dp(inset), dp(py), dp(inset), dp(py + 2))
+                    for ((id, size) in listOf(R.id.widget_featured_name to 19f, R.id.widget_featured_time to 12f,
+                        R.id.widget_featured_state to 11f, R.id.widget_featured_place to 12f)) {
+                        views.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP, size * minOf(fontScale, 1.18f))
+                    }
+                }
+            }
             val open=Intent(context,MainActivity::class.java).putExtra(OPEN_TIMETABLE,true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             fun column(viewId: Int, emptyId: Int, titleId: Int, detailId: Int, items: List<WidgetCourse>, day: Int, unknown: Boolean) {
                 val rows=if(message.isEmpty() && !unknown && !semesterCoursesFinished) items.map { courseRow(context,it,nextOnly) } else emptyList()
@@ -197,12 +253,14 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     message.isNotEmpty()->message
                     semesterCoursesFinished->"假期快乐"
                     unknown->"教学周待同步"
+                    day == 0 && featured != null -> "之后没有课"
                     day==0 && !shiftToTomorrow && completed>0->"今天的课已上完"
                     else->"没有课程"
                 })
                 views.setTextViewText(detailId, when {
                     message.isNotEmpty() || unknown -> "点击打开课表"
                     semesterCoursesFinished -> "本学期课程已全部结束"
+                    day == 0 && featured != null -> "剩余时间自由安排"
                     else -> "自由安排的一天"
                 })
                 views.setViewVisibility(detailId,if(height>=260 && fontScale<1.6f) android.view.View.VISIBLE else android.view.View.GONE)
@@ -213,8 +271,9 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 } else {
                     val adapter=Intent(context,WidgetListService::class.java).apply {
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId)
+                        putExtra("featured", featured != null && day == 0)
                         putExtra("nextOnly",nextOnly);putExtra("column",day);putExtra("owner",owner?.username);putExtra("epoch",owner?.lastLoginAt ?: -1)
-                        data=android.net.Uri.parse("betterhrbust-widget://$widgetId/$day/$nextOnly/${owner?.lastLoginAt ?: -1}")
+                        data=android.net.Uri.parse("betterhrbust-widget://$widgetId/$day/$nextOnly/${featured != null}/${owner?.lastLoginAt ?: -1}")
                     }
                     @Suppress("DEPRECATION")
                     views.setRemoteAdapter(viewId,adapter)
@@ -222,16 +281,15 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 val pending=PendingIntent.getActivity(context,day+1,open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 views.setPendingIntentTemplate(viewId,pending)
             }
-            val leftItems = when {
-                nextOnly -> (remaining.ifEmpty { nextFallback }).take(1)
-                shiftToTomorrow -> tomorrowCourses
-                else -> remaining
-            }
             val rightItems = if (shiftToTomorrow) dayAfterTomorrowCourses else tomorrowCourses
             val rightUnknown = if (shiftToTomorrow) dayAfterTomorrowUnknown else tomorrowUnknown
-            column(R.id.widget_courses,R.id.widget_today_empty,R.id.widget_today_empty_title,R.id.widget_today_empty_detail,leftItems,if(nextOnly) 2 else 0,false)
+            column(R.id.widget_courses,R.id.widget_today_empty,R.id.widget_today_empty_title,R.id.widget_today_empty_detail,if (featured != null) leftItems.drop(1) else leftItems,if(nextOnly) 2 else 0,false)
             column(R.id.widget_tomorrow_courses,R.id.widget_tomorrow_empty,R.id.widget_tomorrow_empty_title,R.id.widget_tomorrow_empty_detail,rightItems,1,rightUnknown)
-            views.setTextViewText(R.id.widget_footer,now.format(DateTimeFormatter.ofPattern("HH:mm")))
+            val updated = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+            val weekLabel = shownWeek?.let { "第${it}周" }.orEmpty()
+            val footer = if (width < 265 * fontScale) weekLabel.ifEmpty { updated }
+                else listOf(weekLabel, "$updated 更新").filter { it.isNotEmpty() }.joinToString("  ·  ")
+            views.setTextViewText(R.id.widget_footer, footer)
             views.setTextViewText(R.id.widget_done,if(message.isEmpty()) "今天已上 ${completed}/${progress.total} 节" else "今天已上 —/— 节")
             views.setContentDescription(android.R.id.background,"${today} ${weekdays[today.dayOfWeek.value-1]}，今天已上${completed}/${progress.total}节。$message")
             val intent = Intent(context, MainActivity::class.java).putExtra(OPEN_TIMETABLE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -242,24 +300,40 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             val row=RemoteViews(context.packageName,if(compact) R.layout.widget_course_compact else R.layout.widget_course)
             row.setTextViewText(R.id.widget_course_name,course.name)
             row.setTextViewText(R.id.widget_course_location,course.location)
-            row.setTextViewText(R.id.widget_course_detail, if (course.tag.isNotEmpty()) "${course.time} · ${course.tag}" else course.time)
-            val light=com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey,false)
-            val dark=com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey,true)
-            // 正在上课：胶囊用课程强调色反显（底 = accent，字 = 容器色），与 Glance 组件的描边 + 圆点同一意图
-            val lightBg=(if(course.ongoing) light.accent else light.container).toArgb()
-            val darkBg=(if(course.ongoing) dark.accent else dark.container).toArgb()
-            val lightInk=(if(course.ongoing) light.container else light.content).toArgb()
-            val darkInk=(if(course.ongoing) dark.container else dark.content).toArgb()
-            if(android.os.Build.VERSION.SDK_INT>=31) {
-                row.setColorStateList(R.id.widget_course_detail,"setBackgroundTintList",android.content.res.ColorStateList.valueOf(lightBg),android.content.res.ColorStateList.valueOf(darkBg))
-                row.setColorInt(R.id.widget_course_detail,"setTextColor",lightInk,darkInk)
+            if (compact) {
+                row.setTextViewText(R.id.widget_course_detail,
+                    if (course.tag.isEmpty()) course.time else "${course.time} · ${course.tag}")
             } else {
-                val isDark=context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-                row.setInt(R.id.widget_course_detail,"setBackgroundColor",if(isDark)darkBg else lightBg)
-                row.setTextColor(R.id.widget_course_detail,if(isDark)darkInk else lightInk)
+                row.setTextViewText(R.id.widget_course_detail, course.time.substringBefore('–'))
+                row.setTextViewText(R.id.widget_course_end, course.time.substringAfter('–', ""))
+                val scale = context.resources.configuration.fontScale.coerceAtMost(1.12f)
+                for ((id, size) in listOf(R.id.widget_course_name to 13.5f, R.id.widget_course_location to 10.5f,
+                    R.id.widget_course_detail to 10.5f, R.id.widget_course_end to 10f)) {
+                    row.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP, size * scale)
+                }
+            }
+            if (!compact && (course.tag.isNotEmpty() || course.ongoing)) {
+                val label = listOfNotNull("上课中".takeIf { course.ongoing }, course.tag.takeIf { it.isNotBlank() }, course.name)
+                row.setTextViewText(R.id.widget_course_name, label.joinToString(" · "))
+            }
+            val light = com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey, false)
+            val dark = com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.cardColors(course.colorKey, true)
+            val backgroundId = if (compact) R.id.widget_course_detail else R.id.widget_course_rail
+            val lightBg = (if (compact && !course.ongoing) light.container else light.accent).toArgb()
+            val darkBg = (if (compact && !course.ongoing) dark.container else dark.accent).toArgb()
+            val lightInk = (if (compact && course.ongoing) light.container else light.content).toArgb()
+            val darkInk = (if (compact && course.ongoing) dark.container else dark.content).toArgb()
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                row.setColorStateList(backgroundId, "setBackgroundTintList",
+                    android.content.res.ColorStateList.valueOf(lightBg), android.content.res.ColorStateList.valueOf(darkBg))
+                row.setColorInt(R.id.widget_course_detail, "setTextColor", lightInk, darkInk)
+            } else {
+                val isDark = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                row.setInt(backgroundId, "setBackgroundColor", if (isDark) darkBg else lightBg)
+                row.setTextColor(R.id.widget_course_detail, if (isDark) darkInk else lightInk)
             }
             row.setOnClickFillInIntent(R.id.widget_course_row,Intent())
-            row.setContentDescription(R.id.widget_course_name,"${course.name}，${course.location}，${course.time}")
+            row.setContentDescription(R.id.widget_course_name, listOf(course.tag, course.name, course.location, course.time).filter { it.isNotBlank() }.joinToString("，"))
             return row
         }
     }
