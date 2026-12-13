@@ -1,0 +1,44 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_featured"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:visibility="gone">
+
+    <LinearLayout android:id="@+id/widget_featured_content"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/widget_featured_name"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="@color/widget_text" android:textStyle="bold" android:textSize="19sp"
+                android:maxLines="1" android:includeFontPadding="false" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_featured_state"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:paddingHorizontal="9dp" android:paddingVertical="3dp"
+                android:includeFontPadding="false" android:gravity="center" android:maxLines="1"
+                android:textSize="11sp" android:fontFamily="sans-serif-medium"
+                android:textColor="@color/widget_on_primary_container" android:background="@drawable/widget_chip" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:baselineAligned="false" android:layout_marginTop="4dp">
+            <TextView android:id="@+id/widget_featured_time"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:drawableStart="@drawable/widget_clock" android:drawablePadding="4dp"
+                android:gravity="center_vertical" android:includeFontPadding="false"
+                android:fontFeatureSettings="tnum" android:fontFamily="sans-serif-medium"
+                android:maxLines="1" android:textSize="12sp" android:textColor="@color/widget_secondary" />
+            <TextView android:id="@+id/widget_featured_place"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:drawableStart="@drawable/widget_place" android:drawablePadding="4dp"
+                android:layout_marginStart="14dp" android:gravity="center_vertical"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+                android:textSize="12sp" android:textColor="@color/widget_secondary" />
+        </LinearLayout>
+    </LinearLayout>
+    <ImageView android:layout_width="match_parent" android:layout_height="1dp"
+        android:layout_marginHorizontal="8dp" android:background="@color/widget_time_surface"
+        android:importantForAccessibility="no" />
+</LinearLayout>
