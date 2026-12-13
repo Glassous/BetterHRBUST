@@ -21,7 +21,7 @@ var GuideSteps = [...]GuideStep{
 	{"evaluation", "evaluation", "查看待评课程", "先刷新评教任务，再选择课程加载问卷。请核对内容后自行提交。", true},
 	{"community", "nekohub", "走进 NekoHub", "在校园社区浏览资料。是否进行学生身份认证，由你决定。", true},
 	{"assistant", "settings", "按需开启 AI 助手", "点「配置 AI 助手」设置兼容接口。使用助手时，问题会发送至所选服务。", false},
-	{"data", "settings", "管理本地数据", "清理离线缓存会保留登录状态、手动调课与设置。以后可从设置顶部重看导览。", false},
+	{"data", "settings", "管理本地数据", "清理离线缓存会保留登录状态、手动调课与设置。以后可在设置中的「功能导览」重看导览。", false},
 }
 
 const guideKey = "desktop.guide.v1"

@@ -546,23 +546,6 @@ internal fun MineScreen(
                     }
                 }
 
-                item(key = "first_run_guide") {
-                    TonalSurfaceCard(
-                        shape = AppShapes.Card,
-                        containerColor = surfaceCardColor,
-                        contentPadding = PaddingValues(vertical = 6.dp)
-                    ) {
-                        MineActionRow(
-                            icon = Icons.Outlined.LibraryBooks,
-                            title = "功能导览",
-                            subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = onOpenFirstRunGuide
-                        )
-                    }
-                }
-
                 // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
                 item {
                     SharedCardOriginContainer(
@@ -956,6 +939,19 @@ internal fun MineScreen(
                                 )
                             }
 
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            MineActionRow(
+                                icon = Icons.Outlined.LibraryBooks,
+                                title = "功能导览",
+                                subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenFirstRunGuide
+                            )
+
                             if (debugBuild) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 MineActionRow(
@@ -1264,6 +1260,19 @@ internal fun MineScreen(
                                     )
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            MineActionRow(
+                                icon = Icons.Outlined.LibraryBooks,
+                                title = "功能导览",
+                                subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenFirstRunGuide
+                            )
 
                             if (debugBuild) {
                                 Spacer(modifier = Modifier.height(6.dp))

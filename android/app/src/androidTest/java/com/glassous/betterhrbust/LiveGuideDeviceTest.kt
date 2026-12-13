@@ -186,15 +186,8 @@ class LiveGuideDeviceTest {
                     waitFor("总 GPA")
                     Thread.sleep(4200)
                     tap("我的")
-                    repeat(8) {
-                        if (find("功能导览") == null) {
-                            descendants(ui.rootInActiveWindow).firstOrNull { it.isScrollable }
-                                ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                            Thread.sleep(180)
-                        }
-                    }
                     val replayNetworkBaseline = timetableCalls.get()
-                    click("功能导览")
+                    click("功能导览", scroll = true)
                     waitFor("查看当前学期")
                     for (prompt in listOf(
                         "然后在桌面启动器中确认",
@@ -214,7 +207,7 @@ class LiveGuideDeviceTest {
                     assertNull(find("测试连接", exact = true))
                     assertEquals(replayNetworkBaseline, timetableCalls.get())
                     click("结束导览")
-                    waitFor("功能导览")
+                    waitFor("功能导览", scroll = true)
                 }
             } finally {
                 releaseTimetable.countDown()

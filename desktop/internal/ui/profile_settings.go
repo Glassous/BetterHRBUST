@@ -197,12 +197,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	pageContainer(c, &s.SettingsScroll, func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			md3e.TextWith(c, "设置", md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
-			if !s.Guide.Active && md3e.Button(c.Key("settings-guide"), "功能导览", md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS, LeadingIcon: symbols.Explore.Draw}).Clicked() {
-				s.StartGuide(true)
-			}
-		})
+		md3e.TextWith(c, "设置", md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
 
 		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
@@ -260,6 +255,38 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						_ = s.SaveSettingsQuiet()
 					}
 				})
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		// 1.5 功能导览独立卡片（位于外观与主题下方）
+		theme.TonalSurfaceCard(c.Key("settings-guide-card"), func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					theme.OrganicIconBadge(c, symbols.Explore.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicClover4Leaf,
+						Size:           42,
+						ContainerColor: cs.SecondaryContainer,
+						IconColor:      cs.OnSecondaryContainer,
+					})
+					ui.Column(c).Gap(3).Children(func() {
+						md3e.TextWith(c, "功能导览", md3e.TextOptions{
+							Role:       tokens.TitleMedium,
+							Emphasized: true,
+						})
+						md3e.BodyText(c, "分步了解顶栏同步、课表、成绩、考试、校园工具与 AI 助手", md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+				})
+				if md3e.Button(c.Key("settings-guide"), "开始导览", md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Explore.Draw,
+					Disabled:    s.Guide.Active,
+				}).Clicked() {
+					s.StartGuide(true)
+				}
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 

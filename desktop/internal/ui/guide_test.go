@@ -30,7 +30,7 @@ func TestGuideWalkthrough(t *testing.T) {
 			settle()
 		}
 		settle()
-		click("功能导览")
+		click("开始导览")
 		for i, step := range app.GuideSteps {
 			if !s.Guide.Active || s.Guide.Index != i {
 				t.Fatalf("step %d at width %d: %+v", i, width, s.Guide)
