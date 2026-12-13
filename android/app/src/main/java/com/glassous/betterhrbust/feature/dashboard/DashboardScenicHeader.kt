@@ -36,9 +36,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
-import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
 import com.glassous.betterhrbust.core.util.FestivalTheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -80,11 +78,10 @@ private fun sceneClock(active: Boolean): FloatState {
 @Composable
 internal fun DashboardScenicHeader(
     clock: LocalDateTime, festival: FestivalTheme?, greeting: String,
-    gridState: LazyStaggeredGridState, isSelected: Boolean, isDark: Boolean,
+    gridState: LazyStaggeredGridState, isSelected: Boolean, spec: DashboardSceneSpec,
     isSyncing: Boolean, onSync: () -> Unit, onOpen: () -> Unit,
     courses: @Composable () -> Unit
 ) {
-    val spec = sceneFor(clock, festival?.id, DebugWinterSnowMock.mode, isDark, LocalLiquidGlassEnabled.current)
     val height = remember { mutableIntStateOf(0) }
     val progress = remember(gridState) {
         derivedStateOf {
@@ -103,6 +100,7 @@ internal fun DashboardScenicHeader(
     val time = sceneClock(visible && isSelected && spec.motionEnabled)
     val target = (LocalConfiguration.current.screenHeightDp * .6f).dp.coerceAtLeast(320.dp)
     val inset = LocalTopContentInset.current
+    var textBottom by remember { mutableIntStateOf(0) }
     val ink = remember(spec) { sceneColors(spec) }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
@@ -117,14 +115,14 @@ internal fun DashboardScenicHeader(
                 .background(ink.base)
         ) {
             Box(Modifier.fillMaxWidth().heightIn(min = target - 116.dp)) {
-                ScenicLandscape(spec, ink, festival, time, progress, height, Modifier.matchParentSize())
+                ScenicLandscape(spec, ink, festival, time, progress, height, textBottom, inset + 16.dp, Modifier.matchParentSize())
                 Row(
                     Modifier.fillMaxWidth().padding(
                         start = 24.dp, top = inset + 16.dp, end = 24.dp,
                         bottom = if (festival == null) 74.dp else 100.dp
                     )
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).onSizeChanged { textBottom = it.height }) {
                         Text(
                             festival?.subtitle?.replace("，祝你", "，\n祝你") ?: greeting, color = mist,
                             fontSize = if (festival == null) 16.sp else 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,

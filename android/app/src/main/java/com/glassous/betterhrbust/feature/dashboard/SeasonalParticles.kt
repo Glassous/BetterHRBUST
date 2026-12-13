@@ -16,10 +16,10 @@ import kotlin.random.Random
 private data class Particle(val x: Float, val y: Float, val radius: Float, val speed: Float, val phase: Float)
 
 @Composable
-internal fun SeasonalParticles(spec: DashboardSceneSpec, time: FloatState, progress: State<Float>, modifier: Modifier) {
+internal fun SeasonalParticles(spec: DashboardSceneSpec, layout: SkyLayout, time: FloatState, progress: State<Float>, modifier: Modifier) {
     if (spec.season == Season.WINTER && !spec.snowEnabled) return
     val snow = spec.snowEnabled
-    val fireflies = spec.season == Season.SUMMER && spec.light == Light.NIGHT
+    val fireflies = spec.season == Season.SUMMER && spec.sky.stars > .6f
     val particles = remember(spec.dailySeed, snow) {
         val rng = Random(spec.dailySeed)
         List(if (snow) 81 else rng.nextInt(13, 22)) { i ->
@@ -58,7 +58,11 @@ internal fun SeasonalParticles(spec: DashboardSceneSpec, time: FloatState, progr
             val y = if (fireflies) size.height * (.49f + .37f*p.y + .06f*wave)
                 else (size.height*p.y + p.speed.dp.toPx()*t) % size.height
             val center = Offset(x,y)
-            val a = fade * (.44f + .35f*p.y) * (y / size.height).fade(.75f, .96f) *
+            val brightness = if (snow) {
+                val light = layout.dominant.illumination(x / size.width, y / size.height)
+                (if (spec.isDark) .59f else .8f) + light * .34f
+            } else 1f
+            val a = brightness * fade * (.44f + .35f*p.y) * (y / size.height).fade(.75f, .96f) *
                 if (x < size.width*.5f && y < size.height*.63f) .36f else 1f
             val r = p.radius.dp.toPx()
             when {

@@ -1012,6 +1012,14 @@ internal fun MineScreen(
                                     onClick = { showFestivalMockDialog = true }
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
+                                val skyTime = com.glassous.betterhrbust.feature.dashboard.DebugSkyTime
+                                MineActionRow(
+                                    icon = Icons.Default.BugReport,
+                                    title = "概览天文时间 · " + (skyTime.preview?.toString()?.replace('T', ' ') ?: "实时"),
+                                    subtitle = "按哈尔滨时间预览日月、季节与配色",
+                                    onClick = { skyTime.choose(context) }
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
                                 val winterSnowMode = com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode
                                 MineActionRow(
                                     icon = Icons.Default.BugReport,

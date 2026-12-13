@@ -1,6 +1,9 @@
 package com.glassous.betterhrbust.core.util
 
 import com.glassous.betterhrbust.feature.dashboard.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.glassous.betterhrbust.core.ui.theme.betterHrbustColorScheme
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDateTime
@@ -10,21 +13,57 @@ class DashboardSceneSpecTest {
                       festival: FestivalId? = null, snow: DebugWinterSnowMode = DebugWinterSnowMode.AUTO) =
         sceneFor(LocalDateTime.of(2026, month, day, hour, minute), festival, snow, false, true)
 
-    @Test fun seasonsAndDaylight() {
-        listOf(3, 6, 9, 12).forEachIndexed { index, month ->
-            listOf(6, 12, 17, 21).forEachIndexed { slot, hour ->
-                val spec = scene(month, hour)
-                assertEquals(Season.entries[index], spec.season)
-                assertEquals(Light.entries[slot], spec.light)
-                assertEquals(month == 12, spec.snowEnabled)
-            }
+    // Independent PyEphem reference, 45.75 N, 126.65 E, UTC+8, sea level.
+    @Test fun solarEventsAndPositions() {
+        val cases = listOf(
+            listOf(3, 20, 337, 1065, 44, 187),
+            listOf(6, 21, 223, 1167, 67, 195),
+            listOf(9, 23, 320, 1050, 44, 192),
+            listOf(12, 21, 430, 951, 21, 187)
+        )
+        cases.forEachIndexed { index, row ->
+            val (month, day, rise, set) = row
+            val date = java.time.LocalDate.of(2026, month, day)
+            val events = HarbinAstronomyCalculator.events(date)
+            assertEquals(rise.toDouble(), events.sunrise.toLocalTime().toSecondOfDay() / 60.0, 3.0)
+            assertEquals(set.toDouble(), events.sunset.toLocalTime().toSecondOfDay() / 60.0, 3.0)
+            val noon = scene(month, 12, day = day)
+            assertEquals(Season.entries[index], noon.season)
+            assertEquals(row[4].toFloat(), noon.sky.sun.altitude, .8f)
+            assertEquals(row[5].toFloat(), noon.sky.sun.azimuth, .8f)
+            assertEquals(Light.DAY, noon.sky.light)
+            assertEquals(Light.NIGHT, scene(month, 0, day = day).sky.light)
+            assertTrue(events.noon.isAfter(events.sunrise) && events.noon.isBefore(events.sunset))
         }
-        assertEquals(Light.DUSK, scene(12, 15).light)
-        assertEquals(Light.NIGHT, scene(12, 18).light)
-        assertEquals(Light.DAY, scene(6, 16).light)
-        assertEquals(Light.DUSK, scene(6, 19).light)
-        assertEquals(.5f, scene(6, 20, 15).blend)
-        assertEquals(1f, scene(6, 20, 30).blend)
+        assertEquals(Light.DAWN, scene(6, 4, day = 21).sky.light)
+        assertEquals(Light.DUSK, scene(12, 16, day = 21).sky.light)
+    }
+
+    // JPL Horizons, observer 126.65 E / 45.75 N, UTC 04:00 and 12:00.
+    @Test fun lunarPositionAndIllumination() {
+        val winter = scene(12, 20, day = 21).sky
+        assertEquals(65.04f, winter.moon.altitude, .8f)
+        assertEquals(150.086f, winter.moon.azimuth, 1f)
+        assertEquals(.903f, winter.fraction, .025f)
+        val summer = scene(6, 12, day = 21)
+        assertEquals(11.1f, summer.sky.moon.altitude, .8f)
+        assertEquals(99.437f, summer.sky.moon.azimuth, 1f)
+        assertEquals(194.803f, summer.sky.sun.azimuth, .3f)
+        assertEquals(67.126f, summer.sky.sun.altitude, .3f)
+        assertEquals(20.505f, scene(12, 12, day = 21).sky.sun.altitude, .3f)
+        val layout = celestialLayout(summer, .25f, 1f)
+        assertTrue(layout.sun.opacity > 0 && layout.moon.opacity > 0)
+        assertTrue(layout.sun.y < celestialLayout(scene(12, 12), .25f, 1f).sun.y)
+        val moonless = celestialLayout(scene(3, 20, day = 20), .25f, 1f)
+        assertEquals(0f, moonless.moon.opacity)
+        assertEquals(0f, moonless.moon.glow)
+    }
+
+    @Test fun harbinLocalMidnightAndLeapDay() {
+        val leap = java.time.Instant.parse("2024-02-28T16:00:00Z")
+        assertEquals(java.time.LocalDate.of(2024, 2, 29), leap.atZone(HarbinAstronomyCalculator.zone).toLocalDate())
+        assertEquals(Light.NIGHT, HarbinAstronomyCalculator.at(leap).light)
+        assertEquals(scene(3, 12).sky, scene(3, 12, festival = FestivalId.CHRISTMAS).sky)
     }
 
     @Test fun stableSeedUntilMidnight() {
@@ -40,6 +79,28 @@ class DashboardSceneSpecTest {
             assertEquals(id.isWinterSnowSeason, scene(6, 10, festival = id).snowEnabled)
         }
         assertTrue(scene(7, 10, snow = DebugWinterSnowMode.FORCE_ON).snowEnabled)
+    }
+
+    @Test fun paletteAndContrastAcrossDaylight() {
+        fun checkPair(text: Color, surface: Color, minimum: Float = 4.5f) {
+            val a = text.luminance()
+            val b = surface.luminance()
+            assertTrue((maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= minimum)
+        }
+        for (dark in listOf(false, true)) {
+            val original = betterHrbustColorScheme(dark)
+            for (hour in listOf(0, 7, 12, 16, 18)) {
+                val state = scene(12, hour, day = 21).copy(isDark = dark)
+                val palette = dashboardAmbientPalette(original, state)
+                if (!dark && hour == 12) assertSame(original, palette)
+                checkPair(palette.onSurface, palette.surfaceContainer)
+                checkPair(palette.onSurfaceVariant, palette.surfaceContainerLow)
+                checkPair(palette.onPrimaryContainer, palette.primaryContainer)
+                checkPair(palette.onSecondaryContainer, palette.secondaryContainer)
+                checkPair(palette.onTertiaryContainer, palette.tertiaryContainer)
+                checkPair(palette.primary, palette.primaryContainer, 3f)
+            }
+        }
     }
 
     @Test fun normalizedCollapse() {

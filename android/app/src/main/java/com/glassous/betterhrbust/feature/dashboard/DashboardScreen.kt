@@ -94,7 +94,9 @@ import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
 import com.glassous.betterhrbust.core.util.CourseSchedule
-import com.glassous.betterhrbust.core.util.DebugFestivalMock
+import com.glassous.betterhrbust.core.util.FestivalThemes
+import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
@@ -271,7 +273,7 @@ fun DashboardScreen(
         }
     }
 
-    val scheduleAdvance = remember(DebugFestivalMock.selectedFestival, prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
+    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -321,8 +323,10 @@ fun DashboardScreen(
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val greeting = remember(clock.hour) {
-        when (clock.hour) {
+    val observation = rememberHarbinObservation(isSelected)
+    val visualTime = observation.localTime
+    val greeting = remember(visualTime.hour) {
+        when (visualTime.hour) {
             in 5..8 -> "早上好"
             in 9..11 -> "上午好"
             in 12..13 -> "中午好"
@@ -354,7 +358,11 @@ fun DashboardScreen(
         }
     }
 
-    val activeFestival = scheduleAdvance.activeFestival
+    val activeFestival = FestivalThemes.resolve(visualTime.toLocalDate())
+    val scene = sceneFor(
+        visualTime, activeFestival?.id, DebugWinterSnowMock.mode,
+        isDark, LocalLiquidGlassEnabled.current, observation.sky
+    )
     val gridState = rememberLazyStaggeredGridState()
     LaunchedEffect(resetRequest) {
         if (resetRequest > 0) gridState.scrollToItem(0)
@@ -371,7 +379,7 @@ fun DashboardScreen(
             }
         }
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    DashboardAmbientTheme(scene, modifier.fillMaxSize()) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
@@ -391,8 +399,8 @@ fun DashboardScreen(
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
                     Column {
                         DashboardScenicHeader(
-                            clock = clock, festival = activeFestival, greeting = greeting,
-                            gridState = gridState, isSelected = isSelected, isDark = isDark,
+                            clock = visualTime, festival = activeFestival, greeting = greeting,
+                            gridState = gridState, isSelected = isSelected, spec = scene,
                             isSyncing = isSyncing, onSync = { refreshAll(fromPullDown = false) },
                             onOpen = openTimetableFromHero
                         ) {
@@ -645,7 +653,7 @@ private fun GpaBentoCard(
                 Text(
                     text = "/ 5.0",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
@@ -732,7 +740,7 @@ private fun SemesterWeekBentoCard(
                     "本学期共 $totalWeeks 教学周"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.74f),
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

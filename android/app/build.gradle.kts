@@ -136,6 +136,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation("org.shredzone.commons:commons-suncalc:3.11")
     // AndroidX Core & Base
     implementation(libs.androidx.core.ktx)
 

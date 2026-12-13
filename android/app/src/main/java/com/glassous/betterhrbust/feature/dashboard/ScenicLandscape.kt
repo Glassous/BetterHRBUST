@@ -13,6 +13,10 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.glassous.betterhrbust.core.ui.components.*
 import com.glassous.betterhrbust.core.util.FestivalId
 import com.glassous.betterhrbust.core.util.FestivalTheme
@@ -21,7 +25,7 @@ import kotlin.random.Random
 
 internal data class SceneColors(
     val sky: Color, val middle: Color, val horizon: Color, val base: Color,
-    val leaves: Color, val moon: Float
+    val leaves: Color, val stars: Float, val accent: Color
 )
 
 internal fun sceneColors(s: DashboardSceneSpec): SceneColors {
@@ -31,39 +35,35 @@ internal fun sceneColors(s: DashboardSceneSpec): SceneColors {
         Season.AUTUMN -> Color(0xFFD9743F) to Color(0xFF8494BA)
         Season.WINTER -> Color(0xFF354568) to Color(0xFF739BCA)
     }
-    val (tint, light) = when (s.festival) {
-        FestivalId.NEW_YEAR -> Color(0xFF254991) to Light.NIGHT
-        FestivalId.CHUXI -> Color(0xFFA43C47) to Light.NIGHT
-        FestivalId.SPRING_FESTIVAL -> Color(0xFFC24C36) to Light.DUSK
-        FestivalId.SETSUBUN -> Color(0xFF716891) to Light.DAWN
-        FestivalId.LANTERN_FESTIVAL -> Color(0xFF90365D) to Light.NIGHT
-        FestivalId.EASTER -> Color(0xFFA89ADE) to Light.DAY
-        FestivalId.DRAGON_BOAT -> Color(0xFF168C8C) to Light.DAY
-        FestivalId.MID_AUTUMN -> Color(0xFF424899) to Light.NIGHT
-        FestivalId.HALLOWEEN -> Color(0xFF67297C) to Light.NIGHT
-        FestivalId.YI_PENG -> Color(0xFF46398A) to Light.NIGHT
-        FestivalId.THANKSGIVING -> Color(0xFFBF6634) to Light.DUSK
-        FestivalId.CHRISTMAS_EVE -> Color(0xFF244475) to Light.NIGHT
-        FestivalId.CHRISTMAS -> Color(0xFF156663) to Light.NIGHT
-        null -> Color.Transparent to s.light
+    val tint = when (s.festival) {
+        FestivalId.NEW_YEAR -> Color(0xFF254991)
+        FestivalId.CHUXI -> Color(0xFFA43C47)
+        FestivalId.SPRING_FESTIVAL -> Color(0xFFC24C36)
+        FestivalId.SETSUBUN -> Color(0xFF716891)
+        FestivalId.LANTERN_FESTIVAL -> Color(0xFF90365D)
+        FestivalId.EASTER -> Color(0xFFA89ADE)
+        FestivalId.DRAGON_BOAT -> Color(0xFF168C8C)
+        FestivalId.MID_AUTUMN -> Color(0xFF424899)
+        FestivalId.HALLOWEEN -> Color(0xFF67297C)
+        FestivalId.YI_PENG -> Color(0xFF46398A)
+        FestivalId.THANKSGIVING -> Color(0xFFBF6634)
+        FestivalId.CHRISTMAS_EVE -> Color(0xFF244475)
+        FestivalId.CHRISTMAS -> Color(0xFF156663)
+        null -> leaf
     }
     fun shade(dawn: Long, day: Color, dusk: Long, night: Long): Color {
-        val colors = listOf(Color(dawn), day, Color(dusk), Color(night))
-        val mixed = if (s.festival != null) lerp(colors[light.ordinal], tint, .43f)
-        else lerp(colors[(light.ordinal + 3) % 4], colors[light.ordinal], s.blend)
-        return lerp(mixed, Color(0xFF101933), if (s.isDark && light != Light.NIGHT) .18f else 0f)
-    }
-    val moon = if (s.festival != null) (if (light == Light.NIGHT) 1f else 0f) else when (light) {
-        Light.DAWN -> 1f - s.blend
-        Light.NIGHT -> s.blend
-        else -> 0f
+        val twilight = if (s.sky.morning) Color(dawn) else Color(dusk)
+        val blueHour = lerp(Color(night), twilight, 1f - s.sky.stars)
+        val natural = lerp(blueHour, day, s.sky.day)
+        val themed = if (s.festival == null) natural else lerp(natural, tint, .21f + .11f * s.sky.darkness)
+        return if (s.isDark) lerp(themed, Color(0xFF101933), .2f) else themed
     }
     val middle = shade(0xFFDBA29E, sky, 0xFFBB718A, 0xFF35436C)
     return SceneColors(
         shade(0xFF556C92, lerp(sky, Color(0xFF132D52), .5f), 0xFF483E71, 0xFF17243C),
         middle, shade(0xFFFFE4BC, Color(0xFFDAF4FF), 0xFFFFBC7C, 0xFF8886B0),
         lerp(Color(0xFF101C33), if (s.festival == null) leaf else tint, .13f),
-        lerp(leaf, middle, moon * .48f), moon
+        lerp(leaf, middle, s.sky.darkness * .48f), s.sky.stars, tint
     )
 }
 
@@ -72,15 +72,19 @@ private data class Speck(val x: Float, val y: Float, val a: Float, val b: Float)
 @Composable
 internal fun ScenicLandscape(
     spec: DashboardSceneSpec, c: SceneColors, festival: FestivalTheme?,
-    time: FloatState, progress: State<Float>, height: IntState, modifier: Modifier
+    time: FloatState, progress: State<Float>, height: IntState, textHeight: Int, inset: Dp, modifier: Modifier
 ) {
     val dots = remember(spec.dailySeed) {
         val rng = Random(spec.dailySeed)
         List(180) { Speck(rng.nextFloat(), rng.nextFloat(), rng.nextFloat(), rng.nextFloat()) }
     }
-    val fullMoon = festival?.id == FestivalId.MID_AUTUMN
+    var bounds by remember { mutableStateOf(IntSize.Zero) }
+    val safeTop = with(LocalDensity.current) {
+        (inset.toPx() + maxOf(textHeight, 48.dp.roundToPx())) / bounds.height.coerceAtLeast(1)
+    }
+    val layout = celestialLayout(spec, safeTop, bounds.width.toFloat() / bounds.height.coerceAtLeast(1))
+    val source = layout.dominant
     val snow = spec.snowEnabled
-    val orbX = if (festival == null) .72f else .77f
     fun Modifier.depth(rate: Float) = graphicsLayer {
         val p = progress.value
         translationY = height.intValue * p * (1f - rate)
@@ -89,7 +93,7 @@ internal fun ScenicLandscape(
         alpha = p.fade(if (rate <= .45f) .18f else .32f, if (rate <= .45f) .46f else .72f)
     }
 
-    Box(modifier.clipToBounds()) {
+    Box(modifier.onSizeChanged { bounds = it }.clipToBounds()) {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val sky = Brush.verticalGradient(0f to c.sky, .42f to c.middle, .8f to c.horizon, 1f to c.base)
             onDrawBehind { drawRect(sky) }
@@ -101,14 +105,15 @@ internal fun ScenicLandscape(
             for (i in 0 until 84) {
                 val d = dots[i]
                 val point = Offset(d.x * w, d.y * h * .68f)
-                val a = c.moon * (.58f + .34f * sin(t * (1f + d.b) + 32 * d.a))
+                val suppression = layout.moon.illumination(d.x, d.y * .68f)
+                val a = (1f - .94f * suppression) * c.stars * (.58f + .34f * sin(t * (1f + d.b) + 32 * d.a))
                 if (i % 12 == 0) drawFourPointSparkle(point, (2 + d.a * 2).dp.toPx(), Color.White.copy(a))
                 else drawCircle(Color.White.copy(a), (.35f + d.a * .65f).dp.toPx(), point)
             }
-            if (spec.season == Season.SUMMER && c.moon > 0f) {
+            if (c.stars > 0f) {
                 for (d in dots) {
                     val y = (.62f - .48f*d.x + .14f*d.y) * h
-                    drawCircle(Color.White.copy(c.moon * (.15f + .3f*d.a)),
+                    drawCircle(Color.White.copy(c.stars * (.15f + .3f*d.a) * (1f - spec.sky.moonlight)),
                         (.3f + .42f*d.b).dp.toPx(), Offset(w*d.x, y))
                 }
             }
@@ -118,18 +123,19 @@ internal fun ScenicLandscape(
                 val y = h * (.27f + d.y * .36f)
                 for (k in 0..5) {
                     val r = dots[100 + k + i]
-                    drawOval(Color.White.copy(.025f + (1f - c.moon) * .04f),
+                    val light = source.illumination(x / w, y / h)
+                    drawOval(lerp(Color.White, source.color, light).copy(.025f + (1f - c.stars) * .04f + light * .055f),
                         Offset(x + (r.x - .5f) * w * .17f, y - r.y * 8.dp.toPx()),
                         Size(w * (.08f + r.b * .22f), (2 + r.a * 10).dp.toPx()))
                 }
             }
             val pass = (t + dots[0].a * 10f) % 16f
-            if (c.moon > .5f && pass < 1.2f) {
+            if (c.stars > .5f && pass < 1.2f) {
                 val start = Offset(w * (.95f - pass * .38f), h * (.13f + pass * .32f))
                 val end = start + Offset(.14f * w, -.118f * h)
                 drawLine(Brush.linearGradient(listOf(Color.White, Color.Transparent), start, end),
                     start, end, 1.dp.toPx(), alpha = sin(pass / 1.2f * PI.toFloat()).coerceAtLeast(0f))
-            } else if (c.moon < .5f && pass < 11f) {
+            } else if (c.stars < .5f && pass < 11f) {
                 for (i in 0..2) {
                     val center = Offset(w * (pass / 9f - .12f + i * .045f), h * (.32f + i * .035f))
                     for (side in -1..1 step 2) drawLine(c.base.copy(.55f), center,
@@ -137,30 +143,16 @@ internal fun ScenicLandscape(
                 }
             }
         }
-        Spacer(Modifier.matchParentSize().depth(.45f).drawWithCache {
-            val center = Offset(size.width * orbX, size.height * when {
-                festival != null -> .415f
-                spec.light == Light.DAY -> .46f + .07f * (1f - spec.blend)
-                spec.light == Light.DUSK -> .46f + .12f * spec.blend
-                spec.light == Light.NIGHT -> .58f - .07f * spec.blend
-                else -> .51f
-            })
-            val r = min(size.width * .136f, size.height * if (fullMoon) .19f else if (festival == null) .172f else .112f)
-            val light = lerp(Color(0xFFFFD98F), if (fullMoon) Color(0xFFFFE9AF) else Color(0xFFBED5FF), c.moon)
-            val glow = Brush.radialGradient(listOf(light.copy(.72f), light.copy(0f)), center, r * 2.3f)
-            val disc = Brush.verticalGradient(listOf(Color(0xFFFFFEF6), light), center.y-r, center.y+r)
-            onDrawBehind {
-                drawCircle(glow, r * 2.3f, center, alpha = .8f + .13f * sin(time.floatValue))
-                drawCircle(disc, r, center)
-                drawCircle(Color.White.copy(.25f), r * 1.13f, center, style = Stroke(.6.dp.toPx()))
-            }
-        })
+        if (bounds.width > 0 && bounds.height > 0) {
+            CelestialRenderer(spec, layout, time, Modifier.matchParentSize().depth(.45f))
+        }
         for (layer in 0..3) {
             Spacer(Modifier.matchParentSize().depth(.55f + layer * .065f).drawWithCache {
                 val random = Random(spec.dailySeed + 71 * layer)
                 val w = size.width
                 val h = size.height
                 val ridge = Path()
+                val crest = Path()
                 val ice = Path()
                 var lastY = 0f
                 val trees = Path()
@@ -176,6 +168,7 @@ internal fun ScenicLandscape(
                         .031f * sin(u * 16f + phase) + .014f * sin(u * 50f + phase) + jitter)
                     val x = w * u
                     ridge.lineTo(x, y)
+                    if (i == 0) crest.moveTo(x, y) else crest.lineTo(x, y)
                     if (layer < 2 && snow && i > 0) {
                         val spread = (1.4f + 1.2f * sin(44f * u + phase) + random.nextFloat() * 2f).dp.toPx()
                         ice.moveTo(x - w / count, lastY)
@@ -195,10 +188,15 @@ internal fun ScenicLandscape(
                 val shade = lerp(c.horizon, if (layer < 2) c.middle else c.leaves, .39f + layer * .16f)
                 val fill = Brush.verticalGradient(listOf(lerp(shade, c.base, .17f * layer), c.horizon),
                     h * .52f, h * (1.08f - .05f * layer))
+                val rim = Brush.radialGradient(
+                    listOf(source.color.copy(.9f * source.glow), source.color.copy(0f)),
+                    source.center(size), size.maxDimension * .54f
+                )
                 onDrawBehind {
                     drawPath(ridge, fill)
                     drawPath(trees, fill)
-                    drawPath(ice, Color.White.copy(.23f))
+                    drawPath(ice, Color.White.copy(.12f + .18f * source.glow))
+                    if (layer < 2) drawPath(crest, rim, style = Stroke(.9.dp.toPx()))
                 }
             })
         }
@@ -218,19 +216,22 @@ internal fun ScenicLandscape(
             val water = h * .781f
             for (i in dots.indices) {
                 val d = dots[i]
-                val u = if (i < 90) orbX + (d.x - .5f) * (.06f + .29f*d.y) else d.x
+                val orb = if (i % 2 == 0) layout.sun else layout.moon
+                val u = if (i < 90) orb.x + (d.x - .5f) * (.06f + .29f*d.y) else d.x
                 val pos = Offset(u*w + sin(t+d.a*13)*4.dp.toPx(), water + d.y*(h-water))
                 val shimmer = .5f + .5f * sin(d.b*31 + t * (1f+d.a))
-                drawLine(Color.White.copy((if (i < 90) .77f else .3f) * shimmer),
+                val reflection = if (i < 90) orb.color.copy(.93f * orb.glow * orb.opacity * shimmer)
+                    else Color.White.copy((.26f - .16f * c.stars) * shimmer)
+                drawLine(reflection,
                     pos, pos + Offset((2 + 14 * d.a * shimmer).dp.toPx(), 0f), (.35f + d.b).dp.toPx(), StrokeCap.Round)
                 if (snow && i % 18 == 0) drawLine(Color.White.copy(.23f), pos,
                     pos + Offset(14.dp.toPx(), 3.dp.toPx()), .5.dp.toPx())
             }
         }
-        ScenicShore(spec, c, time, Modifier.matchParentSize())
+        ScenicShore(spec, c, source, time, Modifier.matchParentSize())
         if (festival != null) {
             Canvas(Modifier.matchParentSize()) {
-                drawFestivalPanorama(festival.id, time.floatValue, snow)
+                drawFestivalPanorama(festival.id, time.floatValue, snow, spec.sky.darkness, spec.isDark)
             }
             Row(Modifier.matchParentSize().padding(bottom = 24.dp), verticalAlignment = Alignment.Bottom) {
                 Spacer(Modifier.weight(.68f))
@@ -238,12 +239,12 @@ internal fun ScenicLandscape(
                 Spacer(Modifier.weight(.16f))
             }
         }
-        SeasonalParticles(spec, time, progress, Modifier.matchParentSize())
+        SeasonalParticles(spec, layout, time, progress, Modifier.matchParentSize())
         Spacer(Modifier.matchParentSize().drawWithCache {
-            val shade = Brush.horizontalGradient(0f to c.base.copy(.68f), .39f to c.base.copy(.46f), .73f to c.base.copy(0f))
+            val shade = Brush.horizontalGradient(0f to c.base.copy(.72f), .38f to c.base.copy(.54f), .69f to c.base.copy(0f))
             val bottom = Brush.verticalGradient(0f to c.base.copy(0f), .81f to c.base.copy(0f), 1f to c.base)
             onDrawBehind {
-                drawRect(shade, alpha = if (festival == null) 1f else .86f)
+                drawRect(shade)
                 drawRect(bottom)
                 drawRect(c.base, alpha = 1f - progress.value.fade(.23f, .66f))
             }
@@ -264,7 +265,7 @@ private fun Path.pine(x: Float, y: Float, height: Float, width: Float) {
 }
 
 @Composable
-private fun ScenicShore(spec: DashboardSceneSpec, c: SceneColors, time: FloatState, modifier: Modifier) {
+private fun ScenicShore(spec: DashboardSceneSpec, c: SceneColors, source: Orb, time: FloatState, modifier: Modifier) {
     Spacer(modifier.drawWithCache {
         val w = size.width
         val h = size.height
@@ -341,18 +342,18 @@ private fun ScenicShore(spec: DashboardSceneSpec, c: SceneColors, time: FloatSta
             if (spec.festival == null) {
                 drawPath(campus, lerp(c.middle, c.base, .44f))
                 windows.forEachIndexed { i, path ->
-                    drawPath(path, Color(0xFFFFD598).copy(.25f + .42f*c.moon + .14f*sin(t*.45f+i*3)))
+                    drawPath(path, Color(0xFFFFD598).copy(.25f + .42f*c.stars + .14f*sin(t*.45f+i*3)))
                 }
                 drawCircle(Color(0xFFFFE3B2), unit, Offset(tower, floor - 7.5f * unit))
             }
             drawPath(shore, dark)
             crowns.forEachIndexed { i, path ->
                 translate(sin(t + i) * .8.dp.toPx(), 0f) {
-                    drawPath(path, lerp(colors[i], c.base, .18f + .44f*c.moon))
+                    drawPath(path, lerp(colors[i], c.base, .18f + .44f*c.stars))
                 }
             }
             drawPath(pine, dark)
-            drawPath(frost, Color(0xFFD8E8FF).copy(.56f))
+            drawPath(frost, Color(0xFFD8E8FF).copy(.37f + source.glow * .22f))
             if (winter && spec.festival == null && spec.snowEnabled) {
                 val x = w * .89f
                 val y = h * .844f

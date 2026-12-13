@@ -3607,11 +3607,15 @@ private fun DrawScope.drawPlumeriaFlower(
 }
 
 /** Adapt the original festival props to the left bank, reserving the right bank for the character. */
-internal fun DrawScope.drawFestivalPanorama(id: FestivalId, t: Float, snow: Boolean) {
+internal fun DrawScope.drawFestivalPanorama(
+    id: FestivalId, t: Float, snow: Boolean, darkness: Float, darkTheme: Boolean
+) {
+    val night = darkness > .5f
+    val glow = (.28f + .72f * darkness) * if (darkTheme) .72f else 1f
     val w = size.width
     val ground = size.height - 24.dp.toPx()
     val phase = t * 1.5f
-    val gold = Color(0xFFFFD588)
+    val gold = Color(0xFFFFD588).copy(alpha = glow)
     val winter = id.isWinterSnowSeason
     val stageWidth = 348.dp.toPx()
     val factor = minOf(.88f, w * .81f / stageWidth)
@@ -3640,19 +3644,19 @@ internal fun DrawScope.drawFestivalPanorama(id: FestivalId, t: Float, snow: Bool
         scale(factor, factor, Offset.Zero) {
             val h = stageHeight
             when (id) {
-                FestivalId.NEW_YEAR -> drawNewYearGroundedScene(stageWidth,h,true,phase)
-                FestivalId.CHUXI -> drawChuxiGroundedScene(stageWidth,h,true,phase)
-                FestivalId.SPRING_FESTIVAL -> drawSpringFestivalGroundedScene(stageWidth,h,true,phase)
-                FestivalId.SETSUBUN -> drawSetsubunGroundedScene(stageWidth,h,true,phase)
-                FestivalId.LANTERN_FESTIVAL -> drawLanternFestivalGroundedScene(stageWidth,h,true,phase)
-                FestivalId.CHRISTMAS_EVE -> drawChristmasEveGroundedScene(stageWidth,h,true,phase)
-                FestivalId.CHRISTMAS -> drawChristmasGroundedScene(stageWidth,h,true,phase)
-                FestivalId.EASTER -> drawEasterScene(stageWidth,h,true,phase)
-                FestivalId.DRAGON_BOAT -> drawDragonBoatScene(stageWidth,h,true,phase)
-                FestivalId.MID_AUTUMN -> drawMidAutumnScene(stageWidth,h,true,phase)
-                FestivalId.HALLOWEEN -> drawHalloweenScene(stageWidth,h,true,phase)
-                FestivalId.THANKSGIVING -> drawThanksgivingScene(stageWidth,h,true,phase)
-                FestivalId.YI_PENG -> drawYiPengScene(stageWidth,h,true,phase)
+                FestivalId.NEW_YEAR -> drawNewYearGroundedScene(stageWidth, h, night, phase)
+                FestivalId.CHUXI -> drawChuxiGroundedScene(stageWidth, h, night, phase)
+                FestivalId.SPRING_FESTIVAL -> drawSpringFestivalGroundedScene(stageWidth, h, night, phase)
+                FestivalId.SETSUBUN -> drawSetsubunGroundedScene(stageWidth, h, night, phase)
+                FestivalId.LANTERN_FESTIVAL -> drawLanternFestivalGroundedScene(stageWidth, h, night, phase)
+                FestivalId.CHRISTMAS_EVE -> drawChristmasEveGroundedScene(stageWidth, h, night, phase)
+                FestivalId.CHRISTMAS -> drawChristmasGroundedScene(stageWidth, h, night, phase)
+                FestivalId.EASTER -> drawEasterScene(stageWidth, h, night, phase)
+                FestivalId.DRAGON_BOAT -> drawDragonBoatScene(stageWidth, h, night, phase)
+                FestivalId.MID_AUTUMN -> drawMidAutumnScene(stageWidth, h, night, phase)
+                FestivalId.HALLOWEEN -> drawHalloweenScene(stageWidth, h, night, phase)
+                FestivalId.THANKSGIVING -> drawThanksgivingScene(stageWidth, h, night, phase)
+                FestivalId.YI_PENG -> drawYiPengScene(stageWidth, h, night, phase)
             }
         }
     }
@@ -3662,18 +3666,18 @@ internal fun DrawScope.drawFestivalPanorama(id: FestivalId, t: Float, snow: Bool
                 val f = (t + i*.57f) % 13f
                 if (f < 1.85f) drawFireworkBurst(
                     Offset(w*(.54f+i*.18f), ground*(.47f + .08f*sin(i*4f))),
-                    (8f+f*16f).dp.toPx(), gold, Color(0xFFFF9987), 1f-f/1.85f)
+                    (8f+f*16f).dp.toPx(), gold, Color(0xFFFF9987), (1f-f/1.85f)*glow)
             }
             if (id != FestivalId.NEW_YEAR) {
                 drawRedLantern(Offset(.92f*w+sin(t)*3.dp.toPx(),ground*.64f),
-                    8.dp.toPx(),11.dp.toPx(),true,.8f+.2f*sin(t))
+                    8.dp.toPx(),11.dp.toPx(),night,glow*(.8f+.2f*sin(t)))
             }
         }
         FestivalId.YI_PENG, FestivalId.LANTERN_FESTIVAL -> repeat(6) { i ->
             val u = (t*.05f + i/6f)%1f
             val r = (5f + 3f * sin(PI.toFloat()*u)).dp.toPx()
             if (id == FestivalId.YI_PENG) {
-                drawSkyLantern(Offset((.48f+i*.092f)*w,ground*(1f-u*1.2f)), r, r*1.4f, phase+i, true)
+                drawSkyLantern(Offset((.48f+i*.092f)*w,ground*(1f-u*1.2f)), r, r*1.4f, phase+i, night)
             } else {
                 drawOval(gold.copy(.78f), Offset(u*w,ground+sin(phase+i)*3.dp.toPx()), Size(r, r*.38f))
             }
