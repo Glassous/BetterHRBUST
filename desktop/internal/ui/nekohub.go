@@ -16,7 +16,7 @@ import (
 func buildNekoHubView(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 
-	ui.Column(c.Key("nekohub-page-root")).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface).Children(func() {
+	guideArea := ui.Column(c.Key("nekohub-page-root")).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface).Children(func() {
 		// 主内容区（标题与刷新控件已上移至应用顶栏，此处直接全屏承载 WebView + 加载动画 + 页内验证卡片）
 		ui.Box(c.Key("nekohub-stage")).Grow(1).FillWidth().MinHeight(0).Children(func() {
 			if s.NekoHub.UnsupportedReason != "" {
@@ -43,6 +43,7 @@ func buildNekoHubView(c *ui.Context, s *app.State) {
 			}
 		})
 	})
+	guideAnchor(c, s, "community", guideArea)
 }
 
 func buildNekoHubLoadingOverlay(c *ui.Context, cs tokens.ColorScheme) {

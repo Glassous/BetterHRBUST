@@ -197,10 +197,11 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	pageContainer(c, &s.SettingsScroll, func() {
-		md3e.TextWith(c, "设置", md3e.TextOptions{
-			Role:       tokens.HeadlineMedium,
-			Emphasized: true,
-			Color:      cs.OnBackground,
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			md3e.TextWith(c, "设置", md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
+			if !s.Guide.Active && md3e.Button(c.Key("settings-guide"), "功能导览", md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS, LeadingIcon: symbols.Explore.Draw}).Clicked() {
+				s.StartGuide(true)
+			}
 		})
 
 		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
@@ -319,7 +320,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 
 		// 3. AI 助手设置项入口卡片（点击打开超大弹窗）
-		theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
+		guideArea := theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
@@ -357,6 +358,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				}
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+		guideAnchor(c, s, "assistant", guideArea)
 
 		buildSettingsCLI(c, s)
 		buildSettingsServices(c, s)

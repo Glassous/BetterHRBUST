@@ -232,3 +232,10 @@ func decodeOnce(once *sync.Once, dst **ui.Bitmap, raw []byte) *ui.Bitmap {
 	})
 	return *dst
 }
+
+//go:embed guide.webp
+var guideAtlas []byte
+var guideOnce sync.Once
+var guideBitmap *ui.Bitmap
+
+func GuideBitmap() *ui.Bitmap { return decodeOnce(&guideOnce, &guideBitmap, guideAtlas) }

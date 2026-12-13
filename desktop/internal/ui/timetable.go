@@ -50,7 +50,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.TimetableScroll, func() {
 		if isHolidayEgg && !s.Timetable.ShowSemesterTimetable {
-			theme.TonalSurfaceCard(c.Key("tt-holiday-egg-card"), func() {
+			guideArea := theme.TonalSurfaceCard(c.Key("tt-holiday-egg-card"), func() {
 				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
 					bmp := assets.HolidaySummerBitmap()
 					if adv.HolidaySeason == "winter" {
@@ -89,10 +89,11 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 				Radius:         theme.RadiusHero,
 				ContainerColor: cs.SurfaceContainer,
 			})
+			guideAnchor(c, s, "week", guideArea)
 			return
 		}
 		// 顶部标题与周次/模式工具栏 + 课表操作区（收整为统一卡片层级）
-		theme.TonalSurfaceCard(c.Key("tt-toolbar-card"), func() {
+		guideArea := theme.TonalSurfaceCard(c.Key("tt-toolbar-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
@@ -213,6 +214,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 			Padding: 16,
 			Radius:  theme.RadiusCard,
 		})
+		guideAnchor(c, s, "week", guideArea)
 
 		md3e.AnimatedContent(c.Key("tt-view-content"), s.Timetable.AgendaMode, func() {
 			if s.Timetable.AgendaMode {

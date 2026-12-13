@@ -387,7 +387,7 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 		Padding: 20,
 		Radius:  theme.RadiusCard,
 	})
-	theme.TonalSurfaceCard(c.Key("settings-data-card"), func() {
+	guideArea := theme.TonalSurfaceCard(c.Key("settings-data-card"), func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(220).Gap(2).Children(func() {
 				md3e.TitleText(c, "账号与数据", md3e.TextOptions{
@@ -408,6 +408,7 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 			}
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+	guideAnchor(c, s, "data", guideArea)
 }
 
 func buildClearCacheDialog(c *ui.Context, s *app.State) {

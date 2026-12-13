@@ -25,7 +25,7 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.AcademicScroll, func() {
 		// 顶部标题 + SegmentedTabs（成绩单 / 等级考试）
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+		guideArea := ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 			md3e.TextWith(c, "学业中心", md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
@@ -44,6 +44,7 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 				},
 			})
 		})
+		guideAnchor(c, s, "grades", guideArea)
 
 		md3e.AnimatedContent(c.Key("academic-tab-content"), s.Academic.SubTab, func() {
 			switch s.Academic.SubTab {
@@ -579,7 +580,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	}
 
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+		guideArea := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 			scopeIdx := 0
 			if s.Academic.ExamsAll {
 				scopeIdx = 1
@@ -618,6 +619,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				s.ExportExamCalendar(filtered)
 			}
 		})
+		guideAnchor(c, s, "calendar", guideArea)
 
 		if len(filtered) == 0 {
 			theme.EmptyStateCard(c, "exams-empty-card", symbols.Schedule.Draw, "暂无考试安排记录", "同步教务数据或切换「全部考试」以查看历史考试记录。", "", nil)
