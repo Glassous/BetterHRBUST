@@ -198,7 +198,7 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 	})
 }
 
-// The atlas keeps the 44 poses and exposure times of the mobile celebration.
+// The atlas keeps the 53 poses and exposure times of the mobile celebration.
 // Decode only on the first animated finish. Reduced motion skips it altogether.
 func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 	ms := c.Now().Sub(s.Guide.Celebration).Milliseconds()
@@ -207,7 +207,7 @@ func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 		return
 	}
 	c.AnimationFrame()
-	times := [...]int64{42, 42, 41, 84, 83, 83, 42, 42, 41, 125, 42, 42, 41, 42, 42, 41, 125, 84, 83, 42, 41, 42, 42, 83, 42, 41, 125, 42, 125, 42, 83, 125, 42, 125, 125, 41, 84, 125, 125, 125, 166, 42, 125, 333}
+	times := [...]int64{40, 30, 30, 30, 55, 30, 30, 30, 40, 28, 28, 28, 28, 56, 28, 28, 28, 28, 28, 28, 160, 42, 42, 42, 42, 42, 42, 55, 42, 42, 60, 42, 42, 42, 42, 55, 42, 42, 42, 42, 60, 42, 42, 42, 42, 65, 42, 42, 240, 42, 110, 42, 620}
 	frame := 0
 	for rest := ms; frame < len(times)-1 && rest >= times[frame]; frame++ {
 		rest -= times[frame]
