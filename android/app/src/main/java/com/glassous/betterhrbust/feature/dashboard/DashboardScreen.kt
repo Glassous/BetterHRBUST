@@ -93,7 +93,6 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
-import com.glassous.betterhrbust.core.util.CourseSchedule
 import com.glassous.betterhrbust.core.util.FestivalThemes
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
@@ -117,7 +116,6 @@ import com.glassous.betterhrbust.navigation.TimetableRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 internal val DashboardHorizontalPadding = 8.dp
 
@@ -265,14 +263,6 @@ fun DashboardScreen(
             prefs?.let { it::teachingWeekOn }
         )
     }
-    val todayCourses = remember(weekCells, todayDayOfWeek, activeTeachingWeek, clock, debugMockMode) {
-        if (activeTeachingWeek == null || debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) {
-            emptyList()
-        } else {
-            dashboardCourses(weekCells, activeTeachingWeek, todayDayOfWeek, clock.toLocalTime())
-        }
-    }
-
     val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
@@ -287,32 +277,29 @@ fun DashboardScreen(
         )
     }
 
-    val tomorrowCourses = remember(prefs, timetable, timetableOverrides, exams, scheduleAdvance, activeTeachingWeek, debugMockMode) {
-        if (scheduleAdvance.semesterCoursesFinished) return@remember emptyList()
-        if (activeTeachingWeek == null && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) return@remember emptyList()
-        val nextWeek = scheduleAdvance.tomorrowWeek ?: return@remember emptyList()
-        val effective = if (nextWeek == activeTeachingWeek) weekCells else {
-            TimetableOverrides.buildEffectiveTimetableCells(
-                timetable?.cells.orEmpty(), nextWeek, SectionMode.COMBINE, timetableOverrides, exams,
-                prefs?.let { it::teachingWeekOn }
-            )
-        }
-        val real = dashboardCourses(effective, nextWeek, scheduleAdvance.tomorrowDay)
-        if (real.isEmpty() && debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.TODAY_FINISHED) {
-            com.glassous.betterhrbust.core.util.DebugScheduleMock.sampleTomorrowCells(scheduleAdvance.tomorrowDay)
-        } else {
-            real
-        }
+    val upcomingPlan = remember(
+        prefs, timetable, timetableOverrides, exams, activeTeachingWeek,
+        totalTeachingWeeks, today, clock, scheduleAdvance, weekCells, debugMockMode
+    ) {
+        DashboardUpcomingResolver.resolve(
+            rawCells = timetable?.cells.orEmpty(),
+            overrides = timetableOverrides,
+            exams = exams,
+            currentWeek = activeTeachingWeek,
+            semesterTeachingWeeks = totalTeachingWeeks,
+            today = today,
+            now = clock.toLocalTime(),
+            weekForDate = { d -> prefs?.teachingWeekOn(d) },
+            advance = scheduleAdvance,
+            currentWeekCells = weekCells,
+            debugMockMode = debugMockMode
+        )
     }
 
-    // 本周已结课但学期未完：概览卡片切到「本周课程已全部结束」，并把点击导向下一周课表
-    val nextWeekForOverview = scheduleAdvance.nextWeek.takeIf {
-        scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek
-    }
     val openTimetableFromHero: () -> Unit = {
-        val targetWeek = nextWeekForOverview
-        if (targetWeek != null) {
-            onOpenTimetableWeek(targetWeek, todayDayOfWeek)
+        val plan = upcomingPlan
+        if (plan != null && !plan.isToday) {
+            onOpenTimetableWeek(plan.targetWeek, plan.targetDay)
         } else {
             onNavigate(TimetableRoute, null)
         }
@@ -405,10 +392,12 @@ fun DashboardScreen(
                             onOpen = openTimetableFromHero
                         ) {
                             DashboardCourseContent(
-                                todayCourses, tomorrowCourses, isScheduleDataReady,
-                                activeTeachingWeek == null, scheduleAdvance.semesterCoursesFinished,
-                                nextWeekForOverview, scheduleAdvance.hasUpcomingExams,
-                                scheduleAdvance.isWinterHoliday
+                                upcomingPlan = upcomingPlan,
+                                ready = isScheduleDataReady,
+                                vacation = activeTeachingWeek == null,
+                                finished = scheduleAdvance.semesterCoursesFinished,
+                                exams = scheduleAdvance.hasUpcomingExams,
+                                winterHoliday = scheduleAdvance.isWinterHoliday
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -1203,17 +1192,3 @@ private fun LatestNoticeBentoCard(
 
 private fun trimNumber(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
-
-private fun dashboardCourses(
-    cells: List<TimetableCell>,
-    week: Int,
-    day: Int,
-    now: LocalTime? = null
-): List<TimetableCell> = cells.filter { cell ->
-    cell.day == day && !cell.isMovedOut && !cell.isCancelled &&
-        AcademicParsers.isCourseActiveInWeek(cell.weeks, week) &&
-        (now == null || !CourseSchedule.hasEnded(cell, now))
-}.sortedBy { cell ->
-    TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-        ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
-}

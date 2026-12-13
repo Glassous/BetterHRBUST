@@ -164,19 +164,20 @@ internal fun DashboardScenicHeader(
 
 @Composable
 internal fun DashboardCourseContent(
-    today: List<TimetableCell>, tomorrow: List<TimetableCell>, ready: Boolean, vacation: Boolean,
-    finished: Boolean, nextWeek: Int?, exams: Boolean, winterHoliday: Boolean
+    upcomingPlan: DashboardUpcomingPlan?,
+    ready: Boolean,
+    vacation: Boolean,
+    finished: Boolean,
+    exams: Boolean,
+    winterHoliday: Boolean
 ) {
-    val weekDone = nextWeek != null && !vacation && !finished
-    val preview = today.isEmpty() && !vacation && !finished && !weekDone && tomorrow.isNotEmpty()
-    val entries = if (preview) tomorrow else today
+    val entries = upcomingPlan?.courses.orEmpty()
     if (!ready || entries.isEmpty()) {
         val (title, hint) = when {
             !ready -> "正在加载今日课程…" to ""
             (vacation || finished) && !exams -> "假期快乐" to if (winterHoliday) "去享受寒假吧" else "去享受暑假吧"
             vacation -> "假期快乐" to "当前不在教学周内，好好休息"
             finished -> "假期快乐" to "本学期课程已全部结束，祝你假期快乐！"
-            weekDone -> "本周课程已全部结束" to "点此浏览第 ${nextWeek} 周课表"
             else -> "今日课程已全部结束" to "放松一下，或提前浏览本周课表"
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +185,7 @@ internal fun DashboardCourseContent(
                 Text(title, fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
                 if (hint.isNotBlank()) Text(hint, fontSize = 14.sp, color = mist)
             }
-            if (ready) Pill(if (weekDone) "看下周" else "看课表")
+            if (ready) Pill("看课表")
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }
         return
@@ -201,10 +202,10 @@ internal fun DashboardCourseContent(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                (if (preview) "明日第一节" else "下一节") + " · " + next.customTimeText.ifBlank { next.sectionLabel },
+                upcomingPlan!!.headerPrefix() + " · " + next.customTimeText.ifBlank { next.sectionLabel },
                 Modifier.weight(1f), fontSize = 14.sp, color = mist
             )
-            Pill(if (preview) "明日 ${entries.size} 节" else "${entries.size} 节待上")
+            Pill(upcomingPlan.pillLabel())
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.size(3.dp, 21.dp).background(accent, CircleShape))
