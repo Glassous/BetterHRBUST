@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -73,6 +74,7 @@ fun WebContainerScreen(
     var canGoBack by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val webBackground = MaterialTheme.colorScheme.background.toArgb()
     val isDark = LocalDarkTheme.current
     val latestIsDark by rememberUpdatedState(isDark)
     val topInsetDp = pageTopBarTopPadding().value.toInt()
@@ -156,6 +158,7 @@ fun WebContainerScreen(
                 lastViewWidthDp = viewWidthDp
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
+                    update = { it.setBackgroundColor(webBackground) },
                     factory = { ctx ->
                         WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(

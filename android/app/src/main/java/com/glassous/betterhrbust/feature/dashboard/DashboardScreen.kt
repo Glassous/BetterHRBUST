@@ -323,7 +323,7 @@ fun DashboardScreen(
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val observation = rememberHarbinObservation(isSelected)
+    val observation = (LocalHarbinObservation.current ?: rememberHarbinObservation()).value
     val visualTime = observation.localTime
     val greeting = remember(visualTime.hour) {
         when (visualTime.hour) {
@@ -379,7 +379,7 @@ fun DashboardScreen(
             }
         }
     }
-    DashboardAmbientTheme(scene, modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },

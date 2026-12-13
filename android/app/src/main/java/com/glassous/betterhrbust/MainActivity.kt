@@ -238,13 +238,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // 固定使用与 Web 端一致的中性色板，不启用系统动态取色（Material You）
-            BetterHRBUSTTheme(darkTheme = useDarkTheme) {
+            val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
+            BetterHRBUSTTheme(darkTheme = useDarkTheme, motionEnabled = liquidGlassEnabled) {
                 val rootBackdrop = rememberLayerBackdrop()
                 val sheetHostState = rememberFloatingBottomSheetHostState()
-                val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
 
                 CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                     LocalScenicStatusBar provides scenicStatusBar,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalFloatingBottomSheetHost provides sheetHostState,

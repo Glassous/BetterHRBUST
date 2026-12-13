@@ -3,6 +3,7 @@ package com.glassous.betterhrbust.core.util
 import com.glassous.betterhrbust.feature.dashboard.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.glassous.betterhrbust.core.ui.theme.appAmbientColorScheme
 import com.glassous.betterhrbust.core.ui.theme.betterHrbustColorScheme
 import org.junit.Assert.*
 import org.junit.Test
@@ -91,9 +92,13 @@ class DashboardSceneSpecTest {
             val original = betterHrbustColorScheme(dark)
             for (hour in listOf(0, 7, 12, 16, 18)) {
                 val state = scene(12, hour, day = 21).copy(isDark = dark)
-                val palette = dashboardAmbientPalette(original, state)
+                val palette = appAmbientColorScheme(original, dark, state.sky.darkness, sceneColors(state).accent, false)
                 if (!dark && hour == 12) assertSame(original, palette)
+                checkPair(palette.onBackground, palette.background)
                 checkPair(palette.onSurface, palette.surfaceContainer)
+                checkPair(palette.onSurface, palette.surfaceContainerHighest)
+                checkPair(palette.onPrimary, palette.primary)
+                checkPair(palette.onSecondary, palette.secondary)
                 checkPair(palette.onSurfaceVariant, palette.surfaceContainerLow)
                 checkPair(palette.onPrimaryContainer, palette.primaryContainer)
                 checkPair(palette.onSecondaryContainer, palette.secondaryContainer)

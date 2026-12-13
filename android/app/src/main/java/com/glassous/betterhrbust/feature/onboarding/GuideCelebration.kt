@@ -66,8 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.ui.theme.AppBackgroundDark
-import com.glassous.betterhrbust.core.ui.theme.AppBackgroundLight
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.Dispatchers
@@ -522,9 +520,9 @@ private fun CelebrationBackground(
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val baseColor = if (isDark) AppBackgroundDark else AppBackgroundLight
-    val centerGlow = if (isDark) Color(0xFF1D2B53) else Color(0xFFE8EEFF)
-    val vignetteTint = if (isDark) Color(0xFF0A0D14) else Color(0xFFDCE3FA)
+    val baseColor = MaterialTheme.colorScheme.background
+    val centerGlow = MaterialTheme.colorScheme.primaryContainer
+    val vignetteTint = MaterialTheme.colorScheme.surfaceDim
 
     Canvas(modifier = modifier) {
         val elapsedMs = elapsedMsProvider()

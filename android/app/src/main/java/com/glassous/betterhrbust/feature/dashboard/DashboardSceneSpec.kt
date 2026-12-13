@@ -3,6 +3,7 @@ package com.glassous.betterhrbust.feature.dashboard
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMode
 import com.glassous.betterhrbust.core.util.FestivalId
 import com.glassous.betterhrbust.core.util.WinterSnowSeason
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 internal enum class Season { SPRING, SUMMER, AUTUMN, WINTER }
@@ -23,23 +24,27 @@ internal fun sceneFor(
     isDark: Boolean, motionEnabled: Boolean,
     sky: CelestialState = HarbinAstronomyCalculator.at(clock.atZone(HarbinAstronomyCalculator.zone).toInstant())
 ): DashboardSceneSpec {
+    val season = sceneSeason(clock.toLocalDate(), festival, snowMode)
+    return DashboardSceneSpec(
+        season, sky, festival, clock.toLocalDate().toEpochDay().toInt(), isDark,
+        season == Season.WINTER && snowMode != DebugWinterSnowMode.FORCE_OFF, motionEnabled
+    )
+}
+
+internal fun sceneSeason(date: LocalDate, festival: FestivalId?, snowMode: DebugWinterSnowMode): Season {
     val calendar = when {
-        WinterSnowSeason.isWinterSnowMonth(clock.toLocalDate()) -> Season.WINTER
-        clock.monthValue <= 5 -> Season.SPRING
-        clock.monthValue <= 8 -> Season.SUMMER
+        WinterSnowSeason.isWinterSnowMonth(date) -> Season.WINTER
+        date.monthValue <= 5 -> Season.SPRING
+        date.monthValue <= 8 -> Season.SUMMER
         else -> Season.AUTUMN
     }
-    val season = when {
+    return when {
         snowMode == DebugWinterSnowMode.FORCE_ON || festival?.isWinterSnowSeason == true -> Season.WINTER
         festival == FestivalId.EASTER -> Season.SPRING
         festival == FestivalId.DRAGON_BOAT -> Season.SUMMER
         festival != null -> Season.AUTUMN
         else -> calendar
     }
-    return DashboardSceneSpec(
-        season, sky, festival, clock.toLocalDate().toEpochDay().toInt(), isDark,
-        season == Season.WINTER && snowMode != DebugWinterSnowMode.FORCE_OFF, motionEnabled
-    )
 }
 
 internal fun collapseFraction(index: Int, offset: Int, height: Int): Float = when {

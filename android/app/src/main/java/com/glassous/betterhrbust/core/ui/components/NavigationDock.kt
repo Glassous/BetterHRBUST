@@ -488,7 +488,7 @@ fun NavigationDock(
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
 
     val isDarkDock = colorScheme.surface.luminance() < 0.5f
-    val dockSurfaceColor = (if (isDarkDock) Color(0xFF222836) else Color.White)
+    val dockSurfaceColor = (if (isDarkDock) colorScheme.surfaceContainerHigh else colorScheme.surfaceBright)
         .copy(alpha = if (isDarkDock) 0.48f else 0.52f)
     val dockBorderColor = if (isDarkDock) {
         Color.White.copy(alpha = 0.12f)

@@ -1015,7 +1015,7 @@ internal fun MineScreen(
                                 val skyTime = com.glassous.betterhrbust.feature.dashboard.DebugSkyTime
                                 MineActionRow(
                                     icon = Icons.Default.BugReport,
-                                    title = "概览天文时间 · " + (skyTime.preview?.toString()?.replace('T', ' ') ?: "实时"),
+                                    title = "应用天文时间 · " + (skyTime.preview?.toString()?.replace('T', ' ') ?: "实时"),
                                     subtitle = "按哈尔滨时间预览日月、季节与配色",
                                     onClick = { skyTime.choose(context) }
                                 )
