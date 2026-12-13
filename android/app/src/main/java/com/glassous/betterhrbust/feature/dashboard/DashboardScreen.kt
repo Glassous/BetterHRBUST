@@ -1,5 +1,10 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import androidx.compose.ui.MotionDurationScale
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.LocalGuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
+import kotlin.coroutines.coroutineContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -149,7 +154,8 @@ fun DashboardScreen(
     onNavigate: (Any, SecondarySharedOrigin?) -> Unit,
     /** 本周课程已全部结束时，概览首页卡直接定位到指定教学周的课表 */
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    resetRequest: Int = 0
 ) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
@@ -382,6 +388,22 @@ fun DashboardScreen(
         isLiquidGlassEnabled
     val topInset = LocalTopContentInset.current
     val gridState = rememberLazyStaggeredGridState()
+    LaunchedEffect(resetRequest) {
+        if (resetRequest > 0) gridState.scrollToItem(0)
+    }
+    val guideNekoHub = LocalGuidePage.current == GuidePage.NEKOHUB
+    val winterFestival = activeFestival?.takeIf { isWinterGroundedFestival }
+    LaunchedEffect(guideNekoHub, winterFestival != null) {
+        if (guideNekoHub) {
+            // There are nine tools after the one winter header or the two regular header items.
+            val nekoHubIndex = if (winterFestival != null) 10 else 11
+            if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                gridState.scrollToItem(nekoHubIndex)
+            } else {
+                gridState.animateScrollToItem(nekoHubIndex)
+            }
+        }
+    }
     val snowScrollFade by remember(gridState) {
         derivedStateOf {
             if (gridState.firstVisibleItemIndex > 0) {
@@ -421,7 +443,6 @@ fun DashboardScreen(
                     bottom = LocalBottomContentInset.current + 28.dp
                 )
             ) {
-                val winterFestival = activeFestival?.takeIf { isWinterGroundedFestival }
                 val seasonalFestival = activeFestival?.takeIf {
                     isFestivalEnhanced && !isWinterGroundedFestival && !it.id.isWinterSnowSeason
                 }
@@ -630,20 +651,22 @@ fun DashboardScreen(
 
                 // 11. NekoHub 校园社区入口卡
                 item(key = "nekohub_bento") {
-                    QuickFeatureBentoCard(
-                        title = "NekoHub",
-                        subtitle = "学习资料共享平台",
-                        badgeText = "校园社区",
-                        icon = Icons.Outlined.Pets,
-                        iconRes = R.drawable.ic_nekohub,
-                        iconShape = AppShapes.Clover,
-                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_NEKOHUB,
-                        onClick = {
-                            onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
-                        }
-                    )
+                    Box(Modifier.guideHighlight(GuidePage.NEKOHUB, shape = AppShapes.BentoCard)) {
+                        QuickFeatureBentoCard(
+                            title = "NekoHub",
+                            subtitle = "学习资料共享平台",
+                            badgeText = "校园社区",
+                            icon = Icons.Outlined.Pets,
+                            iconRes = R.drawable.ic_nekohub,
+                            iconShape = AppShapes.Clover,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            sharedOrigin = SecondarySharedOrigin.DASHBOARD_NEKOHUB,
+                            onClick = {
+                                onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
+                            }
+                        )
+                    }
                 }
 
                 // 10. 最新教务通知轻卡（有缓存时展示）
@@ -1588,7 +1611,11 @@ private fun QuickFeatureBentoCard(
     onClick: () -> Unit
 ) {
     val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
-        TonalSurfaceCard(onClick = onClick) {
+        val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+        TonalSurfaceCard(
+            onClick = onClick,
+            contentPadding = PaddingValues(horizontal = if (largeText) 10.dp else 18.dp, vertical = 18.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1631,7 +1658,8 @@ private fun QuickFeatureBentoCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = titleModifier
             )
             Spacer(modifier = Modifier.height(3.dp))

@@ -14,6 +14,9 @@ import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 
+/** Store endpoint paths without query parameters or credentials. */
+class AcademicAccessDeniedException(val endpoint: String) : IOException("教务接口拒绝访问：您的权限不够")
+
 class AcademicHttpClient(
     val cookieJar: SessionCookieJar = SessionCookieJar(),
     private val baseUrl: String = BASE_URL
@@ -111,6 +114,9 @@ class AcademicHttpClient(
                             onSessionExpired?.invoke()
                             throw SessionExpiredException("会话已过期，请重新登录")
                         }
+                        if (sessionSensitive && response.code == 403) {
+                            throw AcademicAccessDeniedException(current.url.encodedPath)
+                        }
                         throw IOException("HTTP ${response.code}: ${response.message}")
                     }
                     val bytes = response.body?.bytes() ?: throw IOException("教务响应为空")
@@ -131,6 +137,9 @@ class AcademicHttpClient(
         val raw = executeRaw(request, sessionSensitive) ?: return ""
         val html = CharsetDecoderHelper.decode(raw.bytes, raw.contentType, preferredCharset)
         if (sessionSensitive) checkSessionExpiration(request.url.toString(), raw.finalUrl, html)
+        if (sessionSensitive && !isAuthEndpoint(request.url.toString()) && html.contains("您的权限不够")) {
+            throw AcademicAccessDeniedException(raw.finalUrl.toHttpUrl().encodedPath)
+        }
         return html
     }
 

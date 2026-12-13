@@ -63,6 +63,10 @@ data class AppPreferences(
     val classroomDefaultAreaId: String = "",
     val classroomDefaultBuildingId: String = "",
     val classroomDefaultBuildingName: String = "",
+    /** null: 未开启；0..N: 尚未完成时的页号；-1: 已完成。 */
+    val firstRunGuideStep: Int? = null,
+    val firstRunSyncAccepted: Boolean = false,
+    val firstRunSyncReport: String = "",
 ) {
     fun teachingWeekOn(date: java.time.LocalDate): Int? {
         if (com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date) != null)
@@ -119,6 +123,9 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_CLASSROOM_DEFAULT_AREA = stringPreferencesKey("classroom_default_area")
         private val KEY_CLASSROOM_DEFAULT_BUILDING = stringPreferencesKey("classroom_default_building")
         private val KEY_CLASSROOM_DEFAULT_BUILDING_NAME = stringPreferencesKey("classroom_default_building_name")
+        private val KEY_FIRST_RUN_SYNC_REPORT = stringPreferencesKey("first_run_sync_report")
+        private val KEY_FIRST_RUN_SYNC_ACCEPTED = booleanPreferencesKey("first_run_sync_accepted")
+        private val KEY_FIRST_RUN_GUIDE_STEP = intPreferencesKey("first_run_guide_step")
 
         /**
          * 解析已保存凭证中属于 [username] 的密码。
@@ -172,7 +179,10 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             savedCredential = prefs[KEY_SAVED_CREDENTIAL] ?: "",
             classroomDefaultAreaId = prefs[KEY_CLASSROOM_DEFAULT_AREA] ?: "",
             classroomDefaultBuildingId = prefs[KEY_CLASSROOM_DEFAULT_BUILDING] ?: "",
-            classroomDefaultBuildingName = prefs[KEY_CLASSROOM_DEFAULT_BUILDING_NAME] ?: ""
+            classroomDefaultBuildingName = prefs[KEY_CLASSROOM_DEFAULT_BUILDING_NAME] ?: "",
+            firstRunGuideStep = prefs[KEY_FIRST_RUN_GUIDE_STEP],
+            firstRunSyncAccepted = prefs[KEY_FIRST_RUN_SYNC_ACCEPTED] ?: false,
+            firstRunSyncReport = prefs[KEY_FIRST_RUN_SYNC_REPORT].orEmpty()
         )
     }
 
@@ -226,9 +236,38 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
+    /** 仅更新当前账号当前页，避免重复点击或切换账号时写入过期进度。 */
+    suspend fun updateFirstRunGuideStep(studentId: String, expectedStep: Int, nextStep: Int) {
+        store.edit { prefs ->
+            if (prefs[KEY_STUDENT_ID] == studentId && prefs[KEY_FIRST_RUN_GUIDE_STEP] == expectedStep) {
+                prefs[KEY_FIRST_RUN_GUIDE_STEP] = nextStep
+            }
+        }
+    }
+
+    suspend fun saveFirstRunSyncReport(snapshot: AppPreferences, report: String) {
+        store.edit { prefs ->
+            if (prefs[KEY_STUDENT_ID] == snapshot.studentId &&
+                prefs[KEY_LAST_LOGIN_AT] == snapshot.lastLoginAt
+            ) prefs[KEY_FIRST_RUN_SYNC_REPORT] = report
+        }
+    }
+
+    suspend fun acceptFirstRunSync(studentId: String, loginAt: Long) {
+        store.edit { prefs ->
+            if (prefs[KEY_STUDENT_ID] == studentId && prefs[KEY_LAST_LOGIN_AT] == loginAt) {
+                prefs[KEY_FIRST_RUN_SYNC_ACCEPTED] = true
+            }
+        }
+    }
+
     suspend fun saveAuth(username: String, studentId: String, year: String, term: String, realName: String = "") {
         store.edit { prefs ->
+            if (prefs[KEY_STUDENT_ID].isNullOrEmpty() && prefs[KEY_FIRST_RUN_GUIDE_STEP] == null) {
+                prefs[KEY_FIRST_RUN_GUIDE_STEP] = 0
+            }
             if (prefs[KEY_USERNAME] != username) {
+                prefs.remove(KEY_FIRST_RUN_SYNC_ACCEPTED)
                 prefs.remove(KEY_LAST_FULL_SYNC_DATE)
                 prefs.remove(KEY_WEEK_REFERENCE_DATE)
                 prefs.remove(KEY_CURRENT_WEEK)
@@ -245,6 +284,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             prefs.remove(KEY_SAVED_PASSWORD)
             prefs.remove(KEY_LAST_FULL_SYNC_DATE)
             prefs[KEY_REAL_NAME] = realName
+            prefs.remove(KEY_FIRST_RUN_SYNC_REPORT)
             prefs[KEY_LAST_LOGIN_AT] = System.currentTimeMillis()
             prefs.remove(KEY_LAST_PROMPT_AT)
             prefs.remove(KEY_SESSION_EXPIRED)

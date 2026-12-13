@@ -1,6 +1,9 @@
 package com.glassous.betterhrbust.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import kotlin.coroutines.coroutineContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -55,12 +60,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,6 +85,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,7 +103,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.ui.isTabletDevice
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -115,6 +125,10 @@ data class NavigationDockLeadingAction(
     val sharedOrigin: SecondarySharedOrigin? = null,
     /** 位图图标资源（优先于 [glyph]），用于彩色插画类入口，不套 Material 单色 tint */
     val imageRes: Int? = null,
+    /** 回传按钮中心在根坐标系中的位置，供导览完成星光彩蛋精确定位 */
+    val onPositionedInRoot: ((Offset) -> Unit)? = null,
+    /** 递增时触发一次轻盈的 MD3E 弹性跃动与柔蓝光环（0 表示无） */
+    val celebrationPulseToken: Int = 0,
 )
 
 /**
@@ -450,6 +464,8 @@ fun NavigationDock(
     vertical: Boolean = false,
     onManualCollapseChange: ((collapsed: Boolean) -> Unit)? = null,
     leadingAction: NavigationDockLeadingAction? = null,
+    itemDecoration: (@Composable (Int) -> Modifier)? = null,
+    bottomMargin: Dp = navigationDockBottomMargin(),
 ) {
     if (destinations.isEmpty()) return
 
@@ -482,7 +498,6 @@ fun NavigationDock(
 
     val shadowColor = Color.Black
     val shadowStrength = if (isDarkDock) 3f else 1.25f
-    val bottomMargin = navigationDockBottomMargin()
     val startMargin = navigationDockStartMargin()
     val barPaddingPx = with(density) { NavigationDockDefaults.BarPadding.toPx() }
     val lensGrowthPx = with(density) { NavigationDockDefaults.LensGrowth.toPx() }
@@ -514,7 +529,11 @@ fun NavigationDock(
     // 外部改变选中项时，让 lens 弹向新的选中位置；按压/拖拽期间交由手势接管
     LaunchedEffect(selectedIndex) {
         if (pressedIndex == null && lens.target != selectedIndex.toFloat()) {
-            lens.springTo(selectedIndex.toFloat(), NavigationDockDefaults.SettleSpring)
+            if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                lens.jumpTo(selectedIndex.toFloat())
+            } else {
+                lens.springTo(selectedIndex.toFloat(), NavigationDockDefaults.SettleSpring)
+            }
         }
     }
 
@@ -909,7 +928,7 @@ fun NavigationDock(
                                 tintColor = tintColor,
                                 labelStyle = labelStyle.copy(fontSize = verticalLabelSp),
                                 vertical = true,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                modifier = Modifier.weight(1f).fillMaxWidth().then(itemDecoration?.invoke(index) ?: Modifier),
                             )
                         }
                     }
@@ -929,7 +948,7 @@ fun NavigationDock(
                                     fontSize = horizontalLabelSp
                                 ),
                                 vertical = false,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).then(itemDecoration?.invoke(index) ?: Modifier),
                             )
                         }
                     }
@@ -1004,6 +1023,76 @@ private fun DockLeadingCircleButton(
         targetValue = if (pressed) 0.92f else 1f,
         label = "dockLeadingActionPress",
     )
+    val pulseScale = remember { Animatable(1f) }
+    val pulseGlow = remember { Animatable(0f) }
+    val latestOnPositioned by rememberUpdatedState(action.onPositionedInRoot)
+    LaunchedEffect(action.celebrationPulseToken) {
+        if (action.celebrationPulseToken <= 0) return@LaunchedEffect
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
+        launch {
+            pulseScale.snapTo(1f)
+            pulseScale.animateTo(
+                targetValue = 1.18f,
+                animationSpec = tween(durationMillis = 120, easing = AppMotion.EmphasizedDecelerate),
+            )
+            pulseScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.48f, stiffness = 380f),
+            )
+        }
+        launch {
+            pulseGlow.snapTo(0f)
+            pulseGlow.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 110, easing = AppMotion.EmphasizedDecelerate),
+            )
+            pulseGlow.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 420, easing = AppMotion.StandardEasing),
+            )
+        }
+    }
+    val pulseGlowColor = if (isDarkDock) Color(0xFF93C5FD) else Color(0xFF60A5FA)
+    val reportAnchorModifier = if (action.onPositionedInRoot != null) {
+        Modifier.onGloballyPositioned { coords ->
+            if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
+                val pos = coords.positionInRoot()
+                latestOnPositioned?.invoke(
+                    Offset(
+                        x = pos.x + coords.size.width * 0.5f,
+                        y = pos.y + coords.size.height * 0.5f,
+                    )
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
+    val pulseGlowModifier = Modifier.drawBehind {
+        val g = pulseGlow.value
+        if (g > 0.005f) {
+            val baseRadius = this.size.minDimension * 0.5f
+            val auraRadius = baseRadius * (1.28f + 0.30f * (1f - g))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        pulseGlowColor.copy(alpha = (if (isDarkDock) 0.42f else 0.34f) * g),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = auraRadius,
+                ),
+                radius = auraRadius,
+                center = center,
+            )
+            drawCircle(
+                color = pulseGlowColor.copy(alpha = (if (isDarkDock) 0.62f else 0.48f) * g),
+                radius = baseRadius * (1.06f + 0.26f * (1f - g)),
+                center = center,
+                style = Stroke(width = (2.dp * g.coerceAtLeast(0.35f)).toPx()),
+            )
+        }
+    }
     // 提前缓存插画 painter，避免 SharedCardOriginContainer 进出切换分支时重复解码 PNG
     val cachedImagePainter = action.imageRes?.let { painterResource(it) }
     val accentBg = if (isDarkDock) {
@@ -1019,8 +1108,10 @@ private fun DockLeadingCircleButton(
             Box(
                 modifier = Modifier
                     .size(size)
+                    .then(reportAnchorModifier)
+                    .then(pulseGlowModifier)
                     .graphicsLayer {
-                        val s = scaleState.value
+                        val s = scaleState.value * pulseScale.value
                         scaleX = s
                         scaleY = s
                     }
@@ -1049,8 +1140,10 @@ private fun DockLeadingCircleButton(
             Box(
                 modifier = Modifier
                     .size(size)
+                    .then(reportAnchorModifier)
+                    .then(pulseGlowModifier)
                     .graphicsLayer {
-                        val s = scaleState.value
+                        val s = scaleState.value * pulseScale.value
                         scaleX = s
                         scaleY = s
                     }

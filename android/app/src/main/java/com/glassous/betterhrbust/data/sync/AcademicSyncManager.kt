@@ -2,9 +2,25 @@ package com.glassous.betterhrbust.data.sync
 
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.data.repository.AcademicRepository
+import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.AuthRepository
 import com.glassous.betterhrbust.data.repository.Resource
-import java.io.IOException
+import com.glassous.betterhrbust.core.datastore.AppPreferences
+import com.glassous.betterhrbust.core.network.AcademicAccessDeniedException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.last
 import java.time.LocalDate
+import java.io.IOException
 import java.time.format.DateTimeFormatter
 
 /**
@@ -32,10 +49,85 @@ class AcademicSyncManager(
 ) {
 
     companion object {
+        internal fun sameLogin(expected: AppPreferences, current: AppPreferences?): Boolean =
+            current != null && current.studentId == expected.studentId &&
+                current.username == expected.username && current.lastLoginAt == expected.lastLoginAt
+
+        internal fun matchesSession(
+            expected: AppPreferences, current: AppPreferences?, remoteStudentId: String?
+        ): Boolean {
+            if (!sameLogin(expected, current)) throw AccountSwitchedException()
+            // The context page can be unavailable even when the other endpoints work.
+            return remoteStudentId == null || remoteStudentId == expected.studentId
+        }
+
         internal fun wasFullyRefreshed(results: List<Any>): Boolean = results.none {
             it is Resource.Error || (it is Resource.Success<*> && it.isOfflineCache)
         }
     }
+
+    enum class Item(val label: String) {
+        TIMETABLE("课表"), SCORES("成绩单"), EXAMS("考试日程"),
+        COURSES("本学期课程"), CURRICULUM("培养方案"), NOTICES("教学公告"),
+        WEEK("教学周"), PROFILE("个人档案")
+    }
+
+    @Serializable
+    data class Failure(val reason: String, val endpoint: String? = null)
+
+    @Serializable
+    data class Report(
+        val loginAt: Long,
+        val successes: Set<Item> = emptySet(),
+        val failures: Map<Item, Failure> = emptyMap(),
+        val pending: Set<Item> = emptySet(),
+        val running: Boolean = false,
+        val expired: Boolean = false,
+        val stopped: Boolean = false
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var loginSync: Job? = null
+    private var syncingLogin: AppPreferences? = null
+    private val _report = MutableStateFlow<Report?>(null)
+    val report: StateFlow<Report?> = _report
+
+    /** A recreated process can display the previous failure without repeating its requests. */
+    fun restoreReport(snapshot: AppPreferences) {
+        if (_report.value?.loginAt == snapshot.lastLoginAt) return
+        val stored = runCatching { Json.decodeFromString<Report>(snapshot.firstRunSyncReport) }
+            .getOrNull()?.takeIf { it.loginAt == snapshot.lastLoginAt } ?: return
+        _report.value = if (stored.running) stored.copy(
+            running = false,
+            stopped = true,
+            failures = stored.failures + stored.pending.associateWith { Failure("上次同步已中断，请重试") },
+            pending = emptySet()
+        ) else stored
+    }
+
+    /** App-scoped work survives activity recreation. An explicit retry can narrow the run. */
+    fun startAfterLogin(snapshot: AppPreferences, retry: Set<Item>? = null) {
+        scope.launch {
+            // Login callbacks and activity recreation can reach here from different threads.
+            if (!sameLogin(snapshot, prefs.preferencesFlow.firstOrNull())) return@launch
+            if (loginSync?.isActive == true && sameLogin(snapshot, syncingLogin)) return@launch
+            if (retry == null && _report.value?.loginAt == snapshot.lastLoginAt) return@launch
+            loginSync?.cancel()
+            val job = currentCoroutineContext()[Job]
+            loginSync = job
+            syncingLogin = snapshot
+            try {
+                syncAll(manual = retry != null, items = retry, expectedLogin = snapshot)
+            } finally {
+                if (loginSync === job) {
+                    loginSync = null
+                    syncingLogin = null
+                }
+            }
+        }
+    }
+
+    fun cancelLoginSync() { loginSync?.cancel() }
 
     private val syncMutex = kotlinx.coroutines.sync.Mutex()
 
@@ -80,96 +172,154 @@ class AcademicSyncManager(
      * 执行一次全量同步（各端点并发）
      * @param manual 是否由用户手动刷新触发（失效时无条件要求重新登录）
      */
-    suspend fun syncAll(manual: Boolean = false): SyncOutcome {
-        if (!syncMutex.tryLock()) {
+    suspend fun syncAll(manual: Boolean = false): SyncOutcome = syncAll(manual, items = null)
+
+    private suspend fun syncAll(
+        manual: Boolean, items: Set<Item>?, expectedLogin: AppPreferences? = null
+    ): SyncOutcome {
+        if (expectedLogin != null) {
+            syncMutex.lock()
+        } else if (!syncMutex.tryLock()) {
             return SyncOutcome(success = false, expired = false, message = "正在同步中，请稍候", skipped = true)
         }
 
+        var journalSnapshot: AppPreferences? = null
         try {
-            // 手动刷新：随后的会话失效需要无条件要求重新登录
-            if (manual) authRepo.notifyManualRefreshIntent()
-
             val snapshot = prefs.preferencesFlow.firstOrNull()
                 ?: return SyncOutcome(success = false, expired = false, message = "无法读取本地登录信息")
+
+            if (expectedLogin != null) {
+                if (!sameLogin(expectedLogin, snapshot)) {
+                    return SyncOutcome(false, false, "账号已切换，旧同步结果已丢弃", skipped = true)
+                }
+                restoreReport(snapshot)
+                if (items == null && _report.value?.loginAt == snapshot.lastLoginAt) {
+                    return SyncOutcome(false, false, "本次登录已发起同步", skipped = true)
+                }
+            }
+            if (manual) authRepo.notifyManualRefreshIntent()
 
             if (snapshot.studentId.isEmpty()) {
                 authRepo.markSessionExpired(true)
                 return SyncOutcome(success = false, expired = true, message = "当前未登录，请重新登录后再刷新数据")
             }
 
+            if (snapshot.firstRunGuideStep == 0 || snapshot.firstRunSyncReport.isNotBlank()) journalSnapshot = snapshot
             _isSyncing.value = true
             _lastSyncMessage.value = ""
 
-            return try {
-                val studentId = snapshot.studentId
-                val context = try {
-                    authRepo.fetchStudentContext()
-                } catch (_: IOException) {
-                    null
-                }
-                val afterContext = prefs.preferencesFlow.firstOrNull()
-                if (afterContext?.studentId != studentId || afterContext?.username != snapshot.username ||
-                    afterContext?.lastLoginAt != snapshot.lastLoginAt) {
-                    return SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
-                }
-                if (context != null && context.studentId != studentId) {
-                    authRepo.markSessionExpired(true)
-                    return SyncOutcome(success = false, expired = true, message = "教务会话账号已变化，请重新登录")
-                }
-                val hasSemester = context != null && context.year.isNotEmpty() && context.term.isNotEmpty()
-                if (context != null && hasSemester) prefs.updateSemester(context.year, context.term, expected = snapshot)
-                val results = coroutineScope {
-                    val tasks = mutableListOf(
-                        async { academicRepo.getCurrentCourses(studentId, forceRefresh = true).last() },
-                        async { academicRepo.getScores(studentId, forceRefresh = true).last() },
-                        async { academicRepo.getCurriculumPlan(studentId, forceRefresh = true).last() },
-                        async { academicRepo.getExams(studentId, forceRefresh = true).last() },
-                        async { academicRepo.getNotices(forceRefresh = true).last() },
-                        async { academicRepo.getTeachingWeek().last() }
+            val requested = items ?: Item.entries.toSet().filter {
+                it != Item.PROFILE || snapshot.username.isNotEmpty()
+            }.toSet()
+            val previous = _report.value?.takeIf { items != null && it.loginAt == snapshot.lastLoginAt }
+            _report.value = Report(
+                loginAt = snapshot.lastLoginAt,
+                successes = previous?.successes.orEmpty() - requested,
+                failures = previous?.failures.orEmpty() - requested,
+                pending = requested,
+                running = true
+            )
+
+            fun record(item: Item, result: Resource<*>) {
+                synchronized(_report) {
+                    val current = checkNotNull(_report.value)
+                    val success = result is Resource.Success && !result.isOfflineCache
+                    val cause = when (result) {
+                        is Resource.Error -> result.cause
+                        is Resource.Success -> result.refreshError
+                        Resource.Loading -> null
+                    }
+                    val failure = Failure(
+                        (result as? Resource.Error)?.message ?: cause?.message ?: "未取得新数据，已保留本地缓存",
+                        (cause as? AcademicAccessDeniedException)?.endpoint
                     )
-                    if (snapshot.username.isNotEmpty()) {
-                        tasks.add(async { academicRepo.getPersonalInfo(snapshot.username, forceRefresh = true).last() })
+                    _report.value = current.copy(
+                        successes = if (success) current.successes + item else current.successes,
+                        failures = if (success) current.failures else current.failures + (item to failure),
+                        pending = current.pending - item
+                    )
+                }
+            }
+
+            return try {
+                journalSnapshot?.let { prefs.saveFirstRunSyncReport(it, Json.encodeToString(checkNotNull(_report.value))) }
+                val studentId = snapshot.studentId
+                val finished = withTimeoutOrNull(90_000) {
+                    // Verify before starting any cache-writing request, including single-item retries.
+                    val context = try {
+                        authRepo.fetchStudentContext()
+                    } catch (_: IOException) {
+                        null
                     }
-                    if (context != null && hasSemester) {
-                        tasks.add(
+                    if (!matchesSession(snapshot, prefs.preferencesFlow.firstOrNull(), context?.studentId)) {
+                        authRepo.markSessionExpired(true)
+                        requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
+                        return@withTimeoutOrNull true
+                    }
+                    coroutineScope {
+                        requested.map { item ->
                             async {
-                                academicRepo.getTimetable(
-                                    studentId = studentId,
-                                    year = context.year,
-                                    term = context.term,
-                                    forceRefresh = true
-                                ).last()
+                                val result = try {
+                                    when (item) {
+                                        Item.TIMETABLE -> {
+                                            if (context == null || context.year.isBlank() || context.term.isBlank()) {
+                                                Resource.Error("未取得当前学年学期")
+                                            } else {
+                                                prefs.updateSemester(context.year, context.term, expected = snapshot)
+                                                academicRepo.getTimetable(studentId, context.year, context.term, forceRefresh = true).last()
+                                            }
+                                        }
+                                        Item.COURSES -> academicRepo.getCurrentCourses(studentId, forceRefresh = true).last()
+                                        Item.SCORES -> academicRepo.getScores(studentId, forceRefresh = true).last()
+                                        Item.CURRICULUM -> academicRepo.getCurriculumPlan(studentId, forceRefresh = true).last()
+                                        Item.EXAMS -> academicRepo.getExams(studentId, forceRefresh = true).last()
+                                        Item.NOTICES -> academicRepo.getNotices(forceRefresh = true).last()
+                                        Item.WEEK -> academicRepo.getTeachingWeek().last()
+                                        Item.PROFILE -> academicRepo.getPersonalInfo(snapshot.username, forceRefresh = true).last()
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: AccountSwitchedException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Resource.Error(e.message ?: "同步失败，请重试", e)
+                                }
+                                currentCoroutineContext().ensureActive()
+                                record(item, result)
                             }
-                        )
+                        }.awaitAll()
                     }
-                    tasks.awaitAll()
+                    true
+                } ?: false
+                if (!finished) {
+                    checkNotNull(_report.value).pending.forEach { record(it, Resource.Error("请求超时，请重试")) }
                 }
 
                 val current = prefs.preferencesFlow.firstOrNull()
-                if (current?.studentId != studentId || current?.username != snapshot.username || current?.lastLoginAt != snapshot.lastLoginAt) {
+                if (!sameLogin(snapshot, current)) {
                     return SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
                 }
                 if (authRepo.isSessionExpired.value) {
                     SyncOutcome(success = false, expired = true, message = "登录状态已失效，请重新登录后再刷新数据")
                 } else {
-                    val failures = results.filterIsInstance<Resource.Error>().map { it.message }.toMutableList()
-                    if (!hasSemester) failures.add("未取得当前学年学期，已保留本地课表")
-                    val cached = results.filterIsInstance<Resource.Success<*>>().count { it.isOfflineCache }
-                    val complete = hasSemester && wasFullyRefreshed(results)
+                    val report = checkNotNull(_report.value)
+                    val failures = report.failures
+                    val complete = failures.isEmpty()
                     if (complete) prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
-                    val message = when {
-                        complete -> "数据已全部同步"
-                        failures.isNotEmpty() -> "部分数据同步失败（${failures.size} 项）：${failures.first()}"
-                        else -> "${cached} 项未取得新数据，继续显示本地缓存，请稍后重试"
+                    val message = if (complete) "数据已全部同步" else failures.entries.joinToString("；") { (item, failure) ->
+                        "${item.label}：${failure.reason}"
                     }
                     _lastSyncMessage.value = message
                     SyncOutcome(success = complete, expired = false, message = message)
                 }
-            } catch (switched: com.glassous.betterhrbust.data.repository.AccountSwitchedException) {
+            } catch (switched: AccountSwitchedException) {
                 // 账号切换不是异常场景：旧同步结果作废，静默返回（不再用
                 // CancellationException 承载该信号——那会取消兄弟任务并穿透本 catch）
                 SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
             } catch (e: kotlinx.coroutines.CancellationException) {
+                val report = checkNotNull(_report.value)
+                report.pending.forEach { record(it, Resource.Error("同步已取消，请重试")) }
+                _report.value = _report.value?.copy(stopped = true)
                 throw e
             } catch (e: Exception) {
                 val message = "同步异常：${e.message ?: "未知错误"}"
@@ -177,6 +327,20 @@ class AcademicSyncManager(
                 SyncOutcome(success = false, expired = authRepo.isSessionExpired.value, message = message)
             }
         } finally {
+            _report.value?.takeIf { it.running }?.let { report ->
+                val terminal = report.copy(
+                    running = false,
+                    expired = authRepo.isSessionExpired.value,
+                    failures = report.failures + report.pending.associateWith { Failure("同步未完成，请重试") },
+                    pending = emptySet()
+                )
+                journalSnapshot?.let {
+                    withContext(NonCancellable) {
+                        runCatching { prefs.saveFirstRunSyncReport(it, Json.encodeToString(terminal)) }
+                    }
+                }
+                _report.value = terminal
+            }
             _isSyncing.value = false
             syncMutex.unlock()
         }

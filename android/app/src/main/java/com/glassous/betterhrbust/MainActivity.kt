@@ -47,8 +47,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,12 +64,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -95,6 +102,8 @@ import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
 import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
 import com.glassous.betterhrbust.core.ui.components.SecondaryPageSurface
 import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
+import com.glassous.betterhrbust.core.ui.components.NavigationDockDefaults
+import com.glassous.betterhrbust.core.ui.components.navigationDockBottomMargin
 import com.glassous.betterhrbust.core.ui.components.navigationDockInset
 import com.glassous.betterhrbust.core.ui.components.navigationDockStartPadding
 import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseConnection
@@ -102,6 +111,8 @@ import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollap
 import com.glassous.betterhrbust.core.ui.isTabletDevice
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.betterhrbust.feature.academic.AcademicHubScreen
 import com.glassous.betterhrbust.feature.ai.AiAssistantScreen
 import com.glassous.betterhrbust.feature.auth.AuthScreen
@@ -115,6 +126,21 @@ import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
 import com.glassous.betterhrbust.feature.nekohub.NekoHubScreen
+import com.glassous.betterhrbust.feature.onboarding.InitialAcademicSyncScreen
+import com.glassous.betterhrbust.feature.onboarding.SpotlightShield
+import com.glassous.betterhrbust.feature.onboarding.GuideSpotlight
+import com.glassous.betterhrbust.feature.onboarding.GuideCelebration
+import com.glassous.betterhrbust.feature.onboarding.GuideCelebrationTimeline
+import com.glassous.betterhrbust.feature.onboarding.LocalGuideReplay
+import com.glassous.betterhrbust.feature.onboarding.LocalSpotlight
+import com.glassous.betterhrbust.feature.onboarding.spotlight
+import com.glassous.betterhrbust.feature.onboarding.LiveGuideControls
+import com.glassous.betterhrbust.feature.onboarding.LocalGuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
+import com.glassous.betterhrbust.feature.onboarding.manualEntryTab
+import kotlin.coroutines.coroutineContext
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.GuideProgress
 import com.glassous.betterhrbust.feature.oauth.ExternalOAuthDialogHost
 import com.glassous.betterhrbust.feature.oauth.ExternalOAuthDialogState
 import com.glassous.betterhrbust.feature.portal.PortalAllArticlesScreen
@@ -182,6 +208,11 @@ class MainActivity : ComponentActivity() {
                 if (notificationPermissionAsked) return@LaunchedEffect
                 if (!snapshot.classIslandReminder) return@LaunchedEffect
                 if (authState !is AuthState.Authenticated) return@LaunchedEffect
+                if (snapshot.firstRunGuideStep != null) {
+                    // 首次导览用户在「上课提醒」设置中主动选择通知权限。
+                    notificationPermissionAsked = true
+                    return@LaunchedEffect
+                }
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
                 val granted = ContextCompat.checkSelfPermission(
                     context,
@@ -337,8 +368,6 @@ fun MainAppScaffold(
     // 重新登录覆盖层：打开滑入、关闭滑出；返回交给系统默认处理
     var reLoginRendered by remember { mutableStateOf(false) }
     val reLoginSlide = remember { Animatable(1f) }
-    var initialized by remember { mutableStateOf(false) }
-    var lastAuthenticated by remember { mutableStateOf(false) }
 
     val isAuthScreen = currentDestination?.hasRoute(AuthRoute::class) == true
     val isMainScreen = currentDestination?.hasRoute(MainRoute::class) == true ||
@@ -358,41 +387,70 @@ fun MainAppScaffold(
         authRepo.trySilentLogin(appContext)
     }
 
-    // 数据策略：用户主动登录成功 → 立即全量同步；
-    // 冷启动已登录 → 不再自动联网刷新，仅离线检查是否满 7 天需提示重新登录；其余一律只读本地缓存
-    LaunchedEffect(authState) {
-        val authenticated = authState is AuthState.Authenticated
-        if (!initialized) {
-            initialized = true
-            lastAuthenticated = authenticated
-            if (authenticated) {
-                authRepo.checkWeeklyReLoginPrompt()
-            }
-        } else if (authenticated && !lastAuthenticated) {
-            // 未登录 → 已登录：用户主动登录成功
-            lastAuthenticated = true
-            syncManager.syncAll()
-        } else {
-            lastAuthenticated = authenticated
-        }
-    }
-
-    // 会话失效后重新登录成功（isSessionExpired true → false）：主界面不再重建，
-    // 这里补一次全量同步，保证「重新登录后恢复在线同步」，
-    // 同时用户停留在原页面（如正在填写的意见反馈页）。
-    var previousSessionExpired by remember { mutableStateOf(isSessionExpired) }
-    LaunchedEffect(isSessionExpired) {
-        if (previousSessionExpired && !isSessionExpired && authState is AuthState.Authenticated) {
-            syncManager.syncAll()
-        }
-        previousSessionExpired = isSessionExpired
-    }
-
-    // 桌面小部件刷新：仅在「同步结束」与「会话被清理（退出登录）」两个时点各刷新一次，
-    // 其余更新交给系统周期与日期 / 时区 / 开机广播兜底
     val isSyncing by syncManager.isSyncing.collectAsState()
     val scaffoldPrefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val studentId = scaffoldPrefs?.studentId.orEmpty()
+    val guideStep = scaffoldPrefs?.firstRunGuideStep
+    val loginAt = scaffoldPrefs?.lastLoginAt
+    val syncReport by syncManager.report.collectAsState()
+    val initialReport = syncReport?.takeIf { it.loginAt == loginAt }
+    val firstSyncRequired = authState is AuthState.Authenticated && GuideProgress.needsInitialSync(
+        guideStep, scaffoldPrefs?.lastFullSyncDate.orEmpty(), scaffoldPrefs?.firstRunSyncAccepted == true,
+        initialReport?.running == true || isSyncing
+    )
+    val currentFirstSyncRequired by rememberUpdatedState(firstSyncRequired)
+    val currentInitialReport by rememberUpdatedState(initialReport)
+    val currentSessionExpired by rememberUpdatedState(isSessionExpired)
+    var cachedAt by remember(studentId, loginAt) { mutableStateOf<Long?>(null) }
+    var replayStep by rememberSaveable { mutableIntStateOf(GuideProgress.COMPLETE) }
+    val guidePage = if (isMainScreen && !firstSyncRequired) {
+        GuidePage.entries.getOrNull(if (replayStep >= 0) replayStep else guideStep ?: -1)
+    } else null
+    val latestGuidePage by rememberUpdatedState(guidePage)
+    var visibleGuideTab by rememberSaveable { mutableIntStateOf(-1) }
+    var openedGuideEntry by rememberSaveable { mutableIntStateOf(-1) }
+
+    fun markGuideEntryOpened(page: GuidePage) {
+        if (latestGuidePage == page) openedGuideEntry = page.ordinal
+    }
+
+    LaunchedEffect(authState) {
+        if (authState is AuthState.Authenticated) authRepo.checkWeeklyReLoginPrompt()
+    }
+
+    LaunchedEffect(loginAt, firstSyncRequired, isSessionExpired) {
+        val snapshot = scaffoldPrefs ?: return@LaunchedEffect
+        if (snapshot.studentId.isBlank()) return@LaunchedEffect
+        syncManager.restoreReport(snapshot)
+        if (firstSyncRequired && !isSessionExpired) syncManager.startAfterLogin(snapshot)
+    }
+
+    LaunchedEffect(loginAt, firstSyncRequired, isSyncing, initialReport) {
+        val snapshot = scaffoldPrefs ?: return@LaunchedEffect
+        if (isSyncing || !firstSyncRequired) return@LaunchedEffect
+        cachedAt = BetterHrbustApp.instance.academicRepository.latestUsableCacheUpdate(
+            snapshot.studentId, snapshot.username
+        )
+    }
+
+    fun moveGuide(page: GuidePage, target: Int) {
+        if (page != latestGuidePage) return
+        openedGuideEntry = -1
+        if (replayStep >= 0) {
+            replayStep = target
+        } else {
+            syncScope.launch { prefsManager.updateFirstRunGuideStep(studentId, page.ordinal, target) }
+        }
+    }
+
+    val latestGuideStep by rememberUpdatedState(guideStep)
+    fun openGuide() {
+        if (!GuideProgress.isPending(latestGuideStep)) {
+            openedGuideEntry = -1
+            replayStep = 0
+        }
+    }
+
     var previousSyncing by remember { mutableStateOf<Boolean?>(null) }
     var previousStudentId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(isSyncing, studentId) {
@@ -409,7 +467,8 @@ fun MainAppScaffold(
     }
 
     // 会话失效提示按一周节流；仅在应提示且用户未忽略时展示顶部横幅
-    val showSessionBanner = !isAuthScreen && shouldPromptReLogin && !sessionPromptDismissed
+    val isGuideScreen = firstSyncRequired || guidePage != null
+    val showSessionBanner = !isAuthScreen && !isGuideScreen && shouldPromptReLogin && !sessionPromptDismissed
 
     // 系统栏安全间距（dp）
     val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -426,7 +485,12 @@ fun MainAppScaffold(
         navigationBarInset
     }
 
+    val spotlight = remember(guidePage, openedGuideEntry) {
+        guidePage?.let { GuideSpotlight(it.manualEntryTab != null && openedGuideEntry != it.ordinal) }
+    }
     CompositionLocalProvider(
+        LocalGuideReplay provides (replayStep >= 0),
+        LocalSpotlight provides spotlight,
         LocalTopContentInset provides topContentInset,
         LocalBottomContentInset provides bottomContentInset,
         LocalContentColor provides MaterialTheme.colorScheme.onBackground
@@ -463,6 +527,7 @@ fun MainAppScaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
+                        .spotlight(spotlight)
                 ) {
                     composable<AuthRoute> {
                         AuthScreen(
@@ -475,7 +540,30 @@ fun MainAppScaffold(
                     }
 
                     composable<MainRoute> {
+                        val snapshot = scaffoldPrefs
+                        if (snapshot != null && currentFirstSyncRequired) {
+                            InitialAcademicSyncScreen(
+                                report = currentInitialReport,
+                                running = isSyncing || (currentInitialReport == null && !currentSessionExpired),
+                                cacheUpdatedAt = cachedAt,
+                                sessionExpired = currentSessionExpired,
+                                onRetry = { items -> syncManager.startAfterLogin(snapshot, retry = items) },
+                                onRetryAll = {
+                                    syncManager.startAfterLogin(snapshot, retry = currentInitialReport?.failures?.keys
+                                        ?.takeIf { it.isNotEmpty() } ?: AcademicSyncManager.Item.entries.toSet())
+                                },
+                                onLogin = { showReLogin = true },
+                                onContinue = {
+                                    syncScope.launch { prefsManager.acceptFirstRunSync(snapshot.studentId, snapshot.lastLoginAt) }
+                                },
+                                onCancel = syncManager::cancelLoginSync,
+                                modifier = Modifier.padding(top = topContentInset, bottom = navigationBarInset)
+                            )
+                        } else if (snapshot != null) {
                         MainPagerWithSecondaryHost(
+                            guidePage = latestGuidePage,
+                            onGuideTabChanged = { visibleGuideTab = it },
+                            onGuideEntryOpened = ::markGuideEntryOpened,
                             dockCollapsed = dockCollapsed,
                             navigationBarInset = navigationBarInset,
                             pendingTab = latestRequestedTab,
@@ -497,6 +585,7 @@ fun MainAppScaffold(
                                 )
                             },
                             onGoLogin = { showReLogin = true },
+                            onOpenFirstRunGuide = ::openGuide,
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(MainRoute) { inclusive = true }
@@ -508,11 +597,15 @@ fun MainAppScaffold(
                                 }
                             }
                         )
+                        }
                     }
 
                     // 兼容旧的 DashboardRoute 目标
                     composable<DashboardRoute> {
                         MainPagerWithSecondaryHost(
+                            guidePage = latestGuidePage,
+                            onGuideTabChanged = { visibleGuideTab = it },
+                            onGuideEntryOpened = ::markGuideEntryOpened,
                             dockCollapsed = dockCollapsed,
                             navigationBarInset = navigationBarInset,
                             pendingTab = latestRequestedTab,
@@ -534,6 +627,7 @@ fun MainAppScaffold(
                                 )
                             },
                             onGoLogin = { showReLogin = true },
+                            onOpenFirstRunGuide = ::openGuide,
                             onLogout = {
                                 navController.navigate(AuthRoute) {
                                     popUpTo(DashboardRoute) { inclusive = true }
@@ -547,7 +641,26 @@ fun MainAppScaffold(
                         )
                     }
                 }
+                var lastPage by remember { mutableStateOf(GuidePage.TIMETABLE) }
+                SideEffect { if (guidePage != null) lastPage = guidePage }
+                AnimatedVisibility(
+                    visible = guidePage != null,
+                    enter = androidx.compose.animation.expandVertically(tween(AppMotion.ScreenMillis, easing = AppMotion.EmphasizedDecelerate)) + fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically(tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedAccelerate)) + fadeOut()
+                ) {
+                    val page = guidePage ?: lastPage
+                    val next = { moveGuide(page, GuideProgress.afterNext(page.ordinal, GuidePage.entries.size)) }
+                    LiveGuideControls(
+                        page = page,
+                        visibleTab = visibleGuideTab,
+                        entryOpened = openedGuideEntry == page.ordinal,
+                        onPrevious = { moveGuide(page, page.ordinal - 1) },
+                        onNext = next
+                    )
+                }
             }
+
+            if (spotlight?.blocking == true) SpotlightShield(spotlight, Modifier.matchParentSize())
 
             // 会话已过期提示：悬浮在内容之上（不参与布局测量），出现 / 收起时其它区域不位移；
             // 按声明顺序位于内容之上、重新登录覆盖层之下；注入 bannerBackdrop 以支持液态玻璃采样
@@ -585,7 +698,7 @@ fun MainAppScaffold(
                         ReLoginOverlay(
                             onDismiss = { showReLogin = false },
                             onLoginSuccess = {
-                                syncScope.launch { syncManager.syncAll() }
+                                showReLogin = false
                             }
                         )
                     }
@@ -613,7 +726,7 @@ fun MainAppScaffold(
     val globalUpdateState by updateRepo.state.collectAsState()
     val showGlobalUpdateDialog by updateRepo.showGlobalPrompt.collectAsState()
     val availableUpdate = globalUpdateState as? com.glassous.betterhrbust.core.model.UpdateState.Available
-    if (showGlobalUpdateDialog && availableUpdate != null) {
+    if (!isAuthScreen && !isGuideScreen && showGlobalUpdateDialog && availableUpdate != null) {
         com.glassous.betterhrbust.feature.settings.UpdateDialog(
             currentVersion = availableUpdate.currentVersion,
             latestVersion = availableUpdate.latestVersion,
@@ -821,6 +934,9 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MainPagerWithSecondaryHost(
+    guidePage: GuidePage? = null,
+    onGuideTabChanged: (Int) -> Unit,
+    onGuideEntryOpened: (GuidePage) -> Unit,
     dockCollapsed: Boolean,
     navigationBarInset: Dp,
     pendingTab: Int?,
@@ -831,6 +947,7 @@ private fun MainPagerWithSecondaryHost(
     /** 概览页本周结课后直接定位到指定教学周的课表 */
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit,
     onGoLogin: () -> Unit,
+    onOpenFirstRunGuide: () -> Unit,
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
 ) {
@@ -908,6 +1025,18 @@ private fun MainPagerWithSecondaryHost(
                 webTitle = webTitle
             )
         )
+    }
+
+    var appliedGuideStep by rememberSaveable { mutableIntStateOf(-1) }
+    LaunchedEffect(guidePage) {
+        val step = guidePage?.ordinal ?: -1
+        if (appliedGuideStep == step) return@LaunchedEffect
+        val previousStep = appliedGuideStep
+        appliedGuideStep = step
+        if (step >= 0 || previousStep >= 0) {
+            resetPredictive()
+            secondaryStack.clear()
+        }
     }
 
     /** 从二级页面打开三级页面：压栈，返回时回到上一级；受最大栈深与防重入保护。 */
@@ -1037,10 +1166,21 @@ private fun MainPagerWithSecondaryHost(
         ),
         label = "mainBackdropDepth"
     )
+    val latestOnGuideEntryOpened by rememberUpdatedState(onGuideEntryOpened)
+    val currentGuidePage by rememberUpdatedState(guidePage)
     val onOpenSecondaryFromMain = remember {
         { route: Any, origin: SecondarySharedOrigin? ->
             routeToSecondaryPageId(route)?.let { id ->
-                openSecondary(id, origin)
+                val entry = when (id) {
+                    SecondaryPageId.EVALUATION -> GuidePage.EVALUATION
+                    SecondaryPageId.NEKOHUB -> GuidePage.NEKOHUB
+                    else -> null
+                }
+                val guidedEntry = entry?.takeIf { it == currentGuidePage }
+                // The guide may change the source scroll position while a page is leaving.
+                // Use the existing standalone transition for these guided opens.
+                openSecondary(id, if (guidedEntry != null) null else origin)
+                guidedEntry?.let(latestOnGuideEntryOpened)
             }
             Unit
         }
@@ -1112,20 +1252,32 @@ private fun MainPagerWithSecondaryHost(
                                 drawRect(Color.Black.copy(alpha = 0.18f * depth))
                             }
                         }
-                        .then(if (hasActiveSecondary) Modifier.blockPointerInput() else Modifier)
+                        .then(
+                            if (hasActiveSecondary || guidePage != null && levelTransitionRunning.any { it })
+                                Modifier.blockPointerInput()
+                            else Modifier
+                        )
                 ) {
-                    MainPagerScreen(
-                        onOpenSecondary = onOpenSecondaryFromMain,
-                        dockCollapsed = dockCollapsed,
-                        pendingTab = pendingTab,
-                        onPendingTabHandled = onPendingTabHandled,
-                        pendingTimetableJump = pendingTimetableJump,
-                        onTimetableJumpHandled = onTimetableJumpHandled,
-                        onOpenNoticeImport = onOpenNoticeImportFromMain,
-                        onOpenTimetableWeek = onOpenTimetableWeek,
-                        onLogout = onLogout,
-                        onReLogin = onReLogin
-                    )
+                    CompositionLocalProvider(
+                        LocalSpotlight provides LocalSpotlight.current.takeUnless { hasActiveSecondary }
+                    ) {
+                        MainPagerScreen(
+                            guidePage = guidePage,
+                            onGuideTabChanged = onGuideTabChanged,
+                            onGuideEntryOpened = onGuideEntryOpened,
+                            onOpenFirstRunGuide = onOpenFirstRunGuide,
+                            onOpenSecondary = onOpenSecondaryFromMain,
+                            dockCollapsed = dockCollapsed,
+                            pendingTab = pendingTab,
+                            onPendingTabHandled = onPendingTabHandled,
+                            pendingTimetableJump = pendingTimetableJump,
+                            onTimetableJumpHandled = onTimetableJumpHandled,
+                            onOpenNoticeImport = onOpenNoticeImportFromMain,
+                            onOpenTimetableWeek = onOpenTimetableWeek,
+                            onLogout = onLogout,
+                            onReLogin = onReLogin
+                        )
+                    }
                 }
 
                 // 两阶段预测性返回手势监听：位于次级页面内容之前，确保页面内部 BackHandler（如评教中/保存中）优先
@@ -1189,9 +1341,11 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.PROFILE -> ProfileScreen(
                             onBack = { closeSecondary() }
                         )
-                        SecondaryPageId.EVALUATION -> EvaluationScreen(
-                            onBack = { closeSecondary() }
-                        )
+                        SecondaryPageId.EVALUATION -> CompositionLocalProvider(
+                            LocalGuidePage provides guidePage.takeIf { activeSecondary?.sessionKey == page.sessionKey }
+                        ) {
+                            EvaluationScreen(onBack = { closeSecondary() })
+                        }
                         SecondaryPageId.RESOURCES -> ResourcesScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1221,11 +1375,15 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.NATIVE_ENTRIES -> NativeEntriesScreen(
                             onBack = { closeSecondary() }
                         )
-                        SecondaryPageId.NEKOHUB -> NekoHubScreen(
-                            onBack = { closeSecondary() },
-                            onGoLogin = onGoLogin,
-                            onReLogin = onReLogin
-                        )
+                        SecondaryPageId.NEKOHUB -> CompositionLocalProvider(
+                            LocalGuidePage provides guidePage.takeIf { activeSecondary?.sessionKey == page.sessionKey }
+                        ) {
+                            NekoHubScreen(
+                                onBack = { closeSecondary() },
+                                onGoLogin = onGoLogin,
+                                onReLogin = onReLogin
+                            )
+                        }
                         SecondaryPageId.FEEDBACK -> FeedbackScreen(
                             onBack = { closeSecondary() },
                             onGoLogin = onGoLogin
@@ -1359,7 +1517,10 @@ private fun MainPagerWithSecondaryHost(
  * - 二级页面由外层 [MainPagerWithSecondaryHost] 承载，统一支持共享元素过渡与两阶段预测性返回。
  */
 @Composable
-fun MainPagerScreen(
+internal fun MainPagerScreen(
+    guidePage: GuidePage? = null,
+    onGuideTabChanged: (Int) -> Unit,
+    onGuideEntryOpened: (GuidePage) -> Unit,
     onOpenSecondary: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
@@ -1376,13 +1537,21 @@ fun MainPagerScreen(
     onOpenNoticeImport: (origin: SecondarySharedOrigin?) -> Unit = {},
     /** 概览页本周结课后直接定位到指定教学周的课表（week, day） */
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
+    onOpenFirstRunGuide: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val preferencesManager = remember { BetterHrbustApp.instance.preferencesManager }
     val academicRepo = remember { BetterHrbustApp.instance.academicRepository }
     val prefs by preferencesManager.preferencesFlow.collectAsState(initial = null)
-    val initialPage = (pendingTab ?: 0).coerceIn(0, TopLevelDestination.entries.lastIndex)
+    val tourTab = when (guidePage) {
+        GuidePage.TIMETABLE -> 1
+        GuidePage.SCORES, GuidePage.EXAMS -> 2
+        GuidePage.WIDGET, GuidePage.WIDGET_UPDATE, GuidePage.PRIVACY -> 3
+        GuidePage.EVALUATION, GuidePage.NEKOHUB, GuidePage.AI, null -> null
+    }
+    val entryTab = guidePage?.manualEntryTab?.ordinal
+    val initialPage = (tourTab ?: pendingTab ?: 0).coerceIn(0, TopLevelDestination.entries.lastIndex)
     val pagerState = rememberPagerState(
         initialPage = initialPage,
         pageCount = { TopLevelDestination.entries.size }
@@ -1392,6 +1561,92 @@ fun MainPagerScreen(
     var academicSubTabUserSelected by rememberSaveable { mutableStateOf(false) }
     var timetableOpenRequest by remember { mutableStateOf(0) }
     val currentTab = tabIndex
+    val settledTab = pagerState.settledPage
+    val latestOnGuideTabChanged by rememberUpdatedState(onGuideTabChanged)
+    LaunchedEffect(settledTab) { latestOnGuideTabChanged(settledTab) }
+    val highlightTab = entryTab?.takeIf { it != settledTab }
+
+    var appliedGuideStep by rememberSaveable { mutableIntStateOf(-1) }
+    val replaying = LocalGuideReplay.current
+    val animationsEnabled = LocalLiquidGlassEnabled.current
+    val powerManager = LocalContext.current.getSystemService(android.os.PowerManager::class.java)
+    var lastGuidePage by remember { mutableStateOf<GuidePage?>(null) }
+    var wasReplay by remember { mutableStateOf(false) }
+    var resetDashboard by remember { mutableIntStateOf(0) }
+    var celebrating by remember { mutableStateOf(false) }
+    var aiEntryCenterInRoot by remember { mutableStateOf<Offset?>(null) }
+    var aiEntryPulseToken by remember { mutableIntStateOf(0) }
+    var guidePageOpacity by remember { mutableFloatStateOf(1f) }
+    var guidePageSlide by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, celebrating) {
+        if (!celebrating) return@DisposableEffect onDispose { }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                celebrating = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    suspend fun moveToGuideTab(destination: Int) {
+        val distance = destination - pagerState.currentPage
+        if (!animationsEnabled || powerManager?.isPowerSaveMode == true || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+            pagerState.scrollToPage(destination)
+        } else if (distance in -1..1) {
+            pagerState.animateScrollToPage(destination, animationSpec = tween(AppMotion.ScreenMillis, easing = AppMotion.StandardEasing))
+        } else {
+            // Avoid sweeping through unrelated tabs or fading the entire pager to blank.
+            val direction = if (distance > 0) 1 else -1
+            try {
+                guidePageSlide = -direction
+                androidx.compose.animation.core.animate(1f, 0.45f, animationSpec = tween(110, easing = AppMotion.EmphasizedAccelerate)) { value, _ ->
+                    guidePageOpacity = value
+                }
+                pagerState.scrollToPage(destination)
+                guidePageSlide = direction
+                androidx.compose.animation.core.animate(0.45f, 1f, animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)) { value, _ ->
+                    guidePageOpacity = value
+                }
+            } finally {
+                guidePageOpacity = 1f
+            }
+        }
+    }
+    LaunchedEffect(guidePage) {
+        val finished = guidePage == null && lastGuidePage == GuidePage.PRIVACY
+        lastGuidePage = guidePage
+        if (finished) {
+            tabIndex = if (wasReplay) TopLevelDestination.MINE.ordinal else TopLevelDestination.DASHBOARD.ordinal
+            if (!wasReplay) resetDashboard++
+            moveToGuideTab(tabIndex)
+            celebrating = GuideCelebrationTimeline.shouldPlayCelebration(
+                powerSavingMode = !animationsEnabled,
+                systemPowerSave = powerManager?.isPowerSaveMode == true,
+                motionScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f,
+            )
+        }
+        if (guidePage != null) {
+            wasReplay = replaying
+            celebrating = false
+        }
+        val step = guidePage?.ordinal ?: -1
+        if (appliedGuideStep == step) return@LaunchedEffect
+        if (guidePage == GuidePage.SCORES || guidePage == GuidePage.EXAMS) {
+            academicSubTabUserSelected = true
+            academicSubTab = if (guidePage == GuidePage.SCORES) 0 else 1
+        }
+        if (tourTab != null) tabIndex = tourTab
+        if (tourTab != null &&
+            (pagerState.currentPage != tourTab || pagerState.currentPageOffsetFraction != 0f)
+        ) {
+            moveToGuideTab(tourTab)
+        }
+        // Activity recreation can interrupt the animation before the requested page is reached.
+        appliedGuideStep = step
+    }
 
     // 初始进入「学业」页时：若当前有待考日程则默认进入「考试日程」，否则显示「成绩单」
     LaunchedEffect(prefs?.studentId) {
@@ -1514,27 +1769,45 @@ fun MainPagerScreen(
     val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, SecondarySharedOrigin.MINE_OPEN_SOURCE) } }
-    val onDockSelected = remember(pagerState, coroutineScope) {
+    val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
         { index: Int ->
             tabIndex = index
-            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+            coroutineScope.launch {
+                if (index == entryTab) moveToGuideTab(index)
+                else pagerState.animateScrollToPage(index)
+            }
             Unit
         }
     }
-    val dockLeadingAction = remember {
+    val onAiEntryPositioned = remember {
+        { centerInRoot: Offset ->
+            aiEntryCenterInRoot = centerInRoot
+        }
+    }
+    val dockLeadingAction = remember(aiEntryPulseToken) {
         NavigationDockLeadingAction(
             imageRes = R.drawable.ic_ai_copilot,
             contentDescription = "打开 AI 教务助手",
             onClick = { latestOnOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
-            sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT
+            sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT,
+            onPositionedInRoot = onAiEntryPositioned,
+            celebrationPulseToken = aiEntryPulseToken,
         )
     }
 
     // 手机端取消滚动自动折叠，保持底部悬浮胶囊稳重不跳动
     val containerModifier = modifier.fillMaxSize()
 
+    val reserveGuideDock = guidePage != null && !isTablet
+    val pageBottomInset = if (reserveGuideDock) 0.dp else LocalBottomContentInset.current
+    // The guide card below the dock already handles the system navigation inset.
+    val dockMargin = if (reserveGuideDock) 8.dp else navigationDockBottomMargin()
+    val guideDockClearance = NavigationDockDefaults.BarHeight + dockMargin + 6.dp
+    val topInset = LocalTopContentInset.current
     val pagerModifier = Modifier
         .fillMaxSize()
+        // 导览缩短了页面，给导航坞单独留空间，避免盖住高亮控件。
+        .then(if (reserveGuideDock) Modifier.padding(top = topInset, bottom = guideDockClearance).clipToBounds() else Modifier)
         // 平板端：内容左让位随折叠进度收缩，折叠后页面可用宽度随之增大
         .navigationDockStartPadding(dockCollapseState)
 
@@ -1544,38 +1817,54 @@ fun MainPagerScreen(
         HorizontalPager(
             state = pagerState,
             key = { page -> page },
-            modifier = pagerModifier.layerBackdrop(dockBackdrop),
+            modifier = pagerModifier.layerBackdrop(dockBackdrop).graphicsLayer {
+                alpha = guidePageOpacity
+                translationX = (1f - alpha) * guidePageSlide * 24.dp.toPx()
+            },
             beyondViewportPageCount = 3,
             userScrollEnabled = false,
         ) { page ->
-            when (page) {
-                0 -> DashboardScreen(
-                    onNavigate = onDashboardNavigate,
-                    onOpenTimetableWeek = onOpenTimetableWeek
-                )
-                1 -> TimetableScreen(
-                    openRequest = timetableOpenRequest,
-                    onOpenNoticeImport = onTimetableOpenNotice,
-                    pendingJump = pendingTimetableJump,
-                    onPendingJumpHandled = onTimetableJumpHandled
-                )
-                2 -> AcademicHubScreen(
-                    subTab = academicSubTab,
-                    onSubTabChange = onAcademicSubTabChange,
-                    onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, SecondarySharedOrigin.EXAM_HISTORY) }
-                )
-                3 -> MineScreen(
-                    onProfile = onMineProfile,
-                    onEvaluation = onMineEvaluation,
-                    onResources = onMineResources,
-                    onPortalFiles = onMinePortalFiles,
-                    onPortalNotices = onMinePortalNotices,
-                    onNativeEntries = onMineNativeEntries,
-                    onFeedback = onMineFeedback,
-                    onOpenSource = onMineOpenSource,
-                    onLogout = onLogout,
-                    onReLogin = onReLogin
-                )
+            val visibleGuide = guidePage.takeIf {
+                page == (entryTab ?: tourTab) && page == settledTab && !pagerState.isScrollInProgress
+            }
+            CompositionLocalProvider(
+                LocalGuidePage provides visibleGuide,
+                LocalTopContentInset provides if (reserveGuideDock) 0.dp else topInset,
+                LocalBottomContentInset provides pageBottomInset
+            ) {
+                when (page) {
+                    0 -> DashboardScreen(
+                        onNavigate = onDashboardNavigate,
+                        onOpenTimetableWeek = onOpenTimetableWeek,
+                        resetRequest = resetDashboard
+                    )
+                    1 -> TimetableScreen(
+                        openRequest = timetableOpenRequest,
+                        onOpenNoticeImport = onTimetableOpenNotice,
+                        pendingJump = pendingTimetableJump,
+                        onPendingJumpHandled = onTimetableJumpHandled
+                    )
+                    2 -> AcademicHubScreen(
+                        subTab = academicSubTab,
+                        onSubTabChange = onAcademicSubTabChange,
+                        onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, SecondarySharedOrigin.EXAM_HISTORY) }
+                    )
+                    3 -> MineScreen(
+                        guidePage = if (entryTab != null) visibleGuide else guidePage,
+                        onAiSettingsOpened = { onGuideEntryOpened(GuidePage.AI) },
+                        onOpenFirstRunGuide = onOpenFirstRunGuide,
+                        onProfile = onMineProfile,
+                        onEvaluation = onMineEvaluation,
+                        onResources = onMineResources,
+                        onPortalFiles = onMinePortalFiles,
+                        onPortalNotices = onMinePortalNotices,
+                        onNativeEntries = onMineNativeEntries,
+                        onFeedback = onMineFeedback,
+                        onOpenSource = onMineOpenSource,
+                        onLogout = onLogout,
+                        onReLogin = onReLogin
+                    )
+                }
             }
         }
 
@@ -1587,6 +1876,17 @@ fun MainPagerScreen(
                 collapseState = if (isTablet) dockCollapseState else null,
                 vertical = isTablet,
                 leadingAction = dockLeadingAction,
+                bottomMargin = dockMargin,
+                itemDecoration = highlightTab?.let { tab ->
+                    { index ->
+                        Modifier.guideHighlight(
+                            active = index == tab,
+                            pointer = false,
+                            shape = AppShapes.Pill,
+                            awaitingTap = true
+                        )
+                    }
+                },
                 // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
                 // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
                 onManualCollapseChange = if (isTablet) {
@@ -1602,6 +1902,13 @@ fun MainPagerScreen(
                 modifier = Modifier.align(
                     if (isTablet) Alignment.CenterStart else Alignment.BottomCenter
                 )
+            )
+        }
+        if (celebrating && animationsEnabled) {
+            GuideCelebration(
+                aiEntryAnchorInRoot = aiEntryCenterInRoot,
+                onAiEntryPulse = { aiEntryPulseToken++ },
+                onDismiss = { celebrating = false },
             )
         }
     }

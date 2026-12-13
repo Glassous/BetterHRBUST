@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.flow.first
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -16,6 +17,23 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import android.app.AlarmManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
+import com.glassous.betterhrbust.feature.onboarding.GuideProgress
+import com.glassous.betterhrbust.feature.onboarding.LocalSpotlight
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
+import androidx.compose.ui.MotionDurationScale
+import kotlin.coroutines.coroutineContext
+import com.glassous.betterhrbust.widget.TimetableWidgetProvider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -75,8 +93,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
+// Item positions in the settings list below.
+private const val ACADEMIC_TOOLS_INDEX = 4
+private const val ACCOUNT_SETTINGS_INDEX = 8
+
 @Composable
-fun MineScreen(
+internal fun MineScreen(
+    guidePage: com.glassous.betterhrbust.feature.onboarding.GuidePage? = null,
     onProfile: () -> Unit = {},
     onEvaluation: () -> Unit = {},
     onResources: () -> Unit = {},
@@ -87,6 +110,8 @@ fun MineScreen(
     onOpenSource: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
+    onOpenFirstRunGuide: () -> Unit = {},
+    onAiSettingsOpened: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -162,7 +187,125 @@ fun MineScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
     // AI 模型设置：与 AI 助手页顶栏设置复用同一套底部面板（同一份加密密钥存储）
     val aiConfigStore = remember { AiAssistantConfigStore(context) }
-    var showAiSettingsSheet by remember { mutableStateOf(false) }
+    var showAiSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    val settingsList = rememberLazyListState()
+    val evaluationRow = remember { BringIntoViewRequester() }
+    val aiSettingsRow = remember { BringIntoViewRequester() }
+    val widgetRow = remember { BringIntoViewRequester() }
+    val exactAlarmRow = remember { BringIntoViewRequester() }
+    val clearCacheRow = remember { BringIntoViewRequester() }
+    val widgetManager = remember(context) { AppWidgetManager.getInstance(context) }
+    val widgetProvider = remember(context) { ComponentName(context, TimetableWidgetProvider::class.java) }
+    val alarmManager = remember(context) { context.getSystemService(AlarmManager::class.java) }
+    fun exactAllowed() = Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
+    var exactAlarmAllowed by remember(context) { mutableStateOf(exactAllowed()) }
+    var pinnedCount by remember(context) { mutableStateOf(widgetManager.getAppWidgetIds(widgetProvider).size) }
+    val reportedWidgetCount by TimetableWidgetProvider.widgetCount.collectAsState()
+    LaunchedEffect(reportedWidgetCount) {
+        pinnedCount = widgetManager.getAppWidgetIds(widgetProvider).size
+    }
+    var pinRequested by rememberSaveable { mutableStateOf(false) }
+    var showPinHelp by rememberSaveable { mutableStateOf(false) }
+    val miui = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+    val pinHelp = "长按桌面空白处 → 添加小组件 → BetterHRBUST → 双日课表"
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(pinRequested, pinnedCount, guidePage) {
+        if (!pinRequested) return@LaunchedEffect
+        // The launcher accepting the request does not mean the widget was placed.
+        if (pinnedCount == 0) {
+            kotlinx.coroutines.delay(1800)
+            lifecycleOwner.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+            kotlinx.coroutines.delay(250)
+            pinnedCount = widgetManager.getAppWidgetIds(widgetProvider).size
+            showPinHelp = pinnedCount == 0 && guidePage == GuidePage.WIDGET
+        }
+        pinRequested = false
+    }
+    if (showPinHelp && pinnedCount == 0 && guidePage == GuidePage.WIDGET) {
+        GlassAlertDialog(
+            onDismissRequest = { showPinHelp = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("桌面还没有双日课表") },
+            text = {
+                Text(if (miui) {
+                    "如果没有弹出确认框，请在「其他权限」中允许「桌面快捷方式」，返回后再点「添加到桌面」。也可以手动添加：\n\n$pinHelp"
+                } else {
+                    "桌面尚未确认添加，你可以重试或手动添加：\n\n$pinHelp"
+                })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPinHelp = false
+                    if (miui) {
+                        val permissions = Intent("miui.intent.action.APP_PERM_EDITOR")
+                            .setPackage("com.miui.securitycenter")
+                            .putExtra("extra_pkgname", context.packageName)
+                        if (runCatching { context.startActivity(permissions) }.isFailure) {
+                            val details = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${context.packageName}"))
+                            if (runCatching { context.startActivity(details) }.isFailure) {
+                                Toast.makeText(context, pinHelp, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }) { Text(if (miui) "查看权限" else "知道了") }
+            },
+            dismissButton = {
+                if (miui) TextButton(onClick = { showPinHelp = false }) { Text("暂不设置") }
+            }
+        )
+    }
+    var appliedGuideTarget by rememberSaveable { mutableStateOf("") }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        exactAlarmAllowed = exactAllowed()
+        pinnedCount = widgetManager.getAppWidgetIds(widgetProvider).size
+    }
+
+    LaunchedEffect(guidePage) {
+        if (guidePage != GuidePage.WIDGET) {
+            pinRequested = false
+            showPinHelp = false
+        }
+        val target = guidePage?.name.orEmpty()
+        val previousTarget = appliedGuideTarget
+        if (previousTarget == target) return@LaunchedEffect
+        if (guidePage == null && previousTarget == GuidePage.PRIVACY.name) {
+            settingsList.scrollToItem(0)
+        }
+        when (guidePage) {
+            GuidePage.WIDGET, GuidePage.WIDGET_UPDATE, GuidePage.PRIVACY -> {
+                if (settingsList.firstVisibleItemIndex != ACCOUNT_SETTINGS_INDEX) {
+                    if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                        settingsList.scrollToItem(ACCOUNT_SETTINGS_INDEX)
+                    } else {
+                        settingsList.animateScrollToItem(ACCOUNT_SETTINGS_INDEX)
+                    }
+                }
+            }
+            GuidePage.EVALUATION, GuidePage.AI -> {
+                if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                    settingsList.scrollToItem(ACADEMIC_TOOLS_INDEX)
+                } else {
+                    settingsList.animateScrollToItem(ACADEMIC_TOOLS_INDEX)
+                }
+            }
+            else -> Unit
+        }
+        val targetRow = when (guidePage) {
+            GuidePage.WIDGET -> widgetRow
+            GuidePage.WIDGET_UPDATE -> exactAlarmRow
+            GuidePage.PRIVACY -> clearCacheRow
+            GuidePage.EVALUATION -> evaluationRow
+            GuidePage.AI -> aiSettingsRow
+            else -> null
+        }
+        if (targetRow != null) {
+            androidx.compose.runtime.withFrameNanos { }
+            targetRow.bringIntoView()
+        }
+        appliedGuideTarget = target
+    }
     var aiSettings by remember {
         mutableStateOf(
             runCatching { aiConfigStore.loadSettings() }
@@ -170,10 +313,27 @@ fun MineScreen(
         )
     }
 
+    GuideHint(GuidePage.WIDGET, when {
+        pinnedCount > 0 -> "桌面已有课表组件，可以直接继续。"
+        !widgetManager.isRequestPinAppWidgetSupported -> pinHelp
+        pinRequested -> "请在桌面确认添加。若未出现提示，可长按桌面手动添加。"
+        else -> null
+    })
+    GuideHint(GuidePage.WIDGET_UPDATE, GuideProgress.widgetUpdateHint(
+        hasWidget = pinnedCount > 0,
+        needsPermission = Build.VERSION.SDK_INT >= 31,
+        allowed = exactAlarmAllowed
+    ))
+    GuideHint(GuidePage.AI, if (aiSettings.apiKeyConfigured && LocalSpotlight.current?.blocking == true) {
+        "已保存 API Key。可点击「AI 模型设置」测试连接，或直接跳过。"
+    } else null)
+
     if (showAiSettingsSheet) {
         AiSettingsBottomSheet(
             settings = aiSettings,
             showLoginAssist = true,
+            highlightApiKey = guidePage == GuidePage.AI && !aiSettings.apiKeyConfigured,
+            readApiKey = { aiConfigStore.readApiKey() },
             onDismiss = { showAiSettingsSheet = false },
             onSave = { apiKey, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 if (clearKey) {
@@ -340,6 +500,7 @@ fun MineScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
+                state = settingsList,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
@@ -382,6 +543,23 @@ fun MineScreen(
                                 color = MaterialTheme.colorScheme.outline
                             )
                         }
+                    }
+                }
+
+                item(key = "first_run_guide") {
+                    TonalSurfaceCard(
+                        shape = AppShapes.Card,
+                        containerColor = surfaceCardColor,
+                        contentPadding = PaddingValues(vertical = 6.dp)
+                    ) {
+                        MineActionRow(
+                            icon = Icons.Outlined.LibraryBooks,
+                            title = "功能导览",
+                            subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onOpenFirstRunGuide
+                        )
                     }
                 }
 
@@ -608,6 +786,8 @@ fun MineScreen(
                             iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                             sharedOrigin = SecondarySharedOrigin.MINE_EVALUATION,
+                            modifier = Modifier.bringIntoViewRequester(evaluationRow)
+                                .guideHighlight(GuidePage.EVALUATION),
                             onClick = onEvaluation
                         )
                         MineActionRow(
@@ -647,7 +827,12 @@ fun MineScreen(
                             },
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = { showAiSettingsSheet = true }
+                            modifier = Modifier.bringIntoViewRequester(aiSettingsRow)
+                                .guideHighlight(GuidePage.AI),
+                            onClick = {
+                                showAiSettingsSheet = true
+                                onAiSettingsOpened()
+                            }
                         )
                     }
                 }
@@ -852,7 +1037,11 @@ fun MineScreen(
                 }
 
                 // 5. 账号与数据
-                item { MineSectionLabel("账号与数据") }
+                item {
+                    Box(Modifier.guideHighlight(GuidePage.PRIVACY, pointer = false)) {
+                        MineSectionLabel("账号与数据")
+                    }
+                }
                 item {
                     TonalSurfaceCard(
                         shape = AppShapes.Card,
@@ -860,26 +1049,64 @@ fun MineScreen(
                         contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val pinSupported = widgetManager.isRequestPinAppWidgetSupported
+                            val manualPinInstructions = pinHelp
                             MineActionRow(
-                                icon = Icons.Default.DeleteOutline,
-                                title = "清理离线缓存",
-                                subtitle = "清除本地缓存的教务数据",
-                                onClick = { showClearCacheDialog = true }
+                                icon = Icons.Default.CalendarMonth,
+                                title = if (guidePage == GuidePage.WIDGET && pinnedCount > 0) "已添加到桌面" else "添加到桌面",
+                                enabled = GuideProgress.canAddWidget(guidePage, pinnedCount, pinRequested),
+                                modifier = Modifier.bringIntoViewRequester(widgetRow).guideHighlight(GuidePage.WIDGET),
+                                subtitle = when {
+                                    pinnedCount > 0 -> "桌面已有 ${pinnedCount} 个课表组件"
+                                    !pinSupported -> manualPinInstructions
+                                    pinRequested -> "请在桌面确认。未添加时可再试，或手动添加。"
+                                    else -> "通过桌面启动器添加课表组件"
+                                },
+                                onClick = {
+                                    pinRequested = pinSupported && runCatching {
+                                        widgetManager.requestPinAppWidget(widgetProvider, null, null)
+                                    }.getOrDefault(false)
+                                    if (!pinRequested && guidePage == GuidePage.WIDGET) {
+                                        showPinHelp = true
+                                    } else if (!pinRequested) {
+                                        Toast.makeText(context, manualPinInstructions, Toast.LENGTH_LONG).show()
+                                    }
+                                }
                             )
                             MineActionRow(
                                 icon = Icons.Default.Alarm,
                                 title = "课表组件准点更新",
-                                subtitle = "允许系统闹钟后，在课程结束和午夜准点刷新",
+                                enabled = !exactAlarmAllowed,
+                                subtitle = when {
+                                    Build.VERSION.SDK_INT < 31 -> "当前 Android 版本可直接安排准点更新"
+                                    exactAlarmAllowed -> "已允许闹钟和提醒，已添加的组件可安排准点刷新"
+                                    else -> "尚未允许闹钟和提醒。授权后可在课程结束和午夜准点刷新"
+                                },
+                                modifier = Modifier.bringIntoViewRequester(exactAlarmRow)
+                                    .guideHighlight(GuidePage.WIDGET_UPDATE),
                                 onClick = {
-                                    if (Build.VERSION.SDK_INT >= 31) {
-                                        context.startActivity(
-                                            Intent(
-                                                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                                Uri.parse("package:${context.packageName}")
+                                    if (Build.VERSION.SDK_INT >= 31 && !exactAllowed()) {
+                                        val opened = runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
                                             )
-                                        )
+                                        }.isSuccess
+                                        if (!opened) Toast.makeText(
+                                            context, "此设备无法打开「闹钟和提醒」设置", Toast.LENGTH_LONG
+                                        ).show()
                                     }
                                 }
+                            )
+                            MineActionRow(
+                                icon = Icons.Default.DeleteOutline,
+                                title = "清理离线缓存",
+                                subtitle = "课表、成绩和考试等教务缓存保存在本机",
+                                modifier = Modifier.bringIntoViewRequester(clearCacheRow)
+                                    .guideHighlight(GuidePage.PRIVACY, pointer = false),
+                                onClick = { showClearCacheDialog = true }
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.Feedback,
@@ -1264,7 +1491,8 @@ private fun MineActionRow(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconContainerColor: Color? = null,
     iconTint: Color? = null,
-    sharedOrigin: SecondarySharedOrigin? = null
+    sharedOrigin: SecondarySharedOrigin? = null,
+    enabled: Boolean = true
 ) {
     val isError = tint == MaterialTheme.colorScheme.error
     val resolvedContainer = iconContainerColor ?: if (isError) {
@@ -1284,7 +1512,7 @@ private fun MineActionRow(
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 2.dp)
                 .clip(AppShapes.InnerCard)
-                .pressClickable(pressedScale = 0.985f, onClick = onClick)
+                .pressClickable(pressedScale = 0.985f, enabled = enabled, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1317,12 +1545,14 @@ private fun MineActionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+            if (enabled) {
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 

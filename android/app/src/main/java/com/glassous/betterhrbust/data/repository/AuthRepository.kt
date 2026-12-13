@@ -91,6 +91,8 @@ class AuthRepository(
      */
     private var promptDecided = false
 
+    var onLoginCommitted: ((com.glassous.betterhrbust.core.datastore.AppPreferences) -> Unit)? = null
+
     val authState: Flow<AuthState> = prefs.preferencesFlow.map { pref ->
         if (pref.username.isNotEmpty() && pref.studentId.isNotEmpty()) {
             AuthState.Authenticated(username = pref.username, studentId = pref.studentId)
@@ -333,24 +335,27 @@ class AuthRepository(
                 }
                 database.profileDao().insert(ProfileEntity(studentNumber = username, json = kotlinx.serialization.json.Json.encodeToString(profile)))
             }
-            // 先写入新身份与 lastLoginAt，再复位 isSessionExpired：
-            // 避免 MainActivity 监听 isSessionExpired 变化后立即触发 syncAll() 时读到旧 lastLoginAt 误判为账号切换
-            prefs.saveAuth(
-                username = username,
-                studentId = studentContext.studentId,
-                year = studentContext.year,
-                term = studentContext.term,
-                realName = profile.realName
-            )
-            // 「记住密码」：勾选则保存混淆后的凭证，未勾选则清除本机已保存的密码
-            if (rememberPassword) prefs.setSavedCredential(username, password)
-            else prefs.clearSavedCredential()
-            preparedLoginAccount = null
-            _isSessionExpired.value = false
-            _shouldPromptReLogin.value = false
-            _sessionPromptDismissed.value = false
-            pendingManualPrompt = false
-            promptDecided = false
+            // 发布新账号后，登录页会被卸载。将会话提交和同步派发一起完成。
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                prefs.saveAuth(
+                    username = username,
+                    studentId = studentContext.studentId,
+                    year = studentContext.year,
+                    term = studentContext.term,
+                    realName = profile.realName
+                )
+                if (rememberPassword) prefs.setSavedCredential(username, password)
+                else prefs.clearSavedCredential()
+                preparedLoginAccount = null
+                _isSessionExpired.value = false
+                _shouldPromptReLogin.value = false
+                _sessionPromptDismissed.value = false
+                pendingManualPrompt = false
+                promptDecided = false
+                prefs.preferencesFlow.firstOrNull()
+                    ?.takeIf { it.studentId == studentContext.studentId && it.username == username }
+                    ?.let { onLoginCommitted?.invoke(it) }
+            }
             emit(Resource.Success(studentContext))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

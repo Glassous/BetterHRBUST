@@ -28,7 +28,17 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,ACTION_REFRESH,"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) update(context)
     }
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = update(context)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        reportWidgetCount(context)
+        update(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = reportWidgetCount(context)
+
+    private fun reportWidgetCount(context: Context) {
+        val provider = ComponentName(context, TimetableWidgetProvider::class.java)
+        activeWidgetCount.value = AppWidgetManager.getInstance(context).getAppWidgetIds(provider).size
+    }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = update(context)
     override fun onDisabled(context: Context) {
         // 仅在桌面已无任何课表组件时停掉闹钟；只移除双日课表不应影响 Glance 组件
@@ -46,6 +56,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH="com.glassous.betterhrbust.WIDGET_REFRESH"
+        private val activeWidgetCount = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+        val widgetCount: kotlinx.coroutines.flow.StateFlow<Int?> = activeWidgetCount
         const val OPEN_TIMETABLE = "open_timetable"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val mutex = Mutex()

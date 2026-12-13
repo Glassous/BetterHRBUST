@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.feature.exams
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,8 +57,14 @@ fun ExamsScreen(
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
-    var examList by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
-    var cacheError by remember { mutableStateOf("") }
+    var examList by remember(prefs?.studentId) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var cacheLoaded by remember(prefs?.studentId) { mutableStateOf(false) }
+    var cacheError by remember(prefs?.studentId) { mutableStateOf("") }
+    val syncReport by syncManager.report.collectAsState()
+    val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
+        ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.EXAMS)
+    val emptyReason = syncFailure?.reason ?: cacheError
+    val readingCache = prefs == null || (!prefs?.studentId.isNullOrBlank() && !cacheLoaded && emptyReason.isBlank())
 
     /** 读取本地缓存（离线只读，不联网） */
     fun loadCache() {
@@ -66,6 +75,7 @@ fun ExamsScreen(
                     when (res) {
                         is Resource.Success -> {
                             examList = res.data
+                            cacheLoaded = true
                             cacheError = ""
                         }
                         is Resource.Error -> cacheError = res.message
@@ -80,6 +90,11 @@ fun ExamsScreen(
 
     /** 手动全量刷新：会话失效时要求重新登录 */
     fun refreshAll() {
+        val snapshot = prefs
+        if (snapshot != null && syncFailure != null && !authRepo.isSessionExpired.value) {
+            syncManager.startAfterLogin(snapshot, setOf(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.EXAMS))
+            return
+        }
         coroutineScope.launch {
             isRefreshing = true
             try {
@@ -124,12 +139,20 @@ fun ExamsScreen(
             // 嵌入学业页时指示器需落在悬浮页头下方
             indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current
         ) {
-            if (examList.isEmpty() && (isRefreshing || isSyncing)) {
+            GuideHint(GuidePage.EXAMS, when {
+                isRefreshing || isSyncing -> "正在同步考试安排…"
+                readingCache -> "正在读取考试日程…"
+                emptyReason.isNotBlank() -> "考试日程读取失败，可下拉重试。"
+                examList.isEmpty() -> "目前没有待考安排，考试公布后可在这里查看。"
+                upcomingExams.isEmpty() -> "本期考试已结束，可在下方查看历史考试。"
+                else -> null
+            })
+            if (examList.isEmpty() && (isRefreshing || isSyncing || readingCache)) {
                 LoadingView(message = "正在获取考试安排...")
             } else if (examList.isEmpty()) {
                 EmptyView(
-                    title = "暂无考试安排",
-                    description = cacheError.ifEmpty { "教务系统目前未公布您的考试日程" }
+                    title = if (emptyReason.isBlank()) "暂无考试安排" else "考试日程读取失败",
+                    description = emptyReason.ifEmpty { "教务系统目前未公布您的考试日程" }
                 )
             } else {
                 LazyColumn(
@@ -222,7 +245,10 @@ fun ExamsScreen(
                                 shape = AppShapes.BentoCard,
                                 color = containerColor,
                                 contentColor = contentColor,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().then(
+                                    if (exam === upcomingExams.firstOrNull()) Modifier.guideHighlight(GuidePage.EXAMS)
+                                    else Modifier
+                                )
                             ) {
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     // 加大圆润齿轮（CookieBadge）并向外偏移裁切，仅露出部分于卡片角落内
@@ -353,6 +379,7 @@ fun ExamsScreen(
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .guideHighlight(GuidePage.EXAMS)
                                         .clickable(onClick = onOpenHistory),
                                     shape = AppShapes.BentoCard,
                                     colors = CardDefaults.cardColors(

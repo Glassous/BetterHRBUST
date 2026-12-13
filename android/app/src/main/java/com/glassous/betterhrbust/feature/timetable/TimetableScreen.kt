@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import com.glassous.betterhrbust.feature.onboarding.GuideHint
+import com.glassous.betterhrbust.feature.onboarding.GuidePage
+import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -179,6 +182,15 @@ fun TimetableScreen(
     var currentCourses by remember { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
     var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
     var cacheError by remember { mutableStateOf("") }
+    val syncReport by syncManager.report.collectAsState()
+    val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
+        ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.TIMETABLE)
+    val emptyReason = syncFailure?.reason ?: cacheError
+    GuideHint(GuidePage.TIMETABLE, when {
+        isRefreshing || isSyncing -> "正在同步教务数据…"
+        emptyReason.isNotBlank() -> "课表读取失败，可下拉重试。"
+        else -> null
+    })
 
     val studentId = prefs?.studentId.orEmpty()
     val timetableOverrides by remember(studentId) {
@@ -604,6 +616,11 @@ fun TimetableScreen(
 
     /** 手动全量刷新：会话失效时要求重新登录 */
     fun refreshAll() {
+        val snapshot = prefs
+        if (snapshot != null && syncFailure != null && !authRepo.isSessionExpired.value) {
+            syncManager.startAfterLogin(snapshot, setOf(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.TIMETABLE))
+            return
+        }
         coroutineScope.launch {
             isRefreshing = true
             try {
@@ -809,7 +826,7 @@ fun TimetableScreen(
                         result == null && (isRefreshing || isSyncing || prefs == null) -> LoadingView(message = "正在加载课表...")
                         result == null -> EmptyView(
                             title = "暂无课表数据",
-                            description = cacheError.ifEmpty { "请下拉或使用「更多」页首行按钮手动刷新数据" }
+                            description = emptyReason.ifEmpty { "请下拉刷新课表" }
                         )
                         isHolidayEgg && !showSemesterTimetable -> Box(
                             modifier = Modifier
@@ -972,6 +989,7 @@ fun TimetableScreen(
             currentWeek = currentWeek,
             maxTeachingWeek = maxTeachingWeek,
             calendarKnown = prefs?.calendarWeekCountKnown == true,
+            semesterLabel = SchoolCalendar.semesterOn(today)?.label,
             onSelect = { week ->
                 showWeekPicker = false
                 navigateTo(week, selectedDay)
@@ -1216,7 +1234,8 @@ private fun TimetableControlBar(
                                 SegmentedToggle(
                                     options = ViewModeOptions,
                                     selected = viewMode,
-                                    onSelect = onViewModeChange
+                                    onSelect = onViewModeChange,
+                                    modifier = Modifier.guideHighlight(GuidePage.TIMETABLE)
                                 )
                             }
                         }
@@ -1233,6 +1252,7 @@ private fun TimetableControlBar(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .guideHighlight(GuidePage.TIMETABLE)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable(onClick = onPickWeek)
                                 .padding(vertical = 2.dp),
@@ -1273,7 +1293,8 @@ private fun TimetableControlBar(
                             SegmentedToggle(
                                 options = ViewModeOptions,
                                 selected = viewMode,
-                                onSelect = onViewModeChange
+                                onSelect = onViewModeChange,
+                                modifier = Modifier.guideHighlight(GuidePage.TIMETABLE)
                             )
                             ControlBarQuickIconButtons(
                                 rescheduleMode = rescheduleMode,
@@ -1879,6 +1900,7 @@ private fun ControlBarWeekTitleTrigger(
 ) {
     Row(
         modifier = modifier
+            .guideHighlight(GuidePage.TIMETABLE)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onPickWeek)
             .padding(vertical = 2.dp),

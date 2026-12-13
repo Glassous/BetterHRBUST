@@ -38,6 +38,7 @@ internal fun WeekPickerSheet(
     currentWeek: Int,
     maxTeachingWeek: Int,
     calendarKnown: Boolean,
+    semesterLabel: String? = null,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -65,8 +66,13 @@ internal fun WeekPickerSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (calendarKnown) "本学期共 $maxTeachingWeek 周 · 当前第 $currentWeek 周"
-                        else "校历待确认 · 暂列 $maxTeachingWeek 周",
+                        text = if (calendarKnown) {
+                            listOfNotNull(semesterLabel, "共 $maxTeachingWeek 周", "当前第 $currentWeek 周")
+                                .joinToString(" · ")
+                        } else {
+                            listOfNotNull(semesterLabel, "校历待确认", "暂列 $maxTeachingWeek 周")
+                                .joinToString(" · ")
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

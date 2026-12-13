@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- API < 31 的云备份规则：DataStore（files/datastore/）含会话元数据与
-     「记住密码」凭证（混淆存储），凭据类数据不应随系统备份离开设备 -->
+     「记住密码」凭证（混淆存储），凭据与教务 Room 缓存均不随系统云备份离开设备 -->
 <full-backup-content>
     <exclude domain="file" path="datastore" />
+    <exclude domain="database" path="." />
 </full-backup-content>
