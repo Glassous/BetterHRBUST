@@ -65,12 +65,24 @@ func (l scenicSkyLayout) dominant() scenicOrb {
 // 下部无缝衔接深色底「今日/明日课程焦点」（取代原独立 Hero 卡）。
 func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
 	spec := s.DashboardSceneSpec()
-	ink := theme.ComputeSceneColors(spec)
 	festivalMeta, hasFestival := query.FestivalThemeByID(spec.FestivalID)
+	if !hasFestival {
+		adv := s.ScheduleAdvance()
+		rawTable := s.Snapshot.Timetable(false)
+		hasTableData := len(rawTable.Cells) > 0 || len(rawTable.Unarranged) > 0 || len(s.Snapshot.CustomCourses()) > 0
+		if (summary.Semester.Holiday || (hasTableData && adv.SemesterCoursesFinished)) && !adv.HasUpcomingExams {
+			if adv.HolidaySeason == "winter" {
+				spec = spec.WithVacation("winter")
+			} else {
+				spec = spec.WithVacation("summer")
+			}
+		}
+	}
+	ink := theme.ComputeSceneColors(spec)
 
 	topMinH := float32(320)
 	topBottomPad := float32(148)
-	if hasFestival {
+	if hasFestival || spec.VacationTheme != "" {
 		topMinH = 348
 		topBottomPad = 168
 	}
@@ -256,26 +268,12 @@ func buildScenicCourseFooter(c *ui.Context, s *app.State, _ *md3e.Theme, summary
 			Gap(16).
 			Children(func() {
 				ui.Row(c).Grow(1).MinWidth(240).Gap(14).AlignItems(ui.Center).Children(func() {
-					if isHolidayEgg {
-						bmp := assets.HolidaySummerBitmap()
-						if adv.HolidaySeason == "winter" {
-							bmp = assets.HolidayWinterBitmap()
-						}
-						if bmp != nil {
-							md3e.Image(c.Key("dash-holiday-egg-img"), bmp, md3e.ImageOptions{
-								Width:  84,
-								Height: 68,
-								Fit:    ui.Contain,
-							})
-						}
-					} else {
-						theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
-							Shape:          theme.OrganicClover4Leaf,
-							Size:           44,
-							ContainerColor: scenicWhite.Alpha(0.14),
-							IconColor:      scenicWhite,
-						})
-					}
+					theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicClover4Leaf,
+						Size:           44,
+						ContainerColor: scenicWhite.Alpha(0.14),
+						IconColor:      scenicWhite,
+					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 							title := "今日课程已全部结束"
@@ -966,12 +964,18 @@ func drawScenicLandscape(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec
 			}
 		}
 
-		// 6. 前景树岸、校园主楼钟楼剪影与冬季雪屋
-		drawScenicShore(p, r, g, spec, c, source, t)
+		// 6. 前景树岸、校园主楼钟楼剪影与冬季雪屋（寒暑假专属场景下由滑雪/冲浪前景接管）
+		if spec.VacationTheme == "" {
+			drawScenicShore(p, r, g, spec, c, source, t)
+		}
 
-		// 7. 节日全景氛围特效与右侧节日插画
+		// 7. 节日全景氛围特效与右侧节日插画，或寒暑假专属滑雪/冲浪场景
 		if hasFestival {
 			drawFestivalPanoramaDesktop(p, r, spec, t)
+		} else if spec.VacationTheme == "winter" {
+			drawWinterSkiSceneDesktop(p, r, spec, c, t)
+		} else if spec.VacationTheme == "summer" {
+			drawSummerSurfSceneDesktop(p, r, spec, c, t)
 		}
 
 		// 8. 季节飘落粒子（雪花/樱花/枫叶/绿叶/夏夜萤火虫）
@@ -1473,6 +1477,256 @@ func drawFestivalPanoramaDesktop(p *ui.Painter, r ui.Rect, spec theme.DashboardS
 		imgX := r.X + w*0.76 - imgW*0.5
 		imgY := ground - imgH + 4
 		p.Image(bmp, ui.Rect{X: imgX, Y: imgY, W: imgW, H: imgH}, ui.Contain)
+	}
+}
+
+// drawWinterSkiSceneDesktop 渲染寒假专属滑雪雪道背景与动态滑雪吉祥物。
+func drawWinterSkiSceneDesktop(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec, c theme.SceneColors, t float32) {
+	w, h := r.W, r.H
+	darkness := spec.Sky.Darkness()
+	snowLight := theme.LerpColor(ui.Hex("#F3F8FF"), ui.Hex("#9EB9DC"), darkness*0.58)
+	snowMid := theme.LerpColor(ui.Hex("#D5E6FA"), ui.Hex("#537099"), darkness*0.62)
+	snowShadow := theme.LerpColor(ui.Hex("#8FB0D9"), c.Base, 0.48+darkness*0.25)
+
+	// 1. 远景缓坡与主滑雪雪道（自右上向左下俯冲）
+	var backSlope ui.Path
+	backSlope.MoveTo(r.X+w*0.18, r.Y+h)
+	backSlope.QuadTo(r.X+w*0.58, r.Y+h*0.72, r.X+w, r.Y+h*0.58)
+	backSlope.LineTo(r.X+w, r.Y+h)
+	backSlope.Close()
+	p.FillPathGradient(&backSlope, ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: snowMid.Alpha(0.92), At: 0.58},
+			{Color: snowShadow, At: 1.0},
+		},
+	})
+
+	var mainSlope ui.Path
+	mainSlope.MoveTo(r.X, r.Y+h*0.92)
+	mainSlope.QuadTo(r.X+w*0.46, r.Y+h*0.84, r.X+w, r.Y+h*0.63)
+	mainSlope.LineTo(r.X+w, r.Y+h)
+	mainSlope.LineTo(r.X, r.Y+h)
+	mainSlope.Close()
+	p.FillPathGradient(&mainSlope, ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: snowLight, At: 0.62},
+			{Color: snowMid, At: 0.82},
+			{Color: snowShadow, At: 1.0},
+		},
+	})
+
+	// 2. 雪道边缘覆雪松树
+	pineDark := theme.LerpColor(ui.Hex("#284366"), c.Base, 0.35+darkness*0.35)
+	var trees, frost ui.Path
+	treeSpecs := [][3]float32{
+		{0.93, 0.67, 0.14},
+		{0.88, 0.70, 0.10},
+		{0.46, 0.83, 0.09},
+		{0.39, 0.86, 0.07},
+		{0.12, 0.90, 0.11},
+	}
+	for _, ts := range treeSpecs {
+		tx := r.X + w*ts[0]
+		ty := r.Y + h*ts[1]
+		tall := h * ts[2]
+		addPinePath(&trees, tx, ty, tall, tall*0.44)
+		for j := 0; j <= 2; j++ {
+			py := ty - tall*(0.62-0.16*float32(j))
+			rad := tall * (0.06 + float32(j)*0.03)
+			frost.MoveTo(tx-rad, py)
+			frost.LineTo(tx, py-tall*0.20)
+			frost.LineTo(tx+rad, py)
+			frost.Close()
+		}
+	}
+	p.FillPath(&trees, pineDark)
+	p.FillPath(&frost, scenicWhite.Alpha(0.42-darkness*0.15))
+
+	// 3. 滑雪回转旗门（红/蓝）
+	drawGate := func(ux, uy float32, flagCol ui.Color, phaseOff float32) {
+		gx := r.X + w*ux
+		gy := r.Y + h*uy
+		poleH := float32(22)
+		flutter := float32(math.Sin(float64(t*3.2+phaseOff))) * 2
+		p.Line(gx, gy, gx, gy-poleH, 1.6, ui.Hex("#E2E8F0").Alpha(0.9))
+		var flag ui.Path
+		flag.MoveTo(gx, gy-poleH)
+		flag.LineTo(gx-11, gy-poleH+3+flutter*0.5)
+		flag.LineTo(gx, gy-poleH+7.5)
+		flag.Close()
+		p.FillPath(&flag, flagCol.Alpha(0.88))
+	}
+	drawGate(0.56, 0.80, ui.Hex("#EF4444"), 0)
+	drawGate(0.84, 0.70, ui.Hex("#3B82F6"), 1.6)
+
+	// 4. 顺坡向右上延伸的双道弧形滑雪板刻痕与板底接触阴影
+	trackCol := theme.LerpColor(ui.Hex("#6488B8"), c.Base, 0.28).Alpha(0.42)
+	var track1, track2 ui.Path
+	track1.MoveTo(r.X+w*0.76, r.Y+h-22)
+	track1.QuadTo(r.X+w*0.86, r.Y+h-34, r.X+w*0.99, r.Y+h*0.65)
+	track2.MoveTo(r.X+w*0.78, r.Y+h-18)
+	track2.QuadTo(r.X+w*0.88, r.Y+h-29, r.X+w*1.01, r.Y+h*0.675)
+	p.StrokePath(&track1, 2.2, trackCol)
+	p.StrokePath(&track2, 1.8, trackCol)
+
+	p.Fill(ui.Rect{X: r.X + w*0.71, Y: r.Y + h - 22, W: w * 0.10, H: 5.5}, ui.Hex("#1D3557").Alpha(0.26), 2.75)
+
+	// 5. 滑雪吉祥物（贴合雪坡微倾滑行）
+	if bmp := assets.HolidayWinterBitmap(); bmp != nil {
+		imgH := min(float32(84), h*0.38)
+		imgW := imgH * 1.05
+		bob := float32(math.Sin(float64(t*2.4))) * 2.4
+		tilt := -4 + float32(math.Sin(float64(t*1.8)))*1.8
+		imgX := r.X + w*0.75 - imgW*0.5
+		imgY := r.Y + h - 18 - imgH + bob
+		cx, cy := imgX+imgW*0.5, imgY+imgH*0.65
+		p.Transform(ui.Rotation(tilt), cx, cy, func() {
+			p.Image(bmp, ui.Rect{X: imgX, Y: imgY, W: imgW, H: imgH}, ui.Contain)
+		})
+	}
+
+	// 6. 板尾向右上扬起的动态雪粉飞溅前景粒子
+	baseX := r.X + w*0.78
+	baseY := r.Y + h - 23
+	for i := 0; i <= 8; i++ {
+		u := float32(math.Mod(float64(t*0.85+float32(i)*0.11), 1.0))
+		px := baseX + u*36 + float32(math.Sin(float64(i)*2.1))*4
+		py := baseY - u*16 - float32(math.Sin(float64(u)*math.Pi))*9 + float32(i%3)*2
+		rad := 1.6 + (1-u)*2.6
+		p.Fill(ui.Rect{X: px - rad, Y: py - rad, W: rad * 2, H: rad * 2}, scenicWhite.Alpha((1-u)*0.78), rad)
+	}
+}
+
+// drawSummerSurfSceneDesktop 渲染暑假专属海浪冲浪背景与动态冲浪吉祥物。
+func drawSummerSurfSceneDesktop(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec, c theme.SceneColors, t float32) {
+	w, h := r.W, r.H
+	darkness := spec.Sky.Darkness()
+	oceanDeep := theme.LerpColor(ui.Hex("#0A4D8C"), c.Base, 0.30+darkness*0.45)
+	oceanMid := theme.LerpColor(ui.Hex("#1386C8"), ui.Hex("#1E4C78"), darkness*0.58)
+	oceanCrest := theme.LerpColor(ui.Hex("#4AD3E8"), ui.Hex("#3E78A8"), darkness*0.55)
+	foamCol := theme.LerpColor(ui.Hex("#F0FAFF"), ui.Hex("#BAD9F0"), darkness*0.45)
+
+	// 1. 远景左侧热带小岛与椰树剪影
+	islandCol := theme.LerpColor(ui.Hex("#134B5F"), c.Base, 0.42+darkness*0.32)
+	var island ui.Path
+	island.MoveTo(r.X, r.Y+h*0.79)
+	island.QuadTo(r.X+w*0.14, r.Y+h*0.71, r.X+w*0.31, r.Y+h*0.79)
+	island.LineTo(r.X, r.Y+h*0.82)
+	island.Close()
+	p.FillPath(&island, islandCol.Alpha(0.85))
+
+	drawPalm := func(bx, by, trunkH, lean float32) {
+		topX, topY := bx+lean, by-trunkH
+		var trunk ui.Path
+		trunk.MoveTo(bx, by)
+		trunk.QuadTo(bx+lean*0.35, by-trunkH*0.55, topX, topY)
+		p.StrokePath(&trunk, 2.2, islandCol)
+		for _, ang := range []float64{-2.5, -1.7, -0.9, -0.25, 0.35} {
+			length := trunkH * 0.48
+			tipX := topX + float32(math.Cos(ang))*length
+			tipY := topY + float32(math.Sin(ang))*length*0.65 + 3
+			var leaf ui.Path
+			leaf.MoveTo(topX, topY)
+			leaf.QuadTo((topX+tipX)*0.5, topY-4, tipX, tipY)
+			p.StrokePath(&leaf, 1.8, islandCol)
+		}
+	}
+	drawPalm(r.X+w*0.11, r.Y+h*0.76, 22, 5)
+	drawPalm(r.X+w*0.17, r.Y+h*0.77, 16, -4)
+
+	// 2. 后层起伏海面
+	var backWave ui.Path
+	backWave.MoveTo(r.X, r.Y+h*0.78)
+	for i := 0; i <= 24; i++ {
+		u := float32(i) / 24.0
+		wy := r.Y + h*0.785 + float32(math.Sin(float64(u*10-t*1.4)))*3.5
+		backWave.LineTo(r.X+w*u, wy)
+	}
+	backWave.LineTo(r.X+w, r.Y+h)
+	backWave.LineTo(r.X, r.Y+h)
+	backWave.Close()
+	p.FillPathGradient(&backWave, ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: oceanMid, At: 0.76},
+			{Color: oceanDeep, At: 1.0},
+		},
+	})
+
+	// 3. 右侧卷起的弧形冲浪巨浪壁
+	waveSwell := float32(math.Sin(float64(t*2.1))) * 2.5
+	var surfWave ui.Path
+	surfWave.MoveTo(r.X, r.Y+h*0.91)
+	surfWave.QuadTo(r.X+w*0.46, r.Y+h*0.85+waveSwell*0.6, r.X+w*0.74, r.Y+h*0.67+waveSwell)
+	surfWave.QuadTo(r.X+w*0.88, r.Y+h*0.585+waveSwell, r.X+w, r.Y+h*0.64)
+	surfWave.LineTo(r.X+w, r.Y+h)
+	surfWave.LineTo(r.X, r.Y+h)
+	surfWave.Close()
+	p.FillPathGradient(&surfWave, ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: oceanCrest, At: 0.60},
+			{Color: oceanMid, At: 0.80},
+			{Color: oceanDeep, At: 1.0},
+		},
+	})
+
+	// 浪壁折射高光与浪尖翻涌白色泡沫
+	var waveGlow ui.Path
+	waveGlow.MoveTo(r.X+w*0.48, r.Y+h*0.89)
+	waveGlow.QuadTo(r.X+w*0.72, r.Y+h*0.76+waveSwell, r.X+w*0.98, r.Y+h*0.69+waveSwell*0.5)
+	p.StrokePath(&waveGlow, 3.5, ui.Hex("#9DF2FF").Alpha(0.30-darkness*0.12))
+
+	var crestFoam ui.Path
+	crestFoam.MoveTo(r.X+w*0.62, r.Y+h*0.77+waveSwell)
+	crestFoam.QuadTo(r.X+w*0.82, r.Y+h*0.59+waveSwell, r.X+w, r.Y+h*0.64)
+	p.StrokePath(&crestFoam, 3.2, foamCol.Alpha(0.82))
+
+	for i := 0; i <= 7; i++ {
+		u := float32(i) / 7.0
+		fx := r.X + w*(0.66+u*0.33)
+		fy := r.Y + h*(0.74-float32(math.Sin(float64(u)*math.Pi*0.78))*0.135) + waveSwell + float32(math.Sin(float64(t*3+float32(i))))*1.5
+		rad := 2.4 + float32(i%3)*1.3
+		p.Fill(ui.Rect{X: fx - rad, Y: fy - rad, W: rad * 2, H: rad * 2}, foamCol.Alpha(0.65), rad)
+	}
+
+	// 冲浪板底尾流白痕
+	var wake ui.Path
+	wake.MoveTo(r.X+w*0.73, r.Y+h-20+waveSwell*0.6)
+	wake.QuadTo(r.X+w*0.84, r.Y+h-25+waveSwell*0.4, r.X+w*0.98, r.Y+h-18)
+	p.StrokePath(&wake, 3.0, foamCol.Alpha(0.68))
+
+	// 4. 冲浪吉祥物（踩在浪壁斜坡上随浪起伏微倾）
+	if bmp := assets.HolidaySummerBitmap(); bmp != nil {
+		imgH := min(float32(84), h*0.38)
+		imgW := imgH * 1.05
+		bob := float32(math.Sin(float64(t*2.1))) * 3.2
+		tilt := -3 + float32(math.Cos(float64(t*1.9)))*2.4
+		imgX := r.X + w*0.75 - imgW*0.5
+		imgY := r.Y + h - 18 - imgH + bob
+		cx, cy := imgX+imgW*0.5, imgY+imgH*0.7
+		p.Transform(ui.Rotation(tilt), cx, cy, func() {
+			p.Image(bmp, ui.Rect{X: imgX, Y: imgY, W: imgW, H: imgH}, ui.Contain)
+		})
+	}
+
+	// 5. 冲浪板尾飞溅水花与底部前景轻浪白边
+	baseX := r.X + w*0.76
+	baseY := r.Y + h - 20 + float32(math.Sin(float64(t*2.1)))*2
+	for i := 0; i <= 9; i++ {
+		u := float32(math.Mod(float64(t*0.92+float32(i)*0.10), 1.0))
+		px := baseX + u*36 + float32(math.Sin(float64(i)*1.9))*4
+		py := baseY - float32(math.Sin(float64(u)*math.Pi))*13 + u*3
+		rad := 1.5 + (1-u)*2.5
+		p.Fill(ui.Rect{X: px - rad, Y: py - rad, W: rad * 2, H: rad * 2}, scenicWhite.Alpha((1-u)*0.80), rad)
+	}
+	for i := 0; i <= 4; i++ {
+		u := float32(math.Mod(float64(t*0.25+float32(i)*0.2), 1.0))
+		lx := r.X + w*(0.42+u*0.52)
+		ly := r.Y + h - float32(10+(i%3)*5)
+		p.Fill(ui.Rect{X: lx, Y: ly, W: 18, H: 2}, scenicWhite.Alpha(0.28*float32(math.Sin(float64(u)*math.Pi))), 1)
 	}
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.ui.components.*
 import com.glassous.betterhrbust.core.util.FestivalId
 import com.glassous.betterhrbust.core.util.FestivalTheme
@@ -214,7 +215,9 @@ internal fun ScenicLandscape(
                     pos + Offset(14.dp.toPx(), 3.dp.toPx()), .5.dp.toPx())
             }
         }
-        ScenicShore(spec, c, source, time, Modifier.matchParentSize())
+        if (spec.vacation == null) {
+            ScenicShore(spec, c, source, time, Modifier.matchParentSize())
+        }
         if (festival != null) {
             Canvas(Modifier.matchParentSize()) {
                 drawFestivalPanorama(festival.id, time.floatValue, snow, spec.sky.darkness, spec.isDark)
@@ -224,6 +227,8 @@ internal fun ScenicLandscape(
                 Image(painterResource(festival.drawableRes), null, Modifier.weight(.16f).height(66.dp))
                 Spacer(Modifier.weight(.16f))
             }
+        } else if (spec.vacation != null) {
+            VacationScenicLayer(spec, c, time, Modifier.matchParentSize())
         }
         SeasonalParticles(spec, layout, time, progress, Modifier.matchParentSize())
         Spacer(Modifier.matchParentSize().drawWithCache {
@@ -355,5 +360,299 @@ private fun ScenicShore(spec: DashboardSceneSpec, c: SceneColors, source: Orb, t
             }
         }
     })
+}
+
+@Composable
+private fun VacationScenicLayer(
+    spec: DashboardSceneSpec,
+    c: SceneColors,
+    time: FloatState,
+    modifier: Modifier
+) {
+    val isWinter = spec.vacation == VacationTheme.WINTER
+    val mascotRes = if (isWinter) R.drawable.holiday_winter else R.drawable.holiday_summer
+    Box(modifier) {
+        // 1. 专属滑雪雪坡 / 冲浪海浪背景层
+        Canvas(Modifier.matchParentSize()) {
+            val t = time.floatValue
+            if (isWinter) {
+                drawWinterSkiSlopeBackdrop(c, spec.sky.darkness, t)
+            } else {
+                drawSummerSurfWaveBackdrop(c, spec.sky.darkness, t)
+            }
+        }
+        // 2. 融入坡面/浪尖的动态吉祥物（随雪坡微倾滑行 / 随海浪起伏）
+        Row(
+            Modifier.matchParentSize().padding(bottom = if (isWinter) 24.dp else 22.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Spacer(Modifier.weight(.64f))
+            Image(
+                painter = painterResource(mascotRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .weight(.22f)
+                    .height(74.dp)
+                    .graphicsLayer {
+                        val t = time.floatValue
+                        if (isWinter) {
+                            translationY = sin(t * 2.4f) * 2.2.dp.toPx()
+                            rotationZ = -4f + sin(t * 1.8f) * 1.8f
+                        } else {
+                            translationY = sin(t * 2.1f) * 3.2.dp.toPx()
+                            rotationZ = -3f + cos(t * 1.9f) * 2.4f
+                        }
+                    }
+            )
+            Spacer(Modifier.weight(.14f))
+        }
+        // 3. 前景飞溅雪粉 / 冲浪水花与泡沫层（叠加在板尾前侧，增强立体融入感）
+        Canvas(Modifier.matchParentSize()) {
+            val t = time.floatValue
+            if (isWinter) {
+                drawWinterSkiSprayForeground(t)
+            } else {
+                drawSummerSurfSprayForeground(t)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawWinterSkiSlopeBackdrop(c: SceneColors, darkness: Float, t: Float) {
+    val w = size.width
+    val h = size.height
+    val snowLight = lerp(Color(0xFFF3F8FF), Color(0xFF9EB9DC), darkness * .58f)
+    val snowMid = lerp(Color(0xFFD5E6FA), Color(0xFF537099), darkness * .62f)
+    val snowShadow = lerp(Color(0xFF8FB0D9), c.base, .48f + darkness * .25f)
+
+    // 远景右侧缓坡（营造层次）
+    val backSlope = Path().apply {
+        moveTo(w * .18f, h)
+        cubicTo(w * .46f, h * .76f, w * .72f, h * .67f, w, h * .58f)
+        lineTo(w, h)
+        close()
+    }
+    drawPath(backSlope, Brush.verticalGradient(listOf(snowMid.copy(.92f), snowShadow), h * .58f, h))
+
+    // 主滑雪雪道（自右上向左下俯冲）
+    val mainSlope = Path().apply {
+        moveTo(0f, h * .92f)
+        cubicTo(w * .28f, h * .89f, w * .62f, h * .75f, w, h * .63f)
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    drawPath(mainSlope, Brush.verticalGradient(listOf(snowLight, snowMid, snowShadow), h * .62f, h))
+
+    // 雪道边缘覆雪小松树剪影
+    val pineDark = lerp(Color(0xFF284366), c.base, .35f + darkness * .35f)
+    val trees = Path()
+    val frost = Path()
+    val treeSpecs = listOf(
+        Triple(.93f, .67f, .14f),
+        Triple(.88f, .70f, .10f),
+        Triple(.46f, .83f, .09f),
+        Triple(.39f, .86f, .07f),
+        Triple(.12f, .90f, .11f)
+    )
+    for ((ux, uy, uh) in treeSpecs) {
+        val tx = w * ux
+        val ty = h * uy
+        val tall = h * uh
+        trees.pine(tx, ty, tall, tall * .44f)
+        for (j in 0..2) {
+            val py = ty - tall * (.62f - .16f * j)
+            val r = tall * (.06f + j * .03f)
+            frost.moveTo(tx - r, py)
+            frost.lineTo(tx, py - tall * .20f)
+            frost.lineTo(tx + r, py)
+            frost.close()
+        }
+    }
+    drawPath(trees, pineDark)
+    drawPath(frost, Color.White.copy(.42f - darkness * .15f))
+
+    // 滑雪回转旗门（红/蓝两支小旗门）
+    fun drawGate(ux: Float, uy: Float, flagColor: Color, phaseOff: Float) {
+        val gx = w * ux
+        val gy = h * uy
+        val poleH = 22.dp.toPx()
+        val flutter = sin(t * 3.2f + phaseOff) * 2.dp.toPx()
+        drawLine(Color(0xFFE2E8F0).copy(.9f), Offset(gx, gy), Offset(gx, gy - poleH), 1.6.dp.toPx(), StrokeCap.Round)
+        val flag = Path().apply {
+            moveTo(gx, gy - poleH)
+            lineTo(gx - 11.dp.toPx(), gy - poleH + 3.dp.toPx() + flutter * .5f)
+            lineTo(gx, gy - poleH + 7.5.dp.toPx())
+            close()
+        }
+        drawPath(flag, flagColor.copy(.88f))
+    }
+    drawGate(.56f, .80f, Color(0xFFEF4444), 0f)
+    drawGate(.84f, .70f, Color(0xFF3B82F6), 1.6f)
+
+    // 顺坡向右上延伸的双道弧形滑雪板刻痕（从角色板底延伸到右上方雪道）
+    val track1 = Path().apply {
+        moveTo(w * .76f, h - 26.dp.toPx())
+        quadraticTo(w * .86f, h - 38.dp.toPx(), w * .99f, h * .65f)
+    }
+    val track2 = Path().apply {
+        moveTo(w * .78f, h - 22.dp.toPx())
+        quadraticTo(w * .88f, h - 33.dp.toPx(), w * 1.01f, h * .675f)
+    }
+    val trackCol = lerp(Color(0xFF6488B8), c.base, .28f).copy(.42f)
+    drawPath(track1, trackCol, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(track2, trackCol, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+
+    // 滑雪板底接触阴影
+    drawOval(
+        Color(0xFF1D3557).copy(.26f),
+        Offset(w * .69f, h - 27.dp.toPx()),
+        Size(w * .13f, 5.5.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawWinterSkiSprayForeground(t: Float) {
+    val w = size.width
+    val h = size.height
+    val baseX = w * .79f
+    val baseY = h - 28.dp.toPx()
+    // 板尾向右上扬起的动态雪粉飞溅
+    for (i in 0..8) {
+        val u = (t * .85f + i * .11f) % 1f
+        val px = baseX + u * 34.dp.toPx() + sin(i * 2.1f) * 4.dp.toPx()
+        val py = baseY - u * 16.dp.toPx() - sin(u * PI.toFloat()) * 9.dp.toPx() + (i % 3) * 2.dp.toPx()
+        val r = (1.6f + (1f - u) * 2.6f).dp.toPx()
+        val a = (1f - u) * .78f
+        drawCircle(Color.White.copy(a), r, Offset(px, py))
+    }
+}
+
+private fun DrawScope.drawSummerSurfWaveBackdrop(c: SceneColors, darkness: Float, t: Float) {
+    val w = size.width
+    val h = size.height
+    val oceanDeep = lerp(Color(0xFF0A4D8C), c.base, .30f + darkness * .45f)
+    val oceanMid = lerp(Color(0xFF1386C8), Color(0xFF1E4C78), darkness * .58f)
+    val oceanCrest = lerp(Color(0xFF4AD3E8), Color(0xFF3E78A8), darkness * .55f)
+    val foamCol = lerp(Color(0xFFF0FAFF), Color(0xFFBAD9F0), darkness * .45f)
+
+    // 远景左侧热带小岛与椰树剪影
+    val islandCol = lerp(Color(0xFF134B5F), c.base, .42f + darkness * .32f)
+    val island = Path().apply {
+        moveTo(0f, h * .79f)
+        quadraticTo(w * .14f, h * .71f, w * .31f, h * .79f)
+        lineTo(0f, h * .82f)
+        close()
+    }
+    drawPath(island, islandCol.copy(.85f))
+    // 两棵椰树剪影
+    fun drawPalm(bx: Float, by: Float, trunkH: Float, lean: Float) {
+        val top = Offset(bx + lean, by - trunkH)
+        val trunk = Path().apply {
+            moveTo(bx, by)
+            quadraticTo(bx + lean * .35f, by - trunkH * .55f, top.x, top.y)
+        }
+        drawPath(trunk, islandCol, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+        for (a in listOf(-2.5f, -1.7f, -.9f, -.25f, .35f)) {
+            val len = trunkH * .48f
+            val tip = Offset(top.x + cos(a) * len, top.y + sin(a) * len * .65f + 3.dp.toPx())
+            val leaf = Path().apply {
+                moveTo(top.x, top.y)
+                quadraticTo((top.x + tip.x) * .5f, top.y - 4.dp.toPx(), tip.x, tip.y)
+            }
+            drawPath(leaf, islandCol, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+        }
+    }
+    drawPalm(w * .11f, h * .76f, 22.dp.toPx(), 5.dp.toPx())
+    drawPalm(w * .17f, h * .77f, 16.dp.toPx(), -4.dp.toPx())
+
+    // 后层起伏海面
+    val backWave = Path().apply {
+        moveTo(0f, h * .78f)
+        for (i in 0..24) {
+            val u = i / 24f
+            val y = h * .785f + sin(u * 10f - t * 1.4f) * 3.5.dp.toPx()
+            lineTo(w * u, y)
+        }
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    drawPath(backWave, Brush.verticalGradient(listOf(oceanMid, oceanDeep), h * .76f, h))
+
+    // 右侧卷起的标志性冲浪弧形巨浪壁
+    val waveSwell = sin(t * 2.1f) * 2.5.dp.toPx()
+    val surfWave = Path().apply {
+        moveTo(0f, h * .91f)
+        cubicTo(
+            w * .34f, h * .88f + waveSwell * .4f,
+            w * .58f, h * .80f + waveSwell,
+            w * .74f, h * .67f + waveSwell
+        )
+        cubicTo(
+            w * .84f, h * .59f + waveSwell,
+            w * .94f, h * .61f + waveSwell * .6f,
+            w, h * .64f
+        )
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    drawPath(
+        surfWave,
+        Brush.verticalGradient(listOf(oceanCrest, oceanMid, oceanDeep), h * .60f, h)
+    )
+
+    // 浪壁内部亮青色折射高光带
+    val waveGlow = Path().apply {
+        moveTo(w * .48f, h * .89f)
+        quadraticTo(w * .72f, h * .76f + waveSwell, w * .98f, h * .69f + waveSwell * .5f)
+    }
+    drawPath(waveGlow, Color(0xFF9DF2FF).copy(.30f - darkness * .12f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
+
+    // 浪尖翻涌的白色泡沫弧线
+    val crestFoam = Path().apply {
+        moveTo(w * .62f, h * .77f + waveSwell)
+        cubicTo(w * .74f, h * .67f + waveSwell, w * .85f, h * .595f + waveSwell, w, h * .64f)
+    }
+    drawPath(crestFoam, foamCol.copy(.82f), style = Stroke(3.2.dp.toPx(), cap = StrokeCap.Round))
+    for (i in 0..7) {
+        val u = i / 7f
+        val fx = w * (.66f + u * .33f)
+        val fy = h * (.74f - sin(u * PI.toFloat() * .78f) * .135f) + waveSwell + sin(t * 3f + i) * 1.5.dp.toPx()
+        drawCircle(foamCol.copy(.65f), (2.4f + (i % 3) * 1.3f).dp.toPx(), Offset(fx, fy))
+    }
+
+    // 冲浪板下方水影与尾流白痕
+    val wake = Path().apply {
+        moveTo(w * .73f, h - 24.dp.toPx() + waveSwell * .6f)
+        quadraticTo(w * .84f, h - 29.dp.toPx() + waveSwell * .4f, w * .98f, h - 22.dp.toPx())
+    }
+    drawPath(wake, foamCol.copy(.68f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+}
+
+private fun DrawScope.drawSummerSurfSprayForeground(t: Float) {
+    val w = size.width
+    val h = size.height
+    val baseX = w * .76f
+    val baseY = h - 24.dp.toPx() + sin(t * 2.1f) * 2.dp.toPx()
+    // 冲浪板尾飞溅的白色水花与泡沫粒子
+    for (i in 0..9) {
+        val u = (t * .92f + i * .10f) % 1f
+        val px = baseX + u * 36.dp.toPx() + sin(i * 1.9f) * 4.dp.toPx()
+        val py = baseY - sin(u * PI.toFloat()) * 13.dp.toPx() + u * 3.dp.toPx()
+        val r = (1.5f + (1f - u) * 2.5f).dp.toPx()
+        drawCircle(Color.White.copy((1f - u) * .80f), r, Offset(px, py))
+    }
+    // 底部前景轻浪白边
+    for (i in 0..4) {
+        val u = (t * .25f + i * .2f) % 1f
+        val lx = w * (.42f + u * .52f)
+        val ly = h - (10 + (i % 3) * 5).dp.toPx()
+        drawOval(
+            Color.White.copy(.28f * sin(u * PI.toFloat())),
+            Offset(lx, ly),
+            Size(18.dp.toPx(), 2.dp.toPx())
+        )
+    }
 }
 

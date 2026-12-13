@@ -119,7 +119,7 @@ internal fun DashboardScenicHeader(
                 Row(
                     Modifier.fillMaxWidth().padding(
                         start = 24.dp, top = inset + 16.dp, end = 24.dp,
-                        bottom = if (festival == null) 74.dp else 100.dp
+                        bottom = if (festival == null && spec.vacation == null) 74.dp else 100.dp
                     )
                 ) {
                     Column(Modifier.weight(1f).onSizeChanged { textBottom = it.height }) {

@@ -22,10 +22,28 @@ type DashboardSceneSpec struct {
 	Season        Season
 	Sky           CelestialState
 	FestivalID    string
+	VacationTheme string // "" | "winter" | "summer"
 	DailySeed     int64
 	IsDark        bool
 	SnowEnabled   bool
 	MotionEnabled bool
+}
+
+// WithVacation 在无节日覆盖时应用寒暑假专属季节与滑雪/冲浪主题。
+func (s DashboardSceneSpec) WithVacation(vacation string) DashboardSceneSpec {
+	if s.FestivalID != "" || vacation == "" {
+		return s
+	}
+	s.VacationTheme = vacation
+	switch vacation {
+	case "winter":
+		s.Season = SeasonWinter
+		s.SnowEnabled = true
+	case "summer":
+		s.Season = SeasonSummer
+		s.SnowEnabled = false
+	}
+	return s
 }
 
 // SceneColors 描述风景画天空、远山、地平线、基色、植被与星空的完整调色板。

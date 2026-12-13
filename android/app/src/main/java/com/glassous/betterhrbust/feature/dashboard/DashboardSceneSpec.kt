@@ -8,6 +8,7 @@ import java.time.LocalDateTime
 
 internal enum class Season { SPRING, SUMMER, AUTUMN, WINTER }
 internal enum class Light { DAWN, DAY, DUSK, NIGHT }
+internal enum class VacationTheme { WINTER, SUMMER }
 
 internal data class DashboardSceneSpec(
     val season: Season,
@@ -16,22 +17,31 @@ internal data class DashboardSceneSpec(
     val dailySeed: Int,
     val isDark: Boolean,
     val snowEnabled: Boolean,
-    val motionEnabled: Boolean
+    val motionEnabled: Boolean,
+    val vacation: VacationTheme? = null
 )
 
 internal fun sceneFor(
     clock: LocalDateTime, festival: FestivalId?, snowMode: DebugWinterSnowMode,
     isDark: Boolean, motionEnabled: Boolean,
-    sky: CelestialState = HarbinAstronomyCalculator.at(clock.atZone(HarbinAstronomyCalculator.zone).toInstant())
+    sky: CelestialState = HarbinAstronomyCalculator.at(clock.atZone(HarbinAstronomyCalculator.zone).toInstant()),
+    vacation: VacationTheme? = null
 ): DashboardSceneSpec {
-    val season = sceneSeason(clock.toLocalDate(), festival, snowMode)
+    val activeVacation = if (festival != null) null else vacation
+    val season = sceneSeason(clock.toLocalDate(), festival, snowMode, activeVacation)
     return DashboardSceneSpec(
         season, sky, festival, clock.toLocalDate().toEpochDay().toInt(), isDark,
-        season == Season.WINTER && snowMode != DebugWinterSnowMode.FORCE_OFF, motionEnabled
+        season == Season.WINTER && snowMode != DebugWinterSnowMode.FORCE_OFF, motionEnabled,
+        activeVacation
     )
 }
 
-internal fun sceneSeason(date: LocalDate, festival: FestivalId?, snowMode: DebugWinterSnowMode): Season {
+internal fun sceneSeason(
+    date: LocalDate,
+    festival: FestivalId?,
+    snowMode: DebugWinterSnowMode,
+    vacation: VacationTheme? = null
+): Season {
     val calendar = when {
         WinterSnowSeason.isWinterSnowMonth(date) -> Season.WINTER
         date.monthValue <= 5 -> Season.SPRING
@@ -43,6 +53,8 @@ internal fun sceneSeason(date: LocalDate, festival: FestivalId?, snowMode: Debug
         festival == FestivalId.EASTER -> Season.SPRING
         festival == FestivalId.DRAGON_BOAT -> Season.SUMMER
         festival != null -> Season.AUTUMN
+        vacation == VacationTheme.WINTER -> Season.WINTER
+        vacation == VacationTheme.SUMMER -> Season.SUMMER
         else -> calendar
     }
 }

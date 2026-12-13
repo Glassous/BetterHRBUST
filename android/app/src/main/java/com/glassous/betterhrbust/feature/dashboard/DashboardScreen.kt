@@ -346,9 +346,18 @@ fun DashboardScreen(
     }
 
     val activeFestival = FestivalThemes.resolve(visualTime.toLocalDate())
+    val activeVacation = if (activeFestival == null && isScheduleDataReady &&
+        (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
+        !scheduleAdvance.hasUpcomingExams
+    ) {
+        if (scheduleAdvance.isWinterHoliday) VacationTheme.WINTER else VacationTheme.SUMMER
+    } else {
+        null
+    }
     val scene = sceneFor(
         visualTime, activeFestival?.id, DebugWinterSnowMock.mode,
-        isDark, LocalLiquidGlassEnabled.current, observation.sky
+        isDark, LocalLiquidGlassEnabled.current, observation.sky,
+        vacation = activeVacation
     )
     val gridState = rememberLazyStaggeredGridState()
     LaunchedEffect(resetRequest) {
