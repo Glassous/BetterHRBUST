@@ -5,7 +5,7 @@
     :aria-labelledby="title ? titleId : undefined"
     :aria-label="!title ? '对话框' : undefined"
     :class="[
-      'ui-native-dialog ui-native-modal m-auto p-0 border-0 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] rounded-[var(--shape-xl)] bg-[var(--md-card-surface)] text-[var(--ink-primary)] shadow-[var(--shadow-float)] overflow-hidden',
+      'ui-native-dialog ui-native-modal m-auto p-0 border-0 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-sys-elevation-level3)] overflow-hidden',
       maxWidthClass
     ]"
     @cancel="onCancel"
@@ -20,31 +20,31 @@
         maxWidth === 'full' ? 'h-[88dvh]' : ''
       ]"
     >
-      <div class="px-6 pt-5 pb-2 flex items-center justify-between gap-3 shrink-0">
+      <div class="px-6 pt-6 pb-4 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0 flex items-center gap-2.5 flex-1">
-          <h3 :id="titleId" class="text-[18px] leading-7 font-semibold tracking-tight truncate">{{ title }}</h3>
+          <h3 :id="titleId" class="m3-dialog-title truncate">{{ title }}</h3>
           <slot name="header-actions" />
         </div>
-        <button
-          type="button"
+        <UiIconButton
+          size="small"
           aria-label="关闭弹窗"
-          class="md-icon-btn w-9 h-9 cursor-pointer shrink-0"
+          customClass="shrink-0 -mr-2"
           @click="requestClose"
         >
           <Icon name="x" customClass="w-4 h-4" />
-        </button>
+        </UiIconButton>
       </div>
       <div
         v-overlay-scroll="!flush"
         :class="flush
-          ? 'flex-1 min-h-0 overflow-hidden text-[var(--ink-primary)]'
-          : 'px-6 pb-6 pt-2 max-h-[75vh] overflow-y-auto text-[var(--ink-primary)]'"
+          ? 'flex-1 min-h-0 overflow-hidden text-[var(--md-sys-color-on-surface)]'
+          : 'px-6 pb-6 max-h-[75vh] overflow-y-auto text-[var(--md-sys-color-on-surface)]'"
       >
         <slot />
       </div>
       <div
         v-if="$slots.footer"
-        class="px-6 pb-5 flex justify-end gap-2 shrink-0"
+        class="px-6 pb-6 pt-2 flex justify-end gap-2 shrink-0"
       >
         <slot name="footer" />
       </div>
@@ -55,6 +55,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import UiIconButton from './UiIconButton.vue';
 import { closeModalDialog, isPointerOutsideElement } from '@/utils/topLayer.js';
 
 const props = defineProps({
@@ -161,11 +162,19 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.m3-dialog-title {
+  font-size: var(--md-sys-typescale-headline-small-size);
+  line-height: var(--md-sys-typescale-headline-small-line-height);
+  font-weight: var(--md-sys-typescale-headline-small-weight);
+  letter-spacing: var(--md-sys-typescale-headline-small-tracking);
+  color: var(--md-sys-color-on-surface);
+}
+
 dialog.ui-native-modal {
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 240ms;
-  transition-timing-function: var(--ease-emphasized);
+  transition-timing-function: var(--md-sys-motion-easing-emphasized);
   transition-behavior: allow-discrete;
 }
 
@@ -206,7 +215,7 @@ dialog.ui-native-modal::backdrop {
 }
 
 dialog.ui-native-modal[open]:not([data-closing])::backdrop {
-  background-color: var(--bg-backdrop);
+  background-color: var(--md-sys-color-scrim);
 }
 
 @starting-style {

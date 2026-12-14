@@ -2,11 +2,11 @@
   <UiCard title="教务地址" subtitle="默认指向官方教务在线；填写其他 URP 部署即可切换，随时可恢复默认">
     <template #header-action>
       <span
-        class="text-[12px] px-2 py-0.5 rounded-[var(--radius-badge)]"
+        class="text-[12px] px-2 py-0.5 rounded-[var(--app-shape-badge)]"
         :class="
           isOfficial
-            ? 'bg-[var(--bg-hover)] text-[var(--ink-muted)]'
-            : 'bg-[var(--sem-success)]/12 text-[var(--sem-success)]'
+            ? 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-color-on-surface-muted)]'
+            : 'bg-[var(--app-color-success)]/12 text-[var(--app-color-success)]'
         "
       >
         {{ isOfficial ? '官方默认' : '自定义' }}
@@ -15,14 +15,14 @@
 
     <div class="space-y-5">
       <!-- 当前生效地址 -->
-      <div class="rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-        <div class="text-[12px] text-[var(--ink-muted)]">当前生效地址</div>
-        <div class="mt-1 font-mono text-[13px] text-[var(--ink-primary)] break-all">{{ effective }}</div>
+      <div class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-3.5">
+        <div class="text-[12px] text-[var(--app-color-on-surface-muted)]">当前生效地址</div>
+        <div class="mt-1 font-mono text-[13px] text-[var(--md-sys-color-on-surface)] break-all">{{ effective }}</div>
       </div>
 
       <!-- 地址输入 -->
       <div>
-        <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">自定义地址</label>
+        <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">自定义地址</label>
         <UiInput
           :id="baseUrlId"
           v-model="form.baseUrl"
@@ -32,15 +32,15 @@
           placeholder="https://jwzx.example.edu.cn"
           @enter="submit"
         />
-        <p class="text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed">
+        <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5 leading-relaxed">
           可粘贴主页链接（如 <code class="text-[11.5px]">https://jwzx.example.edu.cn/homepage/index.do</code>）或只填域名，
           会自动归一化为 <code class="text-[11.5px]">协议://主机/academic/</code>；协议、端口与路径前缀不会被保留。
         </p>
       </div>
 
-      <p v-if="errorMessage" class="text-[12.5px] text-[var(--sem-danger)]">{{ errorMessage }}</p>
-      <p v-else-if="successMessage" class="text-[12.5px] text-[var(--sem-success)]">{{ successMessage }}</p>
-      <p v-if="hasInvalidStored" class="text-[12.5px] text-[var(--sem-warning)]">
+      <p v-if="errorMessage" class="text-[12.5px] text-[var(--app-color-danger)]">{{ errorMessage }}</p>
+      <p v-else-if="successMessage" class="text-[12.5px] text-[var(--app-color-success)]">{{ successMessage }}</p>
+      <p v-if="hasInvalidStored" class="text-[12.5px] text-[var(--app-color-warning)]">
         已保存的地址无法解析（{{ invalidReason }}），当前已回退官方默认，请重新填写或恢复默认。
       </p>
 
@@ -48,12 +48,12 @@
       <div class="flex flex-wrap items-center gap-2">
         <UiButton variant="primary" size="sm" :disabled="!form.baseUrl.trim()" @click="submit">保存并生效</UiButton>
         <UiButton variant="outline" size="sm" @click="reset">恢复官方默认</UiButton>
-        <span class="text-[11.5px] text-[var(--ink-muted)]">保存后立即生效，无需重启</span>
+        <span class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">保存后立即生效，无需重启</span>
       </div>
 
       <!-- 生效方式说明 -->
-      <div class="pt-1 border-t border-[var(--border-hairline)] space-y-2">
-        <p class="text-[12px] text-[var(--ink-muted)] leading-relaxed">
+      <div class="pt-1 border-t border-[var(--app-color-outline-hairline)] space-y-2">
+        <p class="text-[12px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
           <template v-if="mode === 'desktop'">
             桌面端由本地反代转发到该地址，登录会话与 302 跳转都留在本机，可与 TUI 共用同一份配置。
           </template>
@@ -66,7 +66,7 @@
             内置，换地址无需重启），登录会话与 302 跳转照常可用。
           </template>
         </p>
-        <p class="text-[12px] text-[var(--ink-muted)] leading-relaxed">
+        <p class="text-[12px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
           切换地址不会删除已保存的登录会话与缓存；但如果新站点不认旧会话，需要重新登录一次。
         </p>
       </div>

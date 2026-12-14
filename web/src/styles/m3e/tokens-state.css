@@ -1,0 +1,15 @@
+/*
+ * Material 3 Expressive — 状态层与禁用态令牌（--md-sys-state-*）
+ *
+ * 规范值：hover 8% / focus 10% / pressed 10% / dragged 16%，
+ * 禁用内容 38%、禁用容器 12%。
+ */
+
+:root {
+  --md-sys-state-hover-opacity: 0.08;
+  --md-sys-state-focus-opacity: 0.10;
+  --md-sys-state-pressed-opacity: 0.10;
+  --md-sys-state-dragged-opacity: 0.16;
+  --md-sys-state-disabled-content-opacity: 0.38;
+  --md-sys-state-disabled-container-opacity: 0.12;
+}

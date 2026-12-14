@@ -1,0 +1,59 @@
+/*
+ * Material 3 Expressive — 共享关键帧
+ *
+ * 只放跨组件复用、且确实有调用点的动画：
+ *   .m3-loader-spin  → UiLoadingIndicator 的全局慢速旋转
+ *   .m3-shimmer      → UiSkeleton 的骨架微光
+ *   .m3-check-draw   → UiCheckbox 的勾选绘制
+ * 波浪与圆形进度的关键帧留在各自 SFC 的 scoped style 里。
+ *
+ * 关键帧类一律保持单类选择器（0,1,0），
+ * 这样页面传入的 Tailwind 工具类仍能覆盖组件默认值。
+ */
+
+/* ---------------- 加载指示器：全局慢速旋转（360° / 4666ms） ---------------- */
+@keyframes m3LoaderGlobalSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.m3-loader-spin {
+  animation: m3LoaderGlobalSpin 4666ms linear infinite;
+}
+
+/* ---------------- 骨架屏微光 ---------------- */
+@keyframes m3Shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+.m3-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--md-sys-color-surface-container-high) 0%,
+    var(--md-sys-color-surface-container-highest) 40%,
+    var(--md-sys-color-surface-container-high) 80%
+  );
+  background-size: 300% 100%;
+  animation: m3Shimmer 1.4s var(--md-sys-motion-easing-linear) infinite;
+}
+
+/* ---------------- 勾选标记绘制 ---------------- */
+@keyframes m3CheckDraw {
+  from { stroke-dashoffset: 18; }
+  to { stroke-dashoffset: 0; }
+}
+
+.m3-check-draw {
+  stroke-dasharray: 18;
+  animation: m3CheckDraw var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+/* ---------------- 减少动态效果 ---------------- */
+@media (prefers-reduced-motion: reduce) {
+  .m3-loader-spin,
+  .m3-shimmer,
+  .m3-check-draw {
+    animation: none;
+  }
+}

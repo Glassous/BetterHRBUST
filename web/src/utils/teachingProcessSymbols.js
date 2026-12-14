@@ -96,9 +96,9 @@ export function stageStyle(group, key = '') {
 
 /** 图例/统计里的小圆点：色块工具类带圆角，圆点单独处理避免被覆盖 */
 export function stageDotClass(group) {
-  if (group === 'unknown') return 'bg-[var(--sem-warning)]';
-  if (group === 'break') return 'bg-[var(--border-strong)]';
-  if (group === 'idle') return 'border border-dashed border-[var(--border-strong)]';
+  if (group === 'unknown') return 'bg-[var(--app-color-warning)]';
+  if (group === 'break') return 'bg-[var(--md-sys-color-outline-variant)]';
+  if (group === 'idle') return 'border border-dashed border-[var(--md-sys-color-outline-variant)]';
   return '';
 }
 

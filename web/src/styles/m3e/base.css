@@ -1,0 +1,315 @@
+/*
+ * Material 3 Expressive — 全局基座
+ *
+ * 只包含文档级样式：色彩方案、字体、应用外壳锁高、排版辅助类、
+ * 页面/浮层动效关键帧、主题切换、焦点环、滚动条与无障碍工具类。
+ * 组件样式一律留在各自 SFC 的 scoped style 里。
+ */
+
+:root {
+  color-scheme: light dark;
+  accent-color: var(--md-sys-color-primary);
+
+  /* 将 <meta name="color-scheme"> 手动覆盖映射回 CSS color-scheme */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+html {
+  font-family: var(--md-sys-typescale-font-plain);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 应用外壳锁死视口：唯一的滚动区是 AppLayout 的 <main>。
+   html/body 一律不滚动——AI 抽屉关闭态的 0 宽面板、浮层阴影等装饰性内容
+   一旦越出视口，浏览器就会给整页加上外层滚动条（横向滚动条还会吃掉 10px
+   高度、把纵向滚动条也带出来），把整个界面挤小一圈。 */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#app {
+  height: 100%;
+}
+
+body {
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.55;
+}
+
+.font-mono {
+  font-family: "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* 等宽数字对齐：专用于绩点、学分、时间、倒计时、日期与统计表 */
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- M3E 排版辅助类 ----------------
+   直接引用字阶令牌，避免散落的魔法数字。 */
+.md-num-hero {
+  font-family: var(--md-sys-typescale-font-brand);
+  font-size: var(--md-sys-typescale-display-small-emphasized-size);
+  line-height: var(--md-sys-typescale-display-small-emphasized-line-height);
+  font-weight: var(--md-sys-typescale-display-small-emphasized-weight);
+  letter-spacing: var(--md-sys-typescale-display-small-emphasized-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-num-large {
+  font-family: var(--md-sys-typescale-font-brand);
+  font-size: var(--md-sys-typescale-headline-medium-emphasized-size);
+  line-height: var(--md-sys-typescale-headline-medium-emphasized-line-height);
+  font-weight: var(--md-sys-typescale-headline-medium-emphasized-weight);
+  letter-spacing: var(--md-sys-typescale-headline-medium-emphasized-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-title-hero {
+  font-family: var(--md-sys-typescale-font-brand);
+  font-size: var(--md-sys-typescale-title-large-emphasized-size);
+  line-height: var(--md-sys-typescale-title-large-emphasized-line-height);
+  font-weight: var(--md-sys-typescale-title-large-emphasized-weight);
+  letter-spacing: var(--md-sys-typescale-title-large-emphasized-tracking);
+}
+
+.md-label {
+  font-size: var(--md-sys-typescale-label-medium-size);
+  line-height: var(--md-sys-typescale-label-medium-line-height);
+  font-weight: var(--md-sys-typescale-label-medium-weight);
+  letter-spacing: var(--md-sys-typescale-label-medium-tracking);
+}
+
+/* 页面区块标题：作为卡片之外的轻量分组标题使用 */
+.md-section-title {
+  font-size: var(--md-sys-typescale-title-small-size);
+  line-height: var(--md-sys-typescale-title-small-line-height);
+  font-weight: var(--md-sys-typescale-title-small-weight);
+  letter-spacing: var(--md-sys-typescale-title-small-tracking);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---------------- 页面与浮层动效 ---------------- */
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerEnter {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes accordionEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chartDraw {
+  from {
+    stroke-dashoffset: 1200;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes chartAreaReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.view-enter {
+  animation: viewEnter var(--md-sys-motion-duration-medium2) var(--md-sys-motion-spring-spatial-default) both;
+}
+
+.modal-panel-enter {
+  animation: modalEnter var(--md-sys-motion-duration-medium2) var(--md-sys-motion-spring-spatial-default) both;
+}
+
+.drawer-panel-enter {
+  animation: drawerEnter var(--md-sys-motion-duration-medium2) var(--md-sys-motion-spring-spatial-default) both;
+}
+
+.panel-expand,
+details[open] > div {
+  animation: accordionEnter var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+.chart-line-draw {
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 0;
+  animation: chartDraw var(--md-sys-motion-duration-extra-long1) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+.chart-area-reveal {
+  animation: chartAreaReveal var(--md-sys-motion-duration-long1) var(--md-sys-motion-easing-standard-decelerate) 150ms both;
+}
+
+/* ---------------- 深浅色切换：右上角 → 左下角圆形扩散 ----------------
+   默认的整页交叉淡入关闭，只保留新主题快照；具体半径由
+   useTheme.js 通过 Web Animations 写在 ::view-transition-new(root) 上。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* View Transition 期间禁用元素级颜色过渡：
+   否则新主题快照会截到「过渡中间」的颜色，扩散出来仍是旧主题。 */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* 键盘焦点可见外框：M3E 使用主色描边 */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* 遵循系统减少动态效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------- 滚动条 ----------------
+   原生滚动条只作为兜底（未被 v-overlay-scroll 接管的区域）：
+   优先声明标准 scrollbar-width / scrollbar-color（保持静态颜色令牌，避免悬停切换触发 WebKit 闪烁），
+   仅在不支持 scrollbar-color 的浏览器下启用 ::-webkit-scrollbar 兜底。 */
+:root {
+  --app-color-scrollbar-thumb: color-mix(in srgb, var(--md-sys-color-outline) 48%, transparent);
+  --app-color-scrollbar-track: transparent;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-color-scrollbar-thumb) var(--app-color-scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--app-color-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--app-color-scrollbar-thumb);
+    border-radius: var(--md-sys-shape-corner-full);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--md-sys-color-outline) 72%, transparent);
+  }
+}
+
+/* ---------------- 原生 <dialog> 顶层与滚动约束 ---------------- */
+dialog.ui-native-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.ui-native-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ---------------- 跳过导航链接 & 屏幕阅读器隐藏 ---------------- */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 18px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: var(--md-sys-typescale-label-large-size);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  box-shadow: var(--md-sys-elevation-level3);
+}
+
+/* ---------------- 首屏外重型区块延迟渲染 ---------------- */
+.deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}

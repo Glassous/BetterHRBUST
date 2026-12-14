@@ -2,11 +2,11 @@
   <div class="space-y-6">
     <!-- 未登录提示 -->
     <UiCard v-if="showLoginPrompt" class="py-12 text-center max-w-lg mx-auto">
-      <div class="w-14 h-14 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center mx-auto mb-4">
+      <div class="w-14 h-14 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-4">
         <Icon name="timetable" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--ink-primary)] mb-1.5">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--ink-secondary)] mb-5">请登录哈理工教务在线以同步您的个人专属课程表</p>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">未登录教务系统</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以同步您的个人专属课程表</p>
       <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
     </UiCard>
 
@@ -16,8 +16,8 @@
         :alt="holidayEggSubtitle"
         class="w-64 sm:w-72 h-auto mx-auto mb-5 rounded-3xl object-contain"
       />
-      <h3 class="text-2xl font-bold text-[var(--ink-primary)] tracking-tight mb-1.5">假期快乐</h3>
-      <p class="text-[14px] text-[var(--ink-secondary)] mb-6">{{ holidayEggSubtitle }}</p>
+      <h3 class="text-2xl font-bold text-[var(--md-sys-color-on-surface)] tracking-tight mb-1.5">假期快乐</h3>
+      <p class="text-[14px] text-[var(--md-sys-color-on-surface-variant)] mb-6">{{ holidayEggSubtitle }}</p>
       <UiButton variant="primary" size="md" @click="showSemesterTimetable = true">
         查看本学期课程表
       </UiButton>
@@ -34,7 +34,7 @@
                 type="button"
                 aria-label="上一周"
                 :disabled="selectedWeek <= 1"
-                class="w-9 h-9 rounded-full bg-[var(--md-surface-container-high)] hover:bg-[var(--md-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center transition-all duration-200 active:scale-95"
+                class="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] flex items-center justify-center transition-all duration-200 active:scale-95"
                 @click="prevWeek"
               >
                 <Icon name="chevron-left" customClass="w-4 h-4" />
@@ -48,16 +48,16 @@
                 :aria-expanded="showWeekPicker"
                 :aria-controls="weekPickerId"
                 :style="weekTriggerStyle"
-                class="h-9 px-4 rounded-full bg-[var(--bg-surface)] hover:bg-[var(--md-surface-container-low)] cursor-pointer min-w-[7.5rem] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98]"
+                class="h-9 px-4 rounded-full bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer min-w-[7.5rem] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98]"
                 title="点击选择教学周次"
                 @click="!supportsPopover && (showWeekPicker = !showWeekPicker)"
               >
-                <span class="text-[13px] sm:text-sm font-semibold text-[var(--ink-primary)] num-tabular">
+                <span class="text-[13px] sm:text-sm font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">
                   第 {{ selectedWeek }} 周
                 </span>
                 <Icon
                   name="chevron-down"
-                  customClass="w-3.5 h-3.5 text-[var(--ink-muted)] transition-transform duration-200"
+                  customClass="w-3.5 h-3.5 text-[var(--app-color-on-surface-muted)] transition-transform duration-200"
                   :class="showWeekPicker ? 'rotate-180' : ''"
                 />
               </button>
@@ -66,7 +66,7 @@
                 type="button"
                 aria-label="下一周"
                 :disabled="selectedWeek >= semesterTeachingWeeks"
-                class="w-9 h-9 rounded-full bg-[var(--md-surface-container-high)] hover:bg-[var(--md-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center transition-all duration-200 active:scale-95"
+                class="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] flex items-center justify-center transition-all duration-200 active:scale-95"
                 @click="nextWeek"
               >
                 <Icon name="chevron-right" customClass="w-4 h-4" />
@@ -80,14 +80,14 @@
                 aria-label="选择教学周次"
                 :style="weekPanelStyle"
                 :class="[
-                  'week-picker-panel z-30 w-[min(320px,calc(100vw-2rem))] rounded-[var(--shape-xl)] bg-[var(--md-surface-container-high)] p-4 shadow-[var(--shadow-float)] border-0',
+                  'week-picker-panel z-30 w-[min(320px,calc(100vw-2rem))] rounded-[var(--md-sys-shape-corner-extra-small)] bg-[var(--md-sys-color-surface-container)] p-4 shadow-[var(--md-sys-elevation-level2)] border-0',
                   supportsPopover ? '' : (showWeekPicker ? 'absolute left-0 top-[calc(100%+8px)] block' : 'hidden')
                 ]"
                 @toggle="onWeekPickerToggle"
               >
                 <div class="flex items-center justify-between gap-2 mb-2.5">
-                  <span class="text-xs font-semibold text-[var(--ink-primary)]">选择教学周次</span>
-                  <span class="text-xs text-[var(--ink-muted)] num-tabular">
+                  <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">选择教学周次</span>
+                  <span class="text-xs text-[var(--app-color-on-surface-muted)] num-tabular">
                     {{ calendarWeekCountKnown ? `共 ${semesterTeachingWeeks} 周` : `暂列 ${semesterTeachingWeeks} 周` }}
                   </span>
                 </div>
@@ -100,15 +100,15 @@
                     :class="[
                       'h-10 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer select-none transition-colors num-tabular',
                       w === selectedWeek
-                        ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] font-semibold'
+                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
                         : w === currentWeek
-                          ? 'bg-[var(--sem-success-soft)] text-[var(--sem-success)] font-semibold'
-                          : 'text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-highest)]'
+                          ? 'bg-[var(--app-color-success-container)] text-[var(--app-color-success)] font-semibold'
+                          : 'text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                     ]"
                     @click="pickWeek(w)"
                   >
                     <span class="text-xs leading-none">{{ w }}</span>
-                    <span v-if="w === currentWeek && w !== selectedWeek" class="w-1 h-1 rounded-full bg-[var(--sem-success)]" />
+                    <span v-if="w === currentWeek && w !== selectedWeek" class="w-1 h-1 rounded-full bg-[var(--app-color-success)]" />
                   </button>
                 </div>
               </div>
@@ -119,8 +119,8 @@
               :class="[
                 'h-9 px-4 text-[13px] font-medium rounded-full cursor-pointer transition-colors duration-200 active:scale-[0.98]',
                 onlyCurrentWeek
-                  ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
-                  : 'bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)]'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                  : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
               ]"
               @click="toggleOnlyCurrentWeek"
             >
@@ -129,34 +129,34 @@
 
             <span
               v-if="scheduleAdvance.semesterCoursesFinished && !isSchoolHoliday"
-              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
               本学期已结课 · 假期快乐
             </span>
             <span
               v-else-if="mobileLayout === 'week' && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek === scheduleAdvance.nextWeek"
-              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
               本周已结束 · 下周
             </span>
             <span
               v-else-if="mobileLayout === 'day' && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek === selectedWeek && mobileSelectedDay === scheduleAdvance.tomorrowDay"
-              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
               今日已结束 · 明日
             </span>
 
             <span
               v-if="selectedWeek === currentWeek"
-              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--sem-success-soft)] text-[var(--sem-success)] inline-flex items-center gap-1.5 select-none font-medium"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--app-color-success-container)] text-[var(--app-color-success)] inline-flex items-center gap-1.5 select-none font-medium"
             >
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--sem-success)]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-success)]"></span>
               {{ isSchoolHoliday ? '假期中' : '当前周' }}
             </span>
             <button
               v-else
               type="button"
-              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] hover:brightness-[0.98] cursor-pointer transition-all duration-200 active:scale-[0.98] inline-flex items-center gap-1.5 font-medium"
+              class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:brightness-[0.98] cursor-pointer transition-all duration-200 active:scale-[0.98] inline-flex items-center gap-1.5 font-medium"
               @click="backToCurrentWeek"
             >
               <Icon name="refresh" customClass="w-3.5 h-3.5" />
@@ -211,8 +211,8 @@
               :class="[
                 'h-9 px-3.5 text-[13px] font-medium rounded-full cursor-pointer transition-colors duration-200 active:scale-[0.98]',
                 hideEmptyWeekend
-                  ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
-                  : 'bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)]'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                  : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
               ]"
               @click="toggleHideEmptyWeekend"
             >
@@ -231,7 +231,7 @@
         <!-- 调课模式引导条 -->
         <div
           v-if="rescheduleMode"
-          class="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--shape-lg)] bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] px-4 py-2.5 text-[13px]"
+          class="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-4 py-2.5 text-[13px]"
         >
           <div class="flex items-center gap-2 min-w-0">
             <Icon name="swap" customClass="w-4 h-4 shrink-0" />
@@ -269,13 +269,13 @@
         <button
           v-if="stageHint"
           type="button"
-          class="mt-3 flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-[var(--shape-lg)] bg-[var(--md-primary-container)] px-4 py-2.5 text-left text-[12px] transition-all duration-200 hover:brightness-[0.98]"
+          class="mt-3 flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-primary-container)] px-4 py-2.5 text-left text-[12px] transition-all duration-200 hover:brightness-[0.98]"
           @click="$emit('navigate', 'process')"
         >
-          <span class="flex flex-wrap items-center gap-2 text-[var(--md-on-primary-container)]/80">
-            <Icon name="process" customClass="w-3.5 h-3.5 text-[var(--md-on-primary-container)]" />
+          <span class="flex flex-wrap items-center gap-2 text-[var(--md-sys-color-on-primary-container)]/80">
+            <Icon name="process" customClass="w-3.5 h-3.5 text-[var(--md-sys-color-on-primary-container)]" />
             <span>第 {{ selectedWeek }} 周教学阶段</span>
-            <span class="inline-flex items-center gap-1.5 font-medium text-[var(--md-on-primary-container)]">
+            <span class="inline-flex items-center gap-1.5 font-medium text-[var(--md-sys-color-on-primary-container)]">
               <span
                 v-for="part in stageHint.parts"
                 :key="part.key"
@@ -285,13 +285,13 @@
               {{ stageHint.text }}
             </span>
           </span>
-          <span class="inline-flex items-center gap-1 font-medium text-[var(--md-on-primary-container)]">
+          <span class="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-primary-container)]">
             查看教学进程
             <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
           </span>
         </button>
 
-        <div class="mt-3 pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+        <div class="mt-3 pt-3 border-t border-[var(--app-color-outline-hairline)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--app-color-on-surface-muted)]">
           <span>上次同步：<span class="num-tabular">{{ lastSyncText }}</span></span>
           <span v-if="rescheduleMode">提示：仅针对第 {{ selectedWeek }} 周临时调课，支持单独修改教室</span>
           <span v-else>点击课程块查看详情与调课 · 悬停或轻点网格「+」可快捷添加实验与课程</span>
@@ -299,8 +299,8 @@
       </UiCard>
 
       <!-- 加载状态 -->
-      <div v-if="loading" class="p-16 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] text-center text-xs text-[var(--ink-muted)]">
-        <Icon name="refresh" customClass="w-6 h-6 animate-spin mx-auto mb-2.5 text-[var(--md-primary)]" />
+      <div v-if="loading" class="p-16 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] text-center text-xs text-[var(--app-color-on-surface-muted)]">
+        <UiLoadingIndicator size="lg" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
         正在从哈理工教务系统拉取最新课表...
       </div>
 
@@ -308,7 +308,7 @@
         <!-- 日视图时间轴（按日模式在全端可用） -->
         <div v-if="layoutMode === 'day'" class="space-y-3.5">
           <!-- 星期选择条 -->
-          <div class="grid grid-cols-7 gap-1 p-1.5 rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)]">
+          <div class="grid grid-cols-7 gap-1 p-1.5 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <button
               v-for="(dayName, dIdx) in shortDaysOfWeek"
               :key="dayName"
@@ -316,10 +316,10 @@
               :class="[
                 'py-2 rounded-full flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors num-tabular',
                 mobileSelectedDay === dIdx + 1
-                  ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] font-semibold'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
                   : isTodayColumn(dIdx + 1)
-                    ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] font-semibold'
-                    : 'text-[var(--ink-secondary)] hover:bg-[var(--md-surface-container-high)]'
+                    ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)]'
               ]"
               @click="mobileSelectedDay = dIdx + 1"
             >
@@ -328,24 +328,24 @@
               <span
                 class="w-1.5 h-1.5 rounded-full"
                 :class="dayHasCourses(dIdx + 1)
-                  ? (mobileSelectedDay === dIdx + 1 ? 'bg-[var(--md-on-secondary-container)]' : 'bg-[var(--md-primary)]')
+                  ? (mobileSelectedDay === dIdx + 1 ? 'bg-[var(--md-sys-color-on-secondary-container)]' : 'bg-[var(--md-sys-color-primary)]')
                   : 'bg-transparent'"
               />
             </button>
           </div>
 
           <!-- 当日节次时间轴（空节次保留时间刻度高度） -->
-          <div class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] divide-y divide-[var(--border-hairline)] overflow-hidden">
+          <div class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] divide-y divide-[var(--app-color-outline-hairline)] overflow-hidden">
             <div
               v-for="slot in activeSlots"
               :key="slot.period"
               class="flex items-stretch min-h-[56px]"
             >
-              <div class="w-24 shrink-0 px-2.5 py-2.5 border-r border-[var(--border-hairline)] bg-[var(--md-surface-container)]/60 flex flex-col justify-center items-center text-center num-tabular">
-                <span class="text-xs font-semibold text-[var(--ink-primary)]">
+              <div class="w-24 shrink-0 px-2.5 py-2.5 border-r border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)]/60 flex flex-col justify-center items-center text-center num-tabular">
+                <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   {{ viewMode === 'combine' ? `第${slot.period}大节` : `第${slot.period}节` }}
                 </span>
-                <span class="text-xs text-[var(--ink-muted)] font-mono mt-0.5">{{ slot.time }}</span>
+                <span class="text-xs text-[var(--app-color-on-surface-muted)] font-mono mt-0.5">{{ slot.time }}</span>
                 <span
                   v-if="daySlotStatus(slot)"
                   :class="[
@@ -359,7 +359,7 @@
               <div
                 :class="[
                   'flex-1 p-2 flex flex-col gap-2 justify-center min-w-0 transition-colors',
-                  isDragTargetCell(mobileSelectedDay, slot.period) ? 'bg-[var(--md-primary-container)]/45 ring-2 ring-inset ring-[var(--md-primary)]' : ''
+                  isDragTargetCell(mobileSelectedDay, slot.period) ? 'bg-[var(--md-sys-color-primary-container)]/45 ring-2 ring-inset ring-[var(--md-sys-color-primary)]' : ''
                 ]"
                 @dragover="onCellDragOver(mobileSelectedDay, slot.period, $event)"
                 @dragleave="onCellDragLeave(mobileSelectedDay, slot.period, $event)"
@@ -392,7 +392,7 @@
                   <button
                     v-if="rescheduleMode && rescheduleSource && isValidRescheduleTarget(mobileSelectedDay, slot.period)"
                     type="button"
-                    class="w-full py-1.5 px-3 rounded-[var(--shape-md)] border border-dashed border-[var(--md-primary)] text-xs font-medium text-[var(--md-primary)] bg-[var(--md-primary-container)]/35 hover:bg-[var(--md-primary-container)]/60 cursor-pointer transition-colors"
+                    class="w-full py-1.5 px-3 rounded-[var(--md-sys-shape-corner-medium)] border border-dashed border-[var(--md-sys-color-primary)] text-xs font-medium text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/35 hover:bg-[var(--md-sys-color-primary-container)]/60 cursor-pointer transition-colors"
                     @click="openRescheduleForTarget(mobileSelectedDay, slot.period)"
                   >
                     调至此节次
@@ -400,7 +400,7 @@
                   <button
                     v-else-if="!rescheduleMode"
                     type="button"
-                    class="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[var(--ink-muted)] hover:text-[var(--md-primary)] hover:bg-[var(--md-surface-container-high)] cursor-pointer transition-colors"
+                    class="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
                     @click="openQuickAdd(mobileSelectedDay, slot.period)"
                   >
                     <Icon name="plus" customClass="w-3.5 h-3.5" />
@@ -411,27 +411,27 @@
                   <button
                     v-if="rescheduleMode && rescheduleSource && isValidRescheduleTarget(mobileSelectedDay, slot.period)"
                     type="button"
-                    class="w-full h-full min-h-[40px] rounded-[var(--shape-md)] border border-dashed border-[var(--md-primary)] text-xs font-medium text-[var(--md-primary)] bg-[var(--md-primary-container)]/30 hover:bg-[var(--md-primary-container)]/55 cursor-pointer transition-colors"
+                    class="w-full h-full min-h-[40px] rounded-[var(--md-sys-shape-corner-medium)] border border-dashed border-[var(--md-sys-color-primary)] text-xs font-medium text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/30 hover:bg-[var(--md-sys-color-primary-container)]/55 cursor-pointer transition-colors"
                     @click="openRescheduleForTarget(mobileSelectedDay, slot.period)"
                   >
                     点击调至{{ viewMode === 'combine' ? `第 ${slot.period} 大节` : `第 ${slot.period} 节` }}
                   </button>
                   <span
                     v-else-if="rescheduleMode && rescheduleSource && !isValidRescheduleTarget(mobileSelectedDay, slot.period)"
-                    class="text-xs text-[var(--ink-muted)] px-1"
+                    class="text-xs text-[var(--app-color-on-surface-muted)] px-1"
                   >
                     原课程所在位置
                   </span>
                   <button
                     v-else-if="!rescheduleMode"
                     type="button"
-                    class="w-full h-full min-h-[40px] rounded-[var(--shape-md)] border border-dashed border-transparent hover:border-[var(--border-strong)] hover:bg-[var(--md-surface-container)]/70 flex items-center gap-1.5 px-2.5 text-[13px] text-[var(--ink-muted)]/75 hover:text-[var(--md-primary)] cursor-pointer transition-colors"
+                    class="w-full h-full min-h-[40px] rounded-[var(--md-sys-shape-corner-medium)] border border-dashed border-transparent hover:border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)]/70 flex items-center gap-1.5 px-2.5 text-[13px] text-[var(--app-color-on-surface-muted)]/75 hover:text-[var(--md-sys-color-primary)] cursor-pointer transition-colors"
                     @click="openQuickAdd(mobileSelectedDay, slot.period)"
                   >
                     <Icon name="plus" customClass="w-3.5 h-3.5" />
                     <span>添加实验 / 课程</span>
                   </button>
-                  <span v-else class="text-[13px] text-[var(--ink-muted)]/65 px-1">无课</span>
+                  <span v-else class="text-[13px] text-[var(--app-color-on-surface-muted)]/65 px-1">无课</span>
                 </template>
               </div>
             </div>
@@ -441,33 +441,33 @@
         <!-- 整周课表矩阵 -->
         <div
           v-else
-          class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] overflow-x-auto"
+          class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] overflow-x-auto"
         >
           <div :class="visibleDayColumns.length <= 5 ? 'min-w-[720px]' : 'min-w-[980px]'">
             <!-- 星期表头 -->
             <div
-              class="grid bg-[var(--md-surface-container)] text-[13px] font-semibold text-[var(--ink-secondary)]"
+              class="grid bg-[var(--md-sys-color-surface-container)] text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)]"
               :style="{ gridTemplateColumns: gridTemplate }"
             >
-              <div class="p-3 text-center text-[var(--ink-muted)] border-r border-[var(--border-hairline)] flex items-center justify-center">
+              <div class="p-3 text-center text-[var(--app-color-on-surface-muted)] border-r border-[var(--app-color-outline-hairline)] flex items-center justify-center">
                 节次 / 时间
               </div>
               <div
                 v-for="dayCol in visibleDayColumns"
                 :key="dayCol.dayName"
                 :class="[
-                  'p-2.5 text-center border-r border-[var(--border-hairline)] last:border-r-0 transition-colors relative',
-                  isTodayColumn(dayCol.dayNum) ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' : ''
+                  'p-2.5 text-center border-r border-[var(--app-color-outline-hairline)] last:border-r-0 transition-colors relative',
+                  isTodayColumn(dayCol.dayNum) ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : ''
                 ]"
               >
                 <div class="flex items-center justify-center gap-1.5 text-sm font-semibold">
                   <span>{{ dayCol.dayName }}</span>
-                  <span v-if="isTodayColumn(dayCol.dayNum)" class="w-1.5 h-1.5 rounded-full bg-[var(--md-primary)]"></span>
+                  <span v-if="isTodayColumn(dayCol.dayNum)" class="w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-primary)]"></span>
                 </div>
                 <div class="mt-0.5 text-xs font-normal num-tabular opacity-80">{{ dateForDay(dayCol.dayNum) }}</div>
                 <span
                   v-if="isTodayColumn(dayCol.dayNum)"
-                  class="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--md-primary)]"
+                  class="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--md-sys-color-primary)]"
                 />
               </div>
             </div>
@@ -477,19 +477,19 @@
               v-for="slot in activeSlots"
               :key="slot.period"
               :class="[
-                'grid border-b border-[var(--border-hairline)] last:border-b-0',
+                'grid border-b border-[var(--app-color-outline-hairline)] last:border-b-0',
                 isRowOccupied(slot.period) ? 'min-h-[118px]' : 'min-h-[48px]'
               ]"
               :style="{ gridTemplateColumns: gridTemplate }"
             >
               <!-- 节次与时间 -->
               <div
-                class="p-2 border-r border-[var(--border-hairline)] bg-[var(--md-surface-container)]/55 flex flex-col justify-center items-center text-center num-tabular"
+                class="p-2 border-r border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)]/55 flex flex-col justify-center items-center text-center num-tabular"
               >
-                <span class="text-xs font-semibold text-[var(--ink-primary)]">
+                <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   {{ viewMode === 'combine' ? `第 ${slot.period} 大节` : `第 ${slot.period} 节` }}
                 </span>
-                <span class="text-xs text-[var(--ink-muted)] font-mono mt-0.5 leading-tight">
+                <span class="text-xs text-[var(--app-color-on-surface-muted)] font-mono mt-0.5 leading-tight">
                   {{ slot.time }}
                 </span>
               </div>
@@ -499,16 +499,16 @@
                 v-for="{ dayNum } in visibleDayColumns"
                 :key="dayNum"
                 :class="[
-                  'tt-grid-cell group p-1.5 border-r border-[var(--border-hairline)] last:border-r-0 flex flex-col gap-1.5 relative min-w-0 transition-colors',
-                  isTodayColumn(dayNum) ? 'bg-[var(--md-primary-container)]/35' : '',
+                  'tt-grid-cell group p-1.5 border-r border-[var(--app-color-outline-hairline)] last:border-r-0 flex flex-col gap-1.5 relative min-w-0 transition-colors',
+                  isTodayColumn(dayNum) ? 'bg-[var(--md-sys-color-primary-container)]/35' : '',
                   rescheduleMode && rescheduleSource && isValidRescheduleTarget(dayNum, slot.period)
-                    ? 'cursor-pointer hover:bg-[var(--md-primary-container)]/35'
+                    ? 'cursor-pointer hover:bg-[var(--md-sys-color-primary-container)]/35'
                     : '',
                   isDragTargetCell(dayNum, slot.period)
-                    ? 'bg-[var(--md-primary-container)]/50 ring-2 ring-inset ring-[var(--md-primary)]'
+                    ? 'bg-[var(--md-sys-color-primary-container)]/50 ring-2 ring-inset ring-[var(--md-sys-color-primary)]'
                     : '',
                   rescheduleMode && rescheduleSource && !isValidRescheduleTarget(dayNum, slot.period)
-                    ? 'bg-[var(--md-surface-container)]/75'
+                    ? 'bg-[var(--md-sys-color-surface-container)]/75'
                     : ''
                 ]"
                 @click="onGridCellClick(dayNum, slot.period)"
@@ -520,13 +520,13 @@
                 <div
                   v-if="rescheduleMode && rescheduleSource"
                   :class="[
-                    'pointer-events-none flex items-center justify-center rounded-[var(--shape-md)] text-[11px] font-medium transition-opacity',
+                    'pointer-events-none flex items-center justify-center rounded-[var(--md-sys-shape-corner-medium)] text-[11px] font-medium transition-opacity',
                     getVisibleCoursesForSlot(dayNum, slot.period).length === 0 ? 'flex-1 py-2' : 'py-1',
                     isDragTargetCell(dayNum, slot.period)
-                      ? 'border border-solid border-[var(--md-primary)] text-[var(--md-primary)] opacity-100'
+                      ? 'border border-solid border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)] opacity-100'
                       : isValidRescheduleTarget(dayNum, slot.period)
-                        ? 'border border-dashed border-[var(--md-primary)]/50 text-[var(--md-primary)] opacity-0 group-hover:opacity-100'
-                        : 'text-[var(--ink-muted)] opacity-85'
+                        ? 'border border-dashed border-[var(--md-sys-color-primary)]/50 text-[var(--md-sys-color-primary)] opacity-0 group-hover:opacity-100'
+                        : 'text-[var(--app-color-on-surface-muted)] opacity-85'
                   ]"
                 >
                   {{ isDragTargetCell(dayNum, slot.period) ? '松手调至此处' : (isValidRescheduleTarget(dayNum, slot.period) ? '点击/拖至此处' : '原位置') }}
@@ -580,15 +580,15 @@
 
       <!-- 已停课课程 -->
       <UiCard v-if="timetableCancelledCourses.length > 0" title="已停课课程" bodyClass="p-0">
-        <div class="divide-y divide-[var(--border-hairline)] text-[13px]">
+        <div class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px]">
           <div
             v-for="item in timetableCancelledCourses"
             :key="item.id"
             class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"
           >
             <div>
-              <span class="text-[14px] font-medium text-[var(--ink-primary)]">{{ item.sourceMatch?.courseName }}</span>
-              <span class="text-[var(--ink-muted)] ml-2 num-tabular">
+              <span class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">{{ item.sourceMatch?.courseName }}</span>
+              <span class="text-[var(--app-color-on-surface-muted)] ml-2 num-tabular">
                 {{ `第 ${item.week} 周 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节` }}
               </span>
             </div>
@@ -599,17 +599,17 @@
 
       <!-- 未固定节次课程 -->
       <UiCard v-if="unarrangedCourses.length > 0" title="未安排固定节次 / 地点的课程（实践 / 实验 / 重修）" bodyClass="p-0">
-        <div class="divide-y divide-[var(--border-hairline)] text-[13px]">
+        <div class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px]">
           <div
             v-for="item in unarrangedCourses"
             :key="item.courseId + item.courseName"
             class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"
           >
             <div>
-              <span class="text-[14px] font-medium text-[var(--ink-primary)]">{{ item.courseName }}</span>
-              <span class="text-[var(--ink-muted)] ml-2 font-mono num-tabular">{{ item.courseId }}</span>
+              <span class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">{{ item.courseName }}</span>
+              <span class="text-[var(--app-color-on-surface-muted)] ml-2 font-mono num-tabular">{{ item.courseId }}</span>
             </div>
-            <div class="text-[var(--ink-secondary)] flex flex-wrap items-center gap-x-4 gap-y-1 num-tabular">
+            <div class="text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-4 gap-y-1 num-tabular">
               <span>教师：{{ item.teacher || '待定' }}</span>
               <span>周次：{{ item.weeks || '全学期' }}</span>
               <UiButton size="sm" variant="ghost" @click="openQuickAddFromUnarranged(item)">
@@ -665,6 +665,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, useId, nextTick } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
@@ -958,13 +959,13 @@ function daySlotStatus(slot) {
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   if (nowMinutes >= range.startMinutes && nowMinutes <= range.endMinutes) {
-    return { label: '进行中', cls: 'bg-[var(--sem-success-soft)] text-[var(--sem-success)]' };
+    return { label: '进行中', cls: 'bg-[var(--app-color-success-container)] text-[var(--app-color-success)]' };
   }
   if (nowMinutes < range.startMinutes && range.startMinutes - nowMinutes <= 45) {
-    return { label: '即将开始', cls: 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' };
+    return { label: '即将开始', cls: 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' };
   }
   if (nowMinutes > range.endMinutes) {
-    return { label: '已结束', cls: 'bg-[var(--md-surface-container-highest)] text-[var(--ink-muted)]' };
+    return { label: '已结束', cls: 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--app-color-on-surface-muted)]' };
   }
   return null;
 }
@@ -1510,8 +1511,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border-radius: var(--shape-md);
-  color: var(--ink-muted);
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--app-color-on-surface-muted);
   cursor: pointer;
   opacity: 0;
   transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease, border-color 150ms ease;
@@ -1531,8 +1532,8 @@ onBeforeUnmount(() => {
   width: 24px;
   height: 24px;
   border-radius: 9999px;
-  background-color: var(--md-surface-container-highest);
-  border: 1px solid var(--border-hairline);
+  background-color: var(--md-sys-color-surface-container-highest);
+  border: 1px solid var(--app-color-outline-hairline);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
   z-index: 2;
 }
@@ -1551,8 +1552,8 @@ onBeforeUnmount(() => {
 
 .tt-cell-add:hover,
 .tt-cell-add:focus-visible {
-  color: var(--md-primary);
-  background-color: var(--md-primary-container);
-  border-color: var(--md-primary);
+  color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-primary-container);
+  border-color: var(--md-sys-color-primary);
 }
 </style>

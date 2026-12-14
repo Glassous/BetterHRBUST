@@ -58,17 +58,17 @@ const sizeClasses = computed(() => {
 const toneClasses = computed(() => {
   switch (props.tone) {
     case 'secondary':
-      return { bg: 'text-[var(--md-secondary-container)]', fg: 'text-[var(--md-on-secondary-container)]' };
+      return { bg: 'text-[var(--md-sys-color-secondary-container)]', fg: 'text-[var(--md-sys-color-on-secondary-container)]' };
     case 'tertiary':
-      return { bg: 'text-[var(--md-tertiary-container)]', fg: 'text-[var(--md-on-tertiary-container)]' };
+      return { bg: 'text-[var(--md-sys-color-tertiary-container)]', fg: 'text-[var(--md-sys-color-on-tertiary-container)]' };
     case 'error':
-      return { bg: 'text-[var(--md-error-container)]', fg: 'text-[var(--md-on-error-container)]' };
+      return { bg: 'text-[var(--md-sys-color-error-container)]', fg: 'text-[var(--md-sys-color-on-error-container)]' };
     case 'surface':
-      return { bg: 'text-[var(--md-surface-container-high)]', fg: 'text-[var(--md-primary)]' };
+      return { bg: 'text-[var(--md-sys-color-surface-container-high)]', fg: 'text-[var(--md-sys-color-primary)]' };
     case 'primary-solid':
-      return { bg: 'text-[var(--md-primary)]', fg: 'text-[var(--md-on-primary)]' };
+      return { bg: 'text-[var(--md-sys-color-primary)]', fg: 'text-[var(--md-sys-color-on-primary)]' };
     default:
-      return { bg: 'text-[var(--md-primary-container)]', fg: 'text-[var(--md-on-primary-container)]' };
+      return { bg: 'text-[var(--md-sys-color-primary-container)]', fg: 'text-[var(--md-sys-color-on-primary-container)]' };
   }
 });
 </script>

@@ -14,14 +14,14 @@
       />
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
+          <span class="text-[17px] font-bold text-[var(--md-sys-color-on-surface)] tracking-tight">
             {{ festival.title }}
           </span>
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
             {{ festival.badge }}
           </span>
         </div>
-        <p class="text-[13px] text-[var(--ink-secondary)] mt-1 leading-relaxed">
+        <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1 leading-relaxed">
           {{ festival.subtitle }}
         </p>
       </div>

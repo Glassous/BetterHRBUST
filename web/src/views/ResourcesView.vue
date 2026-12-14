@@ -25,13 +25,13 @@
         />
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--ink-muted)] mt-4 pt-3.5 border-t border-[var(--border-hairline)] num-tabular">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--app-color-on-surface-muted)] mt-4 pt-3.5 border-t border-[var(--app-color-outline-hairline)] num-tabular">
         <span>共 {{ filtered.length }} 条结果 · 索引更新：{{ catalog.updatedAt.slice(0, 10) }}</span>
         <a
           :href="catalog.source"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline font-medium"
+          class="inline-flex items-center gap-1.5 text-[var(--md-sys-color-primary)] hover:underline font-medium"
         >
           <span>教务处资料下载原站</span>
           <Icon name="external-link" customClass="w-3.5 h-3.5" />
@@ -41,23 +41,23 @@
 
     <!-- 结构化行式目录（单卡片容器替代 20 个高卡片堆叠） -->
     <UiCard bodyClass="p-0">
-      <p v-if="!filtered.length" role="status" class="px-6 py-12 text-center text-sm text-[var(--ink-muted)]">
+      <p v-if="!filtered.length" role="status" class="px-6 py-12 text-center text-sm text-[var(--app-color-on-surface-muted)]">
         未找到匹配资料，请尝试其他标题关键词或分类。
       </p>
 
-      <div v-else class="divide-y divide-[var(--border-hairline)]">
+      <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
         <article
           v-for="item in visible"
           :key="item.category + item.id"
-          class="px-5 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--bg-subtle)]/45 transition-colors"
+          class="px-5 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--md-sys-color-surface-container-low)]/45 transition-colors"
         >
           <div class="min-w-0 flex-1 space-y-2.5">
             <div class="flex flex-wrap items-center gap-2.5">
               <UiBadge size="sm" variant="default">{{ item.category }}</UiBadge>
-              <span class="text-xs text-[var(--ink-muted)] num-tabular font-mono">{{ item.date || '发布日期未标注' }}</span>
+              <span class="text-xs text-[var(--app-color-on-surface-muted)] num-tabular font-mono">{{ item.date || '发布日期未标注' }}</span>
             </div>
 
-            <h4 class="text-[15px] font-semibold text-[var(--ink-primary)] leading-snug">
+            <h4 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
               {{ item.title }}
             </h4>
 
@@ -67,14 +67,14 @@
                   :href="file.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] hover:border-[var(--accent-border)] text-[13px] font-medium text-[var(--accent)] transition-colors"
+                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--app-color-primary-soft)] hover:border-[var(--app-color-primary-border)] text-[13px] font-medium text-[var(--md-sys-color-primary)] transition-colors"
                 >
                   <Icon name="download" customClass="w-3.5 h-3.5 shrink-0" />
                   <span class="break-all">{{ file.title || '附件' }}</span>
                 </a>
               </li>
             </ul>
-            <p v-else class="text-[13px] text-[var(--ink-muted)]">
+            <p v-else class="text-[13px] text-[var(--app-color-on-surface-muted)]">
               该条目未解析到直接附件，可在原文页查看完整内容。
             </p>
           </div>
@@ -84,10 +84,10 @@
               :href="item.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[13px] font-medium text-[var(--ink-primary)] transition-all duration-150 active:scale-[0.98] whitespace-nowrap min-h-[36px]"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[13px] font-medium text-[var(--md-sys-color-on-surface)] transition-all duration-150 active:scale-[0.98] whitespace-nowrap min-h-[36px]"
             >
               <span>查看学校原文</span>
-              <Icon name="external-link" customClass="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+              <Icon name="external-link" customClass="w-3.5 h-3.5 text-[var(--app-color-on-surface-muted)]" />
             </a>
           </div>
         </article>
@@ -96,7 +96,7 @@
       <template v-if="filtered.length > 20" #footer>
         <div class="flex items-center justify-between gap-4">
           <UiButton size="sm" variant="outline" :disabled="page === 1" @click="page--">上一页</UiButton>
-          <span class="text-xs sm:text-sm font-medium text-[var(--ink-secondary)] num-tabular">{{ page }} / {{ Math.ceil(filtered.length / 20) }}</span>
+          <span class="text-xs sm:text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] num-tabular">{{ page }} / {{ Math.ceil(filtered.length / 20) }}</span>
           <UiButton size="sm" variant="outline" :disabled="page * 20 >= filtered.length" @click="page++">下一页</UiButton>
         </div>
       </template>

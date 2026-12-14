@@ -1,36 +1,36 @@
 <template>
-  <div :class="[embedded ? '' : 'p-7 sm:p-8 rounded-[var(--radius-card)] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--shadow-float)]']">
+  <div :class="[embedded ? '' : 'p-7 sm:p-8 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] shadow-[var(--md-sys-elevation-level3)]']">
     <div class="mb-6 text-center">
-      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 mb-3.5 mx-auto">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl overflow-hidden border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-1 mb-3.5 mx-auto">
         <img :src="logoUrl" alt="HRBUST" class="w-full h-full object-cover rounded-xl" />
       </div>
-      <h2 class="text-xl font-semibold text-[var(--ink-primary)] tracking-tight">哈理工教务在线登录</h2>
-      <p class="text-[13px] text-[var(--ink-muted)] mt-1.5">连接 {{ academicBase }} · 真实账号数据直达</p>
+      <h2 class="text-xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">哈理工教务在线登录</h2>
+      <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1.5">连接 {{ academicBase }} · 真实账号数据直达</p>
     </div>
 
     <!-- Current Session Notice if already logged in -->
     <div
       v-if="isLoggedIn"
-      class="mb-5 p-3.5 rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[13px] flex items-center justify-between gap-2"
+      class="mb-5 p-3.5 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] text-[13px] flex items-center justify-between gap-2"
     >
       <div class="flex items-center gap-2.5 min-w-0">
-        <span class="w-2 h-2 rounded-full bg-[var(--sem-success)] shrink-0" />
-        <span class="truncate font-medium text-[var(--ink-primary)] num-tabular">
+        <span class="w-2 h-2 rounded-full bg-[var(--app-color-success)] shrink-0" />
+        <span class="truncate font-medium text-[var(--md-sys-color-on-surface)] num-tabular">
           当前用户：{{ userProfile.realName || studentNumber }} ({{ studentNumber }})
         </span>
       </div>
-      <span class="text-xs text-[var(--ink-muted)] shrink-0">重新认证或换号</span>
+      <span class="text-xs text-[var(--app-color-on-surface-muted)] shrink-0">重新认证或换号</span>
     </div>
 
     <!-- Session Expired Notice -->
     <div
       v-if="showLoginPageExpiredHint && !isLoggedIn"
-      class="mb-5 p-3.5 rounded-[var(--radius-panel)] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--ink-primary)] text-[13px] flex items-start gap-2.5"
+      class="mb-5 p-3.5 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning-border)] bg-[var(--app-color-warning-container)] text-[var(--md-sys-color-on-surface)] text-[13px] flex items-start gap-2.5"
     >
-      <span class="w-2 h-2 rounded-full bg-[var(--sem-warning)] shrink-0 mt-1.5" />
+      <span class="w-2 h-2 rounded-full bg-[var(--app-color-warning)] shrink-0 mt-1.5" />
       <div class="min-w-0">
         <div class="font-semibold">登录状态已失效</div>
-        <div class="text-xs text-[var(--sem-warning)] mt-0.5 leading-relaxed">
+        <div class="text-xs text-[var(--app-color-warning)] mt-0.5 leading-relaxed">
           本地缓存数据仍可离线查看，重新登录后即可手动刷新。
         </div>
       </div>
@@ -40,7 +40,7 @@
     <div
       v-if="errorMessage"
       role="alert"
-      class="mb-5 p-3.5 rounded-[var(--radius-panel)] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger)] text-[13px] flex items-center gap-2 animate-shake"
+      class="mb-5 p-3.5 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-danger-border)] bg-[var(--app-color-danger-container)] text-[var(--app-color-danger)] text-[13px] flex items-center gap-2 animate-shake"
     >
       <Icon name="warning" customClass="w-4 h-4 shrink-0" />
       <span class="flex-1">{{ errorMessage }}</span>
@@ -50,7 +50,7 @@
     <form @submit.prevent="handleLoginSubmit" novalidate class="space-y-4.5">
       <!-- Username -->
       <div>
-        <label :for="usernameId" class="block text-[13px] font-medium text-[var(--ink-secondary)] mb-1.5">学号</label>
+        <label :for="usernameId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">学号</label>
         <UiInput
           :id="usernameId"
           ref="usernameInputRef"
@@ -76,7 +76,7 @@
 
       <!-- Password -->
       <div>
-        <label :for="passwordId" class="block text-[13px] font-medium text-[var(--ink-secondary)] mb-1.5">密码</label>
+        <label :for="passwordId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">密码</label>
         <div class="relative">
           <UiInput
             :id="passwordId"
@@ -96,7 +96,7 @@
             <template #suffix>
               <button
                 type="button"
-                class="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer transition-colors"
+                class="p-1 text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer transition-colors"
                 :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
@@ -110,7 +110,7 @@
 
       <!-- Captcha -->
       <div>
-        <label :for="captchaId" class="block text-[13px] font-medium text-[var(--ink-secondary)] mb-1.5">验证码</label>
+        <label :for="captchaId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">验证码</label>
         <div class="flex items-center gap-3">
           <div class="flex-1">
             <UiInput
@@ -137,7 +137,7 @@
           <button
             type="button"
             aria-label="刷新验证码"
-            class="relative h-[42px] w-30 bg-[var(--bg-subtle)] rounded-[var(--radius-control)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors p-0"
+            class="relative h-[42px] w-30 bg-[var(--md-sys-color-surface-container-low)] rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors p-0"
             title="点击更换验证码"
             @click="refreshCaptcha"
           >
@@ -152,37 +152,32 @@
             />
             <div
               v-if="captchaLoading"
-              class="absolute inset-0 flex items-center justify-center bg-[var(--bg-backdrop)]"
+              class="absolute inset-0 flex items-center justify-center bg-[var(--md-sys-color-scrim)]"
             >
-              <Icon name="refresh" customClass="w-4 h-4 animate-spin text-[var(--ink-primary)]" />
+              <UiLoadingIndicator size="sm" customClass="text-[var(--md-sys-color-on-surface)]" />
             </div>
             <div
               v-if="captchaError"
-              class="text-xs text-[var(--sem-danger)] font-medium px-1 text-center"
+              class="text-xs text-[var(--app-color-danger)] font-medium px-1 text-center"
             >
               加载失败点击重试
             </div>
           </button>
         </div>
-        <p v-if="autoFillHint" class="text-[12px] text-[var(--ink-muted)] mt-1.5">
+        <p v-if="autoFillHint" class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5">
           {{ autoFillHint }}
         </p>
       </div>
 
       <!-- Remember & Network info -->
       <div class="flex items-center justify-between text-[13px] pt-1">
-        <label
-          class="flex items-center gap-2 text-[var(--ink-secondary)] cursor-pointer select-none"
+        <UiCheckbox
+          v-model="rememberMe"
           title="密码混淆后仅保存在本机，下次登录自动填入"
         >
-          <input
-            type="checkbox"
-            v-model="rememberMe"
-            class="w-4 h-4 rounded border-[var(--border-strong)] accent-[var(--accent)] cursor-pointer"
-          />
-          <span>记住密码</span>
-        </label>
-        <span class="text-xs text-[var(--ink-muted)]">校园网 / VPN 环境直连</span>
+          记住密码
+        </UiCheckbox>
+        <span class="text-xs text-[var(--app-color-on-surface-muted)]">校园网 / VPN 环境直连</span>
       </div>
 
       <!-- Submit button -->
@@ -201,7 +196,7 @@
     </form>
 
     <!-- Footer Security Notice -->
-    <div class="mt-6 pt-4 border-t border-[var(--border-hairline)] text-xs text-[var(--ink-muted)] text-center leading-relaxed">
+    <div class="mt-6 pt-4 border-t border-[var(--app-color-outline-hairline)] text-xs text-[var(--app-color-on-surface-muted)] text-center leading-relaxed">
       登录信息仅发送至上方的教务站点（经本地代理或扩展通道），会话 Cookie 仅存储于本机，无模拟假数据，无云端中转。
     </div>
   </div>
@@ -209,8 +204,10 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, useId, watch } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/HRBUST.png';
 import { useSession } from '@/composables/useSession.js';

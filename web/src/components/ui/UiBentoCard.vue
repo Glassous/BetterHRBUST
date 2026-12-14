@@ -1,13 +1,14 @@
 <template>
   <component
     :is="tag"
+    v-ripple="interactive"
     :type="tag === 'button' ? 'button' : undefined"
     :class="[
-      'relative overflow-hidden text-left transition-all duration-200 ease-[var(--ease-emphasized)]',
+      'relative overflow-hidden text-left transition-[background-color,box-shadow,transform] duration-200',
       shapeClass,
       toneClass,
       paddingClass,
-      interactive ? 'md-state cursor-pointer hover:-translate-y-0.5 active:scale-[0.978]' : '',
+      interactive ? 'md-state-layer cursor-pointer hover:shadow-[var(--md-sys-elevation-level2)]' : '',
       customClass
     ]"
     :style="cardStyle"
@@ -84,9 +85,9 @@ defineEmits(['click']);
 
 const shapeClass = computed(() => {
   switch (props.shape) {
-    case 'hero': return 'rounded-[var(--shape-hero)]';
-    case 'card': return 'rounded-[var(--shape-xl)]';
-    default: return 'rounded-[var(--shape-bento)]';
+    case 'hero': return 'rounded-[var(--md-sys-shape-corner-extra-large-increased)]';
+    case 'card': return 'rounded-[var(--md-sys-shape-corner-extra-large)]';
+    default: return 'rounded-[var(--app-shape-bento)]';
   }
 });
 
@@ -102,19 +103,19 @@ const paddingClass = computed(() => {
 const toneClass = computed(() => {
   switch (props.tone) {
     case 'surface-low':
-      return 'bg-[var(--md-surface-container-low)] text-[var(--ink-primary)]';
+      return 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
     case 'primary':
-      return 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]';
+      return 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
     case 'secondary':
-      return 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]';
+      return 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]';
     case 'tertiary':
-      return 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]';
+      return 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]';
     case 'error':
-      return 'bg-[var(--md-error-container)] text-[var(--md-on-error-container)]';
+      return 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]';
     case 'course':
       return 'course-card';
     default:
-      return 'bg-[var(--md-card-surface)] text-[var(--ink-primary)]';
+      return 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]';
   }
 });
 
@@ -128,17 +129,17 @@ const decorPosClass = computed(() => {
 const decorColorClass = computed(() => {
   switch (props.tone) {
     case 'primary':
-      return 'text-[var(--md-primary)] opacity-[0.12]';
+      return 'text-[var(--md-sys-color-primary)] opacity-[0.12]';
     case 'secondary':
-      return 'text-[var(--md-secondary)] opacity-[0.13]';
+      return 'text-[var(--md-sys-color-secondary)] opacity-[0.13]';
     case 'tertiary':
-      return 'text-[var(--md-tertiary)] opacity-[0.13]';
+      return 'text-[var(--md-sys-color-tertiary)] opacity-[0.13]';
     case 'error':
-      return 'text-[var(--md-error)] opacity-[0.12]';
+      return 'text-[var(--md-sys-color-error)] opacity-[0.12]';
     case 'course':
       return 'text-current opacity-[0.11]';
     default:
-      return 'text-[var(--md-primary)] opacity-[0.06]';
+      return 'text-[var(--md-sys-color-primary)] opacity-[0.06]';
   }
 });
 

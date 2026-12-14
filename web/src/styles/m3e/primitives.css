@@ -1,0 +1,79 @@
+/*
+ * Material 3 Expressive — 共享原语
+ *
+ * state layer / ripple 都用 `z-index: -1` + 宿主 `isolation: isolate` 的组合：
+ * 伪元素与涟漪层落在宿主背景之上、正文之下，因此组件不需要额外包一层内容容器。
+ */
+
+/* ---------------- 状态层（8% / 10% / 10% / 16%） ---------------- */
+.md-state-layer {
+  position: relative;
+  isolation: isolate;
+}
+
+.md-state-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized);
+}
+
+.md-state-layer:hover::before {
+  opacity: var(--md-sys-state-hover-opacity);
+}
+
+.md-state-layer:focus-visible::before {
+  opacity: var(--md-sys-state-focus-opacity);
+}
+
+.md-state-layer:active::before {
+  opacity: var(--md-sys-state-pressed-opacity);
+}
+
+.md-state-layer.is-dragged::before {
+  opacity: var(--md-sys-state-dragged-opacity);
+}
+
+.md-state-layer:disabled::before,
+.md-state-layer[aria-disabled="true"]::before {
+  opacity: 0;
+}
+
+/* ---------------- 涟漪 ---------------- */
+.md-ripple-host {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.md-ripple-wave {
+  position: absolute;
+  z-index: -1;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* ---------------- 高度 ---------------- */
+.md-elevation-0 { box-shadow: var(--md-sys-elevation-level0); }
+.md-elevation-1 { box-shadow: var(--md-sys-elevation-level1); }
+.md-elevation-2 { box-shadow: var(--md-sys-elevation-level2); }
+.md-elevation-3 { box-shadow: var(--md-sys-elevation-level3); }
+.md-elevation-4 { box-shadow: var(--md-sys-elevation-level4); }
+.md-elevation-5 { box-shadow: var(--md-sys-elevation-level5); }
+
+/* ---------------- 禁用态 ---------------- */
+.md-disabled-content {
+  opacity: var(--md-sys-state-disabled-content-opacity);
+}
+
+.md-disabled-container {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+}

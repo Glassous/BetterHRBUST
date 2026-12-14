@@ -25,43 +25,43 @@
         <UiButton :loading="loading" custom-class="shrink-0" @click="submit">查询</UiButton>
       </div>
 
-      <p class="mt-3 text-[12px] leading-5 text-[var(--ink-muted)]">
+      <p class="mt-3 text-[12px] leading-5 text-[var(--app-color-on-surface-muted)]">
         检索结果来自教务课程库；任课教师与教学班信息请到教务原站查看。
         <a
           :href="officialUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-[var(--accent)] hover:underline"
+          class="text-[var(--md-sys-color-primary)] hover:underline"
         >打开教务课程查询</a>
       </p>
     </UiCard>
 
     <UiCard v-if="needLogin" title="需要登录" subtitle="课程库属于登录后功能">
       <div class="py-6 text-center space-y-3">
-        <p class="text-[13px] text-[var(--ink-muted)]">当前教务会话已失效，登录后即可检索课程库。</p>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">当前教务会话已失效，登录后即可检索课程库。</p>
         <UiButton size="sm" @click="$emit('navigate', 'login')">去登录</UiButton>
       </div>
     </UiCard>
 
     <UiCard v-else-if="searched" title="检索结果" :subtitle="resultSubtitle">
-      <div v-if="loading" class="py-10 text-center text-[13px] text-[var(--ink-muted)]">
-        <Icon name="refresh" customClass="w-5 h-5 animate-spin mx-auto mb-2.5 text-[var(--accent)]" />
+      <div v-if="loading" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+        <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
         正在查询课程库…
       </div>
 
       <div v-else-if="error" class="py-8 text-center space-y-3">
-        <p class="text-[13px] text-[var(--ink-muted)]">{{ error }}</p>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
         <UiButton variant="outline" size="sm" @click="submit">重试</UiButton>
       </div>
 
-      <div v-else-if="items.length === 0" class="py-10 text-center text-[13px] text-[var(--ink-muted)]">
+      <div v-else-if="items.length === 0" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         {{ notice || '没有匹配的课程，试试课程号或更短的关键词。' }}
       </div>
 
       <div v-else class="overflow-x-auto">
         <table class="w-full min-w-[720px] text-[13px]">
           <thead>
-            <tr class="text-left text-[12px] text-[var(--ink-muted)] border-b border-[var(--border-hairline)]">
+            <tr class="text-left text-[12px] text-[var(--app-color-on-surface-muted)] border-b border-[var(--app-color-outline-hairline)]">
               <th class="py-2.5 pr-4 font-medium">课程号</th>
               <th class="py-2.5 pr-4 font-medium">课程名称</th>
               <th class="py-2.5 pr-4 font-medium">学分</th>
@@ -74,15 +74,15 @@
             <tr
               v-for="course in items"
               :key="`${course.code}-${course.name}`"
-              class="border-b border-[var(--border-hairline)] last:border-0 hover:bg-[var(--bg-subtle)]/55 cursor-pointer transition-colors"
+              class="border-b border-[var(--app-color-outline-hairline)] last:border-0 hover:bg-[var(--md-sys-color-surface-container-low)]/55 cursor-pointer transition-colors"
               @click="openCourse(course)"
             >
-              <td class="py-3 pr-4 font-mono text-[12.5px] text-[var(--ink-secondary)]">{{ course.code }}</td>
-              <td class="py-3 pr-4 text-[var(--ink-primary)]">{{ course.name }}</td>
+              <td class="py-3 pr-4 font-mono text-[12.5px] text-[var(--md-sys-color-on-surface-variant)]">{{ course.code }}</td>
+              <td class="py-3 pr-4 text-[var(--md-sys-color-on-surface)]">{{ course.name }}</td>
               <td class="py-3 pr-4 num-tabular">{{ course.credit }}</td>
               <td class="py-3 pr-4 num-tabular">{{ course.hours }}</td>
-              <td class="py-3 pr-4 text-[var(--ink-secondary)]">{{ course.department }}</td>
-              <td class="py-3 text-[var(--ink-secondary)]">{{ course.exam }}</td>
+              <td class="py-3 pr-4 text-[var(--md-sys-color-on-surface-variant)]">{{ course.department }}</td>
+              <td class="py-3 text-[var(--md-sys-color-on-surface-variant)]">{{ course.exam }}</td>
             </tr>
           </tbody>
         </table>
@@ -95,6 +95,7 @@
 
 <script setup>
 import { computed, ref } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';

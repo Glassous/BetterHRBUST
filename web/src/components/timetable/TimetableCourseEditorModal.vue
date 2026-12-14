@@ -8,16 +8,16 @@
     <form :id="formId" class="space-y-4" novalidate @submit.prevent="onSubmit">
       <!-- 课程类型 -->
       <fieldset class="space-y-1.5">
-        <legend class="text-xs font-semibold text-[var(--ink-secondary)]">课程类型</legend>
+        <legend class="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">课程类型</legend>
         <div class="grid grid-cols-2 gap-2">
           <label
             v-for="item in CUSTOM_COURSE_CATEGORIES"
             :key="item.value"
             :class="[
-              'flex items-center justify-center gap-2 rounded-[var(--shape-md)] border px-3 py-2.5 text-[13px] font-medium cursor-pointer transition-colors min-h-[42px]',
+              'flex items-center justify-center gap-2 rounded-[var(--md-sys-shape-corner-medium)] border px-3 py-2.5 text-[13px] font-medium cursor-pointer transition-colors min-h-[42px]',
               form.category === item.value
-                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] border-transparent font-semibold'
-                : 'bg-[var(--md-surface-container)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:bg-[var(--md-surface-container-high)]'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border-transparent font-semibold'
+                : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--app-color-outline-hairline)] hover:bg-[var(--md-sys-color-surface-container-high)]'
             ]"
           >
             <input
@@ -35,13 +35,13 @@
 
       <!-- 快捷填充本学期课程 / 未排课实验 -->
       <div v-if="!isEditing && quickCourseSuggestions.length > 0" class="space-y-1.5">
-        <div class="text-xs font-medium text-[var(--ink-muted)]">快捷填入本学期课程（可选）</div>
+        <div class="text-xs font-medium text-[var(--app-color-on-surface-muted)]">快捷填入本学期课程（可选）</div>
         <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
           <button
             v-for="item in quickCourseSuggestions"
             :key="item.key"
             type="button"
-            class="px-2.5 py-1 rounded-full text-xs bg-[var(--md-surface-container)] hover:bg-[var(--md-primary-container)] text-[var(--ink-secondary)] hover:text-[var(--md-on-primary-container)] border border-[var(--border-hairline)] cursor-pointer transition-colors truncate max-w-[200px]"
+            class="px-2.5 py-1 rounded-full text-xs bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-primary-container)] border border-[var(--app-color-outline-hairline)] cursor-pointer transition-colors truncate max-w-[200px]"
             :title="`${item.courseName}${item.teacher ? ' · ' + item.teacher : ''}`"
             @click="applyQuickSuggestion(item)"
           >
@@ -52,9 +52,9 @@
 
       <!-- 课程名称 -->
       <div class="space-y-1">
-        <label :for="`${uid}-name`" class="block text-xs font-semibold text-[var(--ink-secondary)]">
+        <label :for="`${uid}-name`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
           {{ form.category === 'lab' ? '实验名称' : '课程名称' }}
-          <span class="text-[var(--sem-danger)]" aria-hidden="true">*</span>
+          <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
         </label>
         <input
           :id="`${uid}-name`"
@@ -71,7 +71,7 @@
           @blur="touchField('courseName')"
           @input="clearError('courseName')"
         />
-        <p v-if="errors.courseName" :id="`${uid}-name-err`" class="text-xs text-[var(--sem-danger)]">
+        <p v-if="errors.courseName" :id="`${uid}-name-err`" class="text-xs text-[var(--app-color-danger)]">
           {{ errors.courseName }}
         </p>
       </div>
@@ -79,13 +79,13 @@
       <!-- 周次与星期 -->
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--ink-secondary)]">所在教学周</label>
+          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">所在教学周</label>
           <select :id="`${uid}-week`" v-model.number="form.week" name="week" class="tt-form-input">
             <option v-for="w in weekOptions" :key="w" :value="w">第 {{ w }} 周</option>
           </select>
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--ink-secondary)]">星期</label>
+          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">星期</label>
           <select :id="`${uid}-day`" v-model.number="form.day" name="day" class="tt-form-input">
             <option v-for="(label, idx) in TIMETABLE_DAY_NAMES" :key="label" :value="idx + 1">
               {{ label }}
@@ -95,38 +95,23 @@
       </div>
 
       <!-- 上课时间方式：按节次 或 自定义几点到几点 -->
-      <fieldset class="space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container)]/65 p-3.5 border border-[var(--border-hairline)]">
-        <legend class="px-1 text-xs font-semibold text-[var(--ink-secondary)]">时间安排</legend>
-        <div class="grid grid-cols-2 gap-2">
-          <label
-            :class="[
-              'flex items-center justify-center gap-1.5 rounded-[var(--shape-md)] border px-3 py-2 text-xs font-medium cursor-pointer transition-colors min-h-[38px]',
-              form.timeMode === 'slot'
-                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-transparent font-semibold'
-                : 'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-hairline)]'
-            ]"
-          >
-            <input v-model="form.timeMode" type="radio" name="time-mode" value="slot" class="sr-only" />
-            <span>选择第几节</span>
-          </label>
-          <label
-            :class="[
-              'flex items-center justify-center gap-1.5 rounded-[var(--shape-md)] border px-3 py-2 text-xs font-medium cursor-pointer transition-colors min-h-[38px]',
-              form.timeMode === 'custom'
-                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-transparent font-semibold'
-                : 'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-hairline)]'
-            ]"
-          >
-            <input v-model="form.timeMode" type="radio" name="time-mode" value="custom" class="sr-only" />
-            <span>自定义几点到几点</span>
-          </label>
-        </div>
+      <fieldset class="space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container)]/65 p-3.5 border border-[var(--app-color-outline-hairline)]">
+        <legend class="px-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">时间安排</legend>
+        <UiTabs
+          v-model="form.timeMode"
+          :items="[
+            { label: '选择第几节', value: 'slot' },
+            { label: '自定义几点到几点', value: 'custom' }
+          ]"
+          :check-icon="false"
+          customClass="w-full"
+        />
 
         <!-- 按节次 -->
         <div v-if="form.timeMode === 'slot'" class="space-y-2.5">
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
-              <label :for="`${uid}-slot-type`" class="block text-xs text-[var(--ink-muted)]">节次粒度</label>
+              <label :for="`${uid}-slot-type`" class="block text-xs text-[var(--app-color-on-surface-muted)]">节次粒度</label>
               <select
                 :id="`${uid}-slot-type`"
                 v-model="form.slotType"
@@ -139,7 +124,7 @@
               </select>
             </div>
             <div class="space-y-1">
-              <label :for="`${uid}-slot-period`" class="block text-xs text-[var(--ink-muted)]">
+              <label :for="`${uid}-slot-period`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
                 {{ form.slotType === 'combine' ? '第几大节' : '起始小节' }}
               </label>
               <select
@@ -156,7 +141,7 @@
           </div>
 
           <div v-if="form.slotType === 'base'" class="space-y-1">
-            <label :for="`${uid}-slot-span`" class="block text-xs text-[var(--ink-muted)]">连续小节数</label>
+            <label :for="`${uid}-slot-span`" class="block text-xs text-[var(--app-color-on-surface-muted)]">连续小节数</label>
             <select :id="`${uid}-slot-span`" v-model.number="form.slotSpan" name="slotSpan" class="tt-form-input">
               <option :value="1">1 小节（单节）</option>
               <option :value="2">2 小节（连堂）</option>
@@ -170,8 +155,8 @@
         <div v-else class="space-y-2">
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1">
-              <label :for="`${uid}-start-time`" class="block text-xs text-[var(--ink-muted)]">
-                开始时间 <span class="text-[var(--sem-danger)]" aria-hidden="true">*</span>
+              <label :for="`${uid}-start-time`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
+                开始时间 <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
               </label>
               <input
                 :id="`${uid}-start-time`"
@@ -188,8 +173,8 @@
               />
             </div>
             <div class="space-y-1">
-              <label :for="`${uid}-end-time`" class="block text-xs text-[var(--ink-muted)]">
-                结束时间 <span class="text-[var(--sem-danger)]" aria-hidden="true">*</span>
+              <label :for="`${uid}-end-time`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
+                结束时间 <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
               </label>
               <input
                 :id="`${uid}-end-time`"
@@ -206,10 +191,10 @@
               />
             </div>
           </div>
-          <p v-if="errors.customTime" :id="`${uid}-time-err`" class="text-xs text-[var(--sem-danger)]">
+          <p v-if="errors.customTime" :id="`${uid}-time-err`" class="text-xs text-[var(--app-color-danger)]">
             {{ errors.customTime }}
           </p>
-          <p v-else :id="`${uid}-time-anchor`" class="text-xs text-[var(--ink-muted)]">
+          <p v-else :id="`${uid}-time-anchor`" class="text-xs text-[var(--app-color-on-surface-muted)]">
             {{ anchorPreviewText }}
           </p>
         </div>
@@ -218,7 +203,7 @@
       <!-- 上课地点与指导教师 -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--ink-secondary)]">
+          <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
             {{ form.category === 'lab' ? '实验室 / 教室' : '上课地点' }}
           </label>
           <input
@@ -232,7 +217,7 @@
           />
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--ink-secondary)]">指导教师</label>
+          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">指导教师</label>
           <input
             :id="`${uid}-teacher`"
             v-model="form.teacher"
@@ -247,7 +232,7 @@
 
       <!-- 备注 -->
       <div class="space-y-1">
-        <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--ink-secondary)]">备注 / 分组批号</label>
+        <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">备注 / 分组批号</label>
         <input
           :id="`${uid}-note`"
           v-model="form.note"
@@ -293,6 +278,7 @@
 import { computed, reactive, ref, useId, watch } from 'vue';
 import UiModal from '@/components/ui/UiModal.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { BASE_SLOT_TIMES, COMBINE_SLOT_TIMES, parseSlotRangeText, parseTimeToMinutes } from '@/utils/periodTimes.js';
 import {
@@ -489,28 +475,31 @@ function onSubmit() {
 <style scoped>
 .tt-form-input {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
-  font-size: 13px;
-  border-radius: var(--shape-md);
-  background-color: var(--md-surface-container-highest);
-  border: 1px solid transparent;
-  color: var(--ink-primary);
+  font-size: 14px;
+  border-radius: var(--md-sys-shape-corner-extra-small) var(--md-sys-shape-corner-extra-small) 0 0;
+  background-color: var(--md-sys-color-surface-container-highest);
+  border: 0;
+  border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+  color: var(--md-sys-color-on-surface);
   outline: none;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color 150ms var(--md-sys-motion-easing-emphasized), background-color 150ms var(--md-sys-motion-easing-emphasized);
 }
 
 .tt-form-input:hover {
-  background-color: var(--md-surface-container-high);
+  background-color: var(--md-sys-color-surface-container-highest);
 }
 
 .tt-form-input:focus {
-  background-color: var(--bg-surface);
-  border-color: var(--md-primary);
+  background-color: var(--md-sys-color-surface-container-highest);
+  border-bottom-color: var(--md-sys-color-primary);
+  box-shadow: inset 0 -2px 0 var(--md-sys-color-primary);
 }
 
 .tt-form-input[aria-invalid='true'] {
-  border-color: var(--sem-danger);
-  background-color: var(--sem-danger-soft);
+  border-bottom-color: var(--app-color-danger);
+  box-shadow: inset 0 -2px 0 var(--app-color-danger);
+  background-color: var(--app-color-danger-container);
 }
 </style>

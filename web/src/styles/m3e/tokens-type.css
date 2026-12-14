@@ -1,0 +1,168 @@
+/*
+ * Material 3 Expressive — 字阶令牌（--md-sys-typescale-*）
+ *
+ * 数值取自 AndroidX Material3 TypeScaleTokens（含 Emphasized 变体）：
+ * Emphasized 保持同尺寸/行高/字距，仅提升字重（display/headline/title 500，
+ * title-medium 与 label 700），用于 M3E 的强调层级。
+ */
+
+:root {
+  --md-sys-typescale-font-brand: "Segoe UI Variable Display", "Segoe UI Variable", "SF Pro Display", "Inter", "MiSans", "OPPO Sans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --md-sys-typescale-font-plain: "Segoe UI Variable Text", "Segoe UI Variable", "SF Pro Text", "Inter", "MiSans", "OPPO Sans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+
+  /* ---------------- display ---------------- */
+  --md-sys-typescale-display-large-size: 57px;
+  --md-sys-typescale-display-large-line-height: 64px;
+  --md-sys-typescale-display-large-weight: 400;
+  --md-sys-typescale-display-large-tracking: -0.25px;
+
+  --md-sys-typescale-display-medium-size: 45px;
+  --md-sys-typescale-display-medium-line-height: 52px;
+  --md-sys-typescale-display-medium-weight: 400;
+  --md-sys-typescale-display-medium-tracking: 0px;
+
+  --md-sys-typescale-display-small-size: 36px;
+  --md-sys-typescale-display-small-line-height: 44px;
+  --md-sys-typescale-display-small-weight: 400;
+  --md-sys-typescale-display-small-tracking: 0px;
+
+  /* ---------------- headline ---------------- */
+  --md-sys-typescale-headline-large-size: 32px;
+  --md-sys-typescale-headline-large-line-height: 40px;
+  --md-sys-typescale-headline-large-weight: 400;
+  --md-sys-typescale-headline-large-tracking: 0px;
+
+  --md-sys-typescale-headline-medium-size: 28px;
+  --md-sys-typescale-headline-medium-line-height: 36px;
+  --md-sys-typescale-headline-medium-weight: 400;
+  --md-sys-typescale-headline-medium-tracking: 0px;
+
+  --md-sys-typescale-headline-small-size: 24px;
+  --md-sys-typescale-headline-small-line-height: 32px;
+  --md-sys-typescale-headline-small-weight: 400;
+  --md-sys-typescale-headline-small-tracking: 0px;
+
+  /* ---------------- title ---------------- */
+  --md-sys-typescale-title-large-size: 22px;
+  --md-sys-typescale-title-large-line-height: 28px;
+  --md-sys-typescale-title-large-weight: 400;
+  --md-sys-typescale-title-large-tracking: 0px;
+
+  --md-sys-typescale-title-medium-size: 16px;
+  --md-sys-typescale-title-medium-line-height: 24px;
+  --md-sys-typescale-title-medium-weight: 500;
+  --md-sys-typescale-title-medium-tracking: 0.15px;
+
+  --md-sys-typescale-title-small-size: 14px;
+  --md-sys-typescale-title-small-line-height: 20px;
+  --md-sys-typescale-title-small-weight: 500;
+  --md-sys-typescale-title-small-tracking: 0.1px;
+
+  /* ---------------- body ---------------- */
+  --md-sys-typescale-body-large-size: 16px;
+  --md-sys-typescale-body-large-line-height: 24px;
+  --md-sys-typescale-body-large-weight: 400;
+  --md-sys-typescale-body-large-tracking: 0.5px;
+
+  --md-sys-typescale-body-medium-size: 14px;
+  --md-sys-typescale-body-medium-line-height: 20px;
+  --md-sys-typescale-body-medium-weight: 400;
+  --md-sys-typescale-body-medium-tracking: 0.25px;
+
+  --md-sys-typescale-body-small-size: 12px;
+  --md-sys-typescale-body-small-line-height: 16px;
+  --md-sys-typescale-body-small-weight: 400;
+  --md-sys-typescale-body-small-tracking: 0.4px;
+
+  /* ---------------- label ---------------- */
+  --md-sys-typescale-label-large-size: 14px;
+  --md-sys-typescale-label-large-line-height: 20px;
+  --md-sys-typescale-label-large-weight: 500;
+  --md-sys-typescale-label-large-tracking: 0.1px;
+
+  --md-sys-typescale-label-medium-size: 12px;
+  --md-sys-typescale-label-medium-line-height: 16px;
+  --md-sys-typescale-label-medium-weight: 500;
+  --md-sys-typescale-label-medium-tracking: 0.5px;
+
+  --md-sys-typescale-label-small-size: 11px;
+  --md-sys-typescale-label-small-line-height: 16px;
+  --md-sys-typescale-label-small-weight: 500;
+  --md-sys-typescale-label-small-tracking: 0.5px;
+
+  /* ---------------- emphasized ---------------- */
+  --md-sys-typescale-display-large-emphasized-size: 57px;
+  --md-sys-typescale-display-large-emphasized-line-height: 64px;
+  --md-sys-typescale-display-large-emphasized-weight: 500;
+  --md-sys-typescale-display-large-emphasized-tracking: -0.25px;
+
+  --md-sys-typescale-display-medium-emphasized-size: 45px;
+  --md-sys-typescale-display-medium-emphasized-line-height: 52px;
+  --md-sys-typescale-display-medium-emphasized-weight: 500;
+  --md-sys-typescale-display-medium-emphasized-tracking: 0px;
+
+  --md-sys-typescale-display-small-emphasized-size: 36px;
+  --md-sys-typescale-display-small-emphasized-line-height: 44px;
+  --md-sys-typescale-display-small-emphasized-weight: 500;
+  --md-sys-typescale-display-small-emphasized-tracking: 0px;
+
+  --md-sys-typescale-headline-large-emphasized-size: 32px;
+  --md-sys-typescale-headline-large-emphasized-line-height: 40px;
+  --md-sys-typescale-headline-large-emphasized-weight: 500;
+  --md-sys-typescale-headline-large-emphasized-tracking: 0px;
+
+  --md-sys-typescale-headline-medium-emphasized-size: 28px;
+  --md-sys-typescale-headline-medium-emphasized-line-height: 36px;
+  --md-sys-typescale-headline-medium-emphasized-weight: 500;
+  --md-sys-typescale-headline-medium-emphasized-tracking: 0px;
+
+  --md-sys-typescale-headline-small-emphasized-size: 24px;
+  --md-sys-typescale-headline-small-emphasized-line-height: 32px;
+  --md-sys-typescale-headline-small-emphasized-weight: 500;
+  --md-sys-typescale-headline-small-emphasized-tracking: 0px;
+
+  --md-sys-typescale-title-large-emphasized-size: 22px;
+  --md-sys-typescale-title-large-emphasized-line-height: 28px;
+  --md-sys-typescale-title-large-emphasized-weight: 500;
+  --md-sys-typescale-title-large-emphasized-tracking: 0px;
+
+  --md-sys-typescale-title-medium-emphasized-size: 16px;
+  --md-sys-typescale-title-medium-emphasized-line-height: 24px;
+  --md-sys-typescale-title-medium-emphasized-weight: 700;
+  --md-sys-typescale-title-medium-emphasized-tracking: 0.15px;
+
+  --md-sys-typescale-title-small-emphasized-size: 14px;
+  --md-sys-typescale-title-small-emphasized-line-height: 20px;
+  --md-sys-typescale-title-small-emphasized-weight: 700;
+  --md-sys-typescale-title-small-emphasized-tracking: 0.1px;
+
+  --md-sys-typescale-body-large-emphasized-size: 16px;
+  --md-sys-typescale-body-large-emphasized-line-height: 24px;
+  --md-sys-typescale-body-large-emphasized-weight: 500;
+  --md-sys-typescale-body-large-emphasized-tracking: 0.5px;
+
+  --md-sys-typescale-body-medium-emphasized-size: 14px;
+  --md-sys-typescale-body-medium-emphasized-line-height: 20px;
+  --md-sys-typescale-body-medium-emphasized-weight: 500;
+  --md-sys-typescale-body-medium-emphasized-tracking: 0.25px;
+
+  --md-sys-typescale-body-small-emphasized-size: 12px;
+  --md-sys-typescale-body-small-emphasized-line-height: 16px;
+  --md-sys-typescale-body-small-emphasized-weight: 500;
+  --md-sys-typescale-body-small-emphasized-tracking: 0.4px;
+
+  --md-sys-typescale-label-large-emphasized-size: 14px;
+  --md-sys-typescale-label-large-emphasized-line-height: 20px;
+  --md-sys-typescale-label-large-emphasized-weight: 700;
+  --md-sys-typescale-label-large-emphasized-tracking: 0.1px;
+
+  --md-sys-typescale-label-medium-emphasized-size: 12px;
+  --md-sys-typescale-label-medium-emphasized-line-height: 16px;
+  --md-sys-typescale-label-medium-emphasized-weight: 700;
+  --md-sys-typescale-label-medium-emphasized-tracking: 0.5px;
+
+  --md-sys-typescale-label-small-emphasized-size: 11px;
+  --md-sys-typescale-label-small-emphasized-line-height: 16px;
+  --md-sys-typescale-label-small-emphasized-weight: 700;
+  --md-sys-typescale-label-small-emphasized-tracking: 0.5px;
+}

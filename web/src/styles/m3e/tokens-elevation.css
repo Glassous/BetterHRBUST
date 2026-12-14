@@ -1,0 +1,43 @@
+/*
+ * Material 3 Expressive — 高度令牌（--md-sys-elevation-level*）
+ *
+ * 每级由 key shadow + ambient shadow 两层构成，数值取自 M3 elevation overlays。
+ * 阴影色统一走 --md-sys-color-shadow，深色下保持同等层级对比。
+ */
+
+:root {
+  --md-sys-elevation-level0: none;
+  --md-sys-elevation-level1:
+    0 1px 2px 0 color-mix(in srgb, var(--md-sys-color-shadow) 30%, transparent),
+    0 1px 3px 1px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent);
+  --md-sys-elevation-level2:
+    0 1px 2px 0 color-mix(in srgb, var(--md-sys-color-shadow) 30%, transparent),
+    0 2px 6px 2px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent);
+  --md-sys-elevation-level3:
+    0 1px 3px 0 color-mix(in srgb, var(--md-sys-color-shadow) 30%, transparent),
+    0 4px 8px 3px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent);
+  --md-sys-elevation-level4:
+    0 2px 3px 0 color-mix(in srgb, var(--md-sys-color-shadow) 30%, transparent),
+    0 6px 10px 4px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent);
+  --md-sys-elevation-level5:
+    0 4px 4px 0 color-mix(in srgb, var(--md-sys-color-shadow) 30%, transparent),
+    0 8px 12px 6px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent);
+}
+
+.dark {
+  --md-sys-elevation-level1:
+    0 1px 2px 0 color-mix(in srgb, var(--md-sys-color-shadow) 62%, transparent),
+    0 1px 3px 1px color-mix(in srgb, var(--md-sys-color-shadow) 42%, transparent);
+  --md-sys-elevation-level2:
+    0 1px 2px 0 color-mix(in srgb, var(--md-sys-color-shadow) 62%, transparent),
+    0 2px 6px 2px color-mix(in srgb, var(--md-sys-color-shadow) 42%, transparent);
+  --md-sys-elevation-level3:
+    0 1px 3px 0 color-mix(in srgb, var(--md-sys-color-shadow) 68%, transparent),
+    0 4px 8px 3px color-mix(in srgb, var(--md-sys-color-shadow) 46%, transparent);
+  --md-sys-elevation-level4:
+    0 2px 3px 0 color-mix(in srgb, var(--md-sys-color-shadow) 68%, transparent),
+    0 6px 10px 4px color-mix(in srgb, var(--md-sys-color-shadow) 46%, transparent);
+  --md-sys-elevation-level5:
+    0 4px 4px 0 color-mix(in srgb, var(--md-sys-color-shadow) 72%, transparent),
+    0 8px 12px 6px color-mix(in srgb, var(--md-sys-color-shadow) 50%, transparent);
+}

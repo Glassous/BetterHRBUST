@@ -5,11 +5,11 @@
        宽度与高度动画统一放在外层，内层铺满外层，过渡期间内容不会重排抖动。 -->
   <div
     v-if="open"
-    class="fixed inset-0 z-30 bg-[var(--bg-backdrop)] backdrop-blur-[1px] xl:hidden"
+    class="fixed inset-0 z-30 bg-[var(--md-sys-color-scrim)] backdrop-blur-[1px] xl:hidden"
     @click="close"
   />
   <div
-    class="fixed inset-x-0 bottom-0 z-40 min-h-0 min-w-0 overflow-hidden rounded-t-[var(--shape-xxl)] shadow-[var(--shadow-float)] transition-[width,height] duration-300 ease-out motion-reduce:transition-none md:max-xl:left-auto md:max-xl:right-0 md:max-xl:top-0 md:max-xl:bottom-0 md:max-xl:rounded-t-none md:max-xl:rounded-l-[var(--shape-xxl)] xl:static xl:inset-auto xl:h-full xl:shrink-0 xl:overflow-hidden xl:rounded-none xl:shadow-none"
+    class="fixed inset-x-0 bottom-0 z-40 min-h-0 min-w-0 overflow-hidden rounded-t-[var(--md-sys-shape-corner-extra-large)] shadow-[var(--md-sys-elevation-level3)] transition-[width,height] duration-300 ease-out motion-reduce:transition-none md:max-xl:left-auto md:max-xl:right-0 md:max-xl:top-0 md:max-xl:bottom-0 md:max-xl:rounded-t-none md:max-xl:rounded-l-[var(--md-sys-shape-corner-extra-large-increased)] xl:static xl:inset-auto xl:h-full xl:shrink-0 xl:overflow-hidden xl:rounded-none xl:shadow-none"
     :class="[
       open ? 'w-full md:max-xl:w-[400px] xl:w-[440px]' : 'w-full md:max-xl:w-0 xl:w-0',
       open ? '' : 'max-md:shadow-none'
@@ -19,7 +19,7 @@
     :aria-hidden="open ? 'false' : 'true'"
   >
     <aside
-      class="w-full h-full min-h-0 flex flex-col bg-[var(--md-surface-container-low)] transition-opacity duration-200 ease-out motion-reduce:transition-none"
+      class="w-full h-full min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container-low)] transition-opacity duration-200 ease-out motion-reduce:transition-none"
       :class="open ? 'opacity-100' : 'opacity-0'"
       role="complementary"
       aria-label="AI 对话"
@@ -34,28 +34,28 @@
             @pointerup="endSheetDrag"
             @pointercancel="endSheetDrag"
           >
-            <span class="h-1 w-9 rounded-full bg-[var(--md-on-surface-variant)]/35" />
+            <span class="h-1 w-8 rounded-full bg-[var(--md-sys-color-on-surface-variant)]/40" />
           </div>
 
           <!-- 头部 -->
-          <div class="px-4 pt-2 md:pt-4 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2.5 bg-[var(--md-surface-container-low)]">
+          <div class="px-4 pt-2 md:pt-4 pb-3 border-b border-[var(--app-color-outline-hairline)] flex items-center justify-between gap-2.5 bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="relative w-9 h-9 rounded-full overflow-hidden shrink-0 ring-1 ring-[var(--border-hairline)] bg-[var(--md-surface-container-high)]">
+              <div class="relative w-9 h-9 rounded-full overflow-hidden shrink-0 ring-1 ring-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-high)]">
                 <img :src="aiCopilotUrl" alt="AI 助手" class="w-full h-full object-cover" />
               </div>
               <div class="min-w-0">
-                <h3 class="text-[15px] font-semibold text-[var(--ink-primary)] tracking-tight truncate leading-tight">
+                <h3 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight truncate leading-tight">
                   BetterHRBUST AI
                 </h3>
-                <p class="text-[11.5px] text-[var(--ink-muted)] mt-0.5 flex items-center gap-1.5 truncate">
+                <p class="text-[11.5px] text-[var(--app-color-on-surface-muted)] mt-0.5 flex items-center gap-1.5 truncate">
                   <span
                     class="w-1.5 h-1.5 rounded-full shrink-0"
                     :class="
                       streaming
-                        ? 'bg-[var(--md-primary)] animate-pulse'
+                        ? 'bg-[var(--md-sys-color-primary)] animate-pulse'
                         : ready
-                          ? 'bg-[var(--sem-success)]'
-                          : 'bg-[var(--ink-muted)]/50'
+                          ? 'bg-[var(--app-color-success)]'
+                          : 'bg-[var(--app-color-on-surface-muted)]/50'
                     "
                   />
                   <span class="truncate">
@@ -70,7 +70,7 @@
               <button
                 type="button"
                 title="开启新对话"
-                class="inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)] cursor-pointer transition-colors"
+                class="inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
                 @click="onNewSession"
               >
                 <Icon name="plus" customClass="w-3.5 h-3.5" />
@@ -82,54 +82,54 @@
                 :class="[
                   'inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium cursor-pointer transition-colors',
                   showHistory
-                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)]'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
                 ]"
                 @click="showHistory = !showHistory"
               >
                 <Icon name="clock" customClass="w-3.5 h-3.5" />
                 <span>{{ sessions.length || 0 }}</span>
               </button>
-              <button
-                type="button"
+              <UiIconButton
+                variant="standard"
+                size="xsmall"
                 aria-label="AI 设置"
                 title="AI 设置"
-                class="md-icon-btn w-8 h-8 cursor-pointer"
                 @click="openSettings"
               >
                 <Icon name="settings" customClass="w-4 h-4" />
-              </button>
-              <button
-                type="button"
+              </UiIconButton>
+              <UiIconButton
+                variant="standard"
+                size="xsmall"
                 aria-label="关闭对话"
-                class="md-icon-btn w-8 h-8 cursor-pointer"
                 @click="close"
               >
                 <Icon name="x" customClass="w-4 h-4" />
-              </button>
+              </UiIconButton>
             </div>
           </div>
 
           <!-- 历史会话列表 -->
           <div
             v-if="showHistory"
-            class="mx-4 mt-3 rounded-[var(--shape-xl)] bg-[var(--bg-surface)] p-2.5 space-y-1 max-h-60 overflow-y-auto border border-[var(--border-hairline)] shadow-[var(--shadow-float)]"
+            class="mx-4 mt-3 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] p-2.5 space-y-1 max-h-60 overflow-y-auto border border-[var(--app-color-outline-hairline)] shadow-[var(--md-sys-elevation-level3)]"
           >
             <div class="flex items-center justify-between px-2 py-1">
-              <span class="text-[12px] font-semibold text-[var(--ink-primary)]">历史对话</span>
-              <span class="text-[11px] text-[var(--ink-muted)]">本地保存最近 30 条</span>
+              <span class="text-[12px] font-semibold text-[var(--md-sys-color-on-surface)]">历史对话</span>
+              <span class="text-[11px] text-[var(--app-color-on-surface-muted)]">本地保存最近 30 条</span>
             </div>
-            <p v-if="!sessions.length" class="text-[12px] text-[var(--ink-muted)] px-2 py-3 text-center">
+            <p v-if="!sessions.length" class="text-[12px] text-[var(--app-color-on-surface-muted)] px-2 py-3 text-center">
               暂无历史对话记录
             </p>
             <div
               v-for="item in sessions"
               :key="item.id"
               :class="[
-                'group flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--shape-lg)] cursor-pointer transition-colors',
+                'group flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--md-sys-shape-corner-large)] cursor-pointer transition-colors',
                 item.id === activeSessionId
-                  ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] font-medium'
-                  : 'hover:bg-[var(--md-surface-container)] text-[var(--ink-primary)]'
+                  ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-medium'
+                  : 'hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
               ]"
               @click="onSelectSession(item.id)"
             >
@@ -140,7 +140,7 @@
               <button
                 type="button"
                 aria-label="删除会话"
-                class="w-6 h-6 rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 text-[var(--ink-muted)] hover:text-[var(--sem-danger)] hover:bg-[var(--sem-danger-soft)] shrink-0 cursor-pointer transition-all"
+                class="w-6 h-6 rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 text-[var(--app-color-on-surface-muted)] hover:text-[var(--app-color-danger)] hover:bg-[var(--app-color-danger-container)] shrink-0 cursor-pointer transition-all"
                 @click.stop="deleteSession(item.id)"
               >
                 <Icon name="trash" customClass="w-3.5 h-3.5" />
@@ -153,23 +153,23 @@
             <!-- 未就绪引导 -->
             <div
               v-if="!ready"
-              class="rounded-[var(--shape-xl)] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4 shadow-sm"
+              class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] p-5 space-y-4 shadow-sm"
             >
               <div class="flex items-center gap-3">
                 <img :src="aiCopilotUrl" alt="AI 助手" class="w-11 h-11 rounded-2xl object-cover shrink-0" />
                 <div>
-                  <p class="text-[14px] font-semibold text-[var(--ink-primary)]">三步启用教务 AI 助手</p>
-                  <p class="text-[12px] text-[var(--ink-muted)] mt-0.5">{{ readiness.reason }}</p>
+                  <p class="text-[14px] font-semibold text-[var(--md-sys-color-on-surface)]">三步启用教务 AI 助手</p>
+                  <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5">{{ readiness.reason }}</p>
                 </div>
               </div>
-              <ol class="text-[13px] text-[var(--ink-secondary)] space-y-2 list-decimal pl-4 leading-relaxed">
+              <ol class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] space-y-2 list-decimal pl-4 leading-relaxed">
                 <li>在设置页填写接口地址与模型名（OpenAI 兼容协议）</li>
                 <li>填写 API Key 并保存</li>
                 <li>打开「AI 对话」并同意数据出网</li>
               </ol>
-              <div class="flex flex-wrap gap-1.5 text-[11.5px] text-[var(--ink-muted)]">
-                <span class="px-2.5 py-1 rounded-full bg-[var(--md-surface-container)]">DeepSeek · api.deepseek.com/v1</span>
-                <span class="px-2.5 py-1 rounded-full bg-[var(--md-surface-container)]">Ollama · 127.0.0.1:11434/v1</span>
+              <div class="flex flex-wrap gap-1.5 text-[11.5px] text-[var(--app-color-on-surface-muted)]">
+                <span class="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">DeepSeek · api.deepseek.com/v1</span>
+                <span class="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">Ollama · 127.0.0.1:11434/v1</span>
               </div>
               <UiButton variant="primary" size="sm" @click="openSettings">前往设置</UiButton>
             </div>
@@ -177,12 +177,12 @@
             <!-- 空态欢迎页 -->
             <div v-else-if="entries.length === 0" class="py-2 space-y-5">
               <div class="flex flex-col items-center text-center px-2 pt-3 space-y-2.5">
-                <div class="w-14 h-14 rounded-2xl overflow-hidden ring-4 ring-[var(--md-primary-container)]/60 shadow-sm">
+                <div class="w-14 h-14 rounded-2xl overflow-hidden ring-4 ring-[var(--md-sys-color-primary-container)]/60 shadow-sm">
                   <img :src="aiCopilotUrl" alt="AI 助手" class="w-full h-full object-cover" />
                 </div>
                 <div class="space-y-1">
-                  <h4 class="text-[15px] font-semibold text-[var(--ink-primary)]">你好，我是你的教务助手</h4>
-                  <p class="text-[12.5px] text-[var(--ink-muted)] leading-relaxed max-w-[300px]">
+                  <h4 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">你好，我是你的教务助手</h4>
+                  <p class="text-[12.5px] text-[var(--app-color-on-surface-muted)] leading-relaxed max-w-[300px]">
                     基于本机缓存查询成绩、课表与考试，支持发送截图与一句话生成调课/补课卡片。
                   </p>
                 </div>
@@ -193,17 +193,17 @@
                   v-for="sample in sampleCards"
                   :key="sample.prompt"
                   type="button"
-                  class="group flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[var(--shape-lg)] bg-[var(--bg-surface)] hover:bg-[var(--md-surface-container)] border border-[var(--border-hairline)] hover:border-[var(--md-primary)]/35 cursor-pointer transition-all duration-150 active:scale-[0.99]"
+                  class="group flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-primary)]/35 cursor-pointer transition-all duration-150 active:scale-[0.99]"
                   @click="fill(sample.prompt)"
                 >
-                  <span class="w-8 h-8 rounded-[var(--shape-md)] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center shrink-0">
+                  <span class="w-8 h-8 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                     <Icon :name="sample.icon" customClass="w-4 h-4" />
                   </span>
                   <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium text-[var(--ink-primary)] truncate">{{ sample.prompt }}</div>
-                    <div class="text-[11px] text-[var(--ink-muted)] truncate">{{ sample.hint }}</div>
+                    <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface)] truncate">{{ sample.prompt }}</div>
+                    <div class="text-[11px] text-[var(--app-color-on-surface-muted)] truncate">{{ sample.hint }}</div>
                   </div>
-                  <Icon name="chevron-right" customClass="w-3.5 h-3.5 text-[var(--ink-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                  <Icon name="chevron-right" customClass="w-3.5 h-3.5 text-[var(--app-color-on-surface-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                 </button>
               </div>
             </div>
@@ -212,13 +212,13 @@
             <template v-for="entry in entries" :key="entry.id">
               <div v-if="entry.role === 'user'" class="flex justify-end">
                 <div
-                  class="max-w-[85%] rounded-[20px] rounded-br-[6px] px-4 py-2.5 bg-[var(--md-primary)] text-[13.5px] leading-relaxed text-[var(--md-on-primary)] whitespace-pre-wrap break-words space-y-2 shadow-sm"
+                  class="max-w-[85%] rounded-[20px] rounded-br-[6px] px-4 py-2.5 bg-[var(--md-sys-color-primary)] text-[13.5px] leading-relaxed text-[var(--md-sys-color-on-primary)] whitespace-pre-wrap break-words space-y-2 shadow-sm"
                 >
                   <img
                     v-if="entry.imagePreview"
                     :src="entry.imagePreview"
                     alt="附带图片"
-                    class="max-h-44 rounded-[var(--shape-md)] object-contain bg-black/10"
+                    class="max-h-44 rounded-[var(--md-sys-shape-corner-medium)] object-contain bg-black/10"
                   />
                   <span v-else-if="entry.hadImage" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[11px]">
                     附带图片
@@ -229,27 +229,27 @@
 
               <div
                 v-else-if="entry.role === 'proposal' && entry.proposal"
-                class="rounded-[var(--shape-xl)] bg-[var(--bg-surface)] border border-[var(--md-primary)]/30 p-4 space-y-3 shadow-sm"
+                class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] border border-[var(--md-sys-color-primary)]/30 p-4 space-y-3 shadow-sm"
               >
                 <div class="flex items-start justify-between gap-2.5">
                   <div class="flex items-start gap-2.5 min-w-0">
-                    <span class="w-8 h-8 rounded-[var(--shape-md)] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center shrink-0 mt-0.5">
+                    <span class="w-8 h-8 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0 mt-0.5">
                       <Icon name="calendar" customClass="w-4 h-4" />
                     </span>
                     <div class="min-w-0">
-                      <div class="text-[13.5px] font-semibold text-[var(--ink-primary)]">{{ entry.proposal.title }}</div>
-                      <div class="text-[12px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">{{ entry.proposal.summary }}</div>
+                      <div class="text-[13.5px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ entry.proposal.title }}</div>
+                      <div class="text-[12px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">{{ entry.proposal.summary }}</div>
                     </div>
                   </div>
                   <span
                     v-if="entry.proposal.status === 'applied'"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--sem-success-soft)] text-[var(--sem-success)] shrink-0"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--app-color-success-container)] text-[var(--app-color-success)] shrink-0"
                   >
                     已写入课表
                   </span>
                   <span
                     v-else-if="entry.proposal.status === 'cancelled'"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--md-surface-container-highest)] text-[var(--ink-muted)] shrink-0"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--md-sys-color-surface-container-highest)] text-[var(--app-color-on-surface-muted)] shrink-0"
                   >
                     已取消
                   </span>
@@ -268,30 +268,30 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <img :src="aiCopilotUrl" alt="AI" class="w-5 h-5 rounded-full object-cover" />
-                    <span class="text-[11.5px] font-medium text-[var(--ink-muted)]">AI 助手</span>
+                    <span class="text-[11.5px] font-medium text-[var(--app-color-on-surface-muted)]">AI 助手</span>
                   </div>
                   <button
                     v-if="!entry.pending && entry.text"
                     type="button"
-                    class="opacity-0 group-hover:opacity-100 text-[11px] px-2 py-0.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container-high)] cursor-pointer transition-all"
+                    class="opacity-0 group-hover:opacity-100 text-[11px] px-2 py-0.5 rounded-full text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-all"
                     @click="copyText(entry.text)"
                   >
                     复制
                   </button>
                 </div>
-                <div class="rounded-[18px] rounded-tl-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--ink-primary)]">
+                <div class="rounded-[18px] rounded-tl-[6px] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
                   <div v-if="entry.pending" class="whitespace-pre-wrap break-words">
-                    {{ entry.text }}<span class="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[var(--md-primary)] animate-pulse" />
+                    {{ entry.text }}<span class="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[var(--md-sys-color-primary)] animate-pulse" />
                   </div>
                   <div v-else class="md-body" v-html="render(entry.text)" />
                 </div>
               </div>
 
               <div v-else-if="entry.role === 'tool'" class="flex">
-                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--md-surface-container)] border border-[var(--border-hairline)] text-[11.5px] text-[var(--ink-secondary)] max-w-full">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-color-outline-hairline)] text-[11.5px] text-[var(--md-sys-color-on-surface-variant)] max-w-full">
                   <span
                     class="w-1.5 h-1.5 rounded-full shrink-0"
-                    :class="entry.pending ? 'bg-[var(--md-primary)] animate-pulse' : 'bg-[var(--sem-success)]'"
+                    :class="entry.pending ? 'bg-[var(--md-sys-color-primary)] animate-pulse' : 'bg-[var(--app-color-success)]'"
                   />
                   <span class="truncate">{{ entry.text }}</span>
                 </span>
@@ -299,13 +299,13 @@
 
               <div
                 v-else-if="entry.role === 'error'"
-                class="rounded-[var(--shape-lg)] bg-[var(--sem-danger-soft)] border border-[var(--sem-danger)]/20 px-4 py-2.5 text-[13px] text-[var(--ink-primary)] whitespace-pre-wrap break-words"
+                class="rounded-[var(--md-sys-shape-corner-large)] bg-[var(--app-color-danger-container)] border border-[var(--app-color-danger)]/20 px-4 py-2.5 text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-words"
               >
-                <span class="font-semibold text-[var(--sem-danger)]">出错了</span>
+                <span class="font-semibold text-[var(--app-color-danger)]">出错了</span>
                 <span class="ml-2">{{ entry.text }}</span>
               </div>
 
-              <div v-else class="text-[12px] text-[var(--ink-muted)] italic px-1">{{ entry.text }}</div>
+              <div v-else class="text-[12px] text-[var(--app-color-on-surface-muted)] italic px-1">{{ entry.text }}</div>
             </template>
           </div>
 
@@ -322,15 +322,15 @@
               class="hidden"
               @change="onImageSelected"
             />
-            <div class="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] focus-within:border-[var(--md-primary)] focus-within:ring-2 focus-within:ring-[var(--md-primary)]/15 shadow-sm transition-all overflow-hidden">
+            <div class="rounded-[20px] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] focus-within:border-[var(--md-sys-color-primary)] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)]/15 shadow-sm transition-all overflow-hidden">
               <!-- 待发送图片预览 -->
               <div v-if="pendingImage" class="flex items-center gap-2.5 px-3.5 pt-3 pb-1.5">
-                <img :src="pendingImage" alt="待发送图片" class="w-11 h-11 rounded-[var(--shape-md)] object-cover ring-1 ring-[var(--border-hairline)]" />
-                <span class="text-[12px] text-[var(--ink-secondary)] flex-1 truncate">已附加图片（支持多模态识别）</span>
+                <img :src="pendingImage" alt="待发送图片" class="w-11 h-11 rounded-[var(--md-sys-shape-corner-medium)] object-cover ring-1 ring-[var(--app-color-outline-hairline)]" />
+                <span class="text-[12px] text-[var(--md-sys-color-on-surface-variant)] flex-1 truncate">已附加图片（支持多模态识别）</span>
                 <button
                   type="button"
                   aria-label="移除图片"
-                  class="w-6 h-6 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--sem-danger)] hover:bg-[var(--sem-danger-soft)] cursor-pointer"
+                  class="w-6 h-6 rounded-full flex items-center justify-center text-[var(--app-color-on-surface-muted)] hover:text-[var(--app-color-danger)] hover:bg-[var(--app-color-danger-container)] cursor-pointer"
                   @click="pendingImage = ''"
                 >
                   <Icon name="x" customClass="w-3.5 h-3.5" />
@@ -340,10 +340,10 @@
               <!-- 语音录制状态条 -->
               <div
                 v-if="voiceState.listening || voiceState.transcribing"
-                class="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] text-[12px]"
+                class="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-[12px]"
               >
                 <span class="flex items-center gap-2 min-w-0">
-                  <span class="w-2 h-2 rounded-full bg-[var(--md-primary)] animate-ping shrink-0" />
+                  <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] animate-ping shrink-0" />
                   <span class="truncate">
                     <template v-if="voiceState.transcribing">
                       {{ voiceState.action === 'send' ? '正在转写并发送…' : '正在转写语音…' }}
@@ -363,7 +363,7 @@
                 >
                   <button
                     type="button"
-                    class="w-full py-1.5 rounded-full border border-[var(--ink-muted)]/30 bg-[var(--bg-surface)]/45 text-[var(--ink-secondary)] font-medium text-center hover:bg-[var(--bg-surface)]/75 cursor-pointer transition-colors"
+                    class="w-full py-1.5 rounded-full border border-[var(--app-color-on-surface-muted)]/30 bg-[var(--app-color-card-surface)]/45 text-[var(--md-sys-color-on-surface-variant)] font-medium text-center hover:bg-[var(--app-color-card-surface)]/75 cursor-pointer transition-colors"
                     @click="voice.cancel()"
                   >
                     取消
@@ -371,14 +371,14 @@
                   <template v-if="voiceState.listening">
                     <button
                       type="button"
-                      class="w-full py-1.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-primary)] font-medium text-center cursor-pointer hover:brightness-95 transition-all"
+                      class="w-full py-1.5 rounded-full bg-[var(--app-color-card-surface)] text-[var(--md-sys-color-on-surface)] font-medium text-center cursor-pointer hover:brightness-95 transition-all"
                       @click="voice.insert()"
                     >
                       插入
                     </button>
                     <button
                       type="button"
-                      class="w-full py-1.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] font-medium text-center cursor-pointer hover:brightness-105 transition-all"
+                      class="w-full py-1.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-medium text-center cursor-pointer hover:brightness-105 transition-all"
                       @click="voice.send()"
                     >
                       发送
@@ -395,7 +395,7 @@
                 :disabled="streaming"
                 enterkeyhint="send"
                 placeholder="问点什么，或粘贴/上传课表与调课通知截图…"
-                class="ai-chat-textarea w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none disabled:opacity-60"
+                class="ai-chat-textarea w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[13.5px] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] outline-none disabled:opacity-60"
                 @keydown="onKeydown"
                 @paste="onPaste"
               />
@@ -406,7 +406,7 @@
                     type="button"
                     :disabled="streaming"
                     title="上传图片"
-                    class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container)] disabled:opacity-45 cursor-pointer transition-colors"
+                    class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] disabled:opacity-45 cursor-pointer transition-colors"
                     @click="imageInputRef?.click()"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -423,8 +423,8 @@
                     :class="[
                       'inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium disabled:opacity-45 cursor-pointer transition-colors',
                       voiceState.listening
-                        ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
-                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container)]'
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]'
                     ]"
                     @click="voice.toggle()"
                   >
@@ -439,7 +439,7 @@
                     v-if="!streaming && entries.length"
                     type="button"
                     title="清空当前对话"
-                    class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--md-surface-container)] cursor-pointer transition-colors"
+                    class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer transition-colors"
                     @click="reset"
                   >
                     <span>清空</span>
@@ -449,7 +449,7 @@
                 <button
                   v-if="streaming"
                   type="button"
-                  class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--sem-danger-soft)] text-[var(--sem-danger)] text-[12px] font-semibold cursor-pointer hover:brightness-95 transition-all"
+                  class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--app-color-danger-container)] text-[var(--app-color-danger)] text-[12px] font-semibold cursor-pointer hover:brightness-95 transition-all"
                   @click="cancel"
                 >
                   <span class="w-2 h-2 rounded-xs bg-current" />
@@ -459,7 +459,7 @@
                   v-else
                   type="submit"
                   :disabled="!canChat || (!input.trim() && !pendingImage)"
-                  class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] text-[12px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-105 active:scale-95 transition-all"
+                  class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[12px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-105 active:scale-95 transition-all"
                 >
                   <Icon name="send" customClass="w-3.5 h-3.5" />
                   <span>发送</span>
@@ -475,6 +475,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiIconButton from '@/components/ui/UiIconButton.vue';
 import aiCopilotUrl from '@/assets/ai-copilot.webp';
 import { renderMarkdown } from '@/utils/markdown.js';
 import { useAiChat } from '@/composables/useAiChat.js';
@@ -791,14 +792,14 @@ watch(open, value => {
 .md-body :deep(code) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.92em;
-  background: var(--bg-subtle);
+  background: var(--md-sys-color-surface-container-low);
   border-radius: 4px;
   padding: 0.1em 0.32em;
 }
 .md-body :deep(pre) {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-control);
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--app-color-outline-hairline);
+  border-radius: var(--md-sys-shape-corner-medium);
   padding: 0.7em 0.85em;
   overflow-x: auto;
   margin: 0.5em 0;
@@ -815,22 +816,22 @@ watch(open, value => {
 }
 .md-body :deep(th),
 .md-body :deep(td) {
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--app-color-outline-hairline);
   padding: 0.35em 0.55em;
   text-align: left;
 }
 .md-body :deep(th) {
-  background: var(--bg-subtle);
+  background: var(--md-sys-color-surface-container-low);
   font-weight: 600;
 }
 .md-body :deep(blockquote) {
-  border-left: 3px solid var(--border-strong);
+  border-left: 3px solid var(--md-sys-color-outline-variant);
   padding-left: 0.7em;
-  color: var(--ink-secondary);
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0.4em 0;
 }
 .md-body :deep(a) {
-  color: var(--accent);
+  color: var(--md-sys-color-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

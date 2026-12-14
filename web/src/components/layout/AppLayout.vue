@@ -3,7 +3,7 @@
        否则主区域内容变高/变宽时会把整页撑开——AI 侧栏高度随之溢出，
        横向滚动条也会占掉视口高度、把画面整体抬高。 -->
   <div
-    class="h-screen max-h-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink-primary)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--ink-primary)]"
+    class="h-screen max-h-screen flex flex-col overflow-hidden bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] antialiased selection:bg-[var(--app-color-primary-soft)] selection:text-[var(--md-sys-color-on-surface)]"
   >
     <a href="#main-content" class="visually-hidden skip-link">跳到主内容</a>
 
@@ -18,7 +18,7 @@
     >
       <div
         v-if="mobileOpen"
-        class="fixed inset-0 bg-[var(--bg-backdrop)] z-40 lg:hidden"
+        class="fixed inset-0 bg-[var(--md-sys-color-scrim)] z-40 lg:hidden"
         @click="mobileOpen = false"
       />
     </Transition>
@@ -47,10 +47,18 @@
              这里再兜一层，保证任何情况下都不会把整页宽度撑破 -->
         <main
           id="main-content"
+          ref="mainRef"
           tabindex="-1"
           v-overlay-scroll
-          class="academic-main flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-8 lg:px-10 pt-1 sm:pt-2 pb-16 max-w-[1600px] w-full mx-auto outline-none"
+          class="academic-main relative flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-5 sm:px-8 lg:px-10 pt-1 sm:pt-2 pb-16 max-w-[1600px] w-full mx-auto outline-none"
         >
+          <div class="m3-refresh-anchor">
+            <UiRefreshIndicator
+              :distance="pullDistance"
+              :state="pullState"
+              :threshold="pullThreshold"
+            />
+          </div>
           <slot />
         </main>
       </div>
@@ -73,10 +81,21 @@ let calendarTimer;
 import AppSidebar from './AppSidebar.vue';
 import AppHeader from './AppHeader.vue';
 import UiToast from '@/components/ui/UiToast.vue';
+import UiRefreshIndicator from '@/components/ui/UiRefreshIndicator.vue';
 import AiChatDrawer from '@/components/ai/AiChatDrawer.vue';
 import { useAiChat } from '@/composables/useAiChat.js';
+import { usePullToRefresh } from '@/composables/usePullToRefresh.js';
+import { useManualRefresh } from '@/composables/useManualRefresh.js';
 
 const { toggle: toggleAiDrawer } = useAiChat();
+const { refresh } = useManualRefresh();
+
+const mainRef = ref(null);
+const {
+  distance: pullDistance,
+  state: pullState,
+  threshold: pullThreshold
+} = usePullToRefresh(mainRef, () => refresh());
 
 /** Ctrl/Cmd + J 打开对话（与 TUI 的 ctrl+j 一致） */
 function onGlobalKeydown(event) {
@@ -134,3 +153,16 @@ onUnmounted(() => {
   window.clearInterval(calendarTimer);
 });
 </script>
+
+<style scoped>
+/* 下拉刷新指示器：贴在滚动容器顶部，高度为 0 不参与布局 */
+.m3-refresh-anchor {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+</style>

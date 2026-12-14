@@ -1,0 +1,123 @@
+/*
+ * Material 3 Expressive — 颜色系统令牌（--md-sys-color-*）
+ *
+ * 色值沿用与 Android core/ui/theme/Color.kt 同源的 HCT VIBRANT 色板：
+ * 品牌主色 #6366F1 派生的清澈靛蓝，浅色冷白画布 + 纯白 Tonal 容器，
+ * 深色深炭底色 + 高辨识度表面层级。色值未经手工微调，只做角色命名对齐。
+ */
+
+:root {
+  /* ---------------- primary ---------------- */
+  --md-sys-color-primary: #4355b9;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e0e4ff;
+  --md-sys-color-on-primary-container: #0e1b5e;
+  --md-sys-color-primary-fixed: #e0e4ff;
+  --md-sys-color-primary-fixed-dim: #b8c4ff;
+  --md-sys-color-on-primary-fixed: #09144b;
+  --md-sys-color-on-primary-fixed-variant: #2a3b9e;
+  --md-sys-color-inverse-primary: #b8c4ff;
+
+  /* ---------------- secondary ---------------- */
+  --md-sys-color-secondary: #565e71;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #e6e9f8;
+  --md-sys-color-on-secondary-container: #171e30;
+  --md-sys-color-secondary-fixed: #e6e9f8;
+  --md-sys-color-secondary-fixed-dim: #c4c9dd;
+  --md-sys-color-on-secondary-fixed: #131a2c;
+  --md-sys-color-on-secondary-fixed-variant: #3e4659;
+
+  /* ---------------- tertiary ---------------- */
+  --md-sys-color-tertiary: #6b538c;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ede2ff;
+  --md-sys-color-on-tertiary-container: #251244;
+  --md-sys-color-tertiary-fixed: #ede2ff;
+  --md-sys-color-tertiary-fixed-dim: #d6bff7;
+  --md-sys-color-on-tertiary-fixed: #251244;
+  --md-sys-color-on-tertiary-fixed-variant: #523b72;
+
+  /* ---------------- error ---------------- */
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #93000a;
+
+  /* ---------------- surface ---------------- */
+  --md-sys-color-surface: #f5f6fa;
+  --md-sys-color-on-surface: #171923;
+  --md-sys-color-surface-variant: #e4e7f0;
+  --md-sys-color-on-surface-variant: #4a4e5c;
+  --md-sys-color-surface-dim: #dde0ea;
+  --md-sys-color-surface-bright: #ffffff;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f0f2f8;
+  --md-sys-color-surface-container: #ffffff;
+  --md-sys-color-surface-container-high: #e9ecf4;
+  --md-sys-color-surface-container-highest: #e1e5f0;
+  --md-sys-color-surface-tint: var(--md-sys-color-primary);
+
+  /* ---------------- outline / inverse / fixed ---------------- */
+  --md-sys-color-outline: #757988;
+  --md-sys-color-outline-variant: #d8dce8;
+  --md-sys-color-inverse-surface: #2b2e38;
+  --md-sys-color-inverse-on-surface: #f3f4f8;
+  --md-sys-color-scrim: rgba(14, 17, 23, 0.38);
+  --md-sys-color-shadow: #000000;
+}
+
+.dark {
+  --md-sys-color-primary: #b8c4ff;
+  --md-sys-color-on-primary: #10206d;
+  --md-sys-color-primary-container: #2b397a;
+  --md-sys-color-on-primary-container: #e0e4ff;
+  --md-sys-color-primary-fixed: #e0e4ff;
+  --md-sys-color-primary-fixed-dim: #b8c4ff;
+  --md-sys-color-on-primary-fixed: #09144b;
+  --md-sys-color-on-primary-fixed-variant: #2a3b9e;
+  --md-sys-color-inverse-primary: #4355b9;
+
+  --md-sys-color-secondary: #c4c9dd;
+  --md-sys-color-on-secondary: #283041;
+  --md-sys-color-secondary-container: #272d3c;
+  --md-sys-color-on-secondary-container: #e2e6f5;
+  --md-sys-color-secondary-fixed: #e6e9f8;
+  --md-sys-color-secondary-fixed-dim: #c4c9dd;
+  --md-sys-color-on-secondary-fixed: #131a2c;
+  --md-sys-color-on-secondary-fixed-variant: #3e4659;
+
+  --md-sys-color-tertiary: #d6bff7;
+  --md-sys-color-on-tertiary: #3a255a;
+  --md-sys-color-tertiary-container: #483369;
+  --md-sys-color-on-tertiary-container: #ede2ff;
+  --md-sys-color-tertiary-fixed: #ede2ff;
+  --md-sys-color-tertiary-fixed-dim: #d6bff7;
+  --md-sys-color-on-tertiary-fixed: #251244;
+  --md-sys-color-on-tertiary-fixed-variant: #523b72;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+
+  --md-sys-color-surface: #0e1117;
+  --md-sys-color-on-surface: #e6e8f0;
+  --md-sys-color-surface-variant: #2a2f3c;
+  --md-sys-color-on-surface-variant: #b3b8c7;
+  --md-sys-color-surface-dim: #0e1117;
+  --md-sys-color-surface-bright: #323846;
+  --md-sys-color-surface-container-lowest: #161a23;
+  --md-sys-color-surface-container-low: #1b202b;
+  --md-sys-color-surface-container: #1a1f29;
+  --md-sys-color-surface-container-high: #232936;
+  --md-sys-color-surface-container-highest: #2c3342;
+  --md-sys-color-surface-tint: var(--md-sys-color-primary);
+
+  --md-sys-color-outline: #8c91a1;
+  --md-sys-color-outline-variant: #2d3342;
+  --md-sys-color-inverse-surface: #e6e8f0;
+  --md-sys-color-inverse-on-surface: #1e222b;
+  --md-sys-color-scrim: rgba(2, 4, 10, 0.72);
+  --md-sys-color-shadow: #000000;
+}

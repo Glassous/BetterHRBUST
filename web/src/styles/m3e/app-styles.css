@@ -1,0 +1,159 @@
+/*
+ * 应用专属视觉规则（非 Material 3 组件）
+ *
+ * 课程动态配色、教学进程阶段色块与覆盖式滚动条都属于产品语义，
+ * 用 --course-h / --stage-h 注入色相，不参与 --md-sys-* 角色体系。
+ */
+
+/* ---------------- 课程动态配色（对齐 Android CourseColorPalette.kt） ----------------
+   色相由 courseColors.js 通过 CSS 变量 --course-h（0~360 无单位数字）注入，
+   每门课独占一个色相，颜色数量随课程数量增长，互不重复；
+   --course-h 为后备值 220（中性蓝），仅用于异常兜底。 */
+.course-card {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 70% 92%);
+  color: hsl(calc(var(--course-h, 220) * 1deg) 45% 26%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 60% 80% / 0.9);
+  box-shadow: none;
+}
+
+.course-card:hover {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 72% 89%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 60% 72%);
+}
+
+.dark .course-card {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 35% 20%);
+  color: hsl(calc(var(--course-h, 220) * 1deg) 55% 88%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 45% 60% / 0.35);
+  box-shadow: none;
+}
+
+.dark .course-card:hover {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 38% 24%);
+  border-color: hsl(calc(var(--course-h, 220) * 1deg) 48% 64% / 0.5);
+}
+
+.course-dot {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 65% 55%);
+}
+
+.dark .course-dot {
+  background-color: hsl(calc(var(--course-h, 220) * 1deg) 70% 64%);
+}
+
+/* ---------------- 教学进程阶段色块 ----------------
+   色相由 teachingProcessSymbols.js 通过 --stage-h 注入；
+   假期/常规教学/未收录走中性样式，避免与课程动态配色混淆。 */
+.stage-block {
+  background-color: hsl(calc(var(--stage-h, 214) * 1deg) 36% 88%);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.stage-block--break {
+  /* 假期要和轨道底色区分开，否则整段看不到 */
+  background-color: var(--app-color-on-surface-muted);
+  opacity: 0.26;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.stage-block--idle {
+  background-color: transparent;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.stage-block--unknown {
+  background-color: var(--app-color-warning-container);
+  border: 1px dashed var(--app-color-warning-border);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.dark .stage-block {
+  background-color: hsl(calc(var(--stage-h, 214) * 1deg) 24% 26%);
+}
+
+.dark .stage-block--break {
+  background-color: var(--app-color-on-surface-muted);
+  opacity: 0.45;
+}
+
+.dark .stage-block--idle {
+  background-color: transparent;
+}
+
+.dark .stage-block--unknown {
+  background-color: var(--app-color-warning-container);
+  border-color: var(--app-color-warning-border);
+}
+
+/* ---------------- 覆盖式滚动条 ----------------
+   隐藏原生滚动条，滑块绝对定位在内容内侧。 */
+.overlay-scroll,
+.sidebar-nav-scroll {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.overlay-scroll::-webkit-scrollbar,
+.sidebar-nav-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.ov-scroll-track {
+  position: absolute;
+  width: 8px;
+  z-index: 40;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized);
+}
+
+.ov-scroll-track.is-visible {
+  opacity: 1;
+}
+
+.ov-scroll-thumb {
+  position: absolute;
+  right: 2px;
+  width: 3px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: color-mix(in srgb, var(--md-sys-color-outline) 72%, transparent);
+  opacity: 0;
+  pointer-events: auto;
+  cursor: grab;
+  transition:
+    opacity 180ms var(--md-sys-motion-easing-emphasized),
+    width 150ms var(--md-sys-motion-easing-emphasized),
+    background-color 150ms var(--md-sys-motion-easing-emphasized);
+}
+
+/* 透明扩展命中区：滑块很细，但抓取范围足够宽 */
+.ov-scroll-thumb::after {
+  content: "";
+  position: absolute;
+  inset: -5px -6px;
+  border-radius: inherit;
+}
+
+/* 鼠标进入容器：淡淡显示 */
+.ov-scroll-track.is-visible.is-faint .ov-scroll-thumb {
+  opacity: 0.24;
+}
+
+/* 正在滚动 / 刚滚动过：清晰显示 */
+.ov-scroll-track.is-visible:not(.is-faint) .ov-scroll-thumb {
+  opacity: 0.56;
+}
+
+/* 鼠标真正放在滑块上或拖动：完全显示并略加粗 */
+.ov-scroll-thumb:hover,
+.ov-scroll-track.is-dragging .ov-scroll-thumb {
+  width: 4px;
+  opacity: 0.82;
+}
+
+.ov-scroll-track.is-dragging .ov-scroll-thumb {
+  cursor: grabbing;
+  background: var(--md-sys-color-primary);
+}

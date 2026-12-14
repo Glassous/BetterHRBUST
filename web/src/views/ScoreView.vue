@@ -2,24 +2,24 @@
   <div class="space-y-6">
     <!-- 未登录提示 -->
     <UiCard v-if="showLoginPrompt" class="py-12 text-center max-w-lg mx-auto">
-      <div class="w-14 h-14 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] flex items-center justify-center mx-auto mb-4">
+      <div class="w-14 h-14 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-4">
         <Icon name="score" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--ink-primary)] mb-1.5">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--ink-secondary)] mb-5">请登录哈理工教务在线以查询您的全部学期成绩与GPA分析</p>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">未登录教务系统</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以查询您的全部学期成绩与GPA分析</p>
       <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
     </UiCard>
 
     <template v-else>
       <!-- 数据口径概要 -->
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--ink-secondary)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)]">
         <div class="num-tabular">
-          共 <strong class="font-semibold text-[var(--ink-primary)]">{{ rawScores.length }}</strong> 条记录，
-          去重后 <strong class="font-semibold text-[var(--ink-primary)]">{{ stats.courseCount }}</strong> 门必修课
-          <span class="mx-2 text-[var(--border-strong)]">·</span>
-          <span class="text-[var(--ink-muted)]">{{ statsScopeNote }}</span>
+          共 <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ rawScores.length }}</strong> 条记录，
+          去重后 <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ stats.courseCount }}</strong> 门必修课
+          <span class="mx-2 text-[var(--md-sys-color-outline-variant)]">·</span>
+          <span class="text-[var(--app-color-on-surface-muted)]">{{ statsScopeNote }}</span>
         </div>
-        <div class="text-[var(--ink-muted)] num-tabular shrink-0">上次同步：{{ lastSyncText }}</div>
+        <div class="text-[var(--app-color-on-surface-muted)] num-tabular shrink-0">上次同步：{{ lastSyncText }}</div>
       </div>
 
       <!-- 顶部 4 栏关键指标（按主内容宽度重排，避免 AI 面板挤压） -->
@@ -44,17 +44,17 @@
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
-          <div class="text-[13px] font-medium text-[var(--ink-muted)]">加权平均分</div>
-          <div class="text-[34px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-2">{{ stats.weightedAvg.toFixed(1) }}</div>
-          <div class="text-[13px] text-[var(--sem-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.excellentRate }}%</div>
+          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">加权平均分</div>
+          <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">{{ stats.weightedAvg.toFixed(1) }}</div>
+          <div class="text-[13px] text-[var(--app-color-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.excellentRate }}%</div>
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
-          <div class="text-[13px] font-medium text-[var(--ink-muted)]">已获得学分 / 修读总学分</div>
-          <div class="text-[34px] leading-tight font-bold text-[var(--ink-primary)] num-tabular mt-2">
-            {{ stats.earnedCredits }} <span class="text-sm font-normal text-[var(--ink-muted)]">/ {{ stats.totalCredits }}</span>
+          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">已获得学分 / 修读总学分</div>
+          <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">
+            {{ stats.earnedCredits }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ stats.totalCredits }}</span>
           </div>
-          <div class="text-[12.5px] text-[var(--ink-muted)] mt-2 leading-snug">{{ earnedCreditsNote }}</div>
+          <div class="text-[12.5px] text-[var(--app-color-on-surface-muted)] mt-2 leading-snug">{{ earnedCreditsNote }}</div>
         </UiBentoCard>
 
         <UiBentoCard
@@ -64,16 +64,16 @@
           decor-position="bottom-right"
           :decor-size="88"
         >
-          <div class="text-[13px] font-medium" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--ink-muted)]'">不及格课程门数</div>
+          <div class="text-[13px] font-medium" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--app-color-on-surface-muted)]'">不及格课程门数</div>
           <div
             :class="[
               'text-[34px] leading-tight font-bold num-tabular mt-2',
-              stats.failedCount > 0 ? '' : 'text-[var(--ink-primary)]'
+              stats.failedCount > 0 ? '' : 'text-[var(--md-sys-color-on-surface)]'
             ]"
           >
             {{ stats.failedCount }}
           </div>
-          <div class="text-[13px] mt-2 num-tabular" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--ink-muted)]'">
+          <div class="text-[13px] mt-2 num-tabular" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--app-color-on-surface-muted)]'">
             累计挂科 {{ stats.failedCredits }} 学分
           </div>
         </UiBentoCard>
@@ -82,23 +82,23 @@
       <!-- 特色学业算法：横向无叠框三栏索引 -->
       <UiCard title="特色学业算法（哈理工口径）" bodyClass="p-0">
         <template #header-action>
-          <span class="text-[13px] text-[var(--ink-muted)]">门槛以学校教务处当期文件为准</span>
+          <span class="text-[13px] text-[var(--app-color-on-surface-muted)]">门槛以学校教务处当期文件为准</span>
         </template>
 
         <div class="score-algo-grid grid gap-4 p-4 sm:p-5">
           <!-- ① 学位证算法 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--ink-primary)]">学位证算法</span>
+              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">学位证算法</span>
               <UiBadge size="sm" :variant="stats.degree.qualified ? 'success' : 'warning'">
                 {{ stats.degree.qualified ? '达标' : '未达标' }}
               </UiBadge>
             </div>
-            <div class="text-[28px] leading-tight font-bold text-[var(--ink-primary)] num-tabular">{{ stats.degree.gpa.toFixed(2) }}</div>
-            <div class="text-[13px] text-[var(--ink-secondary)] leading-relaxed num-tabular">
+            <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">{{ stats.degree.gpa.toFixed(2) }}</div>
+            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed num-tabular">
               学业课 + E 类最高一门 + 剩余 A–E 类最高一门，门槛 {{ stats.degree.threshold.toFixed(1) }}
             </div>
-            <div class="text-[13px]" :class="stats.degree.allPassed ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'">
+            <div class="text-[13px]" :class="stats.degree.allPassed ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'">
               0 学分及其余通识选修不参与加权
             </div>
             <div class="pt-1">
@@ -107,28 +107,28 @@
           </div>
 
           <!-- ② 推免资格自检 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--ink-primary)]">推免资格自检</span>
+              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">推免资格自检</span>
               <UiBadge size="sm" :variant="stats.recommend.retakeWithinLimit ? 'success' : 'warning'">
                 {{ stats.recommend.retakeWithinLimit ? '良好' : '超过上限' }}
               </UiBadge>
             </div>
-            <div class="text-[28px] leading-tight font-bold text-[var(--ink-primary)] num-tabular">
-              {{ stats.recommend.retakeCount }} <span class="text-sm font-normal text-[var(--ink-muted)]">/ {{ stats.recommend.retakeLimit }}</span>
+            <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">
+              {{ stats.recommend.retakeCount }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ stats.recommend.retakeLimit }}</span>
             </div>
-            <div class="text-[13px] text-[var(--ink-secondary)] leading-relaxed num-tabular">
+            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed num-tabular">
               仅统计必修课的补考 + 重修累计门数，上限 {{ stats.recommend.retakeLimit }} 门
             </div>
-            <div class="text-[13px]" :class="stats.recommend.courseCount === 0 ? 'text-[var(--ink-muted)]' : stats.recommend.allPassed ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'">
+            <div class="text-[13px]" :class="stats.recommend.courseCount === 0 ? 'text-[var(--app-color-on-surface-muted)]' : stats.recommend.allPassed ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'">
               {{ stats.recommend.courseCount === 0 ? '暂无必修成绩记录' : stats.recommend.allPassed ? '必修课成绩全部合格' : '存在不合格的必修课' }}
             </div>
           </div>
 
           <!-- ③ 学业风险预警 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
+          <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--ink-primary)]">学业风险预警</span>
+              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">学业风险预警</span>
               <UiBadge
                 size="sm"
                 :variant="stats.risk.level === 'none' ? 'success' : 'danger'"
@@ -138,11 +138,11 @@
             </div>
             <div
               class="text-[28px] leading-tight font-bold num-tabular"
-              :class="stats.risk.level === 'none' ? 'text-[var(--ink-primary)]' : 'text-[var(--sem-danger)]'"
+              :class="stats.risk.level === 'none' ? 'text-[var(--md-sys-color-on-surface)]' : 'text-[var(--app-color-danger)]'"
             >
-              {{ stats.risk.failedCredits }} <span class="text-sm font-normal text-[var(--ink-muted)]">学分</span>
+              {{ stats.risk.failedCredits }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">学分</span>
             </div>
-            <div class="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
               {{ stats.risk.description }}
             </div>
           </div>
@@ -154,20 +154,20 @@
         <!-- 各学期 GPA 走向趋势（可交互探查点位） -->
         <UiCard title="各学期 GPA 走向趋势（五分制 · 仅必修课）">
           <template v-if="activeTrendPoint" #header-action>
-            <div class="text-[13px] text-[var(--ink-secondary)] num-tabular bg-[var(--bg-subtle)] px-3 py-1 rounded-full border border-[var(--border-hairline)]">
-              {{ activeTrendPoint.label }} · GPA <strong class="text-[var(--accent)] font-semibold">{{ activeTrendPoint.val }}</strong>（{{ activeTrendPoint.count }} 门 / {{ activeTrendPoint.credits }} 学分）
+            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] num-tabular bg-[var(--md-sys-color-surface-container-low)] px-3 py-1 rounded-full border border-[var(--app-color-outline-hairline)]">
+              {{ activeTrendPoint.label }} · GPA <strong class="text-[var(--md-sys-color-primary)] font-semibold">{{ activeTrendPoint.val }}</strong>（{{ activeTrendPoint.count }} 门 / {{ activeTrendPoint.credits }} 学分）
             </div>
           </template>
 
-          <div v-if="trendPoints.length === 0" class="h-52 flex items-center justify-center text-[13px] text-[var(--ink-muted)]">
+          <div v-if="trendPoints.length === 0" class="h-52 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
             暂无足够的学期数据生成走势曲线
           </div>
           <div v-else class="h-58 w-full flex flex-col justify-end">
             <svg class="w-full h-50 overflow-visible" viewBox="0 0 540 180">
               <defs>
                 <linearGradient id="gpaAreaFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24" />
-                  <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01" />
+                  <stop offset="0%" stop-color="var(--md-sys-color-primary)" stop-opacity="0.24" />
+                  <stop offset="100%" stop-color="var(--md-sys-color-primary)" stop-opacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -178,10 +178,10 @@
                   :y1="tick.y"
                   x2="516"
                   :y2="tick.y"
-                  stroke="var(--border-hairline)"
+                  stroke="var(--app-color-outline-hairline)"
                   :stroke-dasharray="tick.label === '1.0' ? undefined : '4 4'"
                 />
-                <text x="36" :y="tick.y + 4" text-anchor="end" class="text-xs num-tabular" fill="var(--ink-muted)">{{ tick.label }}</text>
+                <text x="36" :y="tick.y + 4" text-anchor="end" class="text-xs num-tabular" fill="var(--app-color-on-surface-muted)">{{ tick.label }}</text>
               </g>
 
               <!-- 面积填充 -->
@@ -198,7 +198,7 @@
                 class="chart-line-draw"
                 :points="trendPolyline"
                 fill="none"
-                stroke="var(--accent)"
+                stroke="var(--md-sys-color-primary)"
                 stroke-width="2.75"
                 stroke-linecap="round"
                 stroke-linejoin="round"
@@ -221,14 +221,14 @@
                   :cx="p.x"
                   :cy="p.y"
                   r="11"
-                  fill="var(--accent-soft)"
+                  fill="var(--app-color-primary-soft)"
                 />
                 <circle
                   :cx="p.x"
                   :cy="p.y"
                   :r="activeTrendIndex === i ? 6 : 4.5"
-                  fill="var(--bg-surface)"
-                  stroke="var(--accent)"
+                  fill="var(--app-color-card-surface)"
+                  stroke="var(--md-sys-color-primary)"
                   :stroke-width="activeTrendIndex === i ? 3 : 2.25"
                   class="transition-all duration-150"
                 />
@@ -237,11 +237,11 @@
                   :y="p.y - 13"
                   text-anchor="middle"
                   class="text-xs font-semibold num-tabular transition-colors duration-150"
-                  :fill="activeTrendIndex === i ? 'var(--accent)' : 'var(--ink-primary)'"
+                  :fill="activeTrendIndex === i ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-on-surface)'"
                 >
                   {{ p.val }}
                 </text>
-                <text :x="p.x" y="168" text-anchor="middle" class="text-xs num-tabular" fill="var(--ink-muted)">
+                <text :x="p.x" y="168" text-anchor="middle" class="text-xs num-tabular" fill="var(--app-color-on-surface-muted)">
                   {{ p.label }}
                 </text>
               </g>
@@ -254,10 +254,10 @@
           <div class="h-58 flex flex-col justify-center space-y-4">
             <div v-for="seg in distribution" :key="seg.label">
               <div class="flex justify-between text-[13px] mb-1.5">
-                <span class="text-[var(--ink-secondary)] font-medium">{{ seg.label }}</span>
-                <span class="text-[var(--ink-primary)] font-semibold num-tabular">{{ seg.count }} 门 ({{ seg.percent }}%)</span>
+                <span class="text-[var(--md-sys-color-on-surface-variant)] font-medium">{{ seg.label }}</span>
+                <span class="text-[var(--md-sys-color-on-surface)] font-semibold num-tabular">{{ seg.count }} 门 ({{ seg.percent }}%)</span>
               </div>
-              <div class="w-full h-2.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+              <div class="w-full h-2.5 rounded-full bg-[var(--md-sys-color-surface-container-low)] overflow-hidden">
                 <div
                   class="h-full rounded-full transition-[width] duration-500 ease-out"
                   :class="seg.colorClass"
@@ -287,7 +287,7 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <span class="text-[13px] text-[var(--ink-muted)] shrink-0">学期：</span>
+              <span class="text-[13px] text-[var(--app-color-on-surface-muted)] shrink-0">学期：</span>
               <UiSelect
                 v-model="selectedSemester"
                 :items="semesterItems"
@@ -327,16 +327,16 @@
         tabindex="0"
         role="region"
         aria-label="课程成绩表"
-        class="deferred-section rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] overflow-x-auto"
+        class="deferred-section rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] overflow-x-auto"
       >
-        <div v-if="syncing && scores.length === 0" class="p-12 text-center text-[13px] text-[var(--ink-muted)]">
-          <Icon name="refresh" customClass="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--md-primary)]" />
+        <div v-if="syncing && scores.length === 0" class="p-12 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+          <UiLoadingIndicator size="md" customClass="mx-auto mb-2 text-[var(--md-sys-color-primary)]" />
           正在拉取教务成绩单...
         </div>
         <table v-else class="w-full min-w-[1040px] text-left border-collapse text-[13px]">
           <caption class="sr-only">课程成绩明细表</caption>
           <thead>
-            <tr class="border-b border-[var(--border-hairline)] bg-[var(--md-surface-container)] text-[var(--ink-secondary)] font-semibold">
+            <tr class="border-b border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] font-semibold">
               <th scope="col" class="whitespace-nowrap p-4 pl-6">学年 / 学期</th>
               <th scope="col" class="whitespace-nowrap p-4">课程代码</th>
               <th scope="col" class="whitespace-nowrap p-4">课程名称</th>
@@ -345,33 +345,33 @@
               <th scope="col" class="whitespace-nowrap p-4 text-center">绩点</th>
               <th scope="col" class="whitespace-nowrap p-4">属性</th>
               <th scope="col" class="whitespace-nowrap p-4">考试性质</th>
-              <th scope="col" class="whitespace-nowrap p-4 pr-6 text-right font-semibold text-[var(--ink-primary)]">总评成绩</th>
+              <th scope="col" class="whitespace-nowrap p-4 pr-6 text-right font-semibold text-[var(--md-sys-color-on-surface)]">总评成绩</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[var(--border-hairline)]">
+          <tbody class="divide-y divide-[var(--app-color-outline-hairline)]">
             <tr
               v-for="row in filteredScores"
               :key="row.rowKey"
-              class="hover:bg-[var(--bg-subtle)]/55 transition-colors"
+              class="hover:bg-[var(--md-sys-color-surface-container-low)]/55 transition-colors"
             >
-              <td class="p-4 pl-6 text-[var(--ink-secondary)] whitespace-nowrap num-tabular">
+              <td class="p-4 pl-6 text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap num-tabular">
                 <div>{{ row.year }} ({{ row.term }})</div>
-                <div v-if="row.recordCount > 1" class="text-xs text-[var(--ink-muted)] mt-0.5">
+                <div v-if="row.recordCount > 1" class="text-xs text-[var(--app-color-on-surface-muted)] mt-0.5">
                   共 {{ row.recordCount }} 次记录 · 已合并
                 </div>
               </td>
-              <td class="p-4 font-mono text-[var(--ink-secondary)] num-tabular">{{ row.courseId }}</td>
-              <td class="p-4 text-sm font-medium text-[var(--ink-primary)]">
+              <td class="p-4 font-mono text-[var(--md-sys-color-on-surface-variant)] num-tabular">{{ row.courseId }}</td>
+              <td class="p-4 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
                 {{ row.courseName }}
                 <UiBadge v-if="row.isRetake" size="sm" variant="outline" class="ml-1.5">补考/重修</UiBadge>
               </td>
-              <td class="p-4 text-[var(--ink-secondary)]">{{ row.courseGroup || '—' }}</td>
-              <td class="p-4 text-center font-medium num-tabular text-[var(--ink-primary)]">{{ row.credit }}</td>
-              <td class="p-4 text-center font-mono num-tabular text-[var(--ink-secondary)]">{{ row.gradePoint.toFixed(1) }}</td>
+              <td class="p-4 text-[var(--md-sys-color-on-surface-variant)]">{{ row.courseGroup || '—' }}</td>
+              <td class="p-4 text-center font-medium num-tabular text-[var(--md-sys-color-on-surface)]">{{ row.credit }}</td>
+              <td class="p-4 text-center font-mono num-tabular text-[var(--md-sys-color-on-surface-variant)]">{{ row.gradePoint.toFixed(1) }}</td>
               <td class="p-4">
                 <UiBadge size="sm" :variant="isRequired(row.property) ? 'default' : 'outline'">{{ row.property }}</UiBadge>
               </td>
-              <td class="p-4 text-[var(--ink-secondary)] whitespace-nowrap">{{ row.examType }}</td>
+              <td class="p-4 text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap">{{ row.examType }}</td>
               <td class="p-4 pr-6 text-right whitespace-nowrap">
                 <span
                   :class="[
@@ -384,7 +384,7 @@
               </td>
             </tr>
             <tr v-if="filteredScores.length === 0">
-              <td colspan="9" class="p-10 text-center text-[13px] text-[var(--ink-muted)]">
+              <td colspan="9" class="p-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
                 未找到匹配的课程成绩记录
               </td>
             </tr>
@@ -397,6 +397,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import GpaCalculationHelp from '@/components/GpaCalculationHelp.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
@@ -526,11 +527,11 @@ const distribution = computed(() => {
   });
 
   return [
-    { label: '90分及以上 (优秀)', count: segs['90分及以上 (优秀)'], percent: Math.round((segs['90分及以上 (优秀)'] / total) * 100), colorClass: 'bg-[var(--accent)]' },
-    { label: '80-89分 (良好)', count: segs['80-89分 (良好)'], percent: Math.round((segs['80-89分 (良好)'] / total) * 100), colorClass: 'bg-[var(--accent)]/75' },
-    { label: '70-79分 (中等)', count: segs['70-79分 (中等)'], percent: Math.round((segs['70-79分 (中等)'] / total) * 100), colorClass: 'bg-[var(--accent)]/50' },
-    { label: '60-69分 (及格)', count: segs['60-69分 (及格)'], percent: Math.round((segs['60-69分 (及格)'] / total) * 100), colorClass: 'bg-[var(--ink-muted)]/55' },
-    { label: '60分以下 (不及格)', count: segs['60分以下 (不及格)'], percent: Math.round((segs['60分以下 (不及格)'] / total) * 100), colorClass: 'bg-[var(--sem-danger)]' }
+    { label: '90分及以上 (优秀)', count: segs['90分及以上 (优秀)'], percent: Math.round((segs['90分及以上 (优秀)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]' },
+    { label: '80-89分 (良好)', count: segs['80-89分 (良好)'], percent: Math.round((segs['80-89分 (良好)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/75' },
+    { label: '70-79分 (中等)', count: segs['70-79分 (中等)'], percent: Math.round((segs['70-79分 (中等)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/50' },
+    { label: '60-69分 (及格)', count: segs['60-69分 (及格)'], percent: Math.round((segs['60-69分 (及格)'] / total) * 100), colorClass: 'bg-[var(--app-color-on-surface-muted)]/55' },
+    { label: '60分以下 (不及格)', count: segs['60分以下 (不及格)'], percent: Math.round((segs['60分以下 (不及格)'] / total) * 100), colorClass: 'bg-[var(--app-color-danger)]' }
   ];
 });
 
@@ -577,14 +578,14 @@ const filteredScores = computed(() => {
 function getScoreClass(score) {
   const n = parseFloat(score);
   if (!isNaN(n)) {
-    if (n >= 90) return 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]';
-    if (n >= 80) return 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]';
-    if (n >= 70) return 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]';
-    return 'bg-[var(--sem-danger-soft)] text-rose-600 dark:text-rose-400';
+    if (n >= 90) return 'bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] border border-[var(--app-color-primary-border)]';
+    if (n >= 80) return 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
+    if (n >= 70) return 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]';
+    return 'bg-[var(--app-color-danger-container)] text-rose-600 dark:text-rose-400';
   }
-  if (score === '优秀' || score === '优') return 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]';
-  if (score === '良好' || score === '良') return 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]';
-  if (score === '中等' || score === '中') return 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]';
-  return 'bg-[var(--sem-danger-soft)] text-rose-600 dark:text-rose-400';
+  if (score === '优秀' || score === '优') return 'bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] border border-[var(--app-color-primary-border)]';
+  if (score === '良好' || score === '良') return 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
+  if (score === '中等' || score === '中') return 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]';
+  return 'bg-[var(--app-color-danger-container)] text-rose-600 dark:text-rose-400';
 }
 </script>

@@ -15,17 +15,17 @@
       <template #header-action>
         <UiButton variant="ghost" size="sm" @click="clearSearch">清除</UiButton>
       </template>
-      <div v-if="state.search.loading" class="py-8 text-center text-[13px] text-[var(--ink-muted)]">
+      <div v-if="state.search.loading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         正在检索教务处公告…
       </div>
       <div v-else-if="state.search.error" class="py-6 text-center space-y-3">
-        <p class="text-[13px] text-[var(--ink-muted)]">{{ state.search.error }}</p>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ state.search.error }}</p>
         <UiButton variant="outline" size="sm" @click="onSearch(state.search.keyword)">重试</UiButton>
       </div>
-      <div v-else-if="state.search.items.length === 0" class="py-8 text-center text-[13px] text-[var(--ink-muted)]">
+      <div v-else-if="state.search.items.length === 0" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         未找到匹配的公告，试试更短的关键词。
       </div>
-      <div v-else class="divide-y divide-[var(--border-hairline)]">
+      <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
         <button
           v-for="item in state.search.items"
           :key="item.articleId"
@@ -34,12 +34,12 @@
           @click="openArticle(item)"
         >
           <span class="min-w-0 flex-1">
-            <span class="block text-[13.5px] leading-6 text-[var(--ink-primary)] group-hover:text-[var(--accent)] line-clamp-2">
+            <span class="block text-[13.5px] leading-6 text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] line-clamp-2">
               {{ item.title }}
             </span>
-            <span v-if="item.column" class="mt-1 block text-[12px] text-[var(--ink-muted)]">{{ item.column }}</span>
+            <span v-if="item.column" class="mt-1 block text-[12px] text-[var(--app-color-on-surface-muted)]">{{ item.column }}</span>
           </span>
-          <span class="text-[12px] font-mono num-tabular text-[var(--ink-muted)] pt-0.5">{{ item.date }}</span>
+          <span class="text-[12px] font-mono num-tabular text-[var(--app-color-on-surface-muted)] pt-0.5">{{ item.date }}</span>
         </button>
       </div>
     </UiCard>
@@ -73,16 +73,21 @@
         <section id="portal-downloads" class="space-y-3">
           <div class="flex items-end justify-between gap-3 px-1">
             <div>
-              <h2 class="text-[17px] font-semibold tracking-tight text-[var(--ink-primary)]">资料下载</h2>
-              <p class="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">按用途分区，附件直接取自教务处官网</p>
+              <h2 class="text-[17px] font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">资料下载</h2>
+              <p class="mt-0.5 text-[12.5px] text-[var(--app-color-on-surface-muted)]">按用途分区，附件直接取自教务处官网</p>
             </div>
           </div>
 
           <div v-if="state.downloads.loading" class="grid sm:grid-cols-2 gap-3">
-            <div v-for="i in 4" :key="i" class="h-[148px] rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] animate-pulse" />
+            <UiSkeleton
+              v-for="i in 4"
+              :key="i"
+              height="148px"
+              radius="var(--md-sys-shape-corner-extra-large)"
+            />
           </div>
-          <div v-else-if="state.downloads.error" class="rounded-[var(--shape-xl)] bg-[var(--md-surface-container-low)] p-6 text-center space-y-3">
-            <p class="text-[13px] text-[var(--ink-muted)]">{{ state.downloads.error }}</p>
+          <div v-else-if="state.downloads.error" class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] p-6 text-center space-y-3">
+            <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ state.downloads.error }}</p>
             <UiButton variant="outline" size="sm" @click="loadAll">重新加载</UiButton>
           </div>
           <UiWaterfall v-else :max-cols="2" gap-class="gap-3.5">
@@ -97,11 +102,11 @@
                 v-for="item in group.items"
                 :key="item.articleId"
                 type="button"
-                class="w-full text-left px-4 py-2.5 flex items-start gap-2.5 group cursor-pointer hover:bg-[var(--bg-subtle)]/55 transition-colors"
+                class="w-full text-left px-4 py-2.5 flex items-start gap-2.5 group cursor-pointer hover:bg-[var(--md-sys-color-surface-container-low)]/55 transition-colors"
                 @click="openArticle(item)"
               >
-                <Icon name="file-text" customClass="w-3.5 h-3.5 mt-1 shrink-0 text-[var(--ink-muted)]" />
-                <span class="min-w-0 flex-1 text-[12.5px] leading-5 text-[var(--ink-secondary)] group-hover:text-[var(--accent)] line-clamp-2">
+                <Icon name="file-text" customClass="w-3.5 h-3.5 mt-1 shrink-0 text-[var(--app-color-on-surface-muted)]" />
+                <span class="min-w-0 flex-1 text-[12.5px] leading-5 text-[var(--md-sys-color-on-surface-variant)] group-hover:text-[var(--md-sys-color-primary)] line-clamp-2">
                   {{ item.title }}
                 </span>
               </button>
@@ -172,12 +177,12 @@
 
         <UiCard title="教务处处长信箱" subtitle="对教学工作有建议或意见，可直接来信">
           <div class="space-y-3">
-            <p class="text-[12.5px] leading-6 text-[var(--ink-secondary)]">
+            <p class="text-[12.5px] leading-6 text-[var(--md-sys-color-on-surface-variant)]">
               教务处会尽快答复，或将问题转交上级部门处理。来信可实名也可匿名。
             </p>
             <div class="mailbox-row">
-              <Icon name="mail" customClass="w-4 h-4 shrink-0 text-[var(--ink-muted)]" />
-              <code class="flex-1 min-w-0 truncate text-[12.5px] text-[var(--ink-primary)]">{{ mailbox }}</code>
+              <Icon name="mail" customClass="w-4 h-4 shrink-0 text-[var(--app-color-on-surface-muted)]" />
+              <code class="flex-1 min-w-0 truncate text-[12.5px] text-[var(--md-sys-color-on-surface)]">{{ mailbox }}</code>
               <button type="button" class="mailbox-copy" @click="copyMailbox">
                 {{ copied ? '已复制' : '复制' }}
               </button>
@@ -191,7 +196,7 @@
       </div>
     </div>
 
-    <p class="px-1 pt-1 text-[11.5px] leading-5 text-[var(--ink-muted)]">
+    <p class="px-1 pt-1 text-[11.5px] leading-5 text-[var(--app-color-on-surface-muted)]">
       信息来自哈尔滨理工大学教务处官网（jwzx.hrbust.edu.cn），以官网为准。门户内容为公开信息，未登录也可查看。
     </p>
 
@@ -214,6 +219,7 @@ import PortalArticleModal from '@/components/portal/PortalArticleModal.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiWaterfall from '@/components/ui/UiWaterfall.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { usePortalData } from '@/composables/usePortalData.js';
 import { useSession } from '@/composables/useSession.js';
@@ -379,25 +385,25 @@ async function copyMailbox() {
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 0.65rem;
-  border-radius: var(--shape-md);
-  border: 1px solid var(--border-hairline);
-  background: var(--md-surface-container-high);
+  border-radius: var(--md-sys-shape-corner-medium);
+  border: 1px solid var(--app-color-outline-hairline);
+  background: var(--md-sys-color-surface-container-high);
 }
 
 .mailbox-copy {
   padding: 0.2rem 0.55rem;
   border-radius: 9999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  color: var(--ink-secondary);
+  border: 1px solid var(--app-color-outline-hairline);
+  background: var(--app-color-card-surface);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 11.5px;
   cursor: pointer;
   transition: background 160ms ease, color 160ms ease;
 }
 
 .mailbox-copy:hover {
-  background: var(--md-surface-container-lowest);
-  color: var(--accent);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
 }
 
 .mailbox-link {
@@ -405,7 +411,7 @@ async function copyMailbox() {
   align-items: center;
   gap: 0.35rem;
   font-size: 12.5px;
-  color: var(--accent);
+  color: var(--md-sys-color-primary);
 }
 
 .mailbox-link:hover {

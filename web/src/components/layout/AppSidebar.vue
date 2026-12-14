@@ -1,24 +1,24 @@
 <template>
   <aside
     :class="[
-      'h-screen flex flex-col bg-[var(--md-surface-container-low)] select-none overflow-hidden',
+      'h-screen flex flex-col bg-[var(--md-sys-color-surface-container-low)] select-none overflow-hidden',
       // Desktop layout：主区域自己滚动（见 AppLayout 的 main），侧栏和页面同高即可。
       // 不要再加 sticky 偏移——外层 flex 行本身是 sticky 的滚动容器（overflow-hidden）。
       // top/bottom 必须显式归零：v-overlay-scroll 会给滚动容器的父元素（也就是这里）
       // 注入内联 position: relative，下面移动端的 top-0 / bottom-0 会因此生效。
-      'lg:static lg:top-auto lg:bottom-auto lg:left-auto lg:shrink-0 lg:z-30 lg:rounded-r-[var(--shape-xxl)]',
+      'lg:static lg:top-auto lg:bottom-auto lg:left-auto lg:shrink-0 lg:z-30 lg:rounded-r-[var(--md-sys-shape-corner-extra-large-increased)]',
       'lg:transition-[width,background-color] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)]',
-      isCollapsedState ? 'lg:w-[76px]' : 'lg:w-[272px]',
+      isCollapsedState ? 'lg:w-[80px]' : 'lg:w-[288px]',
       // Mobile / Responsive overlay layout
-      'fixed top-0 bottom-0 left-0 z-50 w-[272px] rounded-r-[var(--shape-xxl)] transition-transform duration-300 ease-out',
-      mobileOpen ? 'translate-x-0 shadow-[var(--shadow-float)] lg:shadow-none' : '-translate-x-full lg:translate-x-0'
+      'fixed top-0 bottom-0 left-0 z-50 w-[288px] rounded-r-[var(--md-sys-shape-corner-extra-large-increased)] transition-transform duration-300 ease-out',
+      mobileOpen ? 'translate-x-0 shadow-[var(--md-sys-elevation-level3)] lg:shadow-none' : '-translate-x-full lg:translate-x-0'
     ]"
   >
     <!-- Brand / Header -->
     <div class="h-[72px] flex items-center px-4 overflow-hidden shrink-0">
       <div class="flex items-center min-w-0">
         <div class="w-11 h-11 flex items-center justify-center shrink-0">
-          <div class="w-10 h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-[var(--md-surface-container-high)]">
+          <div class="w-10 h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-[var(--md-sys-color-surface-container-high)]">
             <img
               :src="logoUrl"
               alt="HRBUST"
@@ -32,10 +32,10 @@
             isCollapsedState ? 'opacity-0' : 'opacity-100'
           ]"
         >
-          <div class="font-semibold text-[15px] leading-tight text-[var(--ink-primary)] tracking-tight truncate">
+          <div class="font-semibold text-[15px] leading-tight text-[var(--md-sys-color-on-surface)] tracking-tight truncate">
             BetterHRBUST
           </div>
-          <div class="text-[11px] text-[var(--ink-muted)] truncate mt-0.5">哈理工教务在线</div>
+          <div class="text-[11px] text-[var(--app-color-on-surface-muted)] truncate mt-0.5">哈理工教务在线</div>
         </div>
       </div>
     </div>
@@ -59,14 +59,14 @@
         <span
           v-if="hoverIndex >= 0 && hoverIndex !== activeIndex"
           aria-hidden="true"
-          class="pointer-events-none absolute z-0 h-12 rounded-[var(--shape-full)] bg-[var(--md-surface-container-high)] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)]"
+          class="pointer-events-none absolute z-0 h-12 rounded-[var(--md-sys-shape-corner-full)] bg-[var(--md-sys-color-surface-container-high)] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)]"
           :class="isCollapsedState ? 'left-3.5 right-3.5' : 'left-3 right-3'"
           :style="{ transform: `translateY(${hoverTop}px)` }"
         />
         <span
           v-if="pillReady && activeIndex >= 0"
           aria-hidden="true"
-          class="pointer-events-none absolute z-0 h-12 rounded-[var(--shape-full)] bg-[var(--md-primary-container)]"
+          class="pointer-events-none absolute z-0 h-12 rounded-[var(--md-sys-shape-corner-full)] bg-[var(--md-sys-color-secondary-container)]"
           :class="[
             isCollapsedState ? 'left-3.5 right-3.5' : 'left-3 right-3',
             pillTracking ? '' : 'transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0,0,1)]'
@@ -88,7 +88,7 @@
           ]"
         >
           <span
-            class="text-[11px] font-semibold tracking-[0.08em] uppercase text-[var(--ink-muted)] whitespace-nowrap overflow-hidden truncate"
+            class="text-[11px] font-semibold tracking-[0.08em] uppercase text-[var(--app-color-on-surface-muted)] whitespace-nowrap overflow-hidden truncate"
           >
             {{ group.title }}
           </span>
@@ -102,10 +102,10 @@
             :aria-label="isCollapsedState ? item.label : undefined"
             :aria-current="activeTab === item.id ? 'page' : undefined"
             :class="[
-              'relative w-full h-12 flex items-center rounded-[var(--shape-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98] transition-colors duration-150',
+              'relative w-full h-12 flex items-center rounded-[var(--md-sys-shape-corner-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98] transition-colors duration-150',
               activeTab === item.id
-                ? 'text-[var(--md-on-primary-container)] font-semibold'
-                : 'text-[var(--ink-secondary)] font-medium hover:text-[var(--ink-primary)]'
+                ? 'text-[var(--md-sys-color-on-secondary-container)] font-medium'
+                : 'text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]'
             ]"
             @click="$emit('update:activeTab', item.id)"
             @mouseenter="onItemEnter(item, $event)"
@@ -146,10 +146,10 @@
           class="pointer-events-auto absolute right-0 rounded-full cursor-grab active:cursor-grabbing transition-[width,opacity,background-color] duration-150"
           :class="[
             navScroll.dragging
-              ? 'w-[4px] opacity-85 bg-[var(--md-primary)]'
+              ? 'w-[4px] opacity-85 bg-[var(--md-sys-color-primary)]'
               : navScroll.active
-                ? 'w-[3px] opacity-55 bg-[var(--md-outline)] hover:w-[4px] hover:opacity-80'
-                : 'w-[3px] opacity-25 bg-[var(--md-outline)] hover:w-[4px] hover:opacity-75'
+                ? 'w-[3px] opacity-55 bg-[var(--md-sys-color-outline)] hover:w-[4px] hover:opacity-80'
+                : 'w-[3px] opacity-25 bg-[var(--md-sys-color-outline)] hover:w-[4px] hover:opacity-75'
           ]"
           :style="{ top: `${navScroll.top}px`, height: `${navScroll.height}px` }"
           @pointerdown.prevent="onThumbDown"
@@ -161,7 +161,7 @@
     <div class="p-3 shrink-0 flex items-center gap-1.5 overflow-hidden">
       <button
         type="button"
-        class="flex-1 min-w-0 h-[56px] px-1.5 flex items-center text-left rounded-[var(--shape-full)] cursor-pointer hover:bg-[var(--md-surface-container)] transition-colors duration-150 active:scale-[0.98] select-none overflow-hidden group"
+        class="flex-1 min-w-0 h-[56px] px-1.5 flex items-center text-left rounded-[var(--md-sys-shape-corner-full)] cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] transition-colors duration-150 active:scale-[0.98] select-none overflow-hidden group"
         :title="isLoggedIn ? '已登录 · 点击可切换账号或重新认证' : '登录教务在线'"
         @click="openLoginModal()"
       >
@@ -183,10 +183,10 @@
           ]"
           :aria-hidden="isCollapsedState ? 'true' : undefined"
         >
-          <div class="text-[13px] font-semibold text-[var(--ink-primary)] truncate">
+          <div class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)] truncate">
             {{ isLoggedIn ? (userProfile.realName || '已登录') : '未登录' }}
           </div>
-          <div class="text-[11px] text-[var(--ink-muted)] num-tabular truncate mt-0.5">
+          <div class="text-[11px] text-[var(--app-color-on-surface-muted)] num-tabular truncate mt-0.5">
             {{ isLoggedIn ? (userProfile.studentNumber || studentNumber) : '点击登录教务' }}
           </div>
         </div>
@@ -203,7 +203,7 @@
         :class="[
           isCollapsedState ? 'max-w-0 opacity-0' : 'max-w-[40px] opacity-100',
           aiOpen
-            ? 'ring-2 ring-[var(--md-primary)] ring-offset-2 ring-offset-[var(--md-surface-container-low)]'
+            ? 'ring-2 ring-[var(--md-sys-color-primary)] ring-offset-2 ring-offset-[var(--md-sys-color-surface-container-low)]'
             : 'hover:scale-105'
         ]"
         @click="handleAiToggle"
@@ -220,7 +220,7 @@
         :style="tooltipStyle"
         aria-hidden="true"
       >
-        <div class="-translate-y-1/2 whitespace-nowrap rounded-[var(--shape-md)] bg-[var(--md-inverse-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--md-inverse-on-surface)] shadow-[var(--shadow-float)]">
+        <div class="-translate-y-1/2 whitespace-nowrap rounded-[var(--md-sys-shape-corner-extra-small)] bg-[var(--md-sys-color-inverse-surface)] px-2 py-1 text-[11px] leading-4 font-medium tracking-[0.5px] text-[var(--md-sys-color-inverse-on-surface)] shadow-[var(--md-sys-elevation-level1)]">
           {{ tooltip.label }}
         </div>
       </div>

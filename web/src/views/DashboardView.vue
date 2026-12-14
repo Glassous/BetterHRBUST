@@ -2,23 +2,23 @@
   <div class="space-y-5 sm:space-y-6">
     <!-- 初始认证探测中：MD3E Tonal 骨架屏 -->
     <div v-if="!authChecked && !hasCachedData" class="space-y-5">
-      <div class="rounded-[var(--shape-hero)] bg-[var(--md-card-surface)] p-6 space-y-3">
-        <div class="h-4 w-36 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
-        <div class="h-14 w-full bg-[var(--md-surface-container-high)] animate-pulse rounded-[var(--shape-lg)]" />
+      <div class="rounded-[var(--md-sys-shape-corner-extra-large-increased)] bg-[var(--app-color-card-surface)] p-6 space-y-3">
+        <UiSkeleton width="9rem" height="1rem" />
+        <UiSkeleton height="3.5rem" radius="var(--md-sys-shape-corner-large)" />
       </div>
       <div class="academic-summary-grid grid gap-4 sm:gap-5">
         <div
           v-for="i in 6"
           :key="i"
-          class="p-5 rounded-[var(--shape-bento)] bg-[var(--md-card-surface)] space-y-3"
+          class="p-5 rounded-[var(--app-shape-bento)] bg-[var(--app-color-card-surface)] space-y-3"
         >
-          <div class="h-3.5 w-20 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
-          <div class="h-8 w-28 bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
-          <div class="h-3 w-full bg-[var(--md-surface-container-high)] animate-pulse rounded-full" />
+          <UiSkeleton width="5rem" height="0.875rem" />
+          <UiSkeleton width="7rem" height="2rem" />
+          <UiSkeleton height="0.75rem" />
         </div>
       </div>
-      <div class="p-10 rounded-[var(--shape-bento)] bg-[var(--md-card-surface)] text-center text-[13px] text-[var(--ink-muted)] flex flex-col items-center gap-3">
-        <UiLoadingIndicator size="lg" class="text-[var(--md-primary)]" />
+      <div class="p-10 rounded-[var(--app-shape-bento)] bg-[var(--app-color-card-surface)] text-center text-[13px] text-[var(--app-color-on-surface-muted)] flex flex-col items-center gap-3">
+        <UiLoadingIndicator size="xl" class="text-[var(--md-sys-color-primary)]" />
         <span>正在连接教务在线网关并验证身份...</span>
       </div>
     </div>
@@ -40,19 +40,19 @@
             class="w-20 sm:w-22 h-auto shrink-0 rounded-2xl object-contain"
           />
           <div class="min-w-0">
-            <h2 class="text-[22px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+            <h2 class="text-[22px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--md-sys-color-on-surface)]">
               {{ activeFestival.title }}
             </h2>
-            <p class="text-[13px] text-[var(--ink-secondary)] mt-1 leading-relaxed">
+            <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1 leading-relaxed">
               {{ activeFestival.subtitle }}
             </p>
           </div>
         </div>
         <div v-else>
-          <div class="text-[13px] font-semibold text-[var(--md-primary)] tracking-wide">
+          <div class="text-[13px] font-semibold text-[var(--md-sys-color-primary)] tracking-wide">
             {{ greeting }} · {{ todayDateLabel }} ({{ currentDayName }})
           </div>
-          <h2 class="text-[28px] sm:text-[34px] leading-[1.15] font-bold tracking-[-0.025em] text-[var(--ink-primary)] mt-1">
+          <h2 class="text-[28px] sm:text-[34px] leading-[1.15] font-bold tracking-[-0.025em] text-[var(--md-sys-color-on-surface)] mt-1">
             概览
           </h2>
         </div>
@@ -91,10 +91,10 @@
               size="lg"
             />
             <div class="min-w-0">
-              <div class="text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
+              <div class="text-[17px] font-bold text-[var(--md-sys-color-on-surface)] tracking-tight">
                 {{ isHolidayEgg || isSchoolHoliday || scheduleAdvance.semesterCoursesFinished ? '假期快乐' : '今日课程已全部结束' }}
               </div>
-              <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+              <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
                 {{
                   isHolidayEgg
                     ? holidayEggSubtitle
@@ -142,15 +142,15 @@
               </span>
               <span
                 v-if="heroCourses[0].category === 'lab'"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
               >实验</span>
               <span
                 v-else-if="heroCourses[0].category === 'custom'"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
               >自定</span>
               <span
                 v-if="heroCourses[0].isRescheduled"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
               >调课</span>
             </div>
             <span class="px-3 py-1 rounded-full text-[12px] font-semibold num-tabular bg-current/15">
@@ -218,7 +218,7 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between gap-2">
               <span class="text-[13px] font-semibold opacity-85">总 GPA（五分制）</span>
-              <span class="px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11.5px] font-semibold bg-current/10 num-tabular">
+              <span class="px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11.5px] font-semibold bg-current/10 num-tabular">
                 均分 {{ stats.weightedAvg.toFixed(1) }}
               </span>
             </div>
@@ -302,11 +302,11 @@
           <div v-if="upcomingExams.length === 0" class="space-y-3">
             <div class="flex items-center justify-between">
               <UiOrganicIcon icon="exam" shape="clover" tone="tertiary" size="md" />
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
             </div>
             <div>
-              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">考试日程</div>
-              <div class="text-[13px] text-[var(--ink-secondary)] mt-0.5">近期暂无待考科目</div>
+              <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">考试日程</div>
+              <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">近期暂无待考科目</div>
             </div>
           </div>
 
@@ -315,7 +315,7 @@
               <span class="text-[13px] font-semibold opacity-85">近期考试</span>
               <span
                 v-if="nextExamDays <= 3"
-                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-error)] text-[var(--md-on-error)]"
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]"
               >
                 临近
               </span>
@@ -356,16 +356,16 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <UiOrganicIcon icon="program" shape="arch" tone="primary" size="md" />
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
             </div>
 
             <div>
-              <div class="text-[13px] font-medium text-[var(--ink-secondary)]">培养方案学分</div>
+              <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)]">培养方案学分</div>
               <div class="flex items-baseline gap-1.5 mt-1">
-                <span class="text-[30px] leading-tight font-bold text-[var(--ink-primary)] num-tabular">
+                <span class="text-[30px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">
                   {{ creditsProgress.earnedTotal }}
                 </span>
-                <span class="text-[13px] text-[var(--ink-muted)] num-tabular">
+                <span class="text-[13px] text-[var(--app-color-on-surface-muted)] num-tabular">
                   / {{ creditsProgress.requiredTotal || '待同步' }}
                 </span>
               </div>
@@ -377,7 +377,7 @@
                 tone="primary"
                 label="培养方案学分完成度"
               />
-              <div class="text-[12px] text-[var(--ink-muted)] num-tabular">
+              <div class="text-[12px] text-[var(--app-color-on-surface-muted)] num-tabular">
                 已完成 {{ creditsPercent }}%
               </div>
             </template>
@@ -395,8 +395,8 @@
           <div class="space-y-3.5">
             <div class="flex items-center justify-between gap-2">
               <div>
-                <div class="text-[15px] font-semibold text-[var(--ink-primary)]">学业口径核对</div>
-                <div class="text-[12px] text-[var(--ink-muted)] mt-0.5">与成绩分析共用同一去重规则</div>
+                <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">学业口径核对</div>
+                <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5">与成绩分析共用同一去重规则</div>
               </div>
               <UiBadge
                 size="sm"
@@ -408,35 +408,35 @@
             </div>
 
             <div class="grid grid-cols-3 gap-2.5 pt-1">
-              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
-                <div class="text-[11.5px] text-[var(--ink-muted)]">学位绩点</div>
+              <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">学位绩点</div>
                 <div
                   class="text-[19px] font-bold num-tabular mt-1"
                   :class="stats.courseCount === 0
-                    ? 'text-[var(--ink-muted)]'
-                    : stats.degree.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
+                    ? 'text-[var(--app-color-on-surface-muted)]'
+                    : stats.degree.qualified ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'"
                 >
                   {{ stats.degree.gpa.toFixed(2) }}
                 </div>
               </div>
-              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
-                <div class="text-[11.5px] text-[var(--ink-muted)]">补考 / 重修</div>
+              <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">补考 / 重修</div>
                 <div
                   class="text-[19px] font-bold num-tabular mt-1"
                   :class="stats.courseCount === 0
-                    ? 'text-[var(--ink-muted)]'
-                    : stats.recommend.qualified ? 'text-[var(--sem-success)]' : 'text-[var(--sem-danger)]'"
+                    ? 'text-[var(--app-color-on-surface-muted)]'
+                    : stats.recommend.qualified ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'"
                 >
                   {{ stats.retakeCount }}
                 </div>
               </div>
-              <div class="p-3 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)]">
-                <div class="text-[11.5px] text-[var(--ink-muted)]">挂科学分</div>
+              <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
+                <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">挂科学分</div>
                 <div
                   class="text-[19px] font-bold num-tabular mt-1"
                   :class="stats.courseCount === 0
-                    ? 'text-[var(--ink-muted)]'
-                    : stats.risk.level === 'none' ? 'text-[var(--ink-primary)]' : 'text-[var(--sem-danger)]'"
+                    ? 'text-[var(--app-color-on-surface-muted)]'
+                    : stats.risk.level === 'none' ? 'text-[var(--md-sys-color-on-surface)]' : 'text-[var(--app-color-danger)]'"
                 >
                   {{ stats.risk.failedCredits }}
                 </div>
@@ -452,16 +452,16 @@
               v-for="tool in compactTools"
               :key="tool.target"
               type="button"
-              class="p-3.5 rounded-[var(--shape-lg)] bg-[var(--md-surface-container-low)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.95] transition-all duration-150 cursor-pointer flex flex-col items-center text-center gap-2 group"
+              class="p-3.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] active:scale-[0.95] transition-all duration-150 cursor-pointer flex flex-col items-center text-center gap-2 group"
               @click="$emit('navigate', tool.target)"
             >
               <div
-                class="w-11 h-11 rounded-[var(--shape-lg)] flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
+                class="w-11 h-11 rounded-[var(--md-sys-shape-corner-large)] flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
                 :class="tool.tileClass"
               >
                 <Icon :name="tool.icon" customClass="w-5 h-5" />
               </div>
-              <span class="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate w-full">
+              <span class="text-[12.5px] font-semibold text-[var(--md-sys-color-on-surface)] truncate w-full">
                 {{ tool.label }}
               </span>
             </button>
@@ -479,11 +479,11 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <UiOrganicIcon icon="notice" shape="clover" tone="primary" size="md" />
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
             </div>
             <div>
-              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">教务动态</div>
-              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+              <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">教务动态</div>
+              <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
                 公告、新闻、资料下载与教学成果，免登录可查看
               </div>
             </div>
@@ -501,15 +501,15 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <UiOrganicIcon icon="classroom" shape="arch" tone="secondary" size="md" />
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
             </div>
             <div>
-              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">空教室与自习</div>
-              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+              <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">空教室与自习</div>
+              <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
                 按校区与教学楼实时查找空闲自习室
               </div>
             </div>
-            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11px] font-medium bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]">
+            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11px] font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
               自习推荐
             </span>
           </div>
@@ -526,15 +526,15 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <UiOrganicIcon icon="process" shape="cookie" tone="tertiary" size="md" />
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--ink-muted)]" />
+              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
             </div>
             <div>
-              <div class="text-[16px] font-semibold text-[var(--ink-primary)]">教学进程</div>
-              <div class="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+              <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">教学进程</div>
+              <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
                 校历周次、军训实习、考试与放假阶段总览
               </div>
             </div>
-            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--radius-badge)] text-[11px] font-medium bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]">
+            <span class="inline-flex px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11px] font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
               校历视图
             </span>
           </div>
@@ -551,14 +551,14 @@
               <UiBadge variant="accent" size="sm">教务通知</UiBadge>
               <button
                 type="button"
-                class="text-[12px] font-semibold text-[var(--md-primary)] hover:underline cursor-pointer"
+                class="text-[12px] font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
                 @click="$emit('navigate', 'notice')"
               >
                 全部 {{ notices.length > 0 ? `(${notices.length})` : '' }} →
               </button>
             </div>
 
-            <div v-if="latestNotices.length === 0" class="text-[13px] text-[var(--ink-muted)] py-2">
+            <div v-if="latestNotices.length === 0" class="text-[13px] text-[var(--app-color-on-surface-muted)] py-2">
               本周暂无发布的教学运行新公告
             </div>
 
@@ -567,13 +567,13 @@
                 v-for="(n, idx) in latestNotices"
                 :key="idx"
                 type="button"
-                class="w-full text-left p-2.5 -mx-1 rounded-[var(--shape-md)] hover:bg-[var(--md-surface-container-low)] transition-colors cursor-pointer"
+                class="w-full text-left p-2.5 -mx-1 rounded-[var(--md-sys-shape-corner-medium)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer"
                 @click="$emit('navigate', 'notice')"
               >
-                <div class="text-[13px] font-medium text-[var(--ink-primary)] line-clamp-2 leading-snug">
+                <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface)] line-clamp-2 leading-snug">
                   {{ n.title }}
                 </div>
-                <div v-if="n.date" class="text-[11.5px] text-[var(--ink-muted)] font-mono num-tabular mt-1">
+                <div v-if="n.date" class="text-[11.5px] text-[var(--app-color-on-surface-muted)] font-mono num-tabular mt-1">
                   {{ n.date }}
                 </div>
               </button>
@@ -592,6 +592,7 @@ import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
 import UiWavyProgress from '@/components/ui/UiWavyProgress.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiWaterfall from '@/components/ui/UiWaterfall.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
@@ -829,25 +830,25 @@ const compactTools = [
     label: '课程名录',
     icon: 'course',
     target: 'course',
-    tileClass: 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+    tileClass: 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
   },
   {
     label: '教学评价',
     icon: 'evaluation',
     target: 'evaluation',
-    tileClass: 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]'
+    tileClass: 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
   },
   {
     label: '资料查找',
     icon: 'resources',
     target: 'resources',
-    tileClass: 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+    tileClass: 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
   },
   {
     label: '课程库',
     icon: 'search',
     target: 'course-search',
-    tileClass: 'bg-[var(--md-surface-container-high)] text-[var(--md-primary)]'
+    tileClass: 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)]'
   }
 ];
 </script>

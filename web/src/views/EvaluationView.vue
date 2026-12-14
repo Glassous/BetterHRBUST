@@ -23,14 +23,14 @@
       <div
         v-if="message"
         role="status"
-        class="mt-4 px-4 py-3 rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[13px] text-[var(--accent)] font-medium leading-relaxed"
+        class="mt-4 px-4 py-3 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-primary-border)] bg-[var(--app-color-primary-soft)] text-[13px] text-[var(--md-sys-color-primary)] font-medium leading-relaxed"
       >
         {{ message }}
       </div>
       <div
         v-if="error"
         role="alert"
-        class="mt-3.5 px-4 py-3 rounded-[var(--radius-control)] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[13px] text-[var(--sem-danger)] font-medium leading-relaxed"
+        class="mt-3.5 px-4 py-3 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-danger-border)] bg-[var(--app-color-danger-container)] text-[13px] text-[var(--app-color-danger)] font-medium leading-relaxed"
       >
         {{ error }}
       </div>
@@ -38,11 +38,11 @@
 
     <!-- 待评课程队列 -->
     <UiCard title="评价课程" :subtitle="tasks.length ? `共 ${tasks.length} 门，已选 ${selected.length} 门待提交` : ''" bodyClass="p-0">
-      <p v-if="!tasks.length && !loading" class="px-6 py-10 text-center text-[13px] text-[var(--ink-muted)]">
+      <p v-if="!tasks.length && !loading" class="px-6 py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         原站尚未返回评价记录，请确认处于评价开放期。
       </p>
 
-      <div v-else class="divide-y divide-[var(--border-hairline)]">
+      <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
         <label
           v-for="task in tasks"
           :key="task.key"
@@ -50,28 +50,29 @@
             'px-5 sm:px-6 py-4 flex items-center gap-3.5 text-[14px] transition-colors',
             running || !task.pending || !task.url
               ? 'opacity-70 cursor-not-allowed'
-              : 'hover:bg-[var(--bg-subtle)]/55 cursor-pointer'
+              : 'hover:bg-[var(--md-sys-color-surface-container-low)]/55 cursor-pointer'
           ]"
         >
-          <input
+          <UiCheckbox
             v-model="chosen"
-            type="checkbox"
             :value="task.key"
+            bare
             :disabled="loading || running || !task.pending || !task.url"
             :aria-label="'选择 ' + task.course"
-            class="w-4 h-4 rounded border-[var(--border-strong)] accent-[var(--accent)] cursor-pointer disabled:cursor-not-allowed shrink-0"
+            customClass="shrink-0"
           />
-          <span class="flex-1 font-medium text-[var(--ink-primary)] min-w-0">
+          <span class="flex-1 font-medium text-[var(--md-sys-color-on-surface)] min-w-0">
             {{ task.course }} · {{ task.teacher }}
           </span>
-          <button
+          <UiButton
             v-if="task.completed && task.resultUrl"
-            type="button"
-            class="md-btn md-state md-btn--outlined text-[12px] min-h-[30px] px-3 shrink-0"
+            variant="outline"
+            size="xsmall"
+            customClass="shrink-0"
             @click.stop.prevent="openResult(task)"
           >
             查看结果
-          </button>
+          </UiButton>
           <UiBadge
             size="sm"
             :variant="task.pending ? 'warning' : 'success'"
@@ -90,19 +91,19 @@
           :key="group.name"
           class="block space-y-2"
         >
-          <span class="block text-[14px] font-semibold text-[var(--ink-primary)]">{{ group.question }}</span>
+          <span class="block text-[14px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ group.question }}</span>
           <select
             v-model="ratings[index]"
             :disabled="running"
             :aria-label="'评价项目 ' + (index + 1)"
-            class="w-full min-h-[42px] px-4 py-2.5 rounded-[var(--radius-control)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-subtle)] focus:bg-[var(--bg-surface)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] text-[14px] text-[var(--ink-primary)] disabled:opacity-50 transition-all duration-150"
+            class="w-full min-h-[42px] px-4 py-2.5 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--app-color-primary-soft)] text-[14px] text-[var(--md-sys-color-on-surface)] disabled:opacity-50 transition-all duration-150"
           >
             <option value="">请选择</option>
             <option
               v-for="(option, optionIndex) in group.options"
               :key="optionIndex"
               :value="String(optionIndex)"
-              class="bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+              class="bg-[var(--app-color-card-surface)] text-[var(--md-sys-color-on-surface)]"
             >
               {{ option.label }}
             </option>
@@ -114,7 +115,7 @@
           :key="comment.name"
           class="block space-y-2"
         >
-          <span class="block text-[14px] font-semibold text-[var(--ink-primary)]">{{ comment.question }}</span>
+          <span class="block text-[14px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ comment.question }}</span>
           <UiTextarea
             v-model="comments[index]"
             :disabled="running"
@@ -128,28 +129,28 @@
     <!-- 批量确认弹窗 -->
     <UiModal v-model="confirming" title="确认批量教学评价">
       <div class="space-y-5 text-[14px]">
-        <p class="text-[var(--ink-secondary)] leading-relaxed">
-          将向学校提交 <strong class="font-semibold text-[var(--ink-primary)] num-tabular">{{ selected.length }}</strong> 门课程的教学评价，使用下面的配置：
+        <p class="text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+          将向学校提交 <strong class="font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">{{ selected.length }}</strong> 门课程的教学评价，使用下面的配置：
         </p>
 
-        <ul class="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+        <ul class="divide-y divide-[var(--app-color-outline-hairline)] border-y border-[var(--app-color-outline-hairline)]">
           <li
             v-for="(group, index) in template?.groups || []"
             :key="group.name"
             class="py-3 flex items-center justify-between gap-3 text-[13px] sm:text-[14px]"
           >
-            <span class="text-[var(--ink-secondary)]">{{ group.question }}</span>
-            <span class="font-medium text-[var(--ink-primary)] shrink-0">{{ group.options[Number(ratings[index])]?.label }}</span>
+            <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ group.question }}</span>
+            <span class="font-medium text-[var(--md-sys-color-on-surface)] shrink-0">{{ group.options[Number(ratings[index])]?.label }}</span>
           </li>
         </ul>
 
         <div
           v-for="(comment, index) in template?.comments || []"
           :key="comment.name"
-          class="p-4 rounded-[var(--radius-panel)] bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1.5"
+          class="p-4 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-color-outline-hairline)] space-y-1.5"
         >
-          <p class="text-[13px] font-medium text-[var(--ink-secondary)]">{{ comment.question }}</p>
-          <p class="text-[14px] whitespace-pre-wrap text-[var(--ink-primary)] leading-relaxed">{{ comments[index] }}</p>
+          <p class="text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)]">{{ comment.question }}</p>
+          <p class="text-[14px] whitespace-pre-wrap text-[var(--md-sys-color-on-surface)] leading-relaxed">{{ comments[index] }}</p>
         </div>
 
         <div class="flex flex-wrap gap-3 pt-2">
@@ -161,17 +162,17 @@
 
     <!-- 评教结果（已评估课程） -->
     <UiModal v-model="resultVisible" title="评教结果" max-width="md">
-      <div v-if="resultLoading" class="py-8 text-center text-[13px] text-[var(--ink-muted)]">
+      <div v-if="resultLoading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         正在读取评教结果…
       </div>
       <div v-else-if="resultError" class="py-6 text-center space-y-3">
-        <p class="text-[13px] text-[var(--ink-muted)]">{{ resultError }}</p>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ resultError }}</p>
         <UiButton variant="outline" size="sm" @click="openResult(resultTask)">重试</UiButton>
       </div>
       <div v-else class="space-y-4">
         <div>
-          <p class="text-[12px] text-[var(--ink-muted)]">课程 · 教师</p>
-          <p class="mt-1 text-[15px] font-medium text-[var(--ink-primary)]">
+          <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">课程 · 教师</p>
+          <p class="mt-1 text-[15px] font-medium text-[var(--md-sys-color-on-surface)]">
             {{ resultTask?.course }} · {{ resultTask?.teacher }}
           </p>
         </div>
@@ -179,10 +180,10 @@
           <div
             v-for="pair in resultPairs"
             :key="pair.label"
-            class="rounded-[var(--shape-md)] bg-[var(--md-surface-container-high)] px-3 py-2.5"
+            class="rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-high)] px-3 py-2.5"
           >
-            <p class="text-[11.5px] text-[var(--ink-muted)]">{{ pair.label }}</p>
-            <p class="mt-0.5 text-[14px] font-semibold text-[var(--ink-primary)] num-tabular">{{ pair.value }}</p>
+            <p class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ pair.label }}</p>
+            <p class="mt-0.5 text-[14px] font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">{{ pair.value }}</p>
           </div>
         </div>
       </div>
@@ -197,6 +198,7 @@ import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiModal from '@/components/ui/UiModal.vue';
 import UiTextarea from '@/components/ui/UiTextarea.vue';
+import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import { useSession } from '@/composables/useSession.js';
 import {
   getEvaluationTasks,

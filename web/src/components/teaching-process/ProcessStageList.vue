@@ -4,8 +4,8 @@
       v-for="(segment, index) in segments"
       :key="`${segment.key}-${segment.startWeek}-${index}`"
       :class="[
-        'flex items-stretch gap-3 rounded-[var(--radius-panel)] px-3 py-2 transition-colors',
-        statusOf(segment) === 'current' ? 'bg-[var(--accent-soft)]/70 ring-1 ring-inset ring-[var(--accent-border)]' : '',
+        'flex items-stretch gap-3 rounded-[var(--md-sys-shape-corner-large)] px-3 py-2 transition-colors',
+        statusOf(segment) === 'current' ? 'bg-[var(--app-color-primary-soft)]/70 ring-1 ring-inset ring-[var(--app-color-primary-border)]' : '',
         statusOf(segment) === 'past' ? 'opacity-55' : ''
       ]"
     >
@@ -14,19 +14,19 @@
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span
-            :class="['text-[13px] text-[var(--ink-primary)]', statusOf(segment) === 'current' ? 'font-semibold' : 'font-medium']"
+            :class="['text-[13px] text-[var(--md-sys-color-on-surface)]', statusOf(segment) === 'current' ? 'font-semibold' : 'font-medium']"
             :title="segment.label"
           >
             {{ segment.short }}
           </span>
-          <span v-if="statusOf(segment) === 'current'" class="text-[11px] font-semibold text-[var(--accent)]">进行中</span>
-          <span v-else-if="statusOf(segment) === 'past'" class="text-[11px] text-[var(--ink-muted)]">已结束</span>
-          <span v-else-if="currentWeek" class="text-[11px] text-[var(--ink-muted)]">
+          <span v-if="statusOf(segment) === 'current'" class="text-[11px] font-semibold text-[var(--md-sys-color-primary)]">进行中</span>
+          <span v-else-if="statusOf(segment) === 'past'" class="text-[11px] text-[var(--app-color-on-surface-muted)]">已结束</span>
+          <span v-else-if="currentWeek" class="text-[11px] text-[var(--app-color-on-surface-muted)]">
             {{ segment.startWeek - currentWeek }} 周后开始
           </span>
         </div>
 
-        <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--ink-muted)] num-tabular">
+        <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--app-color-on-surface-muted)] num-tabular">
           <span>{{ formatWeekRange(segment) }}</span>
           <span v-if="dateRange(segment)">{{ dateRange(segment) }}</span>
           <span>{{ weekText(segment) }}</span>
@@ -53,7 +53,7 @@ function statusOf(segment) {
 
 function barStyle(segment) {
   const style = stageDotStyle(segment.group, segment.key);
-  return style.backgroundColor ? { backgroundColor: style.backgroundColor } : { backgroundColor: 'var(--border-strong)' };
+  return style.backgroundColor ? { backgroundColor: style.backgroundColor } : { backgroundColor: 'var(--md-sys-color-outline-variant)' };
 }
 
 function weekText(segment) {

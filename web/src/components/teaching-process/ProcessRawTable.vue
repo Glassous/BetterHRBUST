@@ -1,12 +1,12 @@
 <template>
   <div>
     <!-- 桌面：与教务处原表逐格对应的周网格 -->
-    <UiScrollArea axis="both" region-label="本科教学进程周网格表" class="hidden rounded-[var(--radius-panel)] border border-[var(--border-hairline)] md:block" viewport-class="max-h-[70vh]">
+    <UiScrollArea axis="both" region-label="本科教学进程周网格表" class="hidden rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] md:block" viewport-class="max-h-[70vh]">
       <table class="w-full min-w-[1080px] border-collapse text-[11px] leading-none">
         <caption class="sr-only">本科教学进程周网格表</caption>
-        <thead class="sticky top-0 z-20 bg-[var(--bg-surface)]">
-          <tr class="border-b border-[var(--border-hairline)]">
-            <th scope="col" rowspan="3" class="sticky left-0 z-30 w-32 bg-[var(--bg-surface)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--ink-secondary)]">
+        <thead class="sticky top-0 z-20 bg-[var(--app-color-card-surface)]">
+          <tr class="border-b border-[var(--app-color-outline-hairline)]">
+            <th scope="col" rowspan="3" class="sticky left-0 z-30 w-32 bg-[var(--app-color-card-surface)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
               班级 / 周次
             </th>
             <th
@@ -16,39 +16,39 @@
               :class="[
                 'px-1 py-1.5 text-center font-medium num-tabular',
                 week.w === currentWeek
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'text-[var(--ink-secondary)]'
+                  ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                  : 'text-[var(--md-sys-color-on-surface-variant)]'
               ]"
             >
               {{ week.w }}
             </th>
           </tr>
-          <tr class="border-b border-[var(--border-hairline)] text-[10px] text-[var(--ink-muted)]">
+          <tr class="border-b border-[var(--app-color-outline-hairline)] text-[10px] text-[var(--app-color-on-surface-muted)]">
             <th
               v-for="week in weeks"
               :key="`mon-${week.w}`"
-              :class="['px-1 py-1 text-center font-normal num-tabular', week.w === currentWeek ? 'bg-[var(--accent-soft)]' : '']"
+              :class="['px-1 py-1 text-center font-normal num-tabular', week.w === currentWeek ? 'bg-[var(--app-color-primary-soft)]' : '']"
             >
               {{ dayOf(week.mon) }}
             </th>
           </tr>
-          <tr class="border-b border-[var(--border-strong)] text-[10px] text-[var(--ink-muted)]">
+          <tr class="border-b border-[var(--md-sys-color-outline-variant)] text-[10px] text-[var(--app-color-on-surface-muted)]">
             <th
               v-for="week in weeks"
               :key="`sun-${week.w}`"
-              :class="['px-1 py-1 text-center font-normal num-tabular', week.w === currentWeek ? 'bg-[var(--accent-soft)]' : '']"
+              :class="['px-1 py-1 text-center font-normal num-tabular', week.w === currentWeek ? 'bg-[var(--app-color-primary-soft)]' : '']"
             >
               {{ dayOf(week.sun) }}
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.name" class="border-b border-[var(--border-hairline)] last:border-0">
+          <tr v-for="row in rows" :key="row.name" class="border-b border-[var(--app-color-outline-hairline)] last:border-0">
             <th
               scope="row"
               :class="[
-                'sticky left-0 z-10 max-w-[11rem] truncate bg-[var(--bg-surface)] px-3 py-1.5 text-left text-[12px] font-medium',
-                row.name === mine ? 'text-[var(--accent)]' : 'text-[var(--ink-primary)]'
+                'sticky left-0 z-10 max-w-[11rem] truncate bg-[var(--app-color-card-surface)] px-3 py-1.5 text-left text-[12px] font-medium',
+                row.name === mine ? 'text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface)]'
               ]"
               :title="row.name"
             >
@@ -57,7 +57,7 @@
             <td
               v-for="(cell, index) in row.cells"
               :key="index"
-              :class="['relative h-8 min-w-[34px] border-l border-[var(--border-hairline)] px-0.5 text-center text-[11px] text-[var(--ink-primary)]', index + 1 === currentWeek ? 'bg-[var(--accent-soft)]/40 ring-1 ring-inset ring-[var(--accent-border)]' : '']"
+              :class="['relative h-8 min-w-[34px] border-l border-[var(--app-color-outline-hairline)] px-0.5 text-center text-[11px] text-[var(--md-sys-color-on-surface)]', index + 1 === currentWeek ? 'bg-[var(--app-color-primary-soft)]/40 ring-1 ring-inset ring-[var(--app-color-primary-border)]' : '']"
             >
               <span v-if="cell.stage.length" class="absolute inset-0 flex" aria-hidden="true">
                 <span
@@ -75,16 +75,16 @@
     </UiScrollArea>
 
     <!-- 移动端：每班一行色块，避免 26 列横向拖拽 -->
-    <div class="divide-y divide-[var(--border-hairline)] rounded-[var(--radius-panel)] border border-[var(--border-hairline)] md:hidden">
+    <div class="divide-y divide-[var(--app-color-outline-hairline)] rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] md:hidden">
       <div v-for="row in rows" :key="`m-${row.name}`" class="flex items-center gap-3 px-3 py-2">
-        <span :class="['w-24 shrink-0 truncate text-[12px]', row.name === mine ? 'font-semibold text-[var(--accent)]' : 'text-[var(--ink-primary)]']">
+        <span :class="['w-24 shrink-0 truncate text-[12px]', row.name === mine ? 'font-semibold text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface)]']">
           {{ row.name }}
         </span>
         <span class="flex flex-1 gap-[2px]">
           <span
             v-for="(cell, index) in row.cells"
             :key="index"
-            :class="['h-4 flex-1 rounded-[2px]', stageClass(primary(cell).group), index + 1 === currentWeek ? 'ring-1 ring-[var(--accent)]' : '']"
+            :class="['h-4 flex-1 rounded-[2px]', stageClass(primary(cell).group), index + 1 === currentWeek ? 'ring-1 ring-[var(--md-sys-color-primary)]' : '']"
             :style="stageStyle(primary(cell).group, primary(cell).key)"
             :title="`第 ${index + 1} 周：${cell.raw || '常规教学'}`"
           ></span>

@@ -4,23 +4,23 @@
     v-if="course.isMovedOut"
     type="button"
     :class="[
-      'tt-moved-out w-full h-full rounded-[var(--radius-panel)] border border-dashed px-2.5 py-2 text-left transition-colors cursor-pointer flex flex-col justify-between gap-1',
+      'tt-moved-out w-full h-full rounded-[var(--md-sys-shape-corner-large)] border border-dashed px-2.5 py-2 text-left transition-colors cursor-pointer flex flex-col justify-between gap-1',
       rescheduleMode
-        ? 'border-[var(--border-strong)] bg-[var(--md-surface-container)]/50 text-[var(--ink-muted)]'
-        : 'border-[var(--md-outline-variant)] bg-[var(--md-surface-container)]/40 hover:bg-[var(--md-surface-container-high)]/70 text-[var(--ink-muted)]'
+        ? 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]/50 text-[var(--app-color-on-surface-muted)]'
+        : 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]/40 hover:bg-[var(--md-sys-color-surface-container-high)]/70 text-[var(--app-color-on-surface-muted)]'
     ]"
     @click.stop="onMovedOutClick"
   >
     <div class="flex items-center justify-between gap-1.5 min-w-0">
-      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-surface-container-highest)] text-[var(--ink-secondary)] shrink-0">
+      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
         已调出
       </span>
-      <span v-if="!rescheduleMode" class="text-[10px] text-[var(--md-primary)] font-medium shrink-0">还原/编辑</span>
+      <span v-if="!rescheduleMode" class="text-[10px] text-[var(--md-sys-color-primary)] font-medium shrink-0">还原/编辑</span>
     </div>
-    <div class="text-xs font-medium text-[var(--ink-secondary)] line-clamp-1 line-through decoration-[var(--ink-muted)]/60">
+    <div class="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] line-clamp-1 line-through decoration-[var(--app-color-on-surface-muted)]/60">
       {{ course.courseName }}
     </div>
-    <div class="text-[11px] text-[var(--ink-muted)] truncate">
+    <div class="text-[11px] text-[var(--app-color-on-surface-muted)] truncate">
       → {{ course.movedToLabel }}
     </div>
   </button>
@@ -278,8 +278,8 @@ const cardStyle = computed(() => {
   const isFloating = props.expanded || props.closing;
   if (isFloating) {
     return {
-      backgroundColor: 'var(--md-surface-container-low)',
-      color: 'var(--ink-primary)',
+      backgroundColor: 'var(--md-sys-color-surface-container-low)',
+      color: 'var(--md-sys-color-on-surface)',
       boxShadow: '0 28px 60px -12px rgb(0 0 0 / 0.35), 0 8px 20px -8px rgb(0 0 0 / 0.16)'
     };
   }
@@ -602,7 +602,7 @@ onBeforeUnmount(() => {
   padding: 11px 12px;
   border-width: 1px;
   border-style: solid;
-  border-radius: var(--radius-panel);
+  border-radius: var(--md-sys-shape-corner-large);
   font-size: 14px;
   line-height: 1.3;
   text-align: left;
@@ -625,7 +625,7 @@ onBeforeUnmount(() => {
 }
 
 .tt-card.is-reschedule-selectable:hover {
-  outline: 2px dashed var(--md-primary);
+  outline: 2px dashed var(--md-sys-color-primary);
   outline-offset: -2px;
 }
 
@@ -635,9 +635,9 @@ onBeforeUnmount(() => {
 }
 
 .tt-card.is-reschedule-selected {
-  outline: 2.5px solid var(--md-primary);
+  outline: 2.5px solid var(--md-sys-color-primary);
   outline-offset: 1px;
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  box-shadow: 0 0 0 4px var(--app-color-primary-soft);
 }
 
 .tt-card.is-reschedule-disabled {
@@ -656,18 +656,18 @@ onBeforeUnmount(() => {
 }
 
 .tt-tag--lab {
-  background-color: var(--sem-warning-soft);
-  color: var(--sem-warning);
+  background-color: var(--app-color-warning-container);
+  color: var(--app-color-warning);
 }
 
 .tt-tag--custom {
-  background-color: var(--md-tertiary-container);
-  color: var(--md-on-tertiary-container);
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 
 .tt-tag--resched {
-  background-color: var(--md-primary-container);
-  color: var(--md-on-primary-container);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 .tt-tag--time {
@@ -702,9 +702,9 @@ onBeforeUnmount(() => {
 }
 
 .tt-action-btn--danger {
-  color: var(--sem-danger);
-  border-color: var(--sem-danger-border);
-  background-color: var(--sem-danger-soft);
+  color: var(--app-color-danger);
+  border-color: var(--app-color-danger-border);
+  background-color: var(--app-color-danger-container);
 }
 
 .tt-title {
@@ -788,13 +788,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border-radius: 18px;
   padding: 18px;
-  background-color: var(--md-surface-container-high);
+  background-color: var(--md-sys-color-surface-container-high);
 }
 
 .tt-facts-card {
   border-radius: 18px;
   padding: 8px 16px;
-  background-color: var(--md-card-surface);
+  background-color: var(--app-color-card-surface);
 }
 
 .tt-card.is-open .tt-facts {

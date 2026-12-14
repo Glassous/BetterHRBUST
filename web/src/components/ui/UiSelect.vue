@@ -10,19 +10,20 @@
       :aria-controls="listboxId"
       :style="triggerStyle"
       :class="[
-        'w-full flex items-center justify-between gap-1.5 border transition-colors duration-150 outline-none cursor-pointer select-none',
+        'md-state-layer w-full flex items-center justify-between gap-1.5 transition-[background-color,box-shadow] duration-150 outline-none cursor-pointer select-none',
         sizeClass.trigger,
+        radiusClass,
         open ? openClass : idleClass,
         disabled ? 'opacity-50 cursor-not-allowed' : ''
       ]"
       @click="togglePanel"
     >
-      <span class="truncate" :class="selectedLabel ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'">
+      <span class="truncate" :class="selectedLabel ? 'text-[var(--md-sys-color-on-surface)]' : 'text-[var(--app-color-on-surface-muted)]'">
         {{ selectedLabel || placeholder }}
       </span>
       <Icon
         name="chevron-down"
-        customClass="w-4 h-4 text-[var(--ink-muted)] transition-transform duration-200 shrink-0"
+        customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)] transition-transform duration-200 shrink-0"
         :class="open ? 'rotate-180' : ''"
       />
     </button>
@@ -35,7 +36,7 @@
       :aria-label="ariaLabel || placeholder"
       :style="panelStyle"
       :class="[
-        'ui-select-panel z-50 w-max max-w-[18rem] overflow-hidden rounded-[var(--shape-lg)] border border-[var(--border-hairline)] bg-[var(--md-surface-container-lowest)] shadow-[var(--shadow-float)]',
+        'ui-select-panel z-50 w-max max-w-[18rem] overflow-hidden rounded-[var(--md-sys-shape-corner-extra-small)] bg-[var(--md-sys-color-surface-container)] shadow-[var(--md-sys-elevation-level2)]',
         supportsPopover ? '' : (open ? 'absolute left-0 top-[calc(100%+6px)] block' : 'hidden')
       ]"
     >
@@ -49,13 +50,13 @@
           tabindex="-1"
           :aria-selected="item.value === modelValue"
           :class="[
-            'w-full flex items-center justify-between gap-2 rounded-[var(--shape-sm)] px-3 py-2 text-left cursor-pointer transition-colors duration-100',
+            'md-state-layer w-full flex items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-extra-small)] pl-3 pr-2 text-left cursor-pointer transition-colors duration-100 min-h-12',
             sizeClass.option,
             item.value === modelValue
-              ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] font-semibold'
+              ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
               : highlightIndex === idx
-                ? 'bg-[var(--md-surface-container-high)] text-[var(--ink-primary)]'
-                : 'text-[var(--ink-secondary)]'
+                ? 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'
+                : 'text-[var(--md-sys-color-on-surface)]'
           ]"
           @mouseenter="highlightIndex = idx"
           @click="choose(item)"
@@ -68,7 +69,7 @@
           />
         </button>
 
-        <div v-if="items.length === 0" class="px-3 py-2 text-[13px] text-[var(--ink-muted)]">
+        <div v-if="items.length === 0" class="px-3 py-2 text-[13px] text-[var(--app-color-on-surface-muted)]">
           暂无可选项
         </div>
       </UiScrollArea>
@@ -122,18 +123,27 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const SIZE_CLASS = {
-  sm: { trigger: 'text-[13px] py-1.5 pl-4 pr-3 min-h-[36px] rounded-[var(--shape-md)]', option: 'text-[13px]' },
-  md: { trigger: 'text-sm py-2.5 pl-4 pr-3 min-h-[44px] rounded-[var(--shape-md)]', option: 'text-sm' },
-  lg: { trigger: 'text-sm py-2.5 pl-4 pr-3 min-h-[46px] rounded-[var(--shape-md)]', option: 'text-sm' }
+  sm: { trigger: 'text-[13px] pl-4 pr-3 min-h-[44px]', option: 'text-[13px]' },
+  md: { trigger: 'text-sm pl-4 pr-3 min-h-[56px]', option: 'text-sm' },
+  lg: { trigger: 'text-sm pl-4 pr-3 min-h-[56px]', option: 'text-sm' }
 };
 
 const sizeClass = computed(() => SIZE_CLASS[props.size] || SIZE_CLASS.md);
+const radiusClass = computed(() => (
+  props.plain
+    ? 'rounded-[var(--md-sys-shape-corner-extra-small)]'
+    : 'rounded-t-[var(--md-sys-shape-corner-extra-small)]'
+));
 const idleClass = computed(() =>
   props.plain
-    ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
-    : 'bg-[var(--md-surface-container-high)] border-transparent hover:bg-[var(--md-surface-container-highest)]'
+    ? 'bg-[var(--app-color-card-surface)] shadow-[inset_0_0_0_1px_var(--app-color-outline-hairline)]'
+    : 'bg-[var(--md-sys-color-surface-container-highest)] shadow-[inset_0_-1px_0_var(--md-sys-color-on-surface-variant)]'
 );
-const openClass = 'bg-[var(--bg-surface)] border-[var(--md-primary)] ring-2 ring-[var(--accent-soft)]';
+const openClass = computed(() => (
+  props.plain
+    ? 'bg-[var(--app-color-card-surface)] shadow-[inset_0_0_0_2px_var(--md-sys-color-primary)]'
+    : 'bg-[var(--md-sys-color-surface-container-highest)] shadow-[inset_0_-2px_0_var(--md-sys-color-primary)]'
+));
 
 const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 const listboxId = `ui-select-list-${uid}`;

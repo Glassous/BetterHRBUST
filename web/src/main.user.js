@@ -8,6 +8,7 @@
 import cssText from './assets/main.css?inline';
 import { createApp } from 'vue';
 import App from './App.vue';
+import ripple from './directives/ripple.js';
 
 const HOST_STYLE_SNAPSHOT_KEY = '__betterHrbustHostStyles';
 
@@ -23,7 +24,7 @@ function collectInjectedComponentStyles() {
 const componentStyles = collectInjectedComponentStyles();
 
 // 与 index.html 的 <body class> 保持一致;写在 JS 里才能被 Tailwind 扫描到
-const BODY_CLASSES = 'bg-[#f4f6f9] text-[#131820] dark:bg-[#06080b] dark:text-[#f1f5fb] min-h-screen transition-colors duration-200 antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--ink-primary)]';
+const BODY_CLASSES = 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] min-h-screen transition-colors duration-200 antialiased selection:bg-[var(--app-color-primary-soft)] selection:text-[var(--md-sys-color-on-surface)]';
 
 // 宿主页面已执行脚本注册的轮询定时器会继续操作被清空的 DOM,统一清掉
 function clearHostTimers() {
@@ -80,7 +81,7 @@ function bootstrap() {
   ensureViewport();
   doc.title = 'BetterHRBUST · 现代教务在线';
 
-  createApp(App).mount('#app');
+  createApp(App).directive('ripple', ripple).mount('#app');
 }
 
 if (document.readyState === 'loading') {

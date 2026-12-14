@@ -57,7 +57,7 @@ const props = defineProps({
   },
   thumbClass: {
     type: String,
-    default: 'bg-[var(--md-outline)]'
+    default: 'bg-[var(--md-sys-color-outline)]'
   },
   regionLabel: {
     type: String,

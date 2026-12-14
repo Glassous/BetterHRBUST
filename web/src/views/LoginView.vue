@@ -4,14 +4,14 @@
       <div class="space-y-6">
         <!-- Brand Header -->
         <div class="text-center space-y-3.5">
-          <div class="inline-flex items-center justify-center w-18 h-18 rounded-2xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1.5 mx-auto">
+          <div class="inline-flex items-center justify-center w-18 h-18 rounded-2xl overflow-hidden border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-1.5 mx-auto">
             <img
               :src="logoUrl"
               alt="HRBUST"
               class="w-full h-full object-cover rounded-xl"
             />
           </div>
-          <h1 class="text-2xl font-semibold text-[var(--ink-primary)] tracking-tight">
+          <h1 class="text-2xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">
             哈尔滨理工大学 · 教务在线登录
           </h1>
         </div>
@@ -19,15 +19,15 @@
         <!-- Current Logged In Notice (Direct enter button removed, area preserved) -->
         <div
           v-if="isLoggedIn"
-          class="p-4 rounded-[var(--radius-panel)] border border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--ink-primary)] text-[13px] flex items-center gap-3"
+          class="p-4 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-success-border)] bg-[var(--app-color-success-container)] text-[var(--md-sys-color-on-surface)] text-[13px] flex items-center gap-3"
         >
-          <span class="w-2.5 h-2.5 rounded-full bg-[var(--sem-success)] shrink-0" />
+          <span class="w-2.5 h-2.5 rounded-full bg-[var(--app-color-success)] shrink-0" />
           <div class="min-w-0">
             <div class="font-semibold text-sm">
               {{ userProfile.realName || studentNumber }}
-              <span class="text-[var(--ink-secondary)] text-[13px] font-normal font-mono num-tabular ml-1">({{ studentNumber }})</span>
+              <span class="text-[var(--md-sys-color-on-surface-variant)] text-[13px] font-normal font-mono num-tabular ml-1">({{ studentNumber }})</span>
             </div>
-            <div class="text-xs text-[var(--sem-success)] mt-0.5">
+            <div class="text-xs text-[var(--app-color-success)] mt-0.5">
               当前已处于登录状态，在此可重新认证或切换学号
             </div>
           </div>
@@ -36,12 +36,12 @@
         <!-- Session Expired Notice -->
         <div
           v-if="showLoginPageExpiredHint && !isLoggedIn"
-          class="p-4 rounded-[var(--radius-panel)] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--ink-primary)] text-[13px] flex items-start gap-3"
+          class="p-4 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning-border)] bg-[var(--app-color-warning-container)] text-[var(--md-sys-color-on-surface)] text-[13px] flex items-start gap-3"
         >
-          <span class="w-2.5 h-2.5 rounded-full bg-[var(--sem-warning)] shrink-0 mt-1" />
+          <span class="w-2.5 h-2.5 rounded-full bg-[var(--app-color-warning)] shrink-0 mt-1" />
           <div class="min-w-0">
             <div class="font-semibold text-sm">登录状态已失效</div>
-            <div class="text-xs text-[var(--sem-warning)] mt-0.5 leading-relaxed">
+            <div class="text-xs text-[var(--app-color-warning)] mt-0.5 leading-relaxed">
               教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。
             </div>
           </div>
@@ -50,7 +50,7 @@
         <!-- Error Alert -->
         <div
           v-if="errorMessage"
-          class="p-3.5 rounded-[var(--radius-panel)] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger)] text-[13px] flex items-center gap-2.5 animate-shake"
+          class="p-3.5 rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-danger-border)] bg-[var(--app-color-danger-container)] text-[var(--app-color-danger)] text-[13px] flex items-center gap-2.5 animate-shake"
         >
           <Icon name="warning" customClass="w-4 h-4 shrink-0" />
           <span class="flex-1">{{ errorMessage }}</span>
@@ -60,7 +60,7 @@
         <form @submit.prevent="handleLoginSubmit" class="space-y-4.5">
           <!-- Student Number -->
           <div>
-            <label class="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1.5">
+            <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
               教务学号
             </label>
             <UiInput
@@ -79,7 +79,7 @@
 
           <!-- Password -->
           <div>
-            <label class="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1.5">
+            <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
               教务密码
             </label>
             <div class="relative">
@@ -96,7 +96,7 @@
                 <template #suffix>
                   <button
                     type="button"
-                    class="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer transition-colors"
+                    class="p-1 text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer transition-colors"
                     :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                     @click="showPassword = !showPassword"
                   >
@@ -109,7 +109,7 @@
 
           <!-- Captcha -->
           <div>
-            <label class="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1.5">
+            <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
               安全验证码
             </label>
             <div class="flex items-center gap-3">
@@ -128,7 +128,7 @@
 
               <!-- Captcha Image Button -->
               <div
-                class="relative h-[42px] w-30 bg-[var(--bg-subtle)] rounded-[var(--radius-control)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors"
+                class="relative h-[42px] w-30 bg-[var(--md-sys-color-surface-container-low)] rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors"
                 title="点击更换验证码"
                 @click="refreshCaptcha"
               >
@@ -143,36 +143,31 @@
                 />
                 <div
                   v-if="captchaLoading"
-                  class="absolute inset-0 flex items-center justify-center bg-[var(--bg-backdrop)]"
+                  class="absolute inset-0 flex items-center justify-center bg-[var(--md-sys-color-scrim)]"
                 >
-                  <Icon name="refresh" customClass="w-4 h-4 animate-spin text-[var(--ink-primary)]" />
+                  <UiLoadingIndicator size="sm" customClass="text-[var(--md-sys-color-on-surface)]" />
                 </div>
                 <div
                   v-if="captchaError"
-                  class="text-xs text-[var(--sem-danger)] font-medium px-1 text-center"
+                  class="text-xs text-[var(--app-color-danger)] font-medium px-1 text-center"
                 >
                   点击重试
                 </div>
               </div>
             </div>
-            <p v-if="autoFillHint" class="text-[12px] text-[var(--ink-muted)] mt-1.5">
+            <p v-if="autoFillHint" class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5">
               {{ autoFillHint }}
             </p>
           </div>
 
           <!-- Remember Password -->
           <div class="flex items-center text-[13px] pt-1">
-            <label
-              class="flex items-center gap-2 text-[var(--ink-secondary)] cursor-pointer select-none"
+            <UiCheckbox
+              v-model="rememberMe"
               title="密码混淆后仅保存在本机，下次登录自动填入"
             >
-              <input
-                type="checkbox"
-                v-model="rememberMe"
-                class="w-4 h-4 rounded border-[var(--border-strong)] accent-[var(--accent)] cursor-pointer"
-              />
-              <span>记住密码</span>
-            </label>
+              记住密码
+            </UiCheckbox>
           </div>
 
           <!-- Submit Button -->
@@ -196,9 +191,11 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/HRBUST.png';
 import { useSession } from '@/composables/useSession.js';

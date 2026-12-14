@@ -1,0 +1,50 @@
+/*
+ * 布局容器查询
+ *
+ * 概览页 / 成绩页 / 快捷工具卡按主内容实际宽度重排，而不是跟随视口断点：
+ * 侧栏展开或 AI 面板打开后主内容会变窄，但视口可能仍然很宽。
+ */
+
+.academic-main { container-type: inline-size; }
+.academic-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 1060px) { .academic-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 559px) { .academic-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+.academic-main details { min-width: 0; overflow-wrap: anywhere; }
+
+.dashboard-top-grid,
+.dashboard-bottom-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 980px) {
+  .dashboard-top-grid,
+  .dashboard-bottom-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* 快捷工具卡自身过窄时改单列，避免图标与文字被挤压截断 */
+.quick-tools-card { container-type: inline-size; }
+
+@container (max-width: 360px) {
+  .quick-tools-grid { grid-template-columns: minmax(0, 1fr); }
+  .quick-tools-grid > * { grid-column: span 1 / span 1 !important; }
+}
+
+.score-metrics-grid { grid-template-columns: minmax(0, 1fr); }
+.score-algo-grid { grid-template-columns: minmax(0, 1fr); }
+.score-chart-grid { grid-template-columns: minmax(0, 1fr); }
+
+@container (min-width: 560px) {
+  .score-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 640px) {
+  .score-algo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 1000px) {
+  .score-metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .score-algo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .score-chart-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}

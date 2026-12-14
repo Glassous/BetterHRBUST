@@ -13,12 +13,12 @@
     </div>
 
     <div v-else-if="error" class="py-8 text-center space-y-3">
-      <p class="text-[13px] text-[var(--ink-muted)]">{{ error }}</p>
+      <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
       <UiButton variant="outline" size="sm" @click="$emit('retry')">重新加载</UiButton>
     </div>
 
     <template v-else-if="article">
-      <div class="flex flex-wrap items-center gap-3 pb-3 mb-3 text-[12.5px] text-[var(--ink-muted)]">
+      <div class="flex flex-wrap items-center gap-3 pb-3 mb-3 text-[12.5px] text-[var(--app-color-on-surface-muted)]">
         <span v-if="article.date" class="inline-flex items-center gap-1.5">
           <Icon name="calendar" customClass="w-3.5 h-3.5" />
           {{ article.date }}
@@ -33,12 +33,12 @@
 
       <MajorsTable v-if="article.table === 'majors'" />
       <div v-else-if="article.html" class="portal-article" v-html="article.html" />
-      <p v-else class="py-4 text-[13px] leading-6 text-[var(--ink-muted)]">
+      <p v-else class="py-4 text-[13px] leading-6 text-[var(--app-color-on-surface-muted)]">
         {{ article.note || (article.isExternal ? '该文章发布在校级新闻网，门户只收录标题与日期。' : '正文暂时无法解析。') }}
       </p>
 
       <div v-if="article.attachments?.length" class="mt-5 pt-4">
-        <p class="text-[12.5px] font-medium text-[var(--ink-secondary)] mb-2">附件</p>
+        <p class="text-[12.5px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">附件</p>
         <div class="flex flex-wrap gap-2">
           <a
             v-for="file in article.attachments"
@@ -82,7 +82,7 @@ defineEmits(['update:modelValue', 'retry']);
 .portal-modal-skeleton {
   height: 12px;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--ink-muted) 14%, transparent);
+  background: color-mix(in srgb, var(--app-color-on-surface-muted) 14%, transparent);
 }
 
 .portal-attachment {
@@ -91,22 +91,22 @@ defineEmits(['update:modelValue', 'retry']);
   gap: 0.4rem;
   padding: 0.45rem 0.75rem;
   border-radius: 9999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--md-surface-container-high);
-  color: var(--ink-secondary);
+  border: 1px solid var(--app-color-outline-hairline);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 12.5px;
   transition: border-color 160ms ease, color 160ms ease;
 }
 
 .portal-attachment:hover {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--md-sys-color-primary);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
 }
 
 .portal-article {
   font-size: 14px;
   line-height: 1.85;
-  color: var(--ink-secondary);
+  color: var(--md-sys-color-on-surface-variant);
   word-break: break-word;
 }
 
@@ -120,7 +120,7 @@ defineEmits(['update:modelValue', 'retry']);
 
 .portal-article :deep(strong),
 .portal-article :deep(b) {
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
   font-weight: 600;
 }
 
@@ -142,13 +142,13 @@ defineEmits(['update:modelValue', 'retry']);
 
 .portal-article :deep(td),
 .portal-article :deep(th) {
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--app-color-outline-hairline);
   padding: 6px 8px;
   text-align: left;
 }
 
 .portal-article :deep(a) {
-  color: var(--accent);
+  color: var(--md-sys-color-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -158,7 +158,7 @@ defineEmits(['update:modelValue', 'retry']);
 .portal-article :deep(h3) {
   font-size: 15px;
   font-weight: 600;
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
   margin: 0.8em 0 0.4em;
 }
 </style>

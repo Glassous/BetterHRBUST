@@ -2,11 +2,11 @@
   <UiCard title="AI 对话" subtitle="用自然语言查询本地缓存（只读工具，数字与页面一致）">
     <template #header-action>
       <span
-        class="text-[12px] px-2 py-0.5 rounded-[var(--radius-badge)]"
+        class="text-[12px] px-2 py-0.5 rounded-[var(--app-shape-badge)]"
         :class="
           ready
-            ? 'bg-[var(--sem-success)]/12 text-[var(--sem-success)]'
-            : 'bg-[var(--bg-hover)] text-[var(--ink-muted)]'
+            ? 'bg-[var(--app-color-success)]/12 text-[var(--app-color-success)]'
+            : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-color-on-surface-muted)]'
         "
       >
         {{ ready ? '已就绪' : '未就绪' }}
@@ -17,10 +17,10 @@
       <!-- 主开关 -->
       <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
-          <div id="ai-enabled-label" class="text-[15px] font-semibold text-[var(--ink-primary)]">AI 对话</div>
-          <div class="text-[13px] text-[var(--ink-muted)] mt-1 leading-relaxed">
-            打开后按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[11.5px]">Ctrl</kbd> +
-            <kbd class="px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[11.5px]">J</kbd>
+          <div id="ai-enabled-label" class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">AI 对话</div>
+          <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1 leading-relaxed">
+            打开后按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[11.5px]">Ctrl</kbd> +
+            <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[11.5px]">J</kbd>
             或点侧栏底部用户信息右侧的 AI 按钮；打开时会同时确认数据出网。
           </div>
         </div>
@@ -30,9 +30,9 @@
       <!-- 出网确认 -->
       <div
         v-if="confirmOpen"
-        class="rounded-[var(--radius-panel)] border border-[var(--sem-warning)]/45 bg-[var(--sem-warning)]/8 p-3.5 space-y-2.5"
+        class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning)]/45 bg-[var(--app-color-warning)]/8 p-3.5 space-y-2.5"
       >
-        <p class="text-[13px] leading-relaxed text-[var(--ink-primary)]">
+        <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
           打开 AI 对话后，你的提问与查询结果（学籍中的证件号、手机号、邮箱、地址已打码）会发送到你配置的服务商：
           <strong>{{ provider }}</strong>
         </p>
@@ -45,15 +45,15 @@
       <!-- 允许数据出网 -->
       <div class="flex items-center justify-between gap-4">
         <div>
-          <div id="ai-consent-label" class="text-[14px] font-medium text-[var(--ink-primary)]">允许数据出网</div>
-          <div class="text-[12.5px] text-[var(--ink-muted)] mt-0.5">关闭后立即停止发送任何内容</div>
+          <div id="ai-consent-label" class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">允许数据出网</div>
+          <div class="text-[12.5px] text-[var(--app-color-on-surface-muted)] mt-0.5">关闭后立即停止发送任何内容</div>
         </div>
         <UiSwitch :modelValue="form.consent" aria-labelledby="ai-consent-label" @update:modelValue="save({ consent: $event })" />
       </div>
 
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="sm:col-span-2">
-          <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">接口地址</label>
+          <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">接口地址</label>
           <UiInput
             :id="baseUrlId"
             v-model="form.base_url"
@@ -63,7 +63,7 @@
             placeholder="https://api.deepseek.com/v1"
             @enter="saveForm"
           />
-          <p class="text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed">
+          <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5 leading-relaxed">
             OpenAI 兼容服务的 /v1 根地址。常见值：DeepSeek
             <code class="text-[11.5px]">https://api.deepseek.com/v1</code>、Ollama
             <code class="text-[11.5px]">http://127.0.0.1:11434/v1</code>。
@@ -71,12 +71,12 @@
         </div>
 
         <div>
-          <label :for="modelId" class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">模型</label>
+          <label :for="modelId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">模型</label>
           <UiInput :id="modelId" v-model="form.model" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="deepseek-flash" @enter="saveForm" />
         </div>
 
         <div>
-          <label :for="apiKeyId" class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">API Key</label>
+          <label :for="apiKeyId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">API Key</label>
           <UiInput
             :id="apiKeyId"
             v-model="form.apiKey"
@@ -84,13 +84,13 @@
             :placeholder="view?.hasKey ? view.apiKeyMasked : '未设置'"
             @enter="saveForm"
           />
-          <p class="text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed">
+          <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5 leading-relaxed">
             {{ keyHint }}
           </p>
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">温度</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">温度</label>
           <UiTabs
             :items="temperatureItems"
             :modelValue="form.temperature"
@@ -99,7 +99,7 @@
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">工具轮次上限</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">工具轮次上限</label>
           <UiTabs
             :items="roundItems"
             :modelValue="form.max_tool_rounds"
@@ -108,7 +108,7 @@
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--ink-primary)] mb-1.5">请求超时</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">请求超时</label>
           <UiTabs
             :items="timeoutItems"
             :modelValue="form.timeout_seconds"
@@ -118,8 +118,8 @@
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-send-profile-label" class="text-[13.5px] font-medium text-[var(--ink-primary)]">发送学籍</div>
-            <div class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+            <div id="ai-send-profile-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">发送学籍</div>
+            <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
               关闭时模型看不到学籍；即使打开，证件号与手机号也已打码
             </div>
           </div>
@@ -128,21 +128,21 @@
       </div>
 
       <!-- 登录辅助（仅对已启用 AI 的用户展示） -->
-      <div v-if="form.enabled" class="pt-3 border-t border-[var(--border-hairline)] space-y-3.5">
+      <div v-if="form.enabled" class="pt-3 border-t border-[var(--app-color-outline-hairline)] space-y-3.5">
         <div>
-          <div class="text-[13.5px] font-semibold text-[var(--ink-primary)]">登录辅助</div>
-          <p class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+          <div class="text-[13.5px] font-semibold text-[var(--md-sys-color-on-surface)]">登录辅助</div>
+          <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
             两项开关相互独立；仅支持具备图片上传（视觉识别）能力的 API 才能使用，DeepSeek 官方（如 <code class="text-[11.5px]">deepseek-flash</code>）支持。
           </p>
-          <p v-if="!visionSupported" class="text-[12px] text-[var(--sem-warning)] mt-1 leading-relaxed">
+          <p v-if="!visionSupported" class="text-[12px] text-[var(--app-color-warning)] mt-1 leading-relaxed">
             当前模型（{{ form.model }}）可能不支持图片上传，请使用支持视觉识别的模型或接口。
           </p>
         </div>
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--ink-primary)]">自动填充验证码</div>
-            <div class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">自动填充验证码</div>
+            <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
               仅在手动进入登录或重新登录页面时自动识别并填入（最多尝试 5 次）
             </div>
           </div>
@@ -155,8 +155,8 @@
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--ink-primary)]">静默登录</div>
-            <div class="text-[12px] text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">静默登录</div>
+            <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
               每次进入应用时若登录已失效（需已记住密码），自动在后台完成登录且不提示
             </div>
           </div>
@@ -169,9 +169,9 @@
 
         <div
           v-if="silentLoginConfirmOpen"
-          class="rounded-[var(--radius-panel)] border border-[var(--sem-warning)]/45 bg-[var(--sem-warning)]/8 p-3.5 space-y-2.5"
+          class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning)]/45 bg-[var(--app-color-warning)]/8 p-3.5 space-y-2.5"
         >
-          <p class="text-[13px] leading-relaxed text-[var(--ink-primary)]">
+          <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
             <strong>确认开启静默登录？</strong>开启后，每次进入应用若检测到上次登录已过期（且本机已记住学号与密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。
           </p>
           <div class="flex items-center gap-2">
@@ -182,10 +182,10 @@
       </div>
 
       <!-- 状态与操作 -->
-      <div class="pt-1 border-t border-[var(--border-hairline)] space-y-3">
-        <p v-if="!ready" class="text-[12.5px] text-[var(--ink-muted)]">{{ readiness.reason }}</p>
-        <p v-else class="text-[12.5px] text-[var(--sem-success)]">已就绪：可以向 {{ provider }} 提问</p>
-        <p v-if="errorMessage" class="text-[12.5px] text-[var(--sem-danger)]">{{ errorMessage }}</p>
+      <div class="pt-1 border-t border-[var(--app-color-outline-hairline)] space-y-3">
+        <p v-if="!ready" class="text-[12.5px] text-[var(--app-color-on-surface-muted)]">{{ readiness.reason }}</p>
+        <p v-else class="text-[12.5px] text-[var(--app-color-success)]">已就绪：可以向 {{ provider }} 提问</p>
+        <p v-if="errorMessage" class="text-[12.5px] text-[var(--app-color-danger)]">{{ errorMessage }}</p>
 
         <div class="flex flex-wrap items-center gap-2">
           <UiButton variant="primary" size="sm" :disabled="saving" @click="saveForm">
@@ -197,11 +197,11 @@
           <UiButton variant="ghost" size="sm" :disabled="saving" @click="resetAll">
             恢复默认
           </UiButton>
-          <span v-if="view?.path" class="text-[11.5px] text-[var(--ink-muted)] truncate">
+          <span v-if="view?.path" class="text-[11.5px] text-[var(--app-color-on-surface-muted)] truncate">
             配置：{{ view.path }}
           </span>
         </div>
-        <p class="text-[11.5px] text-[var(--ink-muted)] leading-relaxed">
+        <p class="text-[11.5px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
           隐私边界：只有提问与工具返回的查询结果会发送；证件号、手机号、邮箱、地址在离开进程前已经打码；对话不落盘。
         </p>
       </div>

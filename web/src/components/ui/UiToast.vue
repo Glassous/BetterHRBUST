@@ -22,7 +22,7 @@
         <div
           v-for="(toast, index) in toasts"
           :key="toast.id"
-          class="pointer-events-auto px-4 py-3.5 rounded-[var(--shape-md)] shadow-[var(--shadow-float)] flex items-start gap-3 bg-[var(--md-inverse-surface)] text-[var(--md-inverse-on-surface)]"
+          class="pointer-events-auto px-4 py-3 rounded-[var(--md-sys-shape-corner-extra-small)] shadow-[var(--md-sys-elevation-level3)] flex items-start gap-3 bg-[var(--md-sys-color-inverse-surface)] text-[var(--md-sys-color-inverse-on-surface)]"
           @pointerenter="pauseToast(toast.id)"
           @pointerleave="resumeToast(toast.id)"
           @focusin="pauseToast(toast.id)"
@@ -31,15 +31,15 @@
           <span
             :class="[
               'w-2 h-2 rounded-full mt-1.5 shrink-0',
-              toast.type === 'success' ? 'bg-[var(--sem-success)]' :
-              toast.type === 'danger' ? 'bg-[var(--sem-danger)]' :
-              toast.type === 'warning' ? 'bg-[var(--sem-warning)]' : 'bg-[var(--md-primary)]'
+              toast.type === 'success' ? 'bg-[var(--app-color-success)]' :
+              toast.type === 'danger' ? 'bg-[var(--app-color-danger)]' :
+              toast.type === 'warning' ? 'bg-[var(--app-color-warning)]' : 'bg-[var(--md-sys-color-primary)]'
             ]"
             aria-hidden="true"
           />
           <div class="flex-1 min-w-0">
-            <h4 class="text-[13px] font-semibold tracking-tight">{{ toast.title }}</h4>
-            <p v-if="toast.message" class="text-[13px] opacity-80 mt-0.5 leading-relaxed">{{ toast.message }}</p>
+            <h4 class="m3-snackbar-title">{{ toast.title }}</h4>
+            <p v-if="toast.message" class="m3-snackbar-message">{{ toast.message }}</p>
           </div>
           <button
             :ref="el => setCloseRef(toast.id, el)"
@@ -120,6 +120,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.m3-snackbar-title {
+  font-size: var(--md-sys-typescale-body-medium-emphasized-size);
+  line-height: var(--md-sys-typescale-body-medium-emphasized-line-height);
+  font-weight: var(--md-sys-typescale-body-medium-emphasized-weight);
+  letter-spacing: var(--md-sys-typescale-body-medium-emphasized-tracking);
+}
+
+.m3-snackbar-message {
+  margin-top: 2px;
+  font-size: var(--md-sys-typescale-body-small-size);
+  line-height: var(--md-sys-typescale-body-small-line-height);
+  letter-spacing: var(--md-sys-typescale-body-small-tracking);
+  opacity: 0.82;
+}
+
 .toast-region:popover-open {
   display: flex;
 }

@@ -7,12 +7,12 @@
   >
     <form v-if="sourceMatch" :id="formId" class="space-y-4" novalidate @submit.prevent="onSubmit">
       <!-- 原安排对照卡片 -->
-      <div class="rounded-[var(--shape-lg)] bg-[var(--md-surface-container)] p-3.5 border border-[var(--border-hairline)] space-y-1.5">
+      <div class="rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container)] p-3.5 border border-[var(--app-color-outline-hairline)] space-y-1.5">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-sm font-semibold text-[var(--ink-primary)] truncate">{{ sourceMatch.courseName }}</span>
+          <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">{{ sourceMatch.courseName }}</span>
           <UiBadge size="sm" variant="accent">第 {{ week }} 周调出</UiBadge>
         </div>
-        <div class="text-xs text-[var(--ink-secondary)] flex flex-wrap gap-x-3 gap-y-1">
+        <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap gap-x-3 gap-y-1">
           <span>原位置：{{ originPositionLabel }}</span>
           <span>原教室：{{ sourceMatch.originLocation || '待定' }}</span>
         </div>
@@ -21,7 +21,7 @@
       <!-- 调整后位置（支持跨周） -->
       <div class="grid grid-cols-3 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--ink-secondary)]">调整到教学周</label>
+          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调整到教学周</label>
           <select
             :id="`${uid}-week`"
             v-model.number="form.targetWeek"
@@ -37,7 +37,7 @@
         </div>
 
         <div class="space-y-1">
-          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--ink-secondary)]">调整到星期</label>
+          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调整到星期</label>
           <select
             :id="`${uid}-day`"
             ref="daySelectRef"
@@ -55,7 +55,7 @@
         </div>
 
         <div class="space-y-1">
-          <label :for="`${uid}-period`" class="block text-xs font-semibold text-[var(--ink-secondary)]">
+          <label :for="`${uid}-period`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
             {{ viewMode === 'base' ? '调整到第几小节' : '调整到第几大节' }}
           </label>
           <select
@@ -78,14 +78,14 @@
         v-if="positionError"
         :id="`${uid}-pos-err`"
         role="alert"
-        class="text-xs text-[var(--sem-danger)] bg-[var(--sem-danger-soft)] px-3 py-2 rounded-[var(--shape-md)]"
+        class="text-xs text-[var(--app-color-danger)] bg-[var(--app-color-danger-container)] px-3 py-2 rounded-[var(--md-sys-shape-corner-medium)]"
       >
         {{ positionError }}
       </p>
 
       <!-- 自定义教室与教师 -->
       <div class="space-y-1">
-        <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--ink-secondary)]">
+        <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
           调整后教室（可单独自定义）
         </label>
         <input
@@ -102,7 +102,7 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--ink-secondary)]">任课教师</label>
+          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">任课教师</label>
           <input
             :id="`${uid}-teacher`"
             v-model="form.teacher"
@@ -114,7 +114,7 @@
           />
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--ink-secondary)]">调课备注</label>
+          <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调课备注</label>
           <input
             :id="`${uid}-note`"
             v-model="form.note"
@@ -270,25 +270,25 @@ function onSubmit() {
   min-height: 40px;
   padding: 8px 12px;
   font-size: 13px;
-  border-radius: var(--shape-md);
-  background-color: var(--md-surface-container-highest);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-surface-container-highest);
   border: 1px solid transparent;
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
   outline: none;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .tt-form-input:hover {
-  background-color: var(--md-surface-container-high);
+  background-color: var(--md-sys-color-surface-container-high);
 }
 
 .tt-form-input:focus {
-  background-color: var(--bg-surface);
-  border-color: var(--md-primary);
+  background-color: var(--app-color-card-surface);
+  border-color: var(--md-sys-color-primary);
 }
 
 .tt-form-input[aria-invalid='true'] {
-  border-color: var(--sem-danger);
-  background-color: var(--sem-danger-soft);
+  border-color: var(--app-color-danger);
+  background-color: var(--app-color-danger-container);
 }
 </style>

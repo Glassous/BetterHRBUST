@@ -1,7 +1,7 @@
 <template>
   <span
     :class="[
-      'inline-flex items-center whitespace-nowrap shrink-0 font-medium rounded-[var(--shape-full)] select-none leading-none transition-colors duration-150',
+      'inline-flex items-center whitespace-nowrap shrink-0 font-medium rounded-[var(--md-sys-shape-corner-full)] select-none leading-none transition-colors duration-150',
       sizeClasses,
       variantClasses,
       customClass
@@ -45,17 +45,17 @@ const variantClasses = computed(() => {
   switch (props.variant) {
     case 'accent':
     case 'info':
-      return 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]';
+      return 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
     case 'success':
-      return 'bg-[var(--sem-success-soft)] text-[var(--sem-success)]';
+      return 'bg-[var(--app-color-success-container)] text-[var(--app-color-success)]';
     case 'warning':
-      return 'bg-[var(--sem-warning-soft)] text-[var(--sem-warning)]';
+      return 'bg-[var(--app-color-warning-container)] text-[var(--app-color-warning)]';
     case 'danger':
-      return 'bg-[var(--sem-danger-soft)] text-[var(--sem-danger)]';
+      return 'bg-[var(--app-color-danger-container)] text-[var(--app-color-danger)]';
     case 'outline':
-      return 'bg-transparent text-[var(--ink-secondary)] border border-[var(--md-outline-variant)]';
+      return 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]';
     default:
-      return 'bg-[var(--md-surface-container-high)] text-[var(--ink-secondary)]';
+      return 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]';
   }
 });
 
@@ -63,15 +63,15 @@ const dotClasses = computed(() => {
   switch (props.variant) {
     case 'accent':
     case 'info':
-      return 'bg-[var(--md-primary)]';
+      return 'bg-[var(--md-sys-color-primary)]';
     case 'success':
-      return 'bg-[var(--sem-success)]';
+      return 'bg-[var(--app-color-success)]';
     case 'warning':
-      return 'bg-[var(--sem-warning)]';
+      return 'bg-[var(--app-color-warning)]';
     case 'danger':
-      return 'bg-[var(--sem-danger)]';
+      return 'bg-[var(--app-color-danger)]';
     default:
-      return 'bg-[var(--ink-muted)]';
+      return 'bg-[var(--app-color-on-surface-muted)]';
   }
 });
 </script>

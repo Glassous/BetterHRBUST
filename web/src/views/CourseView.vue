@@ -2,11 +2,11 @@
   <div class="space-y-6">
     <!-- 未登录提示 -->
     <UiCard v-if="showLoginPrompt" class="py-12 text-center max-w-lg mx-auto">
-      <div class="w-13 h-13 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto mb-3.5">
+      <div class="w-13 h-13 rounded-2xl bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] flex items-center justify-center mx-auto mb-3.5">
         <Icon name="course" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--ink-primary)] mb-1">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--ink-secondary)] mb-5">请登录哈理工教务在线以查询自己本学期修读的课程</p>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">未登录教务系统</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以查询自己本学期修读的课程</p>
       <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
     </UiCard>
 
@@ -39,12 +39,12 @@
         </div>
       </UiCard>
 
-      <div v-if="syncing && courses.length === 0" class="py-14 text-center text-[13px] text-[var(--ink-muted)]">
-        <Icon name="refresh" customClass="w-5 h-5 animate-spin mx-auto mb-2.5 text-[var(--accent)]" />
+      <div v-if="syncing && courses.length === 0" class="py-14 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+        <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
         正在拉取课程名录...
       </div>
 
-      <div v-else-if="filteredCourses.length === 0" class="py-12 rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-center text-[14px] text-[var(--ink-muted)]">
+      <div v-else-if="filteredCourses.length === 0" class="py-12 rounded-[var(--md-sys-shape-corner-extra-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--app-color-card-surface)] text-center text-[14px] text-[var(--app-color-on-surface-muted)]">
         未找到匹配的课程
       </div>
 
@@ -57,7 +57,7 @@
         >
           <div class="space-y-3.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[13px] font-mono text-[var(--ink-muted)] num-tabular">{{ c.id }}</span>
+              <span class="text-[13px] font-mono text-[var(--app-color-on-surface-muted)] num-tabular">{{ c.id }}</span>
               <div class="flex items-center gap-1.5">
                 <UiBadge v-if="c.isCurrent" size="sm" variant="accent">本学期</UiBadge>
                 <UiBadge size="sm" :variant="c.property === '必修' ? 'default' : 'outline'">{{ c.property }}</UiBadge>
@@ -65,15 +65,15 @@
             </div>
 
             <div>
-              <h4 class="text-[15px] font-semibold text-[var(--ink-primary)] leading-snug">{{ c.name }}</h4>
-              <div class="text-[13px] text-[var(--ink-secondary)] mt-1.5 num-tabular">
+              <h4 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">{{ c.name }}</h4>
+              <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1.5 num-tabular">
                 {{ c.group || '课程' }} · {{ c.credits }} 学分<span v-if="c.hours"> ({{ c.hours }} 学时)</span>
               </div>
             </div>
 
-            <div class="pt-3.5 border-t border-[var(--border-hairline)] flex items-center justify-between text-[13px]">
-              <span class="text-[var(--ink-muted)]">
-                任课教师：<span class="font-medium text-[var(--ink-primary)]">{{ c.teacher || '未提供教师信息' }}</span>
+            <div class="pt-3.5 border-t border-[var(--app-color-outline-hairline)] flex items-center justify-between text-[13px]">
+              <span class="text-[var(--app-color-on-surface-muted)]">
+                任课教师：<span class="font-medium text-[var(--md-sys-color-on-surface)]">{{ c.teacher || '未提供教师信息' }}</span>
               </span>
             </div>
           </div>
@@ -85,6 +85,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';

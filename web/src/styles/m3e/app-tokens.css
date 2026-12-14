@@ -1,0 +1,60 @@
+/*
+ * 应用扩展令牌（非 Material 3 角色）
+ *
+ * M3 没有 success / warning 角色，也没有「静音正文」这种介于
+ * on-surface-variant 与 outline 之间的色阶。这些取值属于产品语义，
+ * 因此单独放在 --app-* 命名空间，避免污染 --md-sys-* 规范令牌。
+ */
+
+:root {
+  /* 卡片底色：浅色纯白浮于冷白画布，深色用 surface-container 拉开层次
+     （对齐 Android defaultTonalCardColor()） */
+  --app-color-card-surface: var(--md-sys-color-surface-container-lowest);
+  /* 次级/辅助正文：比 on-surface-variant 更淡，用于元信息 */
+  --app-color-on-surface-muted: #6e7382;
+  /* 主色低透明度铺底与描边（选中行、环形高亮） */
+  --app-color-primary-soft: rgba(67, 85, 185, 0.1);
+  --app-color-primary-border: rgba(67, 85, 185, 0.24);
+  /* 发丝级分隔线（6% 中性色，比 outline-variant 更轻） */
+  --app-color-outline-hairline: rgba(23, 25, 35, 0.06);
+
+  /* 语义色：对齐 Android Emerald / Amber / Rose 与 warningBannerColors */
+  --app-color-success: #0d9668;
+  --app-color-success-container: rgba(16, 185, 129, 0.12);
+  --app-color-success-border: rgba(16, 185, 129, 0.26);
+  --app-color-warning: #8a5100;
+  --app-color-warning-container: #fff4e5;
+  --app-color-warning-border: #f0c48a;
+  --app-color-danger: var(--md-sys-color-error);
+  --app-color-danger-container: var(--md-sys-color-error-container);
+  --app-color-danger-border: rgba(186, 26, 26, 0.24);
+
+  /* 非当前教学周静音课程配色（对齐 Android CourseMutedColor） */
+  --app-color-course-muted-bg: #e9ecf4;
+  --app-color-course-muted-ink: #6e7382;
+
+  /* M3 圆角阶梯之外的品牌形状 */
+  --app-shape-bento: 24px;
+  --app-shape-badge: 10px;
+}
+
+.dark {
+  --app-color-card-surface: var(--md-sys-color-surface-container);
+  --app-color-on-surface-muted: #8c91a1;
+  --app-color-primary-soft: rgba(184, 196, 255, 0.14);
+  --app-color-primary-border: rgba(184, 196, 255, 0.28);
+  --app-color-outline-hairline: rgba(230, 232, 240, 0.08);
+
+  --app-color-success: #34d399;
+  --app-color-success-container: rgba(16, 185, 129, 0.16);
+  --app-color-success-border: rgba(52, 211, 153, 0.28);
+  --app-color-warning: #ffb95e;
+  --app-color-warning-container: #2e2115;
+  --app-color-warning-border: #6b4a1c;
+  --app-color-danger: var(--md-sys-color-error);
+  --app-color-danger-container: var(--md-sys-color-error-container);
+  --app-color-danger-border: rgba(255, 180, 171, 0.28);
+
+  --app-color-course-muted-bg: #212734;
+  --app-color-course-muted-ink: #b3b8c7;
+}

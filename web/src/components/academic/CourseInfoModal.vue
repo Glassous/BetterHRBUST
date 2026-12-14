@@ -7,19 +7,19 @@
   >
     <div v-if="course" class="space-y-4">
       <div>
-        <p class="text-[12px] text-[var(--ink-muted)]">课程名称</p>
-        <p class="mt-1 text-[16px] font-semibold text-[var(--ink-primary)] leading-6">{{ course.name || '未知课程' }}</p>
-        <p class="mt-1 text-[12.5px] font-mono text-[var(--ink-muted)]">{{ course.code || '—' }}</p>
+        <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">课程名称</p>
+        <p class="mt-1 text-[16px] font-semibold text-[var(--md-sys-color-on-surface)] leading-6">{{ course.name || '未知课程' }}</p>
+        <p class="mt-1 text-[12.5px] font-mono text-[var(--app-color-on-surface-muted)]">{{ course.code || '—' }}</p>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <div v-for="field in fields" :key="field.label" class="rounded-[var(--shape-md)] bg-[var(--md-surface-container-high)] px-3.5 py-2.5">
-          <p class="text-[11.5px] text-[var(--ink-muted)]">{{ field.label }}</p>
-          <p class="mt-0.5 text-[13.5px] text-[var(--ink-primary)] break-words">{{ field.value || '—' }}</p>
+        <div v-for="field in fields" :key="field.label" class="rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-high)] px-3.5 py-2.5">
+          <p class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ field.label }}</p>
+          <p class="mt-0.5 text-[13.5px] text-[var(--md-sys-color-on-surface)] break-words">{{ field.value || '—' }}</p>
         </div>
       </div>
 
-      <p class="text-[12px] leading-5 text-[var(--ink-muted)]">
+      <p class="text-[12px] leading-5 text-[var(--app-color-on-surface-muted)]">
         课程库只提供基础信息；任课教师、教学班与教学记录以教务原站为准。
       </p>
     </div>

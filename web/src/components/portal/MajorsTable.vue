@@ -1,11 +1,11 @@
 <template>
   <div class="space-y-3.5">
     <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12.5px]">
-      <span class="text-[var(--ink-secondary)]">共 {{ summary.total }} 个专业</span>
-      <span class="text-[var(--ink-muted)]">·</span>
-      <span class="text-[var(--ink-secondary)]">{{ summary.honors }} 个专业建设成果</span>
-      <span class="text-[var(--ink-muted)]">·</span>
-      <span class="text-[var(--ink-secondary)]">{{ summary.disciplines }} 个学科门类</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">共 {{ summary.total }} 个专业</span>
+      <span class="text-[var(--app-color-on-surface-muted)]">·</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ summary.honors }} 个专业建设成果</span>
+      <span class="text-[var(--app-color-on-surface-muted)]">·</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ summary.disciplines }} 个学科门类</span>
     </div>
 
     <div class="majors-wrap">
@@ -57,14 +57,14 @@
     </div>
 
     <div class="legend">
-      <p class="mb-2 text-[11.5px] text-[var(--ink-muted)]">专业建设成果图例</p>
+      <p class="mb-2 text-[11.5px] text-[var(--app-color-on-surface-muted)]">专业建设成果图例</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5">
         <span
           v-for="item in HONOR_LEGEND"
           :key="item.symbol"
-          class="text-[12px] leading-5 text-[var(--ink-secondary)]"
+          class="text-[12px] leading-5 text-[var(--md-sys-color-on-surface-variant)]"
         >
-          <b class="mr-1.5 text-[13px] text-[var(--accent)]">{{ item.symbol }}</b>{{ item.label }}
+          <b class="mr-1.5 text-[13px] text-[var(--md-sys-color-primary)]">{{ item.symbol }}</b>{{ item.label }}
         </span>
       </div>
     </div>
@@ -107,8 +107,8 @@ const rows = computed(() => {
 <style scoped>
 .majors-wrap {
   overflow-x: auto;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--shape-md);
+  border: 1px solid var(--app-color-outline-hairline);
+  border-radius: var(--md-sys-shape-corner-medium);
 }
 
 .majors-table {
@@ -123,16 +123,16 @@ const rows = computed(() => {
   text-align: left;
   font-weight: 600;
   white-space: nowrap;
-  color: var(--ink-secondary);
-  background: var(--md-surface-container-lowest);
-  border-bottom: 1px solid var(--border-hairline);
+  color: var(--md-sys-color-on-surface-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  border-bottom: 1px solid var(--app-color-outline-hairline);
 }
 
 .majors-table td {
   padding: 5px 6px;
   vertical-align: top;
-  color: var(--ink-secondary);
-  border-bottom: 1px solid var(--border-hairline);
+  color: var(--md-sys-color-on-surface-variant);
+  border-bottom: 1px solid var(--app-color-outline-hairline);
 }
 
 .majors-table tbody tr:last-child td {
@@ -140,11 +140,11 @@ const rows = computed(() => {
 }
 
 .majors-table tbody tr:hover td {
-  background: color-mix(in srgb, var(--md-primary) 5%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent);
 }
 
 .majors-table .college {
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
   font-weight: 500;
   line-height: 1.5;
 }
@@ -159,13 +159,13 @@ const rows = computed(() => {
 }
 
 .majors-table .code {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
   white-space: nowrap;
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
 }
 
 .majors-table .name {
-  color: var(--ink-primary);
+  color: var(--md-sys-color-on-surface);
 }
 
 .majors-table .num {
@@ -175,7 +175,7 @@ const rows = computed(() => {
 
 .majors-table .honors span {
   margin-right: 1.5px;
-  color: var(--accent);
+  color: var(--md-sys-color-primary);
   font-size: 12px;
   cursor: help;
 }
@@ -183,14 +183,14 @@ const rows = computed(() => {
 .majors-table tfoot td {
   padding: 8px;
   font-weight: 600;
-  color: var(--ink-primary);
-  background: var(--md-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface-container-low);
 }
 
 .legend {
   padding: 10px 12px;
-  border-radius: var(--shape-md);
-  background: var(--md-surface-container-low);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-low);
 }
 
 @media (prefers-reduced-motion: reduce) {
