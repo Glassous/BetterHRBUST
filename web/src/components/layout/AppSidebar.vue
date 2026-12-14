@@ -50,16 +50,34 @@
         ref="navRef"
         aria-label="主导航"
         :class="[
-          'sidebar-nav-scroll h-full w-full overflow-y-auto overflow-x-hidden pb-4 transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
+          'sidebar-nav-scroll relative h-full w-full overflow-y-auto overflow-x-hidden pb-4 transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
           isCollapsedState ? 'px-3.5' : 'px-3'
         ]"
         @scroll.passive="onNavScroll"
       >
+        <!-- 背景层：hover 底在下，选中胶囊在上，胶囊滑过时压住 hover -->
+        <span
+          v-if="hoverIndex >= 0 && hoverIndex !== activeIndex"
+          aria-hidden="true"
+          class="pointer-events-none absolute z-0 h-12 rounded-[var(--shape-full)] bg-[var(--md-surface-container-high)] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)]"
+          :class="isCollapsedState ? 'left-3.5 right-3.5' : 'left-3 right-3'"
+          :style="{ transform: `translateY(${hoverTop}px)` }"
+        />
+        <span
+          v-if="pillReady && activeIndex >= 0"
+          aria-hidden="true"
+          class="pointer-events-none absolute z-0 h-12 rounded-[var(--shape-full)] bg-[var(--md-primary-container)]"
+          :class="[
+            isCollapsedState ? 'left-3.5 right-3.5' : 'left-3 right-3',
+            pillTracking ? '' : 'transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0,0,1)]'
+          ]"
+          :style="{ transform: `translateY(${pillTop}px)` }"
+        />
       <div
         v-for="group in navGroups"
         :key="group.title"
         :class="[
-          'transition-[margin-top] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
+          'relative z-[1] transition-[margin-top] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
           isCollapsedState ? 'mt-0' : 'mt-2.5 first:mt-0'
         ]"
       >
@@ -80,17 +98,18 @@
             v-for="item in group.items"
             :key="item.id"
             type="button"
+            :data-nav-id="item.id"
             :aria-label="isCollapsedState ? item.label : undefined"
             :aria-current="activeTab === item.id ? 'page' : undefined"
             :class="[
               'relative w-full h-12 flex items-center rounded-[var(--shape-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98] transition-colors duration-150',
               activeTab === item.id
-                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] font-semibold'
-                : 'text-[var(--ink-secondary)] font-medium hover:bg-[var(--md-surface-container-high)] hover:text-[var(--ink-primary)]'
+                ? 'text-[var(--md-on-primary-container)] font-semibold'
+                : 'text-[var(--ink-secondary)] font-medium hover:text-[var(--ink-primary)]'
             ]"
             @click="$emit('update:activeTab', item.id)"
-            @mouseenter="showTooltip(item, $event)"
-            @mouseleave="scheduleHideTooltip"
+            @mouseenter="onItemEnter(item, $event)"
+            @mouseleave="onItemLeave"
           >
             <div
               class="w-12 h-12 flex items-center justify-center shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)]"
@@ -489,4 +508,90 @@ const navGroups = [
     ]
   }
 ];
+
+/* ---------------- 选中/悬停胶囊 ---------------- */
+const flatItems = computed(() => navGroups.flatMap((g) => g.items));
+const activeIndex = computed(() => flatItems.value.findIndex((it) => it.id === props.activeTab));
+const hoveredTab = ref('');
+const hoverIndex = computed(() => flatItems.value.findIndex((it) => it.id === hoveredTab.value));
+
+const pillTop = ref(0);
+const hoverTop = ref(0);
+const pillReady = ref(false);
+const pillTracking = ref(false);
+
+// 返回按钮在滚动内容里的 y（相对 nav 顶部），用 rect 计算，不依赖 offsetParent
+function topOf(id, nav) {
+  const btn = nav.querySelector(`[data-nav-id="${id}"]`);
+  if (!btn) return 0;
+  const navRect = nav.getBoundingClientRect();
+  const btnRect = btn.getBoundingClientRect();
+  return btnRect.top - navRect.top + nav.scrollTop;
+}
+
+function measurePills() {
+  const nav = navRef.value;
+  if (!nav) return;
+  if (activeIndex.value >= 0) {
+    pillTop.value = topOf(props.activeTab, nav);
+    pillReady.value = true;
+  }
+  if (hoverIndex.value >= 0) hoverTop.value = topOf(hoveredTab.value, nav);
+}
+
+// 折叠/展开时组标题和间距有 300ms 过渡，期间逐帧跟随；
+// 只在这 340ms 内关闭 CSS transition，否则胶囊会追不上
+function trackPillsDuringLayoutChange() {
+  pillTracking.value = true;
+  const end = performance.now() + 340;
+  const tick = () => {
+    measurePills();
+    if (performance.now() < end) requestAnimationFrame(tick);
+    else pillTracking.value = false;
+  };
+  requestAnimationFrame(tick);
+}
+
+function onItemEnter(item, event) {
+  hoveredTab.value = item.id;
+  const nav = navRef.value;
+  if (nav) hoverTop.value = topOf(item.id, nav); // 先定位再渲染，避免从顶部飞进来
+  showTooltip(item, event);
+}
+
+function onItemLeave() {
+  hoveredTab.value = '';
+  scheduleHideTooltip();
+}
+
+watch(
+  () => props.activeTab,
+  async () => {
+    await nextTick();
+    measurePills();
+    // 只在切换时滚，不能每帧调，否则用户手动滚动会被拽回来
+    const btn = navRef.value?.querySelector(`[data-nav-id="${props.activeTab}"]`);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    btn?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }
+);
+
+watch(hoveredTab, async () => {
+  await nextTick();
+  measurePills();
+});
+
+watch(isCollapsedState, async () => {
+  await nextTick();
+  trackPillsDuringLayoutChange();
+});
+
+onMounted(() => {
+  measurePills();
+  window.addEventListener('resize', measurePills);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', measurePills);
+});
 </script>
