@@ -125,7 +125,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							s.Timetable.WeekPopoverOpen = !s.Timetable.WeekPopoverOpen
 						}
 
-						md3e.Popover(c.Key("tt-week-popover"), weekBtn, &s.Timetable.WeekPopoverOpen, func() {
+						theme.Popover(c.Key("tt-week-popover"), weekBtn, &s.Timetable.WeekPopoverOpen, func() {
 							buildWeekPickerPopover(c, s, cs, curWeek, hasWeek, totalWeeks)
 						}, md3e.PopoverOptions{
 							Label:    "选择教学周",

@@ -31,7 +31,7 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			md3e.SegmentedTabs(c.Key("academic-sub-tabs"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("academic-sub-tabs"), []md3e.TabItem{
 				{Key: "scores", Label: "成绩单", Icon: symbols.BarChart.Draw},
 				{Key: "skill", Label: "等级考试"},
 			}, md3e.PillTabsOptions{

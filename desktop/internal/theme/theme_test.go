@@ -227,3 +227,344 @@ func TestExtractMonetPaletteFromFile(t *testing.T) {
 		t.Fatalf("expected non-empty extracted palette, got %+v", pal)
 	}
 }
+
+func TestAlertDialogGlassMaterialAndFallback(t *testing.T) {
+	light := BuildTheme(false, true)
+	dark := BuildTheme(true, true)
+	appliedScrim := ui.RGB(0, 0, 0).Alpha(dialogScrimAlpha)
+
+	lightMat := dialogGlassMaterial(light, 28, appliedScrim)
+	if lightMat.Effects.Blur != 26 || lightMat.Effects.Lens.Height != 16 || lightMat.Effects.Lens.Amount != 22 || !lightMat.Effects.Lens.Depth {
+		t.Fatalf("unexpected light glass effects: %+v", lightMat.Effects)
+	}
+	if lightMat.Surface != md3e.SurfaceColorForElevation(light, tokens.Level3).Alpha(0.76) {
+		t.Fatalf("unexpected light surface tint: %+v", lightMat.Surface)
+	}
+
+	darkMat := dialogGlassMaterial(dark, 28, appliedScrim)
+	if darkMat.Surface != md3e.SurfaceColorForElevation(dark, tokens.Level3).Alpha(0.72) {
+		t.Fatalf("unexpected dark surface tint: %+v", darkMat.Surface)
+	}
+
+	// 验证在明暗主题与 ReduceTransparency 降级下均可正常渲染并响应按钮点击
+	for _, tc := range []struct {
+		name               string
+		dark               bool
+		reduceTransparency bool
+	}{
+		{name: "light-glass", dark: false, reduceTransparency: false},
+		{name: "dark-glass", dark: true, reduceTransparency: false},
+		{name: "light-opaque-fallback", dark: false, reduceTransparency: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			th := BuildTheme(tc.dark, true)
+			open := true
+			confirmed := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				md3e.ThemeScope(c, th, func() {
+					ui.Box(c).Fill().Background(ui.RGB(48, 92, 210)).Children(func() {
+						AlertDialog(c.Key("test-dialog"), &open, md3e.AlertDialogOptions{
+							Headline:       "液态玻璃弹窗测试",
+							SupportingText: "验证模糊、折射与降级渲染。",
+							DismissOnScrim: true,
+							Confirm: &md3e.DialogAction{
+								Label: "确定",
+								OnClick: func() {
+									confirmed = true
+								},
+							},
+						})
+					})
+				}).Fill()
+			}, 560, 360)
+			tt.SetDark(tc.dark)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: tc.reduceTransparency})
+			tt.Frame()
+			if !tt.HasText("液态玻璃弹窗测试") {
+				t.Fatalf("expected dialog headline to render")
+			}
+			// 玻璃模式下，弹窗中心像素不应被压暗（应由 SurfaceContainerHigh + scrimLift 还原后的蓝色背板混色）
+			if !tc.reduceTransparency && !tc.dark {
+				r, g, b, _ := tt.Image().At(280, 180).RGBA()
+				if b>>8 <= r>>8 || g>>8 < 200 {
+					t.Fatalf("expected light glass dialog center to preserve bright blue-tinted backdrop, got rgb=(%d,%d,%d)", r>>8, g>>8, b>>8)
+				}
+			}
+			if err := tt.Click("确定"); err != nil {
+				t.Fatalf("click confirm: %v", err)
+			}
+			tt.Frame()
+			if !confirmed || open {
+				t.Fatalf("expected dialog to confirm and close: confirmed=%v open=%v", confirmed, open)
+			}
+		})
+	}
+}
+
+func TestAlertDialogExpandAndCollapseAnimation(t *testing.T) {
+	th := BuildTheme(false, false)
+	open := false
+	underClicks := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		md3e.ThemeScope(c, th, func() {
+			ui.Box(c).Fill().Background(ui.RGB(40, 80, 180)).Children(func() {
+				if md3e.Button(c.Key("open-dlg-btn"), "打开弹窗").Clicked() {
+					open = true
+				}
+				if md3e.Button(c.Key("under-btn"), "底层按钮").Clicked() {
+					underClicks++
+				}
+				AlertDialog(c.Key("anim-dialog"), &open, md3e.AlertDialogOptions{
+					Headline:       "展开动画测试",
+					SupportingText: "验证 DefaultSpatial 展开与 160ms 折叠。",
+					DismissOnScrim: true,
+					Dismiss:        &md3e.DialogAction{Label: "关闭"},
+				})
+			})
+		}).Fill()
+	}, 640, 420)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	tt.Frame()
+
+	if tt.HasText("展开动画测试") {
+		t.Fatalf("closed dialog should not be visible initially")
+	}
+
+	open = true
+	tt.Frame()
+	if !tt.HasText("展开动画测试") || !tt.FramePending() {
+		t.Fatalf("expected entering dialog to be visible and animating")
+	}
+
+	tt.Advance(500 * time.Millisecond)
+	if !tt.HasText("展开动画测试") || tt.FramePending() {
+		t.Fatalf("expected dialog enter animation to settle within 500ms")
+	}
+
+	// 关闭后进入 160ms 折叠动画：80ms 时仍应可见且不再阻塞底层卸载判断，200ms 后彻底退场
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click close: %v", err)
+	}
+	tt.Frame()
+	if open {
+		t.Fatalf("expected *open to become false immediately on dismiss")
+	}
+	tt.Advance(80 * time.Millisecond)
+	if !tt.HasText("展开动画测试") {
+		t.Fatalf("expected dialog to remain visible mid-exit at 80ms")
+	}
+
+	// 半途重新打开应直接从当前进度折返展开
+	open = true
+	tt.Frame()
+	if !tt.HasText("展开动画测试") || !tt.FramePending() {
+		t.Fatalf("expected mid-exit reopen to stay visible and animate")
+	}
+	tt.Advance(500 * time.Millisecond)
+
+	// 再次关闭并等待 160ms 折叠结束
+	open = false
+	tt.Frame()
+	tt.Advance(220 * time.Millisecond)
+	if tt.HasText("展开动画测试") {
+		t.Fatalf("expected dialog to finish collapsing after 220ms")
+	}
+	if err := tt.Click("底层按钮"); err != nil {
+		t.Fatalf("click underlying button after collapse: %v", err)
+	}
+	if underClicks != 1 {
+		t.Fatalf("underClicks = %d, want 1", underClicks)
+	}
+}
+
+func dragMouse(tt *ui.Tester, x0, y0, x1, y1 float32) {
+	tt.Move(x0, y0)
+	tt.Press(x0, y0)
+	steps := 5
+	for i := 1; i <= steps; i++ {
+		f := float32(i) / float32(steps)
+		tt.Move(x0+(x1-x0)*f, y0+(y1-y0)*f)
+	}
+	tt.Release(x1, y1)
+}
+
+func TestLiquidGlassSwitchClickDragKeyboardAndFallback(t *testing.T) {
+	th := BuildTheme(true, false)
+	persistentConsent := false
+	changedSeen := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		md3e.ThemeScope(c, th, func() {
+			ui.Column(c).Fill().Padding(24).Background(csSurfaceOrDark(th)).Children(func() {
+				consent := persistentConsent
+				sw := LiquidGlassSwitch(c.Key("test-sw"), &consent, md3e.SwitchOptions{
+					Label: "同意数据出网",
+				})
+				if sw.Changed() {
+					persistentConsent = consent
+					changedSeen++
+				}
+			})
+		}).Fill()
+	}, 420, 160)
+	tt.SetDark(true)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	tt.Frame()
+
+	// 1. 点击文字标签应触发切换并更新局部值 + Changed()
+	if err := tt.Click("同意数据出网"); err != nil {
+		t.Fatalf("click switch: %v", err)
+	}
+	tt.Frame()
+	if !persistentConsent || changedSeen != 1 {
+		t.Fatalf("after click: persistentConsent=%v changedSeen=%d, want true / 1", persistentConsent, changedSeen)
+	}
+	tt.Advance(500 * time.Millisecond)
+
+	// 2. 向左拖动拨动滑块应关闭
+	dragMouse(tt, 64, 48, 28, 48)
+	tt.Frame()
+	if persistentConsent || changedSeen != 2 {
+		t.Fatalf("after drag left: persistentConsent=%v changedSeen=%d, want false / 2", persistentConsent, changedSeen)
+	}
+	tt.Advance(500 * time.Millisecond)
+
+	// 3. 向右拖动拨动滑块应开启
+	dragMouse(tt, 32, 48, 74, 48)
+	tt.Frame()
+	if !persistentConsent || changedSeen != 3 {
+		t.Fatalf("after drag right: persistentConsent=%v changedSeen=%d, want true / 3", persistentConsent, changedSeen)
+	}
+
+	// 4. 键盘 Tab + Space 切换与 ReduceTransparency 降级
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
+	tt.Frame()
+	tt.TypeKey(0, ui.KeyTab, "")
+	tt.Frame()
+	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Frame()
+	if persistentConsent || changedSeen != 4 {
+		t.Fatalf("after Space key: persistentConsent=%v changedSeen=%d, want false / 4", persistentConsent, changedSeen)
+	}
+}
+
+func TestGlassSegmentedTabsClickDragKeyboardAndFallback(t *testing.T) {
+	th := BuildTheme(false, false)
+	selected := 0
+	var lastChanged []int
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		md3e.ThemeScope(c, th, func() {
+			ui.Column(c).Fill().Padding(24, 24, 24, 220).Background(csSurfaceOrDark(th)).Children(func() {
+				GlassSegmentedTabs(c.Key("test-seg"), []md3e.TabItem{
+					{Key: "auto", Label: "跟随系统", Icon: symbols.Contrast.Draw},
+					{Key: "light", Label: "浅色", Icon: symbols.LightMode.Draw},
+					{Key: "dark", Label: "深色", Icon: symbols.DarkMode.Draw},
+				}, md3e.PillTabsOptions{
+					Selected: &selected,
+					Label:    "主题切换",
+					Changed: func(i int) {
+						lastChanged = append(lastChanged, i)
+					},
+				})
+			})
+		}).Fill()
+	}, 640, 160)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	tt.Frame()
+
+	// 1. 右侧偏移容器内点击“深色”选中第 3 项，验证 HandleInput 局部坐标与全局偏移无关
+	if err := tt.Click("深色"); err != nil {
+		t.Fatalf("click seg tab: %v", err)
+	}
+	tt.Frame()
+	if selected != 2 || len(lastChanged) == 0 || lastChanged[len(lastChanged)-1] != 2 {
+		t.Fatalf("after click dark: selected=%d changed=%v", selected, lastChanged)
+	}
+	if err := tt.Click("浅色"); err != nil {
+		t.Fatalf("click seg tab light: %v", err)
+	}
+	tt.Frame()
+	if selected != 1 {
+		t.Fatalf("after click light: selected=%d, want 1", selected)
+	}
+	tt.Advance(250 * time.Millisecond)
+
+	// 2. 从“浅色”向左侧拖动应滑到第 1 项
+	dragMouse(tt, 380, 45, 250, 45)
+	tt.Frame()
+	if selected != 0 {
+		t.Fatalf("expected horizontal drag left to move selection to 0, got %d", selected)
+	}
+	tt.Advance(250 * time.Millisecond)
+
+	// 3. 聚焦并键盘左右切换 + ReduceTransparency 降级
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
+	tt.Frame()
+	beforeKey := selected
+	tt.TypeKey(0, ui.KeyTab, "")
+	tt.Frame()
+	if beforeKey > 0 {
+		tt.TypeKey(0, ui.KeyLeft, "")
+		tt.Frame()
+		if selected != beforeKey-1 {
+			t.Fatalf("after KeyLeft: selected=%d, want %d", selected, beforeKey-1)
+		}
+	} else {
+		tt.TypeKey(0, ui.KeyRight, "")
+		tt.Frame()
+		if selected != beforeKey+1 {
+			t.Fatalf("after KeyRight: selected=%d, want %d", selected, beforeKey+1)
+		}
+	}
+}
+
+func csSurfaceOrDark(th *md3e.Theme) ui.Color {
+	return th.Colors.Surface
+}
+
+func TestThemePopoverGlassAndFallback(t *testing.T) {
+	for _, reduceTrans := range []bool{false, true} {
+		th := BuildTheme(false, false)
+		open := false
+		picked := ""
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			md3e.ThemeScope(c, th, func() {
+				ui.Box(c).Fill().Padding(20).Background(csSurfaceOrDark(th)).Children(func() {
+					trig := md3e.Button(c.Key("pop-trig"), "打开浮层")
+					if trig.Clicked() {
+						open = !open
+					}
+					Popover(c.Key("test-pop"), trig, &open, func() {
+						if md3e.Button(c.Key("pop-opt"), "选项A").Clicked() {
+							picked = "选项A"
+							open = false
+						}
+					}, md3e.PopoverOptions{
+						Label:    "测试浮层",
+						MinWidth: 200,
+					})
+				})
+			}).Fill()
+		}, 480, 320)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: reduceTrans})
+		tt.Frame()
+
+		if err := tt.Click("打开浮层"); err != nil {
+			t.Fatalf("open popover (reduceTrans=%v): %v", reduceTrans, err)
+		}
+		tt.Frame()
+		if !open || !tt.HasText("选项A") {
+			t.Fatalf("expected popover open with option text (reduceTrans=%v), open=%v", reduceTrans, open)
+		}
+		if err := tt.Click("选项A"); err != nil {
+			t.Fatalf("click option (reduceTrans=%v): %v", reduceTrans, err)
+		}
+		tt.Frame()
+		if open || picked != "选项A" {
+			t.Fatalf("expected option clicked and closed (reduceTrans=%v), open=%v picked=%q", reduceTrans, open, picked)
+		}
+	}
+}

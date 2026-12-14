@@ -6,6 +6,7 @@ tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/Glassous/BetterHRBUST/core v0.0.0
+	github.com/Glassous/mygo-liquid-glass v0.0.0-20261214120534-c6b9e5cc0d94
 	github.com/egoist/mygo v0.10.1-0.20261126131133-611bbf74402f
 	github.com/imicola/mygo-md3e v0.2.1
 	go.digitalxero.dev/rpm v0.3.4

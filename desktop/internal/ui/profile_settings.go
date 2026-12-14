@@ -209,7 +209,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 					md3e.TextWith(c, "深浅外观模式", md3e.TextOptions{Role: tokens.BodyMedium})
 					modeIdx := int(s.ThemeMode)
-					md3e.SegmentedTabs(c.Key("settings-theme-mode"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("settings-theme-mode"), []md3e.TabItem{
 						{Key: "auto", Label: "跟随系统", Icon: symbols.Contrast.Draw},
 						{Key: "light", Label: "浅色", Icon: symbols.LightMode.Draw},
 						{Key: "dark", Label: "深色", Icon: symbols.DarkMode.Draw},
@@ -248,7 +248,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						})
 					})
 					prevMotion := s.ReduceMotion
-					md3e.Switch(c.Key("settings-reduce-motion"), &s.ReduceMotion, md3e.SwitchOptions{
+					theme.LiquidGlassSwitch(c.Key("settings-reduce-motion"), &s.ReduceMotion, md3e.SwitchOptions{
 						Label: "减少动态效果",
 					})
 					if s.ReduceMotion != prevMotion {
@@ -471,7 +471,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 						theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
 					})
 					prevEnabled := s.Settings.AIEnabled
-					md3e.Switch(c.Key("settings-ai-enabled"), &s.Settings.AIEnabled, md3e.SwitchOptions{
+					theme.LiquidGlassSwitch(c.Key("settings-ai-enabled"), &s.Settings.AIEnabled, md3e.SwitchOptions{
 						Label: "启用 AI 助手",
 					})
 					if s.Settings.AIEnabled != prevEnabled {
@@ -494,7 +494,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 						})
 					})
 					prevConsent := s.Settings.AIConsent
-					md3e.Switch(c.Key("settings-ai-consent"), &s.Settings.AIConsent, md3e.SwitchOptions{
+					theme.LiquidGlassSwitch(c.Key("settings-ai-consent"), &s.Settings.AIConsent, md3e.SwitchOptions{
 						Label: "同意数据出网",
 					})
 					if s.Settings.AIConsent != prevConsent {
@@ -612,7 +612,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				})
 
 				prevSendProfile := s.Settings.AISendProfile
-				md3e.Switch(c.Key("settings-ai-send-profile"), &s.Settings.AISendProfile, md3e.SwitchOptions{
+				theme.LiquidGlassSwitch(c.Key("settings-ai-send-profile"), &s.Settings.AISendProfile, md3e.SwitchOptions{
 					Label: "发送学籍（证件号与手机号仍强制打码）",
 				})
 				if s.Settings.AISendProfile != prevSendProfile {

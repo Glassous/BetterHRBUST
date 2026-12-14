@@ -3,6 +3,7 @@ package theme
 import (
 	"sync"
 
+	liquidglass "github.com/Glassous/mygo-liquid-glass"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/shape"
@@ -304,44 +305,68 @@ func MetricPill(c *ui.Context, text string, opts ...MetricPillOptions) ui.Elemen
 		})
 }
 
-// WarningBanner 渲染与 Android Color.kt WarningBannerColors 对齐的顶部提示横幅。
+// WarningBanner 渲染与 Android ReLoginComponents.kt SessionExpiredBanner 对齐的液态玻璃顶部提示横幅。
+// ReduceTransparency 下自动退化为不透明 WarningBannerColors。
 func WarningBanner(c *ui.Context, title, message, actionLabel string, onAction func()) ui.Element {
 	th := md3e.CurrentTheme(c)
 	pal := WarningBannerColors(th.Dark)
-	return ui.Row(c).
+	row := ui.Row(c).
 		FillWidth().
 		MinWidth(0).
-		Background(pal.Container).
-		Border(1, pal.Border).
 		Radius(RadiusLarge).
 		Padding(12, 16, 12, 16).
 		Gap(12).
-		AlignItems(ui.Center).
-		Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				if title != "" {
-					md3e.TextWith(c, title, md3e.TextOptions{
-						Role:       tokens.LabelLarge,
-						Emphasized: true,
-						Color:      pal.Content,
-					})
-				}
-				if message != "" {
-					md3e.TextWith(c, message, md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: pal.Content.Alpha(0.92),
-					})
-				}
-			})
-			if actionLabel != "" && onAction != nil {
-				if md3e.Button(c.Key("warning-banner-action"), actionLabel, md3e.ButtonOptions{
-					Variant: md3e.ButtonTonal,
-					Size:    tokens.SizeXS,
-				}).Clicked() {
-					onAction()
-				}
+		AlignItems(ui.Center)
+	if c.Preferences().ReduceTransparency {
+		row.Background(pal.Container).
+			Border(1, pal.Border)
+	} else {
+		surfaceAlpha := float32(0.72)
+		borderAlpha := float32(0.55)
+		if th.Dark {
+			surfaceAlpha = 0.58
+			borderAlpha = 0.45
+		}
+		row.Material(liquidglass.Glass{
+			Shape: liquidglass.Rounded(RadiusLarge),
+			Effects: liquidglass.Effects{
+				Blur: 10,
+				Lens: liquidglass.Lens{
+					Height:              12,
+					Amount:              24,
+					Depth:               true,
+					ChromaticAberration: true,
+				},
+				Color: liquidglass.VibrancyColorMatrix(),
+			},
+			Surface: pal.Container.Alpha(surfaceAlpha),
+		}).Border(1, th.Colors.OutlineVariant.Alpha(borderAlpha))
+	}
+	return row.Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			if title != "" {
+				md3e.TextWith(c, title, md3e.TextOptions{
+					Role:       tokens.LabelLarge,
+					Emphasized: true,
+					Color:      pal.Content,
+				})
+			}
+			if message != "" {
+				md3e.TextWith(c, message, md3e.TextOptions{
+					Role:  tokens.BodySmall,
+					Color: pal.Content.Alpha(0.92),
+				})
 			}
 		})
+		if actionLabel != "" && onAction != nil {
+			if md3e.Button(c.Key("warning-banner-action"), actionLabel, md3e.ButtonOptions{
+				Variant: md3e.ButtonTonal,
+				Size:    tokens.SizeXS,
+			}).Clicked() {
+				onAction()
+			}
+		}
+	})
 }
 
 // StatusTone 表示语义胶囊与反馈横幅的色彩通道。

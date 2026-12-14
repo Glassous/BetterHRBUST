@@ -665,8 +665,8 @@ func buildProcessClassesCard(
 					})
 				})
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-					md3e.Switch(c.Key("process-same"), &p.ShowSame, md3e.SwitchOptions{Label: "显示同进程班级"})
-					md3e.Switch(c.Key("process-all-toggle"), &p.ShowAllClasses, md3e.SwitchOptions{Label: "展开全部班级"})
+					theme.LiquidGlassSwitch(c.Key("process-same"), &p.ShowSame, md3e.SwitchOptions{Label: "显示同进程班级"})
+					theme.LiquidGlassSwitch(c.Key("process-all-toggle"), &p.ShowAllClasses, md3e.SwitchOptions{Label: "展开全部班级"})
 				})
 			})
 

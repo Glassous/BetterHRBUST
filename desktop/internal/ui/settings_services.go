@@ -525,7 +525,7 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 					Padding(10, 12, 10, 12).
 					Gap(8).
 					Children(func() {
-						sw := md3e.Switch(c.Key("feedback-real-name"), &realName, md3e.SwitchOptions{
+						sw := theme.LiquidGlassSwitch(c.Key("feedback-real-name"), &realName, md3e.SwitchOptions{
 							Label:    "实名发布（默认关闭）",
 							Disabled: f.Receipt.Busy,
 						})

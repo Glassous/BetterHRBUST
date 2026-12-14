@@ -88,10 +88,18 @@ func DesktopDependencies() []Dependency {
 		{
 			Name:        "mygo-md3e",
 			Module:      "github.com/imicola/mygo-md3e",
-			Version:     "v0.2.0",
+			Version:     "v0.2.1",
 			License:     "MIT",
 			URL:         "https://github.com/imicola/mygo-md3e",
 			Description: "Material 3 Expressive 组件库与动态取色系统",
+		},
+		{
+			Name:        "mygo-liquid-glass",
+			Module:      "github.com/Glassous/mygo-liquid-glass",
+			Version:     "main",
+			License:     "Apache-2.0",
+			URL:         "https://github.com/Glassous/mygo-liquid-glass",
+			Description: "纯 Go 原生液态玻璃模糊、折射与高光材质库",
 		},
 		{
 			Name:        "go-text/typesetting",

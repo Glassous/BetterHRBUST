@@ -56,7 +56,7 @@ func buildAIHeader(c *ui.Context, s *app.State) {
 			if histBtn.Clicked() {
 				s.AI.SessionPickerOpen = !s.AI.SessionPickerOpen
 			}
-			md3e.Popover(c.Key("ai-session-popover"), histBtn, &s.AI.SessionPickerOpen, func() {
+			theme.Popover(c.Key("ai-session-popover"), histBtn, &s.AI.SessionPickerOpen, func() {
 				buildAISessionPicker(c, s, cs)
 			}, md3e.PopoverOptions{
 				Label:    "历史对话列表",
@@ -100,154 +100,154 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 			Clip().
 			Children(func() {
 				buildAIHeader(c, s)
-				ui.Scroll(c.Key("ai-drawer-scroll")).
-					Grow(1).
-					MinHeight(0).
-					FillWidth().
-					TrackScroll(&s.AI.Scroll).
-					Children(func() {
-						ui.Column(c).FillWidth().MinWidth(0).Padding(16, 16, 12, 16).Gap(12).Children(func() {
-							// 2. 数据出网隐私同意与可用性提示
-							if !s.CanUseAI() {
-								pal := theme.WarningBannerColors(th.Dark)
-								ui.Column(c.Key("ai-privacy-guard")).
-									FillWidth().
-									Background(pal.Container).
-									Border(1, pal.Border).
-									Radius(theme.RadiusLarge).
-									Padding(12).
-									Gap(8).
-									Children(func() {
-										md3e.TextWith(c, "数据出网与配置提示", md3e.TextOptions{
-											Role:       tokens.LabelLarge,
-											Emphasized: true,
-											Color:      pal.Content,
-										})
-										md3e.TextWith(c, s.AIReadinessReason()+"。学业查询与课表提案可能发送脱敏信息至 "+s.Config.ProviderHost(), md3e.TextOptions{
-											Role:  tokens.BodySmall,
-											Color: pal.Content.Alpha(0.92),
-										})
-										ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-											consent := s.Config.LLM.Consent
-											if md3e.Switch(c.Key("ai-drawer-consent-switch"), &consent, md3e.SwitchOptions{
-												Label: "同意数据出网",
-											}).Changed() {
-												s.ToggleAIConsent(consent)
-											}
-											if md3e.Button(c.Key("ai-goto-settings"), "前往 AI 设置", md3e.ButtonOptions{
-												Variant: md3e.ButtonTonal,
-												Size:    tokens.SizeXS,
-											}).Clicked() {
-												s.Navigate("settings")
-											}
-										})
-									})
-							} else {
-								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-									theme.MetricPill(c, "学业查询与课表提案 · "+s.Config.LLM.Model, theme.MetricPillOptions{
-										ContainerColor: cs.SecondaryContainer,
-										ContentColor:   cs.OnSecondaryContainer,
-										Icon:           symbols.Verified.Draw,
-									})
-								})
-							}
-
-							// 3. 空态快捷建议问题
-							if len(session.Messages) == 0 && !s.AI.Streaming {
-								ui.Column(c).FillWidth().Gap(8).Padding(8, 0, 8, 0).Children(func() {
-									md3e.TextWith(c, "你可以直接问我：", md3e.TextOptions{
-										Role:  tokens.LabelMedium,
-										Color: cs.OnSurfaceVariant,
-									})
-									prompts := []string{
-										"我今天还有哪些课？",
-										"帮我汇总 GPA、学位绩点与学业风险",
-										"近期有哪些考试和教学公告？",
-									}
-									for i, q := range prompts {
-										qCopy := q
-										if md3e.Button(c.Key(fmt.Sprintf("ai-quick-q-%d", i)), qCopy, md3e.ButtonOptions{
-											Variant:     md3e.ButtonOutlined,
-											Size:        tokens.SizeXS,
-											LeadingIcon: symbols.Chat.Draw,
-											Disabled:    !s.CanUseAI(),
-										}).Clicked() {
-											s.SendAIMessage(qCopy)
-										}
-									}
-								})
-							}
-
-							// 4. 历史消息列表；调课提案紧跟生成它的助手回复
-							messageIDs := make(map[string]bool, len(session.Messages))
-							for i := range session.Messages {
-								msg := &session.Messages[i]
-								messageIDs[msg.ID] = true
-								buildAIMessageItem(c, s, th, msg, i)
-								for pi := range session.Proposals {
-									if session.Proposals[pi].MessageID == msg.ID {
-										buildAIProposalCard(c, s, &session.Proposals[pi])
-									}
-								}
-							}
-
-							// 5. 流式回复进行中区域（docview.MarkdownStream）
-							if s.AI.Streaming {
-								ui.Column(c.Key("ai-streaming-card")).
-									FillWidth().
-									MinWidth(0).
-									Background(cs.SurfaceContainerLow).
-									Radius(theme.RadiusLarge).
-									Padding(12).
-									Gap(8).
-									Children(func() {
-										ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-											md3e.TextWith(c, "AI 正在思考并回答…", md3e.TextOptions{
-												Role:       tokens.LabelMedium,
+				ui.Box(c.Key("ai-drawer-body")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+					ui.Scroll(c.Key("ai-drawer-scroll")).
+						Fill().
+						TrackScroll(&s.AI.Scroll).
+						Children(func() {
+							ui.Column(c).FillWidth().MinWidth(0).Padding(16, 16, 148, 16).Gap(12).Children(func() {
+								// 2. 数据出网隐私同意与可用性提示
+								if !s.CanUseAI() {
+									pal := theme.WarningBannerColors(th.Dark)
+									ui.Column(c.Key("ai-privacy-guard")).
+										FillWidth().
+										Background(pal.Container).
+										Border(1, pal.Border).
+										Radius(theme.RadiusLarge).
+										Padding(12).
+										Gap(8).
+										Children(func() {
+											md3e.TextWith(c, "数据出网与配置提示", md3e.TextOptions{
+												Role:       tokens.LabelLarge,
 												Emphasized: true,
-												Color:      cs.Primary,
+												Color:      pal.Content,
 											})
-											if md3e.Button(c.Key("ai-stop-stream-btn"), "停止", md3e.ButtonOptions{
-												Variant:     md3e.ButtonTonal,
+											md3e.TextWith(c, s.AIReadinessReason()+"。学业查询与课表提案可能发送脱敏信息至 "+s.Config.ProviderHost(), md3e.TextOptions{
+												Role:  tokens.BodySmall,
+												Color: pal.Content.Alpha(0.92),
+											})
+											ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+												consent := s.Config.LLM.Consent
+												if theme.LiquidGlassSwitch(c.Key("ai-drawer-consent-switch"), &consent, md3e.SwitchOptions{
+													Label: "同意数据出网",
+												}).Changed() {
+													s.ToggleAIConsent(consent)
+												}
+												if md3e.Button(c.Key("ai-goto-settings"), "前往 AI 设置", md3e.ButtonOptions{
+													Variant: md3e.ButtonTonal,
+													Size:    tokens.SizeXS,
+												}).Clicked() {
+													s.Navigate("settings")
+												}
+											})
+										})
+								} else {
+									ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+										theme.MetricPill(c, "学业查询与课表提案 · "+s.Config.LLM.Model, theme.MetricPillOptions{
+											ContainerColor: cs.SecondaryContainer,
+											ContentColor:   cs.OnSecondaryContainer,
+											Icon:           symbols.Verified.Draw,
+										})
+									})
+								}
+
+								// 3. 空态快捷建议问题
+								if len(session.Messages) == 0 && !s.AI.Streaming {
+									ui.Column(c).FillWidth().Gap(8).Padding(8, 0, 8, 0).Children(func() {
+										md3e.TextWith(c, "你可以直接问我：", md3e.TextOptions{
+											Role:  tokens.LabelMedium,
+											Color: cs.OnSurfaceVariant,
+										})
+										prompts := []string{
+											"我今天还有哪些课？",
+											"帮我汇总 GPA、学位绩点与学业风险",
+											"近期有哪些考试和教学公告？",
+										}
+										for i, q := range prompts {
+											qCopy := q
+											if md3e.Button(c.Key(fmt.Sprintf("ai-quick-q-%d", i)), qCopy, md3e.ButtonOptions{
+												Variant:     md3e.ButtonOutlined,
 												Size:        tokens.SizeXS,
-												LeadingIcon: symbols.Stop.Draw,
+												LeadingIcon: symbols.Chat.Draw,
+												Disabled:    !s.CanUseAI(),
 											}).Clicked() {
-												s.CancelAIStream()
+												s.SendAIMessage(qCopy)
 											}
-										})
-										md3e.LinearWavyProgress(c.Key("ai-stream-progress"), -1, md3e.ProgressOptions{
-											Label: "AI 响应进度",
-										})
-
-										if len(s.AI.StreamTools) > 0 {
-											buildAIToolChips(c, cs, th.Dark, "stream-tool", s.AI.StreamTools)
-										}
-
-										if strings.TrimSpace(s.AI.StreamReasoning) != "" {
-											buildReasoningFold(c, cs, "stream-reason", s.AI.StreamReasoning, &s.AI.StreamShowReason)
-										}
-
-										if strings.TrimSpace(s.AI.StreamContent) != "" {
-											docview.MarkdownStream(c.Key("ai-stream-markdown"), s.AI.StreamContent, docview.MarkdownOptions{
-												FontSize: 13,
-												OnLink:   s.OpenExternal,
-											})
 										}
 									})
-							}
-
-							// 流式中的新提案与旧版无 MessageID 的提案放在末尾；
-							// 已能挂载到消息的提案不会重复出现在这里。
-							for i := range session.Proposals {
-								card := &session.Proposals[i]
-								if card.MessageID != "" && messageIDs[card.MessageID] {
-									continue
 								}
-								buildAIProposalCard(c, s, card)
-							}
+
+								// 4. 历史消息列表；调课提案紧跟生成它的助手回复
+								messageIDs := make(map[string]bool, len(session.Messages))
+								for i := range session.Messages {
+									msg := &session.Messages[i]
+									messageIDs[msg.ID] = true
+									buildAIMessageItem(c, s, th, msg, i)
+									for pi := range session.Proposals {
+										if session.Proposals[pi].MessageID == msg.ID {
+											buildAIProposalCard(c, s, &session.Proposals[pi])
+										}
+									}
+								}
+
+								// 5. 流式回复进行中区域（docview.MarkdownStream）
+								if s.AI.Streaming {
+									ui.Column(c.Key("ai-streaming-card")).
+										FillWidth().
+										MinWidth(0).
+										Background(cs.SurfaceContainerLow).
+										Radius(theme.RadiusLarge).
+										Padding(12).
+										Gap(8).
+										Children(func() {
+											ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+												md3e.TextWith(c, "AI 正在思考并回答…", md3e.TextOptions{
+													Role:       tokens.LabelMedium,
+													Emphasized: true,
+													Color:      cs.Primary,
+												})
+												if md3e.Button(c.Key("ai-stop-stream-btn"), "停止", md3e.ButtonOptions{
+													Variant:     md3e.ButtonTonal,
+													Size:        tokens.SizeXS,
+													LeadingIcon: symbols.Stop.Draw,
+												}).Clicked() {
+													s.CancelAIStream()
+												}
+											})
+											md3e.LinearWavyProgress(c.Key("ai-stream-progress"), -1, md3e.ProgressOptions{
+												Label: "AI 响应进度",
+											})
+
+											if len(s.AI.StreamTools) > 0 {
+												buildAIToolChips(c, cs, th.Dark, "stream-tool", s.AI.StreamTools)
+											}
+
+											if strings.TrimSpace(s.AI.StreamReasoning) != "" {
+												buildReasoningFold(c, cs, "stream-reason", s.AI.StreamReasoning, &s.AI.StreamShowReason)
+											}
+
+											if strings.TrimSpace(s.AI.StreamContent) != "" {
+												docview.MarkdownStream(c.Key("ai-stream-markdown"), s.AI.StreamContent, docview.MarkdownOptions{
+													FontSize: 13,
+													OnLink:   s.OpenExternal,
+												})
+											}
+										})
+								}
+
+								// 流式中的新提案与旧版无 MessageID 的提案放在末尾；
+								// 已能挂载到消息的提案不会重复出现在这里。
+								for i := range session.Proposals {
+									card := &session.Proposals[i]
+									if card.MessageID != "" && messageIDs[card.MessageID] {
+										continue
+									}
+									buildAIProposalCard(c, s, card)
+								}
+							})
 						})
-					})
-				buildAIComposer(c, s)
+					buildAIComposer(c, s)
+				})
 			})
 	})
 	if root.Shortcut(0, ui.KeyEscape) {
@@ -258,57 +258,79 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 var aiMicSymbol = symbols.Custom("M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z")
 
 func buildAIComposer(c *ui.Context, s *app.State) {
-	cs := md3e.CurrentTheme(c).Colors
-	ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 12, 16).Children(func() {
-		if s.AI.VoiceListening || s.AI.VoiceTranscribing {
-			buildAIVoiceRecorderCard(c, s)
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+	const composerRadius float32 = 24
+	wrap := ui.Box(c.Key("ai-composer-float")).
+		Absolute().
+		Bottom(0).
+		Left(0).
+		Right(0).
+		Padding(0, 12, 12, 12)
+	wrap.Children(func() {
+		card := ui.Column(c.Key("ai-composer-card")).
+			FillWidth().
+			Gap(8).
+			Padding(12, 14, 10, 14).
+			Radius(composerRadius)
+		if c.Preferences().ReduceTransparency {
+			card.Background(md3e.SurfaceColorForElevation(th, tokens.Level3)).
+				Border(1, cs.OutlineVariant.Alpha(0.45))
+		} else {
+			card.Material(theme.FloatingComposerGlass(th, composerRadius)).
+				Border(1, cs.OutlineVariant.Alpha(0.32))
 		}
-		theme.TextInput(c, "ai-composer-input", &s.AI.Input, theme.TextInputOptions{
-			Placeholder: "输入问题，按 Enter 发送…",
-			Disabled:    s.AI.Streaming || s.AI.VoiceTranscribing,
-			OnSubmitted: func(val string) {
-				s.SendAIMessage(val)
-			},
-		})
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			md3e.TextWith(c, "Cmd/Ctrl+J 开关抽屉", md3e.TextOptions{
-				Role:  tokens.LabelSmall,
-				Color: cs.OnSurfaceVariant,
+		card.Children(func() {
+			if s.AI.VoiceListening || s.AI.VoiceTranscribing {
+				buildAIVoiceRecorderCard(c, s)
+			}
+			theme.TextInput(c, "ai-composer-input", &s.AI.Input, theme.TextInputOptions{
+				Placeholder: "输入问题，按 Enter 发送…",
+				Disabled:    s.AI.Streaming || s.AI.VoiceTranscribing,
+				OnSubmitted: func(val string) {
+					s.SendAIMessage(val)
+				},
 			})
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if s.CanUseVoiceInput() && !s.AI.Streaming {
-					variant := md3e.IconButtonStandard
-					label := "语音输入"
-					if s.AI.VoiceListening {
-						variant = md3e.IconButtonTonal
-						label = "停止录音"
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+				md3e.TextWith(c, "Cmd/Ctrl+J 开关抽屉", md3e.TextOptions{
+					Role:  tokens.LabelSmall,
+					Color: cs.OnSurfaceVariant,
+				})
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					if s.CanUseVoiceInput() && !s.AI.Streaming {
+						variant := md3e.IconButtonStandard
+						label := "语音输入"
+						if s.AI.VoiceListening {
+							variant = md3e.IconButtonTonal
+							label = "停止录音"
+						}
+						if md3e.IconButton(c.Key("ai-composer-mic"), label, aiMicSymbol.Draw, md3e.IconButtonOptions{
+							Variant:  variant,
+							Size:     tokens.SizeXS,
+							Disabled: s.AI.VoiceTranscribing,
+						}).Clicked() {
+							s.ToggleAIVoice()
+						}
 					}
-					if md3e.IconButton(c.Key("ai-composer-mic"), label, aiMicSymbol.Draw, md3e.IconButtonOptions{
-						Variant:  variant,
-						Size:     tokens.SizeXS,
-						Disabled: s.AI.VoiceTranscribing,
-					}).Clicked() {
-						s.ToggleAIVoice()
+					if s.AI.Streaming {
+						if md3e.Button(c.Key("ai-composer-stop"), "停止生成", md3e.ButtonOptions{
+							Variant:     md3e.ButtonTonal,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.Stop.Draw,
+						}).Clicked() {
+							s.CancelAIStream()
+						}
+					} else {
+						if md3e.Button(c.Key("ai-composer-send"), "发送", md3e.ButtonOptions{
+							Variant:     md3e.ButtonFilled,
+							Size:        tokens.SizeXS,
+							LeadingIcon: symbols.Send.Draw,
+							Disabled:    strings.TrimSpace(s.AI.Input) == "" || !s.CanUseAI() || s.AI.VoiceTranscribing,
+						}).Clicked() {
+							s.SendAIMessage(s.AI.Input)
+						}
 					}
-				}
-				if s.AI.Streaming {
-					if md3e.Button(c.Key("ai-composer-stop"), "停止生成", md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.Stop.Draw,
-					}).Clicked() {
-						s.CancelAIStream()
-					}
-				} else {
-					if md3e.Button(c.Key("ai-composer-send"), "发送", md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.Send.Draw,
-						Disabled:    strings.TrimSpace(s.AI.Input) == "" || !s.CanUseAI() || s.AI.VoiceTranscribing,
-					}).Clicked() {
-						s.SendAIMessage(s.AI.Input)
-					}
-				}
+				})
 			})
 		})
 	})
