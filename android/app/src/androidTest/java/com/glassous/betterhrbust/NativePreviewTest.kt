@@ -154,7 +154,8 @@ class NativePreviewTest {
         val sid = "native-preview-only"
         val names = listOf("数据结构", "计算机网络", "软件工程", "高等数学", "操作系统")
         val cells = (1..7).flatMap { day ->
-            listOf(1, 3).mapIndexed { index, section ->
+            val sections = if (day == 5) listOf(1) else listOf(1, 3)
+            sections.mapIndexed { index, section ->
                 TimetableCell(
                     "$day-$section",
                     "DEMO${(day + index) % names.size}",
@@ -216,6 +217,7 @@ class NativePreviewTest {
         app.database.noticeDao().insertAll(listOf(NoticeEntity("demo-1", "关于开展本学期期中教学检查的通知", "请各学院按教学进程表做好自查。", "2026-10-08", false)))
         app.database.aiChatSessionDao().upsert(AiChatSessionEntity("demo-ai-session-1", sid, "GPA 统计与近期考试查询", aiMessagesJson, "[]", 1))
         app.preferencesManager.saveAuth(number, sid, "2026", "1", "林同学")
+        app.preferencesManager.updateFirstRunGuideStep(sid, 0, -1)
         app.preferencesManager.setCurrentWeek(6, teachingWeeks = 20)
         app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
         app.preferencesManager.setDarkTheme(mode)
@@ -364,6 +366,7 @@ class NativePreviewTest {
                 )
             )
             app.preferencesManager.saveAuth(number, sid, "2026", "1", "林同学")
+            app.preferencesManager.updateFirstRunGuideStep(sid, 0, -1)
             app.preferencesManager.setCurrentWeek(6, teachingWeeks = 20)
             app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
 

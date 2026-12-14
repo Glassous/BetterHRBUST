@@ -33,9 +33,9 @@ async function captureTheme(mode) {
   const method = mode === 'dark' ? 'seedLandingDark' : 'seedLandingLight';
   adb('shell', 'am', 'instrument', '-w', '-e', 'class', `com.glassous.betterhrbust.NativePreviewTest#${method}`, TEST_RUNNER);
 
-  // 1. 概览
+  // 1. 概览（等待系统启动过渡动画完全结束）
   launchTab(0);
-  await sleep(1600);
+  await sleep(2800);
   capture(`android-dashboard-${mode}.png`);
 
   // 2. 课表
