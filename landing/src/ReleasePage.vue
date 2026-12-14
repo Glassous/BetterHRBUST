@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { gsap } from 'gsap'
+import { Flip } from 'gsap/Flip'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
   ANDROID_APK,
@@ -18,13 +19,14 @@ import {
   WINDOWS_SETUP
 } from './links.js'
 
-gsap.registerPlugin(ScrollTrigger)
+gsap.registerPlugin(ScrollTrigger, Flip)
 
 const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
 const asset = (name) => `${import.meta.env.BASE_URL}${name}`
 
 const pageRoot = ref(null)
 const lightboxRef = ref(null)
+const lightboxImgRef = ref(null)
 const lightboxData = ref({ title: '', src: '', alt: '' })
 const letters = Array.from('BetterHRBUST')
 const ghostLines = ['校园日常，清晰有序', '多端同源，本地优先', '把注意力，留给学习']
@@ -33,6 +35,9 @@ let motion
 let heroObserver
 let revealObserver
 let scrollFrame
+let activeSourceImg = null
+let lightboxFlipTween = null
+let isClosingLightbox = false
 
 const dark = ref(false)
 const release = ref(null)
@@ -282,13 +287,107 @@ function toggleTheme() {
   } catch {}
 }
 
-function openLightbox(title, src, alt) {
+function resetLightboxState() {
+  lightboxFlipTween?.kill()
+  lightboxFlipTween = null
+  isClosingLightbox = false
+  if (activeSourceImg) {
+    activeSourceImg.style.visibility = ''
+    delete activeSourceImg.dataset.flipId
+    activeSourceImg = null
+  }
+  const dialog = lightboxRef.value
+  if (dialog) {
+    dialog.classList.remove('is-flipping', 'is-closing')
+  }
+  if (lightboxImgRef.value) {
+    gsap.set(lightboxImgRef.value, { clearProps: 'all' })
+  }
+}
+
+async function openLightbox(title, src, alt, event) {
+  const dialog = lightboxRef.value
+  if (!dialog) return
+
+  resetLightboxState()
+
+  const triggerEl = event?.currentTarget
+  const sourceImg = triggerEl?.querySelector('img') ?? null
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+
+  let state = null
+  if (sourceImg && !reduceMotion) {
+    activeSourceImg = sourceImg
+    sourceImg.dataset.flipId = 'lightbox-shot'
+    state = Flip.getState(sourceImg)
+  }
+
   lightboxData.value = { title, src: asset(src), alt }
-  lightboxRef.value?.showModal()
+  await nextTick()
+
+  if (!dialog.open) {
+    dialog.showModal()
+  }
+
+  const targetImg = lightboxImgRef.value
+  if (!state || !targetImg) return
+
+  if (!targetImg.complete) {
+    await targetImg.decode().catch(() => {})
+  }
+  if (!dialog.open || !activeSourceImg) return
+
+  activeSourceImg.style.visibility = 'hidden'
+  dialog.classList.add('is-flipping')
+
+  const head = dialog.querySelector('.lightbox-head')
+  if (head) {
+    gsap.fromTo(head, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out', clearProps: 'transform,opacity' })
+  }
+
+  lightboxFlipTween = Flip.from(state, {
+    targets: targetImg,
+    duration: 0.45,
+    ease: 'power3.out',
+    scale: true,
+    onComplete: () => {
+      dialog.classList.remove('is-flipping')
+      lightboxFlipTween = null
+    }
+  })
+}
+
+function finishCloseLightbox() {
+  const dialog = lightboxRef.value
+  resetLightboxState()
+  if (dialog?.open) {
+    dialog.close()
+  }
+  lightboxData.value = { title: '', src: '', alt: '' }
 }
 
 function closeLightbox() {
-  lightboxRef.value?.close()
+  const dialog = lightboxRef.value
+  if (!dialog?.open || isClosingLightbox) return
+
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+  const targetImg = lightboxImgRef.value
+
+  if (reduceMotion || !activeSourceImg || !targetImg || !activeSourceImg.isConnected) {
+    finishCloseLightbox()
+    return
+  }
+
+  isClosingLightbox = true
+  lightboxFlipTween?.kill()
+  dialog.classList.add('is-flipping', 'is-closing')
+
+  lightboxFlipTween = Flip.fit(targetImg, activeSourceImg, {
+    duration: 0.35,
+    ease: 'power3.inOut',
+    scale: true,
+    onComplete: finishCloseLightbox
+  })
 }
 
 function openTocOverlay() {
@@ -307,15 +406,14 @@ function onTocKeydown(event) {
 
 function onDialogClick(event) {
   const dialog = lightboxRef.value
-  if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return
-  if (event.target !== dialog) return
+  if (!dialog || event.target !== dialog) return
   const rect = dialog.getBoundingClientRect()
   const inside =
     rect.top <= event.clientY &&
     event.clientY <= rect.top + rect.height &&
     rect.left <= event.clientX &&
     event.clientX <= rect.left + rect.width
-  if (!inside) dialog.close()
+  if (!inside) closeLightbox()
 }
 
 function syncActiveSection() {
@@ -505,6 +603,7 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onScroll)
   if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
+  resetLightboxState()
   motion?.revert()
   heroObserver?.disconnect()
   revealObserver?.disconnect()
@@ -685,7 +784,7 @@ onUnmounted(() => {
               type="button"
               class="shot-trigger"
               aria-label="放大查看桌面端概览截图"
-              @click="openLightbox('Windows · Linux 桌面端 · 概览工作台', `screenshots/desktop-dashboard-${dark ? 'dark' : 'light'}.png`, '桌面端概览工作台示例截图')"
+              @click="openLightbox('Windows · Linux 桌面端 · 概览工作台', `screenshots/desktop-dashboard-${dark ? 'dark' : 'light'}.png`, '桌面端概览工作台示例截图', $event)"
             >
               <div class="shot-media desktop-media">
                 <img
@@ -706,7 +805,7 @@ onUnmounted(() => {
                 type="button"
                 class="shot-trigger"
                 aria-label="放大查看 Android 概览截图"
-                @click="openLightbox('Android 原生端 · 概览工作台', `screenshots/android-dashboard-${dark ? 'dark' : 'light'}.png`, 'Android 概览工作台示例截图')"
+                @click="openLightbox('Android 原生端 · 概览工作台', `screenshots/android-dashboard-${dark ? 'dark' : 'light'}.png`, 'Android 概览工作台示例截图', $event)"
               >
                 <div class="shot-media phone-media">
                   <img
@@ -726,7 +825,7 @@ onUnmounted(() => {
                 type="button"
                 class="shot-trigger"
                 aria-label="放大查看 TUI 概览截图"
-                @click="openLightbox('TUI 终端界面 · 概览工作台', `screenshots/tui-dashboard-${dark ? 'dark' : 'light'}.png`, 'TUI 终端概览工作台示例截图')"
+                @click="openLightbox('TUI 终端界面 · 概览工作台', `screenshots/tui-dashboard-${dark ? 'dark' : 'light'}.png`, 'TUI 终端概览工作台示例截图', $event)"
               >
                 <div class="shot-media tui-media">
                   <img
@@ -792,7 +891,7 @@ onUnmounted(() => {
               type="button"
               class="shot-trigger"
               :aria-label="`放大查看 ${feat.desktopLabel}`"
-              @click="openLightbox(feat.desktopLabel, feat.desktopShot(dark), `${feat.desktopLabel} 示例截图`)"
+              @click="openLightbox(feat.desktopLabel, feat.desktopShot(dark), `${feat.desktopLabel} 示例截图`, $event)"
             >
               <div class="shot-media desktop-media">
                 <img
@@ -813,7 +912,7 @@ onUnmounted(() => {
                 type="button"
                 class="shot-trigger"
                 :aria-label="`放大查看 ${feat.androidLabel}`"
-                @click="openLightbox(feat.androidLabel, feat.androidShot(dark), `${feat.androidLabel} 示例截图`)"
+                @click="openLightbox(feat.androidLabel, feat.androidShot(dark), `${feat.androidLabel} 示例截图`, $event)"
               >
                 <div class="shot-media phone-media">
                   <img
@@ -833,7 +932,7 @@ onUnmounted(() => {
                 type="button"
                 class="shot-trigger"
                 :aria-label="`放大查看 ${feat.tuiLabel}`"
-                @click="openLightbox(feat.tuiLabel, feat.tuiShot(dark), `${feat.tuiLabel} 示例截图`)"
+                @click="openLightbox(feat.tuiLabel, feat.tuiShot(dark), `${feat.tuiLabel} 示例截图`, $event)"
               >
                 <div class="shot-media tui-media">
                   <img
@@ -875,7 +974,14 @@ onUnmounted(() => {
 
       <div class="download-grid">
         <article v-for="platform in platforms" :key="platform.key" class="download-card">
-          <img class="platform-icon" :src="asset(platform.logo)" alt="" width="36" height="36" />
+          <img
+            class="platform-icon"
+            :class="{ 'platform-icon-invert': platform.key === 'macos' || platform.key === 'userscript' }"
+            :src="asset(platform.logo)"
+            alt=""
+            width="36"
+            height="36"
+          />
           <h3>{{ platform.name }}</h3>
           <p>{{ platform.description }}</p>
           <small>{{ platform.requirement }}</small>
@@ -985,7 +1091,7 @@ onUnmounted(() => {
         class="beian-gongan"
       >
         <img :src="asset('beian-gongan.png')" alt="公安联网备案图标" width="16" height="16" />
-        <span>粤公网安备 4401xxxxxxxxxx号</span>
+        <span>粤公网安备 44011802001668号</span>
       </a>
     </div>
   </footer>
@@ -1008,6 +1114,7 @@ onUnmounted(() => {
     class="lightbox"
     closedby="any"
     :aria-label="lightboxData.title || '客户端截图预览'"
+    @cancel.prevent="closeLightbox"
     @click="onDialogClick"
   >
     <div class="lightbox-head">
@@ -1015,7 +1122,13 @@ onUnmounted(() => {
       <button type="button" class="lightbox-close" @click="closeLightbox">关闭</button>
     </div>
     <div class="lightbox-body">
-      <img v-if="lightboxData.src" :src="lightboxData.src" :alt="lightboxData.alt" />
+      <img
+        v-if="lightboxData.src"
+        ref="lightboxImgRef"
+        data-flip-id="lightbox-shot"
+        :src="lightboxData.src"
+        :alt="lightboxData.alt"
+      />
     </div>
   </dialog>
 </template>

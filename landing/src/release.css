@@ -976,6 +976,28 @@ dialog.lightbox {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
 }
 
+dialog.lightbox.is-flipping,
+dialog.lightbox.is-flipping .lightbox-body {
+  overflow: visible;
+}
+
+dialog.lightbox.is-closing {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+dialog.lightbox.is-closing .lightbox-head {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+dialog.lightbox.is-closing::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  transition: background 0.25s ease;
+}
+
 dialog.lightbox::backdrop {
   background: rgba(11, 14, 18, 0.72);
   backdrop-filter: blur(4px);
@@ -1093,6 +1115,11 @@ dialog.lightbox::backdrop {
   width: 36px;
   height: 36px;
   object-fit: contain;
+  transition: filter 0.25s ease;
+}
+
+:root[data-theme="dark"] .platform-icon-invert {
+  filter: brightness(0) invert(1);
 }
 
 .download-card h3 {
