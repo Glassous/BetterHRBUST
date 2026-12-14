@@ -740,6 +740,7 @@ func (s *State) TrySilentLogin() {
 					s.LastSyncNote = "静默登录成功，已自动同步教务数据"
 				}
 				s.ReloadSnapshot()
+				s.Browser.SyncAcademicSession()
 				s.RefreshCLIStatus()
 				// 静默登录成功后刷新当前页面依赖的数据，而不是把用户强制带回概览。
 				s.refreshCurrentPageAfterLogin()

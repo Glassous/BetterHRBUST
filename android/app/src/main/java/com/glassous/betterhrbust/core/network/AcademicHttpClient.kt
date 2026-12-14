@@ -24,6 +24,9 @@ class AcademicHttpClient(
     companion object {
         const val BASE_URL = "http://jwzx.hrbust.edu.cn/academic/"
 
+        /** 教务在线登录后的门户入口页；直接请求 `/academic/` 会无条件 302 跳转至登录页。 */
+        const val INDEX_URL = "${BASE_URL}index_new.jsp"
+
         /**
          * 教务处门户前缀：与教务同 host、不同 path。
          *

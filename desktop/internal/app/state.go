@@ -26,6 +26,7 @@ import (
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/tokens"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/browser"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/version"
 )
@@ -268,12 +269,9 @@ type State struct {
 	AISheetWidth       float32
 	Pinned             bool
 	PendingToasts      []md3e.SnackbarOptions
-	OpenExternalFn     func(url string) error
-	OpenInAppFn        func(url, title string) error
-	BrowserViewBuilder func(*ui.Context)
-	BrowserWin         *mygo.Window
-	BrowserView        *mygo.WebView
-	BrowserURL         string
+	OpenExternalFn func(url string) error
+	OpenInAppFn    func(url, title string) error
+	Browser        *browser.Service
 
 	// 同步状态
 	Syncing               bool
@@ -504,6 +502,7 @@ func New(opts Options) *State {
 		s.IgnoredUpdateVersion = strings.TrimSpace(raw)
 	}
 	s.initAI()
+	s.initBrowser()
 	s.RestoreGuide(false)
 	return s
 }
@@ -1132,6 +1131,7 @@ func (s *State) ApplyAcademicBase(raw string, persist bool) error {
 		s.Login.CaptchaBytes, s.Login.CaptchaBitmap = nil, nil
 		s.Login.Captcha = ""
 		s.Login.CaptchaError = ""
+		s.Browser.SyncAcademicSession()
 	}
 	s.syncSettingsDraftFromConfig()
 	return nil
@@ -1222,6 +1222,7 @@ func (s *State) SubmitLogin() {
 			s.Login.SyncingAfter = true
 			s.Login.StatusText = "登录成功，正在全量同步课表与成绩…"
 			s.ReloadSnapshot()
+			s.Browser.SyncAcademicSession()
 		})
 		syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer syncCancel()
@@ -1304,6 +1305,7 @@ func (s *State) Logout() {
 		err := s.Campus.Logout(ctx)
 		s.Dispatch(func() {
 			s.ReloadSnapshot()
+			s.Browser.ClearAcademicSession()
 			if err != nil {
 				s.Toast("退出登录时出现告警：" + err.Error())
 			} else {

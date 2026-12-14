@@ -798,6 +798,7 @@ internal fun MineScreen(
                             subtitle = "完整进入教务在线原站，已登录时自动同步登录态",
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            sharedOrigin = SecondarySharedOrigin.MINE_SOURCE_SITE,
                             onClick = onSourceSite
                         )
                         MineActionRow(

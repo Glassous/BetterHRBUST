@@ -55,12 +55,14 @@ enum class SecondarySharedOrigin(
     DASHBOARD_PORTAL("card_dash_portal", "title_dash_portal", 24.dp),
     DASHBOARD_COURSE_LIBRARY("card_dash_course_library", "title_dash_course_library", 16.dp),
     DASHBOARD_NEKOHUB("card_dash_nekohub", null, 24.dp),
+    DASHBOARD_CAMPUS_SERVICES("card_dash_campus_services", "title_dash_campus_services", 24.dp),
     MINE_PROFILE("card_mine_profile", null, 32.dp),
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
     MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
     /** 我的页「教务通知」卡片 → 门户全部公告（与「教务动态」入口区分键，避免同一目标页共享键冲突） */
     MINE_NOTICES("card_mine_notices", "title_mine_notices", 28.dp),
+    MINE_SOURCE_SITE("card_mine_source_site", "title_mine_source_site", 16.dp),
     MINE_NATIVE_ENTRIES("card_mine_native_entries", "title_mine_native_entries", 16.dp),
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
     MINE_OPEN_SOURCE("card_mine_open_source", "title_mine_open_source", 16.dp),
@@ -71,10 +73,17 @@ enum class SecondarySharedOrigin(
     PORTAL_NEWS_ALL("card_portal_news_all", "title_portal_news_all", 16.dp),
 
     /** 三级页面：教务原生功能入口 → 内置 Web 容器 */
+    NATIVE_ENTRY_SOURCE_SITE("card_native_source_site", "title_native_source_site", 28.dp),
     NATIVE_ENTRY_COURSE("card_native_course", "title_native_course", 28.dp),
     NATIVE_ENTRY_EXAM("card_native_exam", "title_native_exam", 28.dp),
     NATIVE_ENTRY_RETAKE("card_native_retake", "title_native_retake", 28.dp),
     NATIVE_ENTRY_PASSWORD("card_native_password", "title_native_password", 28.dp),
+
+    /** 三级页面：校园服务入口 → 内置 Web 容器 */
+    CAMPUS_SERVICE_OFFICIAL("card_campus_official", "title_campus_official", 28.dp),
+    CAMPUS_SERVICE_EHALL("card_campus_ehall", "title_campus_ehall", 28.dp),
+    CAMPUS_SERVICE_FACULTY("card_campus_faculty", "title_campus_faculty", 28.dp),
+    CAMPUS_SERVICE_LIB("card_campus_lib", "title_campus_lib", 28.dp),
 
     /** 二级页面：已结束考试与全部考试筛选 */
     EXAM_HISTORY("card_exam_history", "title_exam_history", 24.dp)
@@ -135,6 +144,7 @@ internal const val SecondaryOverlayZStep = 10f
 class SecondaryPageNavigator(
     val push: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
     val replace: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
+    val replaceTop: (route: Any, origin: SecondarySharedOrigin?) -> Unit = replace,
     val pop: () -> Unit
 )
 

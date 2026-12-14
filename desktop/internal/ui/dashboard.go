@@ -86,7 +86,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 				Size:         tokens.SizeXS,
 				TrailingIcon: symbols.OpenInNew.Draw,
 			}).Clicked() {
-				s.OpenExternal(s.Config.EffectiveAcademicBase())
+				s.OpenAcademicSourceSite()
 			}
 		})
 

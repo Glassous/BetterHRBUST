@@ -74,9 +74,6 @@ internal fun ScenicLandscape(
     val snow = spec.snowEnabled
     fun Modifier.depth(rate: Float) = graphicsLayer {
         val p = progress.value
-        translationY = height.intValue * p * (1f - rate)
-        scaleY = 1f - p * (1f - rate) * .45f
-        transformOrigin = TransformOrigin(.5f, 0f)
         alpha = p.fade(if (rate <= .45f) .18f else .32f, if (rate <= .45f) .46f else .72f)
     }
 

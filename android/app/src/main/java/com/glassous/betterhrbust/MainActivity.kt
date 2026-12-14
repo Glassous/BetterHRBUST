@@ -1078,6 +1078,38 @@ private fun MainPagerWithSecondaryHost(
         )
     }
 
+    /** 仅替换栈顶页面（保留下层父页面，如三级 Web 容器内硬切预设路由时仍保留二级校园服务页）。 */
+    fun replaceTopSecondary(
+        id: SecondaryPageId,
+        origin: SecondarySharedOrigin?,
+        webUrl: String = "",
+        webTitle: String = ""
+    ) {
+        if (secondaryStack.isEmpty()) {
+            openSecondary(id = id, origin = origin, webUrl = webUrl, webTitle = webTitle)
+            return
+        }
+        val top = secondaryStack.last()
+        if (top.id == id &&
+            top.origin == origin &&
+            top.webUrl == webUrl &&
+            top.webTitle == webTitle
+        ) {
+            return
+        }
+        resetPredictive()
+        val previousReturning = returningOrigin
+        returningOrigin = null
+        suppressedReturnOriginState.value = previousReturning?.takeIf { it != origin }
+        secondaryStack[secondaryStack.lastIndex] = SecondaryDestination(
+            id = id,
+            origin = origin,
+            sessionKey = nextSessionKey++,
+            webUrl = webUrl,
+            webTitle = webTitle
+        )
+    }
+
     /** 关闭栈顶页面：多级时回到上一级，只有一层时回到主页。 */
     fun closeSecondary(fromPredictive: Boolean = false) {
         if (secondaryStack.isEmpty()) return
@@ -1151,6 +1183,17 @@ private fun MainPagerWithSecondaryHost(
                     )
                 }
             },
+            replaceTop = { route, origin ->
+                val webRoute = route as? WebContainerRoute
+                routeToSecondaryPageId(route)?.let {
+                    replaceTopSecondary(
+                        id = it,
+                        origin = origin,
+                        webUrl = webRoute?.url.orEmpty(),
+                        webTitle = webRoute?.title.orEmpty()
+                    )
+                }
+            },
             pop = { closeSecondary() }
         )
     }
@@ -1177,6 +1220,7 @@ private fun MainPagerWithSecondaryHost(
     val currentGuidePage by rememberUpdatedState(guidePage)
     val onOpenSecondaryFromMain = remember {
         { route: Any, origin: SecondarySharedOrigin? ->
+            val webRoute = route as? WebContainerRoute
             routeToSecondaryPageId(route)?.let { id ->
                 val entry = when (id) {
                     SecondaryPageId.EVALUATION -> GuidePage.EVALUATION
@@ -1186,7 +1230,12 @@ private fun MainPagerWithSecondaryHost(
                 val guidedEntry = entry?.takeIf { it == currentGuidePage }
                 // The guide may change the source scroll position while a page is leaving.
                 // Use the existing standalone transition for these guided opens.
-                openSecondary(id, if (guidedEntry != null) null else origin)
+                openSecondary(
+                    id = id,
+                    origin = if (guidedEntry != null) null else origin,
+                    webUrl = webRoute?.url.orEmpty(),
+                    webTitle = webRoute?.title.orEmpty()
+                )
                 guidedEntry?.let(latestOnGuideEntryOpened)
             }
             Unit
@@ -1780,10 +1829,10 @@ internal fun MainPagerScreen(
         {
             latestOnOpenSecondary(
                 WebContainerRoute(
-                    url = com.glassous.betterhrbust.core.network.AcademicHttpClient.BASE_URL,
+                    url = com.glassous.betterhrbust.core.network.AcademicHttpClient.INDEX_URL,
                     title = "教务源站"
                 ),
-                null
+                SecondarySharedOrigin.MINE_SOURCE_SITE
             )
         }
     }

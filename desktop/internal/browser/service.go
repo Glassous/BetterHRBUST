@@ -1,0 +1,708 @@
+package browser
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// CampusSite 描述一个可在内置浏览器打开的校园网页服务。
+type CampusSite struct {
+	ID          string
+	Name        string
+	URL         string
+	Description string
+	Tag         string
+}
+
+// CampusWebSites 为校内常用网页服务列表（内置浏览器打开，持久化 Cookie/登录态）。
+var CampusWebSites = []CampusSite{
+	{
+		ID:          "official",
+		Name:        "哈尔滨理工大学官网",
+		URL:         "https://www.hrbust.edu.cn/",
+		Description: "学校主页、新闻公告与院系部门导航",
+		Tag:         "学校官网",
+	},
+	{
+		ID:          "ehall",
+		Name:        "网上办事大厅",
+		URL:         "https://ehall.hrbust.edu.cn/",
+		Description: "一站式校内办事服务与统一身份认证（持久化保存登录状态）",
+		Tag:         "持久登录",
+	},
+	{
+		ID:          "faculty",
+		Name:        "教师个人主页",
+		URL:         "https://faculty.hrbust.edu.cn/",
+		Description: "全校教师简介、研究方向与联系方式检索",
+		Tag:         "师资主页",
+	},
+	{
+		ID:          "lib",
+		Name:        "图书馆",
+		URL:         "https://lib.hrbust.edu.cn/",
+		Description: "馆藏检索、电子资源与座位预约服务",
+		Tag:         "图书资源",
+	},
+}
+
+// Hooks 封装浏览器服务与主应用之间的松耦合回调。
+type Hooks struct {
+	DataDir             string
+	DisableIO           bool
+	Session             *mygo.Session
+	ViewBuilder         func(*ui.Context)
+	BackgroundHex       func() string
+	AcademicBase        func() string
+	AcademicLoggedIn    func() bool
+	AcademicCookies     func() []campus.StoredCookie
+	VerifySession       func(ctx context.Context) error
+	OnSessionExpired    func()
+	Dispatch            func(fn func())
+	RunAsync            func(fn func())
+	Toast               func(msg string)
+	OpenInSystemBrowser func(rawURL string)
+}
+
+// Service 是桌面端独立的进程内内置浏览器服务。
+//
+// 负责：
+//  1. 统一管理 WebView 窗口生命周期（关闭即销毁，并在关闭前持久化校内 Cookie）；
+//  2. 内置 CookieVault 持久化存储受管校内域名（*.hrbust.edu.cn 及自定义教务镜像）Cookie，
+//     为无过期时间的 Session Cookie 补齐持久化有效期，避免 WebView2 进程退出时丢失；
+//  3. 拦截页面内链接跳转与 window.open/target="_blank"，确保跨站跳转（如 网上办事大厅 <-> 教务源站）
+//     始终携带有效登录态，并将已登录时的教务根路径自动改写至 /academic/index_new.jsp。
+type Service struct {
+	hooks   Hooks
+	session *mygo.Session
+	vault   *CookieVault
+
+	mu             sync.Mutex
+	win            *mygo.Window
+	view           *mygo.WebView
+	currentURL     string
+	vaultLoaded    bool
+	vaultWarmed    bool
+	academicSynced bool
+
+	captureMu    sync.Mutex
+	captureTimer *time.Timer
+}
+
+// NewService 创建一个内置浏览器服务实例。
+func NewService(hooks Hooks) *Service {
+	sess := hooks.Session
+	if sess == nil {
+		sess = mygo.DefaultSession()
+	}
+	var vaultPath string
+	if !hooks.DisableIO && strings.TrimSpace(hooks.DataDir) != "" {
+		vaultPath = filepath.Join(hooks.DataDir, "browser-cookies.json")
+	}
+	return &Service{
+		hooks:   hooks,
+		session: sess,
+		vault:   NewCookieVault(vaultPath),
+	}
+}
+
+// SetViewBuilder 配置浏览器窗口原生工具栏与 WebView 容器视图构建器。
+func (s *Service) SetViewBuilder(builder func(*ui.Context)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.hooks.ViewBuilder = builder
+	s.mu.Unlock()
+}
+
+// View 返回当前打开的内置 WebView 实例（窗口关闭后为 nil）。
+func (s *Service) View() *mygo.WebView {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.view
+}
+
+// CurrentURL 返回内置浏览器当前地址栏 URL。
+func (s *Service) CurrentURL() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.currentURL
+}
+
+// IsAcademicURL 判断浏览器当前是否正停留在教务源站域名下。
+func (s *Service) IsAcademicURL() bool {
+	if s == nil {
+		return false
+	}
+	return IsAcademicHostURL(s.CurrentURL(), s.academicBase())
+}
+
+// Close 主动关闭内置浏览器窗口（会先触发 OnClose 完成 Cookie 持久化落盘）。
+func (s *Service) Close() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	win := s.win
+	s.mu.Unlock()
+	if win != nil && !win.IsDestroyed() {
+		win.Close()
+	}
+}
+
+// Shutdown 在主应用退出前调用，确保最后一次校内 Cookie 快照落盘。
+func (s *Service) Shutdown() {
+	if s == nil || s.hooks.DisableIO {
+		return
+	}
+	s.stopCaptureTimer()
+	s.mu.Lock()
+	hasWindow := s.win != nil && !s.win.IsDestroyed() && s.view != nil
+	s.mu.Unlock()
+	if hasWindow && supportsInAppWebView() {
+		s.CaptureCookies()
+	} else {
+		_ = s.vault.Save()
+	}
+}
+
+// OpenCampusSite 在内置浏览器中打开指定校园网页，已存在窗口时直接切换路由并保留全部持久登录状态。
+func (s *Service) OpenCampusSite(site CampusSite) {
+	if s == nil {
+		return
+	}
+	if err := s.OpenURL(site.URL, site.Name); err != nil {
+		s.fallbackSystemBrowser(site.URL)
+	}
+}
+
+// OpenAcademicSource 在内置浏览器窗口打开完整教务源站（已登录且会话有效时先校验会话并带入 Cookie）。
+func (s *Service) OpenAcademicSource() {
+	if s == nil {
+		return
+	}
+	base := s.academicBase()
+	openTarget := func(loggedIn bool) {
+		target := ResolveAcademicEntryURL(base, loggedIn)
+		if err := s.OpenURL(target, "教务源站"); err != nil {
+			s.fallbackSystemBrowser(target)
+		}
+	}
+	hasActiveSession := s.isAcademicLoggedIn()
+	if s.hooks.DisableIO || !hasActiveSession || s.hooks.VerifySession == nil {
+		openTarget(hasActiveSession)
+		return
+	}
+	// 先快速校验服务端会话是否仍有效，避免带入已失效的 JSESSIONID 后直接落回登录页。
+	s.runAsync(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		err := s.hooks.VerifySession(ctx)
+		cancel()
+		s.dispatch(func() {
+			sessionValid := true
+			if errors.Is(err, campus.ErrSessionExpired) {
+				sessionValid = false
+				if s.hooks.OnSessionExpired != nil {
+					s.hooks.OnSessionExpired()
+				}
+			}
+			openTarget(sessionValid)
+		})
+	})
+}
+
+// OpenURL 在应用内置 WebView 窗口中打开指定 HTTP/HTTPS 链接。
+// Linux 保持零 WebView 打包，直接返回错误由调用方回退系统浏览器。
+func (s *Service) OpenURL(rawURL, title string) error {
+	if s == nil {
+		return fmt.Errorf("内置浏览器服务未初始化")
+	}
+	if !supportsInAppWebView() {
+		return fmt.Errorf("当前平台未启用内置 WebView")
+	}
+	target, err := NormalizeExternalURL(rawURL)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	builder := s.hooks.ViewBuilder
+	win := s.win
+	view := s.view
+	curURL := s.currentURL
+	s.mu.Unlock()
+
+	if builder == nil {
+		return fmt.Errorf("内置 WebView 视图未配置")
+	}
+
+	academicBase := s.academicBase()
+	if rewritten, ok := ShouldRewriteAcademicNav(curURL, target, academicBase, s.isAcademicLoggedIn()); ok {
+		target = rewritten
+	}
+
+	// 窗口尚未创建时：先将 Vault 全部受管校内 Cookie + 当前教务会话 Cookie 预热写入 Session，
+	// 确保无论是先开网上办事大厅再跳教务，还是先开教务再跳办事大厅，双方 Cookie 均已就位。
+	if win == nil || win.IsDestroyed() || view == nil {
+		s.ensureVaultWarmed()
+		s.syncAcademicToSession(IsAcademicHostURL(target, academicBase))
+		return s.createWindow(target, title, builder)
+	}
+
+	// 已有窗口时：先捕获当前页面可能产生的新 Cookie，再按需同步教务 Cookie 并跳转。
+	s.CaptureCookies()
+	if IsAcademicHostURL(target, academicBase) {
+		s.syncAcademicToSession(true)
+	}
+	return s.loadInExistingView(win, view, target, title)
+}
+
+// SyncAcademicSession 将主应用最新的教务会话 Cookie 同步到 Vault 与 WebView Session。
+// 仅更新教务主机 Cookie，不影响网上办事大厅、统一身份认证、图书馆等其他站点。
+func (s *Service) SyncAcademicSession() {
+	if s == nil || s.hooks.DisableIO {
+		return
+	}
+	s.ensureVaultLoaded()
+	s.mu.Lock()
+	s.academicSynced = false
+	hasWindow := s.win != nil && !s.win.IsDestroyed() && s.view != nil
+	s.mu.Unlock()
+
+	if !s.isAcademicLoggedIn() {
+		s.ClearAcademicSession()
+		return
+	}
+	academicHost := AcademicHostFromBase(s.academicBase())
+	var cookies []campus.StoredCookie
+	if s.hooks.AcademicCookies != nil {
+		cookies = s.hooks.AcademicCookies()
+	}
+	if len(cookies) == 0 {
+		return
+	}
+	if s.vault.ReplaceAcademic(academicHost, cookies) {
+		_ = s.vault.Save()
+	}
+	if supportsInAppWebView() && (hasWindow || s.isVaultWarmed()) {
+		s.pushHostCookiesToWebView(academicHost, false)
+		s.mu.Lock()
+		s.academicSynced = true
+		s.mu.Unlock()
+	}
+}
+
+// ClearAcademicSession 清理教务域名下的会话 Cookie（登出或会话过期时调用），
+// 保留网上办事大厅等其他校内站点的持久登录态。
+func (s *Service) ClearAcademicSession() {
+	if s == nil {
+		return
+	}
+	s.ensureVaultLoaded()
+	academicHost := AcademicHostFromBase(s.academicBase())
+	if s.vault.DeleteAcademic(academicHost) {
+		_ = s.vault.Save()
+	}
+	s.mu.Lock()
+	s.academicSynced = false
+	hasWindow := s.win != nil && !s.win.IsDestroyed() && s.view != nil
+	s.mu.Unlock()
+
+	if supportsInAppWebView() && !s.hooks.DisableIO && (hasWindow || s.isVaultWarmed()) {
+		s.deleteAcademicFromWebView(academicHost)
+	}
+}
+
+// CaptureCookies 从当前 WebView Session 抓取受管校内域 Cookie 并持久化到 CookieVault。
+func (s *Service) CaptureCookies() {
+	if s == nil || s.hooks.DisableIO || !supportsInAppWebView() {
+		return
+	}
+	s.ensureVaultLoaded()
+	list, err := s.cookiesModule().List(mygo.CookieFilter{})
+	if err != nil || len(list) == 0 {
+		return
+	}
+	// 注意：教务会话以主应用 core/campus 为权威单向来源，这里合并非教务校内站点 Cookie；
+	// 若当前应用未登录教务，也可保留用户在浏览器内的校内 Cookie。
+	academicBase := s.academicBase()
+	academicHost := AcademicHostFromBase(academicBase)
+	appLoggedIn := s.isAcademicLoggedIn()
+
+	filtered := make([]mygo.Cookie, 0, len(list))
+	for _, ck := range list {
+		if appLoggedIn && normalizeCookieHost(ck.Domain) == academicHost {
+			continue
+		}
+		filtered = append(filtered, ck)
+	}
+	if s.vault.MergeFromWebView(filtered, academicBase) {
+		_ = s.vault.Save()
+	}
+}
+
+func (s *Service) createWindow(target, title string, builder func(*ui.Context)) error {
+	bgHex := "#141418"
+	if s.hooks.BackgroundHex != nil {
+		if hex := strings.TrimSpace(s.hooks.BackgroundHex()); hex != "" {
+			bgHex = hex
+		}
+	}
+	win := mygo.NewWindow(mygo.WindowOptions{
+		Title:           WindowTitle(title, target),
+		Width:           1280,
+		Height:          820,
+		MinWidth:        560,
+		MinHeight:       480,
+		BackgroundColor: bgHex,
+		Content:         ui.View(builder),
+	})
+	view, err := win.NewWebView(mygo.WebViewOptions{
+		URL:             target,
+		BackgroundColor: bgHex,
+		Page: mygo.PageOptions{
+			Session: s.session,
+		},
+	})
+	if err != nil {
+		win.Close()
+		return err
+	}
+
+	s.mu.Lock()
+	s.win = win
+	s.view = view
+	s.currentURL = target
+	s.mu.Unlock()
+
+	s.bindPageEvents(win, view)
+
+	win.Show()
+	win.Focus()
+	win.Invalidate()
+	return nil
+}
+
+func (s *Service) bindPageEvents(win *mygo.Window, view *mygo.WebView) {
+	// 1. 拦截页面内跳转：仅在需要改写教务根路径或教务 Cookie 尚未同步时拦截并改道，
+	//    避免干扰网上办事大厅 / CAS 统一认证的表单 POST 与 302 票据跳转。
+	view.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
+		if e == nil || strings.TrimSpace(e.URL) == "" {
+			return
+		}
+		academicBase := s.academicBase()
+		loggedIn := s.isAcademicLoggedIn()
+		curURL := s.CurrentURL()
+
+		if rewritten, ok := ShouldRewriteAcademicNav(curURL, e.URL, academicBase, loggedIn); ok {
+			e.PreventDefault()
+			s.dispatch(func() {
+				s.navigatePrepared(rewritten, "")
+			})
+			return
+		}
+		if loggedIn && IsAcademicHostURL(e.URL, academicBase) && !s.isAcademicSynced() {
+			e.PreventDefault()
+			target := e.URL
+			s.dispatch(func() {
+				s.navigatePrepared(target, "")
+			})
+		}
+	})
+
+	// 2. 拦截 target="_blank" / window.open：统一在当前内置浏览器内打开并走 Cookie/路由保障流程。
+	view.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
+		if strings.TrimSpace(req.URL) != "" {
+			target := req.URL
+			s.dispatch(func() {
+				s.navigatePrepared(target, "")
+			})
+		}
+		return nil
+	})
+
+	// 3. 导航提交后更新地址栏与窗口标题。
+	view.Page().OnDidNavigate(func(navigated string) {
+		s.dispatch(func() {
+			s.mu.Lock()
+			s.currentURL = navigated
+			w := s.win
+			s.mu.Unlock()
+			if w != nil && !w.IsDestroyed() {
+				w.SetTitle(WindowTitle("", navigated))
+				w.Invalidate()
+			}
+		})
+	})
+
+	// 4. 页面加载完成后防抖捕获校内站点最新 Cookie 写回 Vault。
+	view.Page().OnDidFinishLoad(func() {
+		s.scheduleCapture()
+	})
+
+	// 5. 窗口关闭前同步落盘全部校内 Cookie，确保关闭销毁后 Session Cookie 不丢失。
+	win.OnClose(func(_ *mygo.CloseEvent) {
+		s.stopCaptureTimer()
+		s.CaptureCookies()
+	})
+
+	// 6. 窗口销毁后清理句柄，下次打开前会重新从 Vault 预热 Cookie。
+	win.OnClosed(func() {
+		s.stopCaptureTimer()
+		s.mu.Lock()
+		if s.win == win {
+			s.win = nil
+			s.view = nil
+			s.currentURL = ""
+			s.vaultWarmed = false
+			s.academicSynced = false
+		}
+		s.mu.Unlock()
+	})
+}
+
+func (s *Service) navigatePrepared(rawURL, title string) {
+	target, err := NormalizeExternalURL(rawURL)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	win := s.win
+	view := s.view
+	curURL := s.currentURL
+	s.mu.Unlock()
+	if win == nil || win.IsDestroyed() || view == nil {
+		return
+	}
+	academicBase := s.academicBase()
+	if rewritten, ok := ShouldRewriteAcademicNav(curURL, target, academicBase, s.isAcademicLoggedIn()); ok {
+		target = rewritten
+	}
+	// 跨主机跳转前先保存当前站点 Cookie，避免丢失刚产生的会话状态。
+	if curHost := URLHost(curURL); curHost != "" && curHost != URLHost(target) {
+		s.CaptureCookies()
+	}
+	if IsAcademicHostURL(target, academicBase) {
+		s.syncAcademicToSession(true)
+	}
+	_ = s.loadInExistingView(win, view, target, title)
+}
+
+func (s *Service) loadInExistingView(win *mygo.Window, view *mygo.WebView, target, title string) error {
+	if err := view.Page().LoadURL(target); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.currentURL = target
+	s.mu.Unlock()
+	win.SetTitle(WindowTitle(title, target))
+	win.Show()
+	win.Focus()
+	win.Invalidate()
+	return nil
+}
+
+func (s *Service) ensureVaultLoaded() {
+	s.mu.Lock()
+	loaded := s.vaultLoaded
+	s.mu.Unlock()
+	if loaded {
+		return
+	}
+	_ = s.vault.Load()
+	s.mu.Lock()
+	s.vaultLoaded = true
+	s.mu.Unlock()
+}
+
+func (s *Service) ensureVaultWarmed() {
+	s.ensureVaultLoaded()
+	if s.hooks.DisableIO || !supportsInAppWebView() {
+		return
+	}
+	s.mu.Lock()
+	already := s.vaultWarmed
+	s.mu.Unlock()
+	if already {
+		return
+	}
+	mod := s.cookiesModule()
+	for _, ck := range s.vault.CookiesForWebView() {
+		_ = mod.Set(ck)
+	}
+	s.mu.Lock()
+	s.vaultWarmed = true
+	s.mu.Unlock()
+}
+
+func (s *Service) syncAcademicToSession(notifyOnEmpty bool) {
+	if s.hooks.DisableIO || !supportsInAppWebView() {
+		return
+	}
+	s.ensureVaultLoaded()
+	academicHost := AcademicHostFromBase(s.academicBase())
+	if !s.isAcademicLoggedIn() {
+		s.deleteAcademicFromWebView(academicHost)
+		s.vault.DeleteAcademic(academicHost)
+		s.mu.Lock()
+		s.academicSynced = false
+		s.mu.Unlock()
+		return
+	}
+	var cookies []campus.StoredCookie
+	if s.hooks.AcademicCookies != nil {
+		cookies = s.hooks.AcademicCookies()
+	}
+	if len(cookies) == 0 {
+		if notifyOnEmpty {
+			s.toast("本地教务会话 Cookie 为空，请重新登录")
+		}
+		return
+	}
+	if s.vault.ReplaceAcademic(academicHost, cookies) {
+		_ = s.vault.Save()
+	}
+	s.pushHostCookiesToWebView(academicHost, notifyOnEmpty)
+	s.mu.Lock()
+	s.academicSynced = true
+	s.mu.Unlock()
+}
+
+func (s *Service) pushHostCookiesToWebView(host string, notifyOnError bool) {
+	mod := s.cookiesModule()
+	list := s.vault.CookiesForHost(host)
+	var lastErr error
+	var synced int
+	for _, ck := range list {
+		if err := mod.Set(ck); err != nil {
+			lastErr = err
+		} else {
+			synced++
+		}
+	}
+	if synced == 0 && lastErr != nil && notifyOnError {
+		s.toast("同步教务登录状态到内置浏览器失败：" + lastErr.Error())
+	}
+}
+
+func (s *Service) deleteAcademicFromWebView(host string) {
+	mod := s.cookiesModule()
+	_ = mod.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: host, Path: "/"})
+	_ = mod.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: host, Path: "/academic"})
+	_ = mod.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: host, Path: "/academic/"})
+}
+
+func (s *Service) scheduleCapture() {
+	if s.hooks.DisableIO || !supportsInAppWebView() {
+		return
+	}
+	s.captureMu.Lock()
+	defer s.captureMu.Unlock()
+	if s.captureTimer != nil {
+		s.captureTimer.Reset(800 * time.Millisecond)
+		return
+	}
+	s.captureTimer = time.AfterFunc(800*time.Millisecond, func() {
+		s.dispatch(func() {
+			s.CaptureCookies()
+		})
+	})
+}
+
+func (s *Service) stopCaptureTimer() {
+	s.captureMu.Lock()
+	if s.captureTimer != nil {
+		s.captureTimer.Stop()
+		s.captureTimer = nil
+	}
+	s.captureMu.Unlock()
+}
+
+func (s *Service) cookiesModule() mygo.CookiesModule {
+	if s.session != nil {
+		return s.session.Cookies
+	}
+	return mygo.Cookies
+}
+
+func (s *Service) isVaultWarmed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vaultWarmed
+}
+
+func (s *Service) isAcademicSynced() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.academicSynced
+}
+
+func (s *Service) academicBase() string {
+	if s.hooks.AcademicBase != nil {
+		if base := strings.TrimSpace(s.hooks.AcademicBase()); base != "" {
+			return base
+		}
+	}
+	return campus.OfficialBaseURL
+}
+
+func (s *Service) isAcademicLoggedIn() bool {
+	if s.hooks.AcademicLoggedIn != nil {
+		return s.hooks.AcademicLoggedIn()
+	}
+	return false
+}
+
+func (s *Service) dispatch(fn func()) {
+	if fn == nil {
+		return
+	}
+	if s.hooks.Dispatch != nil {
+		s.hooks.Dispatch(fn)
+		return
+	}
+	fn()
+}
+
+func (s *Service) runAsync(fn func()) {
+	if fn == nil {
+		return
+	}
+	if s.hooks.RunAsync != nil {
+		s.hooks.RunAsync(fn)
+		return
+	}
+	go fn()
+}
+
+func (s *Service) toast(msg string) {
+	if s.hooks.Toast != nil && strings.TrimSpace(msg) != "" {
+		s.hooks.Toast(msg)
+	}
+}
+
+func (s *Service) fallbackSystemBrowser(rawURL string) {
+	if s.hooks.OpenInSystemBrowser != nil {
+		s.hooks.OpenInSystemBrowser(rawURL)
+	}
+}
+
+func supportsInAppWebView() bool {
+	return runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+}

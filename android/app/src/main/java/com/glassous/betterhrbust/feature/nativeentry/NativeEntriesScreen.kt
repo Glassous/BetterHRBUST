@@ -121,75 +121,81 @@ fun NativeEntriesScreen(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TonalSurfaceCard(
-                        contentPadding = PaddingValues(16.dp),
-                        onClick = {
-                            val sourceUrl = com.glassous.betterhrbust.core.network.AcademicHttpClient.BASE_URL
-                            val navigator = secondaryNavigator
-                            if (navigator != null) {
-                                navigator.push(
-                                    WebContainerRoute(
-                                        url = sourceUrl,
-                                        title = "教务源站"
-                                    ),
-                                    null
-                                )
-                            } else {
-                                ExternalLinks.open(
-                                    context,
-                                    sourceUrl,
-                                    failureHint = "无法打开教务系统，请检查是否安装了浏览器"
-                                )
-                            }
-                        }
-                    ) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            OrganicIconBadge(
-                                icon = Icons.Outlined.Public,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = AppShapes.IconTile,
-                                size = 42.dp,
-                                iconSize = 20.dp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "完整教务源站",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                    SharedCardOriginContainer(
+                        origin = SecondarySharedOrigin.NATIVE_ENTRY_SOURCE_SITE,
+                        shape = AppShapes.Card
+                    ) { titleModifier ->
+                        TonalSurfaceCard(
+                            contentPadding = PaddingValues(16.dp),
+                            onClick = {
+                                val sourceUrl = com.glassous.betterhrbust.core.network.AcademicHttpClient.INDEX_URL
+                                val navigator = secondaryNavigator
+                                if (navigator != null) {
+                                    navigator.push(
+                                        WebContainerRoute(
+                                            url = sourceUrl,
+                                            title = "教务源站"
+                                        ),
+                                        SecondarySharedOrigin.NATIVE_ENTRY_SOURCE_SITE
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    MetricPill(
-                                        text = "内置引擎",
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        shape = AppShapes.BentoTag
+                                } else {
+                                    ExternalLinks.open(
+                                        context,
+                                        sourceUrl,
+                                        failureHint = "无法打开教务系统，请检查是否安装了浏览器"
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "完整进入哈尔滨理工大学教务在线原站",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        ) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                OrganicIconBadge(
+                                    icon = Icons.Outlined.Public,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    shape = AppShapes.IconTile,
+                                    size = 42.dp,
+                                    iconSize = 20.dp
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "应用内已登录时自动带入登录状态与 Cookie，无需重新登录",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "完整教务源站",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = titleModifier
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        MetricPill(
+                                            text = "内置引擎",
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            shape = AppShapes.BentoTag
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "完整进入哈尔滨理工大学教务在线原站",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "应用内已登录时自动带入登录状态与 Cookie，无需重新登录",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .size(16.dp)
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Outlined.OpenInNew,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(start = 6.dp)
-                                    .size(16.dp)
-                            )
                         }
                     }
                     PortalCatalog.NATIVE_ENTRIES.forEachIndexed { index, entry ->

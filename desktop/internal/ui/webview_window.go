@@ -17,6 +17,8 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 	return func(c *ui.Context) {
 		md3e.AnimatedThemeScope(c, s.CurrentTheme(), func() {
 			cs := md3e.CurrentTheme(c).Colors
+			browserView := s.Browser.View()
+			browserURL := s.Browser.CurrentURL()
 			ui.Column(c.Key("webview-window-root")).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface).Children(func() {
 				ui.Row(c.Key("webview-window-toolbar")).
 					FillWidth().
@@ -26,24 +28,24 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 					AlignItems(ui.Center).
 					Background(cs.SurfaceContainerLow).
 					Children(func() {
-						if s.BrowserView != nil {
+						if browserView != nil {
 							if md3e.IconButton(c.Key("webview-back"), "后退", symbols.ArrowBack.Draw, md3e.IconButtonOptions{
 								Variant: md3e.IconButtonStandard,
 								Size:    tokens.SizeXS,
 							}).Clicked() {
-								s.BrowserView.Page().GoBack()
+								browserView.Page().GoBack()
 							}
 							if md3e.IconButton(c.Key("webview-forward"), "前进", symbols.ArrowForward.Draw, md3e.IconButtonOptions{
 								Variant: md3e.IconButtonStandard,
 								Size:    tokens.SizeXS,
 							}).Clicked() {
-								s.BrowserView.Page().GoForward()
+								browserView.Page().GoForward()
 							}
 							if md3e.IconButton(c.Key("webview-reload"), "刷新页面", symbols.Refresh.Draw, md3e.IconButtonOptions{
 								Variant: md3e.IconButtonStandard,
 								Size:    tokens.SizeXS,
 							}).Clicked() {
-								s.BrowserView.Page().Reload()
+								browserView.Page().Reload()
 							}
 						}
 
@@ -56,7 +58,7 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 							Background(cs.SurfaceContainerHigh).
 							Radius(theme.RadiusLarge).
 							Children(func() {
-								md3e.TextWith(c, nonEmptyText(s.BrowserURL, "about:blank"), md3e.TextOptions{
+								md3e.TextWith(c, nonEmptyText(browserURL, "about:blank"), md3e.TextOptions{
 									Role:     tokens.LabelMedium,
 									Color:    cs.OnSurfaceVariant,
 									MaxLines: 1,
@@ -67,15 +69,13 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 							Variant: md3e.IconButtonTonal,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
-							s.OpenInSystemBrowser(s.BrowserURL)
+							s.OpenInSystemBrowser(browserURL)
 						}
 						if md3e.Button(c.Key("webview-close"), "关闭", md3e.ButtonOptions{
 							Variant: md3e.ButtonText,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
-							if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() {
-								s.BrowserWin.Close()
-							}
+							s.Browser.Close()
 						}
 					})
 
@@ -91,7 +91,7 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 					Children(func() {
 						for _, site := range app.CampusWebSites {
 							siteCopy := site
-							active := strings.Contains(strings.ToLower(s.BrowserURL), strings.TrimPrefix(strings.TrimSuffix(siteCopy.URL, "/"), "https://"))
+							active := strings.Contains(strings.ToLower(browserURL), strings.TrimPrefix(strings.TrimSuffix(siteCopy.URL, "/"), "https://"))
 							variant := md3e.ButtonText
 							if active {
 								variant = md3e.ButtonTonal
@@ -103,16 +103,20 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 								s.OpenCampusSite(siteCopy)
 							}
 						}
+						academicVariant := md3e.ButtonText
+						if s.Browser.IsAcademicURL() {
+							academicVariant = md3e.ButtonTonal
+						}
 						if md3e.Button(c.Key("webview-switch-academic"), "教务源站", md3e.ButtonOptions{
-							Variant: md3e.ButtonText,
+							Variant: academicVariant,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
 							s.OpenAcademicSourceSite()
 						}
 					})
 
-				if s.BrowserView != nil {
-					ui.WebView(c.Key("webview-window-content"), s.BrowserView).Grow(1)
+				if browserView != nil {
+					ui.WebView(c.Key("webview-window-content"), browserView).Grow(1)
 				} else {
 					ui.Box(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 						md3e.TextWith(c, "页面已关闭", md3e.TextOptions{

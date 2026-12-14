@@ -563,14 +563,17 @@ fun DashboardScreen(
                     QuickFeatureBentoCard(
                         title = "校园服务",
                         subtitle = "学校官网、网上办事大厅、教师主页与图书馆",
-                        badgeText = "Web 服务",
+                        badgeText = "校内直达",
                         icon = Icons.Outlined.Public,
                         iconShape = AppShapes.CookieBadge,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        sharedOrigin = null,
+                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES,
                         onClick = {
-                            onNavigate(CampusServicesRoute, null)
+                            onNavigate(
+                                CampusServicesRoute,
+                                SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES
+                            )
                         }
                     )
                 }
