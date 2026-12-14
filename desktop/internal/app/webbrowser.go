@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"runtime"
@@ -71,19 +73,32 @@ func isAcademicHostURL(rawURL, academicBase string) bool {
 }
 
 func (s *State) syncAcademicCookiesToWebView() {
-	if s == nil || s.Campus == nil || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
+	if s == nil || s.Campus == nil {
+		return
+	}
+	defaultHost := campus.OfficialHost
+	if u, err := url.Parse(s.Config.EffectiveAcademicBase()); err == nil && u.Hostname() != "" {
+		defaultHost = strings.ToLower(u.Hostname())
+	} else if u, err := url.Parse(s.Campus.BaseURL()); err == nil && u.Hostname() != "" {
+		defaultHost = strings.ToLower(u.Hostname())
+	}
+
+	if !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
+		// 未登录或会话已过期时，清理教务域名下的 JSESSIONID（不影响网上办事大厅等其他站点）
+		_ = mygo.Cookies.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: defaultHost, Path: "/"})
+		_ = mygo.Cookies.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: defaultHost, Path: "/academic"})
+		_ = mygo.Cookies.Delete(mygo.Cookie{Name: "JSESSIONID", Domain: defaultHost, Path: "/academic/"})
 		return
 	}
 	cookies := s.Campus.SessionCookies()
 	if len(cookies) == 0 {
+		s.Toast("本地教务会话 Cookie 为空，请重新登录")
 		return
 	}
-	defaultHost := campus.OfficialHost
-	if u, err := url.Parse(s.Campus.BaseURL()); err == nil && u.Hostname() != "" {
-		defaultHost = strings.ToLower(u.Hostname())
-	}
+	var lastErr error
+	var synced int
 	for _, ck := range cookies {
-		if ck.Name == "" {
+		if ck.Name == "" || ck.Value == "" {
 			continue
 		}
 		domain := strings.ToLower(strings.TrimSpace(ck.Host))
@@ -98,27 +113,39 @@ func (s *State) syncAcademicCookiesToWebView() {
 		if path == "" {
 			path = "/"
 		}
-		var expires time.Time
+		// WebView2 中无过期时间的会话 Cookie 在隐藏 Cookie 视图关闭时可能被丢弃；
+		// 缺省给予 12 小时有效期，确保写入持久化 Cookie Store，并在登出/过期时主动清理。
+		expires := time.Now().Add(12 * time.Hour)
 		if ck.ExpiresAt > 0 {
 			expires = time.UnixMilli(ck.ExpiresAt)
 		}
-		// 同时注入原始 Path 与根路径 "/"，避免 WebView2 对 /academic 与 /academic/ 的前缀匹配差异导致首次请求漏带 JSESSIONID
-		_ = mygo.Cookies.Set(mygo.Cookie{
+		if err := mygo.Cookies.Set(mygo.Cookie{
 			Name:    ck.Name,
 			Value:   ck.Value,
 			Domain:  domain,
 			Path:    path,
 			Expires: expires,
-		})
+		}); err != nil {
+			lastErr = err
+		} else {
+			synced++
+		}
 		if path != "/" {
-			_ = mygo.Cookies.Set(mygo.Cookie{
+			if err := mygo.Cookies.Set(mygo.Cookie{
 				Name:    ck.Name,
 				Value:   ck.Value,
 				Domain:  domain,
 				Path:    "/",
 				Expires: expires,
-			})
+			}); err != nil {
+				lastErr = err
+			} else {
+				synced++
+			}
 		}
+	}
+	if synced == 0 && lastErr != nil {
+		s.Toast("同步教务登录状态到内置浏览器失败：" + lastErr.Error())
 	}
 }
 
@@ -132,15 +159,38 @@ func (s *State) OpenCampusSite(site CampusSite) {
 	}
 }
 
-// OpenAcademicSourceSite 在内置浏览器窗口打开完整教务源站（已登录且会话有效时自动带入 Cookie）。
+// OpenAcademicSourceSite 在内置浏览器窗口打开完整教务源站（已登录且会话有效时先校验会话并带入 Cookie）。
 func (s *State) OpenAcademicSourceSite() {
 	if s == nil {
 		return
 	}
 	base := s.Config.EffectiveAcademicBase()
-	if err := s.OpenInAppBrowser(base, "教务源站"); err != nil {
-		s.OpenInSystemBrowser(base)
+	openNow := func() {
+		if err := s.OpenInAppBrowser(base, "教务源站"); err != nil {
+			s.OpenInSystemBrowser(base)
+		}
 	}
+	if s.DisableIO || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() || !s.Campus.Status().HasSession {
+		openNow()
+		return
+	}
+	// 先快速校验服务端会话是否仍有效，避免带入已失效的 JSESSIONID 后直接落回登录页。
+	s.runAsync(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		err := s.Campus.VerifySession(ctx)
+		cancel()
+		s.Dispatch(func() {
+			if errors.Is(err, campus.ErrSessionExpired) {
+				if s.Config.LLM.SilentLogin && s.silentLoginReady() {
+					s.Toast("教务会话已过期，正在静默登录后再打开教务源站…")
+					s.TrySilentLogin()
+				} else {
+					s.Toast("教务会话已过期，请在源站重新登录")
+				}
+			}
+			openNow()
+		})
+	})
 }
 
 // OpenInAppBrowser 在应用内置 WebView 窗口中打开外部链接。
@@ -158,10 +208,11 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 	}
 
 	academicBase := s.Config.EffectiveAcademicBase()
+	if isAcademicHostURL(target, academicBase) {
+		s.syncAcademicCookiesToWebView()
+	}
+
 	if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() && s.BrowserView != nil {
-		if isAcademicHostURL(target, academicBase) {
-			s.syncAcademicCookiesToWebView()
-		}
 		if err := s.BrowserView.Page().LoadURL(target); err != nil {
 			return err
 		}
@@ -185,9 +236,9 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 		BackgroundColor: bgHex,
 		Content:         ui.View(s.BrowserViewBuilder),
 	})
-	// 先创建 WebView2 实例（空 URL）以确保 CookieManager 已就绪，再注入教务 Cookie，最后导航目标地址。
+	// mygo.Cookies.Set 完成后创建 NewWebView(URL: target)，mygo 会保证首次导航等待进行中的 Cookie 写入。
 	view, err := win.NewWebView(mygo.WebViewOptions{
-		URL:             "",
+		URL:             target,
 		BackgroundColor: bgHex,
 	})
 	if err != nil {
@@ -197,13 +248,6 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 	s.BrowserWin = win
 	s.BrowserView = view
 	s.BrowserURL = target
-	if isAcademicHostURL(target, academicBase) {
-		s.syncAcademicCookiesToWebView()
-	}
-	if err := view.Page().LoadURL(target); err != nil {
-		win.Close()
-		return err
-	}
 	view.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
 		if req.URL != "" {
 			s.Dispatch(func() {
