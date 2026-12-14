@@ -9,6 +9,7 @@ import (
 	"crypto/md5"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ulikunitz/xz"
 	"go.digitalxero.dev/rpm"
 )
 
@@ -183,6 +185,13 @@ func writeTarball(outPath string, entries map[string]filePayload) error {
 	now := time.Now()
 	for _, name := range names {
 		item := entries[name]
+		// The sorted CLI entry precedes the TUI. Keep independent builds intact.
+		if name == "BetterHRBUSTTUI" && bytes.Equal(item.data, entries["BetterHRBUSTCLI"].data) {
+			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: name, Linkname: "BetterHRBUSTCLI", Mode: item.mode, ModTime: now}); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := tw.WriteHeader(&tar.Header{
 			Typeflag: tar.TypeReg,
 			Name:     name,
@@ -220,7 +229,7 @@ type binPackageSpec struct {
 }
 
 func writeBinaryDeb(outPath string, spec binPackageSpec) error {
-	data := newDebTarGz()
+	data := newDebTar(true)
 	for _, dir := range []string{"usr", "usr/bin"} {
 		data.dir(dir)
 	}
@@ -241,7 +250,7 @@ func writeBinaryDeb(outPath string, spec binPackageSpec) error {
 		"Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nRecommends: betterhrbust\n%sSection: utils\nPriority: optional\nDescription: %s\n %s\n",
 		spec.pkgName, debVersion(spec.version), spec.debArch, maintainer, installedKB, replacesLine, spec.summary, spec.description,
 	)
-	ctl := newDebTarGz()
+	ctl := newDebTar(false)
 	ctl.file("control", []byte(controlText), 0o644)
 	ctl.file("md5sums", md5sums.Bytes(), 0o644)
 
@@ -263,7 +272,7 @@ func writeBinaryDeb(outPath string, spec binPackageSpec) error {
 	}{
 		{"debian-binary", []byte("2.0\n")},
 		{"control.tar.gz", ctlBytes},
-		{"data.tar.gz", dataBytes},
+		{"data.tar.xz", dataBytes},
 	} {
 		fmt.Fprintf(&deb, "%-16s%-12d%-6d%-6d%-8s%-10d`\n", m.name, nowUnix, 0, 0, "100644", len(m.data))
 		deb.Write(m.data)
@@ -275,7 +284,7 @@ func writeBinaryDeb(outPath string, spec binPackageSpec) error {
 }
 
 func writeBinaryRPM(outPath string, spec binPackageSpec) error {
-	builder := rpm.NewPackage()
+	builder := rpm.NewPackage().WithCompressor(rpm.XzCompressor())
 	builder.WithName(spec.pkgName).
 		WithArch(spec.rpmArch).
 		WithVersion(rpmVersion(spec.version)).
@@ -332,22 +341,26 @@ func rpmVersion(v string) string {
 	return v
 }
 
-type debTarGz struct {
-	buf  bytes.Buffer
-	gz   *gzip.Writer
-	tw   *tar.Writer
-	dirs []string
-	err  error
+type debTar struct {
+	buf    bytes.Buffer
+	stream io.WriteCloser
+	tw     *tar.Writer
+	dirs   []string
+	err    error
 }
 
-func newDebTarGz() *debTarGz {
-	t := &debTarGz{}
-	t.gz, _ = gzip.NewWriterLevel(&t.buf, gzip.BestCompression)
-	t.tw = tar.NewWriter(t.gz)
+func newDebTar(useXZ bool) *debTar {
+	t := &debTar{}
+	if useXZ {
+		t.stream, t.err = xz.NewWriter(&t.buf)
+	} else {
+		t.stream, t.err = gzip.NewWriterLevel(&t.buf, gzip.BestCompression)
+	}
+	t.tw = tar.NewWriter(t.stream)
 	return t
 }
 
-func (t *debTarGz) write(hdr *tar.Header, data []byte) {
+func (t *debTar) write(hdr *tar.Header, data []byte) {
 	if t.err != nil {
 		return
 	}
@@ -359,7 +372,7 @@ func (t *debTarGz) write(hdr *tar.Header, data []byte) {
 	}
 }
 
-func (t *debTarGz) dir(name string) {
+func (t *debTar) dir(name string) {
 	if slices.Contains(t.dirs, name) {
 		return
 	}
@@ -367,22 +380,22 @@ func (t *debTarGz) dir(name string) {
 	t.write(&tar.Header{Typeflag: tar.TypeDir, Name: name + "/", Mode: 0o755}, nil)
 }
 
-func (t *debTarGz) file(name string, data []byte, mode int64) {
+func (t *debTar) file(name string, data []byte, mode int64) {
 	t.write(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: mode, Size: int64(len(data))}, data)
 }
 
-func (t *debTarGz) link(name, target string) {
+func (t *debTar) link(name, target string) {
 	t.write(&tar.Header{Typeflag: tar.TypeSymlink, Name: name, Linkname: target, Mode: 0o777}, nil)
 }
 
-func (t *debTarGz) bytes() ([]byte, error) {
+func (t *debTar) bytes() ([]byte, error) {
 	if t.err != nil {
 		return nil, t.err
 	}
 	if err := t.tw.Close(); err != nil {
 		return nil, err
 	}
-	if err := t.gz.Close(); err != nil {
+	if err := t.stream.Close(); err != nil {
 		return nil, err
 	}
 	return t.buf.Bytes(), nil

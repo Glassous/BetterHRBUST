@@ -109,6 +109,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if (Test-Path release-out) { Remove-Item release-out -Recurse -Force }
+          if (Test-Path 'C:\msys64\usr\bin\xz.exe') {
+            $env:PATH += ';C:\msys64\usr\bin'
+          }
           & ./packaging/windows/build-installer.ps1 `
             -AppVersion "$env:APP_VERSION" `
             -PackageVersion "$env:PACKAGE_VERSION" `
@@ -171,7 +174,7 @@ jobs:
           if [ "$ARCH" = "amd64" ]; then rpm_arch="x86_64"; fi
           if [ "$ARCH" = "arm64" ]; then rpm_arch="aarch64"; fi
 
-          cp "$deb" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${ARCH}.deb"
+          bash packaging/linux/compress-deb.sh "$deb" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${ARCH}.deb"
           cp "$rpm" "release-out/BetterHRBUST-${PACKAGE_VERSION}-linux-${rpm_arch}.rpm"
 
           for d in release-out/*.deb; do

@@ -42,7 +42,7 @@ release-bundle:
 	if [ "$(TARGET_OS)" = "linux" ]; then \
 		mkdir -p "dist/linux-$(TARGET_ARC)" release-out; \
 		(cd ../tui && GOOS=linux GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" ./cmd/betterhrbust-cli); \
-		(cd ../tui && GOOS=linux GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI" ./cmd/betterhrbust-tui); \
+		cp "dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" "dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI"; \
 		go run ./cmd/packlinux -stage "dist/linux-$(TARGET_ARC)" -cli "dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" -tui "dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI" -install-script packaging/linux/install.sh -version "$$pkg_ver" -arch "$(TARGET_ARC)" -out release-out; \
 		echo "Linux 整合产物位于 release-out/"; \
 	else \

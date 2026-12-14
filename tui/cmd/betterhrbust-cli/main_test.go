@@ -97,3 +97,11 @@ func TestCLITextAndJSONParity(t *testing.T) {
 		t.Fatalf("tui --json 应返回 1，实际 %d", tuiCode)
 	}
 }
+
+func TestTerminalEntryMode(t *testing.T) {
+	for path, want := range map[string]string{"BetterHRBUSTTUI.exe": "tui", "bin/betterhrbust-tui": "tui", "BETTERHRBUSTTUI": "tui", "BetterHRBUSTCLI.exe": "cli", "betterhrbust-cli": "cli"} {
+		if got := entryMode(path); string(got) != want {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
+	}
+}

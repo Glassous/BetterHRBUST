@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
 )
 
@@ -25,7 +26,7 @@ type installOp struct {
 	Run   func() error
 }
 
-func (p installPlan) ops(payload *payload, warn *string) []installOp {
+func (p installPlan) ops(payload *setupzip.Payload, warn *string) []installOp {
 	ops := []installOp{
 		{Title: "准备安装目录", Run: func() error {
 			if err := os.MkdirAll(p.Dir, 0o755); err != nil {
@@ -45,27 +46,13 @@ func (p installPlan) ops(payload *payload, warn *string) []installOp {
 		}})
 	}
 	ops = append(ops, installOp{Title: "写入程序文件", Run: func() error {
-		if err := payload.extract(wininstall.AppName+".exe", p.Dir); err != nil {
+		if err := payload.Extract(wininstall.AppName+".exe", p.Dir); err != nil {
 			return err
 		}
-		if p.CLI {
-			if err := payload.extract(wininstall.AppName+"CLI.exe", p.Dir); err != nil {
-				return err
-			}
-		} else {
-			_ = os.Remove(filepath.Join(p.Dir, wininstall.AppName+"CLI.exe"))
-		}
-		if p.TUI {
-			if err := payload.extract(wininstall.AppName+"TUI.exe", p.Dir); err != nil {
-				return err
-			}
-		} else {
-			_ = os.Remove(filepath.Join(p.Dir, wininstall.AppName+"TUI.exe"))
-		}
-		return nil
+		return payload.InstallTerminals(p.Dir, p.CLI, p.TUI)
 	}})
 	ops = append(ops, installOp{Title: "写入卸载程序", Run: func() error {
-		return payload.extract("Uninstall.exe", p.Dir)
+		return payload.Extract("Uninstall.exe", p.Dir)
 	}})
 	ops = append(ops, installOp{Title: "创建快捷方式", Run: func() error {
 		return wininstall.CreateShortcuts(p.Scope, p.Dir, p.DesktopShortcut)

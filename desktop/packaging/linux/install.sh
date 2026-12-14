@@ -194,7 +194,13 @@ else
 fi
 
 if [ "$WITH_TUI" = "1" ] && [ -f "$SCRIPT_DIR/BetterHRBUSTTUI" ]; then
-  cp "$SCRIPT_DIR/BetterHRBUSTTUI" "$APP_DIR/BetterHRBUSTTUI"
+  rm -f "$APP_DIR/BetterHRBUSTTUI"
+  if [ "$WITH_CLI" = "1" ] && [ "$SCRIPT_DIR/BetterHRBUSTCLI" -ef "$SCRIPT_DIR/BetterHRBUSTTUI" ] &&
+     ln "$APP_DIR/BetterHRBUSTCLI" "$APP_DIR/BetterHRBUSTTUI" 2>/dev/null; then
+    :
+  else
+    cp "$SCRIPT_DIR/BetterHRBUSTTUI" "$APP_DIR/BetterHRBUSTTUI"
+  fi
   chmod 755 "$APP_DIR/BetterHRBUSTTUI"
   ln -sf "$APP_DIR/BetterHRBUSTTUI" "$BIN_DIR/BetterHRBUSTTUI"
   ln -sf "$APP_DIR/BetterHRBUSTTUI" "$BIN_DIR/betterhrbust-tui"

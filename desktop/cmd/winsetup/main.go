@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
 )
 
@@ -61,7 +62,11 @@ func main() {
 		return
 	}
 
-	payload, payloadErr := openPayload()
+	exe, payloadErr := os.Executable()
+	var payload *setupzip.Payload
+	if payloadErr == nil {
+		payload, payloadErr = setupzip.Open(exe)
+	}
 	defer payload.Close()
 
 	if silent {
@@ -111,7 +116,7 @@ func main() {
 }
 
 // runSilent 以默认选项完成无人值守安装（/S），返回进程退出码。
-func runSilent(p *payload, payloadErr error) int {
+func runSilent(p *setupzip.Payload, payloadErr error) int {
 	if payloadErr != nil {
 		return 1
 	}
