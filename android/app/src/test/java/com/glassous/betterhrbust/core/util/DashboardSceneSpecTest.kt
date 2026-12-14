@@ -3,7 +3,6 @@ package com.glassous.betterhrbust.core.util
 import com.glassous.betterhrbust.feature.dashboard.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import com.glassous.betterhrbust.core.ui.theme.appAmbientColorScheme
 import com.glassous.betterhrbust.core.ui.theme.betterHrbustColorScheme
 import org.junit.Assert.*
 import org.junit.Test
@@ -88,24 +87,38 @@ class DashboardSceneSpecTest {
             val b = surface.luminance()
             assertTrue((maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= minimum)
         }
-        for (dark in listOf(false, true)) {
-            val original = betterHrbustColorScheme(dark)
-            for (hour in listOf(0, 7, 12, 16, 18)) {
-                val state = scene(12, hour, day = 21).copy(isDark = dark)
-                val palette = appAmbientColorScheme(original, dark, state.sky.darkness, sceneColors(state).accent, false)
-                if (!dark && hour == 12) assertSame(original, palette)
-                checkPair(palette.onBackground, palette.background)
-                checkPair(palette.onSurface, palette.surfaceContainer)
-                checkPair(palette.onSurface, palette.surfaceContainerHighest)
-                checkPair(palette.onPrimary, palette.primary)
-                checkPair(palette.onSecondary, palette.secondary)
-                checkPair(palette.onSurfaceVariant, palette.surfaceContainerLow)
-                checkPair(palette.onPrimaryContainer, palette.primaryContainer)
-                checkPair(palette.onSecondaryContainer, palette.secondaryContainer)
-                checkPair(palette.onTertiaryContainer, palette.tertiaryContainer)
-                checkPair(palette.primary, palette.primaryContainer, 3f)
-            }
+        val light = betterHrbustColorScheme(false)
+        assertEquals(Color(0xFFF5F6FA), light.background)
+        assertEquals(Color(0xFFF5F6FA), light.surface)
+        assertEquals(Color(0xFFFFFFFF), light.surfaceContainer)
+        assertEquals(Color(0xFF4355B9), light.primary)
+        assertEquals(Color(0xFFE0E4FF), light.primaryContainer)
+
+        val darkScheme = betterHrbustColorScheme(true)
+        assertEquals(Color(0xFF0E1117), darkScheme.background)
+        assertEquals(Color(0xFF0E1117), darkScheme.surface)
+        assertEquals(Color(0xFF161A23), darkScheme.surfaceContainerLowest)
+        assertEquals(Color(0xFF1A1F29), darkScheme.surfaceContainer)
+        assertEquals(Color(0xFFB8C4FF), darkScheme.primary)
+        assertEquals(Color(0xFF2B397A), darkScheme.primaryContainer)
+
+        for (palette in listOf(light, darkScheme)) {
+            checkPair(palette.onBackground, palette.background)
+            checkPair(palette.onSurface, palette.surfaceContainer)
+            checkPair(palette.onSurface, palette.surfaceContainerHighest)
+            checkPair(palette.onPrimary, palette.primary)
+            checkPair(palette.onSecondary, palette.secondary)
+            checkPair(palette.onSurfaceVariant, palette.surfaceContainerLow)
+            checkPair(palette.onPrimaryContainer, palette.primaryContainer)
+            checkPair(palette.onSecondaryContainer, palette.secondaryContainer)
+            checkPair(palette.onTertiaryContainer, palette.tertiaryContainer)
+            checkPair(palette.primary, palette.primaryContainer, 3f)
         }
+        val noonColors = sceneColors(scene(12, 12, day = 21))
+        val nightColors = sceneColors(scene(12, 0, day = 21))
+        val festivalColors = sceneColors(scene(2, 17, 20, day = 17, festival = FestivalId.SPRING_FESTIVAL))
+        assertNotEquals(noonColors.sky, nightColors.sky)
+        assertNotEquals(nightColors.base, festivalColors.base)
     }
 
     @Test fun normalizedCollapse() {

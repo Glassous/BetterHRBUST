@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
 func TestDashboardScenicIslandDayNightFestivalAndReduceMotion(t *testing.T) {
@@ -42,8 +43,9 @@ func TestDashboardScenicIslandDayNightFestivalAndReduceMotion(t *testing.T) {
 		t.Fatalf("expected festival title '圣诞快乐' on Christmas")
 	}
 
-	// 3. 春节夜晚（2026-02-17 20:30）：验证农历节日与全局氛围主题色板联动。
+	// 3. 春节夜晚（2026-02-17 20:30）：验证农历节日只影响风景岛调色，全局主题背景保持与 Web 一致。
 	dayThemeBg := s.CurrentTheme().Colors.Background
+	daySceneColors := theme.ComputeSceneColors(s.DashboardSceneSpec())
 	s.Clock.Today = academic.Date{Year: 2026, Month: 2, Day: 17}
 	s.Clock.MinuteOfDay = 20*60 + 30
 	s.Query = query.New(s.Snapshot, s.Clock, app.AppVersion)
@@ -51,7 +53,11 @@ func TestDashboardScenicIslandDayNightFestivalAndReduceMotion(t *testing.T) {
 	if !tt.HasText("春节快乐") {
 		t.Fatalf("expected festival title '春节快乐' on Spring Festival")
 	}
-	if s.CurrentTheme().Colors.Background == dayThemeBg {
-		t.Fatalf("expected ambient theme background to respond to night/festival transition")
+	if s.CurrentTheme().Colors.Background != dayThemeBg || s.CurrentTheme().Colors.Background != theme.LightColorScheme().Background {
+		t.Fatalf("expected global theme background to stay consistent across night/festival transitions, got %v", s.CurrentTheme().Colors.Background)
+	}
+	nightSceneColors := theme.ComputeSceneColors(s.DashboardSceneSpec())
+	if nightSceneColors.Base == daySceneColors.Base && nightSceneColors.Accent == daySceneColors.Accent {
+		t.Fatalf("expected scenic island colors to respond to night/festival transition")
 	}
 }

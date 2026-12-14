@@ -32,8 +32,8 @@ var (
 	Zinc900 = ui.Hex("#18181B")
 	Zinc950 = ui.Hex("#09090B")
 
-	// BrandSeedColor 是 BetterHRBUST 品牌靛蓝种子色。
-	BrandSeedColor = ui.Hex("#4355B9")
+	// BrandSeedColor 是 BetterHRBUST 品牌靛蓝种子色（与 Web / Android / 官网 #6366F1 一致）。
+	BrandSeedColor = ui.Hex("#6366F1")
 
 	AppBackgroundLight = ui.Hex("#F5F6FA")
 	AppBackgroundDark  = ui.Hex("#0E1117")
@@ -54,11 +54,11 @@ var (
 	Amber700 = ui.Hex("#8A5100")
 	Amber950 = ui.Hex("#2E2115")
 
-	// 克制柔和的翡翠松烟绿阶（HCT 低-中色度，替代高饱和荧光绿）。
-	Emerald400 = ui.Hex("#7AC7A2")
-	Emerald500 = ui.Hex("#2E7358")
-	Emerald700 = ui.Hex("#24634B")
-	Emerald950 = ui.Hex("#0D2B20")
+	// 对齐 Web app-tokens.css 的翡翠绿语义色阶。
+	Emerald400 = ui.Hex("#34D399")
+	Emerald500 = ui.Hex("#10B981")
+	Emerald700 = ui.Hex("#0D9668")
+	Emerald950 = ui.Hex("#052E22")
 
 	CourseMutedBgLight   = ui.Hex("#E9ECF4")
 	CourseMutedTextLight = ui.Hex("#6E7382")
@@ -101,7 +101,7 @@ type MonetPreset struct {
 
 // MonetPresets 提供 8 组耐看、低视觉疲劳的桌面端精选色系（含经典品牌靛蓝）。
 var MonetPresets = []MonetPreset{
-	{ID: "brand", Name: "品牌靛蓝", Hex: "#4355B9", Color: ui.Hex("#4355B9"), Brand: true},
+	{ID: "brand", Name: "品牌靛蓝", Hex: "#6366F1", Color: BrandSeedColor, Brand: true},
 	{ID: "lake", Name: "青黛湖蓝", Hex: "#3B6C9E", Color: ui.Hex("#3B6C9E")},
 	{ID: "pine", Name: "松烟苔绿", Hex: "#456E5B", Color: ui.Hex("#456E5B")},
 	{ID: "wisteria", Name: "暮山紫韵", Hex: "#6E56A6", Color: ui.Hex("#6E56A6")},
@@ -314,9 +314,27 @@ func HarmonizedDangerColors(seed ui.Color, dark bool) (SemanticPalette, ui.Color
 	return harmonizedSemanticPalette(24.0, 48.0, 24.0, seed, dark)
 }
 
-// SuccessColors 返回基于默认品牌色协调的克制翡翠绿语义容器色对。
+// BrandSuccessColors 返回与 Web app-tokens.css 一致的品牌默认成功语义色对。
+// 浅色 Container 采用 rgba(16, 185, 129, 0.12) 在 #FFFFFF 上的不透明复合色 #E2F7F0，
+// 深色 Container 采用 rgba(16, 185, 129, 0.16) 在 #1A1F29 上的不透明复合色 #183837。
+func BrandSuccessColors(dark bool) (SemanticPalette, ui.Color) {
+	if dark {
+		return SemanticPalette{
+			Container: ui.Hex("#183837"),
+			Content:   Emerald400,
+			Accent:    Emerald400,
+		}, Emerald950
+	}
+	return SemanticPalette{
+		Container: ui.Hex("#E2F7F0"),
+		Content:   ui.Hex("#096E4B"),
+		Accent:    Emerald700,
+	}, ui.Hex("#FFFFFF")
+}
+
+// SuccessColors 返回与 Web 品牌默认一致的翡翠绿语义容器色对。
 func SuccessColors(dark bool) SemanticPalette {
-	pal, _ := HarmonizedSuccessColors(BrandSeedColor, dark)
+	pal, _ := BrandSuccessColors(dark)
 	return pal
 }
 
@@ -385,7 +403,6 @@ type ThemeConfig struct {
 	Source       ColorSource
 	Seed         ui.Color
 	Variant      tokens.Variant
-	Ambient      *AmbientThemeOptions
 }
 
 // Shapes 返回与 Android Shapes.kt 8 档完全对齐的 MD3E 圆角刻度。
@@ -530,7 +547,15 @@ func BuildThemeWithConfig(cfg ThemeConfig) *md3e.Theme {
 		semanticAnchor = BrandSeedColor
 	}
 
-	okPal, onOK := HarmonizedSuccessColors(semanticAnchor, cfg.Dark)
+	var (
+		okPal SemanticPalette
+		onOK  ui.Color
+	)
+	if source == ColorSourceBrand {
+		okPal, onOK = BrandSuccessColors(cfg.Dark)
+	} else {
+		okPal, onOK = HarmonizedSuccessColors(semanticAnchor, cfg.Dark)
+	}
 	warnPal, onWarn := HarmonizedWarningColors(semanticAnchor, cfg.Dark)
 
 	opts := md3e.ThemeOptions{
@@ -560,9 +585,6 @@ func BuildThemeWithConfig(cfg ThemeConfig) *md3e.Theme {
 		}
 	} else {
 		baseScheme = md3e.ThemeFromSeed(seed, opts).Colors
-	}
-	if cfg.Ambient != nil {
-		baseScheme = ApplyAmbientColorScheme(baseScheme, cfg.Dark, *cfg.Ambient)
 	}
 	return md3e.ThemeFromColorScheme(baseScheme, opts)
 }

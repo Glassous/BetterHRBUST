@@ -59,12 +59,22 @@ func buildPortalView(c *ui.Context, s *app.State) {
 			})
 		})
 
-		theme.GlassSegmentedTabs(c.Key("portal-sections"), []md3e.TabItem{
+		sectionTabs := []md3e.TabItem{
 			{Key: "news", Label: "栏目", Icon: symbols.Article.Draw},
 			{Key: "organization", Label: "机构与制度", Icon: symbols.AccountCircle.Draw},
 			{Key: "documents", Label: "常用文档", Icon: symbols.Description.Draw},
 			{Key: "search", Label: "站内搜索", Icon: symbols.Search.Draw},
-		}, md3e.PillTabsOptions{Selected: &s.Portal.Section, Scrollable: true, Label: "门户功能"})
+		}
+		// 窄窗口下四个带图标的分段会撑出页面宽度导致末项被裁切：隐藏图标，把宽度让给文字。
+		if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
+			for i := range sectionTabs {
+				sectionTabs[i].Icon = nil
+			}
+		}
+		theme.GlassSegmentedTabs(c.Key("portal-sections"), sectionTabs, md3e.PillTabsOptions{
+			Selected: &s.Portal.Section,
+			Label:    "门户功能",
+		})
 
 		md3e.AnimatedContent(c.Key("portal-section-content"), s.Portal.Section, func() {
 			switch s.Portal.Section {

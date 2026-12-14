@@ -423,156 +423,167 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 		}
 	}
 
+	const (
+		ttTimeColW   float32 = 68
+		ttDayColMinW float32 = 84
+	)
+
 	colTracks := make([]ui.Track, 0, 1+visibleDays)
-	colTracks = append(colTracks, ui.Fixed(68))
+	colTracks = append(colTracks, ui.Fixed(ttTimeColW))
 	for range visibleDays {
 		colTracks = append(colTracks, ui.Fr(1))
 	}
+	// 窄窗口下日列会被压到只剩单字宽，这里按最小日列宽兜底并在需要时横向滚动。
+	gridMinW := ttTimeColW + float32(visibleDays)*(ttDayColMinW+6)
 
 	theme.TonalSurfaceCard(c.Key("tt-grid-container"), func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			// 5 列或 7 列 + 1 时间列表头（支持智能隐藏无课周末）
-			ui.Grid(c.Key("tt-grid-header")).
-				FillWidth().
-				MinWidth(0).
-				ColumnTracks(colTracks...).
-				Gap(6).
-				Children(func() {
-					ui.Box(c).ColumnStart(1).AlignItems(ui.Center).Justify(ui.Center).Padding(6).Children(func() {
-						md3e.TextWith(c, fmt.Sprintf("W%d", s.Timetable.Week), md3e.TextOptions{
-							Role:        tokens.LabelLarge,
-							Emphasized:  true,
-							Color:       cs.Primary,
-							TabularNums: true,
+		scroller := ui.ScrollHorizontal(c.Key("tt-grid-scroll")).FillWidth().TrackScroll(&s.TimetableGridScroll)
+		gridW := max(scroller.Bounds().W, gridMinW)
+		scroller.Children(func() {
+			ui.Column(c).Width(gridW).MinWidth(0).Gap(8).Children(func() {
+				// 5 列或 7 列 + 1 时间列表头（支持智能隐藏无课周末）
+				ui.Grid(c.Key("tt-grid-header")).
+					FillWidth().
+					MinWidth(0).
+					ColumnTracks(colTracks...).
+					Gap(6).
+					Children(func() {
+						ui.Box(c).ColumnStart(1).AlignItems(ui.Center).Justify(ui.Center).Padding(6).Children(func() {
+							md3e.TextWith(c, fmt.Sprintf("W%d", s.Timetable.Week), md3e.TextOptions{
+								Role:        tokens.LabelLarge,
+								Emphasized:  true,
+								Color:       cs.Primary,
+								TabularNums: true,
+							})
 						})
-					})
-					for day := 1; day <= visibleDays; day++ {
-						isToday := isCurrentWeek && day == todayWeekday
-						dateText := ""
-						if hasWeek {
-							dateText = academic.TimetableDayDate(curWeek, s.Timetable.Week, day, s.Clock.Today)
-						}
-						colBg := cs.SurfaceContainerLow
-						dayColor := cs.OnSurface
-						dateColor := cs.OnSurfaceVariant
-						if isToday {
-							colBg = cs.PrimaryContainer
-							dayColor = cs.OnPrimaryContainer
-							dateColor = cs.Primary
-						}
-						ui.Column(c.Key(fmt.Sprintf("tt-hdr-%d", day))).
-							ColumnStart(day+1).
-							Background(colBg).
-							Radius(theme.RadiusMedium).
-							Padding(6, 4, 6, 4).
-							AlignItems(ui.Center).
-							Gap(1).
-							Children(func() {
-								md3e.TextWith(c, query.WeekdayNames[day], md3e.TextOptions{
-									Role:       tokens.LabelMedium,
-									Emphasized: true,
-									Color:      dayColor,
-								})
-								if dateText != "" {
-									md3e.TextWith(c, dateText, md3e.TextOptions{
-										Role:        tokens.LabelSmall,
-										Color:       dateColor,
-										TabularNums: true,
-									})
-								}
-							})
-					}
-				})
-
-			// 网格主体（行数为 6 或 12）
-			rowTracks := make([]ui.Track, totalRows)
-			minRowH := float32(94)
-			if s.Timetable.BaseMode {
-				minRowH = 54
-			}
-			for i := range totalRows {
-				rowTracks[i] = ui.FitContent().Min(minRowH)
-			}
-
-			ui.Grid(c.Key("tt-grid-body")).
-				FillWidth().
-				MinWidth(0).
-				ColumnTracks(colTracks...).
-				RowTracks(rowTracks...).
-				Gap(6).
-				Children(func() {
-					// 左侧时间列
-					for row := 1; row <= totalRows; row++ {
-						slot := app.SlotTimeText(row, s.Timetable.BaseMode)
-						parts := strings.Split(slot, "-")
-						startT, endT := "", ""
-						if len(parts) == 2 {
-							startT = strings.TrimSpace(parts[0])
-							endT = strings.TrimSpace(parts[1])
-						}
-						ui.Column(c.Key(fmt.Sprintf("tt-slot-%d", row))).
-							ColumnStart(1).
-							RowStart(row).
-							Background(cs.SurfaceContainerLow).
-							Radius(theme.RadiusMedium).
-							Padding(6, 4, 6, 4).
-							Justify(ui.Center).
-							AlignItems(ui.Center).
-							Gap(2).
-							Children(func() {
-								md3e.TextWith(c, fmt.Sprintf("%d", row), md3e.TextOptions{
-									Role:        tokens.LabelLarge,
-									Emphasized:  true,
-									Color:       cs.OnSurface,
-									TabularNums: true,
-								})
-								if startT != "" {
-									md3e.TextWith(c, startT, md3e.TextOptions{
-										Role:        tokens.LabelSmall,
-										Color:       cs.OnSurfaceVariant,
-										TabularNums: true,
-									})
-								}
-								if endT != "" {
-									md3e.TextWith(c, endT, md3e.TextOptions{
-										Role:        tokens.LabelSmall,
-										Color:       cs.OnSurfaceVariant.Alpha(0.75),
-										TabularNums: true,
-									})
-								}
-							})
-					}
-
-					// 课程块与空格占位（5 列或 7 列）
-					for day := 1; day <= visibleDays; day++ {
-						for row := 1; row <= totalRows; row++ {
-							coord := [2]int{day, row}
-							if skipped[coord] {
-								continue
+						for day := 1; day <= visibleDays; day++ {
+							isToday := isCurrentWeek && day == todayWeekday
+							dateText := ""
+							if hasWeek {
+								dateText = academic.TimetableDayDate(curWeek, s.Timetable.Week, day, s.Clock.Today)
 							}
-							pl, has := placements[coord]
-							if !has {
-								ui.Box(c.Key(fmt.Sprintf("tt-empty-%d-%d", day, row))).
-									ColumnStart(day + 1).
-									RowStart(row).
-									Background(cs.SurfaceContainerLow.Alpha(0.45)).
-									Radius(theme.RadiusBentoTag)
-								continue
+							colBg := cs.SurfaceContainerLow
+							dayColor := cs.OnSurface
+							dateColor := cs.OnSurfaceVariant
+							if isToday {
+								colBg = cs.PrimaryContainer
+								dayColor = cs.OnPrimaryContainer
+								dateColor = cs.Primary
 							}
-							ui.Column(c.Key(fmt.Sprintf("tt-cell-%d-%d", day, row))).
-								ColumnStart(day + 1).
-								RowStart(row).
-								RowSpan(pl.span).
-								MinWidth(0).
-								Gap(3).
+							ui.Column(c.Key(fmt.Sprintf("tt-hdr-%d", day))).
+								ColumnStart(day+1).
+								Background(colBg).
+								Radius(theme.RadiusMedium).
+								Padding(6, 4, 6, 4).
+								AlignItems(ui.Center).
+								Gap(1).
 								Children(func() {
-									for idx, cell := range pl.cells {
-										buildCourseGridBlock(c, s, th, cell, fmt.Sprintf("tt-blk-%d-%d-%d", day, row, idx), len(pl.cells) > 1)
+									md3e.TextWith(c, query.WeekdayNames[day], md3e.TextOptions{
+										Role:       tokens.LabelMedium,
+										Emphasized: true,
+										Color:      dayColor,
+									})
+									if dateText != "" {
+										md3e.TextWith(c, dateText, md3e.TextOptions{
+											Role:        tokens.LabelSmall,
+											Color:       dateColor,
+											TabularNums: true,
+										})
 									}
 								})
 						}
-					}
-				})
+					})
+
+				// 网格主体（行数为 6 或 12）
+				rowTracks := make([]ui.Track, totalRows)
+				minRowH := float32(94)
+				if s.Timetable.BaseMode {
+					minRowH = 54
+				}
+				for i := range totalRows {
+					rowTracks[i] = ui.FitContent().Min(minRowH)
+				}
+
+				ui.Grid(c.Key("tt-grid-body")).
+					FillWidth().
+					MinWidth(0).
+					ColumnTracks(colTracks...).
+					RowTracks(rowTracks...).
+					Gap(6).
+					Children(func() {
+						// 左侧时间列
+						for row := 1; row <= totalRows; row++ {
+							slot := app.SlotTimeText(row, s.Timetable.BaseMode)
+							parts := strings.Split(slot, "-")
+							startT, endT := "", ""
+							if len(parts) == 2 {
+								startT = strings.TrimSpace(parts[0])
+								endT = strings.TrimSpace(parts[1])
+							}
+							ui.Column(c.Key(fmt.Sprintf("tt-slot-%d", row))).
+								ColumnStart(1).
+								RowStart(row).
+								Background(cs.SurfaceContainerLow).
+								Radius(theme.RadiusMedium).
+								Padding(6, 4, 6, 4).
+								Justify(ui.Center).
+								AlignItems(ui.Center).
+								Gap(2).
+								Children(func() {
+									md3e.TextWith(c, fmt.Sprintf("%d", row), md3e.TextOptions{
+										Role:        tokens.LabelLarge,
+										Emphasized:  true,
+										Color:       cs.OnSurface,
+										TabularNums: true,
+									})
+									if startT != "" {
+										md3e.TextWith(c, startT, md3e.TextOptions{
+											Role:        tokens.LabelSmall,
+											Color:       cs.OnSurfaceVariant,
+											TabularNums: true,
+										})
+									}
+									if endT != "" {
+										md3e.TextWith(c, endT, md3e.TextOptions{
+											Role:        tokens.LabelSmall,
+											Color:       cs.OnSurfaceVariant.Alpha(0.75),
+											TabularNums: true,
+										})
+									}
+								})
+						}
+
+						// 课程块与空格占位（5 列或 7 列）
+						for day := 1; day <= visibleDays; day++ {
+							for row := 1; row <= totalRows; row++ {
+								coord := [2]int{day, row}
+								if skipped[coord] {
+									continue
+								}
+								pl, has := placements[coord]
+								if !has {
+									ui.Box(c.Key(fmt.Sprintf("tt-empty-%d-%d", day, row))).
+										ColumnStart(day + 1).
+										RowStart(row).
+										Background(cs.SurfaceContainerLow.Alpha(0.45)).
+										Radius(theme.RadiusBentoTag)
+									continue
+								}
+								ui.Column(c.Key(fmt.Sprintf("tt-cell-%d-%d", day, row))).
+									ColumnStart(day + 1).
+									RowStart(row).
+									RowSpan(pl.span).
+									MinWidth(0).
+									Gap(3).
+									Children(func() {
+										for idx, cell := range pl.cells {
+											buildCourseGridBlock(c, s, th, cell, fmt.Sprintf("tt-blk-%d-%d-%d", day, row, idx), len(pl.cells) > 1)
+										}
+									})
+							}
+						}
+					})
+			})
 		})
 	}, theme.TonalSurfaceCardOptions{
 		Padding: 14,

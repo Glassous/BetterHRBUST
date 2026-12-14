@@ -30,8 +30,6 @@ internal object DebugSkyTime {
     }
 }
 
-internal val LocalHarbinObservation = staticCompositionLocalOf<State<Observation>?> { null }
-
 internal data class Observation(val localTime: LocalDateTime, val sky: CelestialState)
 
 @Composable

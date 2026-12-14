@@ -1105,6 +1105,70 @@ func TestTimetableHideEmptyWeekendSettingAndGridColumns(t *testing.T) {
 	}
 }
 
+func TestNarrowWindowTimetableGridAndPortalTabs(t *testing.T) {
+	// 课程表：窄窗口下日列保留最小可读宽度，超出部分改为横向滚动
+	s := newFixture(t, true, true)
+	s.Timetable.Week = 5
+	s.Navigate("timetable")
+	tt := ui.NewTester(BuildView(s), 440, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	center := func(label string) (ui.Rect, float32) {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("expected %q in narrow timetable", label)
+		}
+		return r, r.X + r.W/2
+	}
+	_, monCenter := center("周一")
+	_, tueCenter := center("周二")
+	if gap := tueCenter - monCenter; gap < 84 {
+		t.Fatalf("expected narrow timetable day columns to keep at least 84 DIP, got %.1f", gap)
+	}
+	course, _ := center("操作系统原理")
+	if course.W < 64 {
+		t.Fatalf("expected course block text to stay readable in narrow window, got width %.1f", course.W)
+	}
+
+	// 网格横向滚动可用，且纵向滚轮仍交给整页滚动
+	mon, _ := center("周一")
+	tt.Move(course.X+course.W/2, course.Y+course.H/2)
+	tt.Wheel(course.X+course.W/2, course.Y+course.H/2, 80, 0)
+	tt.Frame()
+	monAfter, _ := tt.Find("周一")
+	if monAfter.X >= mon.X {
+		t.Fatalf("expected timetable grid to scroll horizontally, x stayed %.1f", mon.X)
+	}
+	gridX := s.TimetableGridScroll.X
+	tt.Wheel(200, 700, 0, 120)
+	tt.Frame()
+	if s.TimetableScroll.Y <= 0 {
+		t.Fatalf("expected vertical wheel to scroll the page")
+	}
+	if s.TimetableGridScroll.X != gridX {
+		t.Fatalf("expected vertical wheel to leave grid scroll untouched, got %.1f", s.TimetableGridScroll.X)
+	}
+
+	// 教务门户：窄窗口隐藏分段图标并等分铺满，四个栏目选项完整落在页面内而不被窗口右缘裁切
+	s2 := newFixture(t, true, true)
+	s2.Navigate("portal")
+	tt2 := ui.NewTester(BuildView(s2), 440, 900)
+	tt2.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt2.Frame()
+	pageRight := float32(440 - 24)
+	for _, label := range []string{"栏目", "机构与制度", "常用文档", "站内搜索"} {
+		r, ok := tt2.Find(label)
+		if !ok {
+			t.Fatalf("expected portal section tab %q", label)
+		}
+		if right := r.X + r.W; right > pageRight {
+			t.Fatalf("expected portal section tab %q to fit inside the page, right=%.1f", label, right)
+		}
+	}
+}
+
 func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
 	s := newFixtureState(t, true)
 	// 先验证周日（今日无课但明日周一有课）时自动切至「明日」预告并带标识

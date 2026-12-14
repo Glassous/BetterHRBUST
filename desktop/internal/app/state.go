@@ -247,16 +247,13 @@ type State struct {
 	ExtractedPalette []ui.Color
 	ThemePopoverOpen bool
 	ReduceMotion     bool
-	cachedTheme        *md3e.Theme
-	themeDark          bool
-	themeReduce        bool
-	themeSource        theme.ColorSource
-	themeSeed          ui.Color
-	themeVariant       tokens.Variant
-	themeAmbientStep   int
-	themeAmbientTint   ui.Color
-	themeAmbientFest   bool
-	hasSyncedWin       bool
+	cachedTheme      *md3e.Theme
+	themeDark        bool
+	themeReduce      bool
+	themeSource      theme.ColorSource
+	themeSeed        ui.Color
+	themeVariant     tokens.Variant
+	hasSyncedWin     bool
 	syncedSource     mygo.ThemeSource
 	syncedBg         ui.Color
 
@@ -325,15 +322,17 @@ type State struct {
 	ResourcesScroll  ui.ScrollState
 	DashboardScroll  ui.ScrollState
 	TimetableScroll  ui.ScrollState
-	AcademicScroll   ui.ScrollState
-	ExamsScroll      ui.ScrollState
-	PlanScroll       ui.ScrollState
-	CoursesScroll    ui.ScrollState
-	PortalScroll     ui.ScrollState
-	NoticesScroll    ui.ScrollState
-	ProfileScroll    ui.ScrollState
-	SettingsScroll   ui.ScrollState
-	LoginScroll      ui.ScrollState
+	// TimetableGridScroll 保留周网格在窄窗口下的横向滚动位置。
+	TimetableGridScroll ui.ScrollState
+	AcademicScroll      ui.ScrollState
+	ExamsScroll         ui.ScrollState
+	PlanScroll          ui.ScrollState
+	CoursesScroll       ui.ScrollState
+	PortalScroll        ui.ScrollState
+	NoticesScroll       ui.ScrollState
+	ProfileScroll       ui.ScrollState
+	SettingsScroll      ui.ScrollState
+	LoginScroll         ui.ScrollState
 }
 
 // New 初始化桌面端应用状态并加载共享数据目录缓存。
@@ -588,33 +587,19 @@ func (s *State) DashboardSceneSpec() theme.DashboardSceneSpec {
 	return theme.BuildDashboardSceneSpec(date, sky, festivalID, s.IsDark(), !s.ReduceMotion)
 }
 
-// CurrentTheme 返回缓存的 BetterHRBUST MD3E 主题（支持品牌色、莫奈动态取色与哈尔滨昼夜/节日氛围着色）。
+// CurrentTheme 返回缓存的 BetterHRBUST MD3E 主题（支持品牌色与莫奈动态取色，不叠加全局昼夜着色）。
 func (s *State) CurrentTheme() *md3e.Theme {
 	dark := s.IsDark()
 	source := theme.NormalizeColorSource(string(s.ColorSource))
 	seed := s.EffectiveSeedColor()
 	variant := s.ColorVariant
-	spec := s.DashboardSceneSpec()
-	night := spec.Sky.Darkness()
-	nightStep := int(night*50 + 0.5)
-	if nightStep < 0 {
-		nightStep = 0
-	} else if nightStep > 50 {
-		nightStep = 50
-	}
-	quantizedNight := float32(nightStep) / 50.0
-	ambientTint := theme.SceneAccent(spec.Season, spec.FestivalID)
-	ambientFest := spec.FestivalID != ""
 
 	if s.cachedTheme != nil &&
 		s.themeDark == dark &&
 		s.themeReduce == s.ReduceMotion &&
 		s.themeSource == source &&
 		s.themeSeed == seed &&
-		s.themeVariant == variant &&
-		s.themeAmbientStep == nightStep &&
-		s.themeAmbientTint == ambientTint &&
-		s.themeAmbientFest == ambientFest {
+		s.themeVariant == variant {
 		return s.cachedTheme
 	}
 	s.cachedTheme = theme.BuildThemeWithConfig(theme.ThemeConfig{
@@ -623,20 +608,12 @@ func (s *State) CurrentTheme() *md3e.Theme {
 		Source:       source,
 		Seed:         seed,
 		Variant:      variant,
-		Ambient: &theme.AmbientThemeOptions{
-			Night:      quantizedNight,
-			Tint:       ambientTint,
-			IsFestival: ambientFest,
-		},
 	})
 	s.themeDark = dark
 	s.themeReduce = s.ReduceMotion
 	s.themeSource = source
 	s.themeSeed = seed
 	s.themeVariant = variant
-	s.themeAmbientStep = nightStep
-	s.themeAmbientTint = ambientTint
-	s.themeAmbientFest = ambientFest
 	return s.cachedTheme
 }
 

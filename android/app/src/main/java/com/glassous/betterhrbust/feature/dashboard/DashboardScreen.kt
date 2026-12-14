@@ -310,7 +310,7 @@ fun DashboardScreen(
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val observation = (LocalHarbinObservation.current ?: rememberHarbinObservation()).value
+    val observation = rememberHarbinObservation(isSelected && LocalLiquidGlassEnabled.current).value
     val visualTime = observation.localTime
     val greeting = remember(visualTime.hour) {
         when (visualTime.hour) {

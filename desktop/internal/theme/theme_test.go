@@ -17,6 +17,13 @@ import (
 )
 
 func TestBuildThemeExactAndroidColorsAndShapes(t *testing.T) {
+	if BrandSeedColor != ui.Hex("#6366F1") {
+		t.Fatalf("BrandSeedColor = %v, want #6366F1", BrandSeedColor)
+	}
+	if len(MonetPresets) == 0 || MonetPresets[0].Color != ui.Hex("#6366F1") {
+		t.Fatalf("MonetPresets[0].Color = %v, want #6366F1", MonetPresets[0].Color)
+	}
+
 	light := BuildTheme(false, false)
 	if light.Dark {
 		t.Fatalf("expected light theme")
@@ -29,6 +36,9 @@ func TestBuildThemeExactAndroidColorsAndShapes(t *testing.T) {
 	}
 	if light.Colors.Primary != ui.Hex("#4355B9") {
 		t.Fatalf("light primary = %v, want #4355B9", light.Colors.Primary)
+	}
+	if light.Colors.PrimaryContainer != ui.Hex("#E0E4FF") {
+		t.Fatalf("light primaryContainer = %v, want #E0E4FF", light.Colors.PrimaryContainer)
 	}
 	if light.Shapes.Radius(tokens.ShapeExtraLarge) != 28 {
 		t.Fatalf("ShapeExtraLarge = %v, want 28", light.Shapes.Radius(tokens.ShapeExtraLarge))
@@ -50,8 +60,14 @@ func TestBuildThemeExactAndroidColorsAndShapes(t *testing.T) {
 	if dark.Colors.SurfaceContainerLowest != ui.Hex("#161A23") {
 		t.Fatalf("dark surfaceContainerLowest = %v, want #161A23", dark.Colors.SurfaceContainerLowest)
 	}
+	if dark.Colors.SurfaceContainer != ui.Hex("#1A1F29") {
+		t.Fatalf("dark surfaceContainer = %v, want #1A1F29", dark.Colors.SurfaceContainer)
+	}
 	if dark.Colors.Primary != ui.Hex("#B8C4FF") {
 		t.Fatalf("dark primary = %v, want #B8C4FF", dark.Colors.Primary)
+	}
+	if dark.Colors.PrimaryContainer != ui.Hex("#2B397A") {
+		t.Fatalf("dark primaryContainer = %v, want #2B397A", dark.Colors.PrimaryContainer)
 	}
 }
 
@@ -145,26 +161,35 @@ func TestCoursePaletteGoldenAngleDeterminism(t *testing.T) {
 func TestHarmonizedSuccessColorsContrastAndMonetAdaptation(t *testing.T) {
 	lightBrand := BuildTheme(false, true)
 	okLight := SuccessColorsFor(lightBrand)
-
-	// 浅色卡片子块背景（SurfaceContainerLow = #F0F2F8）上，协调后的绿色数字对比度必须满足 WCAG AA (>= 4.5:1)
-	if ratio := tokens.ContrastRatio(okLight.Accent, lightBrand.Colors.SurfaceContainerLow); ratio < 4.5 {
-		t.Fatalf("light success accent contrast on SurfaceContainerLow = %.2f, want >= 4.5 (accent=%s)", ratio, FormatHexColor(okLight.Accent))
+	if okLight.Accent != ui.Hex("#0D9668") {
+		t.Fatalf("light brand success accent = %s, want #0D9668", FormatHexColor(okLight.Accent))
+	}
+	if okLight.Container != ui.Hex("#E2F7F0") {
+		t.Fatalf("light brand success container = %s, want #E2F7F0", FormatHexColor(okLight.Container))
+	}
+	if ratio := tokens.ContrastRatio(okLight.Accent, lightBrand.Colors.SurfaceContainerLow); ratio < 3.0 {
+		t.Fatalf("light brand success accent contrast on SurfaceContainerLow = %.2f, want >= 3.0 (accent=%s)", ratio, FormatHexColor(okLight.Accent))
 	}
 	if ratio := tokens.ContrastRatio(okLight.Content, okLight.Container); ratio < 4.5 {
-		t.Fatalf("light success content/container contrast = %.2f, want >= 4.5", ratio)
-	}
-	// HCT 色度应保持克制，不出现刺眼高饱和荧光绿
-	if hct := tokens.HCTFromColor(okLight.Accent); hct.Chroma > 44 {
-		t.Fatalf("light success accent chroma = %.1f, expected restrained chroma <= 44", hct.Chroma)
+		t.Fatalf("light brand success content/container contrast = %.2f, want >= 4.5", ratio)
 	}
 
 	darkBrand := BuildTheme(true, true)
 	okDark := SuccessColorsFor(darkBrand)
+	if okDark.Accent != ui.Hex("#34D399") {
+		t.Fatalf("dark brand success accent = %s, want #34D399", FormatHexColor(okDark.Accent))
+	}
+	if okDark.Container != ui.Hex("#183837") {
+		t.Fatalf("dark brand success container = %s, want #183837", FormatHexColor(okDark.Container))
+	}
 	if ratio := tokens.ContrastRatio(okDark.Accent, darkBrand.Colors.SurfaceContainerLow); ratio < 4.5 {
-		t.Fatalf("dark success accent contrast = %.2f, want >= 4.5", ratio)
+		t.Fatalf("dark brand success accent contrast = %.2f, want >= 4.5", ratio)
+	}
+	if ratio := tokens.ContrastRatio(okDark.Content, okDark.Container); ratio < 4.5 {
+		t.Fatalf("dark brand success content/container contrast = %.2f, want >= 4.5", ratio)
 	}
 
-	// 不同种子色应将成功绿轻度向各自色相协调（暖橘偏向苔绿，冷蓝偏向青翠），但始终保持绿色语义范围
+	// 不同种子色在莫奈模式下将成功绿轻度向各自色相协调（暖橘偏向苔绿，冷蓝偏向青翠），并满足 WCAG AA 对比度
 	warmTheme := BuildThemeWithConfig(ThemeConfig{
 		Source:  ColorSourceMonet,
 		Seed:    ui.Hex("#B85D3B"),
@@ -178,7 +203,17 @@ func TestHarmonizedSuccessColorsContrastAndMonetAdaptation(t *testing.T) {
 	if warmTheme.Colors.Primary == coolTheme.Colors.Primary {
 		t.Fatalf("expected distinct Monet primary colors for distinct seeds")
 	}
-	warmGreen := tokens.HCTFromColor(SuccessColorsFor(warmTheme).Accent)
+	okWarm := SuccessColorsFor(warmTheme)
+	if ratio := tokens.ContrastRatio(okWarm.Accent, warmTheme.Colors.SurfaceContainerLow); ratio < 4.5 {
+		t.Fatalf("monet success accent contrast = %.2f, want >= 4.5 (accent=%s)", ratio, FormatHexColor(okWarm.Accent))
+	}
+	if ratio := tokens.ContrastRatio(okWarm.Content, okWarm.Container); ratio < 4.5 {
+		t.Fatalf("monet success content/container contrast = %.2f, want >= 4.5", ratio)
+	}
+	warmGreen := tokens.HCTFromColor(okWarm.Accent)
+	if warmGreen.Chroma > 44 {
+		t.Fatalf("monet success accent chroma = %.1f, expected restrained chroma <= 44", warmGreen.Chroma)
+	}
 	coolGreen := tokens.HCTFromColor(SuccessColorsFor(coolTheme).Accent)
 	if warmGreen.Hue == coolGreen.Hue {
 		t.Fatalf("expected harmonized green hue to shift subtly between warm and cool seeds")

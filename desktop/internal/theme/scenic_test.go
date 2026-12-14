@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
-	"github.com/imicola/mygo-md3e/tokens"
 )
 
 func TestHarbinAstronomySolsticeAndMoonPhase(t *testing.T) {
@@ -50,7 +49,7 @@ func TestHarbinAstronomySolsticeAndMoonPhase(t *testing.T) {
 	}
 }
 
-func TestSceneSeasonAndAmbientColorSchemeContrast(t *testing.T) {
+func TestSceneSeasonAndColors(t *testing.T) {
 	if got := SceneSeason(academic.Date{Year: 2026, Month: 12, Day: 13}, ""); got != SeasonWinter {
 		t.Fatalf("Dec season = %v, want SeasonWinter", got)
 	}
@@ -67,55 +66,19 @@ func TestSceneSeasonAndAmbientColorSchemeContrast(t *testing.T) {
 		t.Fatalf("christmas festival season = %v, want SeasonWinter", got)
 	}
 
-	// 浅色白昼（night=0）应原样返回基线色板。
-	lightBase := LightColorScheme()
-	unchanged := ApplyAmbientColorScheme(lightBase, false, AmbientThemeOptions{
-		Night:      0,
-		Tint:       SceneAccent(SeasonSummer, ""),
-		IsFestival: false,
-	})
-	if unchanged.Background != lightBase.Background || unchanged.Primary != lightBase.Primary {
-		t.Fatalf("expected light daytime ambient scheme to preserve base palette")
-	}
+	loc := HarbinLocation()
+	dayDate := academic.Date{Year: 2026, Month: 12, Day: 13}
+	daySky := HarbinCelestialAt(time.Date(2026, 12, 13, 12, 0, 0, 0, loc))
+	nightSky := HarbinCelestialAt(time.Date(2026, 12, 13, 22, 0, 0, 0, loc))
 
-	// 浅色深夜、深色白昼、深色深夜与节日模式均应产生着色并满足 WCAG 对比度。
-	cases := []struct {
-		name     string
-		dark     bool
-		night    float32
-		festival string
-	}{
-		{name: "light-night", dark: false, night: 1.0},
-		{name: "dark-day", dark: true, night: 0.0},
-		{name: "dark-night-spring-festival", dark: true, night: 1.0, festival: "spring_festival"},
-		{name: "light-dusk-mid-autumn", dark: false, night: 0.65, festival: "mid_autumn"},
-	}
+	dayColors := ComputeSceneColors(BuildDashboardSceneSpec(dayDate, daySky, "", false, true))
+	nightColors := ComputeSceneColors(BuildDashboardSceneSpec(dayDate, nightSky, "", false, true))
+	festColors := ComputeSceneColors(BuildDashboardSceneSpec(dayDate, nightSky, "spring_festival", false, true))
 
-	for _, tc := range cases {
-		base := LightColorScheme()
-		if tc.dark {
-			base = DarkColorScheme()
-		}
-		season := SceneSeason(academic.Date{Year: 2026, Month: 12, Day: 13}, tc.festival)
-		out := ApplyAmbientColorScheme(base, tc.dark, AmbientThemeOptions{
-			Night:      tc.night,
-			Tint:       SceneAccent(season, tc.festival),
-			IsFestival: tc.festival != "",
-		})
-		if out.Background == base.Background {
-			t.Fatalf("%s: expected background to shift with ambient theme", tc.name)
-		}
-		if r := tokens.ContrastRatio(out.OnBackground, out.Background); r < 4.5 {
-			t.Fatalf("%s: OnBackground contrast = %.2f, want >= 4.5", tc.name, r)
-		}
-		if r := tokens.ContrastRatio(out.OnSurface, out.SurfaceContainerHighest); r < 4.5 {
-			t.Fatalf("%s: OnSurface contrast = %.2f, want >= 4.5", tc.name, r)
-		}
-		if r := tokens.ContrastRatio(out.OnPrimaryContainer, out.PrimaryContainer); r < 5.5 {
-			t.Fatalf("%s: OnPrimaryContainer contrast = %.2f, want >= 5.5", tc.name, r)
-		}
-		if r := tokens.ContrastRatio(out.Primary, out.SurfaceContainerHighest); r < 4.5 {
-			t.Fatalf("%s: Primary contrast on raised surface = %.2f, want >= 4.5", tc.name, r)
-		}
+	if dayColors.Sky == nightColors.Sky {
+		t.Fatalf("expected scenic sky color to differ between noon and night")
+	}
+	if nightColors.Base == festColors.Base || nightColors.Accent == festColors.Accent {
+		t.Fatalf("expected festival scenic colors to differ from regular night")
 	}
 }

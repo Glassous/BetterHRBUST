@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
-            BetterHRBUSTTheme(darkTheme = useDarkTheme, motionEnabled = liquidGlassEnabled) {
+            BetterHRBUSTTheme(darkTheme = useDarkTheme) {
                 val rootBackdrop = rememberLayerBackdrop()
                 val sheetHostState = rememberFloatingBottomSheetHostState()
 
