@@ -90,27 +90,6 @@ func SidebarBarGlass(surface ui.Color, radius [4]float32, alpha float32) liquidg
 	}
 }
 
-// SidebarPillGlass 构建侧栏激活项按下/拖动/滑动时抬升的无边框光学液态玻璃透镜材质；
-// 移除边缘高光并使用 IdentityColorMatrix，保持抬起与落定前后色彩完全一致、衔接自然。
-func SidebarPillGlass(primaryContainer ui.Color, radius, lift float32) liquidglass.Glass {
-	l := clamp01(lift)
-	return liquidglass.Glass{
-		Shape: liquidglass.Rounded(radius),
-		Effects: liquidglass.Effects{
-			Blur: 0.3 * l,
-			Lens: liquidglass.Lens{
-				Height:              8,
-				Amount:              16 * l,
-				Depth:               true,
-				ChromaticAberration: true,
-			},
-			Color: liquidglass.IdentityColorMatrix(),
-		},
-		Surface:   primaryContainer.Alpha(0.08 * l),
-		Highlight: &liquidglass.Highlight{Style: liquidglass.NoHighlight},
-	}
-}
-
 func boolFloat(b bool) float32 {
 	if b {
 		return 1
@@ -469,6 +448,8 @@ func GlassSegmentedTabs(c *ui.Context, items []md3e.TabItem, opts ...md3e.PillTa
 		if st.pendingIdx >= 0 && st.pendingIdx < n && st.pendingIdx != active {
 			*selPtr = st.pendingIdx
 			active = st.pendingIdx
+			track.SetChanged()
+			c.AnimationFrame()
 			if o.Changed != nil {
 				o.Changed(active)
 			}
@@ -776,7 +757,7 @@ func GlassSegmentedTabs(c *ui.Context, items []md3e.TabItem, opts ...md3e.PillTa
 }
 
 func estimateSegItemWidth(it md3e.TabItem) float32 {
-	w := float32(28)
+	w := float32(24)
 	if it.Icon != nil {
 		w += 22
 	}
@@ -788,10 +769,10 @@ func estimateSegItemWidth(it md3e.TabItem) float32 {
 		}
 	}
 	if utf8.RuneCountInString(it.Label) <= 2 && it.Icon == nil {
-		w += 16
+		w += 10
 	}
-	if w < 84 {
-		w = 84
+	if w < 56 {
+		w = 56
 	}
 	return w
 }

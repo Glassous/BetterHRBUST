@@ -549,7 +549,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				}
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
 					md3e.LabelText(c, "温度", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
-					md3e.SegmentedTabs(c.Key("settings-ai-temperature"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("settings-ai-temperature"), []md3e.TabItem{
 						{Key: "0.1", Label: "0.1"}, {Key: "0.3", Label: "0.3"},
 						{Key: "0.7", Label: "0.7"}, {Key: "1.0", Label: "1.0"},
 					}, md3e.PillTabsOptions{
@@ -573,7 +573,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				}
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
 					md3e.LabelText(c, "工具轮次上限", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
-					md3e.SegmentedTabs(c.Key("settings-ai-rounds"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("settings-ai-rounds"), []md3e.TabItem{
 						{Key: "4", Label: "4"}, {Key: "8", Label: "8"},
 						{Key: "12", Label: "12"}, {Key: "16", Label: "16"},
 					}, md3e.PillTabsOptions{
@@ -597,7 +597,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				}
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
 					md3e.LabelText(c, "请求超时", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
-					md3e.SegmentedTabs(c.Key("settings-ai-timeout"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("settings-ai-timeout"), []md3e.TabItem{
 						{Key: "60", Label: "60s"}, {Key: "120", Label: "120s"}, {Key: "300", Label: "300s"},
 					}, md3e.PillTabsOptions{
 						Selected: &timeoutIdx,

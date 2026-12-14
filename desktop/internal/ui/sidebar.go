@@ -67,9 +67,9 @@ const (
 	sidebarFooterHeight     float32 = 80
 	sidebarItemHeight       float32 = 48
 	sidebarDragSlop         float32 = 5
-	sidebarVertOverDrag     float32 = 0.35
+	sidebarVertOverDrag     float32 = 0.15
 	sidebarVertJellySpeed   float32 = 8
-	sidebarVertJellyStretch float32 = 0.25
+	sidebarVertJellyStretch float32 = 0.14
 	sidebarLensMagnify      float32 = 0.12
 	sidebarCollapseFlingSec float32 = 0.06
 )
@@ -224,7 +224,6 @@ func navFlatIndex(id string) int {
 func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	reduceMotion := th.ReduceMotion || c.Preferences().ReduceMotion
-	reduceTrans := c.Preferences().ReduceTransparency
 
 	root := ui.Box(c.Key("main-nav-sidebar")).
 		FillHeight().
@@ -417,6 +416,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 				hoverFlat := -1
 				var pillPos, pillLift float32
 				var pillY float32
+				sidebarW := sidebarCollapsedWidth + (sidebarExpandedWidth-sidebarCollapsedWidth)*t
 				if activeFlat >= 0 {
 					posTarget := float32(activeFlat)
 					if st.dragAxis == sidebarDragVert {
@@ -449,38 +449,45 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 					overPull = clamp01F(overPull)
 
 					pressGrow := float32(4) * pillLift
-					jellyY := 1 + 0.10*speedRatio + 0.08*overPull
-					jellyX := (1 / (1 + 0.06*speedRatio)) * (1 - 0.03*overPull)
+					jelly := speedRatio * sidebarVertJellyStretch
+					overStretch := 0.06 * overPull
+					pillH := (sidebarItemHeight + pressGrow) * (1 + jelly + overStretch)
+					baseW := sidebarW - 2*navPad
+					pillW := (baseW + pressGrow*0.7) * (1 - jelly*0.35 - overPull*0.02)
+					sideInset := (sidebarW - pillW) * 0.5
+					if sideInset < 4 {
+						sideInset = 4
+						pillW = sidebarW - 8
+					}
+					minTop := sidebarHeaderHeight + 2
+					if tClamped > 0.1 && len(tops) > 0 && tops[0] > 6 {
+						minTop = sidebarHeaderHeight + tops[0] - 6
+					}
+					maxBottom := sidebarHeaderHeight + tops[len(tops)-1] + sidebarItemHeight + 4
+					pillTop := pillY + sidebarItemHeight*0.5 - pillH*0.5
+					if pillTop < minTop {
+						pillTop = minTop
+					}
+					if pillTop+pillH > maxBottom {
+						pillTop = maxBottom - pillH
+					}
+					pillRadius := pillH * 0.5
+					if pillW < pillH {
+						pillRadius = pillW * 0.5
+					}
 
-					basePill := ui.Box(c.Key("sidebar-nav-pill")).
+					// 滑块与 Android 端保持一致：纯色胶囊（完全不折射、无边缘高光），颜色始终与 PrimaryContainer 统一。
+					ui.Box(c.Key("sidebar-nav-pill")).
 						Absolute().
-						Top(pillY-pressGrow*0.5).
-						Left(navPad-pressGrow*0.35).
-						Right(navPad-pressGrow*0.35).
-						Height(sidebarItemHeight+pressGrow).
-						Radius(999).
+						Top(pillTop).
+						Left(sideInset).
+						Right(sideInset).
+						Height(pillH).
+						Radius(pillRadius).
 						Background(cs.PrimaryContainer).
-						TransformOrigin(0.5, 0.5).
-						Scale(jellyX, jellyY).
 						ZIndex(-1)
-					if reduceTrans && pillLift > 0.05 {
-						basePill.Shadow(0, 4, 14, 0, cs.Scrim.Alpha(0.18*pillLift))
-					}
-
-					if !reduceTrans && pillLift > 0.01 {
-						ui.Box(c.Key("sidebar-nav-lens")).
-							Absolute().
-							Top(pillY-pressGrow*0.5).
-							Left(navPad-pressGrow*0.35).
-							Right(navPad-pressGrow*0.35).
-							Height(sidebarItemHeight+pressGrow).
-							Radius(999).
-							TransformOrigin(0.5, 0.5).
-							Scale(jellyX, jellyY).
-							Material(theme.SidebarPillGlass(cs.PrimaryContainer, (sidebarItemHeight+pressGrow)/2, pillLift)).
-							ZIndex(1)
-					}
 				}
+				isDraggingOrPressing := st.pressing || st.dragAxis != sidebarDragNone
 				for gi := range sidebarNavGroups {
 					g := &sidebarNavGroups[gi]
 					group := ui.Column(c.Key("sidebar-group-" + g.label)).FillWidth().MinWidth(0)
@@ -507,12 +514,20 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 							for ii := range g.items {
 								idx := navFlatIndex(g.items[ii].id)
 								lensMag := float32(0)
-								if pillLift > 0.01 && idx >= 0 && idx < len(tops) {
+								pillCover := float32(0)
+								if idx >= 0 && idx < len(tops) {
 									dist := float32(math.Abs(float64((sidebarHeaderHeight + tops[idx]) - pillY)))
 									prox := clamp01F(1 - dist/sidebarItemHeight)
-									lensMag = sidebarLensMagnify * pillLift * prox
+									if pillLift > 0.01 {
+										lensMag = sidebarLensMagnify * pillLift * prox
+									}
+									if activeFlat >= 0 && (isDraggingOrPressing || pillLift > 0.01) {
+										pillCover = prox
+									} else if idx == activeFlat {
+										pillCover = 1
+									}
 								}
-								if buildSidebarItem(c, s, cs, g.items[ii], tClamped, fade, lensMag) {
+								if buildSidebarItem(c, s, cs, g.items[ii], tClamped, fade, lensMag, pillCover) && !isDraggingOrPressing {
 									hoverFlat = idx
 								}
 							}
@@ -606,7 +621,7 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 }
 
 // buildSidebarItem 返回该项是否需要 hover 底色；底色由 buildSidebar 的背景层统一绘制。
-func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade, lensMag float32) bool {
+func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade, lensMag, pillCover float32) bool {
 	active := s.NavID == item.id
 	row := ui.ButtonBase(c.Key("sidebar-nav-" + item.id)).
 		FillWidth().
@@ -632,12 +647,12 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 	hoverScale := row.AnimateTo("icon-hover", iconHover, ui.Animation{Duration: 200 * time.Millisecond, Ease: sidebarEase})
 	iconScale := (1.25 - 0.25*t) * hoverScale * (1 + lensMag)
 
-	fg := cs.OnSurfaceVariant
-	if active {
-		fg = cs.OnPrimaryContainer
-	} else if hovered {
-		fg = cs.OnSurface
+	fgBase := cs.OnSurfaceVariant
+	if hovered {
+		fgBase = cs.OnSurface
 	}
+	fg := fgBase.MixOklab(cs.OnPrimaryContainer, clamp01F(pillCover))
+	emphasized := active || pillCover >= 0.5
 
 	// 侧边栏滚动动画
 	if active && s.NavRevealPending {
@@ -664,7 +679,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 		ui.Column(c).Grow(1).MinWidth(0).Padding(0, 12, 0, 4).Opacity(fade).ClipX().Children(func() {
 			md3e.TextWith(c, item.label, md3e.TextOptions{
 				Role:       tokens.BodyMedium,
-				Emphasized: active,
+				Emphasized: emphasized,
 				Color:      fg,
 				MaxLines:   1,
 			})

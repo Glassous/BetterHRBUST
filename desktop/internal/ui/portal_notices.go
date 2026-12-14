@@ -59,7 +59,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 			})
 		})
 
-		md3e.SegmentedTabs(c.Key("portal-sections"), []md3e.TabItem{
+		theme.GlassSegmentedTabs(c.Key("portal-sections"), []md3e.TabItem{
 			{Key: "news", Label: "栏目", Icon: symbols.Article.Draw},
 			{Key: "organization", Label: "机构与制度", Icon: symbols.AccountCircle.Draw},
 			{Key: "documents", Label: "常用文档", Icon: symbols.Description.Draw},
@@ -667,7 +667,7 @@ func buildNoticesCalendarView(c *ui.Context, s *app.State) {
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			md3e.SegmentedTabs(c.Key("notices-cal-tabs"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("notices-cal-tabs"), []md3e.TabItem{
 				{Key: "notices", Label: "教学公告", Icon: symbols.Notifications.Draw},
 				{Key: "calendar", Label: "学校校历", Icon: symbols.CalendarToday.Draw},
 			}, md3e.PillTabsOptions{

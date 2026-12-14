@@ -285,7 +285,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 					TabularNums: true,
 				})
 			})
-			md3e.SegmentedTabs(c.Key("courses-mode"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("courses-mode"), []md3e.TabItem{
 				{Key: "current", Label: "本学期课程", Icon: symbols.Bookmark.Draw},
 				{Key: "all", Label: "全校开课查询", Icon: symbols.Search.Draw},
 			}, md3e.PillTabsOptions{
@@ -302,7 +302,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
-					md3e.SegmentedTabs(c.Key("courses-filter-tabs"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("courses-filter-tabs"), []md3e.TabItem{
 						{Key: "all", Label: "全部已修/在修"},
 						{Key: "current", Label: "本学期在修"},
 						{Key: "required", Label: "必修课"},

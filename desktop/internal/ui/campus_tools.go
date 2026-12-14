@@ -908,7 +908,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 		if e.ShowCompleted {
 			tabIdx = 1
 		}
-		md3e.SegmentedTabs(c.Key("eval-mode-tabs"), []md3e.TabItem{
+		theme.GlassSegmentedTabs(c.Key("eval-mode-tabs"), []md3e.TabItem{
 			{Key: "pending", Label: fmt.Sprintf("待评课程 (%d)", len(pendingTasks)), Icon: symbols.Pending.Draw},
 			{Key: "completed", Label: fmt.Sprintf("已评课程 (%d)", len(completedTasks)), Icon: symbols.TaskAlt.Draw},
 		}, md3e.PillTabsOptions{

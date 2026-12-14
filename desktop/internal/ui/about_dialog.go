@@ -83,7 +83,7 @@ func buildSettingsAboutDialog(c *ui.Context, s *app.State) {
 		Width:          880,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(12).Children(func() {
-				md3e.SegmentedTabs(c.Key("settings-about-tabs"), []md3e.TabItem{
+				theme.GlassSegmentedTabs(c.Key("settings-about-tabs"), []md3e.TabItem{
 					{Key: "license", Label: "许可声明", Icon: symbols.VerifiedUser.Draw},
 					{Key: "notices", Label: fmt.Sprintf("开源清单（%d 项）", len(deps)), Icon: symbols.Code.Draw},
 				}, md3e.PillTabsOptions{

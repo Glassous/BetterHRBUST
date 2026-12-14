@@ -167,7 +167,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						if s.Timetable.BaseMode {
 							secIdx = 1
 						}
-						md3e.SegmentedTabs(c.Key("tt-section-mode"), []md3e.TabItem{
+						theme.GlassSegmentedTabs(c.Key("tt-section-mode"), []md3e.TabItem{
 							{Key: "combine", Label: "大节 (6)"},
 							{Key: "base", Label: "小节 (12)"},
 						}, md3e.PillTabsOptions{
@@ -183,7 +183,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						if s.Timetable.AgendaMode {
 							viewIdx = 1
 						}
-						md3e.SegmentedTabs(c.Key("tt-view-mode"), []md3e.TabItem{
+						theme.GlassSegmentedTabs(c.Key("tt-view-mode"), []md3e.TabItem{
 							{Key: "grid", Label: "周网格", Icon: symbols.ViewModule.Draw},
 							{Key: "agenda", Label: "当日日程", Icon: symbols.ViewList.Draw},
 						}, md3e.PillTabsOptions{

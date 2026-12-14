@@ -264,7 +264,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 				})
 			})
 			srcIdx := colorSourceIndex(s.ColorSource)
-			md3e.SegmentedTabs(c.Key("settings-color-source"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("settings-color-source"), []md3e.TabItem{
 				{Key: "brand", Label: "品牌靛蓝"},
 				{Key: "monet", Label: "莫奈取色", Icon: symbols.Palette.Draw},
 				{Key: "system", Label: "跟随系统"},
@@ -425,7 +425,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 			for _, opt := range theme.MonetVariants {
 				varItems = append(varItems, md3e.TabItem{Key: opt.Key, Label: opt.Label})
 			}
-			md3e.SegmentedTabs(c.Key("settings-monet-variant"), varItems, md3e.PillTabsOptions{
+			theme.GlassSegmentedTabs(c.Key("settings-monet-variant"), varItems, md3e.PillTabsOptions{
 				Selected: &varIdx,
 				Label:    "莫奈色彩风格切换",
 				Changed: func(i int) {

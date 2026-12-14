@@ -294,7 +294,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				})
 
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-					md3e.SegmentedTabs(c.Key("scores-prop-filter"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("scores-prop-filter"), []md3e.TabItem{
 						{Key: "all", Label: "全部"},
 						{Key: "req", Label: "必修"},
 						{Key: "lim", Label: "限选"},
@@ -306,7 +306,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						Scrollable: true,
 					})
 
-					md3e.SegmentedTabs(c.Key("scores-pass-filter"), []md3e.TabItem{
+					theme.GlassSegmentedTabs(c.Key("scores-pass-filter"), []md3e.TabItem{
 						{Key: "all", Label: "全部状态"},
 						{Key: "passed", Label: "仅及格"},
 						{Key: "failed", Label: "未通过"},
@@ -585,7 +585,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			if s.Academic.ExamsAll {
 				scopeIdx = 1
 			}
-			md3e.SegmentedTabs(c.Key("exams-scope-tabs"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("exams-scope-tabs"), []md3e.TabItem{
 				{Key: "recent", Label: "近期考试"},
 				{Key: "all", Label: "全部考试"},
 			}, md3e.PillTabsOptions{
@@ -596,7 +596,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				},
 			})
 
-			md3e.SegmentedTabs(c.Key("exams-status-tabs"), []md3e.TabItem{
+			theme.GlassSegmentedTabs(c.Key("exams-status-tabs"), []md3e.TabItem{
 				{Key: "all", Label: "全部"},
 				{Key: "upcoming", Label: "待考试"},
 				{Key: "finished", Label: "已结束"},

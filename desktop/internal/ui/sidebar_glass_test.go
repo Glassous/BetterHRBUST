@@ -85,10 +85,10 @@ func TestSidebarStaticColorsAndDragDynamics(t *testing.T) {
 	lr, lg, lb, _ := tt.Image().At(230, 122).RGBA()
 	assertColorClose(t, "lifted active pill matches rest PrimaryContainer", uint8(lr>>8), uint8(lg>>8), uint8(lb>>8), thLight.Colors.PrimaryContainer)
 
-	// 垂直向下拖至“学业中心”（item 2, y≈218）
+	// 垂直向下拖至“学业中心”（item 2, y≈218），确认拖动期间无折射且新胶囊区域保持 PrimaryContainer 色彩
 	tt.Move(130, 165)
 	tt.Move(130, 218)
-	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
 	if !tt.FramePending() {
 		t.Fatalf("expected active animation while vertically dragging sidebar glass pill")
 	}
@@ -99,7 +99,7 @@ func TestSidebarStaticColorsAndDragDynamics(t *testing.T) {
 	}
 	tt.Advance(250 * time.Millisecond)
 
-	// 水平向左拖 180px 折叠侧栏
+	// 折叠态顶边缘回弹测试：向左折叠后再向上拉拽 item 0（y=96->30），确认边缘不越过顶栏底边（72px）
 	tt.Move(220, 170)
 	tt.Press(220, 170)
 	tt.Move(120, 170)
@@ -110,6 +110,15 @@ func TestSidebarStaticColorsAndDragDynamics(t *testing.T) {
 		t.Fatalf("expected left horizontal drag to collapse sidebar")
 	}
 	tt.Advance(250 * time.Millisecond)
+
+	tt.Move(36, 96)
+	tt.Press(36, 96)
+	tt.Move(36, 30)
+	tt.Frame()
+	hr, hg, hb, _ := tt.Image().At(36, 65).RGBA()
+	assertColorClose(t, "collapsed header remains clean at top edge over-drag", uint8(hr>>8), uint8(hg>>8), uint8(hb>>8), thLight.Colors.SurfaceContainerLow)
+	tt.Release(36, 30)
+	tt.Advance(200 * time.Millisecond)
 
 	// 水平向右拖 170px 展开侧栏
 	tt.Move(36, 170)
@@ -192,4 +201,46 @@ func TestLiquidGlassVisualPreviews(t *testing.T) {
 	tt.Frame()
 	tt.Advance(110 * time.Millisecond)
 	savePreviewPNG(t, previewDir, "dialog-expand-mid-light.png", tt)
+
+	// D. 考试日程页面（近期考试 / 全部考试 + 全部 / 待考试 / 已结束）
+	for _, dark := range []bool{false, true} {
+		es := newFixtureState(t, true)
+		if dark {
+			es.SetThemeMode(app.ThemeModeDark)
+		}
+		es.Navigate("exams")
+		ett := ui.NewTester(BuildView(es), 1280, 820)
+		ett.SetDark(dark)
+		ett.Frame()
+		examName := "exams-glass-light.png"
+		if dark {
+			examName = "exams-glass-dark.png"
+		}
+		savePreviewPNG(t, previewDir, examName, ett)
+	}
+}
+
+func TestExamsGlassSegmentedTabsClick(t *testing.T) {
+	s := newFixtureState(t, true)
+	s.Navigate("exams")
+	tt := ui.NewTester(BuildView(s), 1280, 820)
+	tt.Frame()
+
+	if s.Academic.ExamsAll {
+		t.Fatalf("expected initial ExamsAll=false (近期考试)")
+	}
+	if err := tt.Click("全部考试"); err != nil {
+		t.Fatalf("click 全部考试: %v", err)
+	}
+	tt.Frame()
+	if !s.Academic.ExamsAll {
+		t.Fatalf("expected clicking 全部考试 to set ExamsAll=true")
+	}
+	if err := tt.Click("已结束"); err != nil {
+		t.Fatalf("click 已结束: %v", err)
+	}
+	tt.Frame()
+	if s.Academic.ExamStatus != 2 {
+		t.Fatalf("expected clicking 已结束 to set ExamStatus=2, got %d", s.Academic.ExamStatus)
+	}
 }
