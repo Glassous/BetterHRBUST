@@ -114,6 +114,7 @@ import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.betterhrbust.feature.academic.AcademicHubScreen
+import com.glassous.betterhrbust.feature.campusservices.CampusServicesScreen
 import com.glassous.betterhrbust.feature.ai.AiAssistantScreen
 import com.glassous.betterhrbust.feature.auth.AuthScreen
 import com.glassous.betterhrbust.feature.auth.ReLoginOverlay
@@ -840,6 +841,7 @@ private enum class SecondaryPageId {
     NEKOHUB,
     FEEDBACK,
     OPEN_SOURCE_LICENSES,
+    CAMPUS_SERVICES,
     WEB_CONTAINER
 }
 
@@ -922,6 +924,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is NekoHubRoute, NekoHubRoute -> SecondaryPageId.NEKOHUB
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     is OpenSourceLicensesRoute, OpenSourceLicensesRoute -> SecondaryPageId.OPEN_SOURCE_LICENSES
+    is CampusServicesRoute, CampusServicesRoute -> SecondaryPageId.CAMPUS_SERVICES
     is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
     else -> null
 }
@@ -1395,6 +1398,9 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.OPEN_SOURCE_LICENSES -> OpenSourceLicensesScreen(
                             onBack = { closeSecondary() }
                         )
+                        SecondaryPageId.CAMPUS_SERVICES -> CampusServicesScreen(
+                            onBack = { closeSecondary() }
+                        )
                         SecondaryPageId.WEB_CONTAINER -> WebContainerScreen(
                             url = page.webUrl,
                             title = page.webTitle,
@@ -1770,6 +1776,17 @@ internal fun MainPagerScreen(
     val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) } }
     val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES) } }
     val onMinePortalNotices = remember { { latestOnOpenSecondary(PortalAllNoticesRoute, SecondarySharedOrigin.MINE_NOTICES) } }
+    val onMineSourceSite = remember {
+        {
+            latestOnOpenSecondary(
+                WebContainerRoute(
+                    url = com.glassous.betterhrbust.core.network.AcademicHttpClient.BASE_URL,
+                    title = "教务源站"
+                ),
+                null
+            )
+        }
+    }
     val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, SecondarySharedOrigin.MINE_OPEN_SOURCE) } }
@@ -1863,6 +1880,7 @@ internal fun MainPagerScreen(
                         onResources = onMineResources,
                         onPortalFiles = onMinePortalFiles,
                         onPortalNotices = onMinePortalNotices,
+                        onSourceSite = onMineSourceSite,
                         onNativeEntries = onMineNativeEntries,
                         onFeedback = onMineFeedback,
                         onOpenSource = onMineOpenSource,

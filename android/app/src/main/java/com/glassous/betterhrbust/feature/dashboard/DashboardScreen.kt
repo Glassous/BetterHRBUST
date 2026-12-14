@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,6 +107,7 @@ import com.glassous.betterhrbust.navigation.CourseLibraryRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
 import com.glassous.betterhrbust.navigation.EvaluationRoute
 import com.glassous.betterhrbust.navigation.ExamsRoute
+import com.glassous.betterhrbust.navigation.CampusServicesRoute
 import com.glassous.betterhrbust.navigation.NekoHubRoute
 import com.glassous.betterhrbust.navigation.PortalNewsRoute
 import com.glassous.betterhrbust.navigation.ProgramRoute
@@ -554,6 +556,23 @@ fun DashboardScreen(
                             onClick = { activeNotice = latestNotice }
                         )
                     }
+                }
+
+                // 12. 校园服务入口卡（二级页面 -> 官网 / 网上办事大厅 / 教师主页 / 图书馆）
+                item(key = "campus_services_bento") {
+                    QuickFeatureBentoCard(
+                        title = "校园服务",
+                        subtitle = "学校官网、网上办事大厅、教师主页与图书馆",
+                        badgeText = "Web 服务",
+                        icon = Icons.Outlined.Public,
+                        iconShape = AppShapes.CookieBadge,
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        sharedOrigin = null,
+                        onClick = {
+                            onNavigate(CampusServicesRoute, null)
+                        }
+                    )
                 }
             }
         }

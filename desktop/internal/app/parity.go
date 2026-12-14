@@ -57,8 +57,9 @@ func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(c
 				dst.Error = err.Error()
 				if errors.Is(err, campus.ErrSessionExpired) {
 					dst.Error = "教务会话已过期，请重新登录"
-					if s.NavID == "classrooms" {
-						s.OpenClassroomQuickLogin()
+					switch s.NavID {
+					case "classrooms", "evaluation", "courses", "academic":
+						s.OpenQuickLogin()
 					}
 				}
 				return
@@ -113,14 +114,21 @@ type ClassroomState struct {
 	ListState                          ui.ListState
 }
 
-// OpenClassroomQuickLogin 打开空教室页面的就地登录弹窗，并自动拉取验证码（若启用 AI 识码则自动识别）。
-func (s *State) OpenClassroomQuickLogin() {
+// OpenQuickLogin 打开当前页面的就地快捷登录弹窗，并自动拉取验证码（若启用 AI 识码则自动识别）。
+func (s *State) OpenQuickLogin() {
+	s.QuickLoginOpen = true
+	s.QuickLoginPrompted = true
 	s.Classroom.QuickLoginOpen = true
 	s.Classroom.QuickLoginPrompted = true
 	s.Login.Error = ""
 	if len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading {
 		s.RefreshCaptcha()
 	}
+}
+
+// OpenClassroomQuickLogin 保留别名，打开就地快捷登录弹窗。
+func (s *State) OpenClassroomQuickLogin() {
+	s.OpenQuickLogin()
 }
 
 func (s *State) FetchClassroomOptions() {

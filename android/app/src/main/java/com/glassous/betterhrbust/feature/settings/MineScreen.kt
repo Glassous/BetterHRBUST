@@ -105,6 +105,7 @@ internal fun MineScreen(
     onResources: () -> Unit = {},
     onPortalFiles: () -> Unit = {},
     onPortalNotices: () -> Unit = {},
+    onSourceSite: () -> Unit = {},
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onOpenSource: () -> Unit = {},
@@ -790,6 +791,14 @@ internal fun MineScreen(
                             iconTint = MaterialTheme.colorScheme.primary,
                             sharedOrigin = SecondarySharedOrigin.MINE_PORTAL_FILES,
                             onClick = onPortalFiles
+                        )
+                        MineActionRow(
+                            icon = Icons.Outlined.Public,
+                            title = "教务源站",
+                            subtitle = "完整进入教务在线原站，已登录时自动同步登录态",
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onSourceSite
                         )
                         MineActionRow(
                             icon = Icons.Outlined.OpenInNew,

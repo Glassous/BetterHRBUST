@@ -649,14 +649,6 @@ func (s *State) TrySilentLogin() {
 	if s.DisableIO || !s.Config.LLM.SilentLogin {
 		return
 	}
-	if s.Campus.Status().HasSession {
-		checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		err := s.Campus.VerifySession(checkCtx)
-		cancel()
-		if !errors.Is(err, campus.ErrSessionExpired) {
-			return
-		}
-	}
 	username, password, ok := s.Campus.SavedCredential(s.Snapshot)
 	if !ok || username == "" || password == "" {
 		return
@@ -664,7 +656,26 @@ func (s *State) TrySilentLogin() {
 	if !s.silentLoginReady() {
 		return
 	}
+	if !s.silentLoginRunning.CompareAndSwap(false, true) {
+		return
+	}
 	go func() {
+		defer s.silentLoginRunning.Store(false)
+
+		// 在后台验证会话，避免阻塞 UI 启动或主线程；若会话已明确标记过期或无 Cookie，直接重登。
+		if !s.Snapshot.SessionExpired() && s.Campus.Status().HasSession {
+			checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			err := s.Campus.VerifySession(checkCtx)
+			cancel()
+			if err == nil {
+				return
+			}
+			// 仅当纯网络超时/连接错误时暂不覆盖本地有效会话；其余会话异常均尝试静默重登。
+			if !errors.Is(err, campus.ErrSessionExpired) && errors.Is(err, context.DeadlineExceeded) {
+				return
+			}
+		}
+
 		const silentLoginMaxAttempts = 5
 		for attempt := 0; attempt < silentLoginMaxAttempts; attempt++ {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
@@ -718,6 +729,10 @@ func (s *State) TrySilentLogin() {
 				s.Login.Password = password
 				s.Login.Remember = true
 				s.Login.Error = ""
+				s.QuickLoginOpen = false
+				s.QuickLoginPrompted = false
+				s.Classroom.QuickLoginOpen = false
+				s.Classroom.QuickLoginPrompted = false
 				if syncErr != nil {
 					s.SyncError = syncErr.Error()
 					s.LastSyncNote = "静默登录成功，但自动同步失败：" + syncErr.Error()
@@ -727,22 +742,41 @@ func (s *State) TrySilentLogin() {
 				s.ReloadSnapshot()
 				s.RefreshCLIStatus()
 				// 静默登录成功后刷新当前页面依赖的数据，而不是把用户强制带回概览。
-				switch s.NavID {
-				case "portal":
-					s.Portal.Downloads = LoadState[[]campus.PortalDownloadGroup]{}
-				case "profile":
-					s.ProfilePhoto = LoadState[[]byte]{}
-					s.ProfileBitmap = nil
-				case "academic":
-					if s.Academic.SubTab == 1 {
-						s.SkillTests = LoadState[campus.SkillTestScores]{}
-					}
-				}
-				s.Navigate(s.NavID)
+				s.refreshCurrentPageAfterLogin()
 			})
 			return
 		}
 	}()
+}
+
+// refreshCurrentPageAfterLogin 在登录/静默登录成功后刷新当前页面依赖的数据与错误状态。
+func (s *State) refreshCurrentPageAfterLogin() {
+	switch s.NavID {
+	case "portal":
+		s.Portal.Downloads = LoadState[[]campus.PortalDownloadGroup]{}
+		s.FetchPortalDownloads()
+	case "profile":
+		s.ProfilePhoto = LoadState[[]byte]{}
+		s.ProfileBitmap = nil
+		s.FetchProfilePhoto()
+	case "academic":
+		if s.Academic.SubTab == 1 {
+			s.SkillTests = LoadState[campus.SkillTestScores]{}
+			s.FetchSkillTests()
+		}
+	case "classrooms":
+		s.Classroom.Options.Error = ""
+		s.FetchClassroomOptions()
+	case "evaluation":
+		s.Evaluation.Tasks.Error = ""
+		s.FetchEvaluations()
+	case "courses":
+		if s.CourseSearch.Mode == 1 && strings.TrimSpace(s.CourseSearch.Keyword) != "" {
+			s.CourseSearch.Results.Error = ""
+			s.SearchCourses()
+		}
+	}
+	s.Navigate(s.NavID)
 }
 
 // TestAIConnection 异步测试当前 AI 设置草稿是否连通。

@@ -12,6 +12,64 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// CampusSite 描述一个可在内置浏览器打开的校园网页服务。
+type CampusSite struct {
+	ID          string
+	Name        string
+	URL         string
+	Description string
+	Tag         string
+}
+
+// CampusWebSites 为校内常用网页服务列表（内置浏览器打开，持久化 Cookie/登录态）。
+var CampusWebSites = []CampusSite{
+	{
+		ID:          "official",
+		Name:        "哈尔滨理工大学官网",
+		URL:         "https://www.hrbust.edu.cn/",
+		Description: "学校主页、新闻公告与院系部门导航",
+		Tag:         "学校官网",
+	},
+	{
+		ID:          "ehall",
+		Name:        "网上办事大厅",
+		URL:         "https://ehall.hrbust.edu.cn/",
+		Description: "一站式校内办事服务与统一身份认证（持久化保存登录状态）",
+		Tag:         "持久登录",
+	},
+	{
+		ID:          "faculty",
+		Name:        "教师个人主页",
+		URL:         "https://faculty.hrbust.edu.cn/",
+		Description: "全校教师简介、研究方向与联系方式检索",
+		Tag:         "师资主页",
+	},
+	{
+		ID:          "lib",
+		Name:        "图书馆",
+		URL:         "https://lib.hrbust.edu.cn/",
+		Description: "馆藏检索、电子资源与座位预约服务",
+		Tag:         "图书资源",
+	},
+}
+
+func isAcademicHostURL(rawURL, academicBase string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return false
+	}
+	if base, err := url.Parse(academicBase); err == nil && base.Hostname() != "" {
+		if host == strings.ToLower(base.Hostname()) {
+			return true
+		}
+	}
+	return host == campus.OfficialHost
+}
+
 func (s *State) syncAcademicCookiesToWebView() {
 	if s == nil || s.Campus == nil || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
 		return
@@ -44,6 +102,7 @@ func (s *State) syncAcademicCookiesToWebView() {
 		if ck.ExpiresAt > 0 {
 			expires = time.UnixMilli(ck.ExpiresAt)
 		}
+		// 同时注入原始 Path 与根路径 "/"，避免 WebView2 对 /academic 与 /academic/ 的前缀匹配差异导致首次请求漏带 JSESSIONID
 		_ = mygo.Cookies.Set(mygo.Cookie{
 			Name:    ck.Name,
 			Value:   ck.Value,
@@ -51,6 +110,36 @@ func (s *State) syncAcademicCookiesToWebView() {
 			Path:    path,
 			Expires: expires,
 		})
+		if path != "/" {
+			_ = mygo.Cookies.Set(mygo.Cookie{
+				Name:    ck.Name,
+				Value:   ck.Value,
+				Domain:  domain,
+				Path:    "/",
+				Expires: expires,
+			})
+		}
+	}
+}
+
+// OpenCampusSite 在内置浏览器中打开指定校园网页，已存在窗口时直接切换路由并保留全部持久登录状态。
+func (s *State) OpenCampusSite(site CampusSite) {
+	if s == nil {
+		return
+	}
+	if err := s.OpenInAppBrowser(site.URL, site.Name); err != nil {
+		s.OpenInSystemBrowser(site.URL)
+	}
+}
+
+// OpenAcademicSourceSite 在内置浏览器窗口打开完整教务源站（已登录且会话有效时自动带入 Cookie）。
+func (s *State) OpenAcademicSourceSite() {
+	if s == nil {
+		return
+	}
+	base := s.Config.EffectiveAcademicBase()
+	if err := s.OpenInAppBrowser(base, "教务源站"); err != nil {
+		s.OpenInSystemBrowser(base)
 	}
 }
 
@@ -68,9 +157,11 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 		return fmt.Errorf("内置 WebView 视图未配置")
 	}
 
-	s.syncAcademicCookiesToWebView()
-
+	academicBase := s.Config.EffectiveAcademicBase()
 	if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() && s.BrowserView != nil {
+		if isAcademicHostURL(target, academicBase) {
+			s.syncAcademicCookiesToWebView()
+		}
 		if err := s.BrowserView.Page().LoadURL(target); err != nil {
 			return err
 		}
@@ -94,8 +185,9 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 		BackgroundColor: bgHex,
 		Content:         ui.View(s.BrowserViewBuilder),
 	})
+	// 先创建 WebView2 实例（空 URL）以确保 CookieManager 已就绪，再注入教务 Cookie，最后导航目标地址。
 	view, err := win.NewWebView(mygo.WebViewOptions{
-		URL:             target,
+		URL:             "",
 		BackgroundColor: bgHex,
 	})
 	if err != nil {
@@ -105,6 +197,13 @@ func (s *State) OpenInAppBrowser(rawURL, title string) error {
 	s.BrowserWin = win
 	s.BrowserView = view
 	s.BrowserURL = target
+	if isAcademicHostURL(target, academicBase) {
+		s.syncAcademicCookiesToWebView()
+	}
+	if err := view.Page().LoadURL(target); err != nil {
+		win.Close()
+		return err
+	}
 	view.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
 		if req.URL != "" {
 			s.Dispatch(func() {

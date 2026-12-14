@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -62,7 +63,8 @@ const (
 	RouteClassrooms = "/classrooms"
 	RouteEvaluation = "/evaluation"
 	RouteProcess    = "/process"
-	RouteResources  = "/resources"
+	RouteResources   = "/resources"
+	RouteCampusSites = "/campus-sites"
 	RouteNekoHub    = "/nekohub"
 )
 
@@ -279,6 +281,9 @@ type State struct {
 	LastSyncNote          string
 	DashboardGpaHelpOpen  bool
 	ClearCacheConfirmOpen bool
+	QuickLoginOpen        bool
+	QuickLoginPrompted    bool
+	silentLoginRunning    atomic.Bool
 
 	// 各页面状态
 	Login                LoginFormState
@@ -857,6 +862,10 @@ func (s *State) Toast(msg string) {
 
 // Navigate 切换主内容区路由并同步侧栏激活项。
 func (s *State) Navigate(navID string) {
+	if navID == "source_site" {
+		s.OpenAcademicSourceSite()
+		return
+	}
 	if navID == "course-lib" {
 		navID = "courses"
 		s.CourseSearch.Mode = 1
@@ -871,6 +880,7 @@ func (s *State) Navigate(navID string) {
 	}
 	if s.NavID != navID {
 		s.NavRevealPending = true
+		s.QuickLoginPrompted = false
 	}
 	s.NavID = navID
 	if s.Router.Path() != route {
@@ -887,16 +897,16 @@ func (s *State) Navigate(navID string) {
 	if navID == "profile" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
 		s.FetchProfilePhoto()
 	}
-	if navID == "academic" && s.Academic.SubTab == 1 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
+	if navID == "academic" && s.Academic.SubTab == 1 && (!s.SkillTests.Ready || s.SkillTests.Stale) && !s.SkillTests.Busy && s.SkillTests.Error == "" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
 		s.FetchSkillTests()
 	}
 	if navID == "classrooms" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
-		if !s.Classroom.Options.Ready && !s.Classroom.Options.Busy && s.Classroom.Options.Error == "" {
+		if (!s.Classroom.Options.Ready || s.Classroom.Options.Stale) && !s.Classroom.Options.Busy && s.Classroom.Options.Error == "" {
 			s.FetchClassroomOptions()
 		}
 	}
 	if navID == "evaluation" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
-		if !s.Evaluation.Tasks.Ready && !s.Evaluation.Tasks.Busy && s.Evaluation.Tasks.Error == "" {
+		if (!s.Evaluation.Tasks.Ready || s.Evaluation.Tasks.Stale) && !s.Evaluation.Tasks.Busy && s.Evaluation.Tasks.Error == "" {
 			s.FetchEvaluations()
 		}
 	}
@@ -920,6 +930,8 @@ func RouteForNav(navID string) string {
 		return RouteProcess
 	case "resources":
 		return RouteResources
+	case "campus_sites":
+		return RouteCampusSites
 	case "nekohub":
 		return RouteNekoHub
 	case "timetable":
@@ -958,6 +970,8 @@ func NavTitle(navID string) string {
 		return "本科教学进程"
 	case "resources":
 		return "资料查找"
+	case "campus_sites":
+		return "校园服务"
 	case "nekohub":
 		return "NekoHub"
 	case "timetable":
@@ -1225,16 +1239,17 @@ func (s *State) SubmitLogin() {
 			} else {
 				s.Toast("登录并同步完成")
 			}
-			if s.NavID == "classrooms" {
-				s.Classroom.QuickLoginOpen = false
-				s.Classroom.QuickLoginPrompted = false
-				s.FetchClassroomOptions()
-			} else {
-				fromLogin := s.NavID == "login"
+			s.QuickLoginOpen = false
+			s.QuickLoginPrompted = false
+			s.Classroom.QuickLoginOpen = false
+			s.Classroom.QuickLoginPrompted = false
+			if s.NavID == "login" {
 				s.Navigate("dashboard")
-				if fromLogin && syncErr == nil && s.Snapshot.Account() == res.StudentNumber && (len(syncRes.Failures) == 0 || s.Snapshot.HasData()) {
+				if syncErr == nil && s.Snapshot.Account() == res.StudentNumber && (len(syncRes.Failures) == 0 || s.Snapshot.HasData()) {
 					s.RestoreGuide(true)
 				}
+			} else {
+				s.refreshCurrentPageAfterLogin()
 			}
 			s.ResumePendingOAuth()
 		})
@@ -1386,7 +1401,7 @@ func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 		Meta:  item.Date,
 	}
 	s.Portal.ActiveURL = item.URL
-	if cached, ok := s.portalArticleCache(item.ID); ok {
+	if cached, ok := s.portalArticleCache(item.ID); ok && !(len(cached.Images) == 0 && strings.Contains(cached.Content, "[图片")) {
 		s.Portal.ActiveArticle = &cached
 		s.Portal.DetailStale = true
 		for _, img := range cached.Images {

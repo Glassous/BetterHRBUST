@@ -89,8 +89,44 @@ func buildPortalView(c *ui.Context, s *app.State) {
 			}
 		}, md3e.TransitionOptions{Mode: md3e.TransitionFadeThrough})
 
-		// 教务原站功能：2 列 Bento 卡片（对标 NativeEntriesScreen.kt）
-		theme.SectionHeader(c, "教务原站功能", "选课、等级考试报名、重修与改密涉及审批和凭据，统一跳转教务原站完成")
+		// 教务原站功能：完整教务源站入口 + 2 列 Bento 卡片（对标 NativeEntriesScreen.kt）
+		theme.SectionHeader(c, "教务原站功能", "完整教务源站及选课、等级考试报名、重修与改密，统一在内置浏览器打开并同步登录态")
+		theme.TonalSurfaceCard(c.Key("portal-source-site-card"), func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+				theme.OrganicIconBadge(c, symbols.Public.Draw, theme.OrganicIconBadgeOptions{
+					Shape:          theme.OrganicCookie9Sided,
+					Size:           42,
+					ContainerColor: cs.PrimaryContainer,
+					IconColor:      cs.OnPrimaryContainer,
+				})
+				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+						md3e.TitleText(c, "进入教务源站", md3e.TextOptions{
+							Role:       tokens.TitleSmall,
+							Emphasized: true,
+							Color:      cs.OnSurface,
+						})
+						theme.MetricPill(c, "内置浏览器", theme.MetricPillOptions{
+							ContainerColor: cs.PrimaryContainer,
+							ContentColor:   cs.OnPrimaryContainer,
+							Radius:         theme.RadiusBentoTag,
+						})
+					})
+					md3e.BodyText(c, "完整进入哈尔滨理工大学教务在线原站；应用内已登录时自动带入会话 Cookie，无需重复登录", md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: cs.OnSurfaceVariant,
+					})
+				})
+				ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+					symbols.OpenInNew.Draw(p, r, cs.OnSurfaceVariant)
+				})
+			})
+		}, theme.TonalSurfaceCardOptions{
+			Padding: 16,
+			Radius:  theme.RadiusBentoCard,
+			Label:   "进入教务源站",
+			OnClick: func() { s.OpenAcademicSourceSite() },
+		})
 		md3e.BentoGrid(c.Key("portal-native-entries"), func() {
 			nativeShapes := []theme.OrganicKind{
 				theme.OrganicCookie9Sided,
@@ -622,12 +658,9 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 						if bw > 0 && bh > 0 {
 							maxW := dialogWidth - 56
 							h := maxW * float32(bh) / float32(bw)
-							ui.Box(c.Key(fmt.Sprintf("portal-detail-img-wrap-%d", idx))).
-								FillWidth().
-								Radius(10).
-								Children(func() {
-									ui.Image(c.Key(fmt.Sprintf("portal-detail-img-%d", idx)), bmp).Size(maxW, h)
-								})
+							ui.Image(c.Key(fmt.Sprintf("portal-detail-img-%d", idx)), bmp).
+								Size(maxW, h).
+								Radius(10)
 						}
 					} else if s.Portal.ImageLoading[imgURL] {
 						md3e.TextWith(c, "正在加载图片…", md3e.TextOptions{
@@ -871,11 +904,9 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 								if bw > 0 && bh > 0 {
 									maxW := float32(760)
 									h := maxW * float32(bh) / float32(bw)
-									ui.Box(c.Key(fmt.Sprintf("cal-img-wrap-%d", idx))).
-										Radius(10).
-										Children(func() {
-											ui.Image(c.Key(fmt.Sprintf("cal-img-%d", idx)), bmp).Size(maxW, h)
-										})
+									ui.Image(c.Key(fmt.Sprintf("cal-img-%d", idx)), bmp).
+										Size(maxW, h).
+										Radius(10)
 								}
 							} else if s.Portal.ImageLoading[imgURL] {
 								md3e.LinearWavyProgress(c.Key(fmt.Sprintf("cal-img-prog-%d", idx)), -1)

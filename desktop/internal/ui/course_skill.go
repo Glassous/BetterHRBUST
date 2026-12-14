@@ -209,6 +209,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 				Confirm: &md3e.DialogAction{Label: "关闭"},
 			})
 		}
+		buildQuickLoginDialog(c, s)
 	})
 }
 
@@ -394,5 +395,6 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 			Gap:             12,
 			Label:           "等级考试成绩卡片",
 		})
+		buildQuickLoginDialog(c, s)
 	})
 }

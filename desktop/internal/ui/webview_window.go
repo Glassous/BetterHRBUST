@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -74,6 +76,38 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 							if s.BrowserWin != nil && !s.BrowserWin.IsDestroyed() {
 								s.BrowserWin.Close()
 							}
+						}
+					})
+
+				// 校内站点快捷切换栏：切换时直接路由到目标站点并保留全部持久登录态。
+				ui.Row(c.Key("webview-site-switcher")).
+					FillWidth().
+					Shrink(0).
+					Padding(4, 12, 6, 12).
+					Gap(6).
+					AlignItems(ui.Center).
+					Wrap().
+					Background(cs.SurfaceContainerLow).
+					Children(func() {
+						for _, site := range app.CampusWebSites {
+							siteCopy := site
+							active := strings.Contains(strings.ToLower(s.BrowserURL), strings.TrimPrefix(strings.TrimSuffix(siteCopy.URL, "/"), "https://"))
+							variant := md3e.ButtonText
+							if active {
+								variant = md3e.ButtonTonal
+							}
+							if md3e.Button(c.Key("webview-switch-"+siteCopy.ID), siteCopy.Name, md3e.ButtonOptions{
+								Variant: variant,
+								Size:    tokens.SizeXS,
+							}).Clicked() {
+								s.OpenCampusSite(siteCopy)
+							}
+						}
+						if md3e.Button(c.Key("webview-switch-academic"), "教务源站", md3e.ButtonOptions{
+							Variant: md3e.ButtonText,
+							Size:    tokens.SizeXS,
+						}).Clicked() {
+							s.OpenAcademicSourceSite()
 						}
 					})
 

@@ -103,6 +103,10 @@ data object NoticeImportRoute
 @Serializable
 data object NekoHubRoute
 
+/** 校园服务（二级页面：官网 / 网上办事大厅 / 教师主页 / 图书馆，点击进内置浏览器三级页） */
+@Serializable
+data object CampusServicesRoute
+
 enum class TopLevelDestination(
     val route: Any,
     val selectedIcon: ImageVector,

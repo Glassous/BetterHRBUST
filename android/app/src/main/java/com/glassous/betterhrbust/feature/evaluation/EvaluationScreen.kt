@@ -19,7 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
+import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
@@ -37,7 +39,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun EvaluationScreen(onBack: () -> Unit) {
     val repository = remember { EvaluationRepository(BetterHrbustApp.instance.httpClient) }
+    val authRepo = remember { BetterHrbustApp.instance.authRepository }
     val scope = rememberCoroutineScope()
+    var showLoginDialog by remember { mutableStateOf(false) }
     var tasks by remember { mutableStateOf(emptyList<EvaluationTask>()) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var template by remember { mutableStateOf<EvaluationForm?>(null) }
@@ -60,10 +64,15 @@ fun EvaluationScreen(onBack: () -> Unit) {
     DisposableEffect(Unit) { onDispose { stopped = true } }
     fun refresh() {
         if (loading || running) return
+        if (authRepo.isSessionExpired.value) {
+            showLoginDialog = true
+            return
+        }
         loading = true; error = ""
         scope.launch {
             try { tasks = repository.tasks(); selected = tasks.filter { it.pending && it.url.isNotBlank() }.map { it.key }.toSet() }
             catch (failure: CancellationException) { throw failure }
+            catch (_: SessionExpiredException) { authRepo.markSessionExpired(true); showLoginDialog = true }
             catch (failure: Exception) { error = failure.message ?: "评价列表读取失败" }
             finally { loading = false }
         }
@@ -71,6 +80,10 @@ fun EvaluationScreen(onBack: () -> Unit) {
     fun loadForm(quick: Boolean) {
         val task = chosen.firstOrNull() ?: return
         if (loading || running) return
+        if (authRepo.isSessionExpired.value) {
+            showLoginDialog = true
+            return
+        }
         loading = true
         error = ""
         scope.launch {
@@ -87,6 +100,9 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 }
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (_: SessionExpiredException) {
+                authRepo.markSessionExpired(true)
+                showLoginDialog = true
             } catch (failure: Exception) {
                 error = failure.message ?: "问卷读取失败"
             } finally {
@@ -97,6 +113,10 @@ fun EvaluationScreen(onBack: () -> Unit) {
 
     /** 已评估课程的评教结果：参数由列表页给出，原样回传 */
     fun openResult(task: EvaluationTask) {
+        if (authRepo.isSessionExpired.value) {
+            showLoginDialog = true
+            return
+        }
         resultTask = task
         resultTable = null
         resultError = ""
@@ -106,6 +126,10 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 resultTable = repository.result(task)
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (_: SessionExpiredException) {
+                resultTask = null
+                authRepo.markSessionExpired(true)
+                showLoginDialog = true
             } catch (failure: Exception) {
                 resultError = failure.message ?: "评教结果读取失败"
             } finally {
@@ -336,6 +360,10 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         val count = repository.submit(batch, form, choices, text, { stopped }, { message = it })
                         message = "已核对完成 $count 门课程。${if (stopped) "其余课程已停止。" else ""}"
                     } catch (failure: CancellationException) { throw failure }
+                    catch (_: SessionExpiredException) {
+                        authRepo.markSessionExpired(true)
+                        showLoginDialog = true
+                    }
                     catch (failure: Exception) { error = failure.message ?: "提交未确认，请刷新列表核对，勿重复提交" }
                     finally { running = false }
                     try { tasks = repository.tasks(); selected = tasks.filter { it.pending && it.url.isNotBlank() }.map { it.key }.toSet() }
@@ -433,5 +461,16 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 TextButton(onClick = { resultTask = null }) { Text("关闭") }
             }
         }
+    }
+    if (showLoginDialog) {
+        QuickLoginDialog(
+            subtitle = "登录状态已失效，登录后继续教学评价",
+            onDismiss = { showLoginDialog = false },
+            onSuccess = {
+                showLoginDialog = false
+                error = ""
+                refresh()
+            }
+        )
     }
 }

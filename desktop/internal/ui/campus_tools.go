@@ -65,15 +65,19 @@ func campusLoginRequired(c *ui.Context, s *app.State, key string) bool {
 	if s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
 		return false
 	}
+	if !s.QuickLoginPrompted {
+		s.OpenQuickLogin()
+	}
 	theme.EmptyStateCard(
 		c,
 		key+"-card",
 		symbols.Lock.Draw,
 		"未登录教务系统",
 		"此功能需要有效的哈尔滨理工大学教务在线登录会话，登录后即可实时查询或提交。",
-		"前往教务登录",
-		func() { s.Navigate("login") },
+		"立即登录",
+		func() { s.OpenQuickLogin() },
 	)
+	buildQuickLoginDialog(c, s)
 	return true
 }
 
@@ -609,15 +613,22 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 }
 
 func buildClassroomQuickLoginDialog(c *ui.Context, s *app.State) {
-	if !s.Classroom.QuickLoginOpen {
+	buildQuickLoginDialog(c, s)
+}
+
+func buildQuickLoginDialog(c *ui.Context, s *app.State) {
+	if s.Classroom.QuickLoginOpen && !s.QuickLoginOpen {
+		s.QuickLoginOpen = true
+	}
+	if !s.QuickLoginOpen {
 		return
 	}
 	th := md3e.CurrentTheme(c)
 	colors := th.Colors
 
-	theme.AlertDialog(c.Key("classroom-quick-login-dialog"), &s.Classroom.QuickLoginOpen, md3e.AlertDialogOptions{
+	theme.AlertDialog(c.Key("classroom-quick-login-dialog"), &s.QuickLoginOpen, md3e.AlertDialogOptions{
 		Headline:       "登录教务在线",
-		SupportingText: "当前未登录或会话已过期，请登录后继续查询空教室。",
+		SupportingText: "当前未登录或会话已过期，请登录后继续查询或提交。",
 		DismissOnScrim: true,
 		Width:          440,
 		Content: func() ui.Element {
@@ -708,6 +719,7 @@ func buildClassroomQuickLoginDialog(c *ui.Context, s *app.State) {
 			},
 		},
 	})
+	s.Classroom.QuickLoginOpen = s.QuickLoginOpen
 }
 
 func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]bool) {
@@ -1068,6 +1080,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 			},
 			Confirm: &md3e.DialogAction{Label: "关闭"},
 		})
+		buildQuickLoginDialog(c, s)
 	})
 }
 

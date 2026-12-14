@@ -422,6 +422,9 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			case r.Match(app.RouteResources):
 				r.Title("资料查找")
 				buildResourcesView(c, s)
+			case r.Match(app.RouteCampusSites):
+				r.Title("校园服务")
+				buildCampusSitesView(c, s)
 			case r.Match(app.RouteNekoHub):
 				r.Title("NekoHub")
 				buildNekoHubView(c, s)

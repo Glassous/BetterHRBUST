@@ -20,9 +20,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +52,7 @@ import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.ExternalLinks
+import com.glassous.betterhrbust.feature.campusservices.CAMPUS_WEB_SERVICES
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -73,6 +78,25 @@ fun WebContainerScreen(
     var progress by remember { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var switcherExpanded by remember { mutableStateOf(false) }
+    var lastLoadedRouteUrl by remember { mutableStateOf(resolvedUrl) }
+
+    fun navigateInPlace(targetUrl: String, targetTitle: String) {
+        val normalized = ExternalLinks.absoluteUrl(targetUrl)
+        currentUrl = normalized
+        pageTitle = targetTitle
+        lastLoadedRouteUrl = normalized
+        webViewRef?.let { wv ->
+            syncCookiesToWebView(wv, normalized)
+            wv.loadUrl(normalized)
+        }
+    }
+
+    LaunchedEffect(resolvedUrl, title) {
+        if (resolvedUrl.isNotEmpty() && resolvedUrl != lastLoadedRouteUrl) {
+            navigateInPlace(resolvedUrl, title.ifBlank { "教务原站" })
+        }
+    }
 
     val webBackground = MaterialTheme.colorScheme.background.toArgb()
     val isDark = LocalDarkTheme.current
@@ -93,6 +117,7 @@ fun WebContainerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            runCatching { CookieManager.getInstance().flush() }
             webViewRef?.apply {
                 stopLoading()
                 destroy()
@@ -118,6 +143,39 @@ fun WebContainerScreen(
                             }
                         },
                         actions = {
+                            androidx.compose.foundation.layout.Box {
+                                GlassTopBarIconButton(
+                                    onClick = { switcherExpanded = true },
+                                    size = 44.dp
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SwapHoriz,
+                                        contentDescription = "切换校内站点",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = switcherExpanded,
+                                    onDismissRequest = { switcherExpanded = false }
+                                ) {
+                                    CAMPUS_WEB_SERVICES.forEach { site ->
+                                        DropdownMenuItem(
+                                            text = { Text(site.name) },
+                                            onClick = {
+                                                switcherExpanded = false
+                                                navigateInPlace(site.url, site.name)
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("教务源站") },
+                                        onClick = {
+                                            switcherExpanded = false
+                                            navigateInPlace(AcademicHttpClient.BASE_URL, "教务源站")
+                                        }
+                                    )
+                                }
+                            }
                             GlassTopBarIconButton(
                                 onClick = {
                                     ExternalLinks.open(
@@ -168,6 +226,8 @@ fun WebContainerScreen(
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
+                                databaseEnabled = true
+                                cacheMode = WebSettings.LOAD_DEFAULT
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
                                 builtInZoomControls = true
@@ -200,6 +260,7 @@ fun WebContainerScreen(
                                     if (!url.isNullOrBlank()) currentUrl = url
                                     canGoBack = view?.canGoBack() == true
                                     progress = 100
+                                    runCatching { CookieManager.getInstance().flush() }
                                     if (view != null) {
                                         injectPageStyles(view, latestIsDark, topInsetDp, bottomInsetDp, viewWidthDp)
                                     }
@@ -237,7 +298,34 @@ private fun syncCookiesToWebView(webView: WebView, targetUrl: String) {
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-    val cookieJar = BetterHrbustApp.instance.httpClient.cookieJar
+    val academicHost = AcademicHttpClient.BASE_URL.toHttpUrlOrNull()?.host.orEmpty()
+    val targetHost = targetUrl.toHttpUrlOrNull()?.host.orEmpty()
+    val isAcademicTarget = targetHost.isNotEmpty() &&
+        (targetHost.equals(academicHost, ignoreCase = true) || targetHost.equals("jwzx.hrbust.edu.cn", ignoreCase = true))
+    if (!isAcademicTarget) {
+        // 非教务源站（如网上办事大厅 ehall 等）保留 WebView 自身持久化登录态，不做覆盖或清理
+        cookieManager.flush()
+        return
+    }
+
+    val app = BetterHrbustApp.instance
+    val cookieJar = app.httpClient.cookieJar
+    val canReuseSession = !app.authRepository.isSessionExpired.value && cookieJar.hasSession()
+    if (!canReuseSession) {
+        // 未登录或会话已过期时不注入应用 Cookie，避免带入失效会话
+        val clearHosts = listOfNotNull(
+            AcademicHttpClient.BASE_URL.toHttpUrlOrNull(),
+            targetUrl.toHttpUrlOrNull()
+        ).distinctBy { it.host }
+        for (u in clearHosts) {
+            val origin = "${u.scheme}://${u.host}/"
+            cookieManager.setCookie(origin, "JSESSIONID=; Path=/; Max-Age=0")
+            cookieManager.setCookie(origin, "JSESSIONID=; Path=/academic; Max-Age=0")
+        }
+        cookieManager.flush()
+        return
+    }
+
     val urls = listOfNotNull(
         AcademicHttpClient.BASE_URL.toHttpUrlOrNull(),
         targetUrl.toHttpUrlOrNull()

@@ -211,12 +211,12 @@ fun PortalNewsScreen(
                             PortalQuickPill(
                                 text = "教务公告",
                                 icon = Icons.Outlined.Campaign,
-                                onClick = { scope.launch { listState.animateScrollToItem(1 + searchOffset(searchKeyword)) } }
+                                onClick = { scope.launch { listState.animateScrollToItem(2 + searchOffset(searchKeyword)) } }
                             )
                             PortalQuickPill(
                                 text = "教学新闻",
                                 icon = Icons.Outlined.Newspaper,
-                                onClick = { scope.launch { listState.animateScrollToItem(2 + searchOffset(searchKeyword)) } }
+                                onClick = { scope.launch { listState.animateScrollToItem(3 + searchOffset(searchKeyword)) } }
                             )
                             PortalQuickPill(
                                 text = "教务资料",
@@ -236,6 +236,10 @@ fun PortalNewsScreen(
                             onOpen = { openListItem(it) }
                         )
                     }
+                }
+
+                item(key = "useful") {
+                    PortalUsefulCard(onOpen = { openArticleById(it.id) })
                 }
 
                 item(key = "notices") {

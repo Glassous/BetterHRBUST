@@ -52,6 +52,8 @@ var sidebarNavGroups = []sidebarNavGroup{
 		{id: "evaluation", label: "教学评教", icon: symbols.Star.Draw},
 		{id: "process", label: "教学进程", icon: symbols.Schedule.Draw},
 		{id: "resources", label: "资料查找", icon: symbols.Search.Draw},
+		{id: "campus_sites", label: "校园服务", icon: symbols.Public.Draw},
+		{id: "source_site", label: "教务源站", icon: symbols.OpenInNew.Draw},
 		{id: "nekohub", label: "NekoHub", icon: symbols.Verified.Draw, bitmap: assets.NekoHubBitmap},
 	}},
 	{label: "个人", items: []sidebarNavItem{
@@ -104,7 +106,7 @@ type sidebarDragState struct {
 	curT             float32
 	curActive        int
 	numItems         int
-	tops             [15]float32
+	tops             [17]float32
 	pendingNav       string
 	hasPendingNav    bool
 	pendingExpand    bool
@@ -192,7 +194,7 @@ func clamp01F(v float32) float32 {
 
 // 每个导航项在导航内容列中的 y (相对底部的距离)，t 为侧栏展开进度
 func navItemTops(t float32) []float32 {
-	tops := make([]float32, 0, 15)
+	tops := make([]float32, 0, 17)
 	y := float32(0)
 	for gi, g := range sidebarNavGroups {
 		if gi > 0 {
@@ -287,7 +289,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 		}
 		st.curT = tClamped
 		st.curActive = activeFlat
-		st.numItems = len(tops)
+		st.numItems = min(len(tops), len(st.tops))
 
 		ui.Scroll(c.Key("sidebar-nav-scroll")).Fill().Children(func() {
 			navList := ui.Column(c.Key("sidebar-nav-list")).

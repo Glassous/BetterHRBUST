@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.model.CourseSearchItem
+import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
@@ -78,6 +81,7 @@ fun CourseLibraryScreen(
     val context = LocalContext.current
     val secondaryNavigator = LocalSecondaryPageNavigator.current
     val repository = remember { BetterHrbustApp.instance.academicRepository }
+    val authRepo = remember { BetterHrbustApp.instance.authRepository }
     val scope = rememberCoroutineScope()
 
     var fieldIndex by remember { mutableStateOf(0) }
@@ -85,6 +89,13 @@ fun CourseLibraryScreen(
     var resource by remember { mutableStateOf<Resource<List<CourseSearchItem>>?>(null) }
     var searched by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CourseSearchItem?>(null) }
+    var showLoginDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (authRepo.isSessionExpired.value) {
+            showLoginDialog = true
+        }
+    }
 
     fun submit() {
         val text = keyword.trim()
@@ -93,12 +104,19 @@ fun CourseLibraryScreen(
             searched = true
             return
         }
+        if (authRepo.isSessionExpired.value) {
+            showLoginDialog = true
+            return
+        }
         searched = true
         scope.launch {
             try {
                 repository.searchCourses(text, byCourseCode = fieldIndex == 1).collect { resource = it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SessionExpiredException) {
+                authRepo.markSessionExpired(true)
+                showLoginDialog = true
             } catch (e: Exception) {
                 resource = Resource.Error(e.message ?: "课程库查询失败")
             }
@@ -289,6 +307,16 @@ fun CourseLibraryScreen(
                     } else {
                         ExternalLinks.open(context, "academic/manager/querycourse/index.jsdo")
                     }
+                }
+            )
+        }
+        if (showLoginDialog) {
+            QuickLoginDialog(
+                subtitle = "登录状态已失效，登录后继续检索全校课程库",
+                onDismiss = { showLoginDialog = false },
+                onSuccess = {
+                    showLoginDialog = false
+                    if (keyword.isNotBlank()) submit()
                 }
             )
         }
