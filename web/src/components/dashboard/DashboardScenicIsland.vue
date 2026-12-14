@@ -1,0 +1,550 @@
+<template>
+  <section
+    class="relative overflow-hidden rounded-[var(--md-sys-shape-corner-extra-large-increased)]"
+    :style="{ backgroundColor: inkBackground }"
+  >
+    <!-- 上部：动态风景画 + 问候 / 节日 / 日期周次 / 同步状态 -->
+    <div ref="heroRef" class="relative w-full" :class="heroMinHeightClass">
+      <canvas ref="canvasRef" class="absolute inset-0 h-full w-full" aria-hidden="true" />
+
+      <div
+        class="relative z-10 flex flex-wrap items-start justify-between gap-3.5 px-6 pt-5"
+        :class="heroPaddingClass"
+      >
+        <div class="min-w-0 flex-1 basis-[220px] space-y-1">
+          <template v-if="festival">
+            <p class="text-[13.5px] font-semibold leading-snug text-white/[0.86]">
+              {{ festival.subtitle }}
+            </p>
+            <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+              {{ festival.title }}
+            </h2>
+          </template>
+          <template v-else>
+            <p class="text-[13.5px] font-semibold text-white/[0.86]">{{ greeting }}</p>
+            <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+              概览
+            </h2>
+          </template>
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-1.5">
+            <span class="text-[13.5px] font-semibold text-white/[0.86] num-tabular">
+              {{ dateText }}
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.16] px-3 py-1 text-[12px] font-semibold text-white">
+              <Icon name="calendar" customClass="h-3.5 w-3.5" />
+              {{ weekText }}
+            </span>
+          </div>
+        </div>
+
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <template v-if="isLoggedIn">
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#0C182B]/[0.46] px-3 py-1.5 text-white transition-colors hover:bg-[#0C182B]/[0.62] disabled:cursor-wait disabled:opacity-80"
+              :aria-label="syncing ? '正在同步教务数据' : '刷新同步教务数据'"
+              :disabled="syncing"
+              @click="handleRefresh"
+            >
+              <span class="h-[7px] w-[7px] shrink-0 rounded-full" :style="{ backgroundColor: syncDotColor }" />
+              <span class="max-w-[190px] truncate text-[12px] font-medium text-white/[0.92] num-tabular">
+                {{ syncCaption }}
+              </span>
+              <Icon name="refresh" customClass="h-3.5 w-3.5 shrink-0 text-white/[0.88]" />
+            </button>
+          </template>
+          <template v-else>
+            <span v-if="hasCachedData" class="text-[11.5px] font-medium text-white/[0.68] num-tabular">
+              离线缓存 · {{ lastSyncText }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold text-[#0C182B] transition-transform active:scale-[0.97]"
+              @click="navigateTo('login')"
+            >
+              <Icon name="key" customClass="h-3.5 w-3.5" />
+              登录教务
+            </button>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- 下部：今日 / 明日 / 下周课程焦点（与风景底部同色无缝衔接） -->
+    <button
+      v-if="plan && first"
+      type="button"
+      class="w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+      aria-label="课程焦点，点击进入课程表"
+      @click="$emit('navigate', 'timetable')"
+    >
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: courseAccent }" />
+            <span class="text-[13px] font-bold text-white">{{ plan.headerPrefix }}</span>
+            <span
+              v-if="firstSlot"
+              class="inline-flex items-center gap-1 rounded-full bg-white/[0.13] px-2.5 py-0.5 text-[12px] font-semibold text-white num-tabular"
+            >
+              <Icon name="clock" customClass="h-3.5 w-3.5 opacity-80" />
+              {{ firstSlot }}
+            </span>
+            <span
+              v-if="courseTag"
+              class="rounded-full bg-white/[0.18] px-2 py-0.5 text-[11px] font-semibold text-white"
+            >
+              {{ courseTag }}
+            </span>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <span class="text-[11.5px] font-medium text-white/[0.68]">{{ focusLabel }}</span>
+            <span class="rounded-full bg-white/[0.15] px-3 py-1 text-[12px] font-semibold text-white num-tabular">
+              {{ plan.pillLabel }}
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <span class="h-[22px] w-[3.5px] shrink-0 rounded-full" :style="{ backgroundColor: courseAccent }" />
+          <h3 class="min-w-0 flex-1 text-[22px] font-bold leading-tight tracking-tight text-white line-clamp-2 sm:text-[26px]">
+            {{ first.courseName }}
+          </h3>
+          <Icon name="chevron-right" customClass="h-[18px] w-[18px] shrink-0 text-white/[0.86]" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px] text-white/[0.86]">
+          <span v-if="first.location" class="inline-flex items-center gap-1.5 font-medium">
+            <Icon name="map-pin" customClass="h-[15px] w-[15px] shrink-0" />
+            {{ first.location }}
+          </span>
+          <span v-if="first.teacher" class="inline-flex items-center gap-1.5">
+            <Icon name="profile" customClass="h-[15px] w-[15px] shrink-0" />
+            {{ first.teacher }}
+          </span>
+          <span v-if="first.weeks" class="text-[12px] text-white/[0.68] num-tabular">
+            {{ first.weeks }}
+          </span>
+        </div>
+
+        <template v-if="displayCourses.length > 1">
+          <div class="border-t border-white/[0.14] pt-2.5">
+            <div class="space-y-1.5">
+              <div
+                v-for="(later, idx) in displayCourses.slice(1, 3)"
+                :key="`${later.courseName}-${later.sectionIndex}-${idx}`"
+                class="flex items-center justify-between gap-3 text-[13px]"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="w-[62px] shrink-0 text-[12px] font-semibold text-white/[0.86] num-tabular">
+                    {{ laterSlot(later) }}
+                  </span>
+                  <span class="truncate font-medium text-white">{{ later.courseName }}</span>
+                </div>
+                <span v-if="later.location" class="shrink-0 truncate text-[12px] text-white/[0.68]">
+                  {{ later.location }}
+                </span>
+              </div>
+            </div>
+            <p v-if="displayCourses.length > 3" class="pt-1.5 text-[12px] text-white/[0.68]">
+              还有 {{ displayCourses.length - 3 }} 节课程 · 点击查看完整课表
+            </p>
+          </div>
+        </template>
+      </div>
+    </button>
+
+    <div v-else class="flex flex-wrap items-center justify-between gap-4 px-6 pb-6 pt-1.5">
+      <div class="flex min-w-0 flex-1 items-center gap-3.5">
+        <span class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center">
+          <UiOrganicShape name="clover" customClass="absolute inset-0 h-full w-full text-white/[0.14]" />
+          <Icon name="calendar" customClass="relative z-10 h-5 w-5 text-white" />
+        </span>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-[17px] font-bold text-white">{{ emptyTitle }}</h3>
+            <span
+              v-if="!isHolidayEgg"
+              class="rounded-[var(--app-shape-badge)] bg-white/[0.14] px-2.5 py-0.5 text-[11px] font-medium text-white/[0.86]"
+            >
+              今日课程焦点
+            </span>
+          </div>
+          <p class="mt-1 text-[13px] leading-relaxed text-white/[0.86]">{{ emptySubtitle }}</p>
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-2">
+        <button type="button" :class="[scenicPillClass, 'bg-white/[0.12]']" @click="$emit('navigate', 'classroom')">
+          <Icon name="classroom" customClass="h-[15px] w-[15px]" />
+          自习教室
+        </button>
+        <button type="button" :class="[scenicPillClass, 'bg-white/[0.22]']" @click="$emit('navigate', 'timetable')">
+          <Icon name="timetable" customClass="h-[15px] w-[15px]" />
+          完整课表
+        </button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import Icon from '@/components/icons/Icon.vue';
+import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
+import { useTheme } from '@/composables/useTheme.js';
+import { useSession } from '@/composables/useSession.js';
+import { useAcademicData } from '@/composables/useAcademicData.js';
+import { useManualRefresh } from '@/composables/useManualRefresh.js';
+import { cssColor } from '@/utils/scenic/color.js';
+import { harbinCelestialAt, harbinParts } from '@/utils/scenic/astronomy.js';
+import {
+  applyVacation,
+  buildDashboardSceneSpec,
+  computeSceneColors
+} from '@/utils/scenic/sceneSpec.js';
+import { drawScenicLandscape } from '@/utils/scenic/landscape.js';
+import { getCourseColor } from '@/utils/courseColors.js';
+import { getCombineSlotTime } from '@/utils/periodTimes.js';
+import { prefersReducedMotion } from '@/utils/motion.js';
+
+import holidayWinterImg from '@/assets/holiday-winter.webp';
+import holidaySummerImg from '@/assets/holiday-summer.webp';
+import holidayChristmasImg from '@/assets/holiday-christmas.webp';
+import holidayChristmasEveImg from '@/assets/holiday-christmas-eve.webp';
+import holidayNewYearImg from '@/assets/holiday-new-year.webp';
+import holidayEasterImg from '@/assets/holiday-easter.webp';
+import holidayHalloweenImg from '@/assets/holiday-halloween.webp';
+import holidayChuxiImg from '@/assets/holiday-chuxi.webp';
+import holidaySpringFestivalImg from '@/assets/holiday-spring-festival.webp';
+import holidayLanternFestivalImg from '@/assets/holiday-lantern-festival.webp';
+import holidayDragonBoatImg from '@/assets/holiday-dragon-boat.webp';
+import holidayMidAutumnImg from '@/assets/holiday-mid-autumn.webp';
+import holidayThanksgivingImg from '@/assets/holiday-thanksgiving.webp';
+import holidaySetsubunImg from '@/assets/holiday-setsubun.webp';
+import holidayYiPengImg from '@/assets/holiday-yi-peng.webp';
+
+const props = defineProps({
+  now: {
+    type: Date,
+    required: true
+  },
+  festival: {
+    type: Object,
+    default: null
+  },
+  vacationTheme: {
+    type: String,
+    default: ''
+  },
+  plan: {
+    type: Object,
+    default: null
+  },
+  isHoliday: {
+    type: Boolean,
+    default: false
+  },
+  semesterFinished: {
+    type: Boolean,
+    default: false
+  },
+  isHolidayEgg: {
+    type: Boolean,
+    default: false
+  }
+});
+
+defineEmits(['navigate']);
+
+const FESTIVAL_IMAGES = {
+  new_year: holidayNewYearImg,
+  chuxi: holidayChuxiImg,
+  spring_festival: holidaySpringFestivalImg,
+  lantern_festival: holidayLanternFestivalImg,
+  easter: holidayEasterImg,
+  dragon_boat: holidayDragonBoatImg,
+  mid_autumn: holidayMidAutumnImg,
+  halloween: holidayHalloweenImg,
+  yi_peng: holidayYiPengImg,
+  thanksgiving: holidayThanksgivingImg,
+  setsubun: holidaySetsubunImg,
+  christmas_eve: holidayChristmasEveImg,
+  christmas: holidayChristmasImg
+};
+
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+const { isDark } = useTheme();
+const { isLoggedIn, offlineMode, userProfile, currentWeek, navigateTo } = useSession();
+const { hasCachedData } = useAcademicData();
+const { syncing, lastSyncText, refresh } = useManualRefresh();
+
+const displayCourses = computed(() => props.plan?.courses || []);
+const first = computed(() => displayCourses.value[0] || null);
+
+const greeting = computed(() => {
+  const hour = props.now.getHours();
+  let text;
+  if (hour < 6) text = '夜深了';
+  else if (hour < 11) text = '早安';
+  else if (hour < 14) text = '中午好';
+  else if (hour < 18) text = '下午好';
+  else text = '晚上好';
+  const name = String(userProfile.realName || '').trim();
+  return name ? `${text}，${name}` : text;
+});
+
+const dateText = computed(() => {
+  const date = props.now;
+  return `${date.getMonth() + 1}月${date.getDate()}日  ${WEEKDAY_NAMES[date.getDay()]}`;
+});
+
+const weekText = computed(() => (props.isHoliday ? '假期中' : `第 ${currentWeek.value} 周`));
+
+const syncDotColor = computed(() => {
+  if (syncing.value) return '#93C5FD';
+  if (offlineMode.value) return '#FCD34D';
+  return '#6EE7B7';
+});
+
+const syncCaption = computed(() =>
+  syncing.value ? '正在同步教务数据…' : `上次同步 ${lastSyncText.value}`
+);
+
+function slotTextOf(course) {
+  if (!course) return '';
+  if (course.customTimeText) return course.customTimeText;
+  if (course.customStartTime && course.customEndTime) {
+    return `${course.customStartTime} - ${course.customEndTime}`;
+  }
+  return getCombineSlotTime(course.sectionIndex) || course.sectionLabel || '';
+}
+
+const firstSlot = computed(() => slotTextOf(first.value));
+
+const courseTag = computed(() => {
+  const course = first.value;
+  if (!course) return '';
+  if (course.isExam) return '考试';
+  if (course.isCustomCourse || course.category === 'lab' || course.category === 'custom') {
+    return course.category === 'custom' ? '自定' : '实验';
+  }
+  if (course.isRescheduled) return '调课';
+  return '';
+});
+
+const focusLabel = computed(() => {
+  if (!props.plan) return '';
+  if (props.plan.isToday) return '今日课程焦点';
+  if (props.plan.isTomorrow) return '明日课程预告';
+  return '后续课程预告';
+});
+
+const courseAccent = computed(() => {
+  const hue = first.value ? getCourseColor(first.value).hue : 220;
+  return `hsl(${hue} 70% 64%)`;
+});
+
+const emptyTitle = computed(() => {
+  if (props.isHolidayEgg || props.isHoliday || props.semesterFinished) return '假期快乐';
+  return '今日课程已全部结束';
+});
+
+const emptySubtitle = computed(() => {
+  if (props.isHolidayEgg) {
+    return props.vacationTheme === 'winter' ? '去享受寒假吧' : '去享受暑假吧';
+  }
+  if (props.isHoliday) return '当前不在教学周内，可前往课表或成绩页核对下学期安排';
+  if (props.semesterFinished) return '本学期课程已全部结束，祝你假期快乐！';
+  return '放松一下，或提前浏览本周课表与空教室自习';
+});
+
+const scenicPillClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/[0.28] px-3.5 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-white/[0.24] active:scale-[0.97]';
+
+const heroMinHeightClass = computed(() =>
+  props.festival || props.vacationTheme
+    ? 'min-h-[348px] sm:min-h-[360px]'
+    : 'min-h-[320px] sm:min-h-[340px]'
+);
+
+const heroPaddingClass = computed(() =>
+  props.festival || props.vacationTheme ? 'pb-[168px]' : 'pb-[148px]'
+);
+
+const reducedMotion = ref(prefersReducedMotion());
+const sceneSpec = computed(() => {
+  const parts = harbinParts(props.now);
+  const sky = harbinCelestialAt(props.now);
+  let spec = buildDashboardSceneSpec({
+    parts,
+    sky,
+    festivalId: props.festival?.id || '',
+    isDark: isDark.value,
+    motionEnabled: !reducedMotion.value
+  });
+  if (props.vacationTheme) spec = applyVacation(spec, props.vacationTheme);
+  return spec;
+});
+const ink = computed(() => computeSceneColors(sceneSpec.value));
+const inkBackground = computed(() => cssColor(ink.value.base));
+
+const canvasRef = ref(null);
+const heroRef = ref(null);
+const imageCache = new Map();
+let ctx = null;
+let resizeObserver = null;
+let rafId = 0;
+let running = false;
+let lastFrameAt = 0;
+let canvasWidth = 0;
+let canvasHeight = 0;
+
+const winterImage = loadScenicImage(holidayWinterImg);
+const summerImage = loadScenicImage(holidaySummerImg);
+const festivalImage = computed(() => {
+  const id = props.festival?.id || '';
+  const url = FESTIVAL_IMAGES[id];
+  return url ? loadScenicImage(url) : null;
+});
+
+function loadScenicImage(url) {
+  if (!url) return null;
+  if (imageCache.has(url)) return imageCache.get(url);
+  const image = new Image();
+  image.decoding = 'async';
+  image.addEventListener('load', () => {
+    if (reducedMotion.value) drawStaticFrame();
+  }, { once: true });
+  image.src = url;
+  imageCache.set(url, image);
+  return image;
+}
+
+function currentImages() {
+  return {
+    festival: festivalImage.value,
+    winter: winterImage,
+    summer: summerImage
+  };
+}
+
+function measureCanvas() {
+  const hero = heroRef.value;
+  if (!hero) return false;
+  const width = Math.max(1, Math.round(hero.clientWidth));
+  const height = Math.max(1, Math.round(hero.clientHeight));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const canvas = canvasRef.value;
+  if (!canvas) return false;
+  if (canvasWidth !== width || canvasHeight !== height) {
+    canvasWidth = width;
+    canvasHeight = height;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+  }
+  if (!ctx) ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return true;
+}
+
+function drawFrame(timestamp) {
+  if (!measureCanvas()) return;
+  const t = reducedMotion.value ? 0 : (timestamp / 1000) % 3600;
+  drawScenicLandscape(ctx, canvasWidth, canvasHeight, sceneSpec.value, ink.value, t, currentImages());
+}
+
+function drawStaticFrame() {
+  if (reducedMotion.value) drawFrame(0);
+}
+
+function animate(timestamp) {
+  if (!running) return;
+  if (timestamp - lastFrameAt >= 32) {
+    lastFrameAt = timestamp;
+    try {
+      drawFrame(timestamp);
+    } catch (error) {
+      running = false;
+      if (import.meta.env.DEV) console.error('[scenic] 绘制失败，已停止动画', error);
+      return;
+    }
+  }
+  rafId = requestAnimationFrame(animate);
+}
+
+function startAnimation() {
+  if (running || reducedMotion.value || document.hidden) return;
+  running = true;
+  lastFrameAt = 0;
+  rafId = requestAnimationFrame(animate);
+}
+
+function stopAnimation() {
+  running = false;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+}
+
+function handleRefresh() {
+  return refresh();
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    stopAnimation();
+  } else if (!reducedMotion.value) {
+    startAnimation();
+  }
+}
+
+let motionQuery = null;
+function handleMotionChange(event) {
+  reducedMotion.value = event.matches;
+  if (reducedMotion.value) {
+    stopAnimation();
+    drawStaticFrame();
+  } else {
+    startAnimation();
+  }
+}
+
+watch([sceneSpec, ink], () => {
+  if (reducedMotion.value) drawStaticFrame();
+});
+
+onMounted(() => {
+  if (heroRef.value) {
+    resizeObserver = new ResizeObserver(() => {
+      if (reducedMotion.value) drawStaticFrame();
+      else startAnimation();
+    });
+    resizeObserver.observe(heroRef.value);
+  }
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    motionQuery.addEventListener?.('change', handleMotionChange);
+  }
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  if (reducedMotion.value) drawStaticFrame();
+  else startAnimation();
+});
+
+onUnmounted(() => {
+  stopAnimation();
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  motionQuery?.removeEventListener?.('change', handleMotionChange);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  ctx = null;
+});
+
+function laterSlot(course) {
+  return slotTextOf(course);
+}
+</script>

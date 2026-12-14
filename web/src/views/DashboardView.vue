@@ -30,179 +30,19 @@
 
     <!-- 已登录或持离线缓存：对标 Android DashboardScreen 的 M3E Bento 瀑布流 -->
     <template v-else>
-      <!-- 1. 顶部编辑式问候栏（命中节日彩蛋时替换左侧日期与「概览」为图片+祝福） -->
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div v-if="activeFestival" class="flex items-center gap-3.5 min-w-0">
-          <img
-            v-if="festivalImage"
-            :src="festivalImage"
-            :alt="activeFestival.title"
-            class="w-20 sm:w-22 h-auto shrink-0 rounded-2xl object-contain"
-          />
-          <div class="min-w-0">
-            <h2 class="text-[22px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--md-sys-color-on-surface)]">
-              {{ activeFestival.title }}
-            </h2>
-            <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1 leading-relaxed">
-              {{ activeFestival.subtitle }}
-            </p>
-          </div>
-        </div>
-        <div v-else>
-          <div class="text-[13px] font-semibold text-[var(--md-sys-color-primary)] tracking-wide">
-            {{ greeting }} · {{ todayDateLabel }} ({{ currentDayName }})
-          </div>
-          <h2 class="text-[28px] sm:text-[34px] leading-[1.15] font-bold tracking-[-0.025em] text-[var(--md-sys-color-on-surface)] mt-1">
-            概览
-          </h2>
-        </div>
-        <div class="flex items-center gap-2">
-          <UiButton size="sm" variant="secondary" @click="$emit('navigate', 'timetable')">
-            <template #prefix>
-              <Icon name="timetable" customClass="w-4 h-4" />
-            </template>
-            完整课表
-          </UiButton>
-        </div>
-      </div>
+      <!-- 1. 顶部风景岛：哈尔滨天文昼夜动态风景 + 问候/节日 + 同步状态 + 今日/后续课程焦点 -->
+      <DashboardScenicIsland
+        :now="now"
+        :festival="activeFestival"
+        :vacation-theme="scenicVacationTheme"
+        :plan="upcomingPlan"
+        :is-holiday="isSchoolHoliday"
+        :semester-finished="scheduleAdvance.semesterCoursesFinished"
+        :is-holiday-egg="isHolidayEgg"
+        @navigate="$emit('navigate', $event)"
+      />
 
-      <!-- 2. 全宽今日课程 Hero 焦点卡（对标 Android TodayCourseHeroCard） -->
-      <UiBentoCard
-        v-if="heroCourses.length === 0"
-        tone="surface"
-        shape="hero"
-        padding="lg"
-        interactive
-        @click="$emit('navigate', 'timetable')"
-      >
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="flex items-center gap-4 min-w-0">
-            <img
-              v-if="isHolidayEgg"
-              :src="holidayEggImage"
-              :alt="holidayEggSubtitle"
-              class="w-24 sm:w-28 h-auto shrink-0 rounded-2xl object-contain"
-            />
-            <UiOrganicIcon
-              v-else
-              icon="calendar"
-              shape="clover"
-              tone="primary"
-              size="lg"
-            />
-            <div class="min-w-0">
-              <div class="text-[17px] font-bold text-[var(--md-sys-color-on-surface)] tracking-tight">
-                {{ isHolidayEgg || isSchoolHoliday || scheduleAdvance.semesterCoursesFinished ? '假期快乐' : '今日课程已全部结束' }}
-              </div>
-              <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
-                {{
-                  isHolidayEgg
-                    ? holidayEggSubtitle
-                    : isSchoolHoliday
-                      ? '当前不在教学周内，可前往课表或成绩页核对下学期安排'
-                      : scheduleAdvance.semesterCoursesFinished
-                        ? '本学期课程已全部结束，祝你假期快乐！'
-                        : '放松一下，或提前浏览本周课表与空教室自习'
-                }}
-              </div>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0" @click.stop>
-            <UiButton size="sm" variant="secondary" @click="$emit('navigate', 'classroom')">
-              自习教室
-            </UiButton>
-            <UiButton size="sm" variant="primary" @click="$emit('navigate', 'timetable')">
-              看课表
-            </UiButton>
-          </div>
-        </div>
-      </UiBentoCard>
-
-      <UiBentoCard
-        v-else
-        tone="course"
-        shape="hero"
-        padding="lg"
-        decor-shape="soft-burst"
-        decor-position="top-right"
-        :decor-size="148"
-        :card-style="getCourseColor(heroCourses[0]).style"
-        interactive
-        @click="$emit('navigate', 'timetable')"
-      >
-        <div class="space-y-3.5">
-          <!-- 顶栏：下一节状态 + 时间胶囊 + 今日待上数量 -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full course-dot shrink-0" :style="getCourseColor(heroCourses[0]).style" />
-              <span class="text-[13px] font-bold">{{ isTomorrowHero ? '明日第一节' : '下一节' }}</span>
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-semibold num-tabular bg-current/10">
-                <Icon name="clock" customClass="w-3.5 h-3.5 opacity-80" />
-                <span>{{ heroCourses[0].customTimeText || getCombineSlotTime(heroCourses[0].sectionIndex) || heroCourses[0].sectionLabel }}</span>
-              </span>
-              <span
-                v-if="heroCourses[0].category === 'lab'"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-              >实验</span>
-              <span
-                v-else-if="heroCourses[0].category === 'custom'"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-              >自定</span>
-              <span
-                v-if="heroCourses[0].isRescheduled"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
-              >调课</span>
-            </div>
-            <span class="px-3 py-1 rounded-full text-[12px] font-semibold num-tabular bg-current/15">
-              {{ isTomorrowHero ? `明日 ${heroCourses.length} 节` : `${heroCourses.length} 节待上` }}
-            </span>
-          </div>
-
-          <!-- 课程主标题 -->
-          <div>
-            <h3 class="text-[22px] sm:text-[26px] leading-tight font-bold tracking-tight">
-              {{ heroCourses[0].courseName }}
-            </h3>
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13.5px] opacity-85 mt-2">
-              <span v-if="heroCourses[0].location" class="inline-flex items-center gap-1.5 font-medium">
-                <Icon name="map-pin" customClass="w-4 h-4 shrink-0" />
-                {{ heroCourses[0].location }}
-              </span>
-              <span v-if="heroCourses[0].teacher" class="inline-flex items-center gap-1.5">
-                <Icon name="profile" customClass="w-4 h-4 shrink-0" />
-                {{ heroCourses[0].teacher }}
-              </span>
-              <span v-if="heroCourses[0].weeks" class="text-[12.5px] opacity-75 num-tabular">
-                {{ heroCourses[0].weeks }}
-              </span>
-            </div>
-          </div>
-
-          <!-- 今日后续课程紧凑预告条 -->
-          <div v-if="heroCourses.length > 1" class="pt-3 border-t border-current/15 space-y-1.5">
-            <div
-              v-for="(later, idx) in heroCourses.slice(1, 3)"
-              :key="later.courseName + later.sectionIndex + idx"
-              class="flex items-center justify-between gap-3 text-[13px]"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-[12px] font-semibold opacity-75 num-tabular shrink-0">
-                  {{ later.customTimeText || getCombineSlotTime(later.sectionIndex) || later.sectionLabel }}
-                </span>
-                <span class="font-medium truncate">{{ later.courseName }}</span>
-              </div>
-              <span v-if="later.location" class="text-[12px] opacity-75 truncate shrink-0">
-                {{ later.location }}
-              </span>
-            </div>
-            <div v-if="heroCourses.length > 3" class="text-[12px] opacity-70 pt-0.5">
-              还有 {{ heroCourses.length - 3 }} 节课程 · 点击查看完整课表
-            </div>
-          </div>
-        </div>
-      </UiBentoCard>
-
-      <!-- 3. 核心 Bento 瀑布流网格（保留 .academic-summary-grid 响应容器查询与 2 列缩放校验） -->
+      <!-- 2. 核心 Bento 瀑布流网格（保留 .academic-summary-grid 响应容器查询与 2 列缩放校验） -->
       <UiWaterfall grid-class="academic-summary-grid" :max-cols="3">
         <!-- 卡片 1：总 GPA 仪表卡（primaryContainer + Cookie 底纹 + 波浪进度条） -->
         <UiBentoCard
@@ -594,35 +434,20 @@ import UiWavyProgress from '@/components/ui/UiWavyProgress.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiWaterfall from '@/components/ui/UiWaterfall.vue';
-import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import LoginCard from '@/components/auth/LoginCard.vue';
+import DashboardScenicIsland from '@/components/dashboard/DashboardScenicIsland.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { buildAcademicStats, computeCreditsProgress } from '@/services/academic/stats.js';
-import { getCombineSlotTime, getCourseTimeRange, hasCourseEnded } from '@/utils/periodTimes.js';
-import { getCourseColor } from '@/utils/courseColors.js';
+import { getCourseTimeRange, hasCourseEnded } from '@/utils/periodTimes.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
 import { resolveScheduleAdvance } from '@/utils/timetableDates.js';
+import { resolveDashboardUpcoming } from '@/utils/dashboardUpcoming.js';
 import { teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
-import holidayWinterImg from '@/assets/holiday-winter.webp';
-import holidaySummerImg from '@/assets/holiday-summer.webp';
-import holidayChristmasImg from '@/assets/holiday-christmas.webp';
-import holidayChristmasEveImg from '@/assets/holiday-christmas-eve.webp';
-import holidayNewYearImg from '@/assets/holiday-new-year.webp';
-import holidayEasterImg from '@/assets/holiday-easter.webp';
-import holidayHalloweenImg from '@/assets/holiday-halloween.webp';
-import holidayChuxiImg from '@/assets/holiday-chuxi.webp';
-import holidaySpringFestivalImg from '@/assets/holiday-spring-festival.webp';
-import holidayLanternFestivalImg from '@/assets/holiday-lantern-festival.webp';
-import holidayDragonBoatImg from '@/assets/holiday-dragon-boat.webp';
-import holidayMidAutumnImg from '@/assets/holiday-mid-autumn.webp';
-import holidayThanksgivingImg from '@/assets/holiday-thanksgiving.webp';
-import holidaySetsubunImg from '@/assets/holiday-setsubun.webp';
-import holidayYiPengImg from '@/assets/holiday-yi-peng.webp';
 
 defineEmits(['navigate']);
 
@@ -656,27 +481,11 @@ const creditsPercent = computed(() => {
   return Math.min(100, Math.round((earned / req) * 100));
 });
 
-const dayMap = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const now = ref(new Date());
 const clock = setInterval(() => { now.value = new Date(); }, 30_000);
 onUnmounted(() => clearInterval(clock));
 
 const currentDayIndex = computed(() => now.value.getDay() || 7);
-const currentDayName = computed(() => dayMap[now.value.getDay()]);
-const todayDateLabel = computed(() => {
-  const m = String(now.value.getMonth() + 1).padStart(2, '0');
-  const d = String(now.value.getDate()).padStart(2, '0');
-  return `${now.value.getFullYear()}-${m}-${d}`;
-});
-
-const greeting = computed(() => {
-  const h = now.value.getHours();
-  if (h >= 5 && h <= 8) return '早上好';
-  if (h >= 9 && h <= 11) return '上午好';
-  if (h >= 12 && h <= 13) return '中午好';
-  if (h >= 14 && h <= 17) return '下午好';
-  return '晚上好';
-});
 
 const todayCourses = computed(() => {
   if (isSchoolHoliday.value) return [];
@@ -717,56 +526,22 @@ const scheduleAdvance = computed(() =>
   })
 );
 
-const tomorrowCourses = computed(() => {
-  if (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) return [];
-  const targetWeek = scheduleAdvance.value.tomorrowWeek;
-  if (!targetWeek) return [];
-  const cells = buildEffectiveTimetableCells({
+const upcomingPlan = computed(() =>
+  resolveDashboardUpcoming({
     rawCells: timetableCombine.value?.cells || [],
-    week: targetWeek,
-    viewMode: 'combine',
     reschedules: timetableReschedules.value,
     customCourses: timetableCustomCourses.value,
     cancelledCourses: timetableCancelledCourses.value,
     exams: exams.value,
-    weekForDate: teachingWeekOn
-  });
-  return cells
-    .filter(
-      c =>
-        !c.isMovedOut &&
-        !c.isCancelled &&
-        c.day === scheduleAdvance.value.tomorrowDay &&
-        isCourseActiveInWeek(c, targetWeek)
-    )
-    .toSorted((a, b) => {
-      const ta = getCourseTimeRange(a, 'combine')?.startMinutes ?? a.sectionIndex * 100;
-      const tb = getCourseTimeRange(b, 'combine')?.startMinutes ?? b.sectionIndex * 100;
-      return ta - tb;
-    });
-});
-
-const isTomorrowHero = computed(() => todayCourses.value.length === 0 && tomorrowCourses.value.length > 0);
-const heroCourses = computed(() => (todayCourses.value.length > 0 ? todayCourses.value : tomorrowCourses.value));
-const activeFestival = computed(() => scheduleAdvance.value.activeFestival);
-const FESTIVAL_IMAGES = {
-  new_year: holidayNewYearImg,
-  chuxi: holidayChuxiImg,
-  spring_festival: holidaySpringFestivalImg,
-  lantern_festival: holidayLanternFestivalImg,
-  easter: holidayEasterImg,
-  dragon_boat: holidayDragonBoatImg,
-  mid_autumn: holidayMidAutumnImg,
-  halloween: holidayHalloweenImg,
-  yi_peng: holidayYiPengImg,
-  thanksgiving: holidayThanksgivingImg,
-  setsubun: holidaySetsubunImg,
-  christmas_eve: holidayChristmasEveImg,
-  christmas: holidayChristmasImg
-};
-const festivalImage = computed(() =>
-  activeFestival.value ? FESTIVAL_IMAGES[activeFestival.value.id] || '' : ''
+    currentWeek: currentWeek.value,
+    semesterTeachingWeeks: semesterTeachingWeeks.value,
+    now: now.value,
+    weekForDate: teachingWeekOn,
+    advance: scheduleAdvance.value
+  })
 );
+
+const activeFestival = computed(() => scheduleAdvance.value.activeFestival);
 
 const hasTimetableData = computed(() =>
   (timetableCombine.value?.cells?.length || 0) > 0 ||
@@ -775,16 +550,18 @@ const hasTimetableData = computed(() =>
 );
 const isHolidayEgg = computed(() =>
   hasTimetableData.value &&
-  heroCourses.value.length === 0 &&
+  !upcomingPlan.value &&
   (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) &&
   upcomingExams.value.length === 0
 );
-const holidayEggImage = computed(() =>
-  scheduleAdvance.value.holidaySeason === 'winter' ? holidayWinterImg : holidaySummerImg
-);
-const holidayEggSubtitle = computed(() =>
-  scheduleAdvance.value.holidaySeason === 'winter' ? '去享受寒假吧' : '去享受暑假吧'
-);
+
+const scenicVacationTheme = computed(() => {
+  if (activeFestival.value) return '';
+  const finished = isSchoolHoliday.value ||
+    (hasTimetableData.value && scheduleAdvance.value.semesterCoursesFinished);
+  if (!finished || scheduleAdvance.value.hasUpcomingExams) return '';
+  return scheduleAdvance.value.holidaySeason;
+});
 
 function isUpcomingExam(exam) {
   if (!exam.time) return true;
