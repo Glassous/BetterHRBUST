@@ -263,6 +263,7 @@ type State struct {
 	// 外壳导航与抽屉
 	Router             *ui.Router
 	NavID              string
+	NavRevealPending   bool
 	SidebarExpanded    bool
 	AISheetOpen        bool
 	AISheetWidth       float32
@@ -890,6 +891,9 @@ func (s *State) Navigate(navID string) {
 		if navID == "login" {
 			s.Guide = GuideState{}
 		}
+	}
+	if s.NavID != navID {
+		s.NavRevealPending = true
 	}
 	s.NavID = navID
 	if s.Router.Path() != route {
