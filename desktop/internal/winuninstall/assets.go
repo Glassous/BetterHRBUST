@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package winuninstall
 
 import (
 	_ "embed"
@@ -15,26 +15,12 @@ var wavingPNG []byte
 //go:embed assets/uninstall-teary.png
 var tearyPNG []byte
 
-//go:embed assets/uninstall-icon.png
-var iconPNG []byte
-
 var (
 	wavingOnce sync.Once
 	wavingBmp  *ui.Bitmap
 	tearyOnce  sync.Once
 	tearyBmp   *ui.Bitmap
-	iconOnce   sync.Once
-	iconBmp    *ui.Bitmap
 )
-
-func iconBitmap() *ui.Bitmap {
-	iconOnce.Do(func() {
-		if bmp, err := ui.DecodeBitmap(iconPNG); err == nil {
-			iconBmp = bmp
-		}
-	})
-	return iconBmp
-}
 
 func wavingBitmap() *ui.Bitmap {
 	wavingOnce.Do(func() {

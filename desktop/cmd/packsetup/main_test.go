@@ -24,7 +24,7 @@ func TestInstall(t *testing.T) {
 				return path
 			}
 			exe := filepath.Join(dir, "setup.exe")
-			if err := pack(exe, write("stub"), []string{write("gui"), write("terminal"), write("uninstall")}); err != nil {
+			if err := pack(exe, write("stub"), write("gui"), write("terminal")); err != nil {
 				t.Fatal(err)
 			}
 			p, err := setupzip.Open(exe)
@@ -32,13 +32,30 @@ func TestInstall(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer p.Close()
-			if p.TotalSize(true) != 20 || p.TotalSize(false) != 12 {
+			if err := p.Verify(); err != nil {
+				t.Fatal(err)
+			}
+			const installed = int64(len("stub") + 24 + len("gui"))
+			if p.TotalSize(true) != installed+int64(len("terminal")) || p.TotalSize(false) != installed {
 				t.Fatal("wrong disk estimate")
 			}
 			for _, name := range []string{"BetterHRBUST.exe", "Uninstall.exe"} {
 				if err := p.Extract(name, dir); err != nil {
 					t.Fatal(err)
 				}
+			}
+			uninstall := filepath.Join(dir, setupzip.Uninstaller)
+			u, err := setupzip.Open(uninstall)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u.Close()
+			if !u.IsUninstaller() || p.IsUninstaller() {
+				t.Fatal("incorrect maintenance role")
+			}
+			data, err := os.ReadFile(uninstall)
+			if err != nil || len(data) != 4+24 || string(data[:4]) != "stub" {
+				t.Fatalf("wrong executable prefix: %v", err)
 			}
 			for _, pair := range [][2]bool{{true, true}, {true, false}, {false, true}, {false, false}} {
 				if err := p.InstallTerminals(dir, pair[0], pair[1]); err != nil {

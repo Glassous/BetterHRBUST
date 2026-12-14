@@ -90,27 +90,7 @@ if ($SkipInstaller) {
 }
 
 try {
-    Write-Host "==> 使用 mygo + mygo-md3e 构建图形卸载程序 Uninstall.exe"
-    Push-Location $DesktopDir
-    try {
-        $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
-        go tool mygo build `
-            -platform "windows/$Arch" `
-            -skip-installer `
-            -skip-dmg `
-            -version "$PackageVersion" `
-            packaging/windows/uninstall
-        if ($LASTEXITCODE -ne 0) { throw "Uninstall.exe 构建失败" }
-    } finally {
-        Remove-Item Env:MYGO_LDFLAGS -ErrorAction SilentlyContinue
-        Pop-Location
-    }
-
-    $RawUninstall = Join-Path $DesktopDir "dist\uninstall\windows-$Arch\BetterHRBUST Uninstall.exe"
-    if (-not (Test-Path $RawUninstall)) {
-        throw "未找到卸载程序输出：$RawUninstall"
-    }
-    Write-Host "==> 使用 mygo + mygo-md3e 构建图形安装程序"
+    Write-Host "==> 使用 mygo + mygo-md3e 构建共用安装与卸载界面的维护程序"
     Push-Location $DesktopDir
     try {
         $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
@@ -134,12 +114,11 @@ try {
     $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-setup.exe"
     Push-Location $DesktopDir
     try {
-        go run ./cmd/packsetup $SetupExe $RawSetup $DesktopExe $CliExe $RawUninstall
+        go run ./cmd/packsetup $SetupExe $RawSetup $DesktopExe $CliExe
         if ($LASTEXITCODE -ne 0) { throw "安装负载打包失败" }
     } finally {
         Pop-Location
     }
 } finally {
     Remove-Item (Join-Path $DesktopDir "dist\winsetup") -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item (Join-Path $DesktopDir "dist\uninstall") -Recurse -Force -ErrorAction SilentlyContinue
 }

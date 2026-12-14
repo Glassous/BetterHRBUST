@@ -4,7 +4,6 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/binary"
 	"hash/crc32"
 	"io"
 	"log"
@@ -17,10 +16,10 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 6 {
-		log.Fatal("usage: packsetup output.exe setup.exe desktop.exe terminal.exe uninstall.exe")
+	if len(os.Args) != 5 {
+		log.Fatal("usage: packsetup output.exe setup.exe desktop.exe terminal.exe")
 	}
-	if err := pack(os.Args[1], os.Args[2], os.Args[3:]); err != nil {
+	if err := pack(os.Args[1], os.Args[2], os.Args[3], os.Args[4]); err != nil {
 		log.Fatal(err)
 	}
 	p, err := setupzip.Open(os.Args[1])
@@ -33,7 +32,7 @@ func main() {
 	}
 }
 
-func pack(path, base string, files []string) (err error) {
+func pack(path, base string, desktop, terminal string) (err error) {
 	out, err := os.Create(path)
 	if err != nil {
 		return err
@@ -53,12 +52,12 @@ func pack(path, base string, files []string) (err error) {
 		return err
 	}
 	z := zip.NewWriter(out)
-	for i, name := range []string{"BetterHRBUST.exe", "Terminal.exe", "Uninstall.exe"} {
-		f, err := os.Open(files[i])
+	for _, item := range []struct{ name, path string }{{"BetterHRBUST.exe", desktop}, {"Terminal.exe", terminal}} {
+		f, err := os.Open(item.path)
 		if err != nil {
 			return err
 		}
-		err = add(z, name, f)
+		err = add(z, item.name, f)
 		f.Close()
 		if err != nil {
 			z.Close()
@@ -72,9 +71,7 @@ func pack(path, base string, files []string) (err error) {
 	if err != nil {
 		return err
 	}
-	trailer := binary.LittleEndian.AppendUint64([]byte("BHRBZIP1"), uint64(offset))
-	trailer = binary.LittleEndian.AppendUint64(trailer, uint64(end-offset))
-	_, err = out.Write(trailer)
+	_, err = out.Write(setupzip.InstallerTrailer(offset, end-offset))
 	return err
 }
 

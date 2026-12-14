@@ -68,11 +68,10 @@ type State struct {
 	ErrText    string
 	WarnText   string
 
-	payload    *setupzip.Payload
-	payloadErr error
+	payload *setupzip.Payload
 }
 
-func newState(scope wininstall.Scope, payload *setupzip.Payload, payloadErr error) *State {
+func newState(scope wininstall.Scope, payload *setupzip.Payload) *State {
 	s := &State{
 		Theme:         apptheme.BuildTheme(false, false),
 		Scope:         scope.Normalize(),
@@ -81,7 +80,6 @@ func newState(scope wininstall.Scope, payload *setupzip.Payload, payloadErr erro
 		AddPath:       true,
 		LaunchAfter:   true,
 		payload:       payload,
-		payloadErr:    payloadErr,
 		Existing:      wininstall.ExistingInstall(),
 		Legacy:        wininstall.DetectLegacy(),
 	}
@@ -178,10 +176,6 @@ func (s *State) next() {
 	case pageScope:
 		if err := s.normalizeDir(); err != nil {
 			s.ErrText = err.Error()
-			return
-		}
-		if s.payloadErr != nil {
-			s.ErrText = s.payloadErr.Error()
 			return
 		}
 		s.ErrText = ""

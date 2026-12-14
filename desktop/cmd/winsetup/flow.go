@@ -52,7 +52,7 @@ func (p installPlan) ops(payload *setupzip.Payload, warn *string) []installOp {
 		return payload.InstallTerminals(p.Dir, p.CLI, p.TUI)
 	}})
 	ops = append(ops, installOp{Title: "写入卸载程序", Run: func() error {
-		return payload.Extract("Uninstall.exe", p.Dir)
+		return payload.Extract(setupzip.Uninstaller, p.Dir)
 	}})
 	ops = append(ops, installOp{Title: "创建快捷方式", Run: func() error {
 		return wininstall.CreateShortcuts(p.Scope, p.Dir, p.DesktopShortcut)
@@ -99,9 +99,6 @@ func (s *State) startInstall() {
 	}
 	if s.payload == nil {
 		s.ErrText = "安装包不完整，无法继续。"
-		if s.payloadErr != nil {
-			s.ErrText = s.payloadErr.Error()
-		}
 		return
 	}
 	plan := installPlan{

@@ -1,59 +1,52 @@
 //go:build windows
 
-// winuninst 是 BetterHRBUST 的图形卸载程序：使用 mygo 与 mygo-md3e 绘制，
+// Package winuninstall 是 BetterHRBUST 的图形卸载程序：使用 mygo 与 mygo-md3e 绘制，
 // 只保留确认、进度与结果三类必要信息，并内置两张卸载专属插画。
-package main
+package winuninstall
 
 import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	apptheme "github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
 )
 
-// version 由构建脚本通过 -ldflags -X main.version 注入。
-var version = "dev"
-
-func hasSwitch(names ...string) bool {
-	for _, arg := range os.Args[1:] {
-		for _, name := range names {
-			if strings.EqualFold(arg, name) {
-				return true
-			}
+// Run 仅由已验证的 Uninstall.exe 调用，安装器和卸载器共享提权入口。
+func Run(version, exe string, quiet, clearData bool) {
+	info := wininstall.ExistingInstall()
+	dir := filepath.Dir(exe)
+	scope := wininstall.ScopeUser
+	// An uninstaller copied out of its installation must never clean another directory.
+	if info != nil {
+		if !wininstall.SamePath(dir, info.Dir) {
+			invalidLocation(quiet)
+			return
 		}
-	}
-	return false
-}
-
-func main() {
-	quiet := hasSwitch("/S", "--silent")
-
-	if !wininstall.IsElevated() {
-		if err := wininstall.RelaunchElevated(); err != nil {
-			if quiet {
-				os.Exit(1)
-			}
-			wininstall.MessageBoxError("需要管理员权限才能卸载 BetterHRBUST。", "BetterHRBUST 卸载程序")
-		}
+		scope = info.Scope.Normalize()
+	} else if st, err := os.Stat(filepath.Join(dir, wininstall.AppName+".exe")); err != nil || !st.Mode().IsRegular() {
+		invalidLocation(quiet)
 		return
 	}
-
+	state := &State{Dir: dir, Scope: scope, ClearData: quiet && clearData}
 	if quiet {
-		os.Exit(runSilent())
+		if err := state.runUninstall(nil); err != nil {
+			os.Exit(1)
+		}
+		wininstall.ScheduleRemoveDir(dir)
+		return
 	}
-
+	state.Theme = apptheme.BuildTheme(false, false)
 	mygo.App.SetName("BetterHRBUST 卸载程序")
 	mygo.App.SetVersion(version)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-
-	state := newState()
 
 	mygo.App.WhenReady(func() {
 		bg := state.Theme.Colors.Surface
@@ -85,4 +78,11 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func invalidLocation(quiet bool) {
+	if !quiet {
+		wininstall.MessageBoxError("请从 BetterHRBUST 安装目录启动卸载程序。", "BetterHRBUST 卸载程序")
+	}
+	os.Exit(1)
 }

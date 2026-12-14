@@ -71,7 +71,7 @@ func TestGuideWalkthrough(t *testing.T) {
 				click("下一步")
 			}
 		}
-		if s.Guide.Active || !s.Guide.Celebration.IsZero() || s.NavID != "settings" || s.ClearCacheConfirmOpen {
+		if s.Guide.Active || s.Guide.CelebrationAtlas != nil || !s.Guide.Celebration.IsZero() || s.NavID != "settings" || s.ClearCacheConfirmOpen {
 			t.Fatal("wrong replay finish")
 		}
 	}
@@ -89,13 +89,13 @@ func TestGuideAnimationEnds(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(900 * time.Millisecond)
-	if !tt.HasText("准备好啦！") || s.NavID != "dashboard" {
+	if s.Guide.CelebrationAtlas == nil || !tt.HasText("准备好啦！") || s.NavID != "dashboard" {
 		t.Fatal("missing celebration")
 	}
 	tt.Image()
 	tt.Advance(4 * time.Second)
 	tt.Frame()
-	if !s.Guide.Celebration.IsZero() {
+	if !s.Guide.Celebration.IsZero() || s.Guide.CelebrationAtlas != nil {
 		t.Fatal("celebration did not finish")
 	}
 }

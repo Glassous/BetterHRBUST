@@ -39,10 +39,6 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 		s.Timetable.SelectedDay = today.Weekday()
 	}
 
-	cells, unarranged := s.EffectiveWeekCells(s.Timetable.Week, s.Timetable.BaseMode, s.Timetable.ActiveOnly)
-	// 对齐上游 6f59b53：将所选教学周内的考试安排投影入课表网格与当日日程
-	cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
-
 	adv := s.ScheduleAdvance()
 	rawTable := s.Snapshot.Timetable(s.Timetable.BaseMode)
 	hasTableData := len(rawTable.Cells) > 0 || len(rawTable.Unarranged) > 0 || len(s.Snapshot.CustomCourses()) > 0
@@ -52,9 +48,11 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 		if isHolidayEgg && !s.Timetable.ShowSemesterTimetable {
 			guideArea := theme.TonalSurfaceCard(c.Key("tt-holiday-egg-card"), func() {
 				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
-					bmp := assets.HolidaySummerBitmap()
+					var bmp *ui.Bitmap
 					if adv.HolidaySeason == "winter" {
 						bmp = assets.HolidayWinterBitmap()
+					} else {
+						bmp = assets.HolidaySummerBitmap()
 					}
 					if bmp != nil {
 						md3e.Image(c.Key("tt-holiday-egg-img"), bmp, md3e.ImageOptions{
@@ -92,6 +90,10 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 			guideAnchor(c, s, "week", guideArea)
 			return
 		}
+		cells, unarranged := s.EffectiveWeekCells(s.Timetable.Week, s.Timetable.BaseMode, s.Timetable.ActiveOnly)
+		// 对齐上游 6f59b53：将所选教学周内的考试安排投影入课表网格与当日日程
+		cells = append(cells, buildExamTimetableCells(s.Snapshot.Exams(), s.Timetable.Week, s.Timetable.BaseMode)...)
+
 		// 顶部标题与周次/模式工具栏 + 课表操作区（收整为统一卡片层级）
 		guideArea := theme.TonalSurfaceCard(c.Key("tt-toolbar-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {

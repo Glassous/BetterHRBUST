@@ -8,6 +8,6 @@
   "icon": "../../../resources/icon.png",
   "out": "../../../dist/winsetup",
   "windows": {
-    "displayName": "BetterHRBUST 安装程序"
+    "displayName": "BetterHRBUST 安装与卸载程序"
   }
 }

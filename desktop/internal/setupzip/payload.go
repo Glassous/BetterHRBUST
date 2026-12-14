@@ -2,6 +2,7 @@ package setupzip
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -12,15 +13,28 @@ import (
 )
 
 const (
-	payloadMagic  = "BHRBZIP1"
+	payloadMagic  = "BHRBZIP2"
+	removeMagic   = "BHRBREM2"
+	Uninstaller   = "Uninstall.exe"
 	payloadSuffix = 24 // magic(8) + offset(8) + size(8)
 )
 
-// Payload 是追加在安装程序自身末尾的 zip 负载，内含三个程序与卸载器。
+// Both roles share the same executable prefix. The installer carries a ZIP
+// after the prefix. Only the installed uninstaller has a removal trailer.
 type Payload struct {
-	file *os.File
-	zip  *zip.Reader
+	file   *os.File
+	prefix int64
+	zip    *zip.Reader
 }
+
+func trailer(magic string, offset, size int64) []byte {
+	data := binary.LittleEndian.AppendUint64([]byte(magic), uint64(offset))
+	return binary.LittleEndian.AppendUint64(data, uint64(size))
+}
+
+func InstallerTrailer(offset, size int64) []byte { return trailer(payloadMagic, offset, size) }
+
+func (p *Payload) IsUninstaller() bool { return p != nil && p.zip == nil }
 
 func Open(exe string) (*Payload, error) {
 	f, err := os.Open(exe)
@@ -41,12 +55,16 @@ func Open(exe string) (*Payload, error) {
 		f.Close()
 		return nil, err
 	}
+	offset := int64(binary.LittleEndian.Uint64(trailer[8:16]))
+	size := int64(binary.LittleEndian.Uint64(trailer[16:24]))
+	if string(trailer[:8]) == removeMagic && size == 0 && offset > 0 &&
+		offset == st.Size()-payloadSuffix && strings.EqualFold(filepath.Base(exe), Uninstaller) {
+		return &Payload{file: f, prefix: offset}, nil
+	}
 	if string(trailer[:8]) != payloadMagic {
 		f.Close()
 		return nil, errors.New("安装包不完整：未找到内置负载")
 	}
-	offset := int64(binary.LittleEndian.Uint64(trailer[8:16]))
-	size := int64(binary.LittleEndian.Uint64(trailer[16:24]))
 	if offset <= 0 || size <= 0 || offset > st.Size()-payloadSuffix || size != st.Size()-payloadSuffix-offset {
 		f.Close()
 		return nil, errors.New("安装包已损坏：内置负载长度异常")
@@ -56,7 +74,7 @@ func Open(exe string) (*Payload, error) {
 		f.Close()
 		return nil, err
 	}
-	return &Payload{file: f, zip: zr}, nil
+	return &Payload{file: f, prefix: offset, zip: zr}, nil
 }
 
 // Close 释放安装包文件句柄。
@@ -68,10 +86,10 @@ func (p *Payload) Close() {
 
 // TotalSize 返回负载解压后的总字节数，用于展示磁盘占用。
 func (p *Payload) TotalSize(terminal bool) int64 {
-	if p == nil {
+	if p == nil || p.zip == nil {
 		return 0
 	}
-	var total int64
+	total := p.prefix + payloadSuffix
 	for _, f := range p.zip.File {
 		if !terminal && f.Name == "Terminal.exe" {
 			continue
@@ -83,7 +101,7 @@ func (p *Payload) TotalSize(terminal bool) int64 {
 
 // entry 按文件名（忽略 zip 内的目录前缀）查找负载条目。
 func (p *Payload) entry(name string) *zip.File {
-	if p == nil {
+	if p == nil || p.zip == nil {
 		return nil
 	}
 	for _, f := range p.zip.File {
@@ -96,6 +114,15 @@ func (p *Payload) entry(name string) *zip.File {
 
 // Extract 将指定条目写入目录 dir。
 func (p *Payload) Extract(name, dir string) error {
+	if p == nil || p.IsUninstaller() {
+		return errors.New("缺少安装负载")
+	}
+	if name == Uninstaller {
+		// Copy only the executable, never the ZIP or the installer's trailer.
+		prefix := io.NewSectionReader(p.file, 0, p.prefix)
+		role := bytes.NewReader(trailer(removeMagic, p.prefix, 0))
+		return writeFile(dir, name, io.MultiReader(prefix, role))
+	}
 	source := name
 	if name == "BetterHRBUSTCLI.exe" || name == "BetterHRBUSTTUI.exe" {
 		source = "Terminal.exe"
@@ -104,14 +131,18 @@ func (p *Payload) Extract(name, dir string) error {
 	if f == nil {
 		return errors.New("安装包缺少文件：" + name)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	rc, err := f.Open()
 	if err != nil {
 		return err
 	}
 	defer rc.Close()
+	return writeFile(dir, name, rc)
+}
+
+func writeFile(dir, name string, rc io.Reader) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
 
 	dst := filepath.Join(dir, name)
 	out, err := os.CreateTemp(dir, ".betterhrbust-*.new")
@@ -170,7 +201,7 @@ func (p *Payload) InstallTerminals(dir string, cli, tui bool) error {
 
 // Verify runs at build time, using the installer's own decoder and ZIP CRC checks.
 func (p *Payload) Verify() error {
-	for _, name := range []string{"BetterHRBUST.exe", "Terminal.exe", "Uninstall.exe"} {
+	for _, name := range []string{"BetterHRBUST.exe", "Terminal.exe"} {
 		f := p.entry(name)
 		if f == nil || f.UncompressedSize64 == 0 {
 			return errors.New("安装包缺少文件：" + name)

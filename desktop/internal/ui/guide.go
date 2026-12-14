@@ -194,6 +194,7 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 				if btn("next", label, md3e.ButtonOptions{Variant: md3e.ButtonFilled}) {
 					s.MoveGuide(1)
 					if last && !reduced {
+						s.Guide.CelebrationAtlas = assets.DecodeGuideAtlas()
 						s.Guide.Celebration = c.Now()
 					}
 				}
@@ -203,11 +204,13 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 }
 
 // The atlas keeps the 53 poses and exposure times of the mobile celebration.
-// Decode only on the first animated finish. Reduced motion skips it altogether.
+// Each animated finish owns its atlas. Reduced motion skips decoding.
 func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
+	atlas := s.Guide.CelebrationAtlas
 	ms := c.Now().Sub(s.Guide.Celebration).Milliseconds()
 	if reduced || ms >= 3800 {
 		s.Guide.Celebration = time.Time{}
+		s.Guide.CelebrationAtlas = nil
 		return
 	}
 	c.AnimationFrame()
@@ -234,7 +237,7 @@ func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 					p.Fill(ui.Rect{X: x - 1, Y: y - 5, W: 2, H: 10}, ink, 1)
 					p.Fill(ui.Rect{X: x - 4, Y: y - 1, W: 8, H: 2}, ink, 1)
 				}
-				if atlas := assets.GuideBitmap(); atlas != nil {
+				if atlas != nil {
 					p.ImageRegion(atlas, ui.Rect{X: float32(frame%8) * 256, Y: float32(frame/8) * 256, W: 256, H: 256}, r, ui.ImageOptions{})
 				}
 			})
@@ -244,5 +247,6 @@ func guideFinish(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 	})
 	if veil.Clicked() || c.Shortcut(0, ui.KeyEscape) {
 		s.Guide.Celebration = time.Time{}
+		s.Guide.CelebrationAtlas = nil
 	}
 }
