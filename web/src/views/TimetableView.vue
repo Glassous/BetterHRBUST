@@ -774,6 +774,25 @@ const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth < 76
 const layoutMode = ref(isNarrowViewport ? 'day' : 'week'); // 'day' | 'week'
 const mobileLayout = layoutMode;
 
+const activeTimetable = computed(() =>
+  viewMode.value === 'combine' ? timetableCombine.value : timetableBase.value
+);
+const rawCourses = computed(() => activeTimetable.value.cells || []);
+const courses = computed(() =>
+  buildEffectiveTimetableCells({
+    rawCells: rawCourses.value,
+    week: selectedWeek.value,
+    viewMode: viewMode.value,
+    reschedules: timetableReschedules.value,
+    customCourses: timetableCustomCourses.value,
+    cancelledCourses: timetableCancelledCourses.value,
+    exams: exams.value,
+    weekForDate: teachingWeekOn
+  })
+);
+const unarrangedCourses = computed(() => activeTimetable.value.unarranged || []);
+const loading = computed(() => syncing.value && activeTimetable.value.cells.length === 0);
+
 const scheduleAdvance = computed(() =>
   resolveScheduleAdvance({
     rawCells: timetableCombine.value?.cells || [],
@@ -821,26 +840,6 @@ watch(
   },
   { immediate: true }
 );
-
-const loading = computed(() => syncing.value && activeTimetable.value.cells.length === 0);
-
-const activeTimetable = computed(() =>
-  viewMode.value === 'combine' ? timetableCombine.value : timetableBase.value
-);
-const rawCourses = computed(() => activeTimetable.value.cells || []);
-const courses = computed(() =>
-  buildEffectiveTimetableCells({
-    rawCells: rawCourses.value,
-    week: selectedWeek.value,
-    viewMode: viewMode.value,
-    reschedules: timetableReschedules.value,
-    customCourses: timetableCustomCourses.value,
-    cancelledCourses: timetableCancelledCourses.value,
-    exams: exams.value,
-    weekForDate: teachingWeekOn
-  })
-);
-const unarrangedCourses = computed(() => activeTimetable.value.unarranged || []);
 
 /**
  * 课表单元格不含学分：用「课程名 + 课序号」关联本学期课程列表（currcourse.jsdo）。
