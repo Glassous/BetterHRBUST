@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"time"
@@ -66,6 +67,37 @@ const (
 
 var sidebarEase = ui.CubicBezier(0.2, 0, 0, 1)
 
+// 每个导航项在导航内容列中的 y (相对底部的距离)，t 为侧栏展开进度
+func navItemTops(t float32) []float32 {
+	tops := make([]float32, 0, 15)
+	y := float32(0)
+	for gi, g := range sidebarNavGroups {
+		if gi > 0 {
+			y += 10 * t
+		}
+		y += 24*t + 2*t // 组标题以及组内顶部间距
+		for range g.items {
+			tops = append(tops, y)
+			y += 48
+		}
+	}
+	return tops
+}
+
+// 标号序列
+func navFlatIndex(id string) int {
+	i := 0
+	for _, g := range sidebarNavGroups {
+		for _, it := range g.items {
+			if it.id == id {
+				return i
+			}
+			i++
+		}
+	}
+	return -1
+}
+
 func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	root := ui.Column(c.Key("main-nav-sidebar")).
@@ -97,6 +129,36 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 		navPad := 14 - 2*t
 		ui.Scroll(c.Key("sidebar-nav-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(0, navPad, 16, navPad).Children(func() {
+				// 胶囊与 hover 底都画在这一层：hover 的 z 低于胶囊，胶囊滑过时压住 hover，
+				// 不会被途经项的 hover 色盖住。
+				tops := navItemTops(t)
+				activeFlat := navFlatIndex(s.NavID)
+				hoverFlat := -1
+				if activeFlat >= 0 {
+					pos := root.AnimateTo("nav-pill-index", float32(activeFlat),
+						ui.Animation{Duration: 350 * time.Millisecond, Ease: sidebarEase})
+					i := int(math.Floor(float64(pos)))
+					if i < 0 {
+						i = 0
+					}
+					if i > len(tops)-1 {
+						i = len(tops) - 1
+					}
+					y := tops[i]
+					if i+1 < len(tops) {
+						y += (tops[i+1] - tops[i]) * (pos - float32(i))
+					}
+
+					ui.Box(c.Key("sidebar-nav-pill")).
+						Absolute().
+						Top(y).
+						Left(navPad).
+						Right(navPad).
+						Height(48).
+						Radius(999).
+						Background(cs.PrimaryContainer).
+						ZIndex(-1)
+				}
 				for gi := range sidebarNavGroups {
 					g := &sidebarNavGroups[gi]
 					group := ui.Column(c.Key("sidebar-group-" + g.label)).FillWidth().MinWidth(0)
@@ -121,10 +183,23 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 							})
 						ui.Column(c).FillWidth().MinWidth(0).Padding(2*t, 0, 0, 0).Children(func() {
 							for ii := range g.items {
-								buildSidebarItem(c, s, cs, g.items[ii], t, fade)
+								if buildSidebarItem(c, s, cs, g.items[ii], t, fade) {
+									hoverFlat = navFlatIndex(g.items[ii].id)
+								}
 							}
 						})
 					})
+				}
+				if hoverFlat >= 0 && hoverFlat != activeFlat {
+					ui.Box(c.Key("sidebar-nav-hover")).
+						Absolute().
+						Top(tops[hoverFlat]).
+						Left(navPad).
+						Right(navPad).
+						Height(48).
+						Radius(999).
+						Background(cs.SurfaceContainerHigh).
+						ZIndex(-2)
 				}
 			})
 		})
@@ -182,7 +257,8 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 	})
 }
 
-func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade float32) {
+// buildSidebarItem 返回该项是否需要 hover 底色；底色由 buildSidebar 的背景层统一绘制。
+func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade float32) bool {
 	active := s.NavID == item.id
 	row := ui.ButtonBase(c.Key("sidebar-nav-" + item.id)).
 		FillWidth().
@@ -195,12 +271,6 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 
 	guideAnchor(c, s, "nav-"+item.id, row)
 	hovered := row.Hovered()
-	switch {
-	case active:
-		row.Background(cs.PrimaryContainer)
-	case hovered:
-		row.Background(cs.SurfaceContainerHigh)
-	}
 	if row.Pressed() {
 		row.Scale(0.98, 0.98).TransformOrigin(0.5, 0.5)
 	}
@@ -217,6 +287,14 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 		fg = cs.OnPrimaryContainer
 	} else if hovered {
 		fg = cs.OnSurface
+	}
+
+	// 侧边栏滚动动画
+	if active && s.NavRevealPending {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{
+			Animation: &ui.Animation{Duration: 300 * time.Millisecond, Ease: sidebarEase},
+		})
+		s.NavRevealPending = false
 	}
 
 	row.Children(func() {
@@ -259,6 +337,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 	if row.Clicked() {
 		s.Navigate(item.id)
 	}
+	return hovered && !active
 }
 
 func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade float32) {
