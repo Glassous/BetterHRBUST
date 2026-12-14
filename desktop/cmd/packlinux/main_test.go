@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ulikunitz/xz"
 )
 
 func TestPackLinuxProducesTarballDebAndRPM(t *testing.T) {
@@ -97,7 +99,7 @@ func TestPackLinuxProducesTarballDebAndRPM(t *testing.T) {
 	if !strings.Contains(ctl, "Package: betterhrbust-cli\n") || !strings.Contains(ctl, "Replaces: better-hrbust") || strings.Contains(ctl, "webkit") {
 		t.Fatalf("CLI control 内容异常：\n%s", ctl)
 	}
-	dataFiles := readDebMemberTar(t, cliDeb, "data.tar.gz")
+	dataFiles := readDebMemberTar(t, cliDeb, "data.tar.xz")
 	if _, ok := dataFiles["./usr/bin/BetterHRBUSTCLI"]; !ok {
 		t.Fatalf("CLI deb 缺少 /usr/bin/BetterHRBUSTCLI：%v", dataFiles)
 	}
@@ -123,11 +125,17 @@ func readDebMemberTar(t *testing.T, deb []byte, targetName string) map[string]st
 			pos++
 		}
 		if name == targetName {
-			gz, err := gzip.NewReader(bytes.NewReader(payload))
+			var stream io.Reader
+			var err error
+			if strings.HasSuffix(name, ".xz") {
+				stream, err = xz.NewReader(bytes.NewReader(payload))
+			} else {
+				stream, err = gzip.NewReader(bytes.NewReader(payload))
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			tr := tar.NewReader(gz)
+			tr := tar.NewReader(stream)
 			out := map[string]string{}
 			for {
 				h, err := tr.Next()
@@ -148,4 +156,30 @@ func readDebMemberTar(t *testing.T, deb []byte, targetName string) map[string]st
 	}
 	t.Fatalf("在 deb 中未找到成员 %s", targetName)
 	return nil
+}
+
+func TestSharedTerminalArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.tar.gz")
+	bin := filePayload{data: []byte("terminal"), mode: 0755}
+	if err := writeTarball(path, map[string]filePayload{"BetterHRBUSTCLI": bin, "BetterHRBUSTTUI": bin}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	if _, err := tr.Next(); err != nil {
+		t.Fatal(err)
+	}
+	h, err := tr.Next()
+	if err != nil || h.Typeflag != tar.TypeLink || h.Linkname != "BetterHRBUSTCLI" || h.Name != "BetterHRBUSTTUI" {
+		t.Fatalf("unexpected link %v: %v", h, err)
+	}
 }

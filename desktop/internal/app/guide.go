@@ -31,6 +31,8 @@ type GuideState struct {
 	Index                  int
 	Target                 ui.Rect
 	Started, Celebration   time.Time
+	// Hold the decoded atlas only for the duration of the celebration.
+	CelebrationAtlas *ui.Bitmap
 }
 
 func (s *State) RestoreGuide(afterLogin bool) {

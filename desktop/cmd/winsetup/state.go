@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 	apptheme "github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
 )
@@ -67,12 +68,10 @@ type State struct {
 	ErrText    string
 	WarnText   string
 
-	payload    *payload
-	payloadErr error
-	DiskSize   int64
+	payload *setupzip.Payload
 }
 
-func newState(scope wininstall.Scope, payload *payload, payloadErr error) *State {
+func newState(scope wininstall.Scope, payload *setupzip.Payload) *State {
 	s := &State{
 		Theme:         apptheme.BuildTheme(false, false),
 		Scope:         scope.Normalize(),
@@ -81,7 +80,6 @@ func newState(scope wininstall.Scope, payload *payload, payloadErr error) *State
 		AddPath:       true,
 		LaunchAfter:   true,
 		payload:       payload,
-		payloadErr:    payloadErr,
 		Existing:      wininstall.ExistingInstall(),
 		Legacy:        wininstall.DetectLegacy(),
 	}
@@ -91,9 +89,6 @@ func newState(scope wininstall.Scope, payload *payload, payloadErr error) *State
 	}
 	if strings.TrimSpace(s.Dir) == "" {
 		s.Dir = wininstall.DefaultDir(s.Scope)
-	}
-	if payload != nil {
-		s.DiskSize = payload.totalSize()
 	}
 	return s
 }
@@ -183,10 +178,6 @@ func (s *State) next() {
 			s.ErrText = err.Error()
 			return
 		}
-		if s.payloadErr != nil {
-			s.ErrText = s.payloadErr.Error()
-			return
-		}
 		s.ErrText = ""
 		s.Page = pageComponents
 		s.Scroll.Y = 0
@@ -247,10 +238,11 @@ func (s *State) primaryLabel() string {
 }
 
 func (s *State) diskText() string {
-	if s.DiskSize <= 0 {
+	size := s.payload.TotalSize(s.ComponentsCLI || s.ComponentsTUI)
+	if size <= 0 {
 		return ""
 	}
-	mb := float64(s.DiskSize) / (1 << 20)
+	mb := float64(size) / (1 << 20)
 	if mb < 100 {
 		return fmt.Sprintf("预计占用约 %.0f MB 磁盘空间", mb)
 	}

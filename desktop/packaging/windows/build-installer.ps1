@@ -64,6 +64,7 @@ try {
     $env:GOARCH = $Arch
     go build -trimpath -ldflags $tuiLdflags -o $CliExe ./cmd/betterhrbust-cli
     if ($LASTEXITCODE -ne 0) { throw "BetterHRBUSTCLI 构建失败" }
+    # 便携版允许单独复制和重命名 TUI。安装版只打包共享入口。
     go build -trimpath -ldflags $tuiLdflags -o $TuiExe ./cmd/betterhrbust-tui
     if ($LASTEXITCODE -ne 0) { throw "BetterHRBUSTTUI 构建失败" }
 } finally {
@@ -74,48 +75,22 @@ try {
 
 $PortableZip = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-portable.zip"
 Write-Host "==> 打包便携版压缩包：$PortableZip"
-Compress-Archive -Path $DesktopExe, $CliExe, $TuiExe -DestinationPath $PortableZip -Force
+# 保持 Explorer 可直接解压的 Deflate 格式。
+if (Get-Command 7z.exe -ErrorAction SilentlyContinue) {
+    if (Test-Path $PortableZip) { Remove-Item -LiteralPath $PortableZip }
+    & 7z.exe a -tzip -mm=Deflate -mx=9 $PortableZip $DesktopExe $CliExe $TuiExe
+    if ($LASTEXITCODE -ne 0) { throw "便携包压缩失败" }
+} else {
+    Compress-Archive -Path $DesktopExe, $CliExe, $TuiExe -DestinationPath $PortableZip -Force
+}
 
 if ($SkipInstaller) {
     Write-Host "==> 已跳过安装包构建（-SkipInstaller）"
     exit 0
 }
 
-$WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "betterhrbust-setup-$([Guid]::NewGuid().ToString('N'))"
-$PayloadDir = Join-Path $WorkDir "payload"
-New-Item -ItemType Directory -Force -Path $PayloadDir | Out-Null
 try {
-    Write-Host "==> 使用 mygo + mygo-md3e 构建图形卸载程序 Uninstall.exe"
-    Push-Location $DesktopDir
-    try {
-        $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
-        go tool mygo build `
-            -platform "windows/$Arch" `
-            -skip-installer `
-            -skip-dmg `
-            -version "$PackageVersion" `
-            packaging/windows/uninstall
-        if ($LASTEXITCODE -ne 0) { throw "Uninstall.exe 构建失败" }
-    } finally {
-        Remove-Item Env:MYGO_LDFLAGS -ErrorAction SilentlyContinue
-        Pop-Location
-    }
-
-    $RawUninstall = Join-Path $DesktopDir "dist\uninstall\windows-$Arch\BetterHRBUST Uninstall.exe"
-    if (-not (Test-Path $RawUninstall)) {
-        throw "未找到卸载程序输出：$RawUninstall"
-    }
-    Copy-Item $RawUninstall (Join-Path $PayloadDir "Uninstall.exe") -Force
-
-    Copy-Item $DesktopExe (Join-Path $PayloadDir "BetterHRBUST.exe") -Force
-    Copy-Item $CliExe (Join-Path $PayloadDir "BetterHRBUSTCLI.exe") -Force
-    Copy-Item $TuiExe (Join-Path $PayloadDir "BetterHRBUSTTUI.exe") -Force
-
-    $PayloadZip = Join-Path $WorkDir "payload.zip"
-    Write-Host "==> 压缩内置负载：$PayloadZip"
-    Compress-Archive -Path (Join-Path $PayloadDir "*") -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
-
-    Write-Host "==> 使用 mygo + mygo-md3e 构建图形安装程序"
+    Write-Host "==> 使用 mygo + mygo-md3e 构建共用安装与卸载界面的维护程序"
     Push-Location $DesktopDir
     try {
         $env:MYGO_LDFLAGS = "-X main.version=$AppVersion"
@@ -136,26 +111,14 @@ try {
         throw "未找到安装程序输出：$RawSetup"
     }
 
-    # 安装程序自身 + 追加式 zip 负载 + 24 字节尾部索引，运行时从自身末尾读取。
     $SetupExe = Join-Path $OutputDir "BetterHRBUST-$PackageVersion-windows$ArchSuffix-setup.exe"
-    Write-Host "==> 生成正式安装包：$SetupExe"
-    $baseBytes = [System.IO.File]::ReadAllBytes($RawSetup)
-    $payloadBytes = [System.IO.File]::ReadAllBytes($PayloadZip)
-    $trailer = New-Object byte[] 24
-    [System.Text.Encoding]::ASCII.GetBytes("BHRBZIP1").CopyTo($trailer, 0)
-    [System.BitConverter]::GetBytes([uint64]$baseBytes.Length).CopyTo($trailer, 8)
-    [System.BitConverter]::GetBytes([uint64]$payloadBytes.Length).CopyTo($trailer, 16)
-
-    $stream = [System.IO.File]::Create($SetupExe)
+    Push-Location $DesktopDir
     try {
-        $stream.Write($baseBytes, 0, $baseBytes.Length)
-        $stream.Write($payloadBytes, 0, $payloadBytes.Length)
-        $stream.Write($trailer, 0, $trailer.Length)
+        go run ./cmd/packsetup $SetupExe $RawSetup $DesktopExe $CliExe
+        if ($LASTEXITCODE -ne 0) { throw "安装负载打包失败" }
     } finally {
-        $stream.Close()
+        Pop-Location
     }
 } finally {
-    Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item (Join-Path $DesktopDir "dist\winsetup") -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item (Join-Path $DesktopDir "dist\uninstall") -Recurse -Force -ErrorAction SilentlyContinue
 }

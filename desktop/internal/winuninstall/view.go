@@ -1,8 +1,10 @@
 //go:build windows
 
-package main
+package winuninstall
 
 import (
+	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
+
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -65,7 +67,7 @@ func buildTitleBar(c *ui.Context, s *State, th *md3e.Theme) {
 		},
 		Leading: func() ui.Element {
 			return ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(0, 6, 0, 10).Children(func() {
-				if bmp := iconBitmap(); bmp != nil {
+				if bmp := assets.AppLogoBitmap(); bmp != nil {
 					md3e.Image(c.Key("uninstall-title-icon"), bmp, md3e.ImageOptions{
 						Width:  26,
 						Height: 26,

@@ -1,7 +1,7 @@
 //go:build windows
 
 // winsetup 是 BetterHRBUST 的图形化安装程序：使用 mygo 与 mygo-md3e 构建，
-// 视觉与桌面端保持一致，并内置桌面应用、CLI、TUI 与卸载器。
+// 同一可执行文件按尾部标记启动安装或卸载流程，缺损的安装包不能进入卸载流程。
 package main
 
 import (
@@ -13,7 +13,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/winuninstall"
 )
 
 // version 由构建脚本通过 -ldflags -X main.version 注入。
@@ -51,25 +53,45 @@ func dirFromArgs() string {
 func main() {
 	silent := hasSwitch("/S", "--silent")
 
+	exe, payloadErr := os.Executable()
+	var payload *setupzip.Payload
+	if payloadErr == nil {
+		payload, payloadErr = setupzip.Open(exe)
+	}
+	if payloadErr != nil {
+		if !silent {
+			wininstall.MessageBoxError(payloadErr.Error(), "BetterHRBUST 安装与卸载程序")
+		}
+		os.Exit(1)
+	}
+	uninstall := payload.IsUninstaller()
 	if !wininstall.IsElevated() {
+		payload.Close()
 		if err := wininstall.RelaunchElevated(); err != nil {
 			if silent {
 				os.Exit(1)
 			}
-			wininstall.MessageBoxError("需要管理员权限才能安装 BetterHRBUST。", "BetterHRBUST 安装程序")
+			if uninstall {
+				wininstall.MessageBoxError("需要管理员权限才能卸载 BetterHRBUST。", "BetterHRBUST 卸载程序")
+			} else {
+				wininstall.MessageBoxError("需要管理员权限才能安装 BetterHRBUST。", "BetterHRBUST 安装程序")
+			}
 		}
 		return
 	}
 
-	payload, payloadErr := openPayload()
-	defer payload.Close()
+	if uninstall {
+		payload.Close()
+		winuninstall.Run(version, exe, silent, hasSwitch("/CLEARDATA", "--clear-data"))
+		return
+	}
 
 	if silent {
-		if runSilent(payload, payloadErr) != 0 {
-			os.Exit(1)
-		}
-		return
+		code := runSilent(payload)
+		payload.Close()
+		os.Exit(code)
 	}
+	defer payload.Close()
 
 	mygo.App.SetName("BetterHRBUST 安装程序")
 	mygo.App.SetVersion(version)
@@ -77,7 +99,7 @@ func main() {
 		return
 	}
 
-	state := newState(scopeFromArgs(), payload, payloadErr)
+	state := newState(scopeFromArgs(), payload)
 
 	mygo.App.WhenReady(func() {
 		bg := state.Theme.Colors.Surface
@@ -111,10 +133,7 @@ func main() {
 }
 
 // runSilent 以默认选项完成无人值守安装（/S），返回进程退出码。
-func runSilent(p *payload, payloadErr error) int {
-	if payloadErr != nil {
-		return 1
-	}
+func runSilent(p *setupzip.Payload) int {
 	scope := scopeFromArgs()
 	existing := wininstall.ExistingInstall()
 	if existing != nil {

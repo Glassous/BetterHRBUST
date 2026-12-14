@@ -19,8 +19,6 @@ import (
 )
 
 const (
-	// AppName 是显示名称、快捷方式与安装目录名。
-	AppName = "BetterHRBUST"
 	// AppID 是卸载注册表项与自启动项使用的稳定标识。
 	AppID = "edu.hrbust.betterhrbust"
 	// Publisher 写入卸载信息。
@@ -508,24 +506,16 @@ func RelaunchElevated() error {
 	return windows.ShellExecute(0, verb, file, params, work, windows.SW_SHOWNORMAL)
 }
 
-// RemoveAllExceptRunning 删除安装目录内容，保留正在运行的卸载器本身；
-// 调用方在退出前再调用 ScheduleRemoveDir 删除目录。
-func RemoveAllExceptRunning(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if strings.EqualFold(entry.Name(), "Uninstall.exe") {
-			continue
-		}
-		_ = os.RemoveAll(filepath.Join(dir, entry.Name()))
-	}
-}
-
-// ScheduleRemoveDir 在卸载器退出后删除整个安装目录。
+// ScheduleRemoveDir 等待当前进程退出，仅删除卸载器和空目录。
+// 路径经环境变量传递，避免将用户指定的目录拼进脚本。
 func ScheduleRemoveDir(dir string) {
-	cmd := exec.Command("cmd.exe", "/C", fmt.Sprintf(`ping -n 3 127.0.0.1 >nul & rmdir /s /q "%s"`, dir))
+	script := fmt.Sprintf(`Wait-Process -Id %d -ErrorAction SilentlyContinue
+$d = $env:BETTERHRBUST_REMOVE_DIR
+[IO.File]::Delete([IO.Path]::Combine($d, 'Uninstall.exe'))
+try { [IO.Directory]::Delete($d, $false) } catch [IO.IOException] {}`, os.Getpid())
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Dir = filepath.Dir(dir)
+	cmd.Env = append(os.Environ(), "BETTERHRBUST_REMOVE_DIR="+dir)
 	hideWindow(cmd)
 	_ = cmd.Start()
 }
