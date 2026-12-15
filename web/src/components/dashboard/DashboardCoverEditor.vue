@@ -32,14 +32,29 @@
           @wheel.prevent="onWheel"
           @dblclick="onResetCrop"
         >
-          <img
-            v-if="hasCover"
-            :src="cover"
-            alt="封面预览"
-            class="cover-preview-image"
-            :style="imageStyle"
-            draggable="false"
-          />
+          <template v-if="hasCover">
+            <video
+              v-if="isVideo"
+              :key="mediaSrc"
+              :src="mediaSrc"
+              :poster="cover"
+              class="cover-preview-image"
+              :style="imageStyle"
+              :loop="playback === 'loop'"
+              autoplay
+              muted
+              playsinline
+              draggable="false"
+            />
+            <img
+              v-else
+              :src="isAnimated && mediaSrc ? mediaSrc : cover"
+              alt="封面预览"
+              class="cover-preview-image"
+              :style="imageStyle"
+              draggable="false"
+            />
+          </template>
           <div v-else class="cover-preview-empty">
             <span class="cover-preview-empty-title">尚未选择封面</span>
             <span class="cover-preview-empty-hint">点击下方「重选」选择一张图片作为概览封面</span>
@@ -70,7 +85,7 @@
         </div>
 
         <div class="cover-editor-row cover-editor-primary-row">
-          <UiButton variant="tonal" size="sm" :disabled="busy" customClass="flex-1" @click="requestClose">
+          <UiButton variant="tonal" size="sm" :disabled="busy" customClass="flex-1" @click="requestCancel">
             取消
           </UiButton>
           <UiButton variant="outlined" size="sm" :disabled="busy" customClass="flex-1" @click="pickFile">
@@ -82,6 +97,32 @@
             </template>
             确定
           </UiButton>
+        </div>
+
+        <div v-if="showPlaybackRow" class="cover-playback-row" role="group" aria-label="播放方式">
+          <span class="cover-playback-label">播放方式</span>
+          <div class="cover-playback-options">
+            <button
+              type="button"
+              class="cover-playback-option"
+              :class="{ 'is-selected': playback === 'once' }"
+              :aria-pressed="playback === 'once'"
+              :disabled="busy"
+              @click="$emit('update:playback', 'once')"
+            >
+              播完停止
+            </button>
+            <button
+              type="button"
+              class="cover-playback-option"
+              :class="{ 'is-selected': playback === 'loop' }"
+              :aria-pressed="playback === 'loop'"
+              :disabled="busy"
+              @click="$emit('update:playback', 'loop')"
+            >
+              循环播放
+            </button>
+          </div>
         </div>
 
         <div class="cover-editor-row cover-editor-secondary-row">
@@ -109,7 +150,7 @@
         <input
           ref="fileInputRef"
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           class="hidden"
           @change="onFileChange"
         />
@@ -119,12 +160,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import {
+  COVER_KINDS,
   COVER_ZOOM_MAX,
   COVER_ZOOM_MIN,
   DEFAULT_COVER_CROP,
@@ -150,15 +192,35 @@ const props = defineProps({
   busy: {
     type: Boolean,
     default: false
+  },
+  kind: {
+    type: String,
+    default: COVER_KINDS.STATIC
+  },
+  playback: {
+    type: String,
+    default: 'loop'
+  },
+  mediaSrc: {
+    type: String,
+    default: ''
   }
 });
 
-const emit = defineEmits(['update:crop', 'update:monet', 'close-save', 'file', 'restore-default']);
+const emit = defineEmits(['update:crop', 'update:monet', 'update:playback', 'close-save', 'cancel', 'file', 'restore-default']);
 
 const previewRef = ref(null);
 const fileInputRef = ref(null);
+const videoRef = ref(null);
 
-const hasCover = computed(() => typeof props.cover === 'string' && props.cover.startsWith('data:image/'));
+const hasStaticCover = computed(() => typeof props.cover === 'string' && props.cover.startsWith('data:image/'));
+const hasDynamicMedia = computed(() =>
+  props.kind !== COVER_KINDS.STATIC && typeof props.mediaSrc === 'string' && props.mediaSrc.length > 0
+);
+const hasCover = computed(() => hasStaticCover.value || hasDynamicMedia.value);
+const isVideo = computed(() => props.kind === COVER_KINDS.VIDEO && hasDynamicMedia.value);
+const isAnimated = computed(() => props.kind === COVER_KINDS.ANIMATED && hasDynamicMedia.value);
+const showPlaybackRow = computed(() => props.kind !== COVER_KINDS.STATIC && hasDynamicMedia.value && props.kind === COVER_KINDS.VIDEO);
 const normalizedCrop = computed(() => normalizeCoverCrop(props.crop));
 const imageStyle = computed(() => coverImageStyle(normalizedCrop.value));
 
@@ -168,6 +230,11 @@ let pinchStart = null;
 function requestClose() {
   if (props.busy) return;
   emit('close-save');
+}
+
+function requestCancel() {
+  if (props.busy) return;
+  emit('cancel');
 }
 
 function pickFile() {
@@ -257,6 +324,20 @@ function onEscape(event) {
   event.stopPropagation();
   emit('close-save');
 }
+
+watch(
+  () => [props.playback, props.mediaSrc, props.kind],
+  () => {
+    const video = videoRef.value;
+    if (!video) return;
+    if (props.playback === 'loop' && video.ended) {
+      try { video.currentTime = 0; } catch { /* ignore */ }
+      const played = video.play?.();
+      if (played && typeof played.catch === 'function') played.catch(() => {});
+    }
+  },
+  { flush: 'post' }
+);
 
 onMounted(() => {
   document.addEventListener('keydown', onEscape, true);
@@ -459,6 +540,54 @@ onBeforeUnmount(() => {
 
 .cover-editor-secondary-row {
   align-items: stretch;
+}
+
+.cover-playback-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px 4px 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+}
+
+.cover-playback-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.cover-playback-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cover-playback-option {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms var(--md-sys-motion-easing-emphasized), color 150ms var(--md-sys-motion-easing-emphasized);
+}
+
+.cover-playback-option.is-selected {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.cover-playback-option:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .cover-monet-row {

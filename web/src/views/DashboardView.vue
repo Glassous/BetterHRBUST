@@ -55,6 +55,9 @@
           :extra-height="displayExtra"
           :cover-image="effectiveCover"
           :cover-crop="effectiveCoverCrop"
+          :cover-kind="effectiveCoverKind"
+          :cover-playback="effectiveCoverPlayback"
+          :cover-media-src="effectiveCoverMediaSrc"
           @navigate="onNavigate"
           @remove-greeting="removeHeaderItem('greeting')"
           @remove-courses="removeHeaderItem('courses')"
@@ -144,10 +147,15 @@
       :crop="editorCrop"
       :monet="editorMonet"
       :busy="coverBusy"
+      :kind="editorKind"
+      :playback="editorPlayback"
+      :media-src="editorMediaUrl"
       @update:crop="onEditorCropUpdate"
       @update:monet="onEditorMonetUpdate"
+      @update:playback="onEditorPlaybackUpdate"
       @file="handleCoverFile"
       @close-save="closeCoverEditorSave"
+      @cancel="cancelCoverEditor"
       @restore-default="restoreDefaultCover"
     />
 
@@ -261,11 +269,13 @@ import {
 } from '@/utils/dashboardCustomization.js';
 import {
   COVER_JPEG_QUALITY,
+  COVER_KINDS,
   COVER_MAX_EDGE,
   DEFAULT_COVER_CROP,
-  compressImageFile,
   computeSeedFromDataUrl,
-  normalizeCoverCrop
+  normalizeCoverCrop,
+  normalizeCoverPlayback,
+  prepareCoverMedia
 } from '@/utils/dashboardCover.js';
 import { deriveMonetPalette, paletteToCssVars } from '@/utils/coverColor.js';
 
@@ -310,6 +320,10 @@ const {
   coverDataUrl,
   coverCrop,
   coverSeed,
+  coverKind,
+  coverPlayback,
+  coverMediaBlob,
+  coverMediaUrl,
   monetEnabled,
   persistCoverState,
   setMonetEnabled,
@@ -556,10 +570,24 @@ const editorCover = ref('');
 const editorCrop = ref({ ...DEFAULT_COVER_CROP });
 const editorSeed = ref('');
 const editorMonet = ref(false);
+const editorKind = ref(COVER_KINDS.STATIC);
+const editorPlayback = ref('loop');
+const editorMediaBlob = ref(null);
+const editorMediaUrl = ref('');
+let editorOwnsMediaUrl = false;
 const coverBusy = ref(false);
 
 const effectiveCover = computed(() => (coverEditorOpen.value ? editorCover.value : coverDataUrl.value));
 const effectiveCoverCrop = computed(() => (coverEditorOpen.value ? editorCrop.value : coverCrop.value));
+const effectiveCoverKind = computed(() => {
+  if (!coverEditorOpen.value) {
+    return coverKind.value === COVER_KINDS.STATIC ? COVER_KINDS.STATIC : (coverMediaUrl.value ? coverKind.value : COVER_KINDS.STATIC);
+  }
+  if (editorKind.value === COVER_KINDS.STATIC) return COVER_KINDS.STATIC;
+  return editorMediaUrl.value ? editorKind.value : COVER_KINDS.STATIC;
+});
+const effectiveCoverPlayback = computed(() => (coverEditorOpen.value ? editorPlayback.value : coverPlayback.value));
+const effectiveCoverMediaSrc = computed(() => (coverEditorOpen.value ? editorMediaUrl.value : coverMediaUrl.value));
 const effectiveMonetEnabled = computed(() => (coverEditorOpen.value ? editorMonet.value : monetEnabled.value));
 const effectiveMonetSeed = computed(() => (coverEditorOpen.value ? editorSeed.value : coverSeed.value));
 
@@ -587,6 +615,25 @@ function scrollDashboardToTop() {
   }
 }
 
+function setEditorMediaUrl(url, owns) {
+  if (editorOwnsMediaUrl && editorMediaUrl.value) {
+    try { URL.revokeObjectURL(editorMediaUrl.value); } catch { /* ignore */ }
+  }
+  editorMediaUrl.value = url || '';
+  editorOwnsMediaUrl = !!owns;
+}
+
+function resetEditorState() {
+  setEditorMediaUrl('', false);
+  editorCover.value = '';
+  editorCrop.value = { ...DEFAULT_COVER_CROP };
+  editorSeed.value = '';
+  editorMonet.value = false;
+  editorKind.value = COVER_KINDS.STATIC;
+  editorPlayback.value = 'loop';
+  editorMediaBlob.value = null;
+}
+
 function openCoverEditor() {
   menuOpen.value = false;
   if (isCustomizing.value) return;
@@ -594,54 +641,74 @@ function openCoverEditor() {
   editorCrop.value = normalizeCoverCrop(coverCrop.value);
   editorSeed.value = coverSeed.value;
   editorMonet.value = monetEnabled.value;
+  editorKind.value = coverKind.value;
+  editorPlayback.value = coverPlayback.value;
+  editorMediaBlob.value = coverMediaBlob.value;
+  setEditorMediaUrl(coverMediaUrl.value, false);
   coverEditorOpen.value = true;
   scrollDashboardToTop();
   if (editorCover.value && !editorSeed.value) ensureEditorSeed();
 }
 
-function closeCoverEditorSave() {
+async function closeCoverEditorSave() {
   if (coverBusy.value) return;
-  const ok = persistCoverState({
+  const kind = editorKind.value;
+  const hasDynamicMedia = kind !== COVER_KINDS.STATIC && !!(editorMediaBlob.value || editorMediaUrl.value);
+  const ok = await persistCoverState({
     cover: editorCover.value,
     crop: editorCrop.value,
     seed: editorSeed.value,
-    monet: editorMonet.value
+    monet: editorMonet.value,
+    kind: hasDynamicMedia ? kind : COVER_KINDS.STATIC,
+    playback: editorPlayback.value,
+    mediaBlob: editorMediaBlob.value,
+    keepMedia: hasDynamicMedia && !!coverMediaBlob.value && editorMediaBlob.value === coverMediaBlob.value
   });
   if (!ok) {
-    showToast({ title: '封面保存失败', message: '本地存储空间不足，请尝试更换更小的图片', type: 'error' });
+    showToast({ title: '封面保存失败', message: '本地存储空间不足，请尝试更换更小的文件', type: 'error' });
     return;
   }
   coverEditorOpen.value = false;
+  resetEditorState();
+}
+
+function cancelCoverEditor() {
+  if (coverBusy.value) return;
+  // 取消：丢弃本次编辑草稿，恢复进入前的已有封面状态（不写回任何持久化数据）。
+  coverEditorOpen.value = false;
+  resetEditorState();
+  showToast({ title: '已取消封面调整', type: 'info' });
 }
 
 function restoreDefaultCover() {
   if (coverBusy.value) return;
   clearCover();
-  editorCover.value = '';
-  editorCrop.value = { ...DEFAULT_COVER_CROP };
-  editorSeed.value = '';
-  editorMonet.value = false;
   coverEditorOpen.value = false;
+  resetEditorState();
   showToast({ title: '已恢复默认封面', type: 'success' });
 }
 
 async function handleCoverFile(file) {
   if (!file) return;
-  if (file.type && !String(file.type).startsWith('image/')) {
-    showToast({ title: '封面', message: '请选择图片文件', type: 'error' });
-    return;
-  }
   coverBusy.value = true;
   try {
-    const result = await compressImageFile(file, {
+    const result = await prepareCoverMedia(file, {
       maxEdge: COVER_MAX_EDGE,
       quality: COVER_JPEG_QUALITY
     });
     editorCover.value = result.dataUrl;
     editorCrop.value = { ...DEFAULT_COVER_CROP };
     editorSeed.value = result.seed;
+    editorKind.value = result.kind;
+    editorPlayback.value = 'loop';
+    editorMediaBlob.value = result.blob || null;
+    if (result.blob) {
+      setEditorMediaUrl(URL.createObjectURL(result.blob), true);
+    } else {
+      setEditorMediaUrl('', false);
+    }
   } catch (error) {
-    showToast({ title: '封面处理失败', message: error?.message || '请尝试更换图片', type: 'error' });
+    showToast({ title: '封面处理失败', message: error?.message || '请尝试更换文件', type: 'error' });
   } finally {
     coverBusy.value = false;
   }
@@ -653,6 +720,10 @@ function onEditorCropUpdate(value) {
 
 function onEditorMonetUpdate(value) {
   editorMonet.value = !!value;
+}
+
+function onEditorPlaybackUpdate(value) {
+  editorPlayback.value = normalizeCoverPlayback(value);
 }
 
 async function onMenuMonetChange(value) {
@@ -1419,6 +1490,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (editorOwnsMediaUrl && editorMediaUrl.value) {
+    try { URL.revokeObjectURL(editorMediaUrl.value); } catch { /* ignore */ }
+  }
   clearInterval(clock);
   cancelActiveDrags();
   clearRemoveTimers();

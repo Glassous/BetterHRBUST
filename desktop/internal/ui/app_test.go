@@ -1207,8 +1207,11 @@ func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
 	if fullTimetableCount != classroomBtnCount || fullTimetableCount == 0 {
 		t.Fatalf("expected single '完整课表' button matching '自习教室' count (%d), got %d", classroomBtnCount, fullTimetableCount)
 	}
-	if !tt.HasText("上次同步 ") {
-		t.Fatalf("expected compact sync status pill on dashboard header")
+	if tt.HasText("上次同步 ") || tt.HasText("刷新同步教务数据") {
+		t.Fatalf("dashboard header should not render last-sync status or refresh capsule")
+	}
+	if _, ok := tt.Access("更多选项"); !ok {
+		t.Fatalf("expected three-dot more menu button on dashboard header")
 	}
 
 	// 顶部栏不再显示调色盘；前往设置页切换「松烟苔绿」并验证主题与色彩风格变化

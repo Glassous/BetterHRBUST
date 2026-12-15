@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"math"
 	"os"
@@ -39,12 +40,52 @@ func TestDashboardCustomizeRemoveRestoreReorderAndPersistence(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 
-	if !tt.HasText("自定义主页") || !tt.HasText("设置封面") {
-		t.Fatalf("expected dashboard customization entry actions, got %v", tt.Texts())
+	if tt.HasText("上次同步 ") || tt.HasText("刷新同步教务数据") {
+		t.Fatalf("normal dashboard state should not show last-sync or refresh UI")
 	}
+	if tt.HasText("自定义主页") || tt.HasText("设置封面") || tt.HasText("调整封面") {
+		t.Fatalf("menu actions should be hidden before opening the three-dot menu: %v", tt.Texts())
+	}
+	moreInfo, okMore := tt.Access("更多选项")
+	if !okMore || moreInfo.Bounds.W < 40 || moreInfo.Bounds.H < 40 {
+		t.Fatalf("expected accessible three-dot menu button, got ok=%v info=%+v", okMore, moreInfo)
+	}
+
+	// 展开三点菜单：无封面时行顺序为 设置封面 → 自定义主页，且点外部关闭。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	if !s.Dashboard.MenuOpen {
+		t.Fatal("clicking three-dot button should open the menu")
+	}
+	setR, okSet := tt.Find("设置封面")
+	customR, okCustom := tt.Find("自定义主页")
+	if !okSet || !okCustom {
+		t.Fatalf("expanded menu should show cover/customize rows: set=%v custom=%v", okSet, okCustom)
+	}
+	if !(setR.Y < customR.Y) {
+		t.Fatalf("expected 设置封面 above 自定义主页, got set=%+v custom=%+v", setR, customR)
+	}
+	if tt.HasText("莫奈取色") {
+		t.Fatal("menu should not show monet row when there is no cover")
+	}
+	tt.ClickAt(600, 500)
+	tt.Frame()
+	if s.Dashboard.MenuOpen {
+		t.Fatal("clicking outside menu should close it")
+	}
+	if tt.HasText("设置封面") || tt.HasText("自定义主页") {
+		t.Fatal("menu rows should disappear after closing")
+	}
+
+	// 再次展开并进入自定义主页。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
 	clickText(t, tt, "自定义主页")
 	if !s.Dashboard.Customizing {
 		t.Fatal("clicking 自定义主页 should enter customizing mode")
+	}
+	if s.Dashboard.MenuOpen {
+		t.Fatal("entering customize mode should close the menu")
 	}
 	saveR, okSave := tt.Find("保存")
 	resetR, okReset := tt.Find("重置预设")
@@ -177,6 +218,8 @@ func TestDashboardCustomizeResetPresetAndHeaderResizeLongPress(t *testing.T) {
 	tt := ui.NewTester(BuildView(s), 1200, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
+	clickText(t, tt, "更多选项")
+	tt.Frame()
 	clickText(t, tt, "自定义主页")
 
 	handleR, ok := tt.Find("拖动调整顶部图片高度")
@@ -233,13 +276,18 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 	s.DashboardScroll.Y = 420
 	tt.Frame()
 
-	// 点击「设置封面」经文件选择器载入封面并进入调整界面。
+	// 先展开三点菜单，点击「设置封面」经文件选择器载入封面并进入调整界面。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
 	if err := tt.Click("设置封面"); err != nil {
 		t.Fatalf("click cover action: %v", err)
 	}
 	tt.Advance(16 * time.Millisecond)
 	if !s.Dashboard.CoverEditorOpen || s.Dashboard.CoverBitmap == nil {
 		t.Fatalf("cover editor should open with decoded bitmap: %+v", s.Dashboard)
+	}
+	if s.Dashboard.MenuOpen {
+		t.Fatal("opening cover editor should close the menu")
 	}
 	if !s.DashboardScroll.Scrolling() {
 		t.Fatal("entering cover editor should start smooth scroll to top")
@@ -255,19 +303,65 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 	}
 	// 停止平滑滚动以便后续断言。
 	s.DashboardScroll.Y = 0
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
 	tt.Frame()
 
-	if !tt.HasText("调整封面") || !tt.HasText("莫奈取色") || !tt.HasText("恢复默认封面") || !tt.HasText("顶部高度预览") {
-		t.Fatalf("cover editor controls missing: %v", tt.Texts())
+	// 新编辑覆盖层控件：取消/重选/确定/莫奈取色/恢复默认/把手存在，旧滑块卡片文案不存在。
+	for _, label := range []string{"取消", "重选", "确定", "莫奈取色", "恢复默认", "拖动调整顶部图片高度"} {
+		if !tt.HasText(label) {
+			t.Fatalf("cover editor control %q missing: %v", label, tt.Texts())
+		}
+	}
+	for _, oldLabel := range []string{"顶部高度预览", "裁切与缩放", "重新选择封面"} {
+		if tt.HasText(oldLabel) {
+			t.Fatalf("old cover editor control %q should be removed", oldLabel)
+		}
+	}
+	if _, ok := tt.Find("完成"); ok {
+		t.Fatal("old cover editor 完成 button should be removed")
+	}
+	if tt.HasText("调整封面") {
+		t.Fatal("menu row 调整封面 should not be rendered while editing")
+	}
+	cancelR, okCancel := tt.Find("取消")
+	reselectR, okReselect := tt.Find("重选")
+	confirmR, okConfirm := tt.Find("确定")
+	if !okCancel || !okReselect || !okConfirm {
+		t.Fatalf("missing primary editor actions: cancel=%v reselect=%v confirm=%v", okCancel, okReselect, okConfirm)
+	}
+	if math.Abs(float64(cancelR.Y-reselectR.Y)) > 12 || math.Abs(float64(cancelR.Y-confirmR.Y)) > 12 {
+		t.Fatalf("cancel/reselect/confirm should be on first row: %+v %+v %+v", cancelR, reselectR, confirmR)
 	}
 	monetR, okMonet := tt.Find("莫奈取色")
-	restoreR, okRestore := tt.Find("恢复默认封面")
+	restoreR, okRestore := tt.Find("恢复默认")
 	if !okMonet || !okRestore {
 		t.Fatalf("expected monet label and restore default button")
 	}
 	if math.Abs(float64((monetR.Y+monetR.H/2)-(restoreR.Y+restoreR.H/2))) > 24 {
-		t.Fatalf("restore default cover should be on same row as monet switch: monet=%+v restore=%+v", monetR, restoreR)
+		t.Fatalf("restore default should be on same row as monet switch: monet=%+v restore=%+v", monetR, restoreR)
 	}
+	if monetR.Y <= cancelR.Y {
+		t.Fatalf("secondary controls should be below primary controls: monet=%+v cancel=%+v", monetR, cancelR)
+	}
+
+	// 编辑态把手无需长按即可直接拖动调整高度。
+	handleR, okHandle := tt.Find("拖动调整顶部图片高度")
+	if !okHandle {
+		t.Fatal("missing resize handle in cover editor")
+	}
+	hx, hy := handleR.X+handleR.W/2, handleR.Y+handleR.H/2
+	tt.Move(hx, hy)
+	tt.Press(hx, hy)
+	tt.Move(hx, hy+60)
+	tt.Frame()
+	tt.Release(hx, hy+60)
+	tt.Frame()
+	if s.Dashboard.CoverDraftExtra <= 20 {
+		t.Fatalf("editor resize handle should drag directly without long press, extra=%v", s.Dashboard.CoverDraftExtra)
+	}
+
+	// 莫奈取色整行可点击切换。
 	if err := tt.Click("莫奈取色"); err != nil {
 		t.Fatalf("click monet toggle label: %v", err)
 	}
@@ -283,25 +377,108 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 		t.Fatal("cover monet switch should toggle off")
 	}
 
+	// 在预览头部区域滚轮缩放、捏合缩放并拖拽平移，草稿 zoom/offset 应随之变化。
+	greetR, okGreet := tt.Find("早安，张同学")
+	if !okGreet {
+		t.Fatalf("missing scenic greeting for preview gesture coordinates: %v", tt.Texts())
+	}
+	px, py := greetR.X+greetR.W/2, greetR.Y+greetR.H/2
+	tt.Wheel(px, py, 0, -150)
+	tt.Frame()
+	if s.Dashboard.CoverDraftZoom <= 1.01 {
+		t.Fatalf("wheel over cover preview should zoom in, zoom=%v", s.Dashboard.CoverDraftZoom)
+	}
+	zoomAfterWheel := s.Dashboard.CoverDraftZoom
+	tt.Pinch(px, py, 1.2)
+	tt.Frame()
+	if s.Dashboard.CoverDraftZoom <= zoomAfterWheel {
+		t.Fatalf("pinch zoom should increase draft zoom: before=%v after=%v", zoomAfterWheel, s.Dashboard.CoverDraftZoom)
+	}
+	beforeX, beforeY := s.Dashboard.CoverDraftOffsetX, s.Dashboard.CoverDraftOffsetY
+	tt.Move(px, py)
+	tt.Press(px, py)
+	tt.Frame()
+	tt.Move(px+60, py-35)
+	tt.Frame()
+	tt.Move(px+100, py-55)
+	tt.Frame()
+	tt.Release(px+100, py-55)
+	tt.Frame()
+	if s.Dashboard.CoverDraftOffsetX == beforeX && s.Dashboard.CoverDraftOffsetY == beforeY {
+		t.Fatalf("dragging zoomed preview should pan cover offsets: before=(%v,%v) after=(%v,%v)",
+			beforeX, beforeY, s.Dashboard.CoverDraftOffsetX, s.Dashboard.CoverDraftOffsetY)
+	}
+	// 拖拽结束后不应触发导航、页面滚动或关闭编辑。
+	if !s.Dashboard.CoverEditorOpen || s.NavID != "dashboard" {
+		t.Fatalf("dragging preview should not leave editor or navigate: editor=%v nav=%q", s.Dashboard.CoverEditorOpen, s.NavID)
+	}
+	if s.DashboardScroll.Y != 0 {
+		t.Fatalf("dragging preview should not scroll the page, Y=%v", s.DashboardScroll.Y)
+	}
+
+	// 取消：丢弃本次编辑草稿并完整回到进入编辑前的状态（本次从未设置封面进入，应恢复为无封面）。
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("click cancel: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverEditorOpen {
+		t.Fatal("cancel should close cover editor")
+	}
+	if s.Dashboard.Layout.CoverFile != "" || s.Dashboard.Layout.CoverKind != app.DashboardCoverKindStatic ||
+		s.Dashboard.Layout.CoverPlayback != app.DashboardCoverPlaybackLoop ||
+		math.Abs(s.Dashboard.Layout.CoverZoom-1) > 0.001 || s.Dashboard.Layout.CoverOffsetX != 0 || s.Dashboard.Layout.CoverOffsetY != 0 ||
+		s.Dashboard.Layout.HeaderExtraHeight != 0 || s.Dashboard.Layout.CoverMonet {
+		t.Fatalf("cancel should restore pre-editor state: layout=%+v draft=%+v", s.Dashboard.Layout, s.Dashboard)
+	}
+	if s.Dashboard.CoverBitmap != nil || s.Dashboard.CoverImage != nil || s.Dashboard.CoverPlayer != nil {
+		t.Fatalf("cancel should clear newly selected cover media: %+v", s.Dashboard)
+	}
+	if _, err := os.Stat(filepath.Join(s.DataDir, app.DashboardCoverFile)); !os.IsNotExist(err) {
+		t.Fatalf("cancel should remove newly imported cover file, err=%v", err)
+	}
+	if s.ColorSource != theme.ColorSourceBrand {
+		t.Fatalf("cancel should restore color source: %v", s.ColorSource)
+	}
+
+	// 确定：保存当前草稿状态并持久化。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	if err := tt.Click("设置封面"); err != nil {
+		t.Fatalf("re-pick cover after cancel: %v", err)
+	}
+	tt.Frame()
+	if !s.Dashboard.CoverEditorOpen {
+		t.Fatal("re-picked cover should open editor")
+	}
 	s.Dashboard.CoverDraftZoom = 2.1
 	s.Dashboard.CoverDraftOffsetX = 0.35
 	s.Dashboard.CoverDraftOffsetY = -0.25
 	s.Dashboard.CoverDraftExtra = 64
 	tt.Frame()
-	// 取消（等价返回）自动保存当前状态。
-	clickText(t, tt, "取消")
-	if s.Dashboard.CoverEditorOpen {
-		t.Fatal("cancel should close cover editor")
+	tt.Frame()
+	if err := tt.Click("确定"); err != nil {
+		t.Fatalf("click confirm: %v", err)
 	}
-	if math.Abs(s.Dashboard.Layout.CoverZoom-2.1) > 0.001 || s.Dashboard.Layout.CoverOffsetX != 0.35 ||
-		s.Dashboard.Layout.CoverOffsetY != -0.25 || math.Abs(float64(s.Dashboard.Layout.HeaderExtraHeight)-64) > 0.5 {
-		t.Fatalf("cover editor should auto-save on cancel/back: %+v", s.Dashboard.Layout)
+	tt.Frame()
+	if s.Dashboard.CoverEditorOpen {
+		t.Fatal("confirm should close cover editor")
+	}
+	zoomSaved := 2.1
+	offXSaved := 0.35
+	offYSaved := -0.25
+	extraSaved := 64.0
+	if math.Abs(s.Dashboard.Layout.CoverZoom-zoomSaved) > 0.001 ||
+		math.Abs(s.Dashboard.Layout.CoverOffsetX-offXSaved) > 0.001 ||
+		math.Abs(s.Dashboard.Layout.CoverOffsetY-offYSaved) > 0.001 ||
+		math.Abs(float64(s.Dashboard.Layout.HeaderExtraHeight)-extraSaved) > 0.5 {
+		t.Fatalf("confirm should save draft state: layout=%+v draft zoom=%v ox=%v oy=%v extra=%v",
+			s.Dashboard.Layout, zoomSaved, offXSaved, offYSaved, extraSaved)
 	}
 	if s.Dashboard.Layout.CoverFile == "" {
-		t.Fatal("cover file should be saved")
+		t.Fatal("cover file should be saved after confirm")
 	}
 
-	// 重新打开验证持久化，并恢复默认封面（清除封面文件与状态）。
+	// 重新打开验证持久化，并验证有封面时菜单行顺序为 调整封面 → 莫奈取色 → 自定义主页。
 	reopened := app.New(app.Options{
 		DataDir:    s.DataDir,
 		ConfigPath: s.ConfigPath,
@@ -309,16 +486,52 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 		Clock:      &s.Clock,
 		RunAsync:   func(run func()) { run() },
 	})
-	if reopened.Dashboard.Layout.CoverFile == "" || math.Abs(reopened.Dashboard.Layout.CoverZoom-2.1) > 0.001 {
+	if reopened.Dashboard.Layout.CoverFile == "" || math.Abs(reopened.Dashboard.Layout.CoverZoom-zoomSaved) > 0.001 {
 		t.Fatalf("cover state did not persist: %+v", reopened.Dashboard.Layout)
 	}
 	if reopened.Dashboard.Layout.CoverFile == "" {
 		t.Fatal("reopened state should keep saved cover")
 	}
 
-	// 从「调整封面」重新进入编辑界面同样平滑滚动到顶部，并可在界面内恢复默认封面。
 	tt.Frame()
+	// 展开菜单检查有封面时的行顺序及菜单莫奈开关。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	adjustR, okAdjust := tt.Find("调整封面")
+	menuMonetR, okMenuMonet := tt.Find("莫奈取色")
+	menuCustomR, okMenuCustom := tt.Find("自定义主页")
+	if !okAdjust || !okMenuMonet || !okMenuCustom {
+		t.Fatalf("cover menu rows missing: adjust=%v monet=%v custom=%v", okAdjust, okMenuMonet, okMenuCustom)
+	}
+	if !(adjustR.Y < menuMonetR.Y && menuMonetR.Y < menuCustomR.Y) {
+		t.Fatalf("expected menu row order 调整封面 -> 莫奈取色 -> 自定义主页, got %+v %+v %+v", adjustR, menuMonetR, menuCustomR)
+	}
+	beforeMonet := s.Dashboard.Layout.CoverMonet
+	if err := tt.Click("莫奈取色"); err != nil {
+		t.Fatalf("click menu monet row: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.Layout.CoverMonet == beforeMonet {
+		t.Fatal("clicking menu monet row should toggle cover monet")
+	}
+	if err := tt.Click("莫奈取色"); err != nil {
+		t.Fatalf("click menu monet row off: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.Layout.CoverMonet != beforeMonet {
+		t.Fatalf("clicking menu monet row again should restore cover monet: before=%v layout=%v", beforeMonet, s.Dashboard.Layout.CoverMonet)
+	}
+	// 点外部关闭菜单后重新展开，再从「调整封面」进入编辑界面。
+	tt.ClickAt(600, 500)
+	tt.Frame()
+	if s.Dashboard.MenuOpen {
+		t.Fatal("clicking outside cover menu should close it")
+	}
+
+	tt.SetPreferences(ui.Preferences{})
 	s.DashboardScroll.Y = 200
+	tt.Frame()
+	clickText(t, tt, "更多选项")
 	tt.Frame()
 	if err := tt.Click("调整封面"); err != nil {
 		t.Fatalf("click adjust cover: %v", err)
@@ -337,7 +550,30 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 	}
 	s.DashboardScroll.Y = 0
 	tt.Frame()
-	if err := tt.Click("恢复默认封面"); err != nil {
+	tt.Frame()
+	// 已存在封面时进入编辑：修改草稿后取消应恢复为之前保存的封面参数，而不是丢弃封面。
+	s.Dashboard.CoverDraftZoom = 1.3
+	s.Dashboard.CoverDraftOffsetX = -0.4
+	s.Dashboard.CoverDraftExtra = 12
+	tt.Frame()
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("click cancel on saved cover: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverEditorOpen || s.Dashboard.Layout.CoverFile == "" {
+		t.Fatalf("cancel on existing cover should close editor and keep saved cover: %+v", s.Dashboard)
+	}
+	if math.Abs(s.Dashboard.Layout.CoverZoom-zoomSaved) > 0.001 || math.Abs(s.Dashboard.Layout.CoverOffsetX-offXSaved) > 0.001 ||
+		math.Abs(float64(s.Dashboard.Layout.HeaderExtraHeight)-extraSaved) > 0.5 {
+		t.Fatalf("cancel on existing cover should restore saved params: layout=%+v", s.Dashboard.Layout)
+	}
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	if err := tt.Click("调整封面"); err != nil {
+		t.Fatalf("reopen adjust cover for restore default: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("恢复默认"); err != nil {
 		t.Fatalf("click restore default cover: %v", err)
 	}
 	tt.Frame()
@@ -353,6 +589,8 @@ func TestDashboardLibraryLongPressDragToTargetAndAutoScroll(t *testing.T) {
 	s := newFixture(t, true, true)
 	tt := ui.NewTester(BuildView(s), 1200, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	clickText(t, tt, "更多选项")
 	tt.Frame()
 	clickText(t, tt, "自定义主页")
 	if tt.HasText("组件库") {
@@ -408,6 +646,8 @@ func TestDashboardDragAutoScrollIntegration(t *testing.T) {
 	tt := ui.NewTester(BuildView(s), 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
+	clickText(t, tt, "更多选项")
+	tt.Frame()
 	clickText(t, tt, "自定义主页")
 	clickText(t, tt, "移除卡片：总 GPA（五分制）")
 	tt.Frame()
@@ -419,5 +659,193 @@ func TestDashboardDragAutoScrollIntegration(t *testing.T) {
 	tt.Frame()
 	if s.DashboardScroll.Y <= 0 {
 		t.Fatalf("expected auto scroll while dragging near bottom, Y=%v", s.DashboardScroll.Y)
+	}
+}
+
+func TestDashboardMoreMenuAnimationAndReduceTransparency(t *testing.T) {
+	s := newFixtureState(t, false)
+	tt := ui.NewTester(BuildView(s), 900, 700)
+	tt.Frame()
+	info, ok := tt.Access("更多选项")
+	if !ok || info.Role != ui.RoleButton {
+		t.Fatalf("expected accessible RoleButton more menu, ok=%v info=%+v", ok, info)
+	}
+	if info.Bounds.W < 44 || info.Bounds.W > 52 || info.Bounds.H < 44 || info.Bounds.H > 52 {
+		t.Fatalf("collapsed more button should be 48x48, got %+v", info.Bounds)
+	}
+	if err := tt.Click("更多选项"); err != nil {
+		t.Fatalf("open more menu: %v", err)
+	}
+	tt.Frame()
+	if !s.Dashboard.MenuOpen {
+		t.Fatal("menu should be open")
+	}
+	// 展开过程由弹簧动画驱动：短时间推进后仍可继续动画，最终完整呈现菜单行。
+	tt.Advance(40 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	setR, okSet := tt.Find("设置封面")
+	customR, okCustom := tt.Find("自定义主页")
+	if !okSet || !okCustom {
+		t.Fatalf("menu rows should be visible after opening animation: %v", tt.Texts())
+	}
+	if customR.Y <= setR.Y {
+		t.Fatalf("menu rows should grow downward: set=%+v custom=%+v", setR, customR)
+	}
+	if infoOpen, ok := tt.Access("更多选项"); !ok || infoOpen.Bounds.W > 52 || infoOpen.Bounds.H > 52 {
+		t.Fatalf("three-dot button hit target should stay 48x48: ok=%v info=%+v", ok, infoOpen)
+	}
+
+	// ReduceTransparency 下仍可正常展开/收起（退化为实色表面）。
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	tt.Frame()
+	if tt.Image() == nil {
+		t.Fatal("expected rendered frame under ReduceTransparency")
+	}
+	tt.ClickAt(450, 400)
+	tt.Frame()
+	if s.Dashboard.MenuOpen {
+		t.Fatal("outside click should close menu")
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	if tt.HasText("设置封面") || tt.HasText("自定义主页") {
+		t.Fatal("menu rows should unmount after collapse")
+	}
+	if err := tt.Click("更多选项"); err != nil {
+		t.Fatalf("reopen menu under ReduceTransparency: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("设置封面") || !s.Dashboard.MenuOpen {
+		t.Fatalf("menu should open under ReduceTransparency: %v", tt.Texts())
+	}
+}
+
+func dashboardTestGIF(t *testing.T) []byte {
+	t.Helper()
+	pal := color.Palette{
+		color.RGBA{R: 40, G: 90, B: 180, A: 255},
+		color.RGBA{R: 200, G: 80, B: 60, A: 255},
+	}
+	frame1 := image.NewPaletted(image.Rect(0, 0, 24, 16), pal)
+	frame2 := image.NewPaletted(image.Rect(0, 0, 24, 16), pal)
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 24; x++ {
+			if (x+y)%2 == 0 {
+				frame1.SetColorIndex(x, y, 1)
+				frame2.SetColorIndex(x, y, 1)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	err := gif.EncodeAll(&buf, &gif.GIF{
+		Image:     []*image.Paletted{frame1, frame2},
+		Delay:     []int{10, 10},
+		LoopCount: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestDashboardCoverAnimatedGIFPlaybackCancelAndConfirm(t *testing.T) {
+	s := newFixture(t, false, true)
+	gifPath := filepath.Join(s.DataDir, "picked-cover.gif")
+	if err := os.WriteFile(gifPath, dashboardTestGIF(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.OpenFile = func(_ mygo.OpenDialogOptions) ([]string, error) { return []string{gifPath}, nil }
+	tt := ui.NewTester(BuildView(s), 1200, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	if err := tt.Click("设置封面"); err != nil {
+		t.Fatalf("pick animated cover: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !s.Dashboard.CoverEditorOpen || s.Dashboard.Layout.CoverKind != app.DashboardCoverKindAnimated {
+		t.Fatalf("animated cover should open editor with animated kind: %+v", s.Dashboard.Layout)
+	}
+	for _, label := range []string{"播放方式", "播完停止", "循环播放"} {
+		if !tt.HasText(label) {
+			t.Fatalf("animated cover editor missing %q: %v", label, tt.Texts())
+		}
+	}
+	if s.Dashboard.CoverPlayer == nil {
+		t.Fatal("animated cover should create a video/GIF player")
+	}
+	if err := tt.Click("播完停止"); err != nil {
+		t.Fatalf("click once playback: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverDraftPlayback != app.DashboardCoverPlaybackOnce {
+		t.Fatalf("draft playback should be once, got %q", s.Dashboard.CoverDraftPlayback)
+	}
+	if s.Dashboard.CoverPlayer != nil && s.Dashboard.CoverPlayer.Loop() {
+		t.Fatal("player should not loop in 播完停止 mode")
+	}
+	if err := tt.Click("循环播放"); err != nil {
+		t.Fatalf("click loop playback: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverDraftPlayback != app.DashboardCoverPlaybackLoop {
+		t.Fatalf("draft playback should be loop, got %q", s.Dashboard.CoverDraftPlayback)
+	}
+
+	// 取消应回滚到无封面初始状态并清理导入文件。
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("cancel animated cover editor: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverEditorOpen || s.Dashboard.Layout.CoverFile != "" ||
+		s.Dashboard.Layout.CoverKind != app.DashboardCoverKindStatic ||
+		s.Dashboard.Layout.CoverPlayback != app.DashboardCoverPlaybackLoop || s.Dashboard.CoverPlayer != nil {
+		t.Fatalf("cancel should restore pre-editor state and stop player: %+v", s.Dashboard)
+	}
+	if _, err := os.Stat(filepath.Join(s.DataDir, "dashboard-cover.gif")); !os.IsNotExist(err) {
+		t.Fatalf("cancel should remove imported gif file, err=%v", err)
+	}
+
+	// 重新导入，选择播完停止并确定保存。
+	clickText(t, tt, "更多选项")
+	tt.Frame()
+	if err := tt.Click("设置封面"); err != nil {
+		t.Fatalf("pick animated cover again: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("播完停止"); err != nil {
+		t.Fatalf("click once playback again: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("确定"); err != nil {
+		t.Fatalf("confirm animated cover: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverEditorOpen || s.Dashboard.Layout.CoverKind != app.DashboardCoverKindAnimated ||
+		s.Dashboard.Layout.CoverPlayback != app.DashboardCoverPlaybackOnce {
+		t.Fatalf("confirm should persist animated kind and playback: %+v", s.Dashboard.Layout)
+	}
+	if s.Dashboard.Layout.CoverFile == "" {
+		t.Fatal("animated cover file name should be saved")
+	}
+
+	reopened := app.New(app.Options{
+		DataDir:    s.DataDir,
+		ConfigPath: s.ConfigPath,
+		Snapshot:   s.Snapshot,
+		Clock:      &s.Clock,
+		RunAsync:   func(run func()) { run() },
+	})
+	if reopened.Dashboard.Layout.CoverKind != app.DashboardCoverKindAnimated ||
+		reopened.Dashboard.Layout.CoverPlayback != app.DashboardCoverPlaybackOnce {
+		t.Fatalf("animated cover kind/playback did not persist: %+v", reopened.Dashboard.Layout)
 	}
 }

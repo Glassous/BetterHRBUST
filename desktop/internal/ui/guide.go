@@ -119,9 +119,11 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 		hint += "  用 " + shortcut + " 开关助手。"
 	} else if step.ID == "sync" {
 		if !s.Snapshot.LoggedIn() {
-			hint = "这里会显示离线缓存时间。登录教务后可手动刷新课表、成绩和考试。"
+			hint = "登录教务后可手动刷新课表、成绩和考试；概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页。"
 		} else if md3e.WindowSizeClassOf(c) != md3e.WindowCompact {
-			hint = "点顶栏的「同步」按钮，随时刷新本地课表、成绩和考试；概览页也会显示上次同步时间。"
+			hint = "点顶栏的「同步」按钮，随时刷新本地课表、成绩和考试；概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页。"
+		} else {
+			hint = "概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页；登录后顶栏的「同步」按钮可刷新本地数据。"
 		}
 	}
 	panel := ui.Column(c.Key("guide-panel")).FillWidth().Shrink(0).Background(cs.SurfaceContainerLow).Padding(16, 24, 18, 24).Gap(12)

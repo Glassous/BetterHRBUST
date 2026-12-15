@@ -1,24 +1,41 @@
 <template>
   <section
+    ref="sectionRef"
     class="relative overflow-hidden rounded-[var(--md-sys-shape-corner-extra-large-increased)]"
     :style="{ backgroundColor: inkBackground }"
   >
+    <!-- 封面图铺满整个头部（含课程预告区域），与 Android DashboardScenicHeader 一致 -->
+    <video
+      v-if="isVideoCover"
+      ref="coverVideoRef"
+      :key="coverMediaSrc"
+      :src="coverMediaSrc"
+      :poster="coverImage"
+      :loop="coverPlayback === 'loop'"
+      autoplay
+      muted
+      playsinline
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      :style="coverStyle"
+    />
+    <img
+      v-else-if="coverImage"
+      :src="isAnimatedCover ? coverMediaSrc : coverImage"
+      alt=""
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      :style="coverStyle"
+      draggable="false"
+    />
+    <div
+      v-if="coverImage || isVideoCover"
+      class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55"
+      aria-hidden="true"
+    />
+
     <!-- 上部：动态风景画（或自定义封面）+ 问候 / 节日 / 日期周次 / 同步状态 -->
     <div ref="heroRef" class="relative w-full" :class="heroMinHeightClass" :style="heroExtraStyle">
-      <img
-        v-if="coverImage"
-        :src="coverImage"
-        alt=""
-        aria-hidden="true"
-        class="absolute inset-0 h-full w-full object-cover"
-        :style="coverStyle"
-        draggable="false"
-      />
-      <div
-        v-if="coverImage"
-        class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45"
-        aria-hidden="true"
-      />
       <canvas v-show="!coverImage" ref="canvasRef" class="absolute inset-0 h-full w-full" aria-hidden="true" />
 
       <div
@@ -105,12 +122,18 @@
       </div>
     </div>
 
-    <!-- 下部：今日 / 明日 / 下周课程焦点（与风景底部同色无缝衔接） -->
+    <!-- 下部：今日 / 明日 / 下周课程焦点（有封面时叠加与 Android CourseGlass 一致的毛玻璃） -->
     <div v-if="showCourses" class="relative">
+      <div
+        v-if="coverImage"
+        class="dashboard-course-glass pointer-events-none absolute inset-0"
+        :style="courseGlassStyle"
+        aria-hidden="true"
+      />
       <button
         v-if="plan && first"
         type="button"
-        class="w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+        class="relative z-10 w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
         :class="editable ? 'pointer-events-none' : ''"
         :aria-disabled="editable ? 'true' : undefined"
         aria-label="课程焦点，点击进入课程表"
@@ -195,7 +218,7 @@
 
       <div
         v-else
-        class="flex flex-wrap items-center justify-between gap-4 px-6 pb-6 pt-1.5"
+        class="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 pb-6 pt-1.5"
         :class="editable ? 'pointer-events-none' : ''"
       >
         <div class="flex min-w-0 flex-1 items-center gap-3.5">
@@ -268,7 +291,7 @@ import { drawScenicLandscape } from '@/utils/scenic/landscape.js';
 import { getCourseColor } from '@/utils/courseColors.js';
 import { getCombineSlotTime } from '@/utils/periodTimes.js';
 import { prefersReducedMotion } from '@/utils/motion.js';
-import { coverImageStyle } from '@/utils/dashboardCover.js';
+import { coverImageStyle, FALLBACK_COURSE_GLASS_TINT, sampleCourseGlassColors } from '@/utils/dashboardCover.js';
 
 import holidayWinterImg from '@/assets/holiday-winter.webp';
 import holidaySummerImg from '@/assets/holiday-summer.webp';
@@ -338,6 +361,18 @@ const props = defineProps({
   coverCrop: {
     type: Object,
     default: null
+  },
+  coverKind: {
+    type: String,
+    default: 'static'
+  },
+  coverPlayback: {
+    type: String,
+    default: 'loop'
+  },
+  coverMediaSrc: {
+    type: String,
+    default: ''
   }
 });
 
@@ -479,6 +514,68 @@ const heroExtraStyle = computed(() => {
 });
 
 const coverStyle = computed(() => coverImageStyle(props.coverCrop));
+const isVideoCover = computed(() => props.coverKind === 'video' && !!props.coverMediaSrc);
+const isAnimatedCover = computed(() => props.coverKind === 'animated' && !!props.coverMediaSrc);
+const coverVideoRef = ref(null);
+let coverVideoObserver = null;
+let coverVideoVisible = true;
+
+function syncCoverVideo() {
+  const video = coverVideoRef.value;
+  if (!video) return;
+  const shouldPlay = !document.hidden && coverVideoVisible && !reducedMotion.value && !props.editable;
+  if (shouldPlay) {
+    const played = video.play?.();
+    if (played && typeof played.catch === 'function') played.catch(() => {});
+  } else {
+    try { video.pause?.(); } catch { /* ignore */ }
+  }
+}
+
+watch(
+  [isVideoCover, () => props.coverPlayback, () => props.editable, () => props.coverMediaSrc],
+  () => {
+    const video = coverVideoRef.value;
+    if (video && props.coverPlayback === 'loop' && video.ended) {
+      try { video.currentTime = 0; } catch { /* ignore */ }
+    }
+    syncCoverVideo();
+  },
+  { flush: 'post' }
+);
+
+const sectionRef = ref(null);
+const sectionSize = ref({ width: 0, height: 0 });
+const courseGlassTint = ref(FALLBACK_COURSE_GLASS_TINT);
+const courseGlassStyle = computed(() => ({ backgroundColor: courseGlassTint.value }));
+let courseGlassToken = 0;
+
+function updateSectionSize() {
+  const el = sectionRef.value;
+  if (!el) return;
+  const width = Math.round(el.clientWidth || 0);
+  const height = Math.round(el.clientHeight || 0);
+  if (width > 0 && height > 0 && (sectionSize.value.width !== width || sectionSize.value.height !== height)) {
+    sectionSize.value = { width, height };
+  }
+}
+
+watch(
+  [() => props.coverImage, () => props.coverCrop, () => sectionSize.value],
+  async ([cover, crop, size]) => {
+    const token = ++courseGlassToken;
+    if (!cover) {
+      courseGlassTint.value = FALLBACK_COURSE_GLASS_TINT;
+      return;
+    }
+    const frameWidth = size.width || 640;
+    const frameHeight = size.height || 480;
+    const colors = await sampleCourseGlassColors(cover, crop, frameWidth, frameHeight);
+    if (token !== courseGlassToken) return;
+    courseGlassTint.value = colors?.tintCss || FALLBACK_COURSE_GLASS_TINT;
+  },
+  { immediate: true }
+);
 
 function handleNavigate(target) {
   if (props.editable) return;
@@ -613,6 +710,7 @@ function handleVisibilityChange() {
   } else if (!reducedMotion.value) {
     startAnimation();
   }
+  syncCoverVideo();
 }
 
 let motionQuery = null;
@@ -624,6 +722,7 @@ function handleMotionChange(event) {
   } else if (!props.coverImage) {
     startAnimation();
   }
+  syncCoverVideo();
 }
 
 watch([sceneSpec, ink], () => {
@@ -651,17 +750,38 @@ onMounted(() => {
   }
   if (heroRef.value) {
     resizeObserver = new ResizeObserver(() => {
+      updateSectionSize();
       if (props.coverImage) return;
       if (reducedMotion.value) drawStaticFrame();
       else startAnimation();
     });
     resizeObserver.observe(heroRef.value);
   }
+  if (sectionRef.value) {
+    updateSectionSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      if (resizeObserver) {
+        resizeObserver.observe(sectionRef.value);
+      } else {
+        resizeObserver = new ResizeObserver(() => updateSectionSize());
+        resizeObserver.observe(sectionRef.value);
+      }
+    }
+  }
   if (typeof window !== 'undefined' && window.matchMedia) {
     motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     motionQuery.addEventListener?.('change', handleMotionChange);
   }
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  if (sectionRef.value && typeof IntersectionObserver !== 'undefined') {
+    coverVideoObserver = new IntersectionObserver(entries => {
+      const entry = entries[0];
+      coverVideoVisible = entry ? entry.isIntersecting : true;
+      syncCoverVideo();
+    }, { threshold: 0.01 });
+    coverVideoObserver.observe(sectionRef.value);
+  }
+  syncCoverVideo();
   if (!props.coverImage) {
     if (reducedMotion.value) drawStaticFrame();
     else startAnimation();
@@ -672,6 +792,8 @@ onUnmounted(() => {
   stopAnimation();
   resizeObserver?.disconnect();
   resizeObserver = null;
+  coverVideoObserver?.disconnect();
+  coverVideoObserver = null;
   heroMediaQuery?.removeEventListener?.('change', syncHeroMedia);
   motionQuery?.removeEventListener?.('change', handleMotionChange);
   document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -682,3 +804,33 @@ function laterSlot(course) {
   return slotTextOf(course);
 }
 </script>
+
+<style scoped>
+/* 对齐 Android CourseGlass：blur=6dp、60% 饱和提亮，顶部 56px 渐显，颜色由封面下缘主色派生 */
+.dashboard-course-glass {
+  -webkit-backdrop-filter: blur(6px) saturate(1.5);
+  backdrop-filter: blur(6px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.16) 14px,
+    rgba(0, 0, 0, 0.84) 42px,
+    #000 56px
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.16) 14px,
+    rgba(0, 0, 0, 0.84) 42px,
+    #000 56px
+  );
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dashboard-course-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+</style>

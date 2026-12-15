@@ -890,6 +890,16 @@ func (s *State) Navigate(navID string) {
 		s.QuickLoginPrompted = false
 	}
 	s.NavID = navID
+	if navID == "dashboard" {
+		if s.Dashboard.CoverPlayer != nil && !s.Dashboard.CoverPlayer.Playing() && !(s.Dashboard.CoverPlayer.Ended() && s.coverPlaybackEffective() == DashboardCoverPlaybackOnce) {
+			func() {
+				defer func() { _ = recover() }()
+				s.Dashboard.CoverPlayer.Play()
+			}()
+		}
+	} else {
+		s.PauseDashboardCoverPlayer()
+	}
 	if s.Router.Path() != route {
 		s.Router.Push(route)
 	}

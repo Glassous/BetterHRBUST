@@ -1,19 +1,17 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
 const (
@@ -36,6 +34,8 @@ const (
 
 	// DashboardHeaderMaxExtra 是顶部封面/风景区可增加的最大高度（DIP）。
 	DashboardHeaderMaxExtra float32 = 112
+	// dashboardCoverEditorReserve 是封面编辑态底部把手与控件占用的保留高度（DIP）。
+	dashboardCoverEditorReserve float32 = 230
 	// DashboardAutoScrollEdge 是拖拽自动滚动触发边缘宽度（DIP）。
 	DashboardAutoScrollEdge float32 = 96
 )
@@ -253,11 +253,16 @@ type DashboardLayout struct {
 	CoverOffsetX      float64  `json:"cover_offset_x,omitempty"`
 	CoverOffsetY      float64  `json:"cover_offset_y,omitempty"`
 	CoverMonet        bool     `json:"cover_monet,omitempty"`
+	CoverKind         string   `json:"cover_kind,omitempty"`
+	CoverPlayback     string   `json:"cover_playback,omitempty"`
 }
 
 // DashboardState 保存概览页自定义模式、封面编辑与拖拽交互状态。
 type DashboardState struct {
 	Layout DashboardLayout
+
+	// MenuOpen 表示概览页右上角三点液态玻璃菜单是否展开。
+	MenuOpen bool
 
 	Customizing      bool
 	DraftOrder       []string
@@ -265,15 +270,29 @@ type DashboardState struct {
 	DraftHeaderExtra float32
 	ExitConfirmOpen  bool
 
-	CoverEditorOpen   bool
-	CoverDraftZoom    float64
-	CoverDraftOffsetX float64
-	CoverDraftOffsetY float64
-	CoverDraftExtra   float64
-	CoverDraftMonet   bool
-	CoverBitmap       *ui.Bitmap
-	CoverLoadedFile   string
-	CoverLoading      bool
+	CoverEditorOpen    bool
+	CoverDraftZoom     float64
+	CoverDraftOffsetX  float64
+	CoverDraftOffsetY  float64
+	CoverDraftExtra    float64
+	CoverDraftMonet    bool
+	CoverDraftPlayback string
+	CoverBitmap        *ui.Bitmap
+	CoverImage         image.Image
+	CoverLoadedFile    string
+	CoverLoadedKind    string
+	CoverLoading       bool
+	CoverPlayer        *ui.VideoPlayer
+	CoverPlayerKey     string
+	CoverBackup        *dashboardCoverBackup
+	CoverDragActive    bool
+	CoverLastX         float32
+	CoverLastY         float32
+
+	// HeaderWidth / HeaderHeight 记录上一帧概览头部（scenic island）的实际尺寸，用于封面采样与编辑覆盖层定位。
+	HeaderWidth    float32
+	HeaderHeight   float32
+	ViewportHeight float32
 
 	LibraryExpanded   bool
 	LibraryPressKey   string
@@ -308,6 +327,8 @@ func defaultDashboardLayout() DashboardLayout {
 		Order:             DashboardCardOrder(),
 		HeaderExtraHeight: 0,
 		CoverZoom:         1,
+		CoverKind:         DashboardCoverKindStatic,
+		CoverPlayback:     DashboardCoverPlaybackLoop,
 	}
 }
 
@@ -325,6 +346,11 @@ func normalizeDashboardLayout(in DashboardLayout) DashboardLayout {
 	}
 	out.CoverOffsetX = clampFloat64(in.CoverOffsetX, -1, 1)
 	out.CoverOffsetY = clampFloat64(in.CoverOffsetY, -1, 1)
+	out.CoverKind = NormalizeDashboardCoverKind(in.CoverKind)
+	if strings.TrimSpace(out.CoverKind) == "" || (strings.TrimSpace(in.CoverKind) == "" && out.CoverFile != "") {
+		out.CoverKind = DashboardCoverKindForFile(out.CoverFile)
+	}
+	out.CoverPlayback = NormalizeDashboardCoverPlayback(in.CoverPlayback)
 	return out
 }
 
@@ -403,6 +429,7 @@ func (s *State) resetDashboardDraft() {
 	d.CoverDraftOffsetY = clampFloat64(d.Layout.CoverOffsetY, -1, 1)
 	d.CoverDraftExtra = float64(DashboardHeaderExtraClamp(d.Layout.HeaderExtraHeight))
 	d.CoverDraftMonet = d.Layout.CoverMonet
+	d.CoverDraftPlayback = NormalizeDashboardCoverPlayback(d.Layout.CoverPlayback)
 }
 
 func (s *State) persistDashboardLayout() {
@@ -487,6 +514,7 @@ func (s *State) RemovedDashboardItems() []string {
 // EnterDashboardCustomize 进入概览自定义态，并从已保存布局初始化草稿。
 func (s *State) EnterDashboardCustomize() {
 	d := &s.Dashboard
+	d.MenuOpen = false
 	d.Customizing = true
 	d.ExitConfirmOpen = false
 	d.DraftOrder = append([]string(nil), NormalizeDashboardOrder(d.Layout.Order)...)
@@ -501,6 +529,37 @@ func (s *State) EnterDashboardCustomize() {
 	d.HeaderPressOn = false
 	d.HeaderResizing = false
 	d.RemovingCard = ""
+}
+
+// OpenDashboardMenu 展开概览页右上角三点菜单。
+func (s *State) OpenDashboardMenu() {
+	s.Dashboard.MenuOpen = true
+}
+
+// CloseDashboardMenu 收起概览页右上角三点菜单。
+func (s *State) CloseDashboardMenu() {
+	s.Dashboard.MenuOpen = false
+}
+
+// ToggleDashboardMenu 在展开/收起之间切换三点菜单。
+func (s *State) ToggleDashboardMenu() {
+	s.Dashboard.MenuOpen = !s.Dashboard.MenuOpen
+}
+
+// DashboardCoverExtraMax 计算封面编辑态在给定视口高度下允许的最大顶部额外高度，
+// 保证把手与底部控制区不会溢出窗口。
+func DashboardCoverExtraMax(viewHeight, baseHeaderHeight float32) float32 {
+	if viewHeight <= 0 || baseHeaderHeight <= 0 {
+		return DashboardHeaderMaxExtra
+	}
+	limit := viewHeight - baseHeaderHeight - dashboardCoverEditorReserve
+	if limit < 0 {
+		limit = 0
+	}
+	if limit > DashboardHeaderMaxExtra {
+		limit = DashboardHeaderMaxExtra
+	}
+	return limit
 }
 
 // HasDashboardChanges 判断草稿是否存在未保存改动。
@@ -532,6 +591,7 @@ func (s *State) HasDashboardChanges() bool {
 // SaveDashboardCustomize 保存草稿、退出自定义态并持久化布局。
 func (s *State) SaveDashboardCustomize() {
 	d := &s.Dashboard
+	d.MenuOpen = false
 	d.Layout.Order = NormalizeDashboardOrder(d.DraftOrder)
 	d.Layout.Hidden = NormalizeDashboardHidden(d.DraftHidden)
 	d.Layout.HeaderExtraHeight = DashboardHeaderExtraClamp(d.DraftHeaderExtra)
@@ -551,6 +611,7 @@ func (s *State) SaveDashboardCustomize() {
 // CancelDashboardCustomize 放弃草稿并退出自定义态。
 func (s *State) CancelDashboardCustomize() {
 	d := &s.Dashboard
+	d.MenuOpen = false
 	d.Customizing = false
 	d.ExitConfirmOpen = false
 	d.LibraryExpanded = false
@@ -925,36 +986,265 @@ func (s *State) EffectiveDashboardHeaderExtra() float32 {
 // 概览封面
 // ============================================================================
 
-// EnsureDashboardCoverLoaded 按需从数据目录加载封面位图。
+// EnsureDashboardCoverLoaded 按需从数据目录加载封面位图、原始图像与动态媒体播放器。
 func (s *State) EnsureDashboardCoverLoaded() {
 	d := &s.Dashboard
 	file := strings.TrimSpace(d.Layout.CoverFile)
 	if file == "" {
 		d.CoverBitmap = nil
+		d.CoverImage = nil
 		d.CoverLoadedFile = ""
+		d.CoverLoadedKind = ""
+		s.closeDashboardCoverPlayer()
 		return
 	}
-	if d.CoverBitmap != nil && d.CoverLoadedFile == file {
+	kind := NormalizeDashboardCoverKind(d.Layout.CoverKind)
+	if d.CoverLoadedFile == file && d.CoverLoadedKind == kind {
+		s.EnsureDashboardCoverPlayer()
 		return
 	}
 	path := s.DashboardCoverPath()
 	if path == "" {
+		s.closeDashboardCoverPlayer()
 		return
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
+		s.closeDashboardCoverPlayer()
 		d.CoverBitmap = nil
+		d.CoverImage = nil
 		d.CoverLoadedFile = file
+		d.CoverLoadedKind = kind
 		return
 	}
-	bmp, err := ui.DecodeBitmapScaled(data, 1920)
-	if err != nil {
+	if kind == DashboardCoverKindVideo {
 		d.CoverBitmap = nil
-		d.CoverLoadedFile = file
-		return
+		d.CoverImage = nil
+	} else {
+		bmp, berr := decodeCoverBitmap(data)
+		if berr != nil {
+			s.closeDashboardCoverPlayer()
+			d.CoverBitmap = nil
+			d.CoverImage = nil
+			d.CoverLoadedFile = file
+			d.CoverLoadedKind = kind
+			return
+		}
+		img, _, imgErr := image.Decode(bytes.NewReader(data))
+		if imgErr != nil {
+			img = nil
+		}
+		d.CoverBitmap = bmp
+		d.CoverImage = img
 	}
-	d.CoverBitmap = bmp
 	d.CoverLoadedFile = file
+	d.CoverLoadedKind = kind
+	s.EnsureDashboardCoverPlayer()
+}
+
+// CoverCourseBaseColor 按当前封面裁切参数采样画面下方区域，返回用于课程预告液态玻璃的基色。
+func (s *State) CoverCourseBaseColor(frameW, frameH float32) ui.Color {
+	d := &s.Dashboard
+	if d.CoverImage == nil || frameW <= 0 || frameH <= 0 {
+		return ui.Color{}
+	}
+	zoom, offsetX, offsetY := s.CoverRenderParams()
+	return SampleCourseBaseColor(d.CoverImage, frameW, frameH, zoom, offsetX, offsetY)
+}
+
+// SampleCourseBaseColor 采样封面裁切后画面下方 band（frame y=0.69..0.96 的 10x4 采样点），
+// 平均后按 luminance 限制增益，对齐 Android Bitmap.courseBackground。
+func SampleCourseBaseColor(img image.Image, frameW, frameH, zoom, offsetX, offsetY float32) ui.Color {
+	if img == nil || frameW <= 0 || frameH <= 0 {
+		return ui.Color{}
+	}
+	bounds := img.Bounds()
+	iw, ih := float32(bounds.Dx()), float32(bounds.Dy())
+	if iw <= 0 || ih <= 0 {
+		return ui.Color{}
+	}
+	z := float32(clampFloat64(float64(zoom), 1, 3))
+	scale := max(frameW/iw, frameH/ih) * z
+	if scale <= 0 {
+		return ui.Color{}
+	}
+	dw, dh := iw*scale, ih*scale
+	spareX := max(float32(0), (dw-frameW)*0.5)
+	spareY := max(float32(0), (dh-frameH)*0.5)
+	originX := (frameW-dw)*0.5 + float32(clampFloat64(float64(offsetX), -1, 1))*spareX
+	originY := (frameH-dh)*0.5 + float32(clampFloat64(float64(offsetY), -1, 1))*spareY
+	var sumR, sumG, sumB float32
+	maxX, maxY := bounds.Dx()-1, bounds.Dy()-1
+	for row := 0; row < 4; row++ {
+		fy := frameH * (0.69 + float32(row)*0.09)
+		for col := 0; col < 10; col++ {
+			fx := frameW * (float32(col) + 0.5) / 10
+			ix := int((fx - originX) / scale)
+			iy := int((fy - originY) / scale)
+			if ix < 0 {
+				ix = 0
+			} else if ix > maxX {
+				ix = maxX
+			}
+			if iy < 0 {
+				iy = 0
+			} else if iy > maxY {
+				iy = maxY
+			}
+			c := color.NRGBAModel.Convert(img.At(bounds.Min.X+ix, bounds.Min.Y+iy)).(color.NRGBA)
+			alpha := float32(c.A) / 255
+			sumR += float32(c.R) / 255 * alpha
+			sumG += float32(c.G) / 255 * alpha
+			sumB += float32(c.B) / 255 * alpha
+		}
+	}
+	avgR, avgG, avgB := sumR/40, sumG/40, sumB/40
+	luminance := 0.2126*srgbLinear(avgR) + 0.7152*srgbLinear(avgG) + 0.0722*srgbLinear(avgB)
+	if luminance < 0.001 {
+		luminance = 0.001
+	}
+	gain := min(float32(0.86), 0.30/float32(math.Sqrt(float64(luminance))))
+	return ui.RGB(
+		channelByte(avgR*gain),
+		channelByte(avgG*gain),
+		channelByte(avgB*gain),
+	)
+}
+
+func srgbLinear(v float32) float32 {
+	if v <= 0.04045 {
+		return v / 12.92
+	}
+	return float32(math.Pow(float64((v+0.055)/1.055), 2.4))
+}
+
+func channelByte(v float32) uint8 {
+	if math.IsNaN(float64(v)) || v <= 0 {
+		return 0
+	}
+	if v >= 1 {
+		return 255
+	}
+	return uint8(v*255 + 0.5)
+}
+
+// CourseGlassTint 根据基色计算 Android CourseGlass 的 tint（RGB * 0.72，alpha 0.68）。
+func CourseGlassTint(base ui.Color) ui.Color {
+	return ui.RGBA(
+		channelByte(float32(base.R)/255*0.72),
+		channelByte(float32(base.G)/255*0.72),
+		channelByte(float32(base.B)/255*0.72),
+		0.68,
+	)
+}
+
+// ClampCoverOffset 将封面归一化偏移限制在 [-1, 1]。
+func ClampCoverOffset(v float64) float64 {
+	return clampFloat64(v, -1, 1)
+}
+
+func coverSpare(zoom, imageW, imageH, frameW, frameH float32) (float32, float32) {
+	if imageW <= 0 || imageH <= 0 || frameW <= 0 || frameH <= 0 {
+		return 0, 0
+	}
+	z := max(zoom, 1)
+	scale := max(frameW/imageW, frameH/imageH) * z
+	return max(float32(0), (imageW*scale-frameW)*0.5), max(float32(0), (imageH*scale-frameH)*0.5)
+}
+
+// PanDashboardCoverBy 将像素位移映射为归一化封面偏移，仅当放大后存在可移动余量时生效。
+func PanDashboardCoverBy(offsetX, offsetY float64, dx, dy, zoom, imageW, imageH, frameW, frameH float32) (float64, float64) {
+	nx, ny := ClampCoverOffset(offsetX), ClampCoverOffset(offsetY)
+	spareX, spareY := coverSpare(zoom, imageW, imageH, frameW, frameH)
+	if spareX > 0.5 {
+		nx += float64(dx / spareX)
+	}
+	if spareY > 0.5 {
+		ny += float64(dy / spareY)
+	}
+	return ClampCoverOffset(nx), ClampCoverOffset(ny)
+}
+
+// ZoomDashboardCoverAt 以指针位置为焦点缩放封面，返回新的缩放与偏移（缩放 1..3，偏移保持不露边）。
+func ZoomDashboardCoverAt(zoom float32, offsetX, offsetY float64, px, py, imageW, imageH, frameW, frameH, factor float32) (float32, float64, float64) {
+	oldZoom := float32(clampFloat64(float64(zoom), 1, 3))
+	if math.IsNaN(float64(factor)) || math.IsInf(float64(factor), 0) || factor <= 0 {
+		return oldZoom, ClampCoverOffset(offsetX), ClampCoverOffset(offsetY)
+	}
+	newZoom := float32(clampFloat64(float64(oldZoom*factor), 1, 3))
+	oldSpareX, oldSpareY := coverSpare(oldZoom, imageW, imageH, frameW, frameH)
+	newSpareX, newSpareY := coverSpare(newZoom, imageW, imageH, frameW, frameH)
+	ratio := newZoom / oldZoom
+	nx, ny := ClampCoverOffset(offsetX), ClampCoverOffset(offsetY)
+	if newSpareX > 0.5 && frameW > 0 {
+		centerDx := (px - frameW*0.5) - float32(nx)*oldSpareX
+		newDx := centerDx * ratio
+		nx = ClampCoverOffset(float64((px - frameW*0.5 - newDx) / newSpareX))
+	}
+	if newSpareY > 0.5 && frameH > 0 {
+		centerDy := (py - frameH*0.5) - float32(ny)*oldSpareY
+		newDy := centerDy * ratio
+		ny = ClampCoverOffset(float64((py - frameH*0.5 - newDy) / newSpareY))
+	}
+	if newSpareX <= 0.5 {
+		nx = 0
+	}
+	if newSpareY <= 0.5 {
+		ny = 0
+	}
+	return newZoom, nx, ny
+}
+
+// coverImageSize 返回当前封面图像的像素尺寸（缺失时回退到 16:9）。
+func (s *State) coverImageSize() (float32, float32) {
+	d := &s.Dashboard
+	if d.CoverImage != nil {
+		b := d.CoverImage.Bounds()
+		if b.Dx() > 0 && b.Dy() > 0 {
+			return float32(b.Dx()), float32(b.Dy())
+		}
+	}
+	if d.CoverBitmap != nil {
+		if w, h := ui.ImageSize(d.CoverBitmap); w > 0 && h > 0 {
+			return w, h
+		}
+	}
+	if d.CoverPlayer != nil {
+		if w, h := d.CoverPlayer.Size(); w > 0 && h > 0 {
+			return float32(w), float32(h)
+		}
+	}
+	return 16, 9
+}
+
+// PanDashboardCover 在封面编辑态按像素位移平移草稿偏移。
+func (s *State) PanDashboardCover(dx, dy, frameW, frameH float32) {
+	d := &s.Dashboard
+	if !d.CoverEditorOpen {
+		return
+	}
+	iw, ih := s.coverImageSize()
+	d.CoverDraftOffsetX, d.CoverDraftOffsetY = PanDashboardCoverBy(
+		d.CoverDraftOffsetX, d.CoverDraftOffsetY, dx, dy,
+		float32(clampFloat64(d.CoverDraftZoom, 1, 3)), iw, ih, frameW, frameH,
+	)
+}
+
+// ZoomDashboardCover 在封面编辑态以指针位置为焦点缩放草稿缩放与偏移。
+func (s *State) ZoomDashboardCover(px, py, frameW, frameH, factor float32) {
+	d := &s.Dashboard
+	if !d.CoverEditorOpen {
+		return
+	}
+	iw, ih := s.coverImageSize()
+	z, ox, oy := ZoomDashboardCoverAt(
+		float32(clampFloat64(d.CoverDraftZoom, 1, 3)),
+		d.CoverDraftOffsetX, d.CoverDraftOffsetY,
+		px, py, iw, ih, frameW, frameH, factor,
+	)
+	d.CoverDraftZoom = float64(z)
+	d.CoverDraftOffsetX = ox
+	d.CoverDraftOffsetY = oy
 }
 
 // CoverRenderParams 返回当前渲染使用的缩放/偏移（编辑态取草稿）。
@@ -973,167 +1263,4 @@ func (s *State) CoverRenderParams() (zoom, offsetX, offsetY float32) {
 	return float32(clampFloat64(z, 1, 3)),
 		float32(clampFloat64(d.Layout.CoverOffsetX, -1, 1)),
 		float32(clampFloat64(d.Layout.CoverOffsetY, -1, 1))
-}
-
-// PickDashboardCover 打开系统文件选择器选择封面图片。
-func (s *State) PickDashboardCover() {
-	if s.OpenFile == nil {
-		s.Toast("当前环境不支持打开图片选择器")
-		return
-	}
-	run := s.runAsync
-	if run == nil {
-		run = func(work func()) { go work() }
-	}
-	run(func() {
-		paths, err := s.OpenFile(mygo.OpenDialogOptions{
-			Title: "选择概览页封面图片",
-			Filters: []mygo.FileFilter{
-				{Name: "图片文件", Extensions: []string{"png", "jpg", "jpeg", "webp", "gif", "bmp"}},
-			},
-		})
-		if err != nil {
-			s.Dispatch(func() { s.Toast("选择封面失败：" + err.Error()) })
-			return
-		}
-		if len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
-			return
-		}
-		s.Dispatch(func() {
-			if err := s.SetDashboardCoverFile(paths[0]); err != nil {
-				s.Toast("读取封面图片失败：" + err.Error())
-			}
-		})
-	})
-}
-
-// SetDashboardCoverFile 读取并复制本地图片作为自定义封面，同时进入封面调整界面。
-func (s *State) SetDashboardCoverFile(path string) error {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return errors.New("图片路径为空")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	bmp, err := ui.DecodeBitmapScaled(data, 1920)
-	if err != nil {
-		return fmt.Errorf("不支持的图片格式：%w", err)
-	}
-	if !s.DisableIO && strings.TrimSpace(s.DataDir) != "" {
-		if err := os.MkdirAll(s.DataDir, 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(s.DataDir, DashboardCoverFile), data, 0o600); err != nil {
-			return err
-		}
-	}
-	d := &s.Dashboard
-	d.Layout.CoverFile = DashboardCoverFile
-	d.Layout.CoverZoom = 1
-	d.Layout.CoverOffsetX = 0
-	d.Layout.CoverOffsetY = 0
-	d.CoverBitmap = bmp
-	d.CoverLoadedFile = DashboardCoverFile
-	d.CoverDraftZoom = 1
-	d.CoverDraftOffsetX = 0
-	d.CoverDraftOffsetY = 0
-	d.CoverDraftExtra = float64(DashboardHeaderExtraClamp(d.Layout.HeaderExtraHeight))
-	d.CoverDraftMonet = d.Layout.CoverMonet
-	d.CoverEditorOpen = true
-	s.DashboardScroll.ScrollTo(0, 0, ui.Smooth)
-	return nil
-}
-
-// OpenDashboardCoverEditor 打开封面调整界面；无封面时转为选择图片。
-func (s *State) OpenDashboardCoverEditor() {
-	d := &s.Dashboard
-	if strings.TrimSpace(d.Layout.CoverFile) == "" {
-		s.PickDashboardCover()
-		return
-	}
-	s.EnsureDashboardCoverLoaded()
-	d.CoverDraftZoom = clampFloat64(d.Layout.CoverZoom, 1, 3)
-	if d.CoverDraftZoom < 1 {
-		d.CoverDraftZoom = 1
-	}
-	d.CoverDraftOffsetX = clampFloat64(d.Layout.CoverOffsetX, -1, 1)
-	d.CoverDraftOffsetY = clampFloat64(d.Layout.CoverOffsetY, -1, 1)
-	d.CoverDraftExtra = float64(DashboardHeaderExtraClamp(d.Layout.HeaderExtraHeight))
-	d.CoverDraftMonet = d.Layout.CoverMonet
-	d.CoverEditorOpen = true
-	d.Customizing = false
-	d.ExitConfirmOpen = false
-	s.DashboardScroll.ScrollTo(0, 0, ui.Smooth)
-}
-
-// CommitDashboardCoverEditor 保存当前封面调整状态（返回/取消/完成与 Esc 等价操作）。
-func (s *State) CommitDashboardCoverEditor() {
-	d := &s.Dashboard
-	if !d.CoverEditorOpen {
-		return
-	}
-	d.Layout.CoverZoom = clampFloat64(d.CoverDraftZoom, 1, 3)
-	if d.Layout.CoverZoom < 1 {
-		d.Layout.CoverZoom = 1
-	}
-	d.Layout.CoverOffsetX = clampFloat64(d.CoverDraftOffsetX, -1, 1)
-	d.Layout.CoverOffsetY = clampFloat64(d.CoverDraftOffsetY, -1, 1)
-	extra := DashboardHeaderExtraClamp(float32(d.CoverDraftExtra))
-	d.Layout.HeaderExtraHeight = extra
-	d.Layout.CoverMonet = d.CoverDraftMonet
-	d.CoverEditorOpen = false
-	s.persistDashboardLayout()
-	s.Toast("封面调整已保存")
-}
-
-// ApplyDashboardCoverMonet 应用/关闭封面莫奈取色开关。
-func (s *State) ApplyDashboardCoverMonet(enabled bool) {
-	if enabled {
-		path := s.DashboardCoverPath()
-		if path == "" {
-			s.Toast("请先选择封面图片")
-			return
-		}
-		if palette, err := theme.ExtractMonetPaletteFromFile(path); err == nil && len(palette) > 0 {
-			s.SetSeedColor(palette[0])
-			return
-		}
-		s.Toast("未能从封面图片提取莫奈色板")
-		return
-	}
-	if s.ColorSource == theme.ColorSourceMonet {
-		s.ResetBrandTheme()
-	}
-}
-
-// RestoreDefaultDashboardCover 恢复默认风景封面并清除本地封面文件。
-func (s *State) RestoreDefaultDashboardCover() {
-	d := &s.Dashboard
-	wasMonet := d.Layout.CoverMonet
-	path := filepath.Join(s.DataDir, DashboardCoverFile)
-	if !s.DisableIO && strings.TrimSpace(s.DataDir) != "" {
-		_ = os.Remove(path)
-	}
-	layoutsCover := strings.TrimSpace(d.Layout.CoverFile)
-	d.Layout.CoverFile = ""
-	d.Layout.CoverZoom = 1
-	d.Layout.CoverOffsetX = 0
-	d.Layout.CoverOffsetY = 0
-	d.Layout.CoverMonet = false
-	d.CoverBitmap = nil
-	d.CoverLoadedFile = ""
-	d.CoverDraftZoom = 1
-	d.CoverDraftOffsetX = 0
-	d.CoverDraftOffsetY = 0
-	d.CoverDraftMonet = false
-	d.CoverEditorOpen = false
-	if layoutsCover != "" {
-		s.persistDashboardLayout()
-	}
-	if wasMonet {
-		s.ApplyDashboardCoverMonet(false)
-	}
-	s.Toast("已恢复默认封面")
 }

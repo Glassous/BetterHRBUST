@@ -34,10 +34,19 @@ import {
 } from '../src/utils/coverColor.js';
 import {
   DEFAULT_COVER_CROP,
+  COVER_KINDS,
+  COVER_LIMITS,
+  COVER_PLAYBACK,
+  coverFrameRect,
   coverImageStyle,
+  deriveCourseBaseColor,
+  detectCoverKind,
+  normalizeCoverPlayback,
+  validateCoverMediaFile,
   normalizeCoverCrop,
   panCoverCrop,
   parseCoverCrop,
+  sampleCourseBaseFromPixels,
   serializeCoverCrop,
   zoomCoverCrop
 } from '../src/utils/dashboardCover.js';
@@ -305,3 +314,34 @@ assert.deepEqual(parseCardOrder('["exam","gpa"]').slice(0, 2), ['exam', 'gpa']);
 }
 
 console.log('test-dashboard-customization.mjs passed');
+
+/* course glass color derivation matches Android courseBackground/CourseGlass */
+{
+  const bright = deriveCourseBaseColor(1, 1, 1);
+  assert.ok(bright.tint.a === 0.68, 'course glass alpha should be 0.68');
+  assert.ok(Math.abs(bright.base.r - 0.30) < 1e-6, `bright base should be darkened to 0.30 by luminance gain, got ${bright.base.r}`);
+  const dark = deriveCourseBaseColor(0.05, 0.1, 0.2);
+  assert.ok(dark.base.r > 0 && Math.abs(dark.base.r - 0.86 * 0.05) < 1e-6, 'dark base should follow average*gain');
+  assert.equal(Math.round(dark.tint.r * 255), Math.round(dark.base.r * 0.72 * 255));
+  const rect = coverFrameRect(100, 50, 200, 200, { x: 0.5, y: 0.5, zoom: 2 });
+  assert.ok(Math.abs(rect.w - 800) < 1e-6 && Math.abs(rect.h - 400) < 1e-6, 'cover frame rect should scale with zoom');
+  const pixels = new Uint8ClampedArray(4 * 4 * 4).fill(128);
+  const sampled = sampleCourseBaseFromPixels(pixels, 4, 4, 80, 120, { x: 0.5, y: 0.5, zoom: 1 });
+  assert.ok(sampled.tintCss.startsWith('rgba('), 'sampled tint css should be rgba');
+  assert.ok(/,\s*0\.68\)$/.test(sampled.tintCss), 'sampled tint css should keep 0.68 alpha');
+}
+
+
+/* animated / video cover helpers */
+{
+  assert.equal(detectCoverKind('image/gif', 'a.bin'), COVER_KINDS.ANIMATED);
+  assert.equal(detectCoverKind('image/webp', 'a'), COVER_KINDS.ANIMATED);
+  assert.equal(detectCoverKind('video/mp4', 'a'), COVER_KINDS.VIDEO);
+  assert.equal(detectCoverKind('', 'clip.MOV'), COVER_KINDS.VIDEO);
+  assert.equal(detectCoverKind('image/png', 'a.png'), COVER_KINDS.STATIC);
+  assert.equal(normalizeCoverPlayback('once'), COVER_PLAYBACK.ONCE);
+  assert.equal(normalizeCoverPlayback('bogus'), COVER_PLAYBACK.LOOP);
+  assert.equal(validateCoverMediaFile({ size: COVER_LIMITS.animatedBytes + 1 }, COVER_KINDS.ANIMATED), '动图文件不能超过 30MB');
+  assert.equal(validateCoverMediaFile({ size: COVER_LIMITS.videoBytes + 1 }, COVER_KINDS.VIDEO), '视频文件不能超过 100MB');
+  assert.equal(validateCoverMediaFile({ size: 1234 }, COVER_KINDS.STATIC), '');
+}

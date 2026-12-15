@@ -63,8 +63,12 @@ func (l scenicSkyLayout) dominant() scenicOrb {
 // buildDashboardScenicIsland 渲染桌面端概览页顶部的独立圆角风景岛：
 // 保持外层 pageContainer 现有内间距不贴边，上部为哈尔滨天文昼夜动态风景画与问候/同步栏，
 // 下部无缝衔接深色底「今日/明日课程焦点」（取代原独立 Hero 卡）。
-func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
+func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) ui.Element {
 	s.EnsureDashboardCoverLoaded()
+	d := &s.Dashboard
+	hasCover := dashboardHasCover(s)
+	coverBmp := d.CoverBitmap
+	editorOpen := d.CoverEditorOpen
 	spec := s.DashboardSceneSpec()
 	festivalMeta, hasFestival := query.FestivalThemeByID(spec.FestivalID)
 	if !hasFestival {
@@ -90,217 +94,258 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 		topBottomPad = 168
 	}
 
-	ui.Column(c.Key("dash-scenic-island")).
+	island := ui.Column(c.Key("dash-scenic-island")).
 		FillWidth().
 		MinWidth(0).
 		Radius(theme.RadiusHero).
 		Clip().
-		Background(ink.Base).
-		Children(func() {
-			// 上半部分：动态风景画背景（在容器 Draw 中先于子层绘制）+ 问候/标题/日期/同步状态前景
-			ui.Box(c.Key("dash-scenic-hero")).
-				FillWidth().
-				MinHeight(topMinH).
-				Draw(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= 0 || r.H <= 0 {
-						return
-					}
-					if bmp := s.Dashboard.CoverBitmap; bmp != nil && strings.TrimSpace(s.Dashboard.Layout.CoverFile) != "" {
-						drawDashboardCoverHero(p, r, bmp, s, ink)
-						return
-					}
-					t := float32(0)
-					animate := spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
-					if animate {
-						p.AnimationFrameRate(30)
-						t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
-					}
-					drawScenicLandscape(p, r, spec, ink, hasFestival, t)
-				}).
-				Children(func() {
-					// 顶部前景信息层
-					ui.Row(c).
-						FillWidth().
-						Justify(ui.SpaceBetween).
-						AlignItems(ui.Start).
-						Wrap().
-						Gap(14).
-						Padding(22, 24, topBottomPad, 24).
-						Children(func() {
-							// 左侧：问候/副标题、主标题、日期与学期周次胶囊（自定义态可移除）
-							if s.IsDashboardItemHidden(app.DashboardHeaderGreeting) {
-								ui.Box(c).Grow(1)
-							} else {
-								greeting := ui.Column(c.Key("dash-greeting-area")).Grow(1).MinWidth(220).Gap(4)
-								if customizing {
-									greeting = greeting.DrawOver(func(p *ui.Painter, r ui.Rect) {
-										if r.W <= 0 || r.H <= 0 {
-											return
-										}
-										p.Fill(ui.Rect{X: r.X - 8, Y: r.Y - 6, W: r.W + 16, H: r.H + 12}, ui.Hex("#000000").Alpha(0.12), 24)
-										p.Stroke(ui.Rect{X: r.X - 8, Y: r.Y - 6, W: r.W + 16, H: r.H + 12}, ui.Hex("#FFFFFF").Alpha(0.55), 24, 1.4)
-									})
-								}
-								greeting.Children(func() {
-									if hasFestival {
-										md3e.BodyText(c, festivalMeta.Subtitle, md3e.TextOptions{
-											Role:       tokens.BodyMedium,
-											Emphasized: true,
-											Color:      scenicMist,
-										})
-										md3e.HeadlineText(c, festivalMeta.Title, md3e.TextOptions{
-											Role:       tokens.HeadlineLarge,
-											Emphasized: true,
-											Color:      scenicWhite,
-										})
-									} else {
-										name := strings.TrimSpace(summary.Profile.RealName)
-										greet := app.GreetingText(s.Clock.MinuteOfDay)
-										if name != "" {
-											greet += "，" + name
-										}
-										md3e.BodyText(c, greet, md3e.TextOptions{
-											Role:       tokens.BodyMedium,
-											Emphasized: true,
-											Color:      scenicMist,
-										})
-										md3e.HeadlineText(c, "概览", md3e.TextOptions{
-											Role:       tokens.HeadlineLarge,
-											Emphasized: true,
-											Color:      scenicWhite,
-										})
+		Background(ink.Base)
+	// 有自定义封面时在整个概览头部（问候区 + 课程预告区）铺满封面；无封面时由下方 hero 绘制动态风景画。
+	island.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 || !hasCover {
+			return
+		}
+		drawDashboardCoverHero(p, r, coverBmp, s, ink)
+	})
+	if editorOpen {
+		var islandRef ui.Handle
+		island = island.Bind(&islandRef)
+		island.HandleInput(func(ev ui.InputEvent) bool {
+			fw, fh := d.HeaderWidth, d.HeaderHeight
+			if fw <= 0 || fh <= 0 {
+				if b := islandRef.Bounds(c); b.W > 0 && b.H > 0 {
+					fw, fh = b.W, b.H
+				}
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				if ev.Button != 0 {
+					return false
+				}
+				d.CoverDragActive = true
+				d.CoverLastX = ev.X
+				d.CoverLastY = ev.Y
+				return true
+			case ui.InputPointerMove:
+				if !d.CoverDragActive {
+					return false
+				}
+				dx := ev.X - d.CoverLastX
+				dy := ev.Y - d.CoverLastY
+				d.CoverLastX = ev.X
+				d.CoverLastY = ev.Y
+				if fw > 0 && fh > 0 {
+					s.PanDashboardCover(dx, dy, fw, fh)
+				}
+				return true
+			case ui.InputPointerUp:
+				if !d.CoverDragActive {
+					return false
+				}
+				d.CoverDragActive = false
+				return true
+			case ui.InputScroll:
+				if fw <= 0 || fh <= 0 {
+					return true
+				}
+				factor := clampF32(1-ev.DY*0.002, 0.35, 2.8)
+				s.ZoomDashboardCover(ev.X, ev.Y, fw, fh, factor)
+				return true
+			case ui.InputZoom:
+				if fw <= 0 || fh <= 0 {
+					return true
+				}
+				s.ZoomDashboardCover(ev.X, ev.Y, fw, fh, ev.Scale)
+				return true
+			}
+			return false
+		})
+	}
+	island.Children(func() {
+		// 动图 / 视频封面：使用 mygo Video + 原生解码器/系统媒体框架，应用与静态封面相同的裁切变换。
+		if hasCover && app.DashboardCoverIsDynamic(d.Layout.CoverKind) && d.CoverPlayer != nil {
+			buildDashboardCoverVideoLayer(c, s, th, ink)
+		}
+		// 上半部分：动态风景画背景（在容器 Draw 中先于子层绘制）+ 问候/标题/日期/同步状态前景
+		ui.Box(c.Key("dash-scenic-hero")).
+			ZIndex(1).
+			FillWidth().
+			MinHeight(topMinH).
+			Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 || hasCover {
+					return
+				}
+				t := float32(0)
+				animate := spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
+				if animate {
+					p.AnimationFrameRate(30)
+					t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
+				}
+				drawScenicLandscape(p, r, spec, ink, hasFestival, t)
+			}).
+			Children(func() {
+				// 顶部前景信息层
+				ui.Row(c).
+					FillWidth().
+					Justify(ui.SpaceBetween).
+					AlignItems(ui.Start).
+					Wrap().
+					Gap(14).
+					Padding(22, 24, topBottomPad, 24).
+					Children(func() {
+						// 左侧：问候/副标题、主标题、日期与学期周次胶囊（自定义态可移除）
+						if s.IsDashboardItemHidden(app.DashboardHeaderGreeting) {
+							ui.Box(c).Grow(1)
+						} else {
+							greeting := ui.Column(c.Key("dash-greeting-area")).Grow(1).MinWidth(220).Gap(4)
+							if customizing {
+								greeting = greeting.DrawOver(func(p *ui.Painter, r ui.Rect) {
+									if r.W <= 0 || r.H <= 0 {
+										return
 									}
-
-									dateText := fmt.Sprintf("%d月%d日  %s", s.Clock.Today.Month, s.Clock.Today.Day, query.WeekdayNames[s.Clock.Today.Weekday()])
-									ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Padding(2, 0, 0, 0).Children(func() {
-										md3e.LabelText(c, dateText, md3e.TextOptions{
-											Role:        tokens.LabelLarge,
-											Emphasized:  true,
-											Color:       scenicMist,
-											TabularNums: true,
-										})
-										if summary.Semester.Label != nil {
-											weekText := *summary.Semester.Label
-											if summary.Semester.TeachingWeek != nil {
-												weekText = fmt.Sprintf("%s · 第 %d 周", *summary.Semester.Label, *summary.Semester.TeachingWeek)
-											} else if summary.Semester.Holiday {
-												weekText = *summary.Semester.Label + " · 假期"
-											}
-											theme.MetricPill(c, weekText, theme.MetricPillOptions{
-												ContainerColor: scenicWhite.Alpha(0.16),
-												ContentColor:   scenicWhite,
-												Icon:           symbols.CalendarToday.Draw,
-												TabularNums:    true,
-											})
-										}
-									})
-									if customizing {
-										remove := md3e.IconButton(c.Key("dash-remove-greeting"), "移除顶部概览文字", symbols.Close.Draw, md3e.IconButtonOptions{
-											Variant: md3e.IconButtonFilled,
-											Size:    tokens.SizeXS,
-										}).Absolute().Top(0).Right(0).ZIndex(30)
-										if remove.Clicked() {
-											s.RemoveDashboardItem(app.DashboardHeaderGreeting)
-										}
-									}
+									p.Fill(ui.Rect{X: r.X - 8, Y: r.Y - 6, W: r.W + 16, H: r.H + 12}, ui.Hex("#000000").Alpha(0.12), 24)
+									p.Stroke(ui.Rect{X: r.X - 8, Y: r.Y - 6, W: r.W + 16, H: r.H + 12}, ui.Hex("#FFFFFF").Alpha(0.55), 24, 1.4)
 								})
 							}
-
-							// 右侧：同步状态胶囊 / 登录按钮（保留导览锚点 "sync"）
-							guideArea := ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Shrink(0).Children(func() {
-								if s.Snapshot.LoggedIn() {
-									dotColor := ui.Hex("#6EE7B7")
-									syncCaption := "上次同步 " + s.Query.LastSyncText()
-									if s.Syncing {
-										dotColor = ui.Hex("#93C5FD")
-										syncCaption = "正在同步教务数据…"
-									} else if s.Snapshot.SessionExpired() || s.Query.Offline() {
-										dotColor = ui.Hex("#FCD34D")
-									}
-									md3e.Card(c.Key("dash-sync-status"), func() {
-										ui.Row(c).Padding(0, 6, 0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
-											ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0)
-											md3e.LabelText(c, syncCaption, md3e.TextOptions{
-												Role:        tokens.LabelMedium,
-												Color:       scenicWhite.Alpha(0.92),
-												TabularNums: true,
-												MaxLines:    1,
-											})
-											refreshCol := scenicWhite.Alpha(0.88)
-											ui.Box(c).Size(14, 14).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-												symbols.Refresh.Draw(p, r, refreshCol)
-											})
-										})
-									}, md3e.CardOptions{
-										Variant:        md3e.CardFilled,
-										ContainerColor: ui.Hex("#0C182B").Alpha(0.46),
-										Padding:        7,
-										Radius:         theme.RadiusPill,
-										PressedScale:   0.975,
-										Disabled:       s.Syncing,
-										Label:          "刷新同步教务数据",
-										OnClick: func() {
-											s.TriggerSync()
-										},
+							greeting.Children(func() {
+								if hasFestival {
+									md3e.BodyText(c, festivalMeta.Subtitle, md3e.TextOptions{
+										Role:       tokens.BodyMedium,
+										Emphasized: true,
+										Color:      scenicMist,
+									})
+									md3e.HeadlineText(c, festivalMeta.Title, md3e.TextOptions{
+										Role:       tokens.HeadlineLarge,
+										Emphasized: true,
+										Color:      scenicWhite,
 									})
 								} else {
-									if s.Snapshot.HasData() {
-										md3e.LabelText(c, "离线缓存 · "+s.Query.LastSyncText(), md3e.TextOptions{
-											Role:        tokens.LabelSmall,
-											Color:       scenicMist,
-											TabularNums: true,
+									name := strings.TrimSpace(summary.Profile.RealName)
+									greet := app.GreetingText(s.Clock.MinuteOfDay)
+									if name != "" {
+										greet += "，" + name
+									}
+									md3e.BodyText(c, greet, md3e.TextOptions{
+										Role:       tokens.BodyMedium,
+										Emphasized: true,
+										Color:      scenicMist,
+									})
+									md3e.HeadlineText(c, "概览", md3e.TextOptions{
+										Role:       tokens.HeadlineLarge,
+										Emphasized: true,
+										Color:      scenicWhite,
+									})
+								}
+
+								dateText := fmt.Sprintf("%d月%d日  %s", s.Clock.Today.Month, s.Clock.Today.Day, query.WeekdayNames[s.Clock.Today.Weekday()])
+								ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Padding(2, 0, 0, 0).Children(func() {
+									md3e.LabelText(c, dateText, md3e.TextOptions{
+										Role:        tokens.LabelLarge,
+										Emphasized:  true,
+										Color:       scenicMist,
+										TabularNums: true,
+									})
+									if summary.Semester.Label != nil {
+										weekText := *summary.Semester.Label
+										if summary.Semester.TeachingWeek != nil {
+											weekText = fmt.Sprintf("%s · 第 %d 周", *summary.Semester.Label, *summary.Semester.TeachingWeek)
+										} else if summary.Semester.Holiday {
+											weekText = *summary.Semester.Label + " · 假期"
+										}
+										theme.MetricPill(c, weekText, theme.MetricPillOptions{
+											ContainerColor: scenicWhite.Alpha(0.16),
+											ContentColor:   scenicWhite,
+											Icon:           symbols.CalendarToday.Draw,
+											TabularNums:    true,
 										})
 									}
-									if md3e.Button(c.Key("dash-login-btn"), "登录教务", md3e.ButtonOptions{
-										Variant:     md3e.ButtonFilled,
-										Size:        tokens.SizeS,
-										LeadingIcon: symbols.VpnKey.Draw,
-									}).Clicked() {
-										s.Navigate("login")
+								})
+								if customizing {
+									remove := md3e.IconButton(c.Key("dash-remove-greeting"), "移除顶部概览文字", symbols.Close.Draw, md3e.IconButtonOptions{
+										Variant: md3e.IconButtonFilled,
+										Size:    tokens.SizeXS,
+									}).Absolute().Top(0).Right(0).ZIndex(30)
+									if remove.Clicked() {
+										s.RemoveDashboardItem(app.DashboardHeaderGreeting)
 									}
 								}
 							})
-							if !s.Snapshot.LoggedIn() || md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
-								guideAnchor(c, s, "sync", guideArea)
-							}
-						})
-				})
+						}
 
-			// 底部无缝融合的「今日/明日课程焦点」（无分割线，直接承接风景画底部 ink.Base）
-			buildScenicCourseFooter(c, s, th, summary)
-		})
+						// 右侧为正常态三点菜单按钮预留 48dp 锚点空间；自定义态额外避让右上角操作列。
+						spacerW := float32(48)
+						if customizing {
+							spacerW = 200
+						}
+						ui.Box(c).Size(spacerW, 48).Shrink(0)
+					})
+			})
+
+		// 底部无缝融合的「今日/明日课程焦点」（无分割线，直接承接风景画底部 ink.Base）
+		buildScenicCourseFooter(c, s, th, summary)
+	})
+	if b := island.LayoutBounds(); b.W > 0 || b.H > 0 {
+		d.HeaderWidth, d.HeaderHeight = b.W, b.H
+	}
+	return island
+}
+
+func dashboardHasCover(s *app.State) bool {
+	d := &s.Dashboard
+	if strings.TrimSpace(d.Layout.CoverFile) == "" {
+		return false
+	}
+	if app.NormalizeDashboardCoverKind(d.Layout.CoverKind) == app.DashboardCoverKindStatic {
+		return d.CoverBitmap != nil
+	}
+	return true
 }
 
 // buildScenicCourseFooter 在风景岛底部深色区域渲染今日/明日课程焦点或假期空态；
-// 自定义态可移除并带外扩编辑框（不改变布局高度）。
+// 有封面时叠加与 Android CourseGlass 对齐的液态玻璃（顶部 56dp 羽化），自定义态可移除并带外扩编辑框。
 func buildScenicCourseFooter(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
 	if s.IsDashboardItemHidden(app.DashboardHeaderCourses) {
 		return
 	}
+	cover := dashboardHasCover(s)
 	customizing := s.Dashboard.Customizing && !s.Dashboard.CoverEditorOpen
-	if !customizing {
+	editor := s.Dashboard.CoverEditorOpen
+	if !cover && !customizing && !editor {
 		buildScenicCourseFooterContent(c, s, th, summary)
 		return
 	}
-	box := ui.Box(c.Key("dash-courses-area")).FillWidth().MinWidth(0)
-	box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		p.Fill(ui.Rect{X: r.X + 10, Y: r.Y + 2, W: r.W - 20, H: r.H - 4}, ui.Hex("#000000").Alpha(0.12), 24)
-		p.Stroke(ui.Rect{X: r.X + 10, Y: r.Y + 2, W: r.W - 20, H: r.H - 4}, ui.Hex("#FFFFFF").Alpha(0.55), 24, 1.4)
-	})
-	box.Children(func() {
-		content := ui.Box(c.Key("dash-courses-content")).FillWidth().IgnoreInput(true)
-		content.Children(func() {
-			buildScenicCourseFooterContent(c, s, th, summary)
+	box := ui.Box(c.Key("dash-courses-area")).FillWidth().MinWidth(0).ZIndex(1)
+	if cover {
+		box.Children(func() {
+			buildScenicCourseGlass(c, s, th)
 		})
-		remove := md3e.IconButton(c.Key("dash-remove-courses"), "移除课程表预告", symbols.Close.Draw, md3e.IconButtonOptions{
-			Variant: md3e.IconButtonFilled,
-			Size:    tokens.SizeXS,
-		}).Absolute().Top(8).Right(24).ZIndex(30)
-		if remove.Clicked() {
-			s.RemoveDashboardItem(app.DashboardHeaderCourses)
+	}
+	if customizing {
+		box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || r.H <= 0 {
+				return
+			}
+			p.Fill(ui.Rect{X: r.X + 10, Y: r.Y + 2, W: r.W - 20, H: r.H - 4}, ui.Hex("#000000").Alpha(0.12), 24)
+			p.Stroke(ui.Rect{X: r.X + 10, Y: r.Y + 2, W: r.W - 20, H: r.H - 4}, ui.Hex("#FFFFFF").Alpha(0.55), 24, 1.4)
+		})
+	}
+	box.Children(func() {
+		if customizing || editor {
+			content := ui.Box(c.Key("dash-courses-content")).FillWidth().IgnoreInput(true).ZIndex(1)
+			content.Children(func() {
+				buildScenicCourseFooterContent(c, s, th, summary)
+			})
+			if customizing {
+				remove := md3e.IconButton(c.Key("dash-remove-courses"), "移除课程表预告", symbols.Close.Draw, md3e.IconButtonOptions{
+					Variant: md3e.IconButtonFilled,
+					Size:    tokens.SizeXS,
+				}).Absolute().Top(8).Right(24).ZIndex(30)
+				if remove.Clicked() {
+					s.RemoveDashboardItem(app.DashboardHeaderCourses)
+				}
+			}
+		} else {
+			buildScenicCourseFooterContent(c, s, th, summary)
 		}
 	})
 }

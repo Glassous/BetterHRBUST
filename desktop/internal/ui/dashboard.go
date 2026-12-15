@@ -46,6 +46,8 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 	if c.Shortcut(0, ui.KeyEscape) {
 		if s.Dashboard.CoverEditorOpen {
 			s.CommitDashboardCoverEditor()
+		} else if s.Dashboard.MenuOpen {
+			s.CloseDashboardMenu()
 		} else if s.Dashboard.Customizing && !s.Dashboard.ExitConfirmOpen {
 			s.RequestExitDashboardCustomize()
 		}
@@ -75,7 +77,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 			// 1. 顶部独立圆角风景岛/自定义封面（哈尔滨天文昼夜动态光影 + 节日场景 + 底部无缝衔接今日/明日课程焦点）
 			buildDashboardScenicIsland(c, s, th, summary)
 			if s.Dashboard.Customizing && !s.Dashboard.CoverEditorOpen {
-				buildDashboardResizeHandle(c, s, cs)
+				buildDashboardResizeHandle(c, s, cs, false)
 			}
 
 			// 2. 核心 Bento 卡片（按自定义顺序排列、可移除/恢复）
@@ -184,11 +186,12 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 
 		if bounds := root.LayoutBounds(); bounds.H > 0 {
 			s.Dashboard.ViewportBottom = bounds.Y + bounds.H
+			s.Dashboard.ViewportHeight = bounds.H
 		}
 
 		switch {
 		case s.Dashboard.CoverEditorOpen:
-			buildDashboardCoverEditor(c, s, th)
+			buildDashboardCoverEditorOverlay(c, s, th)
 		case s.Dashboard.Customizing:
 			buildDashboardEditActions(c, s, th)
 			if len(s.RemovedDashboardItems()) > 0 {
