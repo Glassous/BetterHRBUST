@@ -34,7 +34,12 @@ internal data class SkyLayout(val sun: Orb, val moon: Orb) {
 }
 
 // Project the southern arc into the free sky between the title, refresh action and ridge.
-internal fun celestialLayout(spec: DashboardSceneSpec, safeTop: Float, aspect: Float): SkyLayout {
+internal fun celestialLayout(
+    spec: DashboardSceneSpec,
+    safeTop: Float,
+    aspect: Float,
+    pillBottomFrac: Float = 0f
+): SkyLayout {
     val sky = spec.sky
     fun project(body: SkyPosition, lunar: Boolean): Orb {
         val high = (body.altitude / 70f).coerceIn(0f, 1f)
@@ -45,7 +50,8 @@ internal fun celestialLayout(spec: DashboardSceneSpec, safeTop: Float, aspect: F
             else -> .112f
         }.coerceAtMost(.127f * aspect)
         val horizon = .727f - abs(x - .57f) * .24f
-        val zenith = min(.46f, max(.19f, safeTop + radius))
+        val compactZenith = min(horizon - radius * .35f, max(.46f, pillBottomFrac + radius * .45f))
+        val zenith = min(compactZenith, max(.19f, safeTop + radius))
         val y = horizon - (horizon - zenith) * high.pow(.62f)
         val warm = body.altitude.fade(0f, 18f)
         val visibility = if (lunar) 1f - body.altitude.fade(0f, 1.5f)

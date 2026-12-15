@@ -56,9 +56,15 @@ class DashboardCustomizationTest {
 
     @Test
     fun headerHeightClampingAndRubberBandBounds() {
-        assertEquals(0f, DashboardHeaderHeightDefaults.clamp(-20f), 0.001f)
+        assertEquals(DashboardHeaderHeightDefaults.MinExtraDp, DashboardHeaderHeightDefaults.clamp(-500f), 0.001f)
         assertEquals(DashboardHeaderHeightDefaults.MaxExtraDp, DashboardHeaderHeightDefaults.clamp(500f), 0.001f)
+        assertEquals(-120f, DashboardHeaderHeightDefaults.clamp(-120f), 0.001f)
         assertEquals(42f, DashboardHeaderHeightDefaults.clamp(42f), 0.001f)
+
+        val smallScreenMin = DashboardHeaderHeightDefaults.minExtraDpForScreen(600)
+        assertEquals(-72f, smallScreenMin, 0.001f)
+        val tallScreenMin = DashboardHeaderHeightDefaults.minExtraDpForScreen(900)
+        assertEquals(DashboardHeaderHeightDefaults.MinExtraDp, tallScreenMin, 0.001f)
 
         val smallScreenCap = DashboardHeaderHeightDefaults.maxExtraDpForScreen(600)
         assertTrue(smallScreenCap in 48f..DashboardHeaderHeightDefaults.MaxExtraDp)
@@ -66,15 +72,20 @@ class DashboardCustomizationTest {
         val tallScreenCap = DashboardHeaderHeightDefaults.maxExtraDpForScreen(1000)
         assertEquals(DashboardHeaderHeightDefaults.MaxExtraDp, tallScreenCap, 0.001f)
 
-        val overMax = DashboardHeaderHeightDefaults.withRubberBand(200f, maxExtraDp = 112f, maxOvershootDp = 18f)
+        val overMax = DashboardHeaderHeightDefaults.withRubberBand(
+            200f, minExtraDp = -120f, maxExtraDp = 112f, maxOvershootDp = 18f
+        )
         assertTrue(overMax > 112f && overMax < 130f)
 
-        val underMin = DashboardHeaderHeightDefaults.withRubberBand(-100f, maxExtraDp = 112f, maxOvershootDp = 18f)
-        assertTrue(underMin < 0f && underMin > -18f)
+        val underMin = DashboardHeaderHeightDefaults.withRubberBand(
+            -220f, minExtraDp = -120f, maxExtraDp = 112f, maxOvershootDp = 18f
+        )
+        assertTrue(underMin < -120f && underMin > -138f)
 
-        assertFalse(DashboardHeaderHeightDefaults.isOutOfBounds(50f, 112f))
-        assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(-2f, 112f))
-        assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(115f, 112f))
+        assertFalse(DashboardHeaderHeightDefaults.isOutOfBounds(50f, minExtraDp = -120f, maxExtraDp = 112f))
+        assertFalse(DashboardHeaderHeightDefaults.isOutOfBounds(-80f, minExtraDp = -120f, maxExtraDp = 112f))
+        assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(-125f, minExtraDp = -120f, maxExtraDp = 112f))
+        assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(115f, minExtraDp = -120f, maxExtraDp = 112f))
     }
 
     @Test

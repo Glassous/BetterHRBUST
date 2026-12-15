@@ -498,7 +498,8 @@ internal fun BoxScope.CoverEditorOverlay(
     editor: CoverEditor, backdrop: Backdrop, busy: Boolean,
     monet: Boolean, onMonetChange: (Boolean) -> Unit,
     playback: CoverPlayback, onPlaybackChange: (CoverPlayback) -> Unit,
-    extraHeightDp: Float, effectiveExtraHeightDp: Dp, maxExtraHeightDp: Float,
+    extraHeightDp: Float, effectiveExtraHeightDp: Dp,
+    minExtraHeightDp: Float, maxExtraHeightDp: Float,
     onResizeStart: () -> Unit, onResizeDeltaPx: (Float) -> Unit, onResizeEnd: () -> Unit,
     onMaxPreviewExtraDpChange: (Float) -> Unit,
     canRestoreDefault: Boolean,
@@ -530,14 +531,15 @@ internal fun BoxScope.CoverEditorOverlay(
         val controlsHeight = size * 2 + gap
         val confirmSize = if (showPlayback) compactRowHeight else size
         val confirmIconSize = if (showPlayback) 28.dp else 36.dp
-        // 用当前实际渲染的 effectiveExtraHeightDp 反推基准高度，确保拖动过程中 basePhotoHeight 恒定不变，消除底部边界震荡
-        val basePhotoHeight = (photoHeight - effectiveExtraHeightDp.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+        // 用当前实际渲染的 effectiveExtraHeightDp 反推基准高度（支持负值收缩），确保拖动过程中 basePhotoHeight 恒定不变
+        val basePhotoHeight = (photoHeight - effectiveExtraHeightDp).coerceAtLeast(0.dp)
+        val safeMinExtra = minExtraHeightDp.coerceAtMost(DashboardHeaderHeightDefaults.DefaultExtraDp)
         val safeMaxExtra = (maxHeight - basePhotoHeight - HeaderResizeHandleHeight - controlsGap - controlsHeight - 16.dp)
-            .value.coerceIn(0f, maxExtraHeightDp)
+            .value.coerceIn(safeMinExtra, maxExtraHeightDp)
         LaunchedEffect(safeMaxExtra) {
             onMaxPreviewExtraDpChange(safeMaxExtra)
         }
-        // 把手与下方取消/重选/确定/莫奈取色组件统一锚定在封面底边，拖动调高时同步 1:1 下移，间距实时恒定。
+        // 把手与下方取消/重选/确定/莫奈取色组件统一锚定在封面底边，拖动调高/调矮时同步 1:1 跟随，间距实时恒定。
         val maxTopOffset = (maxHeight - HeaderResizeHandleHeight - controlsGap - controlsHeight - 12.dp)
             .coerceAtLeast(0.dp)
         val topOffset = photoHeight.coerceAtMost(maxTopOffset)
@@ -546,9 +548,9 @@ internal fun BoxScope.CoverEditorOverlay(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             DashboardHeaderResizeHandle(
-                atMinBound = extraHeightDp <= DashboardHeaderHeightDefaults.MinExtraDp + 0.5f,
+                atMinBound = extraHeightDp <= safeMinExtra + 0.5f,
                 atMaxBound = extraHeightDp >= safeMaxExtra - 0.5f,
-                enabled = !busy && safeMaxExtra > 1f,
+                enabled = !busy && (safeMaxExtra - safeMinExtra) > 1f,
                 requireLongPress = false,
                 onDragStart = onResizeStart,
                 onDragDeltaPx = onResizeDeltaPx,

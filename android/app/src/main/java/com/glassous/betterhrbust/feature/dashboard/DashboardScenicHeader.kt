@@ -198,14 +198,14 @@ internal fun DashboardScenicHeader(
                 )
             }
             Column {
-                Box(Modifier.fillMaxWidth().heightIn(min = target - 116.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = (target - 116.dp).coerceAtLeast(160.dp))) {
                     if (cover == null) {
                         ScenicLandscape(spec, ink, festival, time, progress, height, textBottom, inset + 16.dp, Modifier.matchParentSize())
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(
                             start = 24.dp, top = inset + 16.dp, end = 24.dp,
-                            bottom = if (festival == null && spec.vacation == null) 74.dp else 100.dp
+                            bottom = if (festival == null && spec.vacation == null) 24.dp else 36.dp
                         )
                     ) {
                         val greetingStyle = if (cover == null) LocalTextStyle.current else with(LocalDensity.current) {

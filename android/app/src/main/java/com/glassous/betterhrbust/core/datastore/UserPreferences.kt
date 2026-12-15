@@ -70,7 +70,7 @@ data class AppPreferences(
     val dashboardCardOrder: String = "",
     /** 概览页已移除的组件 key 列表（逗号分隔；支持卡片与顶部概览文字/课表预告） */
     val dashboardHiddenItems: String = "",
-    /** 概览页顶部视觉区额外增高（dp，0 表示原始最低高度） */
+    /** 概览页顶部视觉区额外高度变化（dp，0 表示默认预设高度，负值为收缩、正值为增高） */
     val dashboardHeaderExtraHeightDp: Float = 0f,
     /** 上课提示：课前 20 分钟提醒课程与教室，默认开启；全设备生效，小米呈现为超级岛，其余为实况 / 普通通知 */
     val classIslandReminder: Boolean = true,
@@ -214,7 +214,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             widgetStyleMode = prefs[KEY_WIDGET_STYLE_MODE] ?: "DEFAULT",
             dashboardCardOrder = prefs[KEY_DASHBOARD_CARD_ORDER] ?: "",
             dashboardHiddenItems = prefs[KEY_DASHBOARD_HIDDEN_ITEMS] ?: "",
-            dashboardHeaderExtraHeightDp = (prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] ?: 0f).coerceAtLeast(0f),
+            dashboardHeaderExtraHeightDp = (prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] ?: 0f)
+                .takeIf { it.isFinite() } ?: 0f,
             powerSavingMode = prefs[KEY_POWER_SAVING_MODE] ?: false,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
             savedCredential = prefs[KEY_SAVED_CREDENTIAL] ?: "",
@@ -560,18 +561,22 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             else prefs[KEY_DASHBOARD_CARD_ORDER] = cardOrder
             if (hiddenItems.isBlank()) prefs.remove(KEY_DASHBOARD_HIDDEN_ITEMS)
             else prefs[KEY_DASHBOARD_HIDDEN_ITEMS] = hiddenItems
-            val clamped = headerExtraHeightDp.coerceAtLeast(0f)
-            if (clamped <= 0f) prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
-            else prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = clamped
+            if (!headerExtraHeightDp.isFinite() || kotlin.math.abs(headerExtraHeightDp) < 0.25f) {
+                prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
+            } else {
+                prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = headerExtraHeightDp
+            }
         }
     }
 
     /** 单独保存概览页顶部视觉区额外高度（供封面预览保存时同步持久化） */
     suspend fun setDashboardHeaderExtraHeightDp(extraHeightDp: Float) {
         store.edit { prefs ->
-            val clamped = extraHeightDp.coerceAtLeast(0f)
-            if (clamped <= 0f) prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
-            else prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = clamped
+            if (!extraHeightDp.isFinite() || kotlin.math.abs(extraHeightDp) < 0.25f) {
+                prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
+            } else {
+                prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = extraHeightDp
+            }
         }
     }
 

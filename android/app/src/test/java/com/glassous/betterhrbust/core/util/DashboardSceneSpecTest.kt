@@ -121,6 +121,14 @@ class DashboardSceneSpecTest {
         assertNotEquals(nightColors.base, festivalColors.base)
     }
 
+    @Test fun compactHeaderKeepsCelestialVisibleAboveHorizon() {
+        val summerNoon = scene(6, 12, day = 21)
+        val compact = celestialLayout(summerNoon, safeTop = .75f, aspect = 2.2f, pillBottomFrac = .56f)
+        val horizon = .727f - kotlin.math.abs(compact.sun.x - .57f) * .24f
+        assertTrue(compact.sun.y > .55f)
+        assertTrue(compact.sun.y < horizon)
+    }
+
     @Test fun normalizedCollapse() {
         assertEquals(0f, collapseFraction(0, 100, 0))
         assertEquals(0f, collapseFraction(0, -8, 400))

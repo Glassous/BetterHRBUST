@@ -178,11 +178,24 @@ internal object DashboardHiddenItems {
 /**
  * 概览页顶部图片/风景区域额外高度的规范与边界计算。
  *
- * 默认值 `0f` 即原始最低高度；向下拖动最多可增加 [MaxExtraDp]（小屏设备按屏幕高度自适应缩小上限）。
+ * - [DefaultExtraDp] (`0f`) 为默认预设高度；
+ * - 向上拖动可缩得更低（负值，最小至 [minExtraDpForScreen] / [MinExtraDp]）；
+ * - 向下拖动最多可增高至 [MaxExtraDp]（小屏设备按屏幕高度自适应缩小上限）。
  */
 internal object DashboardHeaderHeightDefaults {
-    const val MinExtraDp: Float = 0f
+    const val DefaultExtraDp: Float = 0f
+    const val MinTargetHeightDp: Float = 288f
+    const val MinExtraDp: Float = -240f
     const val MaxExtraDp: Float = 112f
+
+    /**
+     * 按当前屏幕高度计算可缩小的下限（负值 dp），保证收缩后预设风景与文字/课表预告仍完整可辨。
+     */
+    fun minExtraDpForScreen(screenHeightDp: Int): Float {
+        if (screenHeightDp <= 0) return MinExtraDp
+        val baseTarget = (screenHeightDp * 0.6f).coerceAtLeast(320f)
+        return maxOf(MinExtraDp, MinTargetHeightDp - baseTarget).coerceAtMost(DefaultExtraDp)
+    }
 
     /**
      * 按当前屏幕高度计算可增高的有效上限（dp），避免在小屏设备把内容或封面操作区挤出屏幕。
@@ -194,20 +207,31 @@ internal object DashboardHeaderHeightDefaults {
     }
 
     /** 将持久化或待保存的额外高度钳制在合法区间。 */
-    fun clamp(extraDp: Float, maxExtraDp: Float = MaxExtraDp): Float {
-        val upper = maxExtraDp.coerceAtLeast(MinExtraDp)
-        return extraDp.coerceIn(MinExtraDp, upper)
+    fun clamp(
+        extraDp: Float,
+        minExtraDp: Float = MinExtraDp,
+        maxExtraDp: Float = MaxExtraDp
+    ): Float {
+        val lower = minExtraDp.coerceAtMost(DefaultExtraDp)
+        val upper = maxExtraDp.coerceAtLeast(DefaultExtraDp)
+        return extraDp.coerceIn(lower, upper)
     }
 
     /**
-     * 拖动越界时的轻量橡皮筋阻尼（仅用于拖动过程中的视觉反馈，松手后弹回 [MinExtraDp]..[maxExtraDp]）。
+     * 拖动越界时的轻量橡皮筋阻尼（仅用于拖动过程中的视觉反馈，松手后弹回 [minExtraDp]..[maxExtraDp]）。
      */
-    fun withRubberBand(rawExtraDp: Float, maxExtraDp: Float = MaxExtraDp, maxOvershootDp: Float = 18f): Float {
-        val upper = maxExtraDp.coerceAtLeast(MinExtraDp)
+    fun withRubberBand(
+        rawExtraDp: Float,
+        minExtraDp: Float = MinExtraDp,
+        maxExtraDp: Float = MaxExtraDp,
+        maxOvershootDp: Float = 18f
+    ): Float {
+        val lower = minExtraDp.coerceAtMost(DefaultExtraDp)
+        val upper = maxExtraDp.coerceAtLeast(DefaultExtraDp)
         return when {
-            rawExtraDp < MinExtraDp -> {
-                val over = MinExtraDp - rawExtraDp
-                MinExtraDp - maxOvershootDp * (1f - 1f / (1f + over / (maxOvershootDp * 2.2f)))
+            rawExtraDp < lower -> {
+                val over = lower - rawExtraDp
+                lower - maxOvershootDp * (1f - 1f / (1f + over / (maxOvershootDp * 2.2f)))
             }
             rawExtraDp > upper -> {
                 val over = rawExtraDp - upper
@@ -217,8 +241,15 @@ internal object DashboardHeaderHeightDefaults {
         }
     }
 
-    fun isOutOfBounds(rawExtraDp: Float, maxExtraDp: Float = MaxExtraDp): Boolean =
-        rawExtraDp < MinExtraDp - 0.5f || rawExtraDp > maxExtraDp.coerceAtLeast(MinExtraDp) + 0.5f
+    fun isOutOfBounds(
+        rawExtraDp: Float,
+        minExtraDp: Float = MinExtraDp,
+        maxExtraDp: Float = MaxExtraDp
+    ): Boolean {
+        val lower = minExtraDp.coerceAtMost(DefaultExtraDp)
+        val upper = maxExtraDp.coerceAtLeast(DefaultExtraDp)
+        return rawExtraDp < lower - 0.5f || rawExtraDp > upper + 0.5f
+    }
 
     fun roughlyEqual(a: Float, b: Float): Boolean = abs(a - b) < 0.25f
 }

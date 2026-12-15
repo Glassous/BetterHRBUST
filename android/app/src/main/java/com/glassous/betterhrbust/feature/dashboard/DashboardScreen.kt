@@ -375,6 +375,9 @@ fun DashboardScreen(
     val screenHeightDp = config.screenHeightDp
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val minHeaderExtraDp = remember(screenHeightDp) {
+        DashboardHeaderHeightDefaults.minExtraDpForScreen(screenHeightDp)
+    }
     val maxHeaderExtraDp = remember(screenHeightDp) {
         DashboardHeaderHeightDefaults.maxExtraDpForScreen(screenHeightDp)
     }
@@ -384,8 +387,12 @@ fun DashboardScreen(
     val persistedHiddenItems = remember(prefs?.dashboardHiddenItems) {
         DashboardHiddenItems.parse(prefs?.dashboardHiddenItems)
     }
-    val persistedHeaderExtraDp = remember(prefs?.dashboardHeaderExtraHeightDp, maxHeaderExtraDp) {
-        DashboardHeaderHeightDefaults.clamp(prefs?.dashboardHeaderExtraHeightDp ?: 0f, maxHeaderExtraDp)
+    val persistedHeaderExtraDp = remember(prefs?.dashboardHeaderExtraHeightDp, minHeaderExtraDp, maxHeaderExtraDp) {
+        DashboardHeaderHeightDefaults.clamp(
+            prefs?.dashboardHeaderExtraHeightDp ?: 0f,
+            minHeaderExtraDp,
+            maxHeaderExtraDp
+        )
     }
 
     // 确认保存时的乐观提交态：在 DataStore 异步回写发射前保持新顺序、隐藏项与新高度，避免先弹回旧值再弹向新值
@@ -415,6 +422,7 @@ fun DashboardScreen(
     val latestSavedCardOrder by rememberUpdatedState(savedCardOrder)
     val latestSavedHiddenItems by rememberUpdatedState(savedHiddenItems)
     val latestSavedHeaderExtraDp by rememberUpdatedState(savedHeaderExtraDp)
+    val latestMinHeaderExtraDp by rememberUpdatedState(minHeaderExtraDp)
     val latestMaxHeaderExtraDp by rememberUpdatedState(maxHeaderExtraDp)
 
     var isCustomizing by remember { mutableStateOf(false) }
@@ -651,8 +659,8 @@ fun DashboardScreen(
         isHeaderResizing = false
         draftCardOrder = DashboardCardId.DefaultOrder
         draftHiddenItems = emptySet()
-        draftHeaderExtraDp = DashboardHeaderHeightDefaults.MinExtraDp
-        rawHeaderDragExtraDp = DashboardHeaderHeightDefaults.MinExtraDp
+        draftHeaderExtraDp = DashboardHeaderHeightDefaults.DefaultExtraDp
+        rawHeaderDragExtraDp = DashboardHeaderHeightDefaults.DefaultExtraDp
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
@@ -677,7 +685,11 @@ fun DashboardScreen(
         val finalHiddenSet = draftHiddenItems
         val finalOrder = DashboardCardId.serializeOrder(finalOrderList)
         val finalHidden = DashboardHiddenItems.serialize(finalHiddenSet)
-        val finalExtra = DashboardHeaderHeightDefaults.clamp(draftHeaderExtraDp, latestMaxHeaderExtraDp)
+        val finalExtra = DashboardHeaderHeightDefaults.clamp(
+            draftHeaderExtraDp,
+            latestMinHeaderExtraDp,
+            latestMaxHeaderExtraDp
+        )
         // 先同步写入乐观提交态，再退出自定义模式，彻底消除等待 DataStore 回写期间的弹跳
         committedCardOrder = finalOrderList
         committedHiddenItems = finalHiddenSet
@@ -714,8 +726,8 @@ fun DashboardScreen(
         // 封面预览拖动时直接严格钳制在合法区间内（不越界拉伸），防止接近底部时回弹或震荡
         editor != null && isCoverResizing -> coverPreviewExtraDp.dp
         isCustomizing && isHeaderResizing -> DashboardHeaderHeightDefaults.withRubberBand(
-            rawHeaderDragExtraDp, maxHeaderExtraDp
-        ).coerceAtLeast(0f).dp
+            rawHeaderDragExtraDp, minHeaderExtraDp, maxHeaderExtraDp
+        ).dp
         else -> settledExtraHeightDp
     }
 
@@ -967,7 +979,7 @@ fun DashboardScreen(
                             exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) + fadeOut(tween(140))
                         ) {
                             DashboardHeaderResizeHandle(
-                                atMinBound = draftHeaderExtraDp <= DashboardHeaderHeightDefaults.MinExtraDp + 0.5f,
+                                atMinBound = draftHeaderExtraDp <= minHeaderExtraDp + 0.5f,
                                 atMaxBound = draftHeaderExtraDp >= maxHeaderExtraDp - 0.5f,
                                 requireLongPress = true,
                                 onDragStart = {
@@ -978,7 +990,7 @@ fun DashboardScreen(
                                     val deltaDp = with(density) { deltaPx.toDp().value }
                                     rawHeaderDragExtraDp += deltaDp
                                     draftHeaderExtraDp = DashboardHeaderHeightDefaults.clamp(
-                                        rawHeaderDragExtraDp, maxHeaderExtraDp
+                                        rawHeaderDragExtraDp, minHeaderExtraDp, maxHeaderExtraDp
                                     )
                                 },
                                 onDragEnd = {
@@ -1059,6 +1071,7 @@ fun DashboardScreen(
             onConfirmCustomize = ::confirmCustomizeMode,
             previewExtraHeightDp = coverPreviewExtraDp,
             effectiveExtraHeightDp = effectiveExtraHeightDp,
+            minExtraHeightDp = minHeaderExtraDp,
             maxExtraHeightDp = maxHeaderExtraDp,
             onCoverResizeStart = {
                 isCoverResizing = true
@@ -1067,7 +1080,7 @@ fun DashboardScreen(
                 val deltaDp = with(density) { deltaPx.toDp().value }
                 val effectiveUpper = maxOf(coverMaxExtraDp, coverPreviewExtraDp).coerceAtMost(maxHeaderExtraDp)
                 coverPreviewExtraDp = DashboardHeaderHeightDefaults.clamp(
-                    coverPreviewExtraDp + deltaDp, effectiveUpper
+                    coverPreviewExtraDp + deltaDp, minHeaderExtraDp, effectiveUpper
                 )
             },
             onCoverResizeEnd = {
@@ -1083,7 +1096,11 @@ fun DashboardScreen(
                 controls.pending = null
             },
             onCoverSavedExtraHeight = {
-                val finalExtra = DashboardHeaderHeightDefaults.clamp(coverPreviewExtraDp, latestMaxHeaderExtraDp)
+                val finalExtra = DashboardHeaderHeightDefaults.clamp(
+                    coverPreviewExtraDp,
+                    latestMinHeaderExtraDp,
+                    latestMaxHeaderExtraDp
+                )
                 committedHeaderExtraDp = finalExtra
                 prefsManager.setDashboardHeaderExtraHeightDp(finalExtra)
             }
