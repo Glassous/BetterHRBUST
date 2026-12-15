@@ -150,6 +150,8 @@ internal fun BoxScope.CoverEditorOverlay(
     extraHeightDp: Float, effectiveExtraHeightDp: Dp, maxExtraHeightDp: Float,
     onResizeStart: () -> Unit, onResizeDeltaPx: (Float) -> Unit, onResizeEnd: () -> Unit,
     onMaxPreviewExtraDpChange: (Float) -> Unit,
+    canRestoreDefault: Boolean,
+    onRestoreDefault: () -> Unit,
     onCancel: () -> Unit, onReselect: () -> Unit, onConfirm: () -> Unit
 ) {
     // A sibling of the grid intercepts gestures before pull-to-refresh or course links.
@@ -209,18 +211,59 @@ internal fun BoxScope.CoverEditorOverlay(
                         else Icon(Icons.Rounded.Check, "确定", Modifier.size(36.dp), tint = colors.onPrimary)
                     }
                 }
-                EditorAction(
-                    Modifier.fillMaxWidth().height(size), backdrop, !busy,
-                    action = { onMonetChange(!monet) }
-                ) {
+                if (canRestoreDefault) {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("莫奈取色", Modifier.weight(1f), color = colors.onSurface,
-                            style = MaterialTheme.typography.titleMedium)
-                        LiquidGlassSwitch(monet, onMonetChange, enabled = !busy)
+                        EditorAction(
+                            Modifier.weight(1.25f).height(size), backdrop, !busy,
+                            action = { onMonetChange(!monet) }
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "莫奈取色",
+                                    Modifier.weight(1f),
+                                    color = colors.onSurface,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                LiquidGlassSwitch(monet, onMonetChange, enabled = !busy)
+                            }
+                        }
+                        EditorAction(
+                            Modifier.weight(0.95f).height(size), backdrop, !busy,
+                            action = onRestoreDefault
+                        ) {
+                            Text(
+                                "恢复默认",
+                                color = colors.onSurface,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else {
+                    EditorAction(
+                        Modifier.fillMaxWidth().height(size), backdrop, !busy,
+                        action = { onMonetChange(!monet) }
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("莫奈取色", Modifier.weight(1f), color = colors.onSurface,
+                                style = MaterialTheme.typography.titleMedium)
+                            LiquidGlassSwitch(monet, onMonetChange, enabled = !busy)
+                        }
                     }
                 }
             }

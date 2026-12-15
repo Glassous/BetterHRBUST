@@ -126,8 +126,23 @@ internal fun DashboardCoverActions(
     }
     val frame = controls.frame
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val confirmCover: () -> Unit = {
+        val currentEditor = editor
+        if (currentEditor != null) {
+            perform {
+                controls.photo = store.save(
+                    currentEditor.bitmap,
+                    currentEditor.crop,
+                    currentEditor.frame,
+                    controls.previewMonet
+                )
+                onCoverSavedExtraHeight()
+                controls.pending = null
+            }
+        }
+    }
     editor?.let {
-        BackHandler { if (!busy) onCoverCancel() }
+        BackHandler { if (!busy) confirmCover() }
     }
     val progress = controls.progress
     val alpha = progress?.value?.fade(0f, .20f) ?: 0f
@@ -164,12 +179,12 @@ internal fun DashboardCoverActions(
         with(density) {
             fun label(text: String) = measurer.measure(text, labelStyle, softWrap = false).size.width.toDp()
             val content = if (showCoverRows) {
-                maxOf(label("调整封面"), label("恢复默认封面"), label("自定义主页"), label("莫奈取色") + SwitchGap + CoverSwitchWidth)
+                maxOf(label("调整封面"), label("自定义主页"), label("莫奈取色") + SwitchGap + CoverSwitchWidth)
             } else maxOf(label("设置封面"), label("自定义主页"))
             (content + MenuInset * 2 + 1.dp).coerceAtMost((frame.width.toDp() - 48.dp).coerceAtLeast(96.dp))
         }
     }
-    val height = if (!showCoverRows) row * 2 + 12.dp else row * 4 + 12.dp
+    val height = if (!showCoverRows) row * 2 + 12.dp else row * 3 + 12.dp
     val shape = RoundedCornerShape((24 + 4 * p).dp)
     val buttonsAlpha = p.fade(0f, .32f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -236,12 +251,8 @@ internal fun DashboardCoverActions(
                                     Spacer(Modifier.width(SwitchGap))
                                     LiquidGlassSwitch(checked, toggle, Modifier.width(CoverSwitchWidth))
                                 }
-                                CoverRow("恢复默认封面", row, p, .42f, {
-                                    expanded = false
-                                    if (file != null) perform { store.remove(file) }
-                                })
                             }
-                            CoverRow("自定义主页", row, p, if (showCoverRows) .52f else .32f, {
+                            CoverRow("自定义主页", row, p, if (showCoverRows) .42f else .32f, {
                                 expanded = false
                                 onEnterCustomize()
                             })
@@ -343,15 +354,19 @@ internal fun DashboardCoverActions(
                 onResizeDeltaPx = onCoverResizeDeltaPx,
                 onResizeEnd = onCoverResizeEnd,
                 onMaxPreviewExtraDpChange = onMaxPreviewExtraDpChange,
+                canRestoreDefault = file != null,
+                onRestoreDefault = {
+                    if (file != null) {
+                        perform {
+                            store.remove(file)
+                            controls.photo = null
+                            controls.pending = null
+                        }
+                    }
+                },
                 onCancel = onCoverCancel,
                 onReselect = pick,
-                onConfirm = {
-                    perform {
-                        controls.photo = store.save(editor.bitmap, editor.crop, editor.frame, controls.previewMonet)
-                        onCoverSavedExtraHeight()
-                        controls.pending = null
-                    }
-                }
+                onConfirm = confirmCover
             )
         }
     }

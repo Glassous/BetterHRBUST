@@ -526,7 +526,13 @@ fun DashboardScreen(
     }
     LaunchedEffect(editor != null, isSelected) {
         onCoverEditing(editor != null && isSelected)
-        if (editor != null && isSelected) gridState.scrollToItem(0)
+        if (editor != null && isSelected) {
+            if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                gridState.scrollToItem(0)
+            } else {
+                gridState.animateScrollToItem(0)
+            }
+        }
         if (!isSelected) controls.pending = null
     }
 
