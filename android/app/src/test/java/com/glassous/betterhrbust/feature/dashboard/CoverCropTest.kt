@@ -31,4 +31,23 @@ class CoverCropTest {
             }
         }
     }
+
+    @Test fun fitFramePreservesCenterAndNeverExposesBlankEdgesWhenResizingHeight() {
+        val source = IntSize(1200, 1800)
+        val initialFrame = IntSize(1080, 1200)
+        val initial = CoverCrop.centered(source, initialFrame)
+            .transform(source, initialFrame, Offset(540f, 600f), Offset(40f, -60f), 1.4f)
+
+        val tallerFrame = IntSize(1080, 1480)
+        val fittedTaller = initial.fitFrame(source, initialFrame, tallerFrame)
+        assertTrue(fittedTaller.origin.x <= 0f && fittedTaller.origin.y <= 0f)
+        assertTrue(fittedTaller.origin.x + source.width * fittedTaller.scale >= tallerFrame.width - .01f)
+        assertTrue(fittedTaller.origin.y + source.height * fittedTaller.scale >= tallerFrame.height - .01f)
+
+        val shorterFrame = IntSize(1080, 1000)
+        val fittedShorter = fittedTaller.fitFrame(source, tallerFrame, shorterFrame)
+        assertTrue(fittedShorter.origin.x <= 0f && fittedShorter.origin.y <= 0f)
+        assertTrue(fittedShorter.origin.x + source.width * fittedShorter.scale >= shorterFrame.width - .01f)
+        assertTrue(fittedShorter.origin.y + source.height * fittedShorter.scale >= shorterFrame.height - .01f)
+    }
 }

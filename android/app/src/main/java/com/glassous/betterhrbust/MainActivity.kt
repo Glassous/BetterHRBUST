@@ -30,8 +30,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOut
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -1886,6 +1888,9 @@ internal fun MainPagerScreen(
 
     val dockBackdrop = rememberLayerBackdrop()
     var editingCover by remember { mutableStateOf(false) }
+    var customizingDashboard by remember { mutableStateOf(false) }
+    val dashboardModalActive = (editingCover || customizingDashboard) && currentTab == 0
+    val pagerScrollEnabled = guidePage == null && !editingCover && !customizingDashboard
 
     Box(modifier = containerModifier) {
         HorizontalPager(
@@ -1896,7 +1901,7 @@ internal fun MainPagerScreen(
                 translationX = (1f - alpha) * guidePageSlide * 24.dp.toPx()
             },
             beyondViewportPageCount = 3,
-            userScrollEnabled = false,
+            userScrollEnabled = pagerScrollEnabled,
         ) { page ->
             val visibleGuide = guidePage.takeIf {
                 page == (entryTab ?: tourTab) && page == settledTab && !pagerState.isScrollInProgress
@@ -1912,6 +1917,7 @@ internal fun MainPagerScreen(
                         onNavigate = onDashboardNavigate,
                         onOpenTimetableWeek = onOpenTimetableWeek,
                         onCoverEditing = { editingCover = it },
+                        onCustomizingChange = { customizingDashboard = it },
                         resetRequest = resetDashboard
                     )
                     1 -> TimetableScreen(
@@ -1946,40 +1952,54 @@ internal fun MainPagerScreen(
         }
 
         CompositionLocalProvider(LocalRootBackdrop provides dockBackdrop) {
-            if (!editingCover || currentTab != 0) NavigationDock(
-                destinations = dockDestinations,
-                selectedIndex = currentTab,
-                onSelected = onDockSelected,
-                collapseState = if (isTablet) dockCollapseState else null,
-                vertical = isTablet,
-                leadingAction = dockLeadingAction,
-                bottomMargin = dockMargin,
-                itemDecoration = highlightTab?.let { tab ->
-                    { index ->
-                        Modifier.guideHighlight(
-                            active = index == tab,
-                            pointer = false,
-                            shape = AppShapes.Pill,
-                            awaitingTap = true
-                        )
-                    }
-                },
-                // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
-                // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
-                onManualCollapseChange = if (isTablet) {
-                    { collapsed: Boolean ->
-                        dockCollapseState.markUserControlled()
-                        coroutineScope.launch {
-                            preferencesManager.setNavigationDockCollapsed(collapsed)
-                        }
-                    }
-                } else {
-                    null
-                },
+            AnimatedVisibility(
+                visible = !dashboardModalActive,
+                enter = (if (isTablet) slideInHorizontally(
+                    animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)
+                ) { -it } else slideInVertically(
+                    animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)
+                ) { it }) + fadeIn(tween(AppMotion.SmoothMillis)),
+                exit = (if (isTablet) slideOutHorizontally(
+                    animationSpec = tween(220, easing = AppMotion.EmphasizedAccelerate)
+                ) { -it } else slideOutVertically(
+                    animationSpec = tween(220, easing = AppMotion.EmphasizedAccelerate)
+                ) { it }) + fadeOut(tween(180)),
                 modifier = Modifier.align(
                     if (isTablet) Alignment.CenterStart else Alignment.BottomCenter
                 )
-            )
+            ) {
+                NavigationDock(
+                    destinations = dockDestinations,
+                    selectedIndex = currentTab,
+                    onSelected = onDockSelected,
+                    collapseState = if (isTablet) dockCollapseState else null,
+                    vertical = isTablet,
+                    leadingAction = dockLeadingAction,
+                    bottomMargin = dockMargin,
+                    itemDecoration = highlightTab?.let { tab ->
+                        { index ->
+                            Modifier.guideHighlight(
+                                active = index == tab,
+                                pointer = false,
+                                shape = AppShapes.Pill,
+                                awaitingTap = true
+                            )
+                        }
+                    },
+                    // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
+                    // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
+                    onManualCollapseChange = if (isTablet) {
+                        { collapsed: Boolean ->
+                            dockCollapseState.markUserControlled()
+                            coroutineScope.launch {
+                                preferencesManager.setNavigationDockCollapsed(collapsed)
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
         }
         if (celebrating && animationsEnabled) {
             GuideCelebration(

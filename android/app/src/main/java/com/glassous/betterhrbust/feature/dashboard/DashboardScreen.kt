@@ -9,6 +9,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,27 +54,32 @@ import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +101,7 @@ import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
@@ -141,7 +157,8 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     isSelected: Boolean = true,
     resetRequest: Int = 0,
-    onCoverEditing: (Boolean) -> Unit = {}
+    onCoverEditing: (Boolean) -> Unit = {},
+    onCustomizingChange: (Boolean) -> Unit = {}
 ) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
@@ -151,7 +168,7 @@ fun DashboardScreen(
     val coroutineScope = rememberCoroutineScope()
     val isDark = LocalDarkTheme.current
 
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -343,7 +360,60 @@ fun DashboardScreen(
         )
     }
 
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val screenHeightDp = config.screenHeightDp
+    val density = LocalDensity.current
+    val maxHeaderExtraDp = remember(screenHeightDp) {
+        DashboardHeaderHeightDefaults.maxExtraDpForScreen(screenHeightDp)
+    }
+    val persistedCardOrder = remember(prefs?.dashboardCardOrder) {
+        DashboardCardId.parseOrder(prefs?.dashboardCardOrder)
+    }
+    val persistedHeaderExtraDp = remember(prefs?.dashboardHeaderExtraHeightDp, maxHeaderExtraDp) {
+        DashboardHeaderHeightDefaults.clamp(prefs?.dashboardHeaderExtraHeightDp ?: 0f, maxHeaderExtraDp)
+    }
+
+    // 确认保存时的乐观提交态：在 DataStore 异步回写发射前保持新顺序与新高度，避免先弹回旧值再弹向新值
+    var committedCardOrder by remember { mutableStateOf<List<DashboardCardId>?>(null) }
+    var committedHeaderExtraDp by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(persistedCardOrder) {
+        if (committedCardOrder != null && persistedCardOrder == committedCardOrder) {
+            committedCardOrder = null
+        }
+    }
+    LaunchedEffect(persistedHeaderExtraDp) {
+        val committed = committedHeaderExtraDp
+        if (committed != null && DashboardHeaderHeightDefaults.roughlyEqual(persistedHeaderExtraDp, committed)) {
+            committedHeaderExtraDp = null
+        }
+    }
+
+    val savedCardOrder = committedCardOrder ?: persistedCardOrder
+    val savedHeaderExtraDp = committedHeaderExtraDp ?: persistedHeaderExtraDp
+    val latestSavedCardOrder by rememberUpdatedState(savedCardOrder)
+    val latestSavedHeaderExtraDp by rememberUpdatedState(savedHeaderExtraDp)
+    val latestMaxHeaderExtraDp by rememberUpdatedState(maxHeaderExtraDp)
+
+    var isCustomizing by remember { mutableStateOf(false) }
+    var animateCancelReturn by remember { mutableStateOf(false) }
+    var showExitCustomizeDialog by remember { mutableStateOf(false) }
+    var draftCardOrder by remember { mutableStateOf(savedCardOrder) }
+    var draftHeaderExtraDp by remember { mutableFloatStateOf(savedHeaderExtraDp) }
+    var rawHeaderDragExtraDp by remember { mutableFloatStateOf(savedHeaderExtraDp) }
+    var isHeaderResizing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(animateCancelReturn) {
+        if (animateCancelReturn) {
+            delay(450L)
+            animateCancelReturn = false
+        }
+    }
+
+    var coverPreviewExtraDp by remember { mutableFloatStateOf(savedHeaderExtraDp) }
+    var coverMaxExtraDp by remember { mutableFloatStateOf(maxHeaderExtraDp) }
+    var isCoverResizing by remember { mutableStateOf(false) }
+
     val gridCells = remember(screenWidthDp) {
         if (screenWidthDp >= 600) {
             StaggeredGridCells.Adaptive(minSize = 180.dp)
@@ -370,11 +440,15 @@ fun DashboardScreen(
     LaunchedEffect(resetRequest) {
         if (resetRequest > 0) gridState.scrollToItem(0)
     }
+    val activeCardOrder = if (isCustomizing) draftCardOrder else savedCardOrder
+    val visibleCards = remember(activeCardOrder, latestNotice != null) {
+        activeCardOrder.filter { it != DashboardCardId.NOTICE || latestNotice != null }
+    }
     val guideNekoHub = LocalGuidePage.current == GuidePage.NEKOHUB
-    LaunchedEffect(guideNekoHub) {
+    LaunchedEffect(guideNekoHub, visibleCards) {
         if (guideNekoHub) {
-            // One full-width header followed by nine tools.
-            val nekoHubIndex = 10
+            val nekoPos = visibleCards.indexOf(DashboardCardId.NEKOHUB)
+            val nekoHubIndex = if (nekoPos >= 0) 1 + nekoPos else 10
             if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
                 gridState.scrollToItem(nekoHubIndex)
             } else {
@@ -388,26 +462,124 @@ fun DashboardScreen(
     LoadCoverPhoto(prefs?.coverFile, store, controls)
     val pending = controls.pending
     val frame = controls.frame
-    val editor = remember(pending, frame) {
-        if (pending != null && frame.width > 0 && frame.height > 0) CoverEditor(pending, frame) else null
+    val hasFrame = frame.width > 0 && frame.height > 0
+    val editor = remember(pending, hasFrame) {
+        if (pending != null && hasFrame) CoverEditor(pending, frame) else null
+    }
+    LaunchedEffect(editor, frame) {
+        if (editor != null && frame.width > 0 && frame.height > 0) {
+            editor.updateFrame(frame)
+        }
+    }
+    // 非封面预览态时始终保持 coverPreviewExtraDp 与已保存高度同步，
+    // 确保进入封面预览首帧即保持当前高度，绝不先回落到 0 再跳回。
+    LaunchedEffect(savedHeaderExtraDp, editor == null) {
+        if (editor == null) {
+            coverPreviewExtraDp = savedHeaderExtraDp
+            isCoverResizing = false
+        }
     }
     LaunchedEffect(editor != null, isSelected) {
         onCoverEditing(editor != null && isSelected)
         if (editor != null && isSelected) gridState.scrollToItem(0)
         if (!isSelected) controls.pending = null
     }
+
+    val reorderState = rememberDashboardReorderState(
+        gridState = gridState,
+        onMove = { fromKey, toKey ->
+            draftCardOrder = DashboardCardId.moveByKey(draftCardOrder, fromKey, toKey)
+        }
+    )
+
+    // 非自定义态时同步草稿值，避免长按卡片等路径触发时读到旧值
+    LaunchedEffect(savedHeaderExtraDp, isCustomizing) {
+        if (!isCustomizing) {
+            draftHeaderExtraDp = savedHeaderExtraDp
+            rawHeaderDragExtraDp = savedHeaderExtraDp
+        }
+    }
+
+    val enterCustomizeMode: () -> Unit = remember {
+        {
+            draftCardOrder = latestSavedCardOrder
+            draftHeaderExtraDp = latestSavedHeaderExtraDp
+            rawHeaderDragExtraDp = latestSavedHeaderExtraDp
+            isHeaderResizing = false
+            isCustomizing = true
+        }
+    }
+
+    fun cancelCustomizeMode() {
+        val orderChanged = draftCardOrder != latestSavedCardOrder
+        reorderState.cancelAll()
+        isHeaderResizing = false
+        showExitCustomizeDialog = false
+        if (orderChanged) animateCancelReturn = true
+        isCustomizing = false
+    }
+
+    fun confirmCustomizeMode() {
+        reorderState.cancelAll()
+        isHeaderResizing = false
+        showExitCustomizeDialog = false
+        val finalOrderList = draftCardOrder
+        val finalOrder = DashboardCardId.serializeOrder(finalOrderList)
+        val finalExtra = DashboardHeaderHeightDefaults.clamp(draftHeaderExtraDp, latestMaxHeaderExtraDp)
+        // 先同步写入乐观提交态，再退出自定义模式，彻底消除等待 DataStore 回写期间的弹跳
+        committedCardOrder = finalOrderList
+        committedHeaderExtraDp = finalExtra
+        animateCancelReturn = false
+        isCustomizing = false
+        coroutineScope.launch {
+            prefsManager.saveDashboardCustomization(finalOrder, finalExtra)
+        }
+    }
+
+    LaunchedEffect(isCustomizing, isSelected) {
+        onCustomizingChange(isCustomizing && isSelected)
+        if (!isSelected && isCustomizing) {
+            cancelCustomizeMode()
+        }
+    }
+
+    BackHandler(enabled = isCustomizing && isSelected && editor == null && !showExitCustomizeDialog) {
+        showExitCustomizeDialog = true
+    }
+
+    val targetExtraHeightDp = when {
+        editor != null -> coverPreviewExtraDp
+        isCustomizing -> draftHeaderExtraDp
+        else -> savedHeaderExtraDp
+    }
+    val settledExtraHeightDp by animateDpAsState(
+        targetValue = targetExtraHeightDp.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
+        label = "dashboardHeaderExtraHeight"
+    )
+    val effectiveExtraHeightDp = when {
+        // 封面预览拖动时直接严格钳制在合法区间内（不越界拉伸），防止接近底部时回弹或震荡
+        editor != null && isCoverResizing -> coverPreviewExtraDp.dp
+        isCustomizing && isHeaderResizing -> DashboardHeaderHeightDefaults.withRubberBand(
+            rawHeaderDragExtraDp, maxHeaderExtraDp
+        ).coerceAtLeast(0f).dp
+        else -> settledExtraHeightDp
+    }
+
     DashboardSurface(
         modifier.fillMaxSize().onGloballyPositioned { controls.root = it.positionInRoot() },
-        editor, controls.previewMonet
+        editor, controls.previewMonet,
+        initialSeed = prefs?.coverSeed
     ) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
+            enabled = !isCustomizing && editor == null,
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
         ) {
             LazyVerticalStaggeredGrid(
                 state = gridState,
-                userScrollEnabled = editor == null,
+                userScrollEnabled = editor == null && !reorderState.isDragging && !isHeaderResizing,
                 columns = gridCells,
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -423,7 +595,9 @@ fun DashboardScreen(
                             clock = visualTime, festival = activeFestival, greeting = greeting,
                             gridState = gridState, isSelected = isSelected, spec = scene,
                             cover = pending ?: controls.photo, editor = editor, controls = controls,
-                            onOpen = openTimetableFromHero
+                            onOpen = openTimetableFromHero,
+                            extraHeightDp = effectiveExtraHeightDp,
+                            openEnabled = !isCustomizing && editor == null
                         ) {
                             DashboardCourseContent(
                                 upcomingPlan = upcomingPlan,
@@ -434,179 +608,260 @@ fun DashboardScreen(
                                 winterHoliday = scheduleAdvance.isWinterHoliday
                             )
                         }
+                        AnimatedVisibility(
+                            visible = isCustomizing && editor == null,
+                            enter = expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) + fadeIn(tween(180)),
+                            exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) + fadeOut(tween(140))
+                        ) {
+                            DashboardHeaderResizeHandle(
+                                atMinBound = draftHeaderExtraDp <= DashboardHeaderHeightDefaults.MinExtraDp + 0.5f,
+                                atMaxBound = draftHeaderExtraDp >= maxHeaderExtraDp - 0.5f,
+                                onDragStart = {
+                                    rawHeaderDragExtraDp = draftHeaderExtraDp
+                                    isHeaderResizing = true
+                                },
+                                onDragDeltaPx = { deltaPx ->
+                                    val deltaDp = with(density) { deltaPx.toDp().value }
+                                    rawHeaderDragExtraDp += deltaDp
+                                    draftHeaderExtraDp = DashboardHeaderHeightDefaults.clamp(
+                                        rawHeaderDragExtraDp, maxHeaderExtraDp
+                                    )
+                                },
+                                onDragEnd = {
+                                    rawHeaderDragExtraDp = draftHeaderExtraDp
+                                    isHeaderResizing = false
+                                }
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                     }
                 }
 
-                // 3. 左高卡：GPA 与绩点仪表卡（瀑布流非对称起点）
-                item(key = "gpa_bento") {
-                    GpaBentoCard(
-                        stats = stats,
-                        onClick = { onNavigate(ScoresRoute, null) }
-                    )
-                }
-
-                // 4. 右中卡：学期周次脉冲卡
-                item(key = "week_bento") {
-                    SemesterWeekBentoCard(
-                        activeWeek = activeTeachingWeek,
-                        totalWeeks = totalTeachingWeeks,
-                        onClick = { onNavigate(TimetableRoute, null) }
-                    )
-                }
-
-                // 5. 近期考试倒计时卡（自然落入较短列）
-                item(key = "exam_bento") {
-                    ExamCountdownBentoCard(
-                        upcomingExam = upcomingExam,
-                        onClick = { onNavigate(ExamsRoute, null) }
-                    )
-                }
-
-                // 6. 教务动态（免登录，公告 / 新闻 / 成果；资料下载在「我的」或页内切换）
-                item(key = "portal_bento") {
-                    QuickFeatureBentoCard(
-                        title = "教务动态",
-                        subtitle = "公告、新闻与教学成果，免登录可查看",
-                        icon = Icons.Outlined.Campaign,
-                        iconShape = AppShapes.Clover,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_PORTAL,
-                        onClick = {
-                            onNavigate(PortalNewsRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
+                items(
+                    items = visibleCards,
+                    key = { it.key }
+                ) { cardId ->
+                    DashboardReorderableCard(
+                        cardKey = cardId.key,
+                        isCustomizing = isCustomizing,
+                        dragEnabled = editor == null,
+                        onEnterCustomize = enterCustomizeMode,
+                        reorderState = reorderState,
+                        modifier = if (isCustomizing || animateCancelReturn) {
+                            Modifier.animateItem(
+                                placementSpec = spring(dampingRatio = 0.78f, stiffness = 380f)
+                            )
+                        } else {
+                            Modifier
                         }
-                    )
-                }
-
-                // 7. 空教室高频入口卡
-                item(key = "classroom_bento") {
-                    QuickFeatureBentoCard(
-                        title = "空教室",
-                        subtitle = prefs?.classroomDefaultBuildingName?.ifBlank { "查找当前空闲自习室" }
-                            ?: "查找当前空闲自习室",
-                        badgeText = if (!prefs?.classroomDefaultBuildingName.isNullOrBlank()) "默认教学楼" else "自习推荐",
-                        icon = Icons.Outlined.MeetingRoom,
-                        iconShape = AppShapes.Arch,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_CLASSROOMS,
-                        onClick = {
-                            onNavigate(ClassroomsRoute, SecondarySharedOrigin.DASHBOARD_CLASSROOMS)
+                    ) {
+                        val guardClick: (() -> Unit) -> () -> Unit = { action ->
+                            { if (!isCustomizing) action() }
                         }
-                    )
-                }
-
-                // 7. 培养方案与学分完成度卡
-                item(key = "credits_bento") {
-                    CreditsProgressBentoCard(
-                        creditsProgress = creditsProgress,
-                        stats = stats,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_PROGRAM,
-                        onClick = {
-                            onNavigate(ProgramRoute, SecondarySharedOrigin.DASHBOARD_PROGRAM)
-                        }
-                    )
-                }
-
-                // 8. 教学进程入口卡
-                item(key = "teaching_process_bento") {
-                    QuickFeatureBentoCard(
-                        title = "教学进程",
-                        subtitle = prefs?.teachingProcessClass?.ifBlank { "校历周次与学期安排" }
-                            ?: "校历周次与学期安排",
-                        badgeText = if (!prefs?.teachingProcessClass.isNullOrBlank()) "我的班级" else "校历视图",
-                        icon = Icons.Outlined.EventNote,
-                        iconShape = AppShapes.CookieBadge,
-                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS,
-                        onClick = {
-                            onNavigate(TeachingProcessRoute, SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS)
-                        }
-                    )
-                }
-
-                // 9. 教务工具紧凑 2×2 轻卡（课程名录 / 教学评价 / 资料查找 / 课程库）
-                item(key = "more_tools_bento") {
-                    CompactToolsBentoCard(
-                        items = compactTools,
-                        onNavigate = onNavigate
-                    )
-                }
-
-                // 10. 成绩单独立卡片（与工具组并列，不再混在大容器里）
-                item(key = "scores_bento") {
-                    QuickFeatureBentoCard(
-                        title = "成绩单",
-                        subtitle = "GPA、学分与成绩明细",
-                        badgeText = "学业",
-                        icon = Icons.Outlined.Assessment,
-                        iconShape = AppShapes.Arch,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        sharedOrigin = null,
-                        onClick = { onNavigate(ScoresRoute, null) }
-                    )
-                }
-
-                // 11. NekoHub 校园社区入口卡
-                item(key = "nekohub_bento") {
-                    Box(Modifier.guideHighlight(GuidePage.NEKOHUB, shape = AppShapes.BentoCard)) {
-                        QuickFeatureBentoCard(
-                            title = "NekoHub",
-                            subtitle = "学习资料共享平台",
-                            badgeText = "校园社区",
-                            icon = Icons.Outlined.Pets,
-                            iconRes = R.drawable.ic_nekohub,
-                            iconShape = AppShapes.Clover,
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            sharedOrigin = SecondarySharedOrigin.DASHBOARD_NEKOHUB,
-                            onClick = {
-                                onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
+                        when (cardId) {
+                            DashboardCardId.GPA -> GpaBentoCard(
+                                stats = stats,
+                                onClick = guardClick { onNavigate(ScoresRoute, null) }
+                            )
+                            DashboardCardId.WEEK -> SemesterWeekBentoCard(
+                                activeWeek = activeTeachingWeek,
+                                totalWeeks = totalTeachingWeeks,
+                                onClick = guardClick { onNavigate(TimetableRoute, null) }
+                            )
+                            DashboardCardId.EXAM -> ExamCountdownBentoCard(
+                                upcomingExam = upcomingExam,
+                                onClick = guardClick { onNavigate(ExamsRoute, null) }
+                            )
+                            DashboardCardId.PORTAL -> QuickFeatureBentoCard(
+                                title = "教务动态",
+                                subtitle = "公告、新闻与教学成果，免登录可查看",
+                                icon = Icons.Outlined.Campaign,
+                                iconShape = AppShapes.Clover,
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.DASHBOARD_PORTAL,
+                                onClick = guardClick {
+                                    onNavigate(PortalNewsRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
+                                }
+                            )
+                            DashboardCardId.CLASSROOM -> QuickFeatureBentoCard(
+                                title = "空教室",
+                                subtitle = prefs?.classroomDefaultBuildingName?.ifBlank { "查找当前空闲自习室" }
+                                    ?: "查找当前空闲自习室",
+                                badgeText = if (!prefs?.classroomDefaultBuildingName.isNullOrBlank()) "默认教学楼" else "自习推荐",
+                                icon = Icons.Outlined.MeetingRoom,
+                                iconShape = AppShapes.Arch,
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.DASHBOARD_CLASSROOMS,
+                                onClick = guardClick {
+                                    onNavigate(ClassroomsRoute, SecondarySharedOrigin.DASHBOARD_CLASSROOMS)
+                                }
+                            )
+                            DashboardCardId.CREDITS -> CreditsProgressBentoCard(
+                                creditsProgress = creditsProgress,
+                                stats = stats,
+                                sharedOrigin = SecondarySharedOrigin.DASHBOARD_PROGRAM,
+                                onClick = guardClick {
+                                    onNavigate(ProgramRoute, SecondarySharedOrigin.DASHBOARD_PROGRAM)
+                                }
+                            )
+                            DashboardCardId.TEACHING_PROCESS -> QuickFeatureBentoCard(
+                                title = "教学进程",
+                                subtitle = prefs?.teachingProcessClass?.ifBlank { "校历周次与学期安排" }
+                                    ?: "校历周次与学期安排",
+                                badgeText = if (!prefs?.teachingProcessClass.isNullOrBlank()) "我的班级" else "校历视图",
+                                icon = Icons.Outlined.EventNote,
+                                iconShape = AppShapes.CookieBadge,
+                                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS,
+                                onClick = guardClick {
+                                    onNavigate(TeachingProcessRoute, SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS)
+                                }
+                            )
+                            DashboardCardId.MORE_TOOLS -> CompactToolsBentoCard(
+                                items = compactTools,
+                                onNavigate = { route, origin ->
+                                    if (!isCustomizing) onNavigate(route, origin)
+                                }
+                            )
+                            DashboardCardId.SCORES -> QuickFeatureBentoCard(
+                                title = "成绩单",
+                                subtitle = "GPA、学分与成绩明细",
+                                badgeText = "学业",
+                                icon = Icons.Outlined.Assessment,
+                                iconShape = AppShapes.Arch,
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                sharedOrigin = null,
+                                onClick = guardClick { onNavigate(ScoresRoute, null) }
+                            )
+                            DashboardCardId.NEKOHUB -> Box(Modifier.guideHighlight(GuidePage.NEKOHUB, shape = AppShapes.BentoCard)) {
+                                QuickFeatureBentoCard(
+                                    title = "NekoHub",
+                                    subtitle = "学习资料共享平台",
+                                    badgeText = "校园社区",
+                                    icon = Icons.Outlined.Pets,
+                                    iconRes = R.drawable.ic_nekohub,
+                                    iconShape = AppShapes.Clover,
+                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    sharedOrigin = SecondarySharedOrigin.DASHBOARD_NEKOHUB,
+                                    onClick = guardClick {
+                                        onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
+                                    }
+                                )
                             }
-                        )
-                    }
-                }
-
-                // 10. 最新教务通知轻卡（有缓存时展示）
-                if (latestNotice != null) {
-                    item(key = "notice_bento") {
-                        LatestNoticeBentoCard(
-                            notice = latestNotice,
-                            totalCount = notices.size,
-                            onClick = { activeNotice = latestNotice }
-                        )
-                    }
-                }
-
-                // 12. 校园服务入口卡（二级页面 -> 官网 / 网上办事大厅 / 教师主页 / 图书馆）
-                item(key = "campus_services_bento") {
-                    QuickFeatureBentoCard(
-                        title = "校园服务",
-                        subtitle = "学校官网、网上办事大厅、教师主页与图书馆",
-                        badgeText = "校内直达",
-                        icon = Icons.Outlined.Public,
-                        iconShape = AppShapes.CookieBadge,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        sharedOrigin = SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES,
-                        onClick = {
-                            onNavigate(
-                                CampusServicesRoute,
-                                SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES
+                            DashboardCardId.NOTICE -> latestNotice?.let { noticeItem ->
+                                LatestNoticeBentoCard(
+                                    notice = noticeItem,
+                                    totalCount = notices.size,
+                                    onClick = guardClick { activeNotice = noticeItem }
+                                )
+                            }
+                            DashboardCardId.CAMPUS_SERVICES -> QuickFeatureBentoCard(
+                                title = "校园服务",
+                                subtitle = "学校官网、网上办事大厅、教师主页与图书馆",
+                                badgeText = "校内直达",
+                                icon = Icons.Outlined.Public,
+                                iconShape = AppShapes.CookieBadge,
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES,
+                                onClick = guardClick {
+                                    onNavigate(
+                                        CampusServicesRoute,
+                                        SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES
+                                    )
+                                }
                             )
                         }
-                    )
+                    }
                 }
             }
         }
 
         DashboardCoverActions(
-            controls, backdrop, store, editor, prefs, prefsManager, isSelected, isSyncing,
-            onSync = { refreshAll(fromPullDown = false) }
+            controls = controls,
+            backdrop = backdrop,
+            store = store,
+            editor = editor,
+            prefs = prefs,
+            manager = prefsManager,
+            selected = isSelected,
+            syncing = isSyncing,
+            onSync = { refreshAll(fromPullDown = false) },
+            customizing = isCustomizing,
+            onEnterCustomize = enterCustomizeMode,
+            onCancelCustomize = ::cancelCustomizeMode,
+            onConfirmCustomize = ::confirmCustomizeMode,
+            previewExtraHeightDp = coverPreviewExtraDp,
+            effectiveExtraHeightDp = effectiveExtraHeightDp,
+            maxExtraHeightDp = maxHeaderExtraDp,
+            onCoverResizeStart = {
+                isCoverResizing = true
+            },
+            onCoverResizeDeltaPx = { deltaPx ->
+                val deltaDp = with(density) { deltaPx.toDp().value }
+                val effectiveUpper = maxOf(coverMaxExtraDp, coverPreviewExtraDp).coerceAtMost(maxHeaderExtraDp)
+                coverPreviewExtraDp = DashboardHeaderHeightDefaults.clamp(
+                    coverPreviewExtraDp + deltaDp, effectiveUpper
+                )
+            },
+            onCoverResizeEnd = {
+                isCoverResizing = false
+            },
+            onMaxPreviewExtraDpChange = { safeMax ->
+                coverMaxExtraDp = safeMax
+            },
+            onCoverCancel = {
+                isCoverResizing = false
+                coverPreviewExtraDp = savedHeaderExtraDp
+                controls.pending = null
+            },
+            onCoverSavedExtraHeight = {
+                val finalExtra = DashboardHeaderHeightDefaults.clamp(coverPreviewExtraDp, latestMaxHeaderExtraDp)
+                committedHeaderExtraDp = finalExtra
+                prefsManager.setDashboardHeaderExtraHeightDp(finalExtra)
+            }
         )
+
+        // 自定义主页系统返回键确认弹窗
+        if (showExitCustomizeDialog && isCustomizing && editor == null) {
+            val hasChanges = draftCardOrder != savedCardOrder ||
+                !DashboardHeaderHeightDefaults.roughlyEqual(draftHeaderExtraDp, savedHeaderExtraDp)
+            GlassAlertDialog(
+                onDismissRequest = { showExitCustomizeDialog = false },
+                title = { Text("退出自定义主页？") },
+                text = {
+                    Text(
+                        if (hasChanges) "当前布局调整尚未保存，是否保存后再退出？"
+                        else "确定退出自定义主页模式吗？"
+                    )
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            if (hasChanges) cancelCustomizeMode()
+                            else showExitCustomizeDialog = false
+                        }
+                    ) {
+                        Text(if (hasChanges) "不保存退出" else "继续编辑")
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (hasChanges) confirmCustomizeMode()
+                            else cancelCustomizeMode()
+                        }
+                    ) {
+                        Text(if (hasChanges) "保存并退出" else "退出")
+                    }
+                }
+            )
+        }
 
         // 通知详情 FloatingBottomSheet
         val selectedNotice = activeNotice

@@ -6,36 +6,49 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
+import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.dockGlass
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -71,7 +84,20 @@ internal fun LoadCoverPhoto(name: String?, store: DashboardCoverStore, controls:
 internal fun DashboardCoverActions(
     controls: CoverControls, backdrop: Backdrop, store: DashboardCoverStore,
     editor: CoverEditor?, prefs: AppPreferences?, manager: UserPreferencesManager, selected: Boolean,
-    syncing: Boolean, onSync: () -> Unit
+    syncing: Boolean, onSync: () -> Unit,
+    customizing: Boolean,
+    onEnterCustomize: () -> Unit,
+    onCancelCustomize: () -> Unit,
+    onConfirmCustomize: () -> Unit,
+    previewExtraHeightDp: Float,
+    effectiveExtraHeightDp: Dp,
+    maxExtraHeightDp: Float,
+    onCoverResizeStart: () -> Unit,
+    onCoverResizeDeltaPx: (Float) -> Unit,
+    onCoverResizeEnd: () -> Unit,
+    onMaxPreviewExtraDpChange: (Float) -> Unit,
+    onCoverCancel: () -> Unit,
+    onCoverSavedExtraHeight: suspend () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -100,12 +126,14 @@ internal fun DashboardCoverActions(
     val frame = controls.frame
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     editor?.let {
-        BackHandler { if (!busy) controls.pending = null }
+        BackHandler { if (!busy) onCoverCancel() }
     }
     val progress = controls.progress ?: return
     val alpha = progress.value.fade(0f, .20f)
-    if (alpha <= 0f) return
     var expanded by remember(selected) { mutableStateOf(false) }
+    LaunchedEffect(customizing, editor != null) {
+        if (customizing || editor != null) expanded = false
+    }
     val file = prefs?.coverFile
     val pressedSource = remember { MutableInteractionSource() }
     val pressed by pressedSource.collectIsPressedAsState()
@@ -122,6 +150,7 @@ internal fun DashboardCoverActions(
     BackHandler(expanded) { expanded = false }
     val p = motion.value
     val density = LocalDensity.current
+    val topInset = LocalTopContentInset.current
     val offset = controls.anchor - controls.root
     // Keep all rows mounted while the card shrinks after restoring the default.
     var closingWithCover by remember { mutableStateOf(false) }
@@ -134,18 +163,18 @@ internal fun DashboardCoverActions(
         with(density) {
             fun label(text: String) = measurer.measure(text, labelStyle, softWrap = false).size.width.toDp()
             val content = if (showCoverRows) {
-                maxOf(label("修改封面"), label("恢复默认封面"), label("莫奈取色") + SwitchGap + CoverSwitchWidth)
-            } else label("设置封面")
+                maxOf(label("调整封面"), label("恢复默认封面"), label("自定义主页"), label("莫奈取色") + SwitchGap + CoverSwitchWidth)
+            } else maxOf(label("设置封面"), label("自定义主页"))
             (content + MenuInset * 2 + 1.dp).coerceAtMost((frame.width.toDp() - 48.dp).coerceAtLeast(96.dp))
         }
     }
-    val height = if (!showCoverRows) row + 8.dp else row * 3 + 12.dp
+    val height = if (!showCoverRows) row * 2 + 12.dp else row * 4 + 12.dp
     val shape = RoundedCornerShape((24 + 4 * p).dp)
     val buttonsAlpha = p.fade(0f, .32f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxMenuHeight = (maxHeight - with(density) { offset.y.toDp() } - 12.dp).coerceAtLeast(48.dp)
         val targetHeight = minOf(height, maxMenuHeight)
-        if (expanded || p > .02f) {
+        if (!customizing && editor == null && (expanded || p > .02f)) {
             Box(Modifier.matchParentSize().pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -156,55 +185,151 @@ internal fun DashboardCoverActions(
                 }
             })
         }
-        Box(Modifier
-            .absoluteOffset { IntOffset((offset.x + (96.dp - width).toPx() * p).roundToInt(), offset.y.roundToInt()) }
-            .size(96.dp + (width - 96.dp) * p, 48.dp + (targetHeight - 48.dp) * p)
-            .graphicsLayer { this.alpha = alpha }
-            .dockGlass(backdrop, { shape }).clip(shape),
-            contentAlignment = Alignment.TopEnd
-        ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                if (buttonsAlpha > 0f) {
-                    Row(Modifier.requiredSize(96.dp, 48.dp).graphicsLayer { this.alpha = buttonsAlpha }) {
-                        IconButton(onClick = onSync, enabled = !syncing && !expanded, modifier = Modifier.size(48.dp)) {
-                            if (syncing) LoadingIndicator(Modifier.size(22.dp).semantics { contentDescription = "正在同步教务数据" })
-                            else Icon(Icons.Default.Refresh, "同步教务数据")
-                        }
-                        IconButton(onClick = { expanded = true }, interactionSource = pressedSource,
-                            modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "封面菜单") }
-                    }
-                }
-                if (p > .18f) {
-                    Column(Modifier.wrapContentSize(Alignment.TopEnd, unbounded = true)
-                        .requiredSize(width, targetHeight).verticalScroll(rememberScrollState()).padding(vertical = if (showCoverRows) 6.dp else 4.dp)) {
-                        CoverRow(if (!showCoverRows) "设置封面" else "修改封面", row, p, .18f, {
-                            expanded = false
-                            if (!busy) pick()
-                        })
-                        if (showCoverRows) {
-                            val checked = prefs?.monetEnabled == true
-                            val toggle: (Boolean) -> Unit = { perform { manager.setMonetEnabled(it) } }
-                            CoverRow("莫奈取色", row, p, .32f, { toggle(!checked) }) {
-                                Spacer(Modifier.width(SwitchGap))
-                                LiquidGlassSwitch(checked, toggle, Modifier.width(CoverSwitchWidth))
+        // 正常态右上角胶囊（刷新 + 更多菜单）
+        if (!customizing && editor == null && alpha > 0f) {
+            Box(Modifier
+                .absoluteOffset { IntOffset((offset.x + (96.dp - width).toPx() * p).roundToInt(), offset.y.roundToInt()) }
+                .size(96.dp + (width - 96.dp) * p, 48.dp + (targetHeight - 48.dp) * p)
+                .graphicsLayer { this.alpha = alpha }
+                .dockGlass(backdrop, { shape }).clip(shape),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    if (buttonsAlpha > 0f) {
+                        Row(Modifier.requiredSize(96.dp, 48.dp).graphicsLayer { this.alpha = buttonsAlpha }) {
+                            IconButton(onClick = onSync, enabled = !syncing && !expanded, modifier = Modifier.size(48.dp)) {
+                                if (syncing) LoadingIndicator(Modifier.size(22.dp).semantics { contentDescription = "正在同步教务数据" })
+                                else Icon(Icons.Default.Refresh, "同步教务数据")
                             }
-                            CoverRow("恢复默认封面", row, p, .46f, {
+                            IconButton(onClick = { expanded = true }, interactionSource = pressedSource,
+                                modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "更多选项") }
+                        }
+                    }
+                    if (p > .18f) {
+                        Column(Modifier.wrapContentSize(Alignment.TopEnd, unbounded = true)
+                            .requiredSize(width, targetHeight).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+                            CoverRow(if (!showCoverRows) "设置封面" else "调整封面", row, p, .18f, {
                                 expanded = false
-                                if (file != null) perform { store.remove(file) }
+                                if (busy) return@CoverRow
+                                if (!showCoverRows) {
+                                    pick()
+                                } else {
+                                    val existing = controls.photo
+                                    if (existing != null) {
+                                        controls.previewMonet = prefs?.monetEnabled == true
+                                        controls.pending = existing
+                                    } else if (file != null) {
+                                        perform {
+                                            controls.previewMonet = prefs?.monetEnabled == true
+                                            controls.pending = store.read(file)
+                                        }
+                                    } else {
+                                        pick()
+                                    }
+                                }
+                            })
+                            if (showCoverRows) {
+                                val checked = prefs?.monetEnabled == true
+                                val toggle: (Boolean) -> Unit = { perform { manager.setMonetEnabled(it) } }
+                                CoverRow("莫奈取色", row, p, .30f, { toggle(!checked) }) {
+                                    Spacer(Modifier.width(SwitchGap))
+                                    LiquidGlassSwitch(checked, toggle, Modifier.width(CoverSwitchWidth))
+                                }
+                                CoverRow("恢复默认封面", row, p, .42f, {
+                                    expanded = false
+                                    if (file != null) perform { store.remove(file) }
+                                })
+                            }
+                            CoverRow("自定义主页", row, p, if (showCoverRows) .52f else .32f, {
+                                expanded = false
+                                onEnterCustomize()
                             })
                         }
                     }
                 }
             }
         }
+
+        // 自定义态右上角悬浮操作区：液态玻璃文字胶囊「取消」+ 液态玻璃正圆形「对号」按钮（滚动列表时保持常驻悬浮）
+        AnimatedVisibility(
+            visible = customizing && editor == null,
+            enter = fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.82f,
+                transformOrigin = TransformOrigin(1f, 0.5f),
+                animationSpec = AppMotion.springSnappy
+            ),
+            exit = fadeOut(tween(150)) + scaleOut(
+                targetScale = 0.85f,
+                transformOrigin = TransformOrigin(1f, 0.5f),
+                animationSpec = tween(150)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topInset + 16.dp, end = 24.dp)
+        ) {
+            val colors = MaterialTheme.colorScheme
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 取消按钮：纯文字胶囊，接入与正常态一致的液态玻璃折射材质
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .dockGlass(backdrop, { CircleShape })
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onCancelCustomize)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
+                    )
+                }
+
+                // 对号按钮：仅对号图标，正圆形，主色半透明液态玻璃折射材质
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .dockGlass(backdrop, { CircleShape }, colors.primary.copy(alpha = 0.58f))
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onConfirmCustomize)
+                        .semantics { contentDescription = "保存主页自定义" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "保存",
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+
         if (editor != null) {
             CoverEditorOverlay(
-                editor, backdrop, busy, controls.previewMonet,
+                editor = editor,
+                backdrop = backdrop,
+                busy = busy,
+                monet = controls.previewMonet,
                 onMonetChange = { controls.previewMonet = it },
-                onCancel = { controls.pending = null }, onReselect = pick,
+                extraHeightDp = previewExtraHeightDp,
+                effectiveExtraHeightDp = effectiveExtraHeightDp,
+                maxExtraHeightDp = maxExtraHeightDp,
+                onResizeStart = onCoverResizeStart,
+                onResizeDeltaPx = onCoverResizeDeltaPx,
+                onResizeEnd = onCoverResizeEnd,
+                onMaxPreviewExtraDpChange = onMaxPreviewExtraDpChange,
+                onCancel = onCoverCancel,
+                onReselect = pick,
                 onConfirm = {
                     perform {
                         controls.photo = store.save(editor.bitmap, editor.crop, editor.frame, controls.previewMonet)
+                        onCoverSavedExtraHeight()
                         controls.pending = null
                     }
                 }

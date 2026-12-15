@@ -39,8 +39,17 @@ import kotlinx.coroutines.withContext
 import com.kyant.backdrop.Backdrop
 import kotlin.math.roundToInt
 
-internal class CoverEditor(val bitmap: Bitmap, val frame: IntSize) {
-    var crop by mutableStateOf(CoverCrop.centered(bitmap.dimensions, frame))
+internal class CoverEditor(val bitmap: Bitmap, initialFrame: IntSize) {
+    var frame by mutableStateOf(initialFrame)
+        private set
+    var crop by mutableStateOf(CoverCrop.centered(bitmap.dimensions, initialFrame))
+
+    fun updateFrame(newFrame: IntSize) {
+        if (newFrame == frame || newFrame.width <= 0 || newFrame.height <= 0) return
+        val oldFrame = frame
+        frame = newFrame
+        crop = crop.fitFrame(bitmap.dimensions, oldFrame, newFrame)
+    }
 }
 
 // Sample the lower band of the actual crop before drawing any gradients.
@@ -109,17 +118,22 @@ internal fun CourseGlass(backdrop: Backdrop, base: Color, modifier: Modifier) {
 // Keep the same composition for the grid and picker while entering or leaving preview.
 @Composable
 internal fun DashboardSurface(
-    modifier: Modifier, editor: CoverEditor?, monet: Boolean, content: @Composable BoxScope.() -> Unit
+    modifier: Modifier, editor: CoverEditor?, monet: Boolean,
+    initialSeed: Int? = null,
+    content: @Composable BoxScope.() -> Unit
 ) {
     val scheme = if (editor == null) MaterialTheme.colorScheme else {
         var seed by remember(editor) { mutableStateOf<Int?>(null) }
         val crop = editor.crop
+        val currentFrame = editor.frame
         // Precompute even when disabled so toggling never waits on image processing.
-        LaunchedEffect(editor, crop) {
+        LaunchedEffect(editor, crop, currentFrame) {
             if (seed != null) delay(120)
-            seed = withContext(Dispatchers.Default) { coverSeed(editor.bitmap, crop, editor.frame) }
+            seed = withContext(Dispatchers.Default) { coverSeed(editor.bitmap, crop, currentFrame) }
         }
-        animateColorScheme(appColorScheme(LocalDarkTheme.current, if (monet) seed else null))
+        // 新封面取色完成前沿用当前已生效的莫奈种子，避免进入预览时先闪回关闭莫奈态再切回。
+        val effectiveSeed = seed ?: initialSeed
+        animateColorScheme(appColorScheme(LocalDarkTheme.current, if (monet) effectiveSeed else null))
     }
     val enabled = if (editor == null) LocalMonetEnabled.current else monet
     CompositionLocalProvider(LocalMonetEnabled provides enabled, LocalContentColor provides scheme.onBackground) {
@@ -133,6 +147,9 @@ internal fun DashboardSurface(
 internal fun BoxScope.CoverEditorOverlay(
     editor: CoverEditor, backdrop: Backdrop, busy: Boolean,
     monet: Boolean, onMonetChange: (Boolean) -> Unit,
+    extraHeightDp: Float, effectiveExtraHeightDp: Dp, maxExtraHeightDp: Float,
+    onResizeStart: () -> Unit, onResizeDeltaPx: (Float) -> Unit, onResizeEnd: () -> Unit,
+    onMaxPreviewExtraDpChange: (Float) -> Unit,
     onCancel: () -> Unit, onReselect: () -> Unit, onConfirm: () -> Unit
 ) {
     // A sibling of the grid intercepts gestures before pull-to-refresh or course links.
@@ -146,39 +163,64 @@ internal fun BoxScope.CoverEditorOverlay(
     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxSize().navigationBarsPadding()) {
         val size = if (maxHeight < 480.dp) 56.dp else 72.dp
         val gap = 16.dp
-        val freeSpace = maxHeight - photoHeight - size * 2 - gap
-        val bottom = (freeSpace * .72f).coerceIn(24.dp, 152.dp)
+        val controlsGap = 14.dp
+        val controlsHeight = size * 2 + gap
+        // 用当前实际渲染的 effectiveExtraHeightDp 反推基准高度，确保拖动过程中 basePhotoHeight 恒定不变，消除底部边界震荡
+        val basePhotoHeight = (photoHeight - effectiveExtraHeightDp.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+        val safeMaxExtra = (maxHeight - basePhotoHeight - HeaderResizeHandleHeight - controlsGap - controlsHeight - 16.dp)
+            .value.coerceIn(0f, maxExtraHeightDp)
+        LaunchedEffect(safeMaxExtra) {
+            onMaxPreviewExtraDpChange(safeMaxExtra)
+        }
+        // 把手与下方取消/重选/确定/莫奈取色组件统一锚定在封面底边，拖动调高时同步 1:1 下移，间距实时恒定。
+        val maxTopOffset = (maxHeight - HeaderResizeHandleHeight - controlsGap - controlsHeight - 12.dp)
+            .coerceAtLeast(0.dp)
+        val topOffset = photoHeight.coerceAtMost(maxTopOffset)
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = bottom)
-                .widthIn(max = 464.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(gap),
+            Modifier.align(Alignment.TopCenter).padding(top = topOffset).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onCancel) {
-                    Text("取消", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
-                }
-                EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onReselect) {
-                    Text("重选", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
-                }
-                EditorAction(Modifier.size(size), backdrop, !busy, onConfirm, primary = true) {
-                    if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = colors.onPrimary)
-                    else Icon(Icons.Rounded.Check, "确定", Modifier.size(36.dp), tint = colors.onPrimary)
-                }
-            }
-            EditorAction(
-                Modifier.fillMaxWidth().height(size), backdrop, !busy,
-                action = { onMonetChange(!monet) }
+            DashboardHeaderResizeHandle(
+                atMinBound = extraHeightDp <= DashboardHeaderHeightDefaults.MinExtraDp + 0.5f,
+                atMaxBound = extraHeightDp >= safeMaxExtra - 0.5f,
+                enabled = !busy && safeMaxExtra > 1f,
+                onDragStart = onResizeStart,
+                onDragDeltaPx = onResizeDeltaPx,
+                onDragEnd = onResizeEnd
+            )
+            Spacer(Modifier.height(controlsGap))
+            Column(
+                Modifier.padding(horizontal = 20.dp)
+                    .widthIn(max = 464.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onCancel) {
+                        Text("取消", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
+                    }
+                    EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onReselect) {
+                        Text("重选", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
+                    }
+                    EditorAction(Modifier.size(size), backdrop, !busy, onConfirm, primary = true) {
+                        if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = colors.onPrimary)
+                        else Icon(Icons.Rounded.Check, "确定", Modifier.size(36.dp), tint = colors.onPrimary)
+                    }
+                }
+                EditorAction(
+                    Modifier.fillMaxWidth().height(size), backdrop, !busy,
+                    action = { onMonetChange(!monet) }
                 ) {
-                    Text("莫奈取色", Modifier.weight(1f), color = colors.onSurface,
-                        style = MaterialTheme.typography.titleMedium)
-                    LiquidGlassSwitch(monet, onMonetChange, enabled = !busy)
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("莫奈取色", Modifier.weight(1f), color = colors.onSurface,
+                            style = MaterialTheme.typography.titleMedium)
+                        LiquidGlassSwitch(monet, onMonetChange, enabled = !busy)
+                    }
                 }
             }
         }

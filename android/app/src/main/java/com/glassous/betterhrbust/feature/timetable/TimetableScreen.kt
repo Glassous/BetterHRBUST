@@ -46,11 +46,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
@@ -2045,7 +2050,22 @@ private fun TimetableContent(
     val onUnarrangedClick = remember(actions) { { item: UnarrangedCourse -> actions.onUnarrangedClick(item) } }
     val onScheduleUnarranged = remember(actions) { { item: UnarrangedCourse -> actions.onScheduleUnarranged(item) } }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // 课表列表内部横向滑动始终只用于切周 / 切日，消费末端剩余的水平位移与速度，
+    // 防止滑到第 1 周或最后一周时将外层主页面 HorizontalPager 误拖走。
+    val isolateHorizontalSwipe = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset = Offset(x = available.x, y = 0f)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                Velocity(x = available.x, y = 0f)
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().nestedScroll(isolateHorizontalSwipe)) {
         val pagerWidth = maxWidth
         HorizontalPager(
             state = pagerState,

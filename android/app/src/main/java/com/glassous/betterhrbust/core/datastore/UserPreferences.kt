@@ -58,6 +58,10 @@ data class AppPreferences(
     val coverFile: String? = null,
     val coverSeed: Int? = null,
     val monetEnabled: Boolean = false,
+    /** 概览页自定义卡片顺序（逗号分隔的卡片 key；空串表示默认顺序） */
+    val dashboardCardOrder: String = "",
+    /** 概览页顶部视觉区额外增高（dp，0 表示原始最低高度） */
+    val dashboardHeaderExtraHeightDp: Float = 0f,
     /** 上课提示：课前 20 分钟提醒课程与教室，默认开启；全设备生效，小米呈现为超级岛，其余为实况 / 普通通知 */
     val classIslandReminder: Boolean = true,
     /** 「记住密码」保存的凭证（`学号\n混淆后的密码`），为空表示未保存 */
@@ -118,6 +122,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_COVER = stringPreferencesKey("dashboard_cover")
         private val KEY_SEED = intPreferencesKey("dashboard_cover_seed")
         private val KEY_MONET = booleanPreferencesKey("dashboard_monet")
+        private val KEY_DASHBOARD_CARD_ORDER = stringPreferencesKey("dashboard_card_order")
+        private val KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP = floatPreferencesKey("dashboard_header_extra_height_dp")
         private val KEY_POWER_SAVING_MODE = booleanPreferencesKey("power_saving_mode")
         private val KEY_CLASS_ISLAND_REMINDER = booleanPreferencesKey("class_island_reminder")
         /**
@@ -146,6 +152,10 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             return CredentialObfuscator.deobfuscate(value.substring(separator + 1))
         }
     }
+
+    @Volatile
+    var latest: AppPreferences? = null
+        private set
 
     val preferencesFlow: Flow<AppPreferences> = store.data.map { prefs ->
         val darkThemeStr = prefs[KEY_DARK_THEME] ?: "system"
@@ -183,6 +193,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             coverFile = prefs[KEY_COVER],
             coverSeed = prefs[KEY_SEED],
             monetEnabled = prefs[KEY_MONET] ?: false,
+            dashboardCardOrder = prefs[KEY_DASHBOARD_CARD_ORDER] ?: "",
+            dashboardHeaderExtraHeightDp = (prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] ?: 0f).coerceAtLeast(0f),
             powerSavingMode = prefs[KEY_POWER_SAVING_MODE] ?: false,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
             savedCredential = prefs[KEY_SAVED_CREDENTIAL] ?: "",
@@ -192,7 +204,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             firstRunGuideStep = prefs[KEY_FIRST_RUN_GUIDE_STEP],
             firstRunSyncAccepted = prefs[KEY_FIRST_RUN_SYNC_ACCEPTED] ?: false,
             firstRunSyncReport = prefs[KEY_FIRST_RUN_SYNC_REPORT].orEmpty()
-        )
+        ).also { latest = it }
     }
 
     /** 记录真实姓名（用于概览页展示） */
@@ -496,6 +508,26 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
 
     suspend fun setMonetEnabled(enabled: Boolean) {
         store.edit { if (it[KEY_COVER] != null) it[KEY_MONET] = enabled }
+    }
+
+    /** 保存概览页自定义布局（卡片顺序 + 顶部视觉区额外高度） */
+    suspend fun saveDashboardCustomization(cardOrder: String, headerExtraHeightDp: Float) {
+        store.edit { prefs ->
+            if (cardOrder.isBlank()) prefs.remove(KEY_DASHBOARD_CARD_ORDER)
+            else prefs[KEY_DASHBOARD_CARD_ORDER] = cardOrder
+            val clamped = headerExtraHeightDp.coerceAtLeast(0f)
+            if (clamped <= 0f) prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
+            else prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = clamped
+        }
+    }
+
+    /** 单独保存概览页顶部视觉区额外高度（供封面预览保存时同步持久化） */
+    suspend fun setDashboardHeaderExtraHeightDp(extraHeightDp: Float) {
+        store.edit { prefs ->
+            val clamped = extraHeightDp.coerceAtLeast(0f)
+            if (clamped <= 0f) prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
+            else prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = clamped
+        }
     }
 
     suspend fun clearCover(file: String) {

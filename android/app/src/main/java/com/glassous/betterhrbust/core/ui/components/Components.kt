@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -936,17 +937,22 @@ fun AppPullToRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     // 指示器下移，避免与穿透后的状态栏 / 悬浮页头重叠
     indicatorTopPadding: Dp = LocalTopContentInset.current,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
-        state = state,
-        indicator = {
+    Box(
+        modifier = modifier.pullToRefresh(
+            isRefreshing = isRefreshing,
+            state = state,
+            enabled = enabled,
+            onRefresh = onRefresh
+        )
+    ) {
+        content()
+        if (enabled || isRefreshing) {
             PullToRefreshDefaults.LoadingIndicator(
                 state = state,
                 isRefreshing = isRefreshing,
@@ -954,7 +960,6 @@ fun AppPullToRefreshBox(
                     .align(Alignment.TopCenter)
                     .padding(top = indicatorTopPadding)
             )
-        },
-        content = content
-    )
+        }
+    }
 }

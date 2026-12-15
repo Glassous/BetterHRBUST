@@ -87,6 +87,8 @@ internal fun DashboardScenicHeader(
     clock: LocalDateTime, festival: FestivalTheme?, greeting: String,
     gridState: LazyStaggeredGridState, isSelected: Boolean, spec: DashboardSceneSpec,
     cover: Bitmap?, editor: CoverEditor?, controls: CoverControls, onOpen: () -> Unit,
+    extraHeightDp: androidx.compose.ui.unit.Dp = 0.dp,
+    openEnabled: Boolean = true,
     courses: @Composable () -> Unit
 ) {
     val height = remember { mutableIntStateOf(0) }
@@ -105,7 +107,8 @@ internal fun DashboardScenicHeader(
         }
     }
     val time = sceneClock(cover == null && visible && isSelected && spec.motionEnabled)
-    val target = (LocalConfiguration.current.screenHeightDp * .6f).dp.coerceAtLeast(320.dp)
+    val baseTarget = (LocalConfiguration.current.screenHeightDp * .6f).dp.coerceAtLeast(320.dp)
+    val target = baseTarget + extraHeightDp
     val inset = LocalTopContentInset.current
     var textBottom by remember { mutableIntStateOf(0) }
     val ink = remember(spec) { sceneColors(spec) }
@@ -166,7 +169,7 @@ internal fun DashboardScenicHeader(
                     }
                 }
                 Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress.value.fade(.70f, 1f) }
-                    .clickable(onClickLabel = "打开课表", onClick = onOpen)
+                    .clickable(enabled = openEnabled, onClickLabel = "打开课表", onClick = onOpen)
                 ) {
                     if (photoBackdrop != null) {
                         CourseGlass(photoBackdrop, courseBase, Modifier.matchParentSize())

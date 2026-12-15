@@ -34,6 +34,28 @@ internal data class CoverCrop(val scale: Float, val origin: Offset) {
         ))
     }
 
+    /**
+     * 画框尺寸动态变化（例如拖动调整封面高度）时重新适配缩放与平移，
+     * 保持原有画面中心点稳定且绝不露出黑边。
+     */
+    fun fitFrame(source: IntSize, oldFrame: IntSize, newFrame: IntSize): CoverCrop {
+        if (source.width <= 0 || source.height <= 0 || newFrame.width <= 0 || newFrame.height <= 0) return this
+        if (oldFrame.width <= 0 || oldFrame.height <= 0) return centered(source, newFrame)
+        val oldCenter = Offset(oldFrame.width / 2f, oldFrame.height / 2f)
+        val newCenter = Offset(newFrame.width / 2f, newFrame.height / 2f)
+        val min = max(newFrame.width.toFloat() / source.width, newFrame.height.toFloat() / source.height)
+        val nextScale = scale.coerceIn(min, min * 6)
+        val sourceCenter = (oldCenter - origin) / scale
+        val nextOrigin = newCenter - sourceCenter * nextScale
+        return CoverCrop(
+            scale = nextScale,
+            origin = Offset(
+                nextOrigin.x.coerceIn((newFrame.width - source.width * nextScale).coerceAtMost(0f), 0f),
+                nextOrigin.y.coerceIn((newFrame.height - source.height * nextScale).coerceAtMost(0f), 0f)
+            )
+        )
+    }
+
     companion object {
         fun centered(source: IntSize, frame: IntSize): CoverCrop {
             val scale = max(frame.width.toFloat() / source.width, frame.height.toFloat() / source.height)
