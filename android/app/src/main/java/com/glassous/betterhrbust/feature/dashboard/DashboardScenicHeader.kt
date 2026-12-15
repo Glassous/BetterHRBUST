@@ -57,6 +57,7 @@ import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
+import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.FestivalTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -69,7 +70,6 @@ import kotlin.coroutines.coroutineContext
 internal val LocalScenicStatusBar = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
 private val dateFormat = DateTimeFormatter.ofPattern("M月d日  EEEE", Locale.CHINA)
-private val mist = Color.White.copy(alpha = .86f)
 
 @Composable
 private fun sceneClock(active: Boolean): FloatState {
@@ -119,8 +119,12 @@ internal fun DashboardScenicHeader(
         }
     }
     val visible by remember(progress) { derivedStateOf { progress.value < 1f } }
+    val activeMedia = editor?.media ?: cover
+    val isTransparentCover = activeMedia?.isTransparent == true
     val scenicStatusBar = LocalScenicStatusBar.current
-    val behindStatusBar by remember(progress) { derivedStateOf { progress.value < .76f } }
+    val behindStatusBar by remember(progress, isTransparentCover) {
+        derivedStateOf { !isTransparentCover && progress.value < .76f }
+    }
     if (isSelected && behindStatusBar && scenicStatusBar != null) {
         LifecycleResumeEffect(scenicStatusBar) {
             scenicStatusBar.value = true
@@ -169,7 +173,9 @@ internal fun DashboardScenicHeader(
         controls.progress = progress
         onDispose { controls.progress = null }
     }
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    val pageBackground = MaterialTheme.colorScheme.background
+    val headerContentColor = if (isTransparentCover) MaterialTheme.colorScheme.onBackground else Color.White
+    CompositionLocalProvider(LocalContentColor provides headerContentColor) {
         val photoBackdrop = if (cover != null) rememberLayerBackdrop() else null
         Box(
             Modifier.fillMaxWidth().layout { measurable, constraints ->
@@ -183,10 +189,9 @@ internal fun DashboardScenicHeader(
             }
                 .graphicsLayer { alpha = progress.value.fade(.65f, 1f) }
                 .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                .background(courseBase)
+                .background(if (isTransparentCover) Color.Transparent else courseBase)
         ) {
-            if (cover != null && photoBackdrop != null) {
-                val activeMedia = editor?.media ?: cover
+            if (activeMedia != null && photoBackdrop != null) {
                 CoverMediaPhoto(
                     media = activeMedia,
                     base = courseBase,
@@ -208,7 +213,9 @@ internal fun DashboardScenicHeader(
                             bottom = if (festival == null && spec.vacation == null) 24.dp else 36.dp
                         )
                     ) {
-                        val greetingStyle = if (cover == null) LocalTextStyle.current else with(LocalDensity.current) {
+                        val greetingStyle = if (cover == null || isTransparentCover) {
+                            LocalTextStyle.current
+                        } else with(LocalDensity.current) {
                             LocalTextStyle.current.copy(shadow = Shadow(
                                 Color.Black.copy(alpha = .75f), Offset(0f, 1.dp.toPx()), 4.dp.toPx()
                             ))
@@ -310,9 +317,10 @@ internal fun DashboardScenicHeader(
                         if (photoBackdrop != null) {
                             CourseGlass(
                                 backdrop = photoBackdrop,
-                                base = courseBase,
+                                base = if (isTransparentCover) pageBackground else courseBase,
                                 modifier = Modifier.matchParentSize(),
-                                alpha = { progress.value.fade(.70f, 1f) }
+                                alpha = { progress.value.fade(.70f, 1f) },
+                                transparentCover = isTransparentCover
                             )
                         }
                         Box(
@@ -382,9 +390,10 @@ internal fun DashboardScenicHeader(
 internal fun HeaderGreeting(
     clock: LocalDateTime, festival: FestivalTheme?, greeting: String, progress: State<Float>, modifier: Modifier
 ) {
+    val subColor = LocalContentColor.current.copy(alpha = .82f)
     Column(modifier) {
         Text(
-            festival?.subtitle?.replace("，祝你", "，\n祝你") ?: greeting, color = mist,
+            festival?.subtitle?.replace("，祝你", "，\n祝你") ?: greeting, color = subColor,
             fontSize = if (festival == null) 16.sp else 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.graphicsLayer { alpha = progress.value.fade(0f, .20f) }
         )
@@ -395,7 +404,7 @@ internal fun HeaderGreeting(
         )
         Text(
             dateFormat.format(clock), fontSize = 15.sp, lineHeight = 22.sp,
-            fontWeight = FontWeight.Medium, color = mist,
+            fontWeight = FontWeight.Medium, color = subColor,
             modifier = Modifier.graphicsLayer { alpha = progress.value.fade(0f, .20f) }
         )
     }
@@ -410,6 +419,8 @@ internal fun DashboardCourseContent(
     exams: Boolean,
     winterHoliday: Boolean
 ) {
+    val subColor = LocalContentColor.current.copy(alpha = .82f)
+    val isDarkSurface = LocalContentColor.current == Color.White || LocalDarkTheme.current
     val entries = upcomingPlan?.courses.orEmpty()
     if (!ready || entries.isEmpty()) {
         val (title, hint) = when {
@@ -422,7 +433,7 @@ internal fun DashboardCourseContent(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-                if (hint.isNotBlank()) Text(hint, fontSize = 14.sp, color = mist)
+                if (hint.isNotBlank()) Text(hint, fontSize = 14.sp, color = subColor)
             }
             if (ready) Pill("看课表")
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
@@ -431,7 +442,7 @@ internal fun DashboardCourseContent(
     }
     val next = entries.first()
     val key = CourseColorPalette.keyOf(next.courseName, next.courseSeq, next.courseId, next.id)
-    val accent = CourseColorPalette.cardColors(key, dark = true).accent
+    val accent = CourseColorPalette.cardColors(key, dark = isDarkSurface).accent
     val tag = when {
         next.isExam -> "考试"
         next.isCustomCourse -> if (next.customCategory == "lab") "实验" else "自定"
@@ -442,7 +453,7 @@ internal fun DashboardCourseContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 upcomingPlan!!.headerPrefix() + " · " + next.customTimeText.ifBlank { next.sectionLabel },
-                Modifier.weight(1f), fontSize = 14.sp, color = mist
+                Modifier.weight(1f), fontSize = 14.sp, color = subColor
             )
             Pill(upcomingPlan.pillLabel())
         }
@@ -454,31 +465,31 @@ internal fun DashboardCourseContent(
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(Icons.Outlined.Place, null, Modifier.size(16.dp), tint = mist)
-            Text(next.location.ifBlank { "地点待定" }, Modifier.weight(2f, false), color = mist, fontSize = 14.sp)
+            Icon(Icons.Outlined.Place, null, Modifier.size(16.dp), tint = subColor)
+            Text(next.location.ifBlank { "地点待定" }, Modifier.weight(2f, false), color = subColor, fontSize = 14.sp)
             if (next.teacher.isNotBlank()) {
-                Icon(Icons.Outlined.Person, null, Modifier.size(16.dp), tint = mist)
-                Text(next.teacher, Modifier.weight(1f, false), color = mist, fontSize = 14.sp)
+                Icon(Icons.Outlined.Person, null, Modifier.size(16.dp), tint = subColor)
+                Text(next.teacher, Modifier.weight(1f, false), color = subColor, fontSize = 14.sp)
             }
         }
-        if (entries.size > 1) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(.15f))
+        if (entries.size > 1) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = LocalContentColor.current.copy(.15f))
         entries.drop(1).take(2).forEach { item ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(item.customTimeText.ifBlank { item.sectionLabel }, item.courseName, item.location)
                     .forEachIndexed { i, text ->
                         Text(text, Modifier.weight(if (i == 1) 2f else 1.2f),
-                            color = mist, fontSize = 13.sp, lineHeight = 18.sp,
+                            color = subColor, fontSize = 13.sp, lineHeight = 18.sp,
                             textAlign = if (i == 2) TextAlign.End else TextAlign.Start,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
             }
         }
-        if (entries.size > 3) Text("还有 ${entries.size - 3} 节课程 · 点击查看完整课表", fontSize = 13.sp, color = mist)
+        if (entries.size > 3) Text("还有 ${entries.size - 3} 节课程 · 点击查看完整课表", fontSize = 13.sp, color = subColor)
     }
 }
 
 @Composable
 private fun Pill(label: String) {
-    Text(label, Modifier.background(Color.White.copy(.14f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+    Text(label, Modifier.background(LocalContentColor.current.copy(.14f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
         fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
 }

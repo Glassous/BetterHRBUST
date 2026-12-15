@@ -81,11 +81,32 @@ internal data class CoverMedia(
     /** 仅动图：解码后的 AnimatedImageDrawable（API 30 原生支持）。 */
     val animated: AnimatedImageDrawable? = null,
     val playback: CoverPlayback = CoverPlayback.LOOP,
-    /** 已保存的裁切变换参数（仅动图 / 视频使用；静态图裁切已烘焙进 JPEG）。 */
+    /** 已保存的裁切变换参数（仅动图 / 视频使用；静态图裁切已烘焙进文件）。 */
     val crop: CoverCrop? = null,
-    val frame: IntSize? = null
+    val frame: IntSize? = null,
+    /** 媒体自身是否含透明通道像素（为 true 时概览页不填充遮挡底色，直接透出页面底色）。 */
+    val isTransparent: Boolean = false
 ) {
     val sourceSize: IntSize get() = firstFrame.dimensions
+}
+
+internal fun Bitmap.hasTransparentPixels(): Boolean {
+    if (!hasAlpha() || width <= 0 || height <= 0) return false
+    val stepX = (width / 64).coerceAtLeast(1)
+    val stepY = (height / 64).coerceAtLeast(1)
+    var y = 0
+    while (y < height) {
+        var x = 0
+        while (x < width) {
+            if (android.graphics.Color.alpha(getPixel(x, y)) < 250) return true
+            x += stepX
+        }
+        y += stepY
+    }
+    return android.graphics.Color.alpha(getPixel(0, 0)) < 250 ||
+        android.graphics.Color.alpha(getPixel(width - 1, 0)) < 250 ||
+        android.graphics.Color.alpha(getPixel(0, height - 1)) < 250 ||
+        android.graphics.Color.alpha(getPixel(width - 1, height - 1)) < 250
 }
 
 /** 带用户可见提示的封面导入 / 解码异常。 */
@@ -200,10 +221,12 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                 val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                     ?: retriever.getFrameAtTime(0)
                     ?: throw CoverImportException("无法读取视频画面")
+                val scaled = scaleBitmapMax(frame, 2560)
                 return CoverMedia(
                     kind = CoverKind.VIDEO,
-                    firstFrame = scaleBitmapMax(frame, 2560),
-                    file = temp
+                    firstFrame = scaled,
+                    file = temp,
+                    isTransparent = scaled.hasTransparentPixels()
                 )
             } finally {
                 runCatching { retriever.release() }
@@ -226,7 +249,8 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                     kind = CoverKind.ANIMATED,
                     firstFrame = first,
                     file = temp,
-                    animated = animated
+                    animated = animated,
+                    isTransparent = first.hasTransparentPixels()
                 )
             }
             // 静态 WebP / 仅一帧的 GIF：回退为普通静态图。
@@ -234,7 +258,11 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                 ?: runCatching { decode(ImageDecoder.createSource(resolver, uri)) }.getOrNull()
             temp.delete()
             if (bitmap == null) throw CoverImportException("无法解析所选图片")
-            return CoverMedia(kind = CoverKind.STATIC, firstFrame = bitmap)
+            return CoverMedia(
+                kind = CoverKind.STATIC,
+                firstFrame = bitmap,
+                isTransparent = bitmap.hasTransparentPixels()
+            )
         } catch (e: Exception) {
             temp.delete()
             if (e is CoverImportException) throw e
@@ -254,7 +282,11 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                 } catch (_: Exception) {
                     throw CoverImportException("无法解析所选图片")
                 }
-                CoverMedia(kind = CoverKind.STATIC, firstFrame = bitmap)
+                CoverMedia(
+                    kind = CoverKind.STATIC,
+                    firstFrame = bitmap,
+                    isTransparent = bitmap.hasTransparentPixels()
+                )
             }
         }
     }
@@ -276,10 +308,14 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
         val crop = cropSpec?.toCrop()
         val frame = cropSpec?.toFrame()
         when (kind) {
-            CoverKind.STATIC -> CoverMedia(
-                kind = CoverKind.STATIC,
-                firstFrame = decode(ImageDecoder.createSource(file))
-            )
+            CoverKind.STATIC -> {
+                val decoded = decode(ImageDecoder.createSource(file))
+                CoverMedia(
+                    kind = CoverKind.STATIC,
+                    firstFrame = decoded,
+                    isTransparent = decoded.hasTransparentPixels()
+                )
+            }
             CoverKind.ANIMATED -> {
                 val animated = decodeAnimatedDrawable(file)
                     ?: throw CoverImportException("动图解码失败")
@@ -291,7 +327,8 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                     animated = animated,
                     playback = playback,
                     crop = crop,
-                    frame = frame
+                    frame = frame,
+                    isTransparent = first.hasTransparentPixels()
                 )
             }
             CoverKind.VIDEO -> {
@@ -301,13 +338,15 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                     val raw = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: retriever.getFrameAtTime(0)
                         ?: throw CoverImportException("视频首帧解码失败")
+                    val scaled = scaleBitmapMax(raw, 2560)
                     CoverMedia(
                         kind = CoverKind.VIDEO,
-                        firstFrame = scaleBitmapMax(raw, 2560),
+                        firstFrame = scaled,
                         file = file,
                         playback = playback,
                         crop = crop,
-                        frame = frame
+                        frame = frame,
+                        isTransparent = scaled.hasTransparentPixels()
                     )
                 } finally {
                     runCatching { retriever.release() }
@@ -335,13 +374,20 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
             (frame.width * multiplier).roundToInt().coerceAtLeast(1),
             (frame.height * multiplier).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888
         )
-        result.drawCover(bitmap, crop, frame)
-        val seed = coverSeed(bitmap, crop, frame)
-        val file = File(directory, "cover-${UUID.randomUUID()}.jpg")
+        val sourceTransparent = bitmap.hasTransparentPixels()
+        result.drawCover(bitmap, crop, frame, fillBlack = !sourceTransparent)
+        val transparent = sourceTransparent && result.hasTransparentPixels()
+        val seed = coverSeed(bitmap, crop, frame, fillBlack = !sourceTransparent)
+        val ext = if (transparent) "png" else "jpg"
+        val file = File(directory, "cover-${UUID.randomUUID()}.$ext")
         // Publish only a fully written, unique file. Readers keep the old name until DataStore commits.
         withContext(NonCancellable) {
             val old = try {
-                file.outputStream().use { check(result.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
+                file.outputStream().use {
+                    val format = if (transparent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    val quality = if (transparent) 100 else 94
+                    check(result.compress(format, quality, it))
+                }
                 prefs.replaceCover(file.name, seed, monet)
             } catch (e: Exception) {
                 file.delete()
@@ -354,7 +400,7 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
 
     /**
      * 保存编辑器内容：
-     * - 静态图：沿用裁剪烘焙 JPEG 的旧流程；
+     * - 静态图：不透明图烘焙 JPEG，含透明区域图保留 PNG 透明通道；
      * - 动图 / 视频：保留原始媒体文件（filesDir 唯一文件名），持久化类型 / 播放方式 / 裁切参数，
      *   并以首帧计算并保存封面种子（用于莫奈取色）。
      */
@@ -367,7 +413,11 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
     ): CoverMedia = withContext(Dispatchers.IO) {
         if (media.kind == CoverKind.STATIC) {
             val saved = save(media.firstFrame, crop, frame, monet)
-            return@withContext CoverMedia(kind = CoverKind.STATIC, firstFrame = saved)
+            return@withContext CoverMedia(
+                kind = CoverKind.STATIC,
+                firstFrame = saved,
+                isTransparent = media.isTransparent && saved.hasTransparentPixels()
+            )
         }
         val sourceFile = media.file?.takeIf { it.exists() }
             ?: throw CoverImportException("封面源文件已丢失")
@@ -407,11 +457,11 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
     }
 }
 
-private fun Bitmap.drawCover(source: Bitmap, crop: CoverCrop, frame: IntSize) {
+private fun Bitmap.drawCover(source: Bitmap, crop: CoverCrop, frame: IntSize, fillBlack: Boolean = true) {
     val sx = width.toFloat() / frame.width
     val sy = height.toFloat() / frame.height
     Canvas(this).apply {
-        drawColor(android.graphics.Color.BLACK)
+        if (fillBlack) drawColor(android.graphics.Color.BLACK)
         val left = crop.origin.x * sx
         val top = crop.origin.y * sy
         drawBitmap(source, null, RectF(left, top, left + source.width * crop.scale * sx,
@@ -420,8 +470,8 @@ private fun Bitmap.drawCover(source: Bitmap, crop: CoverCrop, frame: IntSize) {
 }
 
 // Use identical sampling for preview and commit without allocating a full-size preview crop.
-internal fun coverSeed(source: Bitmap, crop: CoverCrop, frame: IntSize): Int {
+internal fun coverSeed(source: Bitmap, crop: CoverCrop, frame: IntSize, fillBlack: Boolean = !source.hasTransparentPixels()): Int {
     val thumb = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
-    thumb.drawCover(source, crop, frame)
+    thumb.drawCover(source, crop, frame, fillBlack = fillBlack)
     return thumb.asImageBitmap().themeColors(fallback = Color(0xFF6366F1), desired = 1).first().toArgb()
 }

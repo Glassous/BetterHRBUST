@@ -588,7 +588,7 @@ internal fun MineScreen(
                             decorSize = 112.dp,
                             decorOffsetX = 28.dp,
                             decorOffsetY = (-24).dp,
-                            contentPadding = PaddingValues(20.dp),
+                            contentPadding = PaddingValues(16.dp),
                             onClick = onProfile,
                             pressedScale = 0.985f
                         ) {
@@ -681,7 +681,7 @@ internal fun MineScreen(
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
-                            contentPadding = PaddingValues(18.dp)
+                            contentPadding = PaddingValues(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -862,8 +862,13 @@ internal fun MineScreen(
                     TonalSurfaceCard(
                         shape = AppShapes.Card,
                         containerColor = surfaceCardColor,
-                        contentPadding = PaddingValues(18.dp)
+                        contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
                             Text(
                                 text = "深浅色主题",
                                 style = MaterialTheme.typography.titleSmall,
@@ -889,190 +894,166 @@ internal fun MineScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
 
-                            Spacer(modifier = Modifier.height(14.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            val powerSavingMode = prefs?.powerSavingMode ?: false
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "节能模式",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "关闭高级材质",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                LiquidGlassSwitch(
-                                    checked = powerSavingMode,
-                                    onCheckedChange = { checked ->
-                                        coroutineScope.launch {
-                                            prefsManager.setPowerSavingMode(checked)
-                                        }
-                                    }
+                        val powerSavingMode = prefs?.powerSavingMode ?: false
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "节能模式",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "关闭高级材质",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "上课提示",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "课前 20 分钟提醒课程与教室，上课后自动收起",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            LiquidGlassSwitch(
+                                checked = powerSavingMode,
+                                onCheckedChange = { checked ->
+                                    coroutineScope.launch {
+                                        prefsManager.setPowerSavingMode(checked)
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                LiquidGlassSwitch(
-                                    checked = islandReminderEnabled,
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            val needPermission =
-                                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                    ContextCompat.checkSelfPermission(
-                                                        context,
-                                                        Manifest.permission.POST_NOTIFICATIONS
-                                                    ) != PackageManager.PERMISSION_GRANTED
-                                            if (needPermission) {
-                                                pendingNotificationAction = MineNotificationAction.EnableReminder
-                                                notificationPermissionLauncher.launch(
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "上课提示",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "课前 20 分钟提醒课程与教室，上课后自动收起",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            LiquidGlassSwitch(
+                                checked = islandReminderEnabled,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        val needPermission =
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                ContextCompat.checkSelfPermission(
+                                                    context,
                                                     Manifest.permission.POST_NOTIFICATIONS
-                                                )
-                                            } else {
-                                                coroutineScope.launch {
-                                                    prefsManager.setClassIslandReminder(true)
-                                                    HyperIslandSupport.invalidate()
-                                                }
-                                            }
+                                                ) != PackageManager.PERMISSION_GRANTED
+                                        if (needPermission) {
+                                            pendingNotificationAction = MineNotificationAction.EnableReminder
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
                                         } else {
                                             coroutineScope.launch {
-                                                prefsManager.setClassIslandReminder(false)
+                                                prefsManager.setClassIslandReminder(true)
+                                                HyperIslandSupport.invalidate()
                                             }
                                         }
-                                    }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            MineActionRow(
-                                icon = Icons.Outlined.LibraryBooks,
-                                title = "功能导览",
-                                subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onOpenFirstRunGuide
-                            )
-
-                            if (debugBuild) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = if (mockReminderEnabled) "关闭模拟上课提示" else "模拟上课提示（调试）",
-                                    subtitle = if (mockReminderEnabled) {
-                                        "已开启：按「15 分钟后上课」生成模拟通知，点击关闭"
                                     } else {
-                                        "生成一条「15 分钟后上课」的模拟通知（仅调试包）"
-                                    },
-                                    onClick = {
-                                        if (mockReminderEnabled) {
-                                            mockReminderEnabled = ClassReminderTicker.toggleMock(context)
-                                        } else {
-                                            val needPermission =
-                                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                    ContextCompat.checkSelfPermission(
-                                                        context,
-                                                        Manifest.permission.POST_NOTIFICATIONS
-                                                    ) != PackageManager.PERMISSION_GRANTED
-                                            if (needPermission) {
-                                                pendingNotificationAction = MineNotificationAction.MockReminder
-                                                notificationPermissionLauncher.launch(
-                                                    Manifest.permission.POST_NOTIFICATIONS
-                                                )
-                                            } else {
-                                                mockReminderEnabled = ClassReminderTicker.toggleMock(context)
-                                            }
-                                        }
-                                    }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val debugScheduleMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = "课表与假期彩蛋模拟：${debugScheduleMode.label}",
-                                    subtitle = debugScheduleMode.description + "（点击切换并刷新桌面小部件）",
-                                    onClick = {
-                                        val all = com.glassous.betterhrbust.core.util.DebugScheduleMode.entries
-                                        val next = all[(all.indexOf(debugScheduleMode) + 1) % all.size]
-                                        com.glassous.betterhrbust.core.util.DebugScheduleMock.mode = next
                                         coroutineScope.launch {
-                                            com.glassous.betterhrbust.widget.TimetableWidgetUpdater.refreshAllWidgets(context)
-                                            com.glassous.betterhrbust.core.util.AppIconManager.sync(context)
+                                            prefsManager.setClassIslandReminder(false)
                                         }
                                     }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val mockedFestival = com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = "节日彩蛋模拟：${mockedFestival?.label ?: "关闭（真实日期）"}",
-                                    subtitle = mockedFestival?.description ?: "按真实日期自动判断节日彩蛋（点击选择模拟节日）",
-                                    onClick = { showFestivalMockDialog = true }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val skyTime = com.glassous.betterhrbust.feature.dashboard.DebugSkyTime
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = "应用天文时间 · " + (skyTime.preview?.toString()?.replace('T', ' ') ?: "实时"),
-                                    subtitle = "按哈尔滨时间预览日月、季节与配色",
-                                    onClick = { skyTime.choose(context) }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val winterSnowMode = com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = "冬日下雪模拟：${winterSnowMode.label}",
-                                    subtitle = winterSnowMode.description + "（点击切换）",
-                                    onClick = {
-                                        val all = com.glassous.betterhrbust.core.util.DebugWinterSnowMode.entries
-                                        val next = all[(all.indexOf(winterSnowMode) + 1) % all.size]
-                                        com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode = next
+                                }
+                            )
+                        }
+
+                        if (debugBuild) {
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = if (mockReminderEnabled) "关闭模拟上课提示" else "模拟上课提示（调试）",
+                                subtitle = if (mockReminderEnabled) {
+                                    "已开启：按「15 分钟后上课」生成模拟通知，点击关闭"
+                                } else {
+                                    "生成一条「15 分钟后上课」的模拟通知（仅调试包）"
+                                },
+                                onClick = {
+                                    if (mockReminderEnabled) {
+                                        mockReminderEnabled = ClassReminderTicker.toggleMock(context)
+                                    } else {
+                                        val needPermission =
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                ) != PackageManager.PERMISSION_GRANTED
+                                        if (needPermission) {
+                                            pendingNotificationAction = MineNotificationAction.MockReminder
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        } else {
+                                            mockReminderEnabled = ClassReminderTicker.toggleMock(context)
+                                        }
                                     }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                Spacer(modifier = Modifier.height(6.dp))
-                                MineActionRow(
-                                    icon = Icons.Default.BugReport,
-                                    title = "彩蛋应用图标：${appIconMode.label}",
-                                    subtitle = appIconMode.description + "（切换后将在返回桌面时生效）",
-                                    onClick = { showAppIconDialog = true }
-                                )
-                            }
+                                }
+                            )
+                            val debugScheduleMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "课表与假期彩蛋模拟：${debugScheduleMode.label}",
+                                subtitle = debugScheduleMode.description + "（点击切换并刷新桌面小部件）",
+                                onClick = {
+                                    val all = com.glassous.betterhrbust.core.util.DebugScheduleMode.entries
+                                    val next = all[(all.indexOf(debugScheduleMode) + 1) % all.size]
+                                    com.glassous.betterhrbust.core.util.DebugScheduleMock.mode = next
+                                    coroutineScope.launch {
+                                        com.glassous.betterhrbust.widget.TimetableWidgetUpdater.refreshAllWidgets(context)
+                                        com.glassous.betterhrbust.core.util.AppIconManager.sync(context)
+                                    }
+                                }
+                            )
+                            val mockedFestival = com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "节日彩蛋模拟：${mockedFestival?.label ?: "关闭（真实日期）"}",
+                                subtitle = mockedFestival?.description ?: "按真实日期自动判断节日彩蛋（点击选择模拟节日）",
+                                onClick = { showFestivalMockDialog = true }
+                            )
+                            val skyTime = com.glassous.betterhrbust.feature.dashboard.DebugSkyTime
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "应用天文时间 · " + (skyTime.preview?.toString()?.replace('T', ' ') ?: "实时"),
+                                subtitle = "按哈尔滨时间预览日月、季节与配色",
+                                onClick = { skyTime.choose(context) }
+                            )
+                            val winterSnowMode = com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "冬日下雪模拟：${winterSnowMode.label}",
+                                subtitle = winterSnowMode.description + "（点击切换）",
+                                onClick = {
+                                    val all = com.glassous.betterhrbust.core.util.DebugWinterSnowMode.entries
+                                    val next = all[(all.indexOf(winterSnowMode) + 1) % all.size]
+                                    com.glassous.betterhrbust.core.util.DebugWinterSnowMock.mode = next
+                                }
+                            )
+                            MineActionRow(
+                                icon = Icons.Default.BugReport,
+                                title = "彩蛋应用图标：${appIconMode.label}",
+                                subtitle = appIconMode.description + "（切换后将在返回桌面时生效）",
+                                onClick = { showAppIconDialog = true }
+                            )
+                        }
                     }
                 }
 
@@ -1203,7 +1184,7 @@ internal fun MineScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1311,59 +1292,56 @@ internal fun MineScreen(
                                     )
                                 }
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(6.dp))
+                        MineActionRow(
+                            icon = Icons.Outlined.LibraryBooks,
+                            title = "功能导览",
+                            subtitle = "快速了解应用主要功能",
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onOpenFirstRunGuide
+                        )
 
-                            MineActionRow(
-                                icon = Icons.Outlined.LibraryBooks,
-                                title = "功能导览",
-                                subtitle = "课表、桌面小组件、成绩与考试、教评、NekoHub 和 AI 设置",
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onOpenFirstRunGuide
-                            )
-
-                            if (debugBuild) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        if (debugBuild) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            updateRepo.triggerMockUpdate(silent = false)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                updateRepo.triggerMockUpdate(silent = false)
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("模拟新版本（调试）", fontSize = 12.sp)
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                updateRepo.triggerMockUpdate(silent = true)
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("模拟启动检测", fontSize = 12.sp)
-                                    }
+                                    Text("模拟新版本（调试）", fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            updateRepo.triggerMockUpdate(silent = true)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("模拟启动检测", fontSize = 12.sp)
                                 }
                             }
                         }
 
-                            MineActionRow(
-                                icon = Icons.Outlined.VerifiedUser,
-                                title = "开源清单与许可声明",
-                                subtitle = "MIT License · 查看第三方开源组件与协议",
-                                sharedOrigin = SecondarySharedOrigin.MINE_OPEN_SOURCE,
-                                onClick = onOpenSource
-                            )
+                        MineActionRow(
+                            icon = Icons.Outlined.VerifiedUser,
+                            title = "开源清单与许可声明",
+                            subtitle = "MIT License · 查看第三方开源组件与协议",
+                            sharedOrigin = SecondarySharedOrigin.MINE_OPEN_SOURCE,
+                            onClick = onOpenSource
+                        )
                     }
                 }
             }

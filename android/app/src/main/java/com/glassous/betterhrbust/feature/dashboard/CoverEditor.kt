@@ -124,17 +124,22 @@ internal fun CoverMediaPhoto(
     val sourceSize = media.sourceSize
     val drawable = media.animated
     val file = media.file
+    val showAnimatedView = media.kind == CoverKind.ANIMATED && !degradeToStatic && drawable != null
+    val showVideoView = media.kind == CoverKind.VIDEO && !degradeToStatic && file != null
     Box(modifier.clipToBounds()) {
-        Canvas(Modifier.matchParentSize()) {
-            if (size.width <= 0f || size.height <= 0f) return@Canvas
-            val frameSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-            val transform = crop ?: CoverCrop.centered(sourceSize, frameSize)
-            withTransform({
-                translate(transform.origin.x, transform.origin.y)
-                scale(transform.scale, transform.scale, Offset.Zero)
-            }) { drawImage(frameImage) }
+        // 动图启用中时不再把首帧静态 Canvas 垫在下方，避免透明动图出现首帧重影
+        if (!showAnimatedView) {
+            Canvas(Modifier.matchParentSize()) {
+                if (size.width <= 0f || size.height <= 0f) return@Canvas
+                val frameSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                val transform = crop ?: CoverCrop.centered(sourceSize, frameSize)
+                withTransform({
+                    translate(transform.origin.x, transform.origin.y)
+                    scale(transform.scale, transform.scale, Offset.Zero)
+                }) { drawImage(frameImage) }
+            }
         }
-        if (media.kind == CoverKind.ANIMATED && !degradeToStatic && drawable != null) {
+        if (showAnimatedView && drawable != null) {
             key(drawable) {
                 AndroidView(
                     factory = { AnimatedCoverView(it) },
@@ -144,7 +149,7 @@ internal fun CoverMediaPhoto(
                     }
                 )
             }
-        } else if (media.kind == CoverKind.VIDEO && !degradeToStatic && file != null) {
+        } else if (showVideoView && file != null) {
             key(file) {
                 AndroidView(
                     factory = { ctx -> VideoCoverView(ctx, file) },
@@ -156,11 +161,14 @@ internal fun CoverMediaPhoto(
                 )
             }
         }
-        Canvas(Modifier.matchParentSize()) {
-            drawRect(Brush.verticalGradient(
-                .58f to base.copy(alpha = 0f), .76f to base.copy(alpha = .18f),
-                .92f to base.copy(alpha = .32f), 1f to base.copy(alpha = .58f)
-            ))
+        // 透明媒体不叠加底部底色渐变，直接透出页面底色
+        if (!media.isTransparent) {
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(Brush.verticalGradient(
+                    .58f to base.copy(alpha = 0f), .76f to base.copy(alpha = .18f),
+                    .92f to base.copy(alpha = .32f), 1f to base.copy(alpha = .58f)
+                ))
+            }
         }
     }
 }
@@ -436,14 +444,23 @@ internal fun CourseGlass(
     backdrop: Backdrop,
     base: Color,
     modifier: Modifier,
-    alpha: () -> Float = { 1f }
+    alpha: () -> Float = { 1f },
+    transparentCover: Boolean = false
 ) {
     val shape = RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)
-    val tint = Color(base.red * .72f, base.green * .72f, base.blue * .72f, .68f)
+    val tint = if (transparentCover) {
+        base.copy(alpha = .45f)
+    } else {
+        Color(base.red * .72f, base.green * .72f, base.blue * .72f, .68f)
+    }
     val feather = 56.dp
     val material = if (liquidGlassSurfaceAvailable(backdrop)) {
         Modifier.dockGlass(backdrop, { shape }, tint)
-    } else Modifier.background(tint)
+    } else if (transparentCover) {
+        Modifier.background(Color.Transparent)
+    } else {
+        Modifier.background(tint)
+    }
     Box(modifier.layout { measurable, constraints ->
         val extra = feather.roundToPx()
         val child = measurable.measure(constraints.offset(vertical = extra))
