@@ -59,6 +59,7 @@ export const DASHBOARD_STORAGE_KEYS = Object.freeze({
   cover: 'better_hrbust_dashboard_cover',
   coverCrop: 'better_hrbust_dashboard_cover_crop',
   coverSeed: 'better_hrbust_dashboard_cover_seed',
+  coverTransparent: 'better_hrbust_dashboard_cover_transparent',
   coverKind: 'better_hrbust_dashboard_cover_kind',
   coverPlayback: 'better_hrbust_dashboard_cover_playback',
   monet: 'better_hrbust_dashboard_monet_enabled'
