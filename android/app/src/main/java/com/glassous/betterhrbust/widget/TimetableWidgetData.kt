@@ -112,7 +112,9 @@ internal data class TimetableWidgetData(
     val isSemesterFinished: Boolean = false,
     /** 是否满足假期彩蛋条件（没课且没考试） */
     val isHolidayEgg: Boolean = false,
-    val isWinterHoliday: Boolean = false
+    val isWinterHoliday: Boolean = false,
+    /** 小部件样式相关的持久化偏好快照（全局模式、封面 / 莫奈种子） */
+    val styleContext: WidgetStyleContext = WidgetStyleContext()
 ) {
     /** 本周是否有任何课程 */
     val hasWeekCourses: Boolean get() = weekRows.any { it.occupied }
@@ -170,15 +172,18 @@ internal object TimetableWidgetLoader {
             calendarMessage = "假期快乐",
             isSemesterFinished = true,
             isHolidayEgg = true,
-            isWinterHoliday = snapshot.isWinterHoliday
+            isWinterHoliday = snapshot.isWinterHoliday,
+            styleContext = snapshot.prefs.toWidgetStyleContext()
         )
         if (snapshot.message == "假期快乐" || snapshot.message == "当前处于假期") return TimetableWidgetData.empty(todayDay).copy(
             hasSession=true, hasTimetable=true, todayDate=snapshot.date,
             currentWeek=snapshot.prefs.semesterTeachingWeeks, calendarMessage="假期快乐",
             isSemesterFinished=true,
             isHolidayEgg=!snapshot.hasUpcomingExams,
-            isWinterHoliday=snapshot.isWinterHoliday)
+            isWinterHoliday=snapshot.isWinterHoliday,
+            styleContext = snapshot.prefs.toWidgetStyleContext())
         if (snapshot.message.isNotEmpty()) return TimetableWidgetData.empty(todayDay)
+            .copy(styleContext = snapshot.prefs.toWidgetStyleContext())
         val prefs = snapshot.prefs
 
         val timetable = runCatching {
@@ -262,7 +267,8 @@ internal object TimetableWidgetLoader {
             weekDisplayAnchorDate = weekAnchorDate,
             isSemesterFinished = advance.semesterCoursesFinished,
             isHolidayEgg = advance.semesterCoursesFinished && !advance.hasUpcomingExams,
-            isWinterHoliday = advance.isWinterHoliday
+            isWinterHoliday = advance.isWinterHoliday,
+            styleContext = prefs.toWidgetStyleContext()
         )
     }
 

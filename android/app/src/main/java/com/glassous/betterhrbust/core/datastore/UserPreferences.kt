@@ -58,6 +58,14 @@ data class AppPreferences(
     val coverFile: String? = null,
     val coverSeed: Int? = null,
     val monetEnabled: Boolean = false,
+    /** 封面类型：STATIC / ANIMATED / VIDEO（缺省为旧版静态图） */
+    val coverKind: String = "STATIC",
+    /** 动图 / 视频封面播放方式：ONCE / LOOP */
+    val coverPlayback: String = "LOOP",
+    /** 动图 / 视频封面持久化的裁切参数（scale,originX,originY,frameW,frameH） */
+    val coverCrop: String? = null,
+    /** 桌面小部件全局样式：DEFAULT / MONET / COVER */
+    val widgetStyleMode: String = "DEFAULT",
     /** 概览页自定义卡片顺序（逗号分隔的卡片 key；空串表示默认顺序） */
     val dashboardCardOrder: String = "",
     /** 概览页已移除的组件 key 列表（逗号分隔；支持卡片与顶部概览文字/课表预告） */
@@ -124,6 +132,10 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_COVER = stringPreferencesKey("dashboard_cover")
         private val KEY_SEED = intPreferencesKey("dashboard_cover_seed")
         private val KEY_MONET = booleanPreferencesKey("dashboard_monet")
+        private val KEY_COVER_KIND = stringPreferencesKey("dashboard_cover_kind")
+        private val KEY_COVER_PLAYBACK = stringPreferencesKey("dashboard_cover_playback")
+        private val KEY_COVER_CROP = stringPreferencesKey("dashboard_cover_crop")
+        private val KEY_WIDGET_STYLE_MODE = stringPreferencesKey("widget_style_mode")
         private val KEY_DASHBOARD_CARD_ORDER = stringPreferencesKey("dashboard_card_order")
         private val KEY_DASHBOARD_HIDDEN_ITEMS = stringPreferencesKey("dashboard_hidden_items")
         private val KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP = floatPreferencesKey("dashboard_header_extra_height_dp")
@@ -196,6 +208,10 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             coverFile = prefs[KEY_COVER],
             coverSeed = prefs[KEY_SEED],
             monetEnabled = prefs[KEY_MONET] ?: false,
+            coverKind = prefs[KEY_COVER_KIND] ?: "STATIC",
+            coverPlayback = prefs[KEY_COVER_PLAYBACK] ?: "LOOP",
+            coverCrop = prefs[KEY_COVER_CROP],
+            widgetStyleMode = prefs[KEY_WIDGET_STYLE_MODE] ?: "DEFAULT",
             dashboardCardOrder = prefs[KEY_DASHBOARD_CARD_ORDER] ?: "",
             dashboardHiddenItems = prefs[KEY_DASHBOARD_HIDDEN_ITEMS] ?: "",
             dashboardHeaderExtraHeightDp = (prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] ?: 0f).coerceAtLeast(0f),
@@ -499,19 +515,38 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
-    suspend fun replaceCover(file: String, seed: Int, monet: Boolean): String? {
+    suspend fun replaceCover(
+        file: String,
+        seed: Int,
+        monet: Boolean,
+        kind: String = "STATIC",
+        playback: String = "LOOP",
+        crop: String? = null
+    ): String? {
         var previous: String? = null
         store.edit {
             previous = it[KEY_COVER]
             it[KEY_COVER] = file
             it[KEY_SEED] = seed
             it[KEY_MONET] = monet
+            if (kind == "STATIC") it.remove(KEY_COVER_KIND) else it[KEY_COVER_KIND] = kind
+            if (playback == "LOOP") it.remove(KEY_COVER_PLAYBACK) else it[KEY_COVER_PLAYBACK] = playback
+            if (crop == null) it.remove(KEY_COVER_CROP) else it[KEY_COVER_CROP] = crop
         }
         return previous
     }
 
     suspend fun setMonetEnabled(enabled: Boolean) {
         store.edit { if (it[KEY_COVER] != null) it[KEY_MONET] = enabled }
+    }
+
+    /** 保存桌面小部件全局样式（DEFAULT / MONET / COVER） */
+    suspend fun setWidgetStyleMode(mode: String) {
+        val normalized = mode.trim().uppercase()
+        store.edit { prefs ->
+            if (normalized.isEmpty() || normalized == "DEFAULT") prefs.remove(KEY_WIDGET_STYLE_MODE)
+            else prefs[KEY_WIDGET_STYLE_MODE] = normalized
+        }
     }
 
     /** 保存概览页自定义布局（卡片顺序 + 顶部视觉区额外高度 + 已移除组件） */
@@ -547,6 +582,9 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
                 it.remove(KEY_COVER)
                 it.remove(KEY_SEED)
                 it.remove(KEY_MONET)
+                it.remove(KEY_COVER_KIND)
+                it.remove(KEY_COVER_PLAYBACK)
+                it.remove(KEY_COVER_CROP)
             }
         }
     }

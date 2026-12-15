@@ -49,6 +49,7 @@ import com.glassous.betterhrbust.core.ui.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.dockGlass
 import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -56,8 +57,9 @@ import kotlin.math.roundToInt
 
 internal class CoverControls {
     var previewMonet by mutableStateOf(false)
-    var pending by mutableStateOf<Bitmap?>(null)
-    var photo by mutableStateOf<Bitmap?>(null)
+    var pending by mutableStateOf<CoverMedia?>(null)
+    var photo by mutableStateOf<CoverMedia?>(null)
+    var previewPlayback by mutableStateOf(CoverPlayback.LOOP)
     var frame by mutableStateOf(IntSize.Zero)
     var anchor by mutableStateOf(Offset.Zero)
     var root by mutableStateOf(Offset.Zero)
@@ -65,17 +67,24 @@ internal class CoverControls {
 }
 
 @Composable
-internal fun LoadCoverPhoto(name: String?, store: DashboardCoverStore, controls: CoverControls) {
-    LaunchedEffect(name) {
-        controls.photo = name?.let {
-            try {
-                store.read(it)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                store.remove(it)
-                null
-            }
+internal fun LoadCoverPhoto(prefs: AppPreferences?, store: DashboardCoverStore, controls: CoverControls) {
+    val name = prefs?.coverFile
+    val kind = CoverKind.parse(prefs?.coverKind)
+    val playback = CoverPlayback.parse(prefs?.coverPlayback)
+    val cropSpec = CoverCropSpec.parse(prefs?.coverCrop)
+    LaunchedEffect(name, kind, playback, cropSpec) {
+        if (name == null) {
+            controls.photo = null
+            return@LaunchedEffect
+        }
+        controls.photo = try {
+            store.readCover(name, kind, playback, cropSpec)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 解码失败或文件损坏：清理坏文件并回退默认风景封面。
+            store.remove(name)
+            null
         }
     }
 }
@@ -111,6 +120,8 @@ internal fun DashboardCoverActions(
                 action()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: CoverImportException) {
+                Toast.makeText(context, e.message ?: "封面处理失败，请重试", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 Toast.makeText(context, "封面处理失败，请重试", Toast.LENGTH_SHORT).show()
             } finally {
@@ -121,23 +132,29 @@ internal fun DashboardCoverActions(
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) perform {
             if (controls.pending == null) controls.previewMonet = prefs?.monetEnabled == true
-            controls.pending = store.open(uri)
+            store.discardPending(controls.pending)
+            val media = store.open(uri)
+            controls.pending = media
+            controls.previewPlayback = media.playback
         }
     }
     val frame = controls.frame
-    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
     val confirmCover: () -> Unit = {
         val currentEditor = editor
         if (currentEditor != null) {
             perform {
-                controls.photo = store.save(
-                    currentEditor.bitmap,
-                    currentEditor.crop,
-                    currentEditor.frame,
-                    controls.previewMonet
+                val saved = store.saveMedia(
+                    media = currentEditor.media,
+                    crop = currentEditor.crop,
+                    frame = currentEditor.frame,
+                    monet = controls.previewMonet,
+                    playback = controls.previewPlayback
                 )
+                controls.photo = saved
                 onCoverSavedExtraHeight()
                 controls.pending = null
+                TimetableWidgetUpdater.refreshAsync()
             }
         }
     }
@@ -233,11 +250,19 @@ internal fun DashboardCoverActions(
                                     val existing = controls.photo
                                     if (existing != null) {
                                         controls.previewMonet = prefs?.monetEnabled == true
+                                        controls.previewPlayback = existing.playback
                                         controls.pending = existing
                                     } else if (file != null) {
                                         perform {
                                             controls.previewMonet = prefs?.monetEnabled == true
-                                            controls.pending = store.read(file)
+                                            val media = store.readCover(
+                                                file,
+                                                CoverKind.parse(prefs?.coverKind),
+                                                CoverPlayback.parse(prefs?.coverPlayback),
+                                                CoverCropSpec.parse(prefs?.coverCrop)
+                                            )
+                                            controls.previewPlayback = media.playback
+                                            controls.pending = media
                                         }
                                     } else {
                                         pick()
@@ -246,7 +271,12 @@ internal fun DashboardCoverActions(
                             })
                             if (showCoverRows) {
                                 val checked = prefs?.monetEnabled == true
-                                val toggle: (Boolean) -> Unit = { perform { manager.setMonetEnabled(it) } }
+                                val toggle: (Boolean) -> Unit = { enabled ->
+                                    perform {
+                                        manager.setMonetEnabled(enabled)
+                                        TimetableWidgetUpdater.refreshAsync()
+                                    }
+                                }
                                 CoverRow("莫奈取色", row, p, .30f, { toggle(!checked) }) {
                                     Spacer(Modifier.width(SwitchGap))
                                     LiquidGlassSwitch(checked, toggle, Modifier.width(CoverSwitchWidth))
@@ -347,6 +377,8 @@ internal fun DashboardCoverActions(
                 busy = busy,
                 monet = controls.previewMonet,
                 onMonetChange = { controls.previewMonet = it },
+                playback = controls.previewPlayback,
+                onPlaybackChange = { controls.previewPlayback = it },
                 extraHeightDp = previewExtraHeightDp,
                 effectiveExtraHeightDp = effectiveExtraHeightDp,
                 maxExtraHeightDp = maxExtraHeightDp,
@@ -358,9 +390,11 @@ internal fun DashboardCoverActions(
                 onRestoreDefault = {
                     if (file != null) {
                         perform {
+                            store.discardPending(controls.pending)
                             store.remove(file)
                             controls.photo = null
                             controls.pending = null
+                            TimetableWidgetUpdater.refreshAsync()
                         }
                     }
                 },

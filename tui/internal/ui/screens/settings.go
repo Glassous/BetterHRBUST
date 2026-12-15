@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -61,6 +62,20 @@ type Settings struct {
 	viewer       settingsViewerMode
 	viewerOffset int
 	viewerLines  []string
+
+	// contributorsAPI 允许测试注入 GitHub API 地址；留空使用官方接口。
+	contributorsAPI string
+	// openExternal 允许测试注入外部打开函数；nil 时调用系统默认程序。
+	openExternal func(string) error
+
+	contributors     []about.Contributor
+	contribFetchedAt time.Time
+	contribFromCache bool
+	contribStale     bool
+	contribErr       error
+	contribLoading   bool
+	contribReqID     int
+	contribCursor    int
 }
 
 // NewSettings 构造设置页。
@@ -245,6 +260,11 @@ func (s *Settings) buildRows() []settingRow {
 
 // Update 处理消息。
 func (s *Settings) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
+	if loaded, ok := msg.(contributorsLoadedMsg); ok {
+		s.applyContributorsLoaded(loaded)
+		return s, nil
+	}
+
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return s, nil
@@ -308,6 +328,7 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 			s.openLicenseViewer()
 		case "开源清单":
 			s.openNoticesViewer()
+			return s, s.startContributorsLoad(false)
 		}
 		return s, nil
 	case settingText:
@@ -440,10 +461,20 @@ func (s *Settings) WantsInput() bool { return s.edit.Active() || s.viewer != vie
 // Keys 返回页面按键。
 func (s *Settings) Keys() []key.Binding {
 	if s.viewer != viewerNone {
-		return []key.Binding{
+		bindings := []key.Binding{
 			key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", "滚动")),
-			key.NewBinding(key.WithKeys("esc", "q"), key.WithHelp("esc", "返回")),
 		}
+		if s.viewer == viewerNotices {
+			bindings = append(bindings,
+				key.NewBinding(key.WithKeys("left", "right"), key.WithHelp("←/→", "选择贡献者")),
+				key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "打开主页")),
+				key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "重试加载")),
+			)
+		}
+		bindings = append(bindings,
+			key.NewBinding(key.WithKeys("esc", "q"), key.WithHelp("esc", "返回")),
+		)
+		return bindings
 	}
 	return []key.Binding{
 		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "修改")),
@@ -638,6 +669,7 @@ func (s *Settings) openLicenseViewer() {
 func (s *Settings) openNoticesViewer() {
 	s.viewer = viewerNotices
 	s.viewerOffset = 0
+	s.resetContributors()
 	deps := about.TUIDependencies()
 	lines := []string{
 		fmt.Sprintf("BetterHRBUST TUI 端使用了以下 %d 项第三方开源软件：", len(deps)),
@@ -655,48 +687,106 @@ func (s *Settings) openNoticesViewer() {
 	s.viewerLines = lines
 }
 
-func (s *Settings) handleViewer(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
-	page := maxInt(1, s.Height-6)
-	maxOffset := maxInt(0, len(s.viewerLines)-page)
+// viewerPageHeight 返回查看器正文可显示的行数（渲染与滚动共用）。
+func (s *Settings) viewerPageHeight() int {
+	return maxInt(1, s.Height-4)
+}
 
-	switch msg.String() {
-	case "esc", "q", "enter":
-		s.viewer = viewerNone
-		s.viewerOffset = 0
-		s.viewerLines = nil
-	case "up", "k":
-		s.viewerOffset = maxInt(0, s.viewerOffset-1)
-	case "down", "j":
-		s.viewerOffset = minInt(maxOffset, s.viewerOffset+1)
-	case "pgup", "ctrl+u":
-		s.viewerOffset = maxInt(0, s.viewerOffset-page)
-	case "pgdown", "ctrl+d", " ":
-		s.viewerOffset = minInt(maxOffset, s.viewerOffset+page)
-	case "home", "g":
-		s.viewerOffset = 0
-	case "end", "G":
-		s.viewerOffset = maxOffset
+// closeViewer 关闭只读浮层并清理临时状态。
+func (s *Settings) closeViewer() {
+	s.viewer = viewerNone
+	s.viewerOffset = 0
+	s.viewerLines = nil
+	s.resetContributors()
+}
+
+func (s *Settings) handleViewer(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	keyName := msg.String()
+	if keyName == "esc" || keyName == "q" {
+		s.closeViewer()
+		return s, nil
 	}
+	if s.viewer == viewerLicense && keyName == "enter" {
+		s.closeViewer()
+		return s, nil
+	}
+	if s.viewer == viewerNotices {
+		switch keyName {
+		case "enter":
+			return s, s.openSelectedContributor()
+		case "r", "ctrl+r":
+			return s, s.retryContributors()
+		case "left", "h", "shift+tab":
+			s.moveContributorCursor(-1)
+			return s, nil
+		case "right", "l", "tab":
+			s.moveContributorCursor(1)
+			return s, nil
+		}
+	}
+
+	lines := s.viewerContentLines()
+	page := s.viewerPageHeight()
+	maxOffset := maxInt(0, len(lines)-page)
+	offset := minInt(s.viewerOffset, maxOffset)
+
+	switch keyName {
+	case "up", "k":
+		offset = maxInt(0, offset-1)
+	case "down", "j":
+		offset = minInt(maxOffset, offset+1)
+	case "pgup", "ctrl+u":
+		offset = maxInt(0, offset-page)
+	case "pgdown", "ctrl+d", " ":
+		offset = minInt(maxOffset, offset+page)
+	case "home", "g":
+		offset = 0
+	case "end", "G":
+		offset = maxOffset
+	}
+	s.viewerOffset = offset
 	return s, nil
 }
 
 func (s *Settings) renderViewer(th theme.Theme) string {
 	title := "开源许可声明"
 	subtitle := about.ProjectLicense + " · " + about.ProjectCopyright
-	if s.viewer == viewerNotices {
+	notices := s.viewer == viewerNotices
+	if notices {
 		title = "第三方开源清单"
-		subtitle = fmt.Sprintf("TUI 客户端依赖（共 %d 项）", len(about.TUIDependencies()))
+		subtitle = fmt.Sprintf("TUI 客户端依赖（共 %d 项）+ Contributors", len(about.TUIDependencies()))
 	}
 
-	page := maxInt(1, s.Height-4)
-	maxOffset := maxInt(0, len(s.viewerLines)-page)
+	lines := s.viewerContentLines()
+	page := s.viewerPageHeight()
+	maxOffset := maxInt(0, len(lines)-page)
 	offset := minInt(s.viewerOffset, maxOffset)
-	end := minInt(len(s.viewerLines), offset+page)
+	end := minInt(len(lines), offset+page)
 
 	inner := maxInt(20, s.Width-4)
 	visible := make([]string, 0, end-offset)
-	for _, line := range s.viewerLines[offset:end] {
-		visible = append(visible, th.Body().Render(components.Truncate(line, inner)))
+	for _, line := range lines[offset:end] {
+		text := line.text
+		style := th.Body()
+		if line.heading {
+			style = th.Title()
+		} else if line.subtle {
+			style = th.SubtleStyle()
+		}
+		if line.contributor >= 0 {
+			if line.contributor == s.contribCursor {
+				text = th.Glyphs.Selected + " " + text
+				style = th.SelectedRow()
+			} else {
+				text = "  " + text
+			}
+		}
+		visible = append(visible, style.Render(components.Truncate(text, inner)))
+	}
+
+	footer := fmt.Sprintf("↑/↓ 滚动 · esc/q 返回 · %d/%d", end, len(lines))
+	if notices {
+		footer = fmt.Sprintf("↑/↓ 滚动 · ←/→ 选择 · Enter 打开主页 · r 重试 · esc/q 返回 · %d/%d", end, len(lines))
 	}
 
 	return components.Card{
@@ -704,7 +794,7 @@ func (s *Settings) renderViewer(th theme.Theme) string {
 		Title:    title,
 		Subtitle: subtitle,
 		Body:     strings.Join(visible, "\n"),
-		Footer:   fmt.Sprintf("↑/↓ 滚动 · esc/q 返回 · %d/%d", minInt(end, len(s.viewerLines)), len(s.viewerLines)),
+		Footer:   footer,
 		Width:    s.Width,
 		Height:   s.Height,
 	}.Render(th)

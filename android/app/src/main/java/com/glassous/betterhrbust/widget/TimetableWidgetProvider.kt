@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.widget
 
 import androidx.compose.ui.graphics.toArgb
+import androidx.glance.unit.ColorProvider
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -33,7 +34,10 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         update(context)
     }
 
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) = reportWidgetCount(context)
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        reportWidgetCount(context)
+        WidgetStyleOverrideStore.clear(context, appWidgetIds)
+    }
 
     private fun reportWidgetCount(context: Context) {
         val provider = ComponentName(context, TimetableWidgetProvider::class.java)
@@ -70,10 +74,15 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             // 由 TimetableWidgetUpdater 统一判断并维护排程。
             if (ids.isEmpty()) return@withLock
             val snapshot=WidgetDataSource.load(context) ?: return@withLock
+            val styleContext = snapshot.prefs.toWidgetStyleContext()
             for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+                val resolvedStyle = runCatching {
+                    WidgetStyleRuntime.resolve(context, id, styleContext, supportsCover = false)
+                }.getOrNull()
+                val palette = resolvedStyle?.palette?.takeIf { resolvedStyle.decision.useMonetPalette }
                 val views = render(
                     context = context,
                     today = snapshot.date,
@@ -91,7 +100,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     dayAfterTomorrowUnknown = snapshot.dayAfterTomorrowUnknown,
                     semesterCoursesFinished = snapshot.semesterCoursesFinished,
                     hasUpcomingExams = snapshot.hasUpcomingExams,
-                    isWinterHoliday = snapshot.isWinterHoliday
+                    isWinterHoliday = snapshot.isWinterHoliday,
+                    palette = palette
                 )
                 manager.updateAppWidget(id, views)
                 if (android.os.Build.VERSION.SDK_INT < 31) {
@@ -106,7 +116,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         fun render(context: Context, today: LocalDate, now: LocalTime, week: Int?, courses: List<WidgetCourse>, message: String, height: Int,
                    tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null,
                    dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false,
-                   hasUpcomingExams: Boolean = false, isWinterHoliday: Boolean = false): RemoteViews {
+                   hasUpcomingExams: Boolean = false, isWinterHoliday: Boolean = false,
+                   palette: WidgetPalette? = null): RemoteViews {
             val nextOnly = height < 140
             val singleDay = width < 260 || nextOnly
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
@@ -129,6 +140,42 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 R.id.widget_tomorrow_panel to if (dark) R.drawable.widget_tomorrow_panel_dark else R.drawable.widget_tomorrow_panel_light,
                 R.id.widget_holiday_panel to if (dark) R.drawable.widget_today_panel_dark else R.drawable.widget_today_panel_light
             )) views.setInt(viewId, "setBackgroundResource", drawableId)
+            val styledApi31 = android.os.Build.VERSION.SDK_INT >= 31
+            fun applyStyledText(viewId: Int, provider: ColorProvider) {
+                val active = palette ?: return
+                val day = active.dayColor(provider).toArgb()
+                val night = active.nightColor(provider).toArgb()
+                if (styledApi31) {
+                    views.setColorStateList(
+                        viewId, "setTextColor",
+                        android.content.res.ColorStateList.valueOf(day),
+                        android.content.res.ColorStateList.valueOf(night)
+                    )
+                } else {
+                    views.setTextColor(viewId, if (dark) night else day)
+                }
+            }
+            fun applyStyledBackground(viewId: Int, provider: ColorProvider) {
+                val active = palette ?: return
+                val day = active.dayColor(provider).toArgb()
+                val night = active.nightColor(provider).toArgb()
+                if (styledApi31) {
+                    views.setColorStateList(
+                        viewId, "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(day),
+                        android.content.res.ColorStateList.valueOf(night)
+                    )
+                } else {
+                    views.setInt(viewId, "setBackgroundColor", if (dark) night else day)
+                }
+            }
+            if (palette != null) {
+                applyStyledBackground(android.R.id.background, palette.Surface)
+                applyStyledBackground(R.id.widget_today_panel, palette.Panel)
+                applyStyledBackground(R.id.widget_tomorrow_panel, palette.Panel)
+                applyStyledBackground(R.id.widget_holiday_panel, palette.Panel)
+                applyStyledBackground(R.id.widget_column_gap, palette.TimeSurface)
+            }
             views.setViewVisibility(R.id.widget_columns_container, if (isHolidayEgg) android.view.View.GONE else android.view.View.VISIBLE)
             views.setViewVisibility(R.id.widget_holiday_panel, if (isHolidayEgg) android.view.View.VISIBLE else android.view.View.GONE)
             if (isHolidayEgg) {
@@ -157,8 +204,24 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_today_label,android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_footer,android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_done,android.view.View.GONE)
+                if (palette != null) applyStyledBackground(R.id.widget_done, palette.SecondaryContainer)
             }
             fun textColor(viewId: Int, color: Int) {
+                val active = palette
+                if (active != null) {
+                    val provider = when (color) {
+                        R.color.widget_secondary -> active.OnSurfaceVariant
+                        R.color.widget_chip_text -> active.OnSecondaryContainer
+                        R.color.widget_text -> active.OnSurface
+                        R.color.widget_on_primary_container -> active.OnSecondaryContainer
+                        R.color.widget_live_text -> active.OnPrimaryContainer
+                        else -> null
+                    }
+                    if (provider != null) {
+                        applyStyledText(viewId, provider)
+                        return
+                    }
+                }
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     // 重应用时解析色彩资源，兼容宿主缓存 RemoteViews 后切换主题。
                     views.setColor(viewId, "setTextColor", color)
@@ -228,6 +291,12 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     val badge = R.id.widget_featured_state
                     views.setInt(badge, "setBackgroundResource",
                         if (featured.ongoing) R.drawable.widget_live else R.drawable.widget_chip)
+                    if (palette != null) {
+                        applyStyledBackground(
+                            badge,
+                            if (featured.ongoing) palette.PrimaryContainer else palette.SecondaryContainer
+                        )
+                    }
                     textColor(badge, if (featured.ongoing) R.color.widget_live_text else R.color.widget_on_primary_container)
                     textColor(R.id.widget_featured_name, R.color.widget_text)
                     textColor(R.id.widget_featured_time, R.color.widget_secondary)
@@ -264,6 +333,10 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     else -> "自由安排的一天"
                 })
                 views.setViewVisibility(detailId,if(height>=260 && fontScale<1.6f) android.view.View.VISIBLE else android.view.View.GONE)
+                if (palette != null) {
+                    textColor(titleId, R.color.widget_text)
+                    textColor(detailId, R.color.widget_secondary)
+                }
                 if(android.os.Build.VERSION.SDK_INT>=31) {
                     val builder=RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1).setHasStableIds(false)
                     rows.forEachIndexed { index,row->builder.addItem(index.toLong(),row) }

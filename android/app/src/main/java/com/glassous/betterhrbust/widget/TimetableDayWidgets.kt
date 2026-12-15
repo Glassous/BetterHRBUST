@@ -16,6 +16,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -82,15 +83,26 @@ class TimetableDayNarrowWidget : GlanceAppWidget() {
         val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
+        val appWidgetId = runCatching {
+            GlanceAppWidgetManager(context).getAppWidgetId(id)
+        }.getOrDefault(-1)
+        val initialStyle = WidgetStyleRuntime.resolve(
+            context, appWidgetId, initialData.styleContext, supportsCover = false
+        )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
             var data by remember { mutableStateOf(initialData) }
+            var style by remember { mutableStateOf(initialStyle) }
             LaunchedEffect(tick) {
                 if (tick > 0L) {
-                    data = TimetableWidgetLoader.load()
+                    val nextData = TimetableWidgetLoader.load()
+                    data = nextData
+                    style = WidgetStyleRuntime.resolve(
+                        context, appWidgetId, nextData.styleContext, supportsCover = false
+                    )
                 }
             }
-            NarrowDayContent(data = data, strings = strings, action = action)
+            NarrowDayContent(data = data, strings = strings, action = action, palette = style.palette)
         }
     }
 }
@@ -114,15 +126,32 @@ class TimetableDayWideWidget : GlanceAppWidget() {
         val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
+        val appWidgetId = runCatching {
+            GlanceAppWidgetManager(context).getAppWidgetId(id)
+        }.getOrDefault(-1)
+        val initialStyle = WidgetStyleRuntime.resolve(
+            context, appWidgetId, initialData.styleContext, supportsCover = true
+        )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
             var data by remember { mutableStateOf(initialData) }
+            var style by remember { mutableStateOf(initialStyle) }
             LaunchedEffect(tick) {
                 if (tick > 0L) {
-                    data = TimetableWidgetLoader.load()
+                    val nextData = TimetableWidgetLoader.load()
+                    data = nextData
+                    style = WidgetStyleRuntime.resolve(
+                        context, appWidgetId, nextData.styleContext, supportsCover = true
+                    )
                 }
             }
-            DayWidgetContent(data = data, strings = strings, action = action)
+            DayWidgetContent(
+                data = data,
+                strings = strings,
+                action = action,
+                palette = style.palette,
+                cover = style.cover
+            )
         }
     }
 }
@@ -142,22 +171,27 @@ class TimetableDayWideWidgetReceiver : TimetableGlanceReceiver() {
 private fun DayWidgetContent(
     data: TimetableWidgetData,
     strings: WidgetStrings,
-    action: Action
+    action: Action,
+    palette: WidgetPalette,
+    cover: android.graphics.Bitmap?
 ) {
     // Glance 在组合期始终提供小部件实际尺寸（见 GlanceRemoteViews / SizeBox）
     val size = LocalSize.current
-    WidgetRoot(action = action, padding = widgetRootPadding(size)) {
+    WidgetRoot(action = action, padding = widgetRootPadding(size), palette = palette, cover = cover) {
         when {
             // 未登录 / 本地无课表：提示打开应用同步（与「今天没有课」区分开）
             !data.hasSession || !data.hasTimetable ->
-                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
-                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size)
+                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size, palette = palette)
             data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
             !data.hasTodayCourses ->
-                WidgetEmptyState(if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty)
-            else -> DayGrid(data = data, strings = strings, size = size)
+                WidgetEmptyState(
+                    if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty,
+                    palette = palette
+                )
+            else -> DayGrid(data = data, strings = strings, size = size, palette = palette)
         }
     }
 }
@@ -173,7 +207,8 @@ private fun DayWidgetContent(
 private fun DayGrid(
     data: TimetableWidgetData,
     strings: WidgetStrings,
-    size: DpSize
+    size: DpSize,
+    palette: WidgetPalette
 ) {
     val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(40.dp)
     val headerHeight = WidgetHeaderHeight
@@ -187,14 +222,15 @@ private fun DayGrid(
     DayHeader(
         data = data,
         strings = strings,
-        headerHeight = headerHeight
+        headerHeight = headerHeight,
+        palette = palette
     )
     WidgetGap(DayHeaderGap)
 
     // 内容面板：与「双日课表」的面板同款（中性底色，不对「今天」做高亮），大节保行铺满面板内部
     WidgetPanel(
         height = panelHeight,
-        color = WidgetPalette.Panel,
+        color = palette.Panel,
         padding = DayWidePanelPadding
     ) {
         data.todayRows.forEach { slot ->
@@ -202,7 +238,8 @@ private fun DayGrid(
                 slot = slot,
                 strings = strings,
                 rowHeight = if (slot.occupied) occupiedRowHeight else emptyRowHeight,
-                timeColumnWidth = DayWideTimeColumnWidth
+                timeColumnWidth = DayWideTimeColumnWidth,
+                palette = palette
             )
         }
     }
@@ -210,7 +247,8 @@ private fun DayGrid(
     WidgetGap(WidgetFooterGap)
     WidgetFooter(
         updatedAt = data.updatedAt.format(DayFooterTimeFormat),
-        progress = strings.doneProgress(data.todayDone, data.todayTotal)
+        progress = strings.doneProgress(data.todayDone, data.todayTotal),
+        palette = palette
     )
 }
 
@@ -224,7 +262,8 @@ private fun DaySlotRow(
     slot: WidgetDaySlot,
     strings: WidgetStrings,
     rowHeight: Dp,
-    timeColumnWidth: Dp
+    timeColumnWidth: Dp,
+    palette: WidgetPalette
 ) {
     Row(modifier = GlanceModifier.fillMaxWidth().height(rowHeight)) {
         // 时间列：大节序号；行高允许时追加起止时间
@@ -236,19 +275,19 @@ private fun DaySlotRow(
                 Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                     Text(
                         text = "${slot.section}",
-                        style = widgetText(WidgetPalette.OnSurfaceVariant, 10, FontWeight.Bold),
+                        style = widgetText(palette.OnSurfaceVariant, 10, FontWeight.Bold),
                         maxLines = 1
                     )
                     if (rowHeight >= WidgetTimeRangeMinRowHeight) {
                         CombineSlots.getOrNull(slot.section - 1)?.let { timeSlot ->
                             Text(
                                 text = timeSlot.start,
-                                style = widgetText(WidgetPalette.OnSurfaceVariant, 8),
+                                style = widgetText(palette.OnSurfaceVariant, 8),
                                 maxLines = 1
                             )
                             Text(
                                 text = timeSlot.end,
-                                style = widgetText(WidgetPalette.OnSurfaceVariant, 8),
+                                style = widgetText(palette.OnSurfaceVariant, 8),
                                 maxLines = 1
                             )
                         }
@@ -284,7 +323,8 @@ private fun DaySlotRow(
                                 reserveTagLine = cell.needsTagLine()
                             ),
                             detailed = true,
-                            modifier = GlanceModifier.fillMaxWidth().height(blockHeight)
+                            modifier = GlanceModifier.fillMaxWidth().height(blockHeight),
+                            palette = palette
                         )
                     }
                 }
@@ -300,7 +340,8 @@ private fun DaySlotRow(
 private fun DayHeader(
     data: TimetableWidgetData,
     strings: WidgetStrings,
-    headerHeight: Dp
+    headerHeight: Dp,
+    palette: WidgetPalette
 ) {
     val dateLabel = data.dayDisplayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.dayDisplayDay - 1]
     val title = if (data.isDayShiftedToTomorrow) "$dateLabel · 明日" else dateLabel
@@ -312,14 +353,14 @@ private fun DayHeader(
         Text(
             text = title,
             modifier = GlanceModifier.defaultWeight(),
-            style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Bold),
+            style = widgetText(palette.OnSurface, 12, FontWeight.Bold),
             maxLines = 1
         )
         Box(modifier = GlanceModifier.width(DayTitleTailWidth), contentAlignment = Alignment.CenterEnd) {
             WidgetChip(
                 text = week,
-                container = WidgetPalette.PrimaryContainer,
-                content = WidgetPalette.OnPrimaryContainer,
+                container = palette.PrimaryContainer,
+                content = palette.OnPrimaryContainer,
                 sizeSp = 9
             )
         }
@@ -338,20 +379,24 @@ private fun DayHeader(
 private fun NarrowDayContent(
     data: TimetableWidgetData,
     strings: WidgetStrings,
-    action: Action
+    action: Action,
+    palette: WidgetPalette
 ) {
     val size = LocalSize.current
-    WidgetRoot(action = action, padding = widgetRootPadding(size)) {
+    WidgetRoot(action = action, padding = widgetRootPadding(size), palette = palette) {
         when {
             !data.hasSession || !data.hasTimetable ->
-                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
-                WidgetHolidayEggNarrow(isWinter = data.isWinterHoliday, size = size)
+                WidgetHolidayEggNarrow(isWinter = data.isWinterHoliday, size = size, palette = palette)
             data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
             !data.hasTodayCourses ->
-                WidgetEmptyState(if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty)
-            else -> NarrowDayList(data = data, strings = strings, size = size)
+                WidgetEmptyState(
+                    if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty,
+                    palette = palette
+                )
+            else -> NarrowDayList(data = data, strings = strings, size = size, palette = palette)
         }
     }
 }
@@ -360,7 +405,8 @@ private fun NarrowDayContent(
 private fun NarrowDayList(
     data: TimetableWidgetData,
     strings: WidgetStrings,
-    size: DpSize
+    size: DpSize,
+    palette: WidgetPalette
 ) {
     val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(40.dp)
     val listHeight = (contentHeight - DayNarrowHeaderHeight - DayNarrowFooterHeight - DayHeaderGap * 2)
@@ -390,14 +436,14 @@ private fun NarrowDayList(
         Text(
             text = if (data.isDayShiftedToTomorrow) "$narrowDate · 明日" else narrowDate,
             modifier = GlanceModifier.defaultWeight(),
-            style = widgetText(WidgetPalette.OnSurface, 11, FontWeight.Bold),
+            style = widgetText(palette.OnSurface, 11, FontWeight.Bold),
             maxLines = 1
         )
         Box(modifier = GlanceModifier.width(DayNarrowWeekWidth), contentAlignment = Alignment.CenterEnd) {
             WidgetChip(
                 text = data.calendarMessage.ifEmpty { strings.weekTitle(data.dayDisplayWeek) },
-                container = WidgetPalette.PrimaryContainer,
-                content = WidgetPalette.OnPrimaryContainer,
+                container = palette.PrimaryContainer,
+                content = palette.OnPrimaryContainer,
                 sizeSp = 8,
                 horizontalPadding = 5.dp,
                 verticalPadding = 1.dp
@@ -414,7 +460,7 @@ private fun NarrowDayList(
         ) {
             Text(
                 text = strings.dayFinished,
-                style = widgetText(WidgetPalette.OnSurfaceVariant, 10),
+                style = widgetText(palette.OnSurfaceVariant, 10),
                 maxLines = 1
             )
         }
@@ -423,7 +469,13 @@ private fun NarrowDayList(
             shown.forEachIndexed { index, slot ->
                 if (index > 0) WidgetGap(DayNarrowRowGap)
                 val cell = slot.cells.firstOrNull { it.activeInWeek } ?: slot.cells.first()
-                NarrowCourseRow(cell = cell, section = slot.section, rowHeight = rowHeight, strings = strings)
+                NarrowCourseRow(
+                    cell = cell,
+                    section = slot.section,
+                    rowHeight = rowHeight,
+                    strings = strings,
+                    palette = palette
+                )
             }
         }
     }
@@ -436,13 +488,13 @@ private fun NarrowDayList(
         Text(
             text = data.updatedAt.format(DayFooterTimeFormat),
             modifier = GlanceModifier.defaultWeight(),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 8),
+            style = widgetText(palette.OnSurfaceVariant, 8),
             maxLines = 1
         )
         WidgetChip(
             text = strings.doneProgressShort(data.todayDone, data.todayTotal),
-            container = WidgetPalette.SecondaryContainer,
-            content = WidgetPalette.OnSecondaryContainer,
+            container = palette.SecondaryContainer,
+            content = palette.OnSecondaryContainer,
             sizeSp = 8,
             horizontalPadding = 5.dp,
             verticalPadding = 1.dp
@@ -462,7 +514,8 @@ private fun NarrowCourseRow(
     cell: WidgetCell,
     section: Int,
     rowHeight: Dp,
-    strings: WidgetStrings
+    strings: WidgetStrings,
+    palette: WidgetPalette
 ) {
     val start = TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first
         ?.let { "%02d:%02d".format(it.hour, it.minute) }
@@ -521,7 +574,7 @@ private fun NarrowCourseRow(
                         modifier = GlanceModifier
                             .size(5.dp)
                             .cornerRadius(3.dp)
-                            .background(WidgetPalette.Primary)
+                            .background(palette.Primary)
                     ) {}
                 }
             }

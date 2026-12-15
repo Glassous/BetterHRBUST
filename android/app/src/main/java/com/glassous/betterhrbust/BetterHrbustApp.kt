@@ -21,6 +21,16 @@ import com.glassous.betterhrbust.data.repository.TeachingProcessRepository
 import com.glassous.betterhrbust.data.repository.UpdateRepository
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 
+/** 触发小部件刷新的本地偏好键：身份 + 封面 / 莫奈 / 小部件样式模式。 */
+private data class WidgetPrefsKey(
+    val studentId: String,
+    val username: String,
+    val coverFile: String?,
+    val coverSeed: Int?,
+    val monetEnabled: Boolean,
+    val widgetStyleMode: String
+)
+
 class BetterHrbustApp : Application() {
     private val widgetScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
@@ -100,12 +110,21 @@ class BetterHrbustApp : Application() {
         // Room 表 flow 自行驱动。
         widgetScope.launch {
             preferencesManager.preferencesFlow
-                .map { it.studentId to it.username }
+                .map { prefs ->
+                    WidgetPrefsKey(
+                        studentId = prefs.studentId,
+                        username = prefs.username,
+                        coverFile = prefs.coverFile,
+                        coverSeed = prefs.coverSeed,
+                        monetEnabled = prefs.monetEnabled,
+                        widgetStyleMode = prefs.widgetStyleMode
+                    )
+                }
                 .distinctUntilChanged()
-                .collectLatest { (studentId, username) ->
+                .collectLatest { key ->
                     kotlinx.coroutines.flow.combine(
-                        database.timetableDao().getTimetable(studentId),
-                        database.profileDao().getProfile(username)
+                        database.timetableDao().getTimetable(key.studentId),
+                        database.profileDao().getProfile(key.username)
                     ) { timetable, profile -> timetable to profile }.collect {
                         refreshWidgets()
                     }

@@ -133,6 +133,9 @@
             <p class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">{{ lib.description }}</p>
           </div>
         </div>
+
+        <!-- Contributors 贡献者区块（独立分组，自动从 GitHub 同步） -->
+        <ContributorsSection :active="noticesModalOpen" />
       </div>
       <template #footer>
         <UiButton variant="primary" size="sm" @click="noticesModalOpen = false">关闭</UiButton>
@@ -153,6 +156,7 @@ import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import AcademicBaseCard from '@/components/settings/AcademicBaseCard.vue';
 import AiSettingsCard from '@/components/settings/AiSettingsCard.vue';
+import ContributorsSection from '@/components/settings/ContributorsSection.vue';
 import { OPEN_SOURCE_LIBRARIES, PROJECT_LICENSE } from '@/data/licenses.js';
 import { useTheme } from '@/composables/useTheme.js';
 import { useSession } from '@/composables/useSession.js';

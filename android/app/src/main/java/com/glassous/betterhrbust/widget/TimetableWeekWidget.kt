@@ -16,6 +16,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -77,15 +78,32 @@ class TimetableWeekWidget : GlanceAppWidget() {
         val initialData = TimetableWidgetLoader.load()
         val strings = WidgetStrings(context)
         val action = openTimetableAction(context)
+        val appWidgetId = runCatching {
+            GlanceAppWidgetManager(context).getAppWidgetId(id)
+        }.getOrDefault(-1)
+        val initialStyle = WidgetStyleRuntime.resolve(
+            context, appWidgetId, initialData.styleContext, supportsCover = true
+        )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
             var data by remember { mutableStateOf(initialData) }
+            var style by remember { mutableStateOf(initialStyle) }
             LaunchedEffect(tick) {
                 if (tick > 0L) {
-                    data = TimetableWidgetLoader.load()
+                    val nextData = TimetableWidgetLoader.load()
+                    data = nextData
+                    style = WidgetStyleRuntime.resolve(
+                        context, appWidgetId, nextData.styleContext, supportsCover = true
+                    )
                 }
             }
-            WeekWidgetContent(data = data, strings = strings, action = action)
+            WeekWidgetContent(
+                data = data,
+                strings = strings,
+                action = action,
+                palette = style.palette,
+                cover = style.cover
+            )
         }
     }
 }
@@ -96,20 +114,26 @@ class TimetableWeekWidgetReceiver : TimetableGlanceReceiver() {
 }
 
 @Composable
-private fun WeekWidgetContent(data: TimetableWidgetData, strings: WidgetStrings, action: Action) {
+private fun WeekWidgetContent(
+    data: TimetableWidgetData,
+    strings: WidgetStrings,
+    action: Action,
+    palette: WidgetPalette,
+    cover: android.graphics.Bitmap?
+) {
     // Glance 在组合期始终提供小部件实际尺寸（见 GlanceRemoteViews / SizeBox）
     val size = LocalSize.current
-    WidgetRoot(action = action, padding = widgetRootPadding(size)) {
+    WidgetRoot(action = action, padding = widgetRootPadding(size), palette = palette, cover = cover) {
         when {
             // 未登录 / 本地无课表：提示打开应用同步（与「本周无课」区分开）
             !data.hasSession || !data.hasTimetable ->
-                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint)
+                WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
-                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size)
+                WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size, palette = palette)
             data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束")
-            !data.hasWeekCourses -> WidgetEmptyState(strings.weekEmpty)
-            else -> WeekGrid(data = data, strings = strings, size = size)
+                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
+            !data.hasWeekCourses -> WidgetEmptyState(strings.weekEmpty, palette = palette)
+            else -> WeekGrid(data = data, strings = strings, size = size, palette = palette)
         }
     }
 }
@@ -122,7 +146,12 @@ private fun WeekWidgetContent(data: TimetableWidgetData, strings: WidgetStrings,
  * 表格宽度都恰好等于面板宽度，不会右溢出。
  */
 @Composable
-private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: DpSize) {
+private fun WeekGrid(
+    data: TimetableWidgetData,
+    strings: WidgetStrings,
+    size: DpSize,
+    palette: WidgetPalette
+) {
     val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(40.dp)
     val panelHeight = (contentHeight - WidgetHeaderHeight - WeekHeaderGap - WidgetFooterHeight - WidgetFooterGap)
         .coerceAtLeast(WeekPanelMinHeight)
@@ -147,15 +176,15 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
             }
             WidgetChip(
                 text = weekChipText,
-                container = WidgetPalette.PrimaryContainer,
-                content = WidgetPalette.OnPrimaryContainer,
+                container = palette.PrimaryContainer,
+                content = palette.OnPrimaryContainer,
                 sizeSp = 10
             )
         }
         Text(
             text = data.todayDate.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")) + " " + DayNames[data.todayDay - 1],
             modifier = GlanceModifier.width(WeekTitleTailWidth),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 10, align = TextAlign.End),
+            style = widgetText(palette.OnSurfaceVariant, 10, align = TextAlign.End),
             maxLines = 1
         )
     }
@@ -165,17 +194,18 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
     // 内容面板：与「双日课表」的面板同款（Bento 圆角纸片），内部铺星期表头 + 可见大节行
     WidgetPanel(
         height = panelHeight,
-        color = WidgetPalette.Panel,
+        color = palette.Panel,
         padding = WeekPanelPadding
     ) {
-        WeekWeekdayHeader(data = data, days = days)
+        WeekWeekdayHeader(data = data, days = days, palette = palette)
         WidgetGap(WeekBodyGap)
         rows.forEach { row ->
             WeekSlotRow(
                 row = row,
                 strings = strings,
                 rowHeight = rowHeight,
-                days = days
+                days = days,
+                palette = palette
             )
         }
     }
@@ -183,13 +213,14 @@ private fun WeekGrid(data: TimetableWidgetData, strings: WidgetStrings, size: Dp
     WidgetGap(WidgetFooterGap)
     WidgetFooter(
         updatedAt = data.updatedAt.format(WeekFooterTimeFormat),
-        progress = strings.doneProgress(data.todayDone, data.todayTotal)
+        progress = strings.doneProgress(data.todayDone, data.todayTotal),
+        palette = palette
     )
 }
 
 /** 星期表头：只渲染 [days]（本周有课的星期）；「今天」列用 primaryContainer 高亮（与课表页表头一致）。 */
 @Composable
-private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>) {
+private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>, palette: WidgetPalette) {
     val anchorMonday = data.weekDisplayAnchorDate.minusDays((data.weekDisplayAnchorDate.dayOfWeek.value - 1).toLong())
     Row(modifier = GlanceModifier.fillMaxWidth().height(WidgetWeekdayHeight)) {
         Box(modifier = GlanceModifier.width(WidgetTimeColumnWidth).height(WidgetWeekdayHeight)) {}
@@ -207,13 +238,13 @@ private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>) {
                         .fillMaxWidth()
                         .height(WidgetWeekdayHeight - 4.dp)
                         .cornerRadius(12.dp)
-                        .background(if (isToday) WidgetPalette.PrimaryContainer else WidgetPalette.Panel),
+                        .background(if (isToday) palette.PrimaryContainer else palette.Panel),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = DayShortNames[day - 1] + "\n" + anchorMonday.plusDays((day - 1).toLong()).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd")),
                         style = widgetText(
-                            color = if (isToday) WidgetPalette.OnPrimaryContainer else WidgetPalette.OnSurfaceVariant,
+                            color = if (isToday) palette.OnPrimaryContainer else palette.OnSurfaceVariant,
                             sizeSp = 9,
                             weight = if (isToday) FontWeight.Bold else FontWeight.Medium
                         ),
@@ -235,7 +266,8 @@ private fun WeekSlotRow(
     row: WidgetWeekRow,
     strings: WidgetStrings,
     rowHeight: Dp,
-    days: List<Int>
+    days: List<Int>,
+    palette: WidgetPalette
 ) {
     Row(modifier = GlanceModifier.fillMaxWidth().height(rowHeight)) {
         Box(
@@ -245,7 +277,7 @@ private fun WeekSlotRow(
             if (rowHeight >= WidgetRowLabelMinHeight) {
                 Text(
                     text = "${row.section}",
-                    style = widgetText(WidgetPalette.OnSurfaceVariant, 10, FontWeight.Bold),
+                    style = widgetText(palette.OnSurfaceVariant, 10, FontWeight.Bold),
                     maxLines = 1
                 )
             }
@@ -278,7 +310,8 @@ private fun WeekSlotRow(
                                     reserveTagLine = cell.needsTagLine()
                                 ),
                                 detailed = false,
-                                modifier = GlanceModifier.fillMaxWidth().height(blockHeight)
+                                modifier = GlanceModifier.fillMaxWidth().height(blockHeight),
+                                palette = palette
                             )
                         }
                     }

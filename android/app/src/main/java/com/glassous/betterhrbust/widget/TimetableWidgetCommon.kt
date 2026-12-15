@@ -1,8 +1,12 @@
 package com.glassous.betterhrbust.widget
 
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamicColorScheme
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -199,37 +203,84 @@ internal fun allocateRowHeights(
  *
  * 不启用壁纸动态取色 —— App 本身也不参与动态取色，以保持与课程黄金角配色及 Web 端一致的观感。
  */
-internal object WidgetPalette {
+data class WidgetPalette(
     /** 纸面底色：App 的 surface。 */
-    val Surface: ColorProvider = dayNightColor(LightColorScheme.surface, DarkColorScheme.surface)
-
+    val Surface: ColorProvider,
     /** 内容面板底色：surfaceContainerLow（App 卡片内的次级容器）。 */
-    val Panel: ColorProvider =
-        dayNightColor(LightColorScheme.surfaceContainerLow, DarkColorScheme.surfaceContainerLow)
-
+    val Panel: ColorProvider,
     /** 主文字：onSurface。 */
-    val OnSurface: ColorProvider = dayNightColor(LightColorScheme.onSurface, DarkColorScheme.onSurface)
-
+    val OnSurface: ColorProvider,
     /** 次级文字（时间 / 地点 / 更新时刻）：onSurfaceVariant。 */
-    val OnSurfaceVariant: ColorProvider =
-        dayNightColor(LightColorScheme.onSurfaceVariant, DarkColorScheme.onSurfaceVariant)
-
+    val OnSurfaceVariant: ColorProvider,
     /** 强调色（正在上课的实时圆点、星期表头「今天」）：primary。 */
-    val Primary: ColorProvider = dayNightColor(LightColorScheme.primary, DarkColorScheme.primary)
-
+    val Primary: ColorProvider,
     /** 强调容器（周次胶囊、今天列高亮）：primaryContainer。 */
-    val PrimaryContainer: ColorProvider =
-        dayNightColor(LightColorScheme.primaryContainer, DarkColorScheme.primaryContainer)
-
-    val OnPrimaryContainer: ColorProvider =
-        dayNightColor(LightColorScheme.onPrimaryContainer, DarkColorScheme.onPrimaryContainer)
-
+    val PrimaryContainer: ColorProvider,
+    val OnPrimaryContainer: ColorProvider,
     /** 次级容器（页脚进度胶囊）：secondaryContainer。 */
-    val SecondaryContainer: ColorProvider =
-        dayNightColor(LightColorScheme.secondaryContainer, DarkColorScheme.secondaryContainer)
+    val SecondaryContainer: ColorProvider,
+    val OnSecondaryContainer: ColorProvider,
+    /** 时间列 / 分隔线：surfaceContainerHigh。 */
+    val TimeSurface: ColorProvider,
+    /** 封面模式下的可读性遮罩（与纸面同色的半透明蒙层） */
+    val CoverScrim: ColorProvider,
+    /** 封面模式下的半透明内容面板 */
+    val CoverPanel: ColorProvider
+) {
+    fun forCover(): WidgetPalette = copy(Panel = CoverPanel)
 
-    val OnSecondaryContainer: ColorProvider =
-        dayNightColor(LightColorScheme.onSecondaryContainer, DarkColorScheme.onSecondaryContainer)
+    fun dayColor(provider: ColorProvider): Color =
+        (provider as? androidx.glance.color.DayNightColorProvider)?.day ?: Color.Unspecified
+
+    fun nightColor(provider: ColorProvider): Color =
+        (provider as? androidx.glance.color.DayNightColorProvider)?.night ?: Color.Unspecified
+
+    companion object {
+        /**
+         * 默认小部件配色：直接取 App 的 MD3E 角色色（明暗各一套），与旧版完全一致。
+         * 不启用壁纸动态取色 —— App 本身也不参与动态取色。
+         */
+        val Default: WidgetPalette = fromSchemes(LightColorScheme, DarkColorScheme)
+
+        /** 使用 App 封面种子色（materialkolor Vibrant，与 appColorScheme 同源）派生明暗两套配色。 */
+        fun fromSeed(seed: Int?): WidgetPalette {
+            if (seed == null) return Default
+            return runCatching {
+                val light = dynamicColorScheme(
+                    seedColor = Color(seed),
+                    isDark = false,
+                    style = PaletteStyle.Vibrant
+                )
+                val dark = dynamicColorScheme(
+                    seedColor = Color(seed),
+                    isDark = true,
+                    style = PaletteStyle.Vibrant
+                )
+                fromSchemes(light, dark)
+            }.getOrDefault(Default)
+        }
+
+        private fun fromSchemes(light: ColorScheme, dark: ColorScheme): WidgetPalette = WidgetPalette(
+            Surface = dayNightColor(light.surface, dark.surface),
+            Panel = dayNightColor(light.surfaceContainerLow, dark.surfaceContainerLow),
+            OnSurface = dayNightColor(light.onSurface, dark.onSurface),
+            OnSurfaceVariant = dayNightColor(light.onSurfaceVariant, dark.onSurfaceVariant),
+            Primary = dayNightColor(light.primary, dark.primary),
+            PrimaryContainer = dayNightColor(light.primaryContainer, dark.primaryContainer),
+            OnPrimaryContainer = dayNightColor(light.onPrimaryContainer, dark.onPrimaryContainer),
+            SecondaryContainer = dayNightColor(light.secondaryContainer, dark.secondaryContainer),
+            OnSecondaryContainer = dayNightColor(light.onSecondaryContainer, dark.onSecondaryContainer),
+            TimeSurface = dayNightColor(light.surfaceContainerHigh, dark.surfaceContainerHigh),
+            CoverScrim = dayNightColor(
+                light.surface.copy(alpha = .72f),
+                dark.surface.copy(alpha = .72f)
+            ),
+            CoverPanel = dayNightColor(
+                light.surfaceContainerLow.copy(alpha = .88f),
+                dark.surfaceContainerLow.copy(alpha = .88f)
+            )
+        )
+    }
 }
 
 /**
@@ -328,25 +379,40 @@ internal fun WidgetChip(
 internal fun WidgetRoot(
     action: Action,
     padding: Dp = WidgetRootPadding,
+    palette: WidgetPalette = WidgetPalette.Default,
+    cover: Bitmap? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
             .cornerRadius(WidgetRootCorner)
-            .background(WidgetPalette.Surface)
+            .background(palette.Surface)
             .clickable(action)
-            .padding(padding),
-        content = content
-    )
+    ) {
+        if (cover != null) {
+            Image(
+                provider = ImageProvider(cover),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxSize()
+            )
+            Box(modifier = GlanceModifier.fillMaxSize().background(palette.CoverScrim)) {}
+        }
+        Column(
+            modifier = GlanceModifier.fillMaxSize().padding(padding),
+            content = content
+        )
+    }
 }
 
 /** 宽版（4×4 日视图 / 周视图）假期快乐彩蛋面板：插画 + 「假期快乐」+「去享受寒假/暑假吧」。 */
 @Composable
 internal fun WidgetHolidayEggWide(
     isWinter: Boolean,
-    size: DpSize
+    size: DpSize,
+    palette: WidgetPalette = WidgetPalette.Default
 ) {
     val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(80.dp)
     val panelHeight = (contentHeight - WidgetHeaderHeight - 6.dp)
@@ -361,8 +427,8 @@ internal fun WidgetHolidayEggWide(
         Box(modifier = GlanceModifier.defaultWeight()) {
             WidgetChip(
                 text = "假期快乐",
-                container = WidgetPalette.PrimaryContainer,
-                content = WidgetPalette.OnPrimaryContainer,
+                container = palette.PrimaryContainer,
+                content = palette.OnPrimaryContainer,
                 sizeSp = 10
             )
         }
@@ -373,7 +439,7 @@ internal fun WidgetHolidayEggWide(
             .fillMaxWidth()
             .height(panelHeight)
             .cornerRadius(WidgetPanelCorner)
-            .background(WidgetPalette.Panel)
+            .background(palette.Panel)
             .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -392,13 +458,13 @@ internal fun WidgetHolidayEggWide(
             WidgetGap(8.dp)
             Text(
                 text = "假期快乐",
-                style = widgetText(WidgetPalette.OnSurface, 16, FontWeight.Bold),
+                style = widgetText(palette.OnSurface, 16, FontWeight.Bold),
                 maxLines = 1
             )
             WidgetGap(2.dp)
             Text(
                 text = seasonTip,
-                style = widgetText(WidgetPalette.OnSurfaceVariant, 12),
+                style = widgetText(palette.OnSurfaceVariant, 12),
                 maxLines = 1
             )
         }
@@ -409,7 +475,8 @@ internal fun WidgetHolidayEggWide(
 @Composable
 internal fun WidgetHolidayEggNarrow(
     isWinter: Boolean,
-    size: DpSize
+    size: DpSize,
+    palette: WidgetPalette = WidgetPalette.Default
 ) {
     val contentHeight = (size.height - widgetRootPadding(size) * 2).coerceAtLeast(60.dp)
     val imgRes = if (isWinter) R.drawable.holiday_winter else R.drawable.holiday_summer
@@ -434,13 +501,13 @@ internal fun WidgetHolidayEggNarrow(
             WidgetGap(6.dp)
             Text(
                 text = "假期快乐",
-                style = widgetText(WidgetPalette.OnSurface, 14, FontWeight.Bold),
+                style = widgetText(palette.OnSurface, 14, FontWeight.Bold),
                 maxLines = 1
             )
             WidgetGap(2.dp)
             Text(
                 text = seasonTip,
-                style = widgetText(WidgetPalette.OnSurfaceVariant, 11),
+                style = widgetText(palette.OnSurfaceVariant, 11),
                 maxLines = 1
             )
         }
@@ -476,7 +543,8 @@ internal fun WidgetPanel(
 @Composable
 internal fun WidgetFooter(
     updatedAt: String,
-    progress: String
+    progress: String,
+    palette: WidgetPalette = WidgetPalette.Default
 ) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(WidgetFooterHeight),
@@ -485,13 +553,13 @@ internal fun WidgetFooter(
         Text(
             text = updatedAt,
             modifier = GlanceModifier.defaultWeight(),
-            style = widgetText(WidgetPalette.OnSurfaceVariant, 9),
+            style = widgetText(palette.OnSurfaceVariant, 9),
             maxLines = 1
         )
         WidgetChip(
             text = progress,
-            container = WidgetPalette.SecondaryContainer,
-            content = WidgetPalette.OnSecondaryContainer,
+            container = palette.SecondaryContainer,
+            content = palette.OnSecondaryContainer,
             sizeSp = 9,
             horizontalPadding = 7.dp,
             verticalPadding = 1.dp
@@ -517,7 +585,11 @@ internal fun WidgetGap(height: Dp) {
  * 避免在 Column 中使用 fillMaxHeight 导致高度占满整块小部件。
  */
 @Composable
-internal fun WidgetEmptyState(title: String, hint: String = "") {
+internal fun WidgetEmptyState(
+    title: String,
+    hint: String = "",
+    palette: WidgetPalette = WidgetPalette.Default
+) {
     Box(
         modifier = GlanceModifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -525,14 +597,14 @@ internal fun WidgetEmptyState(title: String, hint: String = "") {
         Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
             Text(
                 text = title,
-                style = widgetText(WidgetPalette.OnSurface, 12, FontWeight.Bold),
+                style = widgetText(palette.OnSurface, 12, FontWeight.Bold),
                 maxLines = 2
             )
             if (hint.isNotEmpty()) {
                 WidgetGap(3.dp)
                 Text(
                     text = hint,
-                    style = widgetText(WidgetPalette.OnSurfaceVariant, 10),
+                    style = widgetText(palette.OnSurfaceVariant, 10),
                     maxLines = 2
                 )
             }
@@ -585,7 +657,8 @@ internal fun GridCourseBlock(
     strings: WidgetStrings,
     layout: BlockTextLayout,
     detailed: Boolean,
-    modifier: GlanceModifier = GlanceModifier
+    modifier: GlanceModifier = GlanceModifier,
+    palette: WidgetPalette = WidgetPalette.Default
 ) {
     val badge = widgetTagOf(cell, strings)
     val locationText = buildString {
@@ -663,7 +736,7 @@ internal fun GridCourseBlock(
                         modifier = GlanceModifier
                             .size(6.dp)
                             .cornerRadius(3.dp)
-                            .background(WidgetPalette.Primary)
+                            .background(palette.Primary)
                     ) {}
                 }
             }

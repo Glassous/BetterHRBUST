@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
@@ -100,8 +101,9 @@ private fun sceneClock(active: Boolean): FloatState {
 internal fun DashboardScenicHeader(
     clock: LocalDateTime, festival: FestivalTheme?, greeting: String,
     gridState: LazyStaggeredGridState, isSelected: Boolean, spec: DashboardSceneSpec,
-    cover: Bitmap?, editor: CoverEditor?, controls: CoverControls, onOpen: () -> Unit,
+    cover: CoverMedia?, editor: CoverEditor?, controls: CoverControls, onOpen: () -> Unit,
     extraHeightDp: androidx.compose.ui.unit.Dp = 0.dp,
+    powerSavingMode: Boolean = false,
     openEnabled: Boolean = true,
     isCustomizing: Boolean = false,
     showGreeting: Boolean = true,
@@ -132,11 +134,36 @@ internal fun DashboardScenicHeader(
     var textBottom by remember { mutableIntStateOf(0) }
     val ink = remember(spec) { sceneColors(spec) }
     val frame = controls.frame
-    val crop = editor?.crop
-    val sampled = remember(cover, frame, crop) {
-        if (cover == null || frame.width == 0 || frame.height == 0) null
-        else cover.courseBackground(frame, crop ?: CoverCrop.centered(cover.dimensions, frame))
+    val effectiveCrop = editor?.crop ?: cover?.let { media ->
+        val saved = media.crop
+        val savedFrame = media.frame
+        if (saved != null && savedFrame != null && frame.width > 0 && frame.height > 0) {
+            saved.fitFrame(media.sourceSize, savedFrame, frame)
+        } else null
     }
+    val sampled = remember(cover, frame, effectiveCrop) {
+        if (cover == null || frame.width == 0 || frame.height == 0) null
+        else cover.firstFrame.courseBackground(
+            frame,
+            effectiveCrop ?: CoverCrop.centered(cover.sourceSize, frame)
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val playing = isSelected && visible && resumed && !powerSavingMode
     val courseBase by animateColorAsState(sampled ?: ink.base, tween(320), label = "coverCourseBase")
     DisposableEffect(controls) {
         controls.progress = progress
@@ -159,7 +186,16 @@ internal fun DashboardScenicHeader(
                 .background(courseBase)
         ) {
             if (cover != null && photoBackdrop != null) {
-                CoverPhoto(cover, courseBase, Modifier.matchParentSize().layerBackdrop(photoBackdrop), crop)
+                val activeMedia = editor?.media ?: cover
+                CoverMediaPhoto(
+                    media = activeMedia,
+                    base = courseBase,
+                    modifier = Modifier.matchParentSize().layerBackdrop(photoBackdrop),
+                    crop = effectiveCrop,
+                    playing = playing,
+                    playback = if (editor != null) controls.previewPlayback else activeMedia.playback,
+                    degradeToStatic = powerSavingMode
+                )
             }
             Column {
                 Box(Modifier.fillMaxWidth().heightIn(min = target - 116.dp)) {

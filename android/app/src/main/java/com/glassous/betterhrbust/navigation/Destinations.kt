@@ -91,6 +91,10 @@ data object FeedbackRoute
 @Serializable
 data object OpenSourceLicensesRoute
 
+/** 桌面小部件样式设置（二级页面） */
+@Serializable
+data object WidgetStyleRoute
+
 /** 本科教学进程（二级页面，数据来自随包内置的教务处公开快照） */
 @Serializable
 data object TeachingProcessRoute

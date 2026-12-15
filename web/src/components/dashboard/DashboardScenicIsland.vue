@@ -3,42 +3,75 @@
     class="relative overflow-hidden rounded-[var(--md-sys-shape-corner-extra-large-increased)]"
     :style="{ backgroundColor: inkBackground }"
   >
-    <!-- 上部：动态风景画 + 问候 / 节日 / 日期周次 / 同步状态 -->
-    <div ref="heroRef" class="relative w-full" :class="heroMinHeightClass">
-      <canvas ref="canvasRef" class="absolute inset-0 h-full w-full" aria-hidden="true" />
+    <!-- 上部：动态风景画（或自定义封面）+ 问候 / 节日 / 日期周次 / 同步状态 -->
+    <div ref="heroRef" class="relative w-full" :class="heroMinHeightClass" :style="heroExtraStyle">
+      <img
+        v-if="coverImage"
+        :src="coverImage"
+        alt=""
+        aria-hidden="true"
+        class="absolute inset-0 h-full w-full object-cover"
+        :style="coverStyle"
+        draggable="false"
+      />
+      <div
+        v-if="coverImage"
+        class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45"
+        aria-hidden="true"
+      />
+      <canvas v-show="!coverImage" ref="canvasRef" class="absolute inset-0 h-full w-full" aria-hidden="true" />
 
       <div
         class="relative z-10 flex flex-wrap items-start justify-between gap-3.5 px-6 pt-5"
         :class="heroPaddingClass"
       >
-        <div class="min-w-0 flex-1 basis-[220px] space-y-1">
-          <template v-if="festival">
-            <p class="text-[13.5px] font-semibold leading-snug text-white/[0.86]">
-              {{ festival.subtitle }}
-            </p>
-            <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
-              {{ festival.title }}
-            </h2>
-          </template>
-          <template v-else>
-            <p class="text-[13.5px] font-semibold text-white/[0.86]">{{ greeting }}</p>
-            <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
-              概览
-            </h2>
-          </template>
+        <div v-if="showGreeting" class="relative min-w-0 flex-1 basis-[220px]">
+          <div class="space-y-1">
+            <template v-if="festival">
+              <p class="text-[13.5px] font-semibold leading-snug text-white/[0.86]">
+                {{ festival.subtitle }}
+              </p>
+              <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+                {{ festival.title }}
+              </h2>
+            </template>
+            <template v-else>
+              <p class="text-[13.5px] font-semibold text-white/[0.86]">{{ greeting }}</p>
+              <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+                概览
+              </h2>
+            </template>
 
-          <div class="flex flex-wrap items-center gap-2.5 pt-1.5">
-            <span class="text-[13.5px] font-semibold text-white/[0.86] num-tabular">
-              {{ dateText }}
-            </span>
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.16] px-3 py-1 text-[12px] font-semibold text-white">
-              <Icon name="calendar" customClass="h-3.5 w-3.5" />
-              {{ weekText }}
-            </span>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1.5">
+              <span class="text-[13.5px] font-semibold text-white/[0.86] num-tabular">
+                {{ dateText }}
+              </span>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.16] px-3 py-1 text-[12px] font-semibold text-white">
+                <Icon name="calendar" customClass="h-3.5 w-3.5" />
+                {{ weekText }}
+              </span>
+            </div>
           </div>
+
+          <template v-if="editable">
+            <div
+              class="pointer-events-none absolute -inset-2 rounded-[var(--md-sys-shape-corner-large)] border-2 border-dashed border-white/70 bg-white/[0.06]"
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              class="absolute -right-3 -top-3 z-20 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] shadow-[var(--md-sys-elevation-level2)] transition-transform active:scale-90"
+              aria-label="移除顶部概览文字"
+              title="移除顶部概览文字"
+              @pointerdown.stop
+              @click.stop="$emit('remove-greeting')"
+            >
+              <Icon name="x" customClass="h-3.5 w-3.5" />
+            </button>
+          </template>
         </div>
 
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <div v-if="!editable" class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
           <template v-if="isLoggedIn">
             <button
               type="button"
@@ -61,24 +94,28 @@
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold text-[#0C182B] transition-transform active:scale-[0.97]"
-              @click="navigateTo('login')"
+              @click="handleNavigate('login')"
             >
               <Icon name="key" customClass="h-3.5 w-3.5" />
               登录教务
             </button>
           </template>
+          <slot name="hero-actions" />
         </div>
       </div>
     </div>
 
     <!-- 下部：今日 / 明日 / 下周课程焦点（与风景底部同色无缝衔接） -->
-    <button
-      v-if="plan && first"
-      type="button"
-      class="w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
-      aria-label="课程焦点，点击进入课程表"
-      @click="$emit('navigate', 'timetable')"
-    >
+    <div v-if="showCourses" class="relative">
+      <button
+        v-if="plan && first"
+        type="button"
+        class="w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+        :class="editable ? 'pointer-events-none' : ''"
+        :aria-disabled="editable ? 'true' : undefined"
+        aria-label="课程焦点，点击进入课程表"
+        @click="handleNavigate('timetable')"
+      >
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -156,36 +193,58 @@
       </div>
     </button>
 
-    <div v-else class="flex flex-wrap items-center justify-between gap-4 px-6 pb-6 pt-1.5">
-      <div class="flex min-w-0 flex-1 items-center gap-3.5">
-        <span class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center">
-          <UiOrganicShape name="clover" customClass="absolute inset-0 h-full w-full text-white/[0.14]" />
-          <Icon name="calendar" customClass="relative z-10 h-5 w-5 text-white" />
-        </span>
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-[17px] font-bold text-white">{{ emptyTitle }}</h3>
-            <span
-              v-if="!isHolidayEgg"
-              class="rounded-[var(--app-shape-badge)] bg-white/[0.14] px-2.5 py-0.5 text-[11px] font-medium text-white/[0.86]"
-            >
-              今日课程焦点
-            </span>
+      <div
+        v-else
+        class="flex flex-wrap items-center justify-between gap-4 px-6 pb-6 pt-1.5"
+        :class="editable ? 'pointer-events-none' : ''"
+      >
+        <div class="flex min-w-0 flex-1 items-center gap-3.5">
+          <span class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center">
+            <UiOrganicShape name="clover" customClass="absolute inset-0 h-full w-full text-white/[0.14]" />
+            <Icon name="calendar" customClass="relative z-10 h-5 w-5 text-white" />
+          </span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-[17px] font-bold text-white">{{ emptyTitle }}</h3>
+              <span
+                v-if="!isHolidayEgg"
+                class="rounded-[var(--app-shape-badge)] bg-white/[0.14] px-2.5 py-0.5 text-[11px] font-medium text-white/[0.86]"
+              >
+                今日课程焦点
+              </span>
+            </div>
+            <p class="mt-1 text-[13px] leading-relaxed text-white/[0.86]">{{ emptySubtitle }}</p>
           </div>
-          <p class="mt-1 text-[13px] leading-relaxed text-white/[0.86]">{{ emptySubtitle }}</p>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-2">
+          <button type="button" :class="[scenicPillClass, 'bg-white/[0.12]']" @click="handleNavigate('classroom')">
+            <Icon name="classroom" customClass="h-[15px] w-[15px]" />
+            自习教室
+          </button>
+          <button type="button" :class="[scenicPillClass, 'bg-white/[0.22]']" @click="handleNavigate('timetable')">
+            <Icon name="timetable" customClass="h-[15px] w-[15px]" />
+            完整课表
+          </button>
         </div>
       </div>
 
-      <div class="flex shrink-0 items-center gap-2">
-        <button type="button" :class="[scenicPillClass, 'bg-white/[0.12]']" @click="$emit('navigate', 'classroom')">
-          <Icon name="classroom" customClass="h-[15px] w-[15px]" />
-          自习教室
+      <template v-if="editable">
+        <div
+          class="pointer-events-none absolute inset-2 rounded-[var(--md-sys-shape-corner-large)] border-2 border-dashed border-white/70 bg-white/[0.05]"
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          class="absolute right-4 top-2 z-20 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] shadow-[var(--md-sys-elevation-level2)] transition-transform active:scale-90"
+          aria-label="移除课程表预告"
+          title="移除课程表预告"
+          @pointerdown.stop
+          @click.stop="$emit('remove-courses')"
+        >
+          <Icon name="x" customClass="h-3.5 w-3.5" />
         </button>
-        <button type="button" :class="[scenicPillClass, 'bg-white/[0.22]']" @click="$emit('navigate', 'timetable')">
-          <Icon name="timetable" customClass="h-[15px] w-[15px]" />
-          完整课表
-        </button>
-      </div>
+      </template>
     </div>
   </section>
 </template>
@@ -209,6 +268,7 @@ import { drawScenicLandscape } from '@/utils/scenic/landscape.js';
 import { getCourseColor } from '@/utils/courseColors.js';
 import { getCombineSlotTime } from '@/utils/periodTimes.js';
 import { prefersReducedMotion } from '@/utils/motion.js';
+import { coverImageStyle } from '@/utils/dashboardCover.js';
 
 import holidayWinterImg from '@/assets/holiday-winter.webp';
 import holidaySummerImg from '@/assets/holiday-summer.webp';
@@ -254,10 +314,34 @@ const props = defineProps({
   isHolidayEgg: {
     type: Boolean,
     default: false
+  },
+  editable: {
+    type: Boolean,
+    default: false
+  },
+  showGreeting: {
+    type: Boolean,
+    default: true
+  },
+  showCourses: {
+    type: Boolean,
+    default: true
+  },
+  extraHeight: {
+    type: Number,
+    default: 0
+  },
+  coverImage: {
+    type: String,
+    default: ''
+  },
+  coverCrop: {
+    type: Object,
+    default: null
   }
 });
 
-defineEmits(['navigate']);
+const emit = defineEmits(['navigate', 'remove-greeting', 'remove-courses']);
 
 const FESTIVAL_IMAGES = {
   new_year: holidayNewYearImg,
@@ -278,7 +362,7 @@ const FESTIVAL_IMAGES = {
 const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 const { isDark } = useTheme();
-const { isLoggedIn, offlineMode, userProfile, currentWeek, navigateTo } = useSession();
+const { isLoggedIn, offlineMode, userProfile, currentWeek } = useSession();
 const { hasCachedData } = useAcademicData();
 const { syncing, lastSyncText, refresh } = useManualRefresh();
 
@@ -373,6 +457,33 @@ const heroMinHeightClass = computed(() =>
 const heroPaddingClass = computed(() =>
   props.festival || props.vacationTheme ? 'pb-[168px]' : 'pb-[148px]'
 );
+
+const isWideHero = ref(typeof window !== 'undefined' && window.innerWidth >= 640);
+let heroMediaQuery = null;
+
+function syncHeroMedia() {
+  if (heroMediaQuery) {
+    isWideHero.value = heroMediaQuery.matches;
+  } else if (typeof window !== 'undefined') {
+    isWideHero.value = window.innerWidth >= 640;
+  }
+}
+
+const heroExtraStyle = computed(() => {
+  const extra = Number(props.extraHeight);
+  if (!Number.isFinite(extra) || extra <= 0) return undefined;
+  const base = props.festival || props.vacationTheme
+    ? (isWideHero.value ? 360 : 348)
+    : (isWideHero.value ? 340 : 320);
+  return { minHeight: `${base + extra}px` };
+});
+
+const coverStyle = computed(() => coverImageStyle(props.coverCrop));
+
+function handleNavigate(target) {
+  if (props.editable) return;
+  emit('navigate', target);
+}
 
 const reducedMotion = ref(prefersReducedMotion());
 const sceneSpec = computed(() => {
@@ -477,6 +588,7 @@ function animate(timestamp) {
 }
 
 function startAnimation() {
+  if (props.coverImage) return;
   if (running || reducedMotion.value || document.hidden) return;
   running = true;
   lastFrameAt = 0;
@@ -496,7 +608,7 @@ function handleRefresh() {
 }
 
 function handleVisibilityChange() {
-  if (document.hidden) {
+  if (document.hidden || props.coverImage) {
     stopAnimation();
   } else if (!reducedMotion.value) {
     startAnimation();
@@ -509,7 +621,7 @@ function handleMotionChange(event) {
   if (reducedMotion.value) {
     stopAnimation();
     drawStaticFrame();
-  } else {
+  } else if (!props.coverImage) {
     startAnimation();
   }
 }
@@ -518,9 +630,28 @@ watch([sceneSpec, ink], () => {
   if (reducedMotion.value) drawStaticFrame();
 });
 
+watch(
+  () => props.coverImage,
+  hasCover => {
+    if (hasCover) {
+      stopAnimation();
+    } else if (reducedMotion.value) {
+      drawStaticFrame();
+    } else {
+      startAnimation();
+    }
+  }
+);
+
 onMounted(() => {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    heroMediaQuery = window.matchMedia('(min-width: 640px)');
+    syncHeroMedia();
+    heroMediaQuery.addEventListener?.('change', syncHeroMedia);
+  }
   if (heroRef.value) {
     resizeObserver = new ResizeObserver(() => {
+      if (props.coverImage) return;
       if (reducedMotion.value) drawStaticFrame();
       else startAnimation();
     });
@@ -531,14 +662,17 @@ onMounted(() => {
     motionQuery.addEventListener?.('change', handleMotionChange);
   }
   document.addEventListener('visibilitychange', handleVisibilityChange);
-  if (reducedMotion.value) drawStaticFrame();
-  else startAnimation();
+  if (!props.coverImage) {
+    if (reducedMotion.value) drawStaticFrame();
+    else startAnimation();
+  }
 });
 
 onUnmounted(() => {
   stopAnimation();
   resizeObserver?.disconnect();
   resizeObserver = null;
+  heroMediaQuery?.removeEventListener?.('change', syncHeroMedia);
   motionQuery?.removeEventListener?.('change', handleMotionChange);
   document.removeEventListener('visibilitychange', handleVisibilityChange);
   ctx = null;

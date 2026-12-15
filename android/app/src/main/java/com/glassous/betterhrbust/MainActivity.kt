@@ -156,6 +156,7 @@ import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.settings.OpenSourceLicensesScreen
+import com.glassous.betterhrbust.feature.settings.WidgetStyleSettingsScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
@@ -846,6 +847,7 @@ private enum class SecondaryPageId {
     NEKOHUB,
     FEEDBACK,
     OPEN_SOURCE_LICENSES,
+    WIDGET_STYLE,
     CAMPUS_SERVICES,
     WEB_CONTAINER
 }
@@ -929,6 +931,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is NekoHubRoute, NekoHubRoute -> SecondaryPageId.NEKOHUB
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     is OpenSourceLicensesRoute, OpenSourceLicensesRoute -> SecondaryPageId.OPEN_SOURCE_LICENSES
+    is WidgetStyleRoute, WidgetStyleRoute -> SecondaryPageId.WIDGET_STYLE
     is CampusServicesRoute, CampusServicesRoute -> SecondaryPageId.CAMPUS_SERVICES
     is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
     else -> null
@@ -1452,6 +1455,9 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.OPEN_SOURCE_LICENSES -> OpenSourceLicensesScreen(
                             onBack = { closeSecondary() }
                         )
+                        SecondaryPageId.WIDGET_STYLE -> WidgetStyleSettingsScreen(
+                            onBack = { closeSecondary() }
+                        )
                         SecondaryPageId.CAMPUS_SERVICES -> CampusServicesScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1844,6 +1850,7 @@ internal fun MainPagerScreen(
     val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, SecondarySharedOrigin.MINE_OPEN_SOURCE) } }
+    val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, SecondarySharedOrigin.MINE_WIDGET_STYLE) } }
     val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
         { index: Int ->
             tabIndex = index
@@ -1944,6 +1951,7 @@ internal fun MainPagerScreen(
                         onNativeEntries = onMineNativeEntries,
                         onFeedback = onMineFeedback,
                         onOpenSource = onMineOpenSource,
+                        onWidgetStyle = onMineWidgetStyle,
                         onLogout = onLogout,
                         onReLogin = onReLogin
                     )

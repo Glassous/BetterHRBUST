@@ -5,8 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,9 +23,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -29,18 +39,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
@@ -191,6 +206,23 @@ fun OpenSourceLicensesScreen(
     val context = LocalContext.current
     val surfaceCardColor = defaultTonalCardColor()
     var selectedLib by remember { mutableStateOf<OpenSourceLibrary?>(null) }
+    var contributorState by remember { mutableStateOf<ContributorsUiState>(ContributorsUiState.Loading) }
+    var contributorsRetry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(contributorsRetry) {
+        contributorState = ContributorsUiState.Loading
+        contributorState = try {
+            val result = ContributorRepository(context).load()
+            if (result.contributors.isEmpty()) ContributorsUiState.Empty
+            else ContributorsUiState.Loaded(
+                contributors = result.contributors,
+                stale = result.fromCache && result.stale
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ContributorsUiState.Error
+        }
+    }
 
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
@@ -283,6 +315,20 @@ fun OpenSourceLicensesScreen(
                         }
                     }
                 }
+            }
+
+            // 贡献者：实时抓取 GitHub Contributors（独立分组，与第三方依赖区分）
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                LicenseSectionLabel("Contributors 贡献者")
+            }
+            item {
+                ContributorsCard(
+                    state = contributorState,
+                    surfaceCardColor = surfaceCardColor,
+                    onRetry = { contributorsRetry += 1 },
+                    onOpenProfile = { login -> openExternalUrlSafe(context, "https://github.com/$login") }
+                )
             }
 
             // 下半部分：第三方开源清单
@@ -382,6 +428,189 @@ fun OpenSourceLicensesScreen(
                     Text("访问主页")
                 }
             }
+        )
+    }
+}
+
+private sealed interface ContributorsUiState {
+    data object Loading : ContributorsUiState
+    data class Loaded(val contributors: List<Contributor>, val stale: Boolean) : ContributorsUiState
+    data object Error : ContributorsUiState
+    data object Empty : ContributorsUiState
+}
+
+@Composable
+private fun ContributorsCard(
+    state: ContributorsUiState,
+    surfaceCardColor: androidx.compose.ui.graphics.Color,
+    onRetry: () -> Unit,
+    onOpenProfile: (String) -> Unit
+) {
+    TonalSurfaceCard(
+        shape = AppShapes.Card,
+        containerColor = surfaceCardColor,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        when (state) {
+            ContributorsUiState.Loading -> ContributorsSkeleton()
+            ContributorsUiState.Error -> Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "暂时无法加载",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "请检查网络连接后重试",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("重试", fontSize = 13.sp)
+                }
+            }
+            ContributorsUiState.Empty -> Text(
+                text = "暂无贡献者",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+            is ContributorsUiState.Loaded -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.stale) {
+                    Text(
+                        text = "当前展示本地缓存，网络暂不可用",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                ContributorsGrid(state.contributors, onOpenProfile)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContributorsSkeleton() {
+    val transition = rememberInfiniteTransition(label = "contributorSkeleton")
+    val pulse by transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "contributorSkeletonPulse"
+    )
+    Column(
+        modifier = Modifier.alpha(pulse),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        repeat(3) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.28f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContributorsGrid(
+    contributors: List<Contributor>,
+    onOpenProfile: (String) -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 720.dp -> 4
+            maxWidth >= 480.dp -> 3
+            else -> 2
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            contributors.chunked(columns).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEach { contributor ->
+                        ContributorCell(
+                            contributor = contributor,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenProfile(contributor.login) }
+                        )
+                    }
+                    repeat(columns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContributorCell(
+    contributor: Contributor,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(AppShapes.InnerCard)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ContributorAvatar(
+            login = contributor.login,
+            avatarUrl = contributor.avatarUrl,
+            size = 48.dp
+        )
+        Text(
+            text = contributor.login,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "${contributor.contributions} 次贡献",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }

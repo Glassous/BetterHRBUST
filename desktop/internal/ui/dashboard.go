@@ -34,141 +34,177 @@ func examDaysUntil(rawTime string, today academic.Date) (int, bool) {
 	return int(parsed.Date.DayNumber() - today.DayNumber()), true
 }
 
+func dashboardCardAction(interactive bool, fn func()) func() {
+	if !interactive {
+		return nil
+	}
+	return fn
+}
+
 func buildDashboardView(c *ui.Context, s *app.State) {
+	s.EnsureDashboardCoverLoaded()
+	if c.Shortcut(0, ui.KeyEscape) {
+		if s.Dashboard.CoverEditorOpen {
+			s.CommitDashboardCoverEditor()
+		} else if s.Dashboard.Customizing && !s.Dashboard.ExitConfirmOpen {
+			s.RequestExitDashboardCustomize()
+		}
+	}
+	if s.TickDashboardGestures(c.Now()) {
+		c.AnimationFrame()
+	}
+	if s.Dashboard.LibraryDragKey != "" || s.Dashboard.DragCard != "" {
+		viewportBottom := s.Dashboard.ViewportBottom
+		if viewportBottom <= 0 {
+			_, h := c.Size()
+			viewportBottom = h
+		}
+		if speed := app.DashboardAutoScrollSpeed(s.Dashboard.PointerY, viewportBottom, 0); speed != 0 {
+			s.DashboardScroll.Y += speed
+			c.AnimationFrame()
+		}
+	}
+
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
 	summary, planData, noticesData := s.DashboardData()
 
-	totalWeeks := 20
-	if summary.Semester.TeachingWeeks != nil && *summary.Semester.TeachingWeeks > 0 {
-		totalWeeks = *summary.Semester.TeachingWeeks
-	}
-	curWeek := 0
-	if summary.Semester.TeachingWeek != nil {
-		curWeek = *summary.Semester.TeachingWeek
-	}
-
-	pageContainer(c, &s.DashboardScroll, func() {
-		// 1. 顶部独立圆角风景岛（哈尔滨天文昼夜动态光影 + 节日场景 + 底部无缝衔接今日/明日课程焦点）
-		buildDashboardScenicIsland(c, s, th, summary)
-
-		// 2. 核心 Bento 瀑布流（6 张业务卡，桌面 3 列 / 中屏 2 列 / 窄屏 1 列）
-		md3e.BentoGrid(c.Key("dash-main-bento"), func() {
-			// 卡片 A：总 GPA（五分制）
-			buildDashboardGPACard(c, s, cs, summary)
-
-			// 卡片 B：学期进度
-			buildDashboardSemesterCard(c, s, cs, summary, curWeek, totalWeeks)
-
-			// 卡片 C：近期考试倒计时
-			buildDashboardExamCard(c, s, th, summary)
-
-			// 卡片 D：培养方案学分（严禁在 RequiredTotal<=0 时回退为 100%）
-			buildDashboardPlanCreditsCard(c, s, cs, planData)
-
-			// 卡片 E：学业口径核对
-			buildDashboardAuditCard(c, s, th, summary)
-
-			// 卡片 F：最新教务通知
-			buildDashboardNoticesCard(c, s, cs, noticesData)
-		}, md3e.BentoGridOptions{
-			CompactColumns:  1,
-			MediumColumns:   2,
-			ExpandedColumns: 3,
-			Gap:             14,
-			Label:           "学业核心指标网格",
-		})
-
-		// 4. 快捷入口矩阵（对齐 Web compactTools + 高频教务工具）
-		theme.SectionHeader(c, "常用学业与校园工具", "高频教务入口与离线查询工具", func() {
-			if md3e.Button(c.Key("dash-open-jwzx"), "打开教务官网", md3e.ButtonOptions{
-				Variant:      md3e.ButtonText,
-				Size:         tokens.SizeXS,
-				TrailingIcon: symbols.OpenInNew.Draw,
-			}).Clicked() {
-				s.OpenAcademicSourceSite()
+	root := ui.Box(c.Key("dash-root")).Fill()
+	root.Children(func() {
+		pageContainer(c, &s.DashboardScroll, func() {
+			// 1. 顶部独立圆角风景岛/自定义封面（哈尔滨天文昼夜动态光影 + 节日场景 + 底部无缝衔接今日/明日课程焦点）
+			buildDashboardScenicIsland(c, s, th, summary)
+			if s.Dashboard.Customizing && !s.Dashboard.CoverEditorOpen {
+				buildDashboardResizeHandle(c, s, cs)
 			}
-		})
 
-		type quickTile struct {
-			id       string
-			title    string
-			subtitle string
-			icon     md3e.IconDraw
-			organic  theme.OrganicKind
-			route    string
-			tone     int // 0=primary, 1=secondary, 2=tertiary
-		}
-		tiles := []quickTile{
-			{id: "classrooms", title: "空教室查询", subtitle: "实时查找空闲自习室", icon: symbols.Explore.Draw, organic: theme.OrganicArch, route: "classrooms", tone: 0},
-			{id: "process", title: "教学进程", subtitle: "周次、实习、考试与放假", icon: symbols.Schedule.Draw, organic: theme.OrganicCookie9Sided, route: "process", tone: 2},
-			{id: "evaluation", title: "教学评教", subtitle: "问卷配置与批量核对", icon: symbols.Star.Draw, organic: theme.OrganicSoftBurst, route: "evaluation", tone: 1},
-			{id: "resources", title: "资料查找", subtitle: "教务公开文档与附件", icon: symbols.FolderOpen.Draw, organic: theme.OrganicClover4Leaf, route: "resources", tone: 0},
-			{id: "plan", title: "培养方案", subtitle: "毕业学分与课组进度", icon: symbols.Checklist.Draw, organic: theme.OrganicArch, route: "plan", tone: 1},
-			{id: "courses", title: "我的课程", subtitle: "本学期名录与全校课库", icon: symbols.Bookmark.Draw, organic: theme.OrganicCookie9Sided, route: "courses", tone: 2},
-			{id: "portal", title: "教务门户", subtitle: "通知新闻与原站入口", icon: symbols.Public.Draw, organic: theme.OrganicSoftBurst, route: "portal", tone: 0},
-			{id: "course-lib", title: "全校开课查询", subtitle: "按课程名或课程号检索", icon: symbols.Search.Draw, organic: theme.OrganicClover4Leaf, route: "course-lib", tone: 1},
-		}
-
-		md3e.BentoGrid(c.Key("dash-quick-matrix"), func() {
-			for _, item := range tiles {
-				item := item
-				badgeBg, badgeFg := cs.PrimaryContainer, cs.OnPrimaryContainer
-				switch item.tone {
-				case 1:
-					badgeBg, badgeFg = cs.SecondaryContainer, cs.OnSecondaryContainer
-				case 2:
-					badgeBg, badgeFg = cs.TertiaryContainer, cs.OnTertiaryContainer
+			// 2. 核心 Bento 卡片（按自定义顺序排列、可移除/恢复）
+			visibleCards := s.VisibleDashboardCardKeys()
+			md3e.BentoGrid(c.Key("dash-main-bento"), func() {
+				for _, cardID := range visibleCards {
+					buildDashboardCustomizableCard(c, s, th, cardID, summary, planData, noticesData)
 				}
-				theme.TonalSurfaceCard(c.Key("dash-tile-"+item.id), func() {
-					ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-						theme.OrganicIconBadge(c, item.icon, theme.OrganicIconBadgeOptions{
-							Shape:          item.organic,
-							Size:           42,
-							ContainerColor: badgeBg,
-							IconColor:      badgeFg,
-						})
-						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							md3e.TitleText(c, item.title, md3e.TextOptions{
-								Role:       tokens.TitleSmall,
-								Emphasized: true,
-								Color:      cs.OnSurface,
-								MaxLines:   1,
-							})
-							md3e.LabelText(c, item.subtitle, md3e.TextOptions{
-								Role:     tokens.LabelSmall,
-								Color:    cs.OnSurfaceVariant,
-								MaxLines: 1,
-							})
-						})
-						ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-							symbols.ChevronRight.Draw(p, r, cs.OnSurfaceVariant.Alpha(0.75))
-						})
-					})
-				}, theme.TonalSurfaceCardOptions{
-					Padding:        14,
-					Radius:         theme.RadiusLargeIncreased,
-					ContainerColor: cs.SurfaceContainer,
-					Label:          item.title,
-					OnClick: func() {
-						s.Navigate(item.route)
-					},
-				})
+			}, md3e.BentoGridOptions{
+				CompactColumns:  1,
+				MediumColumns:   2,
+				ExpandedColumns: 3,
+				Gap:             14,
+				Label:           "学业核心指标网格",
+			})
+
+			// 4. 快捷入口矩阵（对齐 Web compactTools + 高频教务工具）
+			theme.SectionHeader(c, "常用学业与校园工具", "高频教务入口与离线查询工具", func() {
+				if md3e.Button(c.Key("dash-open-jwzx"), "打开教务官网", md3e.ButtonOptions{
+					Variant:      md3e.ButtonText,
+					Size:         tokens.SizeXS,
+					TrailingIcon: symbols.OpenInNew.Draw,
+				}).Clicked() {
+					s.OpenAcademicSourceSite()
+				}
+			})
+
+			type quickTile struct {
+				id       string
+				title    string
+				subtitle string
+				icon     md3e.IconDraw
+				organic  theme.OrganicKind
+				route    string
+				tone     int // 0=primary, 1=secondary, 2=tertiary
 			}
-		}, md3e.BentoGridOptions{
-			CompactColumns:  2,
-			MediumColumns:   2,
-			ExpandedColumns: 4,
-			Gap:             12,
-			Label:           "快捷入口矩阵",
+			tiles := []quickTile{
+				{id: "classrooms", title: "空教室查询", subtitle: "实时查找空闲自习室", icon: symbols.Explore.Draw, organic: theme.OrganicArch, route: "classrooms", tone: 0},
+				{id: "process", title: "教学进程", subtitle: "周次、实习、考试与放假", icon: symbols.Schedule.Draw, organic: theme.OrganicCookie9Sided, route: "process", tone: 2},
+				{id: "evaluation", title: "教学评教", subtitle: "问卷配置与批量核对", icon: symbols.Star.Draw, organic: theme.OrganicSoftBurst, route: "evaluation", tone: 1},
+				{id: "resources", title: "资料查找", subtitle: "教务公开文档与附件", icon: symbols.FolderOpen.Draw, organic: theme.OrganicClover4Leaf, route: "resources", tone: 0},
+				{id: "plan", title: "培养方案", subtitle: "毕业学分与课组进度", icon: symbols.Checklist.Draw, organic: theme.OrganicArch, route: "plan", tone: 1},
+				{id: "courses", title: "我的课程", subtitle: "本学期名录与全校课库", icon: symbols.Bookmark.Draw, organic: theme.OrganicCookie9Sided, route: "courses", tone: 2},
+				{id: "portal", title: "教务门户", subtitle: "通知新闻与原站入口", icon: symbols.Public.Draw, organic: theme.OrganicSoftBurst, route: "portal", tone: 0},
+				{id: "course-lib", title: "全校开课查询", subtitle: "按课程名或课程号检索", icon: symbols.Search.Draw, organic: theme.OrganicClover4Leaf, route: "course-lib", tone: 1},
+			}
+
+			md3e.BentoGrid(c.Key("dash-quick-matrix"), func() {
+				for _, item := range tiles {
+					item := item
+					badgeBg, badgeFg := cs.PrimaryContainer, cs.OnPrimaryContainer
+					switch item.tone {
+					case 1:
+						badgeBg, badgeFg = cs.SecondaryContainer, cs.OnSecondaryContainer
+					case 2:
+						badgeBg, badgeFg = cs.TertiaryContainer, cs.OnTertiaryContainer
+					}
+					theme.TonalSurfaceCard(c.Key("dash-tile-"+item.id), func() {
+						ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+							theme.OrganicIconBadge(c, item.icon, theme.OrganicIconBadgeOptions{
+								Shape:          item.organic,
+								Size:           42,
+								ContainerColor: badgeBg,
+								IconColor:      badgeFg,
+							})
+							ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+								md3e.TitleText(c, item.title, md3e.TextOptions{
+									Role:       tokens.TitleSmall,
+									Emphasized: true,
+									Color:      cs.OnSurface,
+									MaxLines:   1,
+								})
+								md3e.LabelText(c, item.subtitle, md3e.TextOptions{
+									Role:     tokens.LabelSmall,
+									Color:    cs.OnSurfaceVariant,
+									MaxLines: 1,
+								})
+							})
+							ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+								symbols.ChevronRight.Draw(p, r, cs.OnSurfaceVariant.Alpha(0.75))
+							})
+						})
+					}, theme.TonalSurfaceCardOptions{
+						Padding:        14,
+						Radius:         theme.RadiusLargeIncreased,
+						ContainerColor: cs.SurfaceContainer,
+						Label:          item.title,
+						OnClick: func() {
+							if !s.Dashboard.Customizing && !s.Dashboard.CoverEditorOpen {
+								s.Navigate(item.route)
+							}
+						},
+					})
+				}
+			}, md3e.BentoGridOptions{
+				CompactColumns:  2,
+				MediumColumns:   2,
+				ExpandedColumns: 4,
+				Gap:             12,
+				Label:           "快捷入口矩阵",
+			})
+
+			// GPA 计算口径说明弹窗
+			buildDashboardGPAHelpDialog(c, s)
 		})
 
-		// GPA 计算口径说明弹窗
-		buildDashboardGPAHelpDialog(c, s)
+		if bounds := root.LayoutBounds(); bounds.H > 0 {
+			s.Dashboard.ViewportBottom = bounds.Y + bounds.H
+		}
+
+		switch {
+		case s.Dashboard.CoverEditorOpen:
+			buildDashboardCoverEditor(c, s, th)
+		case s.Dashboard.Customizing:
+			buildDashboardEditActions(c, s, th)
+			if len(s.RemovedDashboardItems()) > 0 {
+				buildDashboardLibrarySheet(c, s, th, summary, planData, noticesData)
+			}
+			buildDashboardExitConfirmDialog(c, s)
+		default:
+			buildDashboardNormalActions(c, s, th)
+		}
+		if s.Dashboard.LibraryDragKey != "" {
+			buildDashboardLibraryDragGhost(c, s, th)
+		}
 	})
 }
 
-func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, summary query.SummaryData) {
+func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, summary query.SummaryData, interactive bool) {
 	stats := summary.Stats
 	theme.BentoAccentCard(c.Key("dash-gpa-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
@@ -229,13 +265,16 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 		Radius:         theme.RadiusBentoCard,
 		Label:          "总 GPA（五分制），点击查看成绩单",
 		OnClick: func() {
+			if !interactive {
+				return
+			}
 			s.Academic.SubTab = 0
 			s.Navigate("academic")
 		},
 	})
 }
 
-func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, summary query.SummaryData, curWeek, totalWeeks int) {
+func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, summary query.SummaryData, curWeek, totalWeeks int, interactive bool) {
 	progress := 0.0
 	headline := "假期中"
 	subText := fmt.Sprintf("本学期共 %d 教学周", totalWeeks)
@@ -309,13 +348,13 @@ func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorSche
 		ShapeScale:     0.78,
 		Radius:         theme.RadiusBentoCard,
 		Label:          "学期进度，点击查看课程表",
-		OnClick: func() {
+		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("timetable")
-		},
+		}),
 	})
 }
 
-func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
+func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData, interactive bool) {
 	cs := th.Colors
 	if len(summary.UpcomingExams) == 0 {
 		theme.TonalSurfaceCard(c.Key("dash-exams-card"), func() {
@@ -347,9 +386,9 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 			Padding: 20,
 			Radius:  theme.RadiusBentoCard,
 			Label:   "查看考试日程",
-			OnClick: func() {
+			OnClick: dashboardCardAction(interactive, func() {
 				s.Navigate("exams")
-			},
+			}),
 		})
 		return
 	}
@@ -436,13 +475,13 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 		ShapeScale:     0.80,
 		Radius:         theme.RadiusBentoCard,
 		Label:          "查看考试日程",
-		OnClick: func() {
+		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("exams")
-		},
+		}),
 	})
 }
 
-func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, planData query.PlanData) {
+func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, planData query.PlanData, interactive bool) {
 	prog := planData.Progress
 	hasPlanTotal := prog.RequiredTotal > 0
 	ratio := 0.0
@@ -511,13 +550,13 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 		Padding: 20,
 		Radius:  theme.RadiusBentoCard,
 		Label:   "培养方案学分，点击查看培养方案",
-		OnClick: func() {
+		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("plan")
-		},
+		}),
 	})
 }
 
-func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
+func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData, interactive bool) {
 	cs := th.Colors
 	stats := summary.Stats
 	okPal := theme.SuccessColorsFor(th)
@@ -585,10 +624,10 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 		Padding: 20,
 		Radius:  theme.RadiusBentoCard,
 		Label:   "学业口径核对，点击进入成绩分析",
-		OnClick: func() {
+		OnClick: dashboardCardAction(interactive, func() {
 			s.Academic.SubTab = 0
 			s.Navigate("academic")
-		},
+		}),
 	})
 }
 
@@ -614,7 +653,7 @@ func auditSubTile(c *ui.Context, cs tokens.ColorScheme, label, value string, val
 		})
 }
 
-func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, data query.NoticesData) {
+func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, data query.NoticesData, interactive bool) {
 	theme.TonalSurfaceCard(c.Key("dash-notices-card"), func() {
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -625,11 +664,18 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 				if len(data.Notices) > 0 {
 					moreLabel = fmt.Sprintf("全部 (%d) →", len(data.Notices))
 				}
-				if md3e.Button(c.Key("dash-notices-all"), moreLabel, md3e.ButtonOptions{
-					Variant: md3e.ButtonText,
-					Size:    tokens.SizeXS,
-				}).Clicked() {
-					s.Navigate("notices")
+				if interactive {
+					if md3e.Button(c.Key("dash-notices-all"), moreLabel, md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeXS,
+					}).Clicked() {
+						s.Navigate("notices")
+					}
+				} else {
+					md3e.LabelText(c, moreLabel, md3e.TextOptions{
+						Role:  tokens.LabelSmall,
+						Color: cs.OnSurfaceVariant,
+					})
 				}
 			})
 
@@ -665,11 +711,11 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 						Radius:         theme.RadiusMedium,
 						PressedScale:   0.98,
 						Label:          nCopy.Title,
-						OnClick: func() {
+						OnClick: dashboardCardAction(interactive, func() {
 							picked := nCopy
 							s.Portal.SelectedNotice = &picked
 							s.Portal.NoticeOpen = true
-						},
+						}),
 					}).FillWidth()
 				}
 			}

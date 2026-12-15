@@ -1,6 +1,14 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.graphics.drawable.AnimatedImageDrawable
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.viewinterop.AndroidView
 import com.glassous.betterhrbust.core.ui.components.dockGlass
 import com.glassous.betterhrbust.core.ui.components.liquidGlassSurfaceAvailable
 import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
@@ -37,18 +48,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.kyant.backdrop.Backdrop
+import java.io.File
 import kotlin.math.roundToInt
 
-internal class CoverEditor(val bitmap: Bitmap, initialFrame: IntSize) {
+internal class CoverEditor(val media: CoverMedia, initialFrame: IntSize) {
+    val bitmap: Bitmap get() = media.firstFrame
+    private val sourceSize: IntSize get() = media.sourceSize
     var frame by mutableStateOf(initialFrame)
         private set
-    var crop by mutableStateOf(CoverCrop.centered(bitmap.dimensions, initialFrame))
+    var crop by mutableStateOf(
+        media.crop?.let { saved ->
+            media.frame?.let { savedFrame -> saved.fitFrame(media.sourceSize, savedFrame, initialFrame) } ?: saved
+        } ?: CoverCrop.centered(media.sourceSize, initialFrame)
+    )
 
     fun updateFrame(newFrame: IntSize) {
         if (newFrame == frame || newFrame.width <= 0 || newFrame.height <= 0) return
         val oldFrame = frame
         frame = newFrame
-        crop = crop.fitFrame(bitmap.dimensions, oldFrame, newFrame)
+        crop = crop.fitFrame(media.sourceSize, oldFrame, newFrame)
     }
 }
 
@@ -85,6 +103,330 @@ internal fun CoverPhoto(bitmap: Bitmap, base: Color, modifier: Modifier, crop: C
             .58f to base.copy(alpha = 0f), .76f to base.copy(alpha = .18f),
             .92f to base.copy(alpha = .32f), 1f to base.copy(alpha = .58f)
         ))
+    }
+}
+
+/**
+ * 统一封面绘制：静态图 / 动图（AnimatedImageDrawable）/ 视频（TextureView + MediaPlayer）
+ * 均应用同一套 [CoverCrop] 裁切与底部渐变；[degradeToStatic] 为节能模式回退首帧。
+ */
+@Composable
+internal fun CoverMediaPhoto(
+    media: CoverMedia,
+    base: Color,
+    modifier: Modifier,
+    crop: CoverCrop? = null,
+    playing: Boolean = true,
+    playback: CoverPlayback = media.playback,
+    degradeToStatic: Boolean = false
+) {
+    val frameImage = remember(media.firstFrame) { media.firstFrame.asImageBitmap() }
+    val sourceSize = media.sourceSize
+    val drawable = media.animated
+    val file = media.file
+    Box(modifier.clipToBounds()) {
+        Canvas(Modifier.matchParentSize()) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
+            val frameSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+            val transform = crop ?: CoverCrop.centered(sourceSize, frameSize)
+            withTransform({
+                translate(transform.origin.x, transform.origin.y)
+                scale(transform.scale, transform.scale, Offset.Zero)
+            }) { drawImage(frameImage) }
+        }
+        if (media.kind == CoverKind.ANIMATED && !degradeToStatic && drawable != null) {
+            key(drawable) {
+                AndroidView(
+                    factory = { AnimatedCoverView(it) },
+                    modifier = Modifier.matchParentSize(),
+                    update = { view ->
+                        view.bind(drawable, sourceSize, crop, playing, playback)
+                    }
+                )
+            }
+        } else if (media.kind == CoverKind.VIDEO && !degradeToStatic && file != null) {
+            key(file) {
+                AndroidView(
+                    factory = { ctx -> VideoCoverView(ctx, file) },
+                    modifier = Modifier.matchParentSize(),
+                    update = { view ->
+                        view.update(sourceSize, crop, playing, playback)
+                    },
+                    onRelease = { view -> view.release() }
+                )
+            }
+        }
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(Brush.verticalGradient(
+                .58f to base.copy(alpha = 0f), .76f to base.copy(alpha = .18f),
+                .92f to base.copy(alpha = .32f), 1f to base.copy(alpha = .58f)
+            ))
+        }
+    }
+}
+
+@Composable
+private fun PlaybackSelector(
+    playback: CoverPlayback,
+    enabled: Boolean,
+    height: Dp,
+    backdrop: Backdrop,
+    onPlaybackChange: (CoverPlayback) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = CircleShape
+    val compact = height < 42.dp
+    val labelStyle = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+    val tint = colors.surfaceContainerHigh.copy(alpha = .84f)
+    Row(
+        modifier = Modifier.fillMaxWidth().height(height)
+            .shadow(8.dp, shape, clip = false)
+            .dockGlass(backdrop, { shape }, tint)
+            .border(1.dp, colors.outlineVariant.copy(alpha = .48f), shape)
+            .clip(shape)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "播放方式",
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp),
+            color = colors.onSurfaceVariant,
+            style = labelStyle,
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(Modifier.weight(1f))
+        CoverPlayback.entries.forEach { option ->
+            val selected = playback == option
+            Box(
+                modifier = Modifier
+                    .padding(vertical = if (compact) 2.dp else 5.dp)
+                    .clip(shape)
+                    .background(if (selected) colors.primary.copy(alpha = .92f) else Color.Transparent)
+                    .clickable(enabled = enabled, role = Role.RadioButton) { onPlaybackChange(option) }
+                    .padding(horizontal = if (compact) 11.dp else 13.dp, vertical = if (compact) 4.dp else 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = option.label,
+                    color = if (selected) colors.onPrimary else colors.onSurface,
+                    style = labelStyle,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+private class AnimatedCoverView(context: Context) : View(context) {
+    private var drawable: AnimatedImageDrawable? = null
+    private var sourceSize: IntSize = IntSize.Zero
+    private var crop: CoverCrop? = null
+    private var playing: Boolean = true
+    private var playback: CoverPlayback = CoverPlayback.LOOP
+    private var completedOnce: Boolean = false
+
+    fun bind(
+        drawable: AnimatedImageDrawable,
+        sourceSize: IntSize,
+        crop: CoverCrop?,
+        playing: Boolean,
+        playback: CoverPlayback
+    ) {
+        val drawableChanged = this.drawable !== drawable
+        if (drawableChanged) {
+            this.drawable?.let { old ->
+                if (old.callback === this) old.callback = null
+                runCatching { old.stop() }
+            }
+            this.drawable = drawable
+            drawable.callback = this
+            completedOnce = false
+        } else if (this.playing && this.playback == CoverPlayback.ONCE && !drawable.isRunning) {
+            // 播完停止后 drawable 自然停下：记录完成态，重新组合/附着时保持最后一帧不重播。
+            completedOnce = true
+        }
+        val repeatChanged = this.playback != playback
+        val playChanged = this.playing != playing
+        this.sourceSize = sourceSize
+        this.crop = crop
+        this.playback = playback
+        drawable.repeatCount =
+            if (playback == CoverPlayback.LOOP) AnimatedImageDrawable.REPEAT_INFINITE else 0
+        if (repeatChanged) completedOnce = false
+        if (playing) {
+            if (repeatChanged) runCatching { drawable.stop() }
+            if (!completedOnce && (drawableChanged || repeatChanged || playChanged) && !drawable.isRunning) {
+                runCatching { drawable.start() }
+            }
+        } else if (drawable.isRunning) {
+            runCatching { drawable.stop() }
+        }
+        this.playing = playing
+        invalidate()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val d = drawable ?: return
+        if (width <= 0 || height <= 0) return
+        val source = sourceSize.takeIf { it.width > 0 && it.height > 0 }
+            ?: IntSize(d.intrinsicWidth, d.intrinsicHeight)
+        val transform = crop ?: CoverCrop.centered(source, IntSize(width, height))
+        canvas.save()
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.translate(transform.origin.x, transform.origin.y)
+        canvas.scale(transform.scale, transform.scale)
+        d.setBounds(0, 0, source.width, source.height)
+        d.draw(canvas)
+        canvas.restore()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        val d = drawable ?: return
+        if (playing && playback == CoverPlayback.ONCE && !d.isRunning) {
+            completedOnce = true
+        }
+        // 仅停止仍在播放的动画；已播完的动画保持当前（最后一帧）画面，stop() 会重置到首帧。
+        if (d.isRunning) runCatching { d.stop() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (playing && !completedOnce) runCatching { drawable?.start() }
+    }
+}
+
+private class VideoCoverView(context: Context, private val file: File) :
+    TextureView(context), TextureView.SurfaceTextureListener {
+    private var player: MediaPlayer? = null
+    private var surface: Surface? = null
+    private var prepared = false
+    private var playing = true
+    private var loop = true
+    private var completedOnce = false
+    private var crop: CoverCrop? = null
+    private var sourceSize: IntSize = IntSize.Zero
+    private var released = false
+
+    init {
+        surfaceTextureListener = this
+        setOpaque(false)
+    }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+        if (released) return
+        runCatching { surface?.release() }
+        val s = Surface(st)
+        surface = s
+        try {
+            val mp = MediaPlayer()
+            player = mp
+            mp.setVolume(0f, 0f)
+            mp.isLooping = loop
+            mp.setDataSource(file.absolutePath)
+            mp.setSurface(s)
+            mp.setOnPreparedListener {
+                prepared = true
+                applyPlayback()
+            }
+            mp.setOnCompletionListener {
+                if (!loop) {
+                    // 播完停止：停在最后一帧，不 seekTo(0) 回退到开头。
+                    completedOnce = true
+                }
+            }
+            mp.setOnErrorListener { _, _, _ -> true }
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            // 播放失败时保留首帧兜底（上层 Canvas 已绘制 firstFrame）。
+            runCatching { player?.release() }
+            player = null
+        }
+        updateTransform()
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+        updateTransform()
+    }
+
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+        releasePlayer()
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+
+    fun update(sourceSize: IntSize, crop: CoverCrop?, playing: Boolean, playback: CoverPlayback) {
+        this.sourceSize = sourceSize
+        this.crop = crop
+        val newLoop = playback == CoverPlayback.LOOP
+        val loopChanged = loop != newLoop
+        loop = newLoop
+        val playChanged = this.playing != playing
+        this.playing = playing
+        if (loopChanged) {
+            if (newLoop) {
+                // ONCE（可能已停在最后一帧）切回循环：从头开始循环。
+                completedOnce = false
+                player?.let { p ->
+                    runCatching { p.isLooping = true }
+                    if (playing) runCatching { p.start() }
+                }
+            } else {
+                player?.let { p -> runCatching { p.isLooping = false } }
+            }
+        }
+        applyPlayback()
+        updateTransform()
+    }
+
+    private fun applyPlayback() {
+        val p = player ?: return
+        if (!prepared) return
+        runCatching {
+            if (playing) {
+                // 播完停止状态：保持最后一帧，不自动重新播放。
+                if (completedOnce && !loop) return@runCatching
+                if (!p.isPlaying) p.start()
+            } else if (p.isPlaying) {
+                p.pause()
+            }
+        }
+    }
+
+    private fun updateTransform() {
+        if (width <= 0 || height <= 0) return
+        val src = sourceSize.takeIf { it.width > 0 && it.height > 0 } ?: return
+        val transform = crop ?: CoverCrop.centered(src, IntSize(width, height))
+        val matrix = Matrix()
+        matrix.setScale(
+            transform.scale * src.width / width.toFloat(),
+            transform.scale * src.height / height.toFloat()
+        )
+        matrix.postTranslate(transform.origin.x, transform.origin.y)
+        setTransform(matrix)
+    }
+
+    private fun releasePlayer() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        prepared = false
+        runCatching { surface?.release() }
+        surface = null
+    }
+
+    fun release() {
+        released = true
+        releasePlayer()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        releasePlayer()
     }
 }
 
@@ -147,6 +489,7 @@ internal fun DashboardSurface(
 internal fun BoxScope.CoverEditorOverlay(
     editor: CoverEditor, backdrop: Backdrop, busy: Boolean,
     monet: Boolean, onMonetChange: (Boolean) -> Unit,
+    playback: CoverPlayback, onPlaybackChange: (CoverPlayback) -> Unit,
     extraHeightDp: Float, effectiveExtraHeightDp: Dp, maxExtraHeightDp: Float,
     onResizeStart: () -> Unit, onResizeDeltaPx: (Float) -> Unit, onResizeEnd: () -> Unit,
     onMaxPreviewExtraDpChange: (Float) -> Unit,
@@ -157,7 +500,7 @@ internal fun BoxScope.CoverEditorOverlay(
     // A sibling of the grid intercepts gestures before pull-to-refresh or course links.
     Box(Modifier.matchParentSize().pointerInput(editor, busy) {
         detectTransformGestures { focus, pan, zoom, _ ->
-            if (!busy) editor.crop = editor.crop.transform(editor.bitmap.dimensions, editor.frame, focus, pan, zoom)
+            if (!busy) editor.crop = editor.crop.transform(editor.media.sourceSize, editor.frame, focus, pan, zoom)
         }
     })
     val photoHeight = with(LocalDensity.current) { editor.frame.height.toDp() }
@@ -166,7 +509,19 @@ internal fun BoxScope.CoverEditorOverlay(
         val size = if (maxHeight < 480.dp) 56.dp else 72.dp
         val gap = 16.dp
         val controlsGap = 14.dp
+        val showPlayback = editor.media.kind.isDynamic
+        // 动态封面显示三行（操作 / 播放方式 / 莫奈取色）时，压缩其他控件高度与行距，
+        // 使三行总高度仍与静态封面的两行一致，避免把上方把手顶起导致位置指示失真。
+        val playbackHeight = if (maxHeight < 480.dp) 34.dp else 38.dp
+        val rowGap = if (showPlayback) (if (maxHeight < 480.dp) 8.dp else 10.dp) else gap
+        val compactRowHeight = if (showPlayback) {
+            ((size * 2 + gap - playbackHeight - rowGap * 2) / 2).coerceAtLeast(32.dp)
+        } else {
+            size
+        }
         val controlsHeight = size * 2 + gap
+        val confirmSize = if (showPlayback) compactRowHeight else size
+        val confirmIconSize = if (showPlayback) 28.dp else 36.dp
         // 用当前实际渲染的 effectiveExtraHeightDp 反推基准高度，确保拖动过程中 basePhotoHeight 恒定不变，消除底部边界震荡
         val basePhotoHeight = (photoHeight - effectiveExtraHeightDp.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
         val safeMaxExtra = (maxHeight - basePhotoHeight - HeaderResizeHandleHeight - controlsGap - controlsHeight - 16.dp)
@@ -195,21 +550,30 @@ internal fun BoxScope.CoverEditorOverlay(
             Column(
                 Modifier.padding(horizontal = 20.dp)
                     .widthIn(max = 464.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(rowGap),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onCancel) {
+                    EditorAction(Modifier.weight(1f).height(compactRowHeight), backdrop, !busy, onCancel) {
                         Text("取消", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
                     }
-                    EditorAction(Modifier.weight(1f).height(size), backdrop, !busy, onReselect) {
+                    EditorAction(Modifier.weight(1f).height(compactRowHeight), backdrop, !busy, onReselect) {
                         Text("重选", color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
                     }
-                    EditorAction(Modifier.size(size), backdrop, !busy, onConfirm, primary = true) {
-                        if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = colors.onPrimary)
-                        else Icon(Icons.Rounded.Check, "确定", Modifier.size(36.dp), tint = colors.onPrimary)
+                    EditorAction(Modifier.size(confirmSize), backdrop, !busy, onConfirm, primary = true) {
+                        if (busy) CircularProgressIndicator(Modifier.size(if (showPlayback) 22.dp else 28.dp), color = colors.onPrimary)
+                        else Icon(Icons.Rounded.Check, "确定", Modifier.size(confirmIconSize), tint = colors.onPrimary)
                     }
+                }
+                if (showPlayback) {
+                    PlaybackSelector(
+                        playback = playback,
+                        enabled = !busy,
+                        height = playbackHeight,
+                        backdrop = backdrop,
+                        onPlaybackChange = onPlaybackChange
+                    )
                 }
                 if (canRestoreDefault) {
                     Row(
@@ -218,7 +582,7 @@ internal fun BoxScope.CoverEditorOverlay(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         EditorAction(
-                            Modifier.weight(1.25f).height(size), backdrop, !busy,
+                            Modifier.weight(1.25f).height(compactRowHeight), backdrop, !busy,
                             action = { onMonetChange(!monet) }
                         ) {
                             Row(
@@ -238,7 +602,7 @@ internal fun BoxScope.CoverEditorOverlay(
                             }
                         }
                         EditorAction(
-                            Modifier.weight(0.95f).height(size), backdrop, !busy,
+                            Modifier.weight(0.95f).height(compactRowHeight), backdrop, !busy,
                             action = onRestoreDefault
                         ) {
                             Text(
@@ -252,7 +616,7 @@ internal fun BoxScope.CoverEditorOverlay(
                     }
                 } else {
                     EditorAction(
-                        Modifier.fillMaxWidth().height(size), backdrop, !busy,
+                        Modifier.fillMaxWidth().height(compactRowHeight), backdrop, !busy,
                         action = { onMonetChange(!monet) }
                     ) {
                         Row(

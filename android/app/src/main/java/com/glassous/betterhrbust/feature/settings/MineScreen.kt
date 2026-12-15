@@ -109,6 +109,7 @@ internal fun MineScreen(
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onOpenSource: () -> Unit = {},
+    onWidgetStyle: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
     onOpenFirstRunGuide: () -> Unit = {},
@@ -1086,6 +1087,15 @@ internal fun MineScreen(
                                         Toast.makeText(context, manualPinInstructions, Toast.LENGTH_LONG).show()
                                     }
                                 }
+                            )
+                            MineActionRow(
+                                icon = Icons.Outlined.Palette,
+                                title = "桌面小部件样式",
+                                subtitle = "当前：${com.glassous.betterhrbust.widget.WidgetStyleMode.parse(prefs?.widgetStyleMode).label} · 同步封面、莫奈配色与单个小部件覆盖",
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                sharedOrigin = SecondarySharedOrigin.MINE_WIDGET_STYLE,
+                                onClick = onWidgetStyle
                             )
                             MineActionRow(
                                 icon = Icons.Default.Alarm,

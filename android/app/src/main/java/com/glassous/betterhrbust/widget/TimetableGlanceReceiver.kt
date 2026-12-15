@@ -22,4 +22,9 @@ abstract class TimetableGlanceReceiver : GlanceAppWidgetReceiver() {
         // 仅在桌面已无任何课表组件时停掉闹钟
         if (!TimetableWidgetUpdater.hasAnyWidget(context)) WidgetRefreshScheduler.cancel(context)
     }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        WidgetStyleOverrideStore.clear(context, appWidgetIds)
+    }
 }

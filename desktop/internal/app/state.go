@@ -50,23 +50,23 @@ var AppVersion = ResolveVersion()
 
 // 路由路径常量。
 const (
-	RouteDashboard  = "/dashboard"
-	RouteTimetable  = "/timetable"
-	RouteAcademic   = "/academic"
-	RouteExams      = "/exams"
-	RoutePlan       = "/plan"
-	RouteCourses    = "/courses"
-	RoutePortal     = "/portal"
-	RouteNotices    = "/notices"
-	RouteProfile    = "/profile"
-	RouteSettings   = "/settings"
-	RouteLogin      = "/login"
-	RouteClassrooms = "/classrooms"
-	RouteEvaluation = "/evaluation"
-	RouteProcess    = "/process"
+	RouteDashboard   = "/dashboard"
+	RouteTimetable   = "/timetable"
+	RouteAcademic    = "/academic"
+	RouteExams       = "/exams"
+	RoutePlan        = "/plan"
+	RouteCourses     = "/courses"
+	RoutePortal      = "/portal"
+	RouteNotices     = "/notices"
+	RouteProfile     = "/profile"
+	RouteSettings    = "/settings"
+	RouteLogin       = "/login"
+	RouteClassrooms  = "/classrooms"
+	RouteEvaluation  = "/evaluation"
+	RouteProcess     = "/process"
 	RouteResources   = "/resources"
 	RouteCampusSites = "/campus-sites"
-	RouteNekoHub    = "/nekohub"
+	RouteNekoHub     = "/nekohub"
 )
 
 // ThemeMode 表示外观主题模式。
@@ -261,23 +261,24 @@ type State struct {
 	syncedBg         ui.Color
 
 	// 外壳导航与抽屉
-	Router             *ui.Router
-	NavID              string
-	NavRevealPending   bool
-	SidebarExpanded    bool
-	AISheetOpen        bool
-	AISheetWidth       float32
-	Pinned             bool
-	PendingToasts      []md3e.SnackbarOptions
-	OpenExternalFn func(url string) error
-	OpenInAppFn    func(url, title string) error
-	Browser        *browser.Service
+	Router           *ui.Router
+	NavID            string
+	NavRevealPending bool
+	SidebarExpanded  bool
+	AISheetOpen      bool
+	AISheetWidth     float32
+	Pinned           bool
+	PendingToasts    []md3e.SnackbarOptions
+	OpenExternalFn   func(url string) error
+	OpenInAppFn      func(url, title string) error
+	Browser          *browser.Service
 
 	// 同步状态
 	Syncing               bool
 	SyncError             string
 	LastSyncNote          string
 	DashboardGpaHelpOpen  bool
+	Dashboard             DashboardState
 	ClearCacheConfirmOpen bool
 	QuickLoginOpen        bool
 	QuickLoginPrompted    bool
@@ -308,6 +309,12 @@ type State struct {
 	CLI                  CLIInfo
 	OAuth                OAuthState
 	NekoHub              NekoHubState
+	// 许可声明弹窗贡献者区块状态与可注入测试钩子。
+	Contributors          ContributorsState
+	ContributorsAPIURL    string
+	ContributorsCacheFile string
+	ContributorsTTL       time.Duration
+	ContributorsHTTP      *http.Client
 	// 学籍档案隐私开关与照片异步加载。
 	ProfileReveal   bool
 	ProfilePhoto    LoadState[[]byte]
@@ -503,6 +510,7 @@ func New(opts Options) *State {
 	}
 	s.initAI()
 	s.initBrowser()
+	s.loadDashboardLayout()
 	s.RestoreGuide(false)
 	return s
 }

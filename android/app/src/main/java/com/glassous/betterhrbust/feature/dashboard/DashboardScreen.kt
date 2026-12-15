@@ -504,7 +504,7 @@ fun DashboardScreen(
     val controls = remember { CoverControls() }
     val store = remember { DashboardCoverStore(app, prefsManager) }
     val backdrop = rememberLayerBackdrop()
-    LoadCoverPhoto(prefs?.coverFile, store, controls)
+    LoadCoverPhoto(prefs, store, controls)
     val pending = controls.pending
     val frame = controls.frame
     val hasFrame = frame.width > 0 && frame.height > 0
@@ -533,7 +533,10 @@ fun DashboardScreen(
                 gridState.animateScrollToItem(0)
             }
         }
-        if (!isSelected) controls.pending = null
+        if (!isSelected) {
+            store.discardPending(controls.pending)
+            controls.pending = null
+        }
     }
 
     val reorderState = rememberDashboardReorderState(
@@ -940,6 +943,7 @@ fun DashboardScreen(
                             cover = pending ?: controls.photo, editor = editor, controls = controls,
                             onOpen = openTimetableFromHero,
                             extraHeightDp = effectiveExtraHeightDp,
+                            powerSavingMode = prefs?.powerSavingMode == true,
                             openEnabled = !isCustomizing && editor == null,
                             isCustomizing = isCustomizing && editor == null,
                             showGreeting = showHeaderGreeting,
@@ -1074,6 +1078,7 @@ fun DashboardScreen(
             onCoverCancel = {
                 isCoverResizing = false
                 coverPreviewExtraDp = savedHeaderExtraDp
+                store.discardPending(controls.pending)
                 controls.pending = null
             },
             onCoverSavedExtraHeight = {
