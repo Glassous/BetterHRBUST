@@ -7,6 +7,10 @@ import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
+import com.glassous.betterhrbust.core.util.LessonTimelineBuilder
+import com.glassous.betterhrbust.core.util.LessonTimelineEntry
+import com.glassous.betterhrbust.core.util.SchoolCalendar
+import com.glassous.betterhrbust.core.util.TeachingWeek
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import com.glassous.betterhrbust.feature.timetable.MaxTeachingWeek
@@ -114,7 +118,13 @@ internal data class TimetableWidgetData(
     val isHolidayEgg: Boolean = false,
     val isWinterHoliday: Boolean = false,
     /** 小部件样式相关的持久化偏好快照（全局模式、封面 / 莫奈种子） */
-    val styleContext: WidgetStyleContext = WidgetStyleContext()
+    val styleContext: WidgetStyleContext = WidgetStyleContext(),
+    /** 课视图全学期时间线（含考试与末卡期末快乐课） */
+    val lessonTimeline: List<LessonTimelineEntry> = emptyList(),
+    /** 课视图初始定位索引（正在上 / 下一节 / 末卡期末快乐课） */
+    val lessonInitialIndex: Int = 0,
+    /** 课视图条目对应的明暗双套课程色 */
+    val lessonColors: Map<String, WidgetCardColors> = emptyMap()
 ) {
     /** 本周是否有任何课程 */
     val hasWeekCourses: Boolean get() = weekRows.any { it.occupied }
@@ -164,24 +174,46 @@ internal object TimetableWidgetLoader {
 
         // 与双日组件共享已核验的账号快照；错误身份缓存不进入原有组件。
         val snapshot = WidgetDataSource.load(app) ?: return TimetableWidgetData.empty(todayDay)
-        if (snapshot.isHolidayEgg) return TimetableWidgetData.empty(todayDay).copy(
-            hasSession = true,
-            hasTimetable = true,
-            todayDate = snapshot.date,
-            currentWeek = snapshot.prefs.semesterTeachingWeeks,
-            calendarMessage = "假期快乐",
-            isSemesterFinished = true,
-            isHolidayEgg = true,
-            isWinterHoliday = snapshot.isWinterHoliday,
-            styleContext = snapshot.prefs.toWidgetStyleContext()
-        )
-        if (snapshot.message == "假期快乐" || snapshot.message == "当前处于假期") return TimetableWidgetData.empty(todayDay).copy(
-            hasSession=true, hasTimetable=true, todayDate=snapshot.date,
-            currentWeek=snapshot.prefs.semesterTeachingWeeks, calendarMessage="假期快乐",
-            isSemesterFinished=true,
-            isHolidayEgg=!snapshot.hasUpcomingExams,
-            isWinterHoliday=snapshot.isWinterHoliday,
-            styleContext = snapshot.prefs.toWidgetStyleContext())
+        if (snapshot.isHolidayEgg) {
+            val holidayEntry = LessonTimelineEntry.Holiday(
+                isWinterHoliday = snapshot.isWinterHoliday,
+                totalLessons = 0,
+                totalExams = 0
+            )
+            return TimetableWidgetData.empty(todayDay).copy(
+                hasSession = true,
+                hasTimetable = true,
+                todayDate = snapshot.date,
+                currentWeek = snapshot.prefs.semesterTeachingWeeks,
+                calendarMessage = "假期快乐",
+                isSemesterFinished = true,
+                isHolidayEgg = true,
+                isWinterHoliday = snapshot.isWinterHoliday,
+                styleContext = snapshot.prefs.toWidgetStyleContext(),
+                lessonTimeline = listOf(holidayEntry),
+                lessonInitialIndex = 0
+            )
+        }
+        if (snapshot.message == "假期快乐" || snapshot.message == "当前处于假期") {
+            val holidayEntry = LessonTimelineEntry.Holiday(
+                isWinterHoliday = snapshot.isWinterHoliday,
+                totalLessons = 0,
+                totalExams = 0
+            )
+            return TimetableWidgetData.empty(todayDay).copy(
+                hasSession = true,
+                hasTimetable = true,
+                todayDate = snapshot.date,
+                currentWeek = snapshot.prefs.semesterTeachingWeeks,
+                calendarMessage = "假期快乐",
+                isSemesterFinished = true,
+                isHolidayEgg = !snapshot.hasUpcomingExams,
+                isWinterHoliday = snapshot.isWinterHoliday,
+                styleContext = snapshot.prefs.toWidgetStyleContext(),
+                lessonTimeline = listOf(holidayEntry),
+                lessonInitialIndex = 0
+            )
+        }
         if (snapshot.message.isNotEmpty()) return TimetableWidgetData.empty(todayDay)
             .copy(styleContext = snapshot.prefs.toWidgetStyleContext())
         val prefs = snapshot.prefs
@@ -247,6 +279,35 @@ internal object TimetableWidgetLoader {
         val actualTodayRows = buildTodayRows(mergedCells, todayStyles, todayDay)
         val todayCells = actualTodayRows.flatMap { it.cells }.filter { it.activeInWeek }
         val displayDayRows = if (shiftDay) buildTodayRows(daySourceCells, dayStyles, dayTargetDay) else actualTodayRows
+
+        val firstWeekMonday = SchoolCalendar.semesterOn(snapshot.date)?.start
+            ?: TeachingWeek.mondayForWeek(
+                prefs.currentWeek,
+                prefs.currentWeekReferenceDate,
+                1,
+                maxWeeks = prefs.semesterTeachingWeeks
+            )
+        val lessonTimeline = LessonTimelineBuilder.build(
+            rawCells = timetable.cells,
+            overrides = overrides,
+            exams = exams,
+            semesterTeachingWeeks = prefs.semesterTeachingWeeks,
+            firstWeekMonday = firstWeekMonday,
+            weekForDate = prefs::teachingWeekOn,
+            today = snapshot.date,
+            isWinterHolidayOverride = advance.isWinterHoliday
+        )
+        val lessonInitialIndex = LessonTimelineBuilder.resolveInitialIndex(
+            entries = lessonTimeline,
+            today = snapshot.date,
+            now = now,
+            currentWeekFallback = week,
+            forceHoliday = advance.semesterCoursesFinished && !advance.hasUpcomingExams
+        )
+        val lessonColors = withContext(Dispatchers.Main) {
+            resolveLessonColors(lessonTimeline)
+        }
+
         return TimetableWidgetData(
             hasSession = true,
             hasTimetable = timetable.cells.isNotEmpty() || timetable.unarranged.isNotEmpty() || overrides.customCourses.isNotEmpty(),
@@ -268,7 +329,10 @@ internal object TimetableWidgetLoader {
             isSemesterFinished = advance.semesterCoursesFinished,
             isHolidayEgg = advance.semesterCoursesFinished && !advance.hasUpcomingExams,
             isWinterHoliday = advance.isWinterHoliday,
-            styleContext = prefs.toWidgetStyleContext()
+            styleContext = prefs.toWidgetStyleContext(),
+            lessonTimeline = lessonTimeline,
+            lessonInitialIndex = lessonInitialIndex,
+            lessonColors = lessonColors
         )
     }
 
@@ -344,6 +408,30 @@ internal object TimetableWidgetLoader {
                     subContentNight = dark.content.copy(alpha = 0.85f)
                 ),
                 isOngoing = ongoing
+            )
+        }
+    }
+
+    /** 为课视图时间线中的每节课程生成明暗双套配色。 */
+    private fun resolveLessonColors(
+        entries: List<LessonTimelineEntry>
+    ): Map<String, WidgetCardColors> {
+        val lessons = entries.filterIsInstance<LessonTimelineEntry.Lesson>()
+        if (lessons.isEmpty()) return emptyMap()
+        CourseColorPalette.register(lessons.map { colorKeyOf(it.cell) })
+        return lessons.associate { entry ->
+            val key = colorKeyOf(entry.cell)
+            val light = CourseColorPalette.cardColors(key = key, dark = false, muted = false)
+            val dark = CourseColorPalette.cardColors(key = key, dark = true, muted = false)
+            entry.stableKey to WidgetCardColors(
+                containerDay = light.container,
+                containerNight = dark.container,
+                contentDay = light.content,
+                contentNight = dark.content,
+                accentDay = light.accent,
+                accentNight = dark.accent,
+                subContentDay = light.content.copy(alpha = 0.85f),
+                subContentNight = dark.content.copy(alpha = 0.85f)
             )
         }
     }

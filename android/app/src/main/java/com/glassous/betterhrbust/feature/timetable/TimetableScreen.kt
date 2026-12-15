@@ -6,12 +6,20 @@ import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,17 +88,24 @@ import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.dockGlass
 import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.components.sheetInnerGlass
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.glassous.betterhrbust.core.util.LessonTemporalState
+import com.glassous.betterhrbust.core.util.LessonTimelineBuilder
+import com.glassous.betterhrbust.core.util.LessonTimelineEntry
 import com.glassous.betterhrbust.core.util.SchoolCalendar
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -140,7 +155,8 @@ private data class RescheduleDialogState(
 /** 课表展示形态。 */
 private enum class TimetableViewMode(val label: String) {
     WEEK("周"),
-    DAY("日")
+    DAY("日"),
+    LESSON("课")
 }
 
 /**
@@ -287,6 +303,85 @@ fun TimetableScreen(
     var selectedUnarrangedDetail by remember { mutableStateOf<UnarrangedCourse?>(null) }
 
     val isDayView = viewMode == TimetableViewMode.DAY
+    val isLessonView = viewMode == TimetableViewMode.LESSON
+
+    val lessonFirstWeekMonday = remember(prefs?.currentWeek, prefs?.currentWeekReferenceDate, maxTeachingWeek, today) {
+        SchoolCalendar.semesterOn(today)?.start
+            ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
+                prefs?.currentWeek ?: 1,
+                prefs?.currentWeekReferenceDate.orEmpty(),
+                1,
+                maxWeeks = maxTeachingWeek
+            )
+    }
+    val lessonEntries = remember(
+        timetableResult,
+        timetableOverrides,
+        exams,
+        currentCourses,
+        maxTeachingWeek,
+        lessonFirstWeekMonday,
+        prefs,
+        today,
+        debugMockMode
+    ) {
+        val raw = timetableResult?.cells.orEmpty()
+        if (timetableResult == null &&
+            debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY &&
+            debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY
+        ) {
+            emptyList()
+        } else {
+            LessonTimelineBuilder.build(
+                rawCells = raw,
+                overrides = timetableOverrides,
+                exams = exams,
+                currentCourses = currentCourses,
+                semesterTeachingWeeks = maxTeachingWeek,
+                firstWeekMonday = lessonFirstWeekMonday,
+                weekForDate = prefs?.let { p -> p::teachingWeekOn },
+                today = today,
+                isWinterHolidayOverride = scheduleAdvance.isWinterHoliday
+            )
+        }
+    }
+    val lessonInitialIndex = remember(lessonEntries, today, nowMinutes, currentWeek, debugMockMode, activeTeachingWeek, scheduleAdvance) {
+        val forceHoliday = (debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+            debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) ||
+            ((activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) && !scheduleAdvance.hasUpcomingExams)
+        LessonTimelineBuilder.resolveInitialIndex(
+            entries = lessonEntries,
+            today = today,
+            now = LocalTime.of((nowMinutes / 60).coerceIn(0, 23), (nowMinutes % 60).coerceIn(0, 59)),
+            currentWeekFallback = currentWeek,
+            forceHoliday = forceHoliday
+        )
+    }
+    var lessonIndex by remember { mutableIntStateOf(0) }
+    var lessonIndexAnchored by remember { mutableStateOf(false) }
+    val lessonDeckController = rememberLessonDeckController()
+
+    LaunchedEffect(lessonEntries.size, lessonInitialIndex, isLessonView) {
+        if (lessonEntries.isEmpty()) {
+            lessonIndex = 0
+            lessonIndexAnchored = false
+        } else if (!lessonIndexAnchored) {
+            lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
+            lessonIndexAnchored = true
+        } else if (lessonIndex > lessonEntries.lastIndex) {
+            lessonIndex = lessonEntries.lastIndex
+        }
+    }
+    LaunchedEffect(isLessonView) {
+        if (isLessonView) {
+            rescheduleMode = false
+            rescheduleSource = null
+            if (lessonEntries.isNotEmpty()) {
+                lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
+                lessonIndexAnchored = true
+            }
+        }
+    }
 
     // 分页器：横向翻页的唯一手势载体。视图切换时按当前选中项重建，两种页码映射互不干扰。
     val pagerState = key(viewMode) {
@@ -319,6 +414,7 @@ fun TimetableScreen(
 
     // 手势翻页 → 回写选中周次与星期（单向：只写状态，绝不反向驱动分页器，故不会干扰手势）
     LaunchedEffect(viewMode, pagerState) {
+        if (isLessonView) return@LaunchedEffect
         snapshotFlow { pagerState.currentPage }.collect { page ->
             val week = weekOfPage(viewMode, page)
             if (week != selectedWeek) selectedWeek = week
@@ -330,7 +426,7 @@ fun TimetableScreen(
     }
 
     LaunchedEffect(timetableResult != null, displayModeTouched, viewMode) {
-        if (autoAdvanceApplied || timetableResult == null || !displayModeTouched) return@LaunchedEffect
+        if (autoAdvanceApplied || timetableResult == null || !displayModeTouched || isLessonView) return@LaunchedEffect
         autoAdvanceApplied = true
         if (isDayView && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek != null) {
             val targetWeek = scheduleAdvance.tomorrowWeek!!
@@ -347,16 +443,19 @@ fun TimetableScreen(
 
     // 课程配色注册：必须早于首帧取色完成，避免颜色按遭遇顺序分配导致跳动，故用 remember 而非 LaunchedEffect；
     // register 的返回值（已注册主键）在此无需使用，仅用于承载 remember 的产出（lambda 不得返回 Unit）
-    remember(timetableResult, timetableOverrides) {
+    remember(timetableResult, timetableOverrides, exams) {
         val allCells = timetableResult?.cells.orEmpty() +
             timetableOverrides.customCourses.map { TimetableOverrides.customCourseToCell(it, SectionMode.COMBINE) }
         val cellKeys = allCells.map {
             CourseColorPalette.keyOf(it.courseName, it.courseSeq, it.courseId, it.id)
         }
+        val examKeys = exams.map {
+            CourseColorPalette.keyOf(it.courseName, "", it.courseId, null)
+        }
         val unarrangedKeys = timetableResult?.unarranged.orEmpty().map {
             CourseColorPalette.keyOf(it.courseName, it.courseSeq, it.courseId, null)
         }
-        CourseColorPalette.register(cellKeys + unarrangedKeys)
+        CourseColorPalette.register(cellKeys + examKeys + unarrangedKeys)
     }
 
     LaunchedEffect(sectionMode) {
@@ -566,7 +665,11 @@ fun TimetableScreen(
         // 点击组件只定位到今天；绝不沿用上一次浏览留下的分页位置。
         selectedWeek = currentWeek
         selectedDay = todayDay
-        pagerState.scrollToPage(pageOf(viewMode, currentWeek, todayDay, maxTeachingWeek))
+        if (isLessonView && lessonEntries.isNotEmpty()) {
+            lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
+        } else {
+            pagerState.scrollToPage(pageOf(viewMode, currentWeek, todayDay, maxTeachingWeek))
+        }
         // 只有校历完全无法确定当前学期时才联网同步周次；
         // 已知学期的寒暑假（weekOn 返回 null 但 semesterOn 命中）保留初始定位，
         // 绝不用网络兜底把视图从假期末周拉回第 1 周。
@@ -736,9 +839,24 @@ fun TimetableScreen(
     contentActions.onUnarrangedClick = { item -> selectedUnarrangedDetail = item }
     contentActions.onScheduleUnarranged = { item -> openQuickAddFromUnarranged(item) }
 
+    val lessonBackdrop = rememberLayerBackdrop()
+
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TimetableControlBar(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(lessonBackdrop)
+        ) {
+            AnimatedVisibility(
+                visible = !isLessonView,
+                enter = expandVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                ) + fadeIn(animationSpec = spring(stiffness = 460f)),
+                exit = shrinkVertically(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                ) + fadeOut(animationSpec = spring(stiffness = 520f))
+            ) {
+                TimetableControlBar(
                     viewMode = viewMode,
                     onViewModeChange = { mode ->
                         displayModeTouched = true
@@ -810,7 +928,40 @@ fun TimetableScreen(
                         else -> null
                     }
                 )
+            }
 
+            if (isLessonView) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val result = timetableResult
+                    val isHolidayMock = debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY
+                    when {
+                        result == null && !isHolidayMock && (isRefreshing || isSyncing || prefs == null) ->
+                            LoadingView(message = "正在加载课表...")
+                        result == null && !isHolidayMock -> EmptyView(
+                            title = "暂无课表数据",
+                            description = emptyReason.ifEmpty { "请切回周/日视图下拉刷新课表" }
+                        )
+                        lessonEntries.isEmpty() -> EmptyView(
+                            title = "本学期暂无排课",
+                            description = "可点击右上角「+」手动添加实验或自定义课程"
+                        )
+                        else -> TimetableLessonDeck(
+                            entries = lessonEntries,
+                            currentIndex = lessonIndex,
+                            onIndexChange = { lessonIndex = it },
+                            today = today,
+                            nowMinutes = nowMinutes,
+                            currentWeek = currentWeek,
+                            isDark = isDark,
+                            topSafeInset = LocalTopContentInset.current + 20.dp,
+                            bottomSafeInset = LocalBottomContentInset.current + 6.dp,
+                            controller = lessonDeckController,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            } else {
                 AppPullToRefreshBox(
                     isRefreshing = isRefreshing || isSyncing,
                     onRefresh = { refreshAll() },
@@ -904,13 +1055,67 @@ fun TimetableScreen(
                     }
                 }
             }
+        }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = LocalBottomContentInset.current + 12.dp)
+        val backToTargetLabel = remember(lessonEntries, lessonInitialIndex, today, nowMinutes, currentWeek) {
+            val target = lessonEntries.getOrNull(lessonInitialIndex)
+            when (target) {
+                is LessonTimelineEntry.Lesson -> {
+                    val state = LessonTimelineBuilder.temporalStateOf(
+                        lesson = target,
+                        today = today,
+                        now = LocalTime.of((nowMinutes / 60).coerceIn(0, 23), (nowMinutes % 60).coerceIn(0, 59)),
+                        currentWeekFallback = currentWeek
+                    )
+                    if (state == LessonTemporalState.ONGOING) "当前" else "下节课"
+                }
+                else -> "当前"
+            }
+        }
+
+        // 课视图右上角三行悬浮液态玻璃控制栏：平滑滑入并放大进出场
+        AnimatedVisibility(
+            visible = isLessonView,
+            enter = fadeIn(animationSpec = spring(stiffness = 380f)) +
+                slideInHorizontally(animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f)) { it / 3 } +
+                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f)) { -it / 3 } +
+                scaleIn(
+                    initialScale = 0.72f,
+                    transformOrigin = TransformOrigin(1f, 0f),
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 360f)
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = 460f)) +
+                slideOutHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)) { it / 3 } +
+                slideOutVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)) { -it / 3 } +
+                scaleOut(
+                    targetScale = 0.72f,
+                    transformOrigin = TransformOrigin(1f, 0f),
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+        ) {
+            LessonFloatingGlassTopBar(
+                backdrop = lessonBackdrop,
+                viewMode = viewMode,
+                onViewModeChange = { mode ->
+                    displayModeTouched = true
+                    viewMode = mode
+                    coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
+                },
+                onQuickAdd = { openQuickAdd() },
+                showBackToCurrent = lessonEntries.isNotEmpty() && lessonIndex != lessonInitialIndex,
+                backToCurrentLabel = backToTargetLabel,
+                onBackToCurrent = { lessonDeckController.animateToIndex(lessonInitialIndex) }
             )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = LocalBottomContentInset.current + 12.dp)
+        )
     }
 
     val currentDetail = selectedCourseDetail
@@ -1185,7 +1390,7 @@ private fun TimetableControlBar(
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val singleRowMinWidth = 98.dp + 271.dp * fontScale
+                val singleRowMinWidth = 98.dp + 304.dp * fontScale
                 val useTwoRow = maxWidth < singleRowMinWidth
 
                 if (useTwoRow) {
@@ -1949,6 +2154,133 @@ private fun ControlBarSubtitleLine(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
+}
+
+/**
+ * 课视图右上角两行悬浮液态玻璃控制栏：
+ * - 第一行：略微加大的「周 / 日 / 课」三按钮切换胶囊；
+ * - 第二行：滑离当前/下节课时在左侧平滑展开的动态「当前 / 下节课」胶囊 + 右侧圆形「+」新增按钮。
+ */
+@Composable
+private fun LessonFloatingGlassTopBar(
+    backdrop: Backdrop,
+    viewMode: TimetableViewMode,
+    onViewModeChange: (TimetableViewMode) -> Unit,
+    onQuickAdd: () -> Unit,
+    showBackToCurrent: Boolean,
+    backToCurrentLabel: String,
+    onBackToCurrent: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .padding(top = LocalTopContentInset.current + 10.dp, end = 16.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 第一行：略微加大的液态玻璃「周 / 日 / 课」三按钮切换
+        Row(
+            modifier = Modifier
+                .dockGlass(backdrop = backdrop, shape = { AppShapes.Pill })
+                .clip(AppShapes.Pill)
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            ViewModeOptions.forEach { (value, label) ->
+                val isSelected = value == viewMode
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    label = "lessonGlassToggleBg"
+                )
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(AppShapes.Pill)
+                        .background(bg)
+                        .clickable { onViewModeChange(value) }
+                        .padding(horizontal = 15.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 14.5.sp,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // 第二行：左侧动态「当前 / 下节课」胶囊 + 右侧圆形「+」按钮
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AnimatedVisibility(
+                visible = showBackToCurrent,
+                enter = fadeIn(animationSpec = spring(stiffness = 420f)) +
+                    scaleIn(
+                        initialScale = 0.84f,
+                        transformOrigin = TransformOrigin(1f, 0.5f),
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f)
+                    ) +
+                    expandHorizontally(
+                        expandFrom = Alignment.End,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f)
+                    ),
+                exit = fadeOut(animationSpec = spring(stiffness = 480f)) +
+                    scaleOut(
+                        targetScale = 0.84f,
+                        transformOrigin = TransformOrigin(1f, 0.5f),
+                        animationSpec = spring(stiffness = 460f)
+                    ) +
+                    shrinkHorizontally(
+                        shrinkTowards = Alignment.End,
+                        animationSpec = spring(stiffness = 460f)
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .dockGlass(backdrop = backdrop, shape = { AppShapes.Pill })
+                        .clip(AppShapes.Pill)
+                        .clickable(onClick = onBackToCurrent)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = backToCurrentLabel,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .dockGlass(backdrop = backdrop, shape = { CircleShape })
+                    .clip(CircleShape)
+                    .clickable(onClick = onQuickAdd),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "添加实验或课程",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
 }
 
 /** 轻量分段切换：MD3E 胶囊轨道 + 动画主色滑块。 */

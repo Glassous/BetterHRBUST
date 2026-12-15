@@ -664,3 +664,60 @@ private fun DrawScope.drawSummerSurfSprayForeground(t: Float, mascotBottomPx: Fl
     }
 }
 
+/**
+ * 供课视图末卡复用的概览页寒假/暑假专属动态风景背景（含天空、雪坡/海浪与专属吉祥物）。
+ */
+@Composable
+internal fun HolidayScenicBackdrop(
+    isWinterHoliday: Boolean,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val motionEnabled = LocalLiquidGlassEnabled.current
+    val clock = remember(isWinterHoliday) {
+        val today = java.time.LocalDate.now()
+        java.time.LocalDateTime.of(today, java.time.LocalTime.of(10, 30))
+    }
+    val spec = remember(clock, isWinterHoliday, isDark, motionEnabled) {
+        sceneFor(
+            clock = clock,
+            festival = null,
+            snowMode = com.glassous.betterhrbust.core.util.DebugWinterSnowMode.AUTO,
+            isDark = isDark,
+            motionEnabled = motionEnabled,
+            vacation = if (isWinterHoliday) VacationTheme.WINTER else VacationTheme.SUMMER
+        )
+    }
+    val colors = remember(spec) { sceneColors(spec) }
+    val time = remember { mutableFloatStateOf(0f) }
+    val progress = remember { mutableFloatStateOf(0f) }
+    val heightPx = remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(motionEnabled) {
+        if (!motionEnabled) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    time.floatValue += dt
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    ScenicLandscape(
+        spec = spec,
+        c = colors,
+        festival = null,
+        time = time,
+        progress = progress,
+        height = heightPx,
+        textHeight = 0,
+        inset = 16.dp,
+        modifier = modifier.onSizeChanged { heightPx.intValue = it.height }
+    )
+}
+
+

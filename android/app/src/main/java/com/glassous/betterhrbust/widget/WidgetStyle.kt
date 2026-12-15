@@ -4,7 +4,7 @@ import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.feature.dashboard.CoverKind
 import kotlin.math.max
 
-/** 4 种桌面课表小部件形态。 */
+/** 5 种桌面课表小部件形态。 */
 internal enum class WidgetKind(
     val key: String,
     val label: String,
@@ -14,6 +14,7 @@ internal enum class WidgetKind(
     WEEK("WEEK", "周视图（4×4）", "周视图", 1.0f),
     DAY_WIDE("DAY_WIDE", "日视图（4×4）", "日视图 4×4", 1.0f),
     DAY_NARROW("DAY_NARROW", "日视图（2×3）", "日视图 2×3", 0.68f),
+    LESSON("LESSON", "课视图（2×2 / 4×2）", "课视图", 2.0f),
     DUAL_DAY("DUAL_DAY", "双日课表", "双日课表", 1.38f);
 
     companion object {

@@ -344,6 +344,19 @@
             -->
         </receiver>
 
+        <!-- ================= 桌面课表小部件（课视图 2×2 / 4×2 自适应） ================= -->
+        <receiver
+            android:name=".widget.TimetableLessonWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_lesson_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/timetable_lesson_widget_info" />
+        </receiver>
+
         <!--
           小部件刷新触发：跨天 / 手动改时间 / 时区变化 / 开机。
           这些均为系统受保护广播，exported=false 亦能收到，避免被其它应用触发无谓刷新。

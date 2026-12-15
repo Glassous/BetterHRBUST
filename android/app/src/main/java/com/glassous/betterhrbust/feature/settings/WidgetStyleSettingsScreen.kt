@@ -91,6 +91,9 @@ import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.glassous.betterhrbust.core.util.LessonTemporalState
+import com.glassous.betterhrbust.core.util.LessonTimelineBuilder
+import com.glassous.betterhrbust.core.util.LessonTimelineEntry
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.feature.dashboard.CoverKind
 import com.glassous.betterhrbust.feature.timetable.CombineSlots
@@ -99,6 +102,7 @@ import com.glassous.betterhrbust.feature.timetable.DayShortNames
 import com.glassous.betterhrbust.widget.BlockTextLayout
 import com.glassous.betterhrbust.widget.TimetableDayNarrowWidget
 import com.glassous.betterhrbust.widget.TimetableDayWideWidget
+import com.glassous.betterhrbust.widget.TimetableLessonWidget
 import com.glassous.betterhrbust.widget.TimetableWeekWidget
 import com.glassous.betterhrbust.widget.TimetableWidgetData
 import com.glassous.betterhrbust.widget.TimetableWidgetLoader
@@ -493,6 +497,9 @@ fun WidgetStyleSettingsScreen(
                                 WidgetKind.DAY_NARROW -> Modifier
                                     .width(196.dp)
                                     .aspectRatio(0.68f)
+                                WidgetKind.LESSON -> Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(2.0f)
                                 WidgetKind.DUAL_DAY -> Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1.38f)
@@ -790,6 +797,12 @@ private fun RealWidgetReplicaPreview(
             WidgetKind.DAY_NARROW -> DayNarrowWidgetReplica(
                 data = glanceData,
                 size = previewSize,
+                palette = palette,
+                dark = dark,
+                strings = strings
+            )
+            WidgetKind.LESSON -> LessonWidgetReplica(
+                data = glanceData,
                 palette = palette,
                 dark = dark,
                 strings = strings
@@ -1859,6 +1872,223 @@ private fun ReplicaEmptyState(
 }
 
 @Composable
+private fun LessonWidgetReplica(
+    data: TimetableWidgetData?,
+    palette: WidgetPalette,
+    dark: Boolean,
+    strings: WidgetStrings
+) {
+    val panelColor = palette.resolveColor(palette.Panel, dark)
+    val onSurface = palette.resolveColor(palette.OnSurface, dark)
+    val onSurfaceVariant = palette.resolveColor(palette.OnSurfaceVariant, dark)
+    val primaryContainer = palette.resolveColor(palette.PrimaryContainer, dark)
+    val onPrimaryContainer = palette.resolveColor(palette.OnPrimaryContainer, dark)
+    val secondaryContainer = palette.resolveColor(palette.SecondaryContainer, dark)
+    val onSecondaryContainer = palette.resolveColor(palette.OnSecondaryContainer, dark)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+    ) {
+        if (data == null || !data.hasSession || !data.hasTimetable) {
+            ReplicaEmptyState(strings.noSessionTitle, strings.noSessionHint, palette, dark)
+            return
+        }
+        val timeline = data.lessonTimeline
+        if (timeline.isEmpty()) {
+            ReplicaEmptyState(strings.dayEmpty, "", palette, dark)
+            return
+        }
+        val idx = data.lessonInitialIndex.coerceIn(0, timeline.lastIndex)
+        val entry = timeline[idx]
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                when (entry) {
+                    is LessonTimelineEntry.Lesson -> {
+                        val cell = entry.cell
+                        val colors = data.lessonColors[entry.stableKey]
+                        val bg = colors?.let {
+                            val base = if (dark) it.containerNight else it.containerDay
+                            if (palette.isCoverActive) base.copy(alpha = 0.76f) else base
+                        } ?: panelColor
+                        val fg = colors?.let { if (dark) it.contentNight else it.contentDay } ?: onSurface
+                        val sub = colors?.let { if (dark) it.subContentNight else it.subContentDay } ?: onSurfaceVariant
+                        val state = LessonTimelineBuilder.temporalStateOf(
+                            entry, data.todayDate, data.updatedAt, data.currentWeek, data.todayDay
+                        )
+                        val stateLabel = when {
+                            state == LessonTemporalState.ONGOING -> if (cell.isExam) "考试中" else "正在上课"
+                            state == LessonTemporalState.UPCOMING && entry.date == data.todayDate -> if (cell.isExam) "今日考试" else "即将开始"
+                            state == LessonTemporalState.UPCOMING -> if (cell.isExam) "后续考试" else "下节课"
+                            else -> if (cell.isExam) "已考完" else "已结束"
+                        }
+                        val dayStr = DayNames.getOrElse((cell.day - 1).coerceIn(0, DayNames.lastIndex)) { "周一" }
+                        val dateStr = entry.date?.format(PreviewDateFormat)
+                        val metaDate = listOfNotNull("第${entry.week}周", dayStr, dateStr).joinToString(" · ")
+                        val timeStr = "${entry.startTime.format(PreviewTimeFormat)}-${entry.endTime.format(PreviewTimeFormat)}"
+                        val locTeacher = listOf(cell.location, cell.teacher).filter { it.isNotBlank() }.joinToString(" · ")
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(WidgetPanelCorner))
+                                .background(bg)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (state == LessonTemporalState.ONGOING) primaryContainer else fg.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stateLabel,
+                                        color = if (state == LessonTemporalState.ONGOING) onPrimaryContainer else fg,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = metaDate,
+                                    color = sub,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                text = cell.courseName,
+                                color = fg,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = timeStr,
+                                    color = fg,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                if (locTeacher.isNotBlank()) {
+                                    Text(
+                                        text = locTeacher,
+                                        color = sub,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is LessonTimelineEntry.Holiday -> {
+                        val mascotRes = if (entry.isWinterHoliday) R.drawable.holiday_winter else R.drawable.holiday_summer
+                        val title = if (entry.isWinterHoliday) "寒假快乐" else "暑假快乐"
+                        val subtitle = if (entry.isWinterHoliday) "期末快乐课 · 享受寒假" else "期末快乐课 · 享受暑假"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(WidgetPanelCorner))
+                                .background(panelColor)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(mascotRes),
+                                contentDescription = title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Column {
+                                Text(
+                                    text = title,
+                                    color = onSurface,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = subtitle,
+                                    color = onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .width(34.dp)
+                    .fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (idx > 0) secondaryContainer else panelColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "▲",
+                        color = if (idx > 0) onSecondaryContainer else onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (idx < timeline.lastIndex) secondaryContainer else panelColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "▼",
+                        color = if (idx < timeline.lastIndex) onSecondaryContainer else onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReplicaHolidayEgg(
     isWinter: Boolean,
     palette: WidgetPalette,
@@ -1937,6 +2167,7 @@ private suspend fun loadWidgetEntries(context: Context): List<WidgetEntry> {
     collectGlance(TimetableWeekWidget::class.java, "周视图（4×4）", WidgetKind.WEEK)
     collectGlance(TimetableDayWideWidget::class.java, "日视图（4×4）", WidgetKind.DAY_WIDE)
     collectGlance(TimetableDayNarrowWidget::class.java, "日视图（2×3）", WidgetKind.DAY_NARROW)
+    collectGlance(TimetableLessonWidget::class.java, "课视图（2×2 / 4×2）", WidgetKind.LESSON)
 
     val legacyIds = runCatching {
         manager.getAppWidgetIds(ComponentName(context, TimetableWidgetProvider::class.java))

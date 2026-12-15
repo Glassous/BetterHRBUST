@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  课视图课表小部件：支持桌面在 2×2 与 4×2 之间自由缩放自适应布局。
+  默认以 4×2 形态添加，拉窄至 2×2 自动切换为紧凑单课卡。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_lesson_description"
+    android:initialLayout="@layout/widget_loading"
+    android:maxResizeHeight="180dp"
+    android:maxResizeWidth="360dp"
+    android:minHeight="110dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="250dp"
+    android:previewLayout="@layout/widget_preview_lesson"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="43200000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />
