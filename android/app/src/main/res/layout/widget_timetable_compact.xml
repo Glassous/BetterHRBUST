@@ -1,8 +1,11 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_surface">
+    android:background="@drawable/widget_surface"
+    android:clipToOutline="true"
+    tools:targetApi="s">
     <ImageView
         android:id="@+id/widget_cover_image"
         android:layout_width="match_parent"

@@ -88,7 +88,13 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                         widgetKind = WidgetKind.DUAL_DAY,
                         aspectRatio = aspectRatio,
                         supportsCover = true,
-                        cornerRadiusFraction = 0.12f
+                        // API 31+ 由宿主与 @android:id/background 的 clipToOutline 按系统圆角统一裁切，
+                        // 避免位图预裁圆角与系统圆角不一致而在四角露出底板黑角；API 30 按 28dp 底板圆角裁切。
+                        cornerRadiusFraction = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            0f
+                        } else {
+                            (28f / minOf(width, height).coerceAtLeast(1)).coerceIn(0f, 0.25f)
+                        }
                     )
                 }.getOrNull()
                 val palette = resolvedStyle?.palette?.takeIf {
