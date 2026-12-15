@@ -187,6 +187,21 @@ func FormatHexColor(c ui.Color) string {
 	return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 }
 
+// ExtractMonetPaletteFromImage 从已解码图像中提取最多 5 个莫奈种子候选色。
+func ExtractMonetPaletteFromImage(img image.Image) []ui.Color {
+	if img == nil {
+		return []ui.Color{BrandSeedColor}
+	}
+	pal := tokens.PaletteFromImage(img, tokens.ExtractOptions{
+		Desired:  5,
+		Fallback: BrandSeedColor,
+	})
+	if len(pal) == 0 {
+		return []ui.Color{BrandSeedColor}
+	}
+	return pal
+}
+
 // ExtractMonetPaletteFromFile 从本地图片（PNG/JPEG/GIF/WebP）中提取最多 5 个莫奈种子候选色。
 func ExtractMonetPaletteFromFile(path string) ([]ui.Color, error) {
 	f, err := os.Open(path)
@@ -199,14 +214,7 @@ func ExtractMonetPaletteFromFile(path string) ([]ui.Color, error) {
 	if err != nil {
 		return nil, fmt.Errorf("不支持的图片格式或文件已损坏：%w", err)
 	}
-	pal := tokens.PaletteFromImage(img, tokens.ExtractOptions{
-		Desired:  5,
-		Fallback: BrandSeedColor,
-	})
-	if len(pal) == 0 {
-		return []ui.Color{BrandSeedColor}, nil
-	}
-	return pal, nil
+	return ExtractMonetPaletteFromImage(img), nil
 }
 
 // Android Shapes.kt 对齐的桌面圆角常量（DIP）。

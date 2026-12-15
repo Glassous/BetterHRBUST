@@ -130,6 +130,7 @@ type dashboardCoverBackup struct {
 	ColorSource       theme.ColorSource
 	SeedColor         ui.Color
 	ColorVariant      tokens.Variant
+	ExtractedPalette  []ui.Color
 }
 
 func (s *State) captureDashboardCoverBackup() {
@@ -149,6 +150,7 @@ func (s *State) captureDashboardCoverBackup() {
 		ColorSource:       s.ColorSource,
 		SeedColor:         s.SeedColor,
 		ColorVariant:      s.ColorVariant,
+		ExtractedPalette:  append([]ui.Color(nil), s.ExtractedPalette...),
 	}
 	if b.CoverFile != "" {
 		if path := s.DashboardCoverPath(); path != "" {
@@ -368,6 +370,7 @@ func (s *State) SetDashboardCoverFile(path string) error {
 	}
 
 	d := &s.Dashboard
+	wasEditorOpen := d.CoverEditorOpen
 	s.closeDashboardCoverPlayer()
 	d.MenuOpen = false
 	d.Layout.CoverFile = name
@@ -378,13 +381,16 @@ func (s *State) SetDashboardCoverFile(path string) error {
 	d.Layout.CoverOffsetY = 0
 	d.CoverBitmap = bmp
 	d.CoverImage = img
+	d.CoverTransparent = ImageHasTransparentPixels(img)
 	d.CoverLoadedFile = ""
 	d.CoverLoadedKind = ""
 	d.CoverDraftZoom = 1
 	d.CoverDraftOffsetX = 0
 	d.CoverDraftOffsetY = 0
 	d.CoverDraftExtra = float64(DashboardHeaderExtraClamp(d.Layout.HeaderExtraHeight))
-	d.CoverDraftMonet = d.Layout.CoverMonet
+	if !wasEditorOpen {
+		d.CoverDraftMonet = d.Layout.CoverMonet
+	}
 	d.CoverDraftPlayback = DashboardCoverPlaybackLoop
 	d.CoverEditorOpen = true
 	d.CoverDragActive = false
@@ -400,6 +406,10 @@ func (s *State) SetDashboardCoverFile(path string) error {
 		d.CoverLoadedKind = kind
 	}
 	s.EnsureDashboardCoverPlayer()
+	if d.CoverDraftMonet && kind != DashboardCoverKindVideo {
+		// 更换封面图片时立即依据新图重新提取并同步莫奈配色。
+		s.ApplyDashboardCoverMonet(true)
+	}
 	s.DashboardScroll.ScrollTo(0, 0, ui.Smooth)
 	return nil
 }
@@ -513,6 +523,7 @@ func (s *State) CancelDashboardCoverEditor() {
 	s.ColorSource = backup.ColorSource
 	s.SeedColor = backup.SeedColor
 	s.ColorVariant = backup.ColorVariant
+	s.ExtractedPalette = append([]ui.Color(nil), backup.ExtractedPalette...)
 	s.persistColorPreferences()
 
 	d.CoverBackup = nil
@@ -521,6 +532,7 @@ func (s *State) CancelDashboardCoverEditor() {
 	d.CoverLoadedKind = ""
 	d.CoverBitmap = nil
 	d.CoverImage = nil
+	d.CoverTransparent = false
 
 	d.CoverDraftZoom = d.Layout.CoverZoom
 	d.CoverDraftOffsetX = d.Layout.CoverOffsetX
@@ -545,12 +557,21 @@ func (s *State) SetDashboardCoverMonet(enabled bool) {
 // ApplyDashboardCoverMonet 应用/关闭封面莫奈取色开关。
 func (s *State) ApplyDashboardCoverMonet(enabled bool) {
 	if enabled {
+		if s.Dashboard.CoverImage != nil {
+			palette := theme.ExtractMonetPaletteFromImage(s.Dashboard.CoverImage)
+			if len(palette) > 0 {
+				s.ExtractedPalette = palette
+				s.SetSeedColor(palette[0])
+				return
+			}
+		}
 		path := s.DashboardCoverPath()
 		if path == "" {
 			s.Toast("请先选择封面")
 			return
 		}
 		if palette, err := theme.ExtractMonetPaletteFromFile(path); err == nil && len(palette) > 0 {
+			s.ExtractedPalette = palette
 			s.SetSeedColor(palette[0])
 			return
 		}
@@ -583,6 +604,7 @@ func (s *State) RestoreDefaultDashboardCover() {
 	d.Layout.CoverMonet = false
 	d.CoverBitmap = nil
 	d.CoverImage = nil
+	d.CoverTransparent = false
 	d.CoverLoadedFile = ""
 	d.CoverLoadedKind = ""
 	d.CoverDraftZoom = 1

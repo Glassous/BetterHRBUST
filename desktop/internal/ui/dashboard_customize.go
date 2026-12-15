@@ -206,17 +206,23 @@ func dashboardDockGlass(th *md3e.Theme, shape liquidglass.Shape) liquidglass.Gla
 // buildScenicCourseGlass 在有自定义封面时为课程预告区域叠加液态玻璃（对齐 Android CourseGlass）。
 func buildScenicCourseGlass(c *ui.Context, s *app.State, th *md3e.Theme) {
 	d := &s.Dashboard
-	frameW, frameH := d.HeaderWidth, d.HeaderHeight
-	if frameW <= 0 || frameH <= 0 {
-		w, _ := c.Size()
-		frameW = float32(w)
-		frameH = 420
+	var tint ui.Color
+	if d.CoverTransparent {
+		// 透明封面直接显示页面底色，课程区液态玻璃改用页面 Surface 轻柔雾化，不填充深色遮罩。
+		tint = th.Colors.Surface.Alpha(0.55)
+	} else {
+		frameW, frameH := d.HeaderWidth, d.HeaderHeight
+		if frameW <= 0 || frameH <= 0 {
+			w, _ := c.Size()
+			frameW = float32(w)
+			frameH = 420
+		}
+		base := s.CoverCourseBaseColor(frameW, frameH)
+		if base.A == 0 {
+			base = theme.ComputeSceneColors(s.DashboardSceneSpec()).Base
+		}
+		tint = app.CourseGlassTint(base)
 	}
-	base := s.CoverCourseBaseColor(frameW, frameH)
-	if base.A == 0 {
-		base = theme.ComputeSceneColors(s.DashboardSceneSpec()).Base
-	}
-	tint := app.CourseGlassTint(base)
 	glass := ui.Box(c.Key("dash-course-glass-background")).
 		Absolute().Left(0).Right(0).Top(-56).Bottom(0).ZIndex(0).IgnoreInput(true)
 	glass.Material(liquidglass.Glass{
@@ -866,8 +872,9 @@ func drawDashboardCoverHero(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, s *app.Sta
 }
 
 // drawDashboardCoverGradients 绘制封面上的可读性暗角与底部渐变（静态图与动态媒体共用）。
+// 透明封面不填充背景或深色遮罩，让页面底色直接透出。
 func drawDashboardCoverGradients(p *ui.Painter, r ui.Rect, s *app.State, ink theme.SceneColors) {
-	if r.W <= 0 || r.H <= 0 {
+	if r.W <= 0 || r.H <= 0 || s.Dashboard.CoverTransparent {
 		return
 	}
 	bottomBase := s.CoverCourseBaseColor(r.W, r.H)

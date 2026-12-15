@@ -279,6 +279,7 @@ type DashboardState struct {
 	CoverDraftPlayback string
 	CoverBitmap        *ui.Bitmap
 	CoverImage         image.Image
+	CoverTransparent   bool
 	CoverLoadedFile    string
 	CoverLoadedKind    string
 	CoverLoading       bool
@@ -993,6 +994,7 @@ func (s *State) EnsureDashboardCoverLoaded() {
 	if file == "" {
 		d.CoverBitmap = nil
 		d.CoverImage = nil
+		d.CoverTransparent = false
 		d.CoverLoadedFile = ""
 		d.CoverLoadedKind = ""
 		s.closeDashboardCoverPlayer()
@@ -1013,6 +1015,7 @@ func (s *State) EnsureDashboardCoverLoaded() {
 		s.closeDashboardCoverPlayer()
 		d.CoverBitmap = nil
 		d.CoverImage = nil
+		d.CoverTransparent = false
 		d.CoverLoadedFile = file
 		d.CoverLoadedKind = kind
 		return
@@ -1020,12 +1023,14 @@ func (s *State) EnsureDashboardCoverLoaded() {
 	if kind == DashboardCoverKindVideo {
 		d.CoverBitmap = nil
 		d.CoverImage = nil
+		d.CoverTransparent = false
 	} else {
 		bmp, berr := decodeCoverBitmap(data)
 		if berr != nil {
 			s.closeDashboardCoverPlayer()
 			d.CoverBitmap = nil
 			d.CoverImage = nil
+			d.CoverTransparent = false
 			d.CoverLoadedFile = file
 			d.CoverLoadedKind = kind
 			return
@@ -1036,10 +1041,37 @@ func (s *State) EnsureDashboardCoverLoaded() {
 		}
 		d.CoverBitmap = bmp
 		d.CoverImage = img
+		d.CoverTransparent = ImageHasTransparentPixels(img)
 	}
 	d.CoverLoadedFile = file
 	d.CoverLoadedKind = kind
 	s.EnsureDashboardCoverPlayer()
+}
+
+// ImageHasTransparentPixels 判断封面图像是否包含透明像素（用于透明静态图/动图保持页面底色）。
+func ImageHasTransparentPixels(img image.Image) bool {
+	if img == nil {
+		return false
+	}
+	if op, ok := img.(interface{ Opaque() bool }); ok && op.Opaque() {
+		return false
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return false
+	}
+	const grid = 32
+	for gy := 0; gy <= grid; gy++ {
+		y := b.Min.Y + gy*(h-1)/grid
+		for gx := 0; gx <= grid; gx++ {
+			x := b.Min.X + gx*(w-1)/grid
+			if _, _, _, a := img.At(x, y).RGBA(); a < 0xf800 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // CoverCourseBaseColor 按当前封面裁切参数采样画面下方区域，返回用于课程预告液态玻璃的基色。

@@ -1,12 +1,17 @@
 package app
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -213,5 +218,99 @@ func TestDashboardCoverMediaKindAndLimits(t *testing.T) {
 	}
 	if err := ValidateDashboardCoverFile(DashboardCoverKindStatic, DashboardCoverMaxVideoBytes*2); err != nil {
 		t.Fatalf("static should not be limited: %v", err)
+	}
+}
+
+func writeSolidPNG(t *testing.T, dir, name string, col color.RGBA) string {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 48, 36))
+	for y := 0; y < 36; y++ {
+		for x := 0; x < 48; x++ {
+			img.SetRGBA(x, y, col)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDashboardCoverMonetSyncOnReplaceAndToastClose(t *testing.T) {
+	dir := t.TempDir()
+	s := New(Options{
+		DataDir:    dir,
+		ConfigPath: filepath.Join(dir, "config.yaml"),
+		RunAsync:   func(fn func()) { fn() },
+	})
+	// 验证 Toast 默认启用关闭按钮。
+	s.Toast("通知关闭按钮检查")
+	if len(s.PendingToasts) != 1 || !s.PendingToasts[0].ShowClose {
+		t.Fatalf("expected Toast to set ShowClose=true, got %+v", s.PendingToasts)
+	}
+
+	// 验证透明图像检测。
+	transImg := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	if !ImageHasTransparentPixels(transImg) {
+		t.Fatal("expected transparent image to be detected")
+	}
+
+	// 1. 设置红色封面并开启莫奈取色。
+	redPath := writeSolidPNG(t, dir, "red.png", color.RGBA{R: 220, G: 40, B: 40, A: 255})
+	if err := s.SetDashboardCoverFile(redPath); err != nil {
+		t.Fatalf("set red cover: %v", err)
+	}
+	s.Dashboard.CoverDraftMonet = true
+	s.ApplyDashboardCoverMonet(true)
+	s.CommitDashboardCoverEditor()
+	seedRed := s.SeedColor
+	themeRed := s.CurrentTheme().Colors.Primary
+
+	// 2. 开启莫奈取色后更换为绿色封面：编辑态预览应立刻同步为绿色莫奈色。
+	greenPath := writeSolidPNG(t, dir, "green.png", color.RGBA{R: 30, G: 190, B: 85, A: 255})
+	if err := s.SetDashboardCoverFile(greenPath); err != nil {
+		t.Fatalf("replace with green cover: %v", err)
+	}
+	if !s.Dashboard.CoverDraftMonet {
+		t.Fatal("expected CoverDraftMonet to stay enabled when replacing cover")
+	}
+	seedGreen := s.SeedColor
+	if seedGreen == seedRed {
+		t.Fatalf("expected SeedColor to update immediately on cover replace, stayed %+v", seedGreen)
+	}
+	if len(s.ExtractedPalette) == 0 || s.ExtractedPalette[0] != seedGreen {
+		t.Fatalf("expected ExtractedPalette to sync with new cover seed %+v, got %+v", seedGreen, s.ExtractedPalette)
+	}
+	if s.CurrentTheme().Colors.Primary == themeRed {
+		t.Fatal("expected CurrentTheme primary color to update immediately after replacing cover")
+	}
+
+	// 3. 取消应完整回滚回红色封面及红色莫奈主题。
+	s.CancelDashboardCoverEditor()
+	if s.SeedColor != seedRed || s.CurrentTheme().Colors.Primary != themeRed {
+		t.Fatalf("expected Cancel to rollback Monet seed to %+v, got %+v", seedRed, s.SeedColor)
+	}
+
+	// 4. 在编辑态内先勾选莫奈开关再重选蓝色图片，同样应保留莫奈开关并即时同步为蓝色莫奈。
+	s.SetDashboardCoverMonet(false)
+	s.OpenDashboardCoverEditor()
+	s.Dashboard.CoverDraftMonet = true
+	s.ApplyDashboardCoverMonet(true)
+	bluePath := writeSolidPNG(t, dir, "blue.png", color.RGBA{R: 35, G: 110, B: 235, A: 255})
+	if err := s.SetDashboardCoverFile(bluePath); err != nil {
+		t.Fatalf("reselect blue cover in editor: %v", err)
+	}
+	if !s.Dashboard.CoverDraftMonet || s.ColorSource != theme.ColorSourceMonet || s.SeedColor == seedRed {
+		t.Fatalf("expected draft Monet to stay on and sync to blue seed, draft=%v source=%v seed=%+v",
+			s.Dashboard.CoverDraftMonet, s.ColorSource, s.SeedColor)
+	}
+	s.CommitDashboardCoverEditor()
+	if !s.Dashboard.Layout.CoverMonet || s.Config.UI.SeedColor != theme.FormatHexColor(s.SeedColor) {
+		t.Fatalf("expected committed CoverMonet & persisted SeedColor to match, layout=%v cfg=%q seed=%+v",
+			s.Dashboard.Layout.CoverMonet, s.Config.UI.SeedColor, s.SeedColor)
 	}
 }

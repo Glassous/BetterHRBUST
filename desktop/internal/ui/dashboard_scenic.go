@@ -67,6 +67,8 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 	s.EnsureDashboardCoverLoaded()
 	d := &s.Dashboard
 	hasCover := dashboardHasCover(s)
+	transparentCover := hasCover && d.CoverTransparent
+	heroInk := resolveScenicHeroInk(th, s, transparentCover)
 	coverBmp := d.CoverBitmap
 	editorOpen := d.CoverEditorOpen
 	spec := s.DashboardSceneSpec()
@@ -94,17 +96,14 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 		topBottomPad = 168
 	}
 
-	islandBg := ink.Base
-	if hasCover {
-		// 透明静态图或动图区域显示页面背景底色。
-		islandBg = th.Colors.Surface
-	}
 	island := ui.Column(c.Key("dash-scenic-island")).
 		FillWidth().
 		MinWidth(0).
 		Radius(theme.RadiusHero).
-		Clip().
-		Background(islandBg)
+		Clip()
+	if !hasCover {
+		island = island.Background(ink.Base)
+	}
 	isDynamicPlayer := hasCover && app.DashboardCoverIsDynamic(d.Layout.CoverKind) && d.CoverPlayer != nil
 	if editorOpen {
 		var islandRef ui.Handle
@@ -218,12 +217,12 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 									md3e.BodyText(c, festivalMeta.Subtitle, md3e.TextOptions{
 										Role:       tokens.BodyMedium,
 										Emphasized: true,
-										Color:      scenicMist,
+										Color:      heroInk.Sub,
 									})
 									md3e.HeadlineText(c, festivalMeta.Title, md3e.TextOptions{
 										Role:       tokens.HeadlineLarge,
 										Emphasized: true,
-										Color:      scenicWhite,
+										Color:      heroInk.Title,
 									})
 								} else {
 									name := strings.TrimSpace(summary.Profile.RealName)
@@ -234,12 +233,12 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 									md3e.BodyText(c, greet, md3e.TextOptions{
 										Role:       tokens.BodyMedium,
 										Emphasized: true,
-										Color:      scenicMist,
+										Color:      heroInk.Sub,
 									})
 									md3e.HeadlineText(c, "概览", md3e.TextOptions{
 										Role:       tokens.HeadlineLarge,
 										Emphasized: true,
-										Color:      scenicWhite,
+										Color:      heroInk.Title,
 									})
 								}
 
@@ -248,7 +247,7 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 									md3e.LabelText(c, dateText, md3e.TextOptions{
 										Role:        tokens.LabelLarge,
 										Emphasized:  true,
-										Color:       scenicMist,
+										Color:       heroInk.Sub,
 										TabularNums: true,
 									})
 									if summary.Semester.Label != nil {
@@ -259,8 +258,8 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 											weekText = *summary.Semester.Label + " · 假期"
 										}
 										theme.MetricPill(c, weekText, theme.MetricPillOptions{
-											ContainerColor: scenicWhite.Alpha(0.16),
-											ContentColor:   scenicWhite,
+											ContainerColor: heroInk.PillBg,
+											ContentColor:   heroInk.Title,
 											Icon:           symbols.CalendarToday.Draw,
 											TabularNums:    true,
 										})
@@ -355,8 +354,9 @@ func buildScenicCourseFooter(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	})
 }
 
-// buildScenicCourseFooterContent 在风景岛底部深色区域渲染今日/明日课程焦点或假期空态。
-func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, summary query.SummaryData) {
+// buildScenicCourseFooterContent 在风景岛底部区域渲染今日/明日课程焦点或假期空态。
+func buildScenicCourseFooterContent(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData) {
+	heroInk := resolveScenicHeroInk(th, s, dashboardHasCover(s) && s.Dashboard.CoverTransparent)
 	displayCourses := summary.TodayCourses
 	isTomorrowMode := false
 	var adv query.ScheduleAdvanceStatus
@@ -385,8 +385,8 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 					theme.OrganicIconBadge(c, symbols.CalendarToday.Draw, theme.OrganicIconBadgeOptions{
 						Shape:          theme.OrganicClover4Leaf,
 						Size:           44,
-						ContainerColor: scenicWhite.Alpha(0.14),
-						IconColor:      scenicWhite,
+						ContainerColor: heroInk.PillBgSoft,
+						IconColor:      heroInk.Title,
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
@@ -397,12 +397,12 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 							md3e.TitleText(c, title, md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
-								Color:      scenicWhite,
+								Color:      heroInk.Title,
 							})
 							if !isHolidayEgg {
 								theme.MetricPill(c, "今日课程焦点", theme.MetricPillOptions{
-									ContainerColor: scenicWhite.Alpha(0.14),
-									ContentColor:   scenicMist,
+									ContainerColor: heroInk.PillBgSoft,
+									ContentColor:   heroInk.Sub,
 									Radius:         theme.RadiusBentoTag,
 								})
 							}
@@ -421,16 +421,16 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 						}
 						md3e.BodyText(c, sub, md3e.TextOptions{
 							Role:  tokens.BodySmall,
-							Color: scenicMist,
+							Color: heroInk.Sub,
 						})
 					})
 				})
 
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if scenicActionPill(c, "dash-empty-classroom", "自习教室", symbols.Explore.Draw, false) {
+					if scenicActionPill(c, "dash-empty-classroom", "自习教室", symbols.Explore.Draw, false, heroInk) {
 						s.Navigate("classrooms")
 					}
-					if scenicActionPill(c, "dash-empty-timetable", "完整课表", symbols.CalendarToday.Draw, true) {
+					if scenicActionPill(c, "dash-empty-timetable", "完整课表", symbols.CalendarToday.Draw, true, heroInk) {
 						s.Navigate("timetable")
 					}
 				})
@@ -440,8 +440,8 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 
 	first := displayCourses[0]
 	ckey := academic.CourseKeyOfCell(first)
-	// 深色风景底上采用暗色模式的课程高亮强调色，确保清晰醒目。
-	cc := s.Palette.CardColors(ckey, true, false)
+	// 非透明封面统一落在深色风景/玻璃底上，透明封面跟随页面明暗主题色板。
+	cc := s.Palette.CardColors(ckey, heroInk.CourseDark, false)
 	slotText := academic.CombineSlotTime(first.SectionIndex)
 	if first.CustomTime != "" {
 		slotText = first.CustomTime
@@ -456,7 +456,7 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 		FocusRing(false).
 		Label("今日课程焦点，点击进入课程表")
 	if courseBtn.Hovered() {
-		courseBtn.Background(scenicWhite.Alpha(0.05))
+		courseBtn.Background(heroInk.HoverBg)
 	}
 	courseBtn.Children(func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
@@ -471,31 +471,31 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 					md3e.LabelText(c, leadLabel, md3e.TextOptions{
 						Role:       tokens.LabelLarge,
 						Emphasized: true,
-						Color:      scenicWhite,
+						Color:      heroInk.Title,
 					})
 					if slotText != "" {
 						theme.MetricPill(c, slotText, theme.MetricPillOptions{
-							ContainerColor: scenicWhite.Alpha(0.13),
-							ContentColor:   scenicWhite,
+							ContainerColor: heroInk.PillBgSoft,
+							ContentColor:   heroInk.Title,
 							Icon:           symbols.Schedule.Draw,
 							TabularNums:    true,
 						})
 					}
 					if first.Category == "lab" {
 						theme.MetricPill(c, "实验", theme.MetricPillOptions{
-							ContainerColor: scenicWhite.Alpha(0.18),
-							ContentColor:   scenicWhite,
+							ContainerColor: heroInk.PillBgStrong,
+							ContentColor:   heroInk.Title,
 						})
 					} else if first.IsCustom {
 						theme.MetricPill(c, "自定", theme.MetricPillOptions{
-							ContainerColor: scenicWhite.Alpha(0.18),
-							ContentColor:   scenicWhite,
+							ContainerColor: heroInk.PillBgStrong,
+							ContentColor:   heroInk.Title,
 						})
 					}
 					if first.IsRescheduled {
 						theme.MetricPill(c, "调课", theme.MetricPillOptions{
-							ContainerColor: ui.Hex("#FCD34D").Alpha(0.24),
-							ContentColor:   ui.Hex("#FEF08A"),
+							ContainerColor: heroInk.ReschedBg,
+							ContentColor:   heroInk.ReschedFg,
 						})
 					}
 				})
@@ -509,11 +509,11 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 					}
 					md3e.LabelText(c, focusLabel, md3e.TextOptions{
 						Role:  tokens.LabelSmall,
-						Color: scenicFaint,
+						Color: heroInk.Faint,
 					})
 					theme.MetricPill(c, countText, theme.MetricPillOptions{
-						ContainerColor: scenicWhite.Alpha(0.15),
-						ContentColor:   scenicWhite,
+						ContainerColor: heroInk.PillBgSoft,
+						ContentColor:   heroInk.Title,
 						TabularNums:    true,
 					})
 				})
@@ -527,12 +527,12 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 						md3e.HeadlineText(c, first.CourseName, md3e.TextOptions{
 							Role:       tokens.HeadlineSmall,
 							Emphasized: true,
-							Color:      scenicWhite,
+							Color:      heroInk.Title,
 							MaxLines:   2,
 						})
 					})
 					ui.Box(c).Size(18, 18).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-						symbols.ChevronRight.Draw(p, r, scenicMist)
+						symbols.ChevronRight.Draw(p, r, heroInk.Sub)
 					})
 				})
 
@@ -540,30 +540,30 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 					if first.Location != "" {
 						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(15, 15).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-								symbols.NearMe.Draw(p, r, scenicMist)
+								symbols.NearMe.Draw(p, r, heroInk.Sub)
 							})
 							md3e.BodyText(c, first.Location, md3e.TextOptions{
 								Role:       tokens.BodyMedium,
 								Emphasized: true,
-								Color:      scenicMist,
+								Color:      heroInk.Sub,
 							})
 						})
 					}
 					if first.Teacher != "" {
 						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(15, 15).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-								symbols.Person.Draw(p, r, scenicMist)
+								symbols.Person.Draw(p, r, heroInk.Sub)
 							})
 							md3e.BodyText(c, first.Teacher, md3e.TextOptions{
 								Role:  tokens.BodyMedium,
-								Color: scenicMist,
+								Color: heroInk.Sub,
 							})
 						})
 					}
 					if first.Weeks != "" {
 						md3e.LabelText(c, first.Weeks, md3e.TextOptions{
 							Role:        tokens.LabelMedium,
-							Color:       scenicFaint,
+							Color:       heroInk.Faint,
 							TabularNums: true,
 						})
 					}
@@ -572,7 +572,7 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 
 			// 后续最多 2 节紧凑预告
 			if len(displayCourses) > 1 {
-				ui.Box(c).FillWidth().Height(1).Background(scenicWhite.Alpha(0.14))
+				ui.Box(c).FillWidth().Height(1).Background(heroInk.Divider)
 				ui.Column(c).FillWidth().Gap(6).Children(func() {
 					limit := min(len(displayCourses), 3)
 					for i := 1; i < limit; i++ {
@@ -594,20 +594,20 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 									md3e.LabelText(c, laterSlot, md3e.TextOptions{
 										Role:        tokens.LabelMedium,
 										Emphasized:  true,
-										Color:       scenicMist,
+										Color:       heroInk.Sub,
 										TabularNums: true,
 									})
 									md3e.BodyText(c, later.CourseName, md3e.TextOptions{
 										Role:       tokens.BodyMedium,
 										Emphasized: true,
-										Color:      scenicWhite,
+										Color:      heroInk.Title,
 										MaxLines:   1,
 									})
 								})
 								if later.Location != "" {
 									md3e.LabelText(c, later.Location, md3e.TextOptions{
 										Role:     tokens.LabelSmall,
-										Color:    scenicMist,
+										Color:    heroInk.Sub,
 										MaxLines: 1,
 									})
 								}
@@ -616,7 +616,7 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 					if len(displayCourses) > 3 {
 						md3e.LabelText(c, fmt.Sprintf("还有 %d 节课程 · 点击查看完整课表", len(displayCourses)-3), md3e.TextOptions{
 							Role:  tokens.LabelSmall,
-							Color: scenicFaint,
+							Color: heroInk.Faint,
 						})
 					}
 				})
@@ -628,12 +628,73 @@ func buildScenicCourseFooterContent(c *ui.Context, s *app.State, _ *md3e.Theme, 
 	}
 }
 
-func scenicActionPill(c *ui.Context, key, label string, icon md3e.IconDraw, primary bool) bool {
-	bg := scenicWhite.Alpha(0.12)
-	border := scenicWhite.Alpha(0.28)
+type scenicHeroInk struct {
+	Title        ui.Color
+	Sub          ui.Color
+	Faint        ui.Color
+	PillBg       ui.Color
+	PillBgSoft   ui.Color
+	PillBgStrong ui.Color
+	Divider      ui.Color
+	HoverBg      ui.Color
+	Border       ui.Color
+	ActionBg     ui.Color
+	ActionPrimBg ui.Color
+	ActionPrimFg ui.Color
+	ReschedBg    ui.Color
+	ReschedFg    ui.Color
+	CourseDark   bool
+}
+
+func resolveScenicHeroInk(th *md3e.Theme, s *app.State, transparentCover bool) scenicHeroInk {
+	if !transparentCover {
+		return scenicHeroInk{
+			Title:        scenicWhite,
+			Sub:          scenicMist,
+			Faint:        scenicFaint,
+			PillBg:       scenicWhite.Alpha(0.16),
+			PillBgSoft:   scenicWhite.Alpha(0.14),
+			PillBgStrong: scenicWhite.Alpha(0.18),
+			Divider:      scenicWhite.Alpha(0.14),
+			HoverBg:      scenicWhite.Alpha(0.05),
+			Border:       scenicWhite.Alpha(0.28),
+			ActionBg:     scenicWhite.Alpha(0.12),
+			ActionPrimBg: scenicWhite.Alpha(0.22),
+			ActionPrimFg: scenicWhite,
+			ReschedBg:    ui.Hex("#FCD34D").Alpha(0.24),
+			ReschedFg:    ui.Hex("#FEF08A"),
+			CourseDark:   true,
+		}
+	}
+	cs := th.Colors
+	warnPal, _ := theme.HarmonizedWarningColors(s.SeedColor, th.Dark)
+	return scenicHeroInk{
+		Title:        cs.OnSurface,
+		Sub:          cs.OnSurfaceVariant,
+		Faint:        cs.OnSurfaceVariant.Alpha(0.78),
+		PillBg:       cs.SurfaceContainerHigh.Alpha(0.78),
+		PillBgSoft:   cs.SurfaceContainerHigh.Alpha(0.72),
+		PillBgStrong: cs.SecondaryContainer.Alpha(0.82),
+		Divider:      cs.OutlineVariant.Alpha(0.55),
+		HoverBg:      cs.OnSurface.Alpha(0.05),
+		Border:       cs.OutlineVariant.Alpha(0.55),
+		ActionBg:     cs.SurfaceContainerHigh.Alpha(0.72),
+		ActionPrimBg: cs.PrimaryContainer.Alpha(0.88),
+		ActionPrimFg: cs.OnPrimaryContainer,
+		ReschedBg:    warnPal.Container,
+		ReschedFg:    warnPal.Content,
+		CourseDark:   th.Dark,
+	}
+}
+
+func scenicActionPill(c *ui.Context, key, label string, icon md3e.IconDraw, primary bool, heroInk scenicHeroInk) bool {
+	bg := heroInk.ActionBg
+	border := heroInk.Border
+	fg := heroInk.Title
 	if primary {
-		bg = scenicWhite.Alpha(0.22)
-		border = scenicWhite.Alpha(0.36)
+		bg = heroInk.ActionPrimBg
+		border = heroInk.Border
+		fg = heroInk.ActionPrimFg
 	}
 	btn := ui.ButtonBase(c.Key(key)).
 		Radius(theme.RadiusPill).
@@ -642,19 +703,19 @@ func scenicActionPill(c *ui.Context, key, label string, icon md3e.IconDraw, prim
 		Border(1, border).
 		Label(label)
 	if btn.Hovered() {
-		btn.Background(scenicWhite.Alpha(0.28))
+		btn.Background(heroInk.PillBgStrong)
 	}
 	btn.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if icon != nil {
 				ui.Box(c).Size(15, 15).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-					icon(p, r, scenicWhite)
+					icon(p, r, fg)
 				})
 			}
 			md3e.LabelText(c, label, md3e.TextOptions{
 				Role:       tokens.LabelLarge,
 				Emphasized: true,
-				Color:      scenicWhite,
+				Color:      fg,
 			})
 		})
 	})

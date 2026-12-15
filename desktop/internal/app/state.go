@@ -629,7 +629,16 @@ func (s *State) CurrentTheme() *md3e.Theme {
 	return s.cachedTheme
 }
 
+func (s *State) syncThemeAndInvalidate() {
+	s.cachedTheme = nil
+	s.SyncWindowTheme(s.CurrentTheme())
+	if s.Services != (ui.Services{}) {
+		s.Services.Invalidate()
+	}
+}
+
 func (s *State) persistColorPreferences() {
+	s.syncThemeAndInvalidate()
 	src := theme.NormalizeColorSource(string(s.ColorSource))
 	if src == theme.ColorSourceBrand {
 		s.Config.UI.ColorSource = ""
@@ -862,8 +871,9 @@ func (s *State) Toast(msg string) {
 		return
 	}
 	s.PendingToasts = append(s.PendingToasts, md3e.SnackbarOptions{
-		Message:  msg,
-		Duration: 3500 * time.Millisecond,
+		Message:   msg,
+		ShowClose: true,
+		Duration:  3500 * time.Millisecond,
 	})
 }
 

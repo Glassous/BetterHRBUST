@@ -467,6 +467,7 @@ func buildGlobalOverlays(c *ui.Context, s *app.State) {
 
 	// Toast 队列
 	for _, msg := range s.PendingToasts {
+		msg.ShowClose = true
 		md3e.PostSnackbar(c, msg)
 	}
 	s.PendingToasts = s.PendingToasts[:0]

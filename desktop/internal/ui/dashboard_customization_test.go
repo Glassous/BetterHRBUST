@@ -986,7 +986,7 @@ func TestDashboardCoverRoundedCornersMenuCourseOverlayTransparentAndMedia(t *tes
 	s.Navigate("dashboard")
 	tt.Frame()
 
-	// 7. 透明图片应显示页面底色 cs.Surface（而非风景画暗底色 ink.Base）。
+	// 7. 透明图片不填充背景与深色暗角，左侧与右上透明区域均直接显示页面底色 cs.Surface。
 	transPath := filepath.Join(s.DataDir, "transparent-cover.png")
 	if err := os.WriteFile(transPath, dashboardTransparentPNG(t), 0o600); err != nil {
 		t.Fatal(err)
@@ -996,12 +996,18 @@ func TestDashboardCoverRoundedCornersMenuCourseOverlayTransparentAndMedia(t *tes
 	}
 	s.CommitDashboardCoverEditor()
 	tt.Frame()
+	if !s.Dashboard.CoverTransparent {
+		t.Fatal("expected CoverTransparent=true for transparent PNG cover")
+	}
 	imgTrans := tt.Image()
-	// 采样封面右上空闲透明区域（避开左侧暗角渐变与右上角按钮）。
 	sampleX := int(islandRight) - 140
 	sampleY := int(islandTop) + 80
 	tr, tg, tb, _ := imgTrans.At(sampleX, sampleY).RGBA()
-	assertColorClose(t, "transparent cover shows page surface", uint8(tr>>8), uint8(tg>>8), uint8(tb>>8), pageBg)
+	assertColorClose(t, "transparent cover top-right shows page surface", uint8(tr>>8), uint8(tg>>8), uint8(tb>>8), pageBg)
+	leftEmptyX := int(islandRight-s.Dashboard.HeaderWidth) + 40
+	leftEmptyY := int(islandTop) + 180
+	lr, lg, lb, _ := imgTrans.At(leftEmptyX, leftEmptyY).RGBA()
+	assertColorClose(t, "transparent cover left region shows page surface without dark gradient", uint8(lr>>8), uint8(lg>>8), uint8(lb>>8), pageBg)
 
 	// 6. 动图播完停止停留在最后一帧（绿色），切回循环播放重新播放。
 	s.Clock.MinuteOfDay = 21 * 60
@@ -1036,5 +1042,79 @@ func TestDashboardCoverRoundedCornersMenuCourseOverlayTransparentAndMedia(t *tes
 	if s.Dashboard.CoverPlayer.Ended() || !s.Dashboard.CoverPlayer.Loop() || !s.Dashboard.CoverPlayer.Playing() {
 		t.Fatalf("switching from ended once to loop should restart playback: loop=%v ended=%v playing=%v",
 			s.Dashboard.CoverPlayer.Loop(), s.Dashboard.CoverPlayer.Ended(), s.Dashboard.CoverPlayer.Playing())
+	}
+}
+
+func dashboardTransparentGIF(t *testing.T) []byte {
+	t.Helper()
+	pal := color.Palette{
+		color.RGBA{R: 0, G: 0, B: 0, A: 0},       // 0: 透明
+		color.RGBA{R: 60, G: 130, B: 240, A: 255}, // 1: 蓝色局部装饰
+	}
+	frame1 := image.NewPaletted(image.Rect(0, 0, 32, 24), pal)
+	frame2 := image.NewPaletted(image.Rect(0, 0, 32, 24), pal)
+	frame1.SetColorIndex(16, 12, 1)
+	frame2.SetColorIndex(17, 12, 1)
+	var buf bytes.Buffer
+	err := gif.EncodeAll(&buf, &gif.GIF{
+		Image:     []*image.Paletted{frame1, frame2},
+		Delay:     []int{10, 10},
+		LoopCount: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestTransparentAnimatedCoverAndToastCloseButton(t *testing.T) {
+	s := newFixture(t, true, true)
+	gifPath := filepath.Join(s.DataDir, "transparent-cover.gif")
+	if err := os.WriteFile(gifPath, dashboardTransparentGIF(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDashboardCoverFile(gifPath); err != nil {
+		t.Fatalf("set transparent gif cover: %v", err)
+	}
+	s.CommitDashboardCoverEditor()
+	if !s.Dashboard.CoverTransparent {
+		t.Fatal("expected CoverTransparent=true for transparent GIF cover")
+	}
+	// 清空编辑保存自带的提示，单独验证单条 Toast 与关闭按钮。
+	s.PendingToasts = nil
+
+	tt := ui.NewTester(BuildView(s), 1200, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	pageBg := s.CurrentTheme().Colors.Surface
+	islandRight := float32(1200 - 24)
+	islandTop := float32(20 + 42)
+	img := tt.Image()
+	leftX := int(islandRight-s.Dashboard.HeaderWidth) + 40
+	leftY := int(islandTop) + 180
+	lr, lg, lb, _ := img.At(leftX, leftY).RGBA()
+	assertColorClose(t, "transparent gif cover directly shows page surface", uint8(lr>>8), uint8(lg>>8), uint8(lb>>8), pageBg)
+
+	// 测试右下角 Toast 通知带关闭按钮，且点击后可立即关闭。
+	s.Toast("保存成功通知测试")
+	tt.Frame()
+	if !tt.HasText("保存成功通知测试") {
+		t.Fatalf("expected toast message to render, texts=%v", tt.Texts())
+	}
+	closeInfo, okClose := tt.Access("Close")
+	if !okClose {
+		t.Fatal("expected Close button on bottom-right toast notification")
+	}
+	if closeInfo.Bounds.X < 800 || closeInfo.Bounds.Y < 700 {
+		t.Fatalf("expected Close button in bottom-right corner, got %+v", closeInfo.Bounds)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("click toast Close button: %v", err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if tt.HasText("保存成功通知测试") {
+		t.Fatal("expected toast notification to dismiss after clicking Close button")
 	}
 }
