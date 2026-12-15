@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.glassous.betterhrbust.core.ui.theme.LocalMonetEnabled
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -114,7 +115,9 @@ fun LiquidGlassSwitch(
         label = "switchPress",
     )
 
-    val checkedTrackColor = if (isDark) {
+    val checkedTrackColor = if (isDark && LocalMonetEnabled.current) {
+        MaterialTheme.colorScheme.inversePrimary
+    } else if (isDark) {
         LiquidGlassSwitchDefaults.DarkCheckedIndigo
     } else {
         MaterialTheme.colorScheme.primary

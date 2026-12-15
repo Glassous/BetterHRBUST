@@ -5,6 +5,10 @@ import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.LocalGuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import kotlin.coroutines.coroutineContext
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +140,8 @@ fun DashboardScreen(
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     isSelected: Boolean = true,
-    resetRequest: Int = 0
+    resetRequest: Int = 0,
+    onCoverEditing: (Boolean) -> Unit = {}
 ) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
@@ -312,7 +317,7 @@ fun DashboardScreen(
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val observation = rememberHarbinObservation(isSelected && LocalLiquidGlassEnabled.current).value
+    val observation = rememberHarbinObservation(prefs?.coverFile == null && isSelected && LocalLiquidGlassEnabled.current).value
     val visualTime = observation.localTime
     val greeting = remember(visualTime.hour) {
         when (visualTime.hour) {
@@ -377,14 +382,32 @@ fun DashboardScreen(
             }
         }
     }
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val controls = remember { CoverControls() }
+    val store = remember { DashboardCoverStore(app, prefsManager) }
+    val backdrop = rememberLayerBackdrop()
+    LoadCoverPhoto(prefs?.coverFile, store, controls)
+    val pending = controls.pending
+    val frame = controls.frame
+    val editor = remember(pending, frame) {
+        if (pending != null && frame.width > 0 && frame.height > 0) CoverEditor(pending, frame) else null
+    }
+    LaunchedEffect(editor != null, isSelected) {
+        onCoverEditing(editor != null && isSelected)
+        if (editor != null && isSelected) gridState.scrollToItem(0)
+        if (!isSelected) controls.pending = null
+    }
+    DashboardSurface(
+        modifier.fillMaxSize().onGloballyPositioned { controls.root = it.positionInRoot() },
+        editor, controls.previewMonet
+    ) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
         ) {
             LazyVerticalStaggeredGrid(
                 state = gridState,
+                userScrollEnabled = editor == null,
                 columns = gridCells,
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -399,7 +422,7 @@ fun DashboardScreen(
                         DashboardScenicHeader(
                             clock = visualTime, festival = activeFestival, greeting = greeting,
                             gridState = gridState, isSelected = isSelected, spec = scene,
-                            isSyncing = isSyncing, onSync = { refreshAll(fromPullDown = false) },
+                            cover = pending ?: controls.photo, editor = editor, controls = controls,
                             onOpen = openTimetableFromHero
                         ) {
                             DashboardCourseContent(
@@ -579,6 +602,11 @@ fun DashboardScreen(
                 }
             }
         }
+
+        DashboardCoverActions(
+            controls, backdrop, store, editor, prefs, prefsManager, isSelected, isSyncing,
+            onSync = { refreshAll(fromPullDown = false) }
+        )
 
         // 通知详情 FloatingBottomSheet
         val selectedNotice = activeNotice

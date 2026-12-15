@@ -55,6 +55,9 @@ data class AppPreferences(
     val navigationDockCollapsed: Boolean = false,
     /** 节能模式（默认关闭；开启后禁用液态玻璃与半透明效果，全部回退为完全不透明材质） */
     val powerSavingMode: Boolean = false,
+    val coverFile: String? = null,
+    val coverSeed: Int? = null,
+    val monetEnabled: Boolean = false,
     /** 上课提示：课前 20 分钟提醒课程与教室，默认开启；全设备生效，小米呈现为超级岛，其余为实况 / 普通通知 */
     val classIslandReminder: Boolean = true,
     /** 「记住密码」保存的凭证（`学号\n混淆后的密码`），为空表示未保存 */
@@ -112,6 +115,9 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         private val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         private val KEY_NAVIGATION_DOCK_COLLAPSED = booleanPreferencesKey("navigation_dock_collapsed")
+        private val KEY_COVER = stringPreferencesKey("dashboard_cover")
+        private val KEY_SEED = intPreferencesKey("dashboard_cover_seed")
+        private val KEY_MONET = booleanPreferencesKey("dashboard_monet")
         private val KEY_POWER_SAVING_MODE = booleanPreferencesKey("power_saving_mode")
         private val KEY_CLASS_ISLAND_REMINDER = booleanPreferencesKey("class_island_reminder")
         /**
@@ -174,6 +180,9 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             lastUpdateCheckAt = prefs[KEY_LAST_UPDATE_CHECK_AT] ?: 0L,
             ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: "",
             navigationDockCollapsed = prefs[KEY_NAVIGATION_DOCK_COLLAPSED] ?: false,
+            coverFile = prefs[KEY_COVER],
+            coverSeed = prefs[KEY_SEED],
+            monetEnabled = prefs[KEY_MONET] ?: false,
             powerSavingMode = prefs[KEY_POWER_SAVING_MODE] ?: false,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
             savedCredential = prefs[KEY_SAVED_CREDENTIAL] ?: "",
@@ -471,6 +480,32 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     suspend fun setOfflineMode(enabled: Boolean) {
         store.edit { prefs ->
             prefs[KEY_OFFLINE_MODE] = enabled
+        }
+    }
+
+    suspend fun replaceCover(file: String, seed: Int, monet: Boolean): String? {
+        var previous: String? = null
+        store.edit {
+            previous = it[KEY_COVER]
+            it[KEY_COVER] = file
+            it[KEY_SEED] = seed
+            it[KEY_MONET] = monet
+        }
+        return previous
+    }
+
+    suspend fun setMonetEnabled(enabled: Boolean) {
+        store.edit { if (it[KEY_COVER] != null) it[KEY_MONET] = enabled }
+    }
+
+    suspend fun clearCover(file: String) {
+        store.edit {
+            // An earlier failed decode must never clear a newer selection.
+            if (it[KEY_COVER] == file) {
+                it.remove(KEY_COVER)
+                it.remove(KEY_SEED)
+                it.remove(KEY_MONET)
+            }
         }
     }
 

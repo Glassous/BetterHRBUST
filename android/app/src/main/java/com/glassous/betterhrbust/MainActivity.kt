@@ -240,7 +240,10 @@ class MainActivity : ComponentActivity() {
             }
 
             val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
-            BetterHRBUSTTheme(darkTheme = useDarkTheme) {
+            BetterHRBUSTTheme(
+                darkTheme = useDarkTheme,
+                coverSeed = prefs?.takeIf { it.monetEnabled && it.coverFile != null }?.coverSeed
+            ) {
                 val rootBackdrop = rememberLayerBackdrop()
                 val sheetHostState = rememberFloatingBottomSheetHostState()
 
@@ -1882,6 +1885,7 @@ internal fun MainPagerScreen(
         .navigationDockStartPadding(dockCollapseState)
 
     val dockBackdrop = rememberLayerBackdrop()
+    var editingCover by remember { mutableStateOf(false) }
 
     Box(modifier = containerModifier) {
         HorizontalPager(
@@ -1907,6 +1911,7 @@ internal fun MainPagerScreen(
                         isSelected = pagerState.currentPage == 0,
                         onNavigate = onDashboardNavigate,
                         onOpenTimetableWeek = onOpenTimetableWeek,
+                        onCoverEditing = { editingCover = it },
                         resetRequest = resetDashboard
                     )
                     1 -> TimetableScreen(
@@ -1941,7 +1946,7 @@ internal fun MainPagerScreen(
         }
 
         CompositionLocalProvider(LocalRootBackdrop provides dockBackdrop) {
-            NavigationDock(
+            if (!editingCover || currentTab != 0) NavigationDock(
                 destinations = dockDestinations,
                 selectedIndex = currentTab,
                 onSelected = onDockSelected,

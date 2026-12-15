@@ -488,8 +488,7 @@ fun NavigationDock(
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
 
     val isDarkDock = colorScheme.surface.luminance() < 0.5f
-    val dockSurfaceColor = (if (isDarkDock) colorScheme.surfaceContainerHigh else colorScheme.surfaceBright)
-        .copy(alpha = if (isDarkDock) 0.48f else 0.52f)
+    val dockSurfaceColor = dockGlassTint()
     val dockBorderColor = if (isDarkDock) {
         Color.White.copy(alpha = 0.12f)
     } else {
@@ -830,17 +829,7 @@ fun NavigationDock(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .glassSurface(
-                        backdrop = rootBackdrop,
-                        shape = { shape },
-                        tintColor = dockSurfaceColor,
-                        blurRadius = 6.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 28.dp,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        depthEffect = true,
-                        chromaticAberration = true,
-                    )
+                    .dockGlass(rootBackdrop, { shape }, dockSurfaceColor, liquidGlassEnabled)
             )
             // 内容不裁剪：按压缩放 / 果冻拉伸的选中块允许溢出轮廓（交互反馈），
             // 静置态的圆角统一由同心几何保证（外层半径 = 内部胶囊半径 + 内边距）
@@ -1161,17 +1150,7 @@ private fun DockLeadingCircleButton(
                         ambientColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                         spotColor = shadowColor.copy(alpha = 0.04f * shadowStrength),
                     )
-                    .glassSurface(
-                        backdrop = backdrop,
-                        shape = { CircleShape },
-                        tintColor = surfaceColor,
-                        blurRadius = 6.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 28.dp,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        depthEffect = true,
-                        chromaticAberration = true,
-                    )
+                    .dockGlass(backdrop, { CircleShape }, surfaceColor, liquidGlassEnabled)
                     .clip(CircleShape)
                     .semantics {
                         contentDescription = action.contentDescription

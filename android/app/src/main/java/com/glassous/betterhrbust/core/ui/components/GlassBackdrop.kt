@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
@@ -225,3 +226,22 @@ fun SheetGlassSurface(
         )
     }
 }
+
+@Composable
+internal fun dockGlassTint(): Color {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    return if (colors.surface.luminance() < .5f) colors.surfaceContainerHigh.copy(alpha = .48f)
+    else colors.surfaceBright.copy(alpha = .52f)
+}
+
+@Composable
+internal fun Modifier.dockGlass(
+    backdrop: Backdrop?,
+    shape: () -> Shape,
+    tint: Color = dockGlassTint(),
+    enabled: Boolean = LocalLiquidGlassEnabled.current
+) = glassSurface(
+    backdrop = backdrop, shape = shape, tintColor = tint,
+    blurRadius = 6.dp, refractionHeight = 12.dp, refractionAmount = 28.dp,
+    liquidGlassEnabled = enabled, depthEffect = true, chromaticAberration = true
+)
