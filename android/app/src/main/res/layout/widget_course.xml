@@ -1,29 +1,33 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_course_row" android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:orientation="horizontal"
-    android:gravity="center_vertical" android:paddingVertical="2dp">
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:orientation="vertical" android:gravity="center_horizontal">
-        <TextView android:id="@+id/widget_course_detail" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:includeFontPadding="false"
-            android:textColor="@color/widget_text" android:textSize="11sp" android:textStyle="bold" />
-        <TextView android:id="@+id/widget_course_end" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
-            android:textColor="@color/widget_secondary" android:textSize="10sp" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:id="@+id/widget_course_row" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingVertical="2dp">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <TextView android:id="@+id/widget_course_detail" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:includeFontPadding="false"
+                android:textColor="@color/widget_text" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_course_end" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+                android:textColor="@color/widget_secondary" android:textSize="10sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_course_rail" android:layout_width="3dp"
+            android:layout_height="match_parent" android:layout_marginHorizontal="5dp" android:layout_marginVertical="2dp"
+            android:importantForAccessibility="no" android:background="@drawable/widget_course_rail" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/widget_course_name"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textSize="14sp" android:textStyle="bold"
+                android:textColor="@color/widget_text" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_course_location"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:includeFontPadding="false"
+                android:textSize="11sp" android:textColor="@color/widget_secondary"
+                android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
     </LinearLayout>
-    <ImageView android:id="@+id/widget_course_rail" android:layout_width="3dp"
-        android:layout_height="match_parent" android:layout_marginHorizontal="5dp" android:layout_marginVertical="2dp"
-        android:importantForAccessibility="no" android:background="@drawable/widget_course_rail" />
-    <LinearLayout android:layout_width="0dp" android:layout_weight="1"
-        android:layout_height="wrap_content" android:orientation="vertical">
-        <TextView android:id="@+id/widget_course_name"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:includeFontPadding="false" android:textSize="14sp" android:textStyle="bold"
-            android:textColor="@color/widget_text" android:maxLines="2" android:ellipsize="end" />
-        <TextView android:id="@+id/widget_course_location"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:includeFontPadding="false"
-            android:textSize="11sp" android:textColor="@color/widget_secondary"
-            android:maxLines="1" android:ellipsize="end" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>

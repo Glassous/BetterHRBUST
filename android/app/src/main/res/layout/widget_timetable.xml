@@ -44,7 +44,7 @@
                         android:maxLines="1" android:textColor="@color/widget_secondary" />
                 </LinearLayout>
                 <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
-                    <ListView android:id="@+id/widget_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
+                    <ListView android:id="@+id/widget_courses" android:layout_width="match_parent" android:layout_height="wrap_content" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
                     <include android:id="@+id/widget_today_empty" layout="@layout/widget_empty_today" android:layout_width="match_parent" android:layout_height="match_parent"/>
                 </FrameLayout>
             </LinearLayout>
@@ -61,7 +61,7 @@
                         android:maxLines="1" android:textColor="@color/widget_secondary" />
                 </LinearLayout>
                 <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
-                    <ListView android:id="@+id/widget_tomorrow_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
+                    <ListView android:id="@+id/widget_tomorrow_courses" android:layout_width="match_parent" android:layout_height="wrap_content" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
                     <include android:id="@+id/widget_tomorrow_empty" layout="@layout/widget_empty_tomorrow" android:layout_width="match_parent" android:layout_height="match_parent"/>
                 </FrameLayout>
             </LinearLayout>

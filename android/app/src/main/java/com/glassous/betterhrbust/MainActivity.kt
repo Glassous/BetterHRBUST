@@ -591,8 +591,7 @@ fun MainAppScaffold(
                             onOpenTimetableWeek = { targetWeek, targetDay ->
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
-                                    day = targetDay,
-                                    message = "已切到第 $targetWeek 周课表"
+                                    day = targetDay
                                 )
                             },
                             onGoLogin = { showReLogin = true },
@@ -633,8 +632,7 @@ fun MainAppScaffold(
                             onOpenTimetableWeek = { targetWeek, targetDay ->
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
-                                    day = targetDay,
-                                    message = "已切到第 $targetWeek 周课表"
+                                    day = targetDay
                                 )
                             },
                             onGoLogin = { showReLogin = true },
