@@ -2,7 +2,7 @@
   <section
     ref="sectionRef"
     class="relative overflow-hidden rounded-[var(--md-sys-shape-corner-extra-large-increased)]"
-    :style="{ backgroundColor: inkBackground }"
+    :style="{ backgroundColor: sectionBackground }"
   >
     <!-- 封面图铺满整个头部（含课程预告区域），与 Android DashboardScenicHeader 一致 -->
     <video
@@ -29,7 +29,7 @@
       draggable="false"
     />
     <div
-      v-if="coverImage || isVideoCover"
+      v-if="(coverImage || isVideoCover) && !usePageBackground"
       class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55"
       aria-hidden="true"
     />
@@ -373,6 +373,10 @@ const props = defineProps({
   coverMediaSrc: {
     type: String,
     default: ''
+  },
+  coverTransparent: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -516,6 +520,9 @@ const heroExtraStyle = computed(() => {
 const coverStyle = computed(() => coverImageStyle(props.coverCrop));
 const isVideoCover = computed(() => props.coverKind === 'video' && !!props.coverMediaSrc);
 const isAnimatedCover = computed(() => props.coverKind === 'animated' && !!props.coverMediaSrc);
+const hasCustomCover = computed(() => !!props.coverImage || isVideoCover.value);
+const usePageBackground = computed(() => hasCustomCover.value && (props.coverTransparent || props.coverKind === 'animated'));
+const sectionBackground = computed(() => (usePageBackground.value ? 'var(--md-sys-color-surface)' : inkBackground.value));
 const coverVideoRef = ref(null);
 let coverVideoObserver = null;
 let coverVideoVisible = true;

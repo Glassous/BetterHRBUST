@@ -58,6 +58,7 @@
           :cover-kind="effectiveCoverKind"
           :cover-playback="effectiveCoverPlayback"
           :cover-media-src="effectiveCoverMediaSrc"
+          :cover-transparent="effectiveCoverTransparent"
           @navigate="onNavigate"
           @remove-greeting="removeHeaderItem('greeting')"
           @remove-courses="removeHeaderItem('courses')"
@@ -150,6 +151,7 @@
       :kind="editorKind"
       :playback="editorPlayback"
       :media-src="editorMediaUrl"
+      :use-page-background="editorUsePageBackground"
       @update:crop="onEditorCropUpdate"
       @update:monet="onEditorMonetUpdate"
       @update:playback="onEditorPlaybackUpdate"
@@ -322,6 +324,7 @@ const {
   coverSeed,
   coverKind,
   coverPlayback,
+  coverTransparent,
   coverMediaBlob,
   coverMediaUrl,
   monetEnabled,
@@ -572,6 +575,7 @@ const editorSeed = ref('');
 const editorMonet = ref(false);
 const editorKind = ref(COVER_KINDS.STATIC);
 const editorPlayback = ref('loop');
+const editorTransparent = ref(false);
 const editorMediaBlob = ref(null);
 const editorMediaUrl = ref('');
 let editorOwnsMediaUrl = false;
@@ -587,6 +591,8 @@ const effectiveCoverKind = computed(() => {
   return editorMediaUrl.value ? editorKind.value : COVER_KINDS.STATIC;
 });
 const effectiveCoverPlayback = computed(() => (coverEditorOpen.value ? editorPlayback.value : coverPlayback.value));
+const effectiveCoverTransparent = computed(() => (coverEditorOpen.value ? editorTransparent.value : coverTransparent.value));
+const editorUsePageBackground = computed(() => editorKind.value === COVER_KINDS.ANIMATED || editorTransparent.value);
 const effectiveCoverMediaSrc = computed(() => (coverEditorOpen.value ? editorMediaUrl.value : coverMediaUrl.value));
 const effectiveMonetEnabled = computed(() => (coverEditorOpen.value ? editorMonet.value : monetEnabled.value));
 const effectiveMonetSeed = computed(() => (coverEditorOpen.value ? editorSeed.value : coverSeed.value));
@@ -631,6 +637,7 @@ function resetEditorState() {
   editorMonet.value = false;
   editorKind.value = COVER_KINDS.STATIC;
   editorPlayback.value = 'loop';
+  editorTransparent.value = false;
   editorMediaBlob.value = null;
 }
 
@@ -643,6 +650,7 @@ function openCoverEditor() {
   editorMonet.value = monetEnabled.value;
   editorKind.value = coverKind.value;
   editorPlayback.value = coverPlayback.value;
+  editorTransparent.value = coverTransparent.value;
   editorMediaBlob.value = coverMediaBlob.value;
   setEditorMediaUrl(coverMediaUrl.value, false);
   coverEditorOpen.value = true;
@@ -662,7 +670,8 @@ async function closeCoverEditorSave() {
     kind: hasDynamicMedia ? kind : COVER_KINDS.STATIC,
     playback: editorPlayback.value,
     mediaBlob: editorMediaBlob.value,
-    keepMedia: hasDynamicMedia && !!coverMediaBlob.value && editorMediaBlob.value === coverMediaBlob.value
+    keepMedia: hasDynamicMedia && !!coverMediaBlob.value && editorMediaBlob.value === coverMediaBlob.value,
+    transparent: editorTransparent.value
   });
   if (!ok) {
     showToast({ title: '封面保存失败', message: '本地存储空间不足，请尝试更换更小的文件', type: 'error' });
@@ -701,6 +710,7 @@ async function handleCoverFile(file) {
     editorSeed.value = result.seed;
     editorKind.value = result.kind;
     editorPlayback.value = 'loop';
+    editorTransparent.value = !!result.transparent;
     editorMediaBlob.value = result.blob || null;
     if (result.blob) {
       setEditorMediaUrl(URL.createObjectURL(result.blob), true);

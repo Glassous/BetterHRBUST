@@ -32,6 +32,7 @@ export function useDashboardCover() {
   const coverDataUrl = ref(isImageDataUrl(storedCover) ? storedCover : '');
   const coverCrop = ref(parseCoverCrop(storageGetItem(DASHBOARD_STORAGE_KEYS.coverCrop)));
   const coverSeed = ref(normalizeSeed(storageGetItem(DASHBOARD_STORAGE_KEYS.coverSeed)));
+  const coverTransparent = ref(storageGetItem(DASHBOARD_STORAGE_KEYS.coverTransparent) === '1');
   const coverKind = ref(normalizeCoverKind(storageGetItem(DASHBOARD_STORAGE_KEYS.coverKind)));
   const coverPlayback = ref(normalizeCoverPlayback(storageGetItem(DASHBOARD_STORAGE_KEYS.coverPlayback)));
   const coverMediaBlob = ref(null);
@@ -76,7 +77,8 @@ export function useDashboardCover() {
     kind = COVER_KINDS.STATIC,
     playback = 'loop',
     mediaBlob = null,
-    keepMedia = false
+    keepMedia = false,
+    transparent = false
   } = {}) {
     const nextCover = isImageDataUrl(cover) ? cover : '';
     const nextCrop = normalizeCoverCrop(crop);
@@ -101,6 +103,8 @@ export function useDashboardCover() {
     else storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverSeed);
     if (nextMonet) storageSetItem(DASHBOARD_STORAGE_KEYS.monet, '1');
     else storageRemoveItem(DASHBOARD_STORAGE_KEYS.monet);
+    if (transparent) storageSetItem(DASHBOARD_STORAGE_KEYS.coverTransparent, '1');
+    else storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverTransparent);
     if (nextKind === COVER_KINDS.STATIC) storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverKind);
     else storageSetItem(DASHBOARD_STORAGE_KEYS.coverKind, nextKind);
     storageSetItem(DASHBOARD_STORAGE_KEYS.coverPlayback, nextPlayback);
@@ -125,6 +129,7 @@ export function useDashboardCover() {
     coverSeed.value = nextSeed;
     coverKind.value = nextKind;
     coverPlayback.value = nextPlayback;
+    coverTransparent.value = !!transparent;
     monetEnabled.value = nextMonet;
     return true;
   }
@@ -147,6 +152,7 @@ export function useDashboardCover() {
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.cover);
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverCrop);
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverSeed);
+    storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverTransparent);
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverKind);
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.coverPlayback);
     storageRemoveItem(DASHBOARD_STORAGE_KEYS.monet);
@@ -156,6 +162,7 @@ export function useDashboardCover() {
     coverSeed.value = '';
     coverKind.value = COVER_KINDS.STATIC;
     coverPlayback.value = 'loop';
+    coverTransparent.value = false;
     applyMediaBlob(null);
     monetEnabled.value = false;
   }
@@ -166,6 +173,7 @@ export function useDashboardCover() {
     coverSeed,
     coverKind,
     coverPlayback,
+    coverTransparent,
     coverMediaBlob,
     coverMediaUrl,
     effectiveKind,

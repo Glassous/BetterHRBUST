@@ -103,10 +103,45 @@ function extractSeedFromImageElement(image) {
   }
 }
 
+/** 判断 RGBA 像素数据中是否存在透明或半透明像素。 */
+export function pixelsHaveTransparency(data, threshold = 250) {
+  if (!data || typeof data.length !== 'number') return false;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < threshold) return true;
+  }
+  return false;
+}
+
+/** 检测图片（含 GIF/WebP 首帧）是否包含透明像素。 */
+export function imageHasTransparency(image) {
+  try {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(image, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    return pixelsHaveTransparency(data);
+  } catch {
+    return false;
+  }
+}
+
+/** 透明图导出 WebP/PNG 以保留透明通道；不透明图导出 JPEG 控制体积。 */
+function exportCanvasDataUrl(canvas, quality, transparent) {
+  if (!transparent) return canvas.toDataURL('image/jpeg', quality);
+  const webp = canvas.toDataURL('image/webp', quality);
+  if (webp && webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/png');
+}
+
 /**
- * 选择图片文件：按最大边 ~1920 缩放并导出 JPEG dataURL，同时提取种子色。
+ * 选择图片文件：按最大边 ~1920 缩放并导出 dataURL，同时提取种子色；透明图片保留透明通道。
  * @param {File} file
- * @returns {Promise<{ dataUrl: string, width: number, height: number, seed: string }>}
+ * @returns {Promise<{ dataUrl: string, width: number, height: number, seed: string, transparent: boolean }>}
  */
 export function compressImageFile(file, options = {}) {
   const maxEdge = Math.max(64, Number(options.maxEdge) || COVER_MAX_EDGE);
@@ -131,6 +166,7 @@ export function compressImageFile(file, options = {}) {
         const width = Math.max(1, Math.round(srcWidth * ratio));
         const height = Math.max(1, Math.round(srcHeight * ratio));
         const seed = extractSeedFromImageElement(image);
+        const transparent = imageHasTransparency(image);
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -139,17 +175,19 @@ export function compressImageFile(file, options = {}) {
           reject(new Error('当前浏览器不支持图片处理'));
           return;
         }
-        ctx.fillStyle = '#0c182b';
-        ctx.fillRect(0, 0, width, height);
+        if (!transparent) {
+          ctx.fillStyle = '#0c182b';
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(image, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const dataUrl = exportCanvasDataUrl(canvas, quality, transparent);
         if (!dataUrl || !dataUrl.startsWith('data:image/')) {
           reject(new Error('图片编码失败'));
           return;
         }
-        resolve({ dataUrl, width, height, seed });
+        resolve({ dataUrl, width, height, seed, transparent });
       } catch (error) {
         reject(error instanceof Error ? error : new Error('图片处理失败'));
       } finally {
@@ -351,7 +389,7 @@ export function validateCoverMediaFile(file, kind) {
   return '';
 }
 
-function canvasToFirstFrame(image, maxEdge) {
+function canvasToFirstFrame(image, maxEdge, transparent = false) {
   const width = image.naturalWidth || image.width || 1;
   const height = image.naturalHeight || image.height || 1;
   const ratio = Math.min(1, maxEdge / Math.max(width, height));
@@ -362,8 +400,10 @@ function canvasToFirstFrame(image, maxEdge) {
   canvas.height = outH;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('当前浏览器不支持图片处理');
-  ctx.fillStyle = '#0c182b';
-  ctx.fillRect(0, 0, outW, outH);
+  if (!transparent) {
+    ctx.fillStyle = '#0c182b';
+    ctx.fillRect(0, 0, outW, outH);
+  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, outW, outH);
@@ -476,20 +516,21 @@ export async function prepareCoverMedia(file, options = {}) {
   if (invalid) throw new Error(invalid);
   if (kind === COVER_KINDS.VIDEO) {
     const frame = await captureVideoFrame(file, maxEdge);
-    return { kind, dataUrl: frame.dataUrl, seed: frame.seed, blob: file };
+    return { kind, dataUrl: frame.dataUrl, seed: frame.seed, blob: file, transparent: false };
   }
   if (kind === COVER_KINDS.ANIMATED) {
     const { image, url } = await loadImageFromFile(file);
     try {
-      const canvas = canvasToFirstFrame(image, maxEdge);
+      const transparent = imageHasTransparency(image);
+      const canvas = canvasToFirstFrame(image, maxEdge, transparent);
       const ctx = canvas.getContext('2d');
-      const dataUrl = canvas.toDataURL('image/jpeg', COVER_JPEG_QUALITY);
+      const dataUrl = exportCanvasDataUrl(canvas, options.quality ?? COVER_JPEG_QUALITY, transparent);
       const seed = ctx ? extractSeedFromCanvas(ctx, canvas.width, canvas.height) : FALLBACK_COVER_SEED;
-      return { kind, dataUrl, seed, blob: file };
+      return { kind, dataUrl, seed, blob: file, transparent };
     } finally {
       URL.revokeObjectURL(url);
     }
   }
   const result = await compressImageFile(file, { maxEdge, quality: options.quality ?? COVER_JPEG_QUALITY });
-  return { kind: COVER_KINDS.STATIC, dataUrl: result.dataUrl, seed: result.seed, blob: null };
+  return { kind: COVER_KINDS.STATIC, dataUrl: result.dataUrl, seed: result.seed, blob: null, transparent: !!result.transparent };
 }

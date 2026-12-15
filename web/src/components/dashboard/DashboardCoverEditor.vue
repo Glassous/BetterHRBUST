@@ -24,7 +24,7 @@
         <div
           ref="previewRef"
           class="cover-preview"
-          :class="{ 'is-empty': !hasCover, 'is-busy': busy }"
+          :class="{ 'is-empty': !hasCover, 'is-busy': busy, 'is-page-background': usePageBackground }"
           @pointerdown="onPointerDown"
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
@@ -60,7 +60,7 @@
             <span class="cover-preview-empty-hint">点击下方「重选」选择一张图片作为概览封面</span>
           </div>
 
-          <div v-if="hasCover" class="cover-preview-gradient" aria-hidden="true" />
+          <div v-if="hasCover && !usePageBackground" class="cover-preview-gradient" aria-hidden="true" />
 
           <div v-if="busy" class="cover-preview-busy">
             <UiLoadingIndicator size="md" label="处理中" />
@@ -204,6 +204,10 @@ const props = defineProps({
   mediaSrc: {
     type: String,
     default: ''
+  },
+  usePageBackground: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -444,6 +448,10 @@ onBeforeUnmount(() => {
 
 .cover-preview.is-empty {
   cursor: default;
+}
+
+.cover-preview.is-page-background {
+  background: var(--md-sys-color-surface);
 }
 
 .cover-preview-image {
