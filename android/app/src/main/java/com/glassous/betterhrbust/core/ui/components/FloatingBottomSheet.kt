@@ -9,6 +9,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -103,7 +104,9 @@ import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -119,6 +122,113 @@ enum class FloatingSheetValue {
 
     /** 完全展开态（按内容自适应高度或触及顶部安全上限）。 */
     Expanded
+}
+
+internal sealed interface FloatingSheetSettleDecision {
+    data object Dismiss : FloatingSheetSettleDecision
+    data class SnapTo(
+        val targetValue: FloatingSheetValue,
+        val animateDismissOffset: Boolean,
+        val dismissVelocity: Float,
+        val targetExpand: Float?,
+        val expandVelocity: Float
+    ) : FloatingSheetSettleDecision
+}
+
+internal fun shouldSettleFloatingSheetDrag(
+    curDismissOffset: Float,
+    curExpand: Float,
+    velocityY: Float,
+    hasPartialDetent: Boolean,
+    expandFlingThreshold: Float,
+    canExpandFromFling: Boolean = true
+): Boolean {
+    if (curDismissOffset > 0.5f) return true
+    if (!hasPartialDetent) return false
+    if (curExpand in 0.001f..0.999f) return true
+    return canExpandFromFling && curExpand < 0.999f && velocityY < expandFlingThreshold
+}
+
+/**
+ * 根据松手时的下拉位移、半展开进度与纵向速度计算停靠决策。
+ *
+ * 关键约束：当面板已经处于最高位（`curDismissOffset <= 0.5f`）时，绝不把向上的速度
+ * 注入 `dismissOffsetAnimatable`，避免在超拉回弹或快速上拉后再次向上弹跳。
+ */
+internal fun resolveFloatingSheetSettleDecision(
+    curDismissOffset: Float,
+    curExpand: Float,
+    velocityY: Float,
+    hasPartialDetent: Boolean,
+    expandSpanPx: Float,
+    dismissFlingThreshold: Float,
+    expandFlingThreshold: Float,
+    dismissDistanceThreshold: Float,
+    dismissVelocityMinOffsetPx: Float
+): FloatingSheetSettleDecision {
+    val safeDismissVelocity = if (curDismissOffset > 0.5f) {
+        velocityY.coerceAtLeast(-curDismissOffset * 12f)
+    } else {
+        0f
+    }
+    val expandVelocity = if (curDismissOffset <= 0.5f && expandSpanPx > 0f) {
+        -velocityY / expandSpanPx
+    } else {
+        0f
+    }
+
+    return when {
+        (velocityY > dismissFlingThreshold && curDismissOffset > dismissVelocityMinOffsetPx) ||
+            curDismissOffset > dismissDistanceThreshold -> {
+            FloatingSheetSettleDecision.Dismiss
+        }
+
+        velocityY < expandFlingThreshold -> {
+            FloatingSheetSettleDecision.SnapTo(
+                targetValue = FloatingSheetValue.Expanded,
+                animateDismissOffset = curDismissOffset > 0.5f,
+                dismissVelocity = safeDismissVelocity,
+                targetExpand = if (hasPartialDetent && curExpand < 0.999f) 1f else null,
+                expandVelocity = expandVelocity
+            )
+        }
+
+        hasPartialDetent && curDismissOffset <= 0.5f -> {
+            val targetExpand = if (curExpand >= 0.45f) 1f else 0f
+            val targetValue = if (targetExpand >= 0.5f) {
+                FloatingSheetValue.Expanded
+            } else {
+                FloatingSheetValue.PartiallyExpanded
+            }
+            FloatingSheetSettleDecision.SnapTo(
+                targetValue = targetValue,
+                animateDismissOffset = false,
+                dismissVelocity = 0f,
+                targetExpand = targetExpand,
+                expandVelocity = expandVelocity
+            )
+        }
+
+        else -> {
+            val restValue = if (hasPartialDetent && curExpand < 0.5f) {
+                FloatingSheetValue.PartiallyExpanded
+            } else {
+                FloatingSheetValue.Expanded
+            }
+            val targetExpand = if (hasPartialDetent && curExpand in 0.001f..0.999f) {
+                if (curExpand >= 0.5f) 1f else 0f
+            } else {
+                null
+            }
+            FloatingSheetSettleDecision.SnapTo(
+                targetValue = restValue,
+                animateDismissOffset = curDismissOffset > 0.5f,
+                dismissVelocity = safeDismissVelocity,
+                targetExpand = targetExpand,
+                expandVelocity = 0f
+            )
+        }
+    }
 }
 
 /**
@@ -750,20 +860,39 @@ private fun FloatingBottomSheetOverlay(
             var isDraggingSheet by remember { mutableStateOf(false) }
 
             val initialExpandFraction = if (sheetState.skipPartiallyExpanded) 1f else 0f
-            val expandAnimatable = remember { Animatable(initialExpandFraction) }
-            val dismissOffsetAnimatable = remember { Animatable(0f) }
-            val overdragAnimatable = remember { Animatable(0f) }
+            val expandAnimatable = remember {
+                Animatable(initialExpandFraction).apply {
+                    updateBounds(lowerBound = 0f, upperBound = 1f)
+                }
+            }
+            val dismissOffsetAnimatable = remember {
+                Animatable(0f).apply {
+                    updateBounds(lowerBound = 0f)
+                }
+            }
+            val overdragAnimatable = remember {
+                Animatable(0f).apply {
+                    updateBounds(lowerBound = 0f)
+                }
+            }
             val scrimAnimatable = remember { Animatable(0f) }
             val backProgress = remember { Animatable(0f) }
             var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+            var settleJob by remember { mutableStateOf<Job?>(null) }
 
             val spatialSpec: AnimationSpec<Float> = MaterialTheme.motionScheme.defaultSpatialSpec()
             val effectsSpec: AnimationSpec<Float> = MaterialTheme.motionScheme.defaultEffectsSpec()
+            val overdragRecoverySpec: AnimationSpec<Float> = remember {
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f)
+            }
 
             val bottomMarginPx = with(density) { effectiveBottomMargin.toPx() }
             val partialCardHeightPx = with(density) { partialCardHeight.toPx() }
             val maxCardHeightPx = with(density) { maxCardHeight.toPx() }
             val expandSpanPx = (maxCardHeightPx - partialCardHeightPx).coerceAtLeast(1f)
+            val dismissFlingThreshold = with(density) { 500.dp.toPx() }
+            val expandFlingThreshold = with(density) { (-440).dp.toPx() }
+            val dismissVelocityMinOffsetPx = with(density) { 20.dp.toPx() }
             // 当面板触及半展开高度上限或已经开始向上展开时，视为具备半展开/全展开两档
             val hasPartialDetent = !sheetState.skipPartiallyExpanded &&
                 (sheetHeightPx >= partialCardHeightPx - 2f || expandAnimatable.value > 0.01f) &&
@@ -780,7 +909,11 @@ private fun FloatingBottomSheetOverlay(
             suspend fun performDismiss(initialVelocity: Float = 0f) {
                 if (isDismissing) return
                 if (!sheetState.confirmValueChange(FloatingSheetValue.Hidden)) {
-                    dismissOffsetAnimatable.animateTo(0f, spatialSpec)
+                    if (dismissOffsetAnimatable.value > 0.5f) {
+                        dismissOffsetAnimatable.animateTo(0f, spatialSpec)
+                    } else if (dismissOffsetAnimatable.value > 0f) {
+                        dismissOffsetAnimatable.snapTo(0f)
+                    }
                     return
                 }
                 isDismissing = true
@@ -808,53 +941,60 @@ private fun FloatingBottomSheetOverlay(
             suspend fun settleAfterDrag(velocityY: Float) {
                 val curDismissOffset = dismissOffsetAnimatable.value
                 val curExpand = expandAnimatable.value
-                val dismissFlingThreshold = with(density) { 500.dp.toPx() }
-                val expandFlingThreshold = with(density) { (-440).dp.toPx() }
                 val dismissDistanceThreshold = minOf(sheetHeightPx * 0.30f, with(density) { 128.dp.toPx() })
 
-                when {
-                    // 快速下滑或下拖超过阈值 -> 关闭
-                    (velocityY > dismissFlingThreshold && curDismissOffset > with(density) { 20.dp.toPx() }) ||
-                        curDismissOffset > dismissDistanceThreshold -> {
+                val decision = resolveFloatingSheetSettleDecision(
+                    curDismissOffset = curDismissOffset,
+                    curExpand = curExpand,
+                    velocityY = velocityY,
+                    hasPartialDetent = hasPartialDetent,
+                    expandSpanPx = expandSpanPx,
+                    dismissFlingThreshold = dismissFlingThreshold,
+                    expandFlingThreshold = expandFlingThreshold,
+                    dismissDistanceThreshold = dismissDistanceThreshold,
+                    dismissVelocityMinOffsetPx = dismissVelocityMinOffsetPx
+                )
+
+                when (decision) {
+                    FloatingSheetSettleDecision.Dismiss -> {
                         performDismiss(initialVelocity = velocityY)
                     }
-                    // 快速上滑 -> 全展开
-                    velocityY < expandFlingThreshold -> {
-                        if (sheetState.confirmValueChange(FloatingSheetValue.Expanded)) {
-                            sheetState.targetValue = FloatingSheetValue.Expanded
-                            coroutineScope {
-                                launch { dismissOffsetAnimatable.animateTo(0f, spatialSpec, initialVelocity = velocityY) }
-                                if (hasPartialDetent) {
-                                    launch { expandAnimatable.animateTo(1f, spatialSpec) }
+                    is FloatingSheetSettleDecision.SnapTo -> {
+                        val confirmed = sheetState.confirmValueChange(decision.targetValue)
+                        if (confirmed) {
+                            sheetState.targetValue = decision.targetValue
+                        }
+                        coroutineScope {
+                            // 仅在确实存在下拉偏移时才回弹至 0；已处于最高位时绝不把向上的速度注入 dismissOffsetAnimatable
+                            if (decision.animateDismissOffset) {
+                                launch {
+                                    dismissOffsetAnimatable.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spatialSpec,
+                                        initialVelocity = decision.dismissVelocity
+                                    )
+                                }
+                            } else if (curDismissOffset > 0f) {
+                                dismissOffsetAnimatable.snapTo(0f)
+                            }
+                            if (confirmed) {
+                                val targetExpand = decision.targetExpand
+                                if (targetExpand != null && abs(curExpand - targetExpand) > 0.001f) {
+                                    launch {
+                                        expandAnimatable.animateTo(
+                                            targetValue = targetExpand,
+                                            animationSpec = spatialSpec,
+                                            initialVelocity = decision.expandVelocity
+                                        )
+                                    }
+                                } else if (targetExpand != null && curExpand != targetExpand) {
+                                    expandAnimatable.snapTo(targetExpand)
                                 }
                             }
-                            sheetState.currentValue = FloatingSheetValue.Expanded
                         }
-                    }
-                    // 半展开与全展开之间的吸附
-                    hasPartialDetent && curDismissOffset <= 0.5f -> {
-                        val targetExpand = if (curExpand >= 0.45f) 1f else 0f
-                        val targetValue = if (targetExpand >= 0.5f) {
-                            FloatingSheetValue.Expanded
-                        } else {
-                            FloatingSheetValue.PartiallyExpanded
+                        if (confirmed) {
+                            sheetState.currentValue = decision.targetValue
                         }
-                        if (sheetState.confirmValueChange(targetValue)) {
-                            sheetState.targetValue = targetValue
-                            expandAnimatable.animateTo(targetExpand, spatialSpec)
-                            sheetState.currentValue = targetValue
-                        }
-                    }
-                    // 回弹到静止浮层位置
-                    else -> {
-                        val restValue = if (hasPartialDetent && curExpand < 0.5f) {
-                            FloatingSheetValue.PartiallyExpanded
-                        } else {
-                            FloatingSheetValue.Expanded
-                        }
-                        sheetState.targetValue = restValue
-                        dismissOffsetAnimatable.animateTo(0f, spatialSpec, initialVelocity = velocityY)
-                        sheetState.currentValue = restValue
                     }
                 }
             }
@@ -974,21 +1114,28 @@ private fun FloatingBottomSheetOverlay(
                         if (deltaY < 0f && (dismissOffsetAnimatable.value > 0f || (hasPartialDetent && expandAnimatable.value < 1f))) {
                             var remaining = -deltaY
                             var consumed = 0f
-                            if (dismissOffsetAnimatable.value > 0f) {
-                                val take = minOf(remaining, dismissOffsetAnimatable.value)
+                            var newDismissOffset = dismissOffsetAnimatable.value
+                            var newExpand = expandAnimatable.value
+                            if (newDismissOffset > 0f) {
+                                val take = minOf(remaining, newDismissOffset)
+                                newDismissOffset = (newDismissOffset - take).coerceAtLeast(0f)
                                 coroutineScope.launch {
-                                    dismissOffsetAnimatable.snapTo((dismissOffsetAnimatable.value - take).coerceAtLeast(0f))
+                                    dismissOffsetAnimatable.snapTo(newDismissOffset)
                                 }
                                 remaining -= take
                                 consumed += take
                             }
-                            if (remaining > 0f && hasPartialDetent && expandAnimatable.value < 1f) {
-                                val maxExpandPx = (1f - expandAnimatable.value) * expandSpanPx
+                            if (remaining > 0f && hasPartialDetent && newExpand < 1f) {
+                                val maxExpandPx = (1f - newExpand) * expandSpanPx
                                 val take = minOf(remaining, maxExpandPx)
+                                newExpand = (newExpand + take / expandSpanPx).coerceIn(0f, 1f)
                                 coroutineScope.launch {
-                                    expandAnimatable.snapTo((expandAnimatable.value + take / expandSpanPx).coerceIn(0f, 1f))
+                                    expandAnimatable.snapTo(newExpand)
                                 }
                                 consumed += take
+                            }
+                            if (newDismissOffset <= 0f && (!hasPartialDetent || newExpand >= 1f)) {
+                                isDraggingSheet = false
                             }
                             return Offset(0f, -consumed)
                         }
@@ -1013,7 +1160,7 @@ private fun FloatingBottomSheetOverlay(
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
                         if (isDismissing) return Velocity.Zero
-                        val midExpand = hasPartialDetent && expandAnimatable.value in 0.01f..0.99f
+                        val midExpand = hasPartialDetent && expandAnimatable.value in 0.001f..0.999f
                         if (dismissOffsetAnimatable.value > 0.5f || midExpand) {
                             isDraggingSheet = false
                             settleAfterDrag(available.y)
@@ -1024,14 +1171,25 @@ private fun FloatingBottomSheetOverlay(
 
                     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                         if (isDismissing) return Velocity.Zero
-                        val midExpand = hasPartialDetent && expandAnimatable.value in 0.01f..0.99f
-                        if (isDraggingSheet || dismissOffsetAnimatable.value > 0.5f || midExpand) {
-                            isDraggingSheet = false
+                        val wasDraggingSheet = isDraggingSheet
+                        isDraggingSheet = false
+                        if (shouldSettleFloatingSheetDrag(
+                                curDismissOffset = dismissOffsetAnimatable.value,
+                                curExpand = expandAnimatable.value,
+                                velocityY = available.y,
+                                hasPartialDetent = hasPartialDetent,
+                                expandFlingThreshold = expandFlingThreshold,
+                                canExpandFromFling = wasDraggingSheet
+                            )
+                        ) {
                             settleAfterDrag(available.y)
                             return available
                         }
+                        if (dismissOffsetAnimatable.value > 0f) {
+                            dismissOffsetAnimatable.snapTo(0f)
+                        }
                         if (overdragAnimatable.value > 0f) {
-                            overdragAnimatable.animateTo(0f, AppMotion.springSnappy)
+                            overdragAnimatable.animateTo(0f, overdragRecoverySpec)
                         }
                         return Velocity.Zero
                     }
@@ -1115,16 +1273,30 @@ private fun FloatingBottomSheetOverlay(
                         .draggable(
                             state = draggableState,
                             orientation = Orientation.Vertical,
-                            onDragStarted = { isDraggingSheet = true },
+                            onDragStarted = {
+                                settleJob?.cancel()
+                                isDraggingSheet = true
+                            },
                             onDragStopped = { velocity ->
                                 isDraggingSheet = false
-                                coroutineScope.launch {
+                                settleJob?.cancel()
+                                settleJob = coroutineScope.launch {
                                     if (overdragAnimatable.value > 0f) {
-                                        overdragAnimatable.animateTo(0f, AppMotion.springSnappy)
+                                        launch {
+                                            overdragAnimatable.animateTo(0f, overdragRecoverySpec)
+                                        }
                                     }
-                                    val midExpand = hasPartialDetent && expandAnimatable.value in 0.01f..0.99f
-                                    if (dismissOffsetAnimatable.value > 0.5f || midExpand || velocity != 0f) {
+                                    if (shouldSettleFloatingSheetDrag(
+                                            curDismissOffset = dismissOffsetAnimatable.value,
+                                            curExpand = expandAnimatable.value,
+                                            velocityY = velocity,
+                                            hasPartialDetent = hasPartialDetent,
+                                            expandFlingThreshold = expandFlingThreshold
+                                        )
+                                    ) {
                                         settleAfterDrag(velocity)
+                                    } else if (dismissOffsetAnimatable.value > 0f) {
+                                        dismissOffsetAnimatable.snapTo(0f)
                                     }
                                 }
                             }
