@@ -164,6 +164,7 @@ fun PortalFilesScreen(
         AppPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { loadAll(force = true) },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(

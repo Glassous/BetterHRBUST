@@ -196,6 +196,7 @@ fun NoticesSettingsScreen(
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(

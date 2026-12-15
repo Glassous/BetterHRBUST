@@ -254,8 +254,9 @@ fun ScoresScreen(
                 isRefreshing = isRefreshing || isSyncing,
                 onRefresh = { refreshAll() },
                 modifier = Modifier.fillMaxSize(),
-                // 嵌入学业页时指示器需落在悬浮页头下方
-                indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current
+                // 嵌入学业页时指示器需落在悬浮页头下方；独立页面则穿透状态栏不被裁切
+                indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current,
+                clipIndicatorAtTopPadding = embedded
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

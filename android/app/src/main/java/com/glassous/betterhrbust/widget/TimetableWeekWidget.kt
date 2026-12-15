@@ -82,7 +82,11 @@ class TimetableWeekWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
         val initialStyle = WidgetStyleRuntime.resolve(
-            context, appWidgetId, initialData.styleContext, supportsCover = true
+            context = context,
+            widgetId = appWidgetId,
+            styleContext = initialData.styleContext,
+            widgetKind = WidgetKind.WEEK,
+            supportsCover = true
         )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
@@ -93,7 +97,11 @@ class TimetableWeekWidget : GlanceAppWidget() {
                     val nextData = TimetableWidgetLoader.load()
                     data = nextData
                     style = WidgetStyleRuntime.resolve(
-                        context, appWidgetId, nextData.styleContext, supportsCover = true
+                        context = context,
+                        widgetId = appWidgetId,
+                        styleContext = nextData.styleContext,
+                        widgetKind = WidgetKind.WEEK,
+                        supportsCover = true
                     )
                 }
             }
@@ -238,7 +246,11 @@ private fun WeekWeekdayHeader(data: TimetableWidgetData, days: List<Int>, palett
                         .fillMaxWidth()
                         .height(WidgetWeekdayHeight - 4.dp)
                         .cornerRadius(12.dp)
-                        .background(if (isToday) palette.PrimaryContainer else palette.Panel),
+                        .let { mod ->
+                            if (isToday) mod.background(palette.PrimaryContainer)
+                            else if (!palette.isCoverActive) mod.background(palette.Panel)
+                            else mod
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

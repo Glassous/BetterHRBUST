@@ -267,7 +267,7 @@
             </intent-filter>
         </activity-alias>
 
-        <receiver android:name=".widget.TimetableWidgetProvider" android:exported="false" android:label="@string/widget_label">
+        <receiver android:name=".widget.TimetableWidgetProvider" android:exported="true" android:label="@string/widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/timetable_widget_info"/>
         </receiver>
@@ -275,7 +275,7 @@
         <!-- ================= 桌面课表小部件（周视图 4×4） ================= -->
         <receiver
             android:name=".widget.TimetableWeekWidgetReceiver"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_week_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -299,7 +299,7 @@
         <!-- ================= 桌面课表小部件（日视图 2×4） ================= -->
         <receiver
             android:name=".widget.TimetableDayNarrowWidgetReceiver"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_day_narrow_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -323,7 +323,7 @@
         <!-- ================= 桌面课表小部件（日视图 4×4） ================= -->
         <receiver
             android:name=".widget.TimetableDayWideWidgetReceiver"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_day_wide_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

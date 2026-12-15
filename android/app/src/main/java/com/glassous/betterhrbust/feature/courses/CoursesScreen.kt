@@ -163,6 +163,7 @@ fun CoursesScreen(
         AppPullToRefreshBox(
             isRefreshing = isRefreshing || isSyncing,
             onRefresh = { refreshAll() },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             if (allCourses.isEmpty() && (isRefreshing || isSyncing)) {

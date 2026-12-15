@@ -532,6 +532,7 @@ internal fun MineScreen(
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize().layerBackdrop(mineBackdrop)
         ) {
             LazyColumn(
@@ -1112,15 +1113,21 @@ internal fun MineScreen(
                                     }
                                 }
                             )
-                            MineActionRow(
-                                icon = Icons.Outlined.Palette,
-                                title = "桌面小部件样式",
-                                subtitle = "当前：${com.glassous.betterhrbust.widget.WidgetStyleMode.parse(prefs?.widgetStyleMode).label} · 同步封面、莫奈配色与单个小部件覆盖",
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                sharedOrigin = SecondarySharedOrigin.MINE_WIDGET_STYLE,
-                                onClick = onWidgetStyle
-                            )
+                            val hasCustomCover = remember(prefs?.coverFile) {
+                                val file = prefs?.coverFile
+                                !file.isNullOrBlank() && java.io.File(context.filesDir, file).isFile
+                            }
+                            if (hasCustomCover) {
+                                MineActionRow(
+                                    icon = Icons.Outlined.Palette,
+                                    title = "桌面小部件样式",
+                                    subtitle = "调整桌面小部件样式",
+                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    sharedOrigin = SecondarySharedOrigin.MINE_WIDGET_STYLE,
+                                    onClick = onWidgetStyle
+                                )
+                            }
                             MineActionRow(
                                 icon = Icons.Default.Alarm,
                                 title = "课表组件准点更新",

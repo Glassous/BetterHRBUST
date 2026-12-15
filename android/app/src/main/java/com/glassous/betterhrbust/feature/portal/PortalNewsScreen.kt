@@ -178,6 +178,7 @@ fun PortalNewsScreen(
         AppPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { loadAll(force = true) },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(

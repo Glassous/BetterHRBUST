@@ -87,7 +87,11 @@ class TimetableDayNarrowWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
         val initialStyle = WidgetStyleRuntime.resolve(
-            context, appWidgetId, initialData.styleContext, supportsCover = false
+            context = context,
+            widgetId = appWidgetId,
+            styleContext = initialData.styleContext,
+            widgetKind = WidgetKind.DAY_NARROW,
+            supportsCover = true
         )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
@@ -98,11 +102,21 @@ class TimetableDayNarrowWidget : GlanceAppWidget() {
                     val nextData = TimetableWidgetLoader.load()
                     data = nextData
                     style = WidgetStyleRuntime.resolve(
-                        context, appWidgetId, nextData.styleContext, supportsCover = false
+                        context = context,
+                        widgetId = appWidgetId,
+                        styleContext = nextData.styleContext,
+                        widgetKind = WidgetKind.DAY_NARROW,
+                        supportsCover = true
                     )
                 }
             }
-            NarrowDayContent(data = data, strings = strings, action = action, palette = style.palette)
+            NarrowDayContent(
+                data = data,
+                strings = strings,
+                action = action,
+                palette = style.palette,
+                cover = style.cover
+            )
         }
     }
 }
@@ -130,7 +144,11 @@ class TimetableDayWideWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
         val initialStyle = WidgetStyleRuntime.resolve(
-            context, appWidgetId, initialData.styleContext, supportsCover = true
+            context = context,
+            widgetId = appWidgetId,
+            styleContext = initialData.styleContext,
+            widgetKind = WidgetKind.DAY_WIDE,
+            supportsCover = true
         )
         provideContent {
             val tick by TimetableWidgetUpdater.refreshTick.collectAsState()
@@ -141,7 +159,11 @@ class TimetableDayWideWidget : GlanceAppWidget() {
                     val nextData = TimetableWidgetLoader.load()
                     data = nextData
                     style = WidgetStyleRuntime.resolve(
-                        context, appWidgetId, nextData.styleContext, supportsCover = true
+                        context = context,
+                        widgetId = appWidgetId,
+                        styleContext = nextData.styleContext,
+                        widgetKind = WidgetKind.DAY_WIDE,
+                        supportsCover = true
                     )
                 }
             }
@@ -380,10 +402,11 @@ private fun NarrowDayContent(
     data: TimetableWidgetData,
     strings: WidgetStrings,
     action: Action,
-    palette: WidgetPalette
+    palette: WidgetPalette,
+    cover: android.graphics.Bitmap? = null
 ) {
     val size = LocalSize.current
-    WidgetRoot(action = action, padding = widgetRootPadding(size), palette = palette) {
+    WidgetRoot(action = action, padding = widgetRootPadding(size), palette = palette, cover = cover) {
         when {
             !data.hasSession || !data.hasTimetable ->
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
@@ -563,7 +586,7 @@ private fun NarrowCourseRow(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .cornerRadius(WidgetBlockCorner)
-                    .background(cell.colors.containerColor())
+                    .background(cell.colors.containerColor(translucent = palette.isCoverActive))
             ) {
                 content()
                 Box(
@@ -583,7 +606,7 @@ private fun NarrowCourseRow(
         Box(
             modifier = base
                 .cornerRadius(WidgetBlockCorner)
-                .background(cell.colors.containerColor())
+                .background(cell.colors.containerColor(translucent = palette.isCoverActive))
         ) {
             content()
         }

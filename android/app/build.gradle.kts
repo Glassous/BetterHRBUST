@@ -89,8 +89,11 @@ android {
             // 依赖裁剪：R8 代码压缩 + 资源压缩（保守策略，见 src/main/keepRules/rules.keep）
             isMinifyEnabled = true
             isShrinkResources = true
-            // src/main/keepRules/ 下的规则文件由 AGP 自动合并进 R8
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // 显式传入 src/main/keepRules/rules.keep，确保 Glance / WorkManager / Widget 反射入口不被 R8 裁剪
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "src/main/keepRules/rules.keep"
+            )
         }
     }
 

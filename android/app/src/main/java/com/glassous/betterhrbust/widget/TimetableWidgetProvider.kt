@@ -79,10 +79,22 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 val options = manager.getAppWidgetOptions(id)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+                val aspectRatio = (width.toFloat() / height.coerceAtLeast(1).toFloat()).coerceIn(0.6f, 2.8f)
                 val resolvedStyle = runCatching {
-                    WidgetStyleRuntime.resolve(context, id, styleContext, supportsCover = false)
+                    WidgetStyleRuntime.resolve(
+                        context = context,
+                        widgetId = id,
+                        styleContext = styleContext,
+                        widgetKind = WidgetKind.DUAL_DAY,
+                        aspectRatio = aspectRatio,
+                        supportsCover = true,
+                        cornerRadiusFraction = 0.12f
+                    )
                 }.getOrNull()
-                val palette = resolvedStyle?.palette?.takeIf { resolvedStyle.decision.useMonetPalette }
+                val palette = resolvedStyle?.palette?.takeIf {
+                    resolvedStyle.decision.useMonetPalette || resolvedStyle.decision.showCover
+                }
+                val cover = resolvedStyle?.cover
                 val views = render(
                     context = context,
                     today = snapshot.date,
@@ -101,7 +113,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     semesterCoursesFinished = snapshot.semesterCoursesFinished,
                     hasUpcomingExams = snapshot.hasUpcomingExams,
                     isWinterHoliday = snapshot.isWinterHoliday,
-                    palette = palette
+                    palette = palette,
+                    cover = cover
                 )
                 manager.updateAppWidget(id, views)
                 if (android.os.Build.VERSION.SDK_INT < 31) {
@@ -117,7 +130,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                    tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null,
                    dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false,
                    hasUpcomingExams: Boolean = false, isWinterHoliday: Boolean = false,
-                   palette: WidgetPalette? = null): RemoteViews {
+                   palette: WidgetPalette? = null, cover: android.graphics.Bitmap? = null): RemoteViews {
             val nextOnly = height < 140
             val singleDay = width < 260 || nextOnly
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
@@ -168,6 +181,26 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 } else {
                     views.setInt(viewId, "setBackgroundColor", if (dark) night else day)
                 }
+            }
+            if (cover != null) {
+                views.setViewVisibility(R.id.widget_cover_image, android.view.View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_cover_image, cover)
+                views.setViewVisibility(R.id.widget_cover_scrim, android.view.View.VISIBLE)
+                val scrimPalette = palette ?: WidgetPalette.Default.forCover()
+                val scrimDay = scrimPalette.dayColor(scrimPalette.CoverScrim).toArgb()
+                val scrimNight = scrimPalette.nightColor(scrimPalette.CoverScrim).toArgb()
+                if (styledApi31) {
+                    views.setColorStateList(
+                        R.id.widget_cover_scrim, "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(scrimDay),
+                        android.content.res.ColorStateList.valueOf(scrimNight)
+                    )
+                } else {
+                    views.setInt(R.id.widget_cover_scrim, "setBackgroundColor", if (dark) scrimNight else scrimDay)
+                }
+            } else {
+                views.setViewVisibility(R.id.widget_cover_image, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_cover_scrim, android.view.View.GONE)
             }
             if (palette != null) {
                 applyStyledBackground(android.R.id.background, palette.Surface)
@@ -242,7 +275,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             val tight = height < 200 || width < 310
             val edge = if (nextOnly || tight) 6 else 8
             val inset = if (nextOnly) 3 else if (tight) 6 else 9
-            views.setViewPadding(android.R.id.background, dp(edge), dp(edge), dp(edge), dp(edge))
+            views.setViewPadding(R.id.widget_content_root, dp(edge), dp(edge), dp(edge), dp(edge))
             for (id in listOf(R.id.widget_today_panel, R.id.widget_tomorrow_panel)) {
                 views.setViewPadding(id, dp(inset), dp(inset), dp(inset), 0)
             }

@@ -1,53 +1,78 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_surface">
-    <LinearLayout android:id="@+id/widget_header" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/widget_heading" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_label" android:textColor="@color/widget_secondary" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end"/>
-        <TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/widget_secondary" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
-    </LinearLayout>
-    <include layout="@layout/widget_featured" />
-    <LinearLayout android:id="@+id/widget_columns_container" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="0dp">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/widget_today_panel" android:padding="10dp" android:background="@drawable/widget_today_panel">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView android:id="@+id/widget_today_label" android:layout_width="0dp"
-                    android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_today"
-                    android:textStyle="bold" android:textSize="15sp" android:includeFontPadding="false"
-                    android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" />
-                <TextView android:id="@+id/widget_today_weekday" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:textSize="11sp" android:fontFamily="sans-serif-medium"
-                    android:maxLines="1" android:textColor="@color/widget_secondary" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_surface">
+    <ImageView
+        android:id="@+id/widget_cover_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+    <ImageView
+        android:id="@+id/widget_cover_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_surface"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+    <LinearLayout
+        android:id="@+id/widget_content_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="10dp">
+        <LinearLayout android:id="@+id/widget_header" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/widget_heading" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_label" android:textColor="@color/widget_secondary" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end"/>
+            <TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/widget_secondary" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <include layout="@layout/widget_featured" />
+        <LinearLayout android:id="@+id/widget_columns_container" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="0dp">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/widget_today_panel" android:padding="10dp" android:background="@drawable/widget_today_panel">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/widget_today_label" android:layout_width="0dp"
+                        android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_today"
+                        android:textStyle="bold" android:textSize="15sp" android:includeFontPadding="false"
+                        android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" />
+                    <TextView android:id="@+id/widget_today_weekday" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:textSize="11sp" android:fontFamily="sans-serif-medium"
+                        android:maxLines="1" android:textColor="@color/widget_secondary" />
+                </LinearLayout>
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+                    <ListView android:id="@+id/widget_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
+                    <include android:id="@+id/widget_today_empty" layout="@layout/widget_empty_today" android:layout_width="match_parent" android:layout_height="match_parent"/>
+                </FrameLayout>
             </LinearLayout>
-            <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
-                <ListView android:id="@+id/widget_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
-                <include android:id="@+id/widget_today_empty" layout="@layout/widget_empty_today" android:layout_width="match_parent" android:layout_height="match_parent"/>
-            </FrameLayout>
-        </LinearLayout>
-        <LinearLayout android:id="@+id/widget_column_gap" android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginVertical="10dp" android:background="@color/widget_time_surface" android:orientation="vertical"/>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/widget_tomorrow_panel" android:padding="10dp" android:background="@drawable/widget_tomorrow_panel">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView android:id="@+id/widget_tomorrow_label" android:layout_width="0dp"
-                    android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_tomorrow"
-                    android:textStyle="bold" android:textSize="15sp" android:includeFontPadding="false"
-                    android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" />
-                <TextView android:id="@+id/widget_tomorrow_weekday" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:textSize="11sp" android:fontFamily="sans-serif-medium"
-                    android:maxLines="1" android:textColor="@color/widget_secondary" />
+            <LinearLayout android:id="@+id/widget_column_gap" android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginVertical="10dp" android:background="@color/widget_time_surface" android:orientation="vertical"/>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/widget_tomorrow_panel" android:padding="10dp" android:background="@drawable/widget_tomorrow_panel">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/widget_tomorrow_label" android:layout_width="0dp"
+                        android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/widget_tomorrow"
+                        android:textStyle="bold" android:textSize="15sp" android:includeFontPadding="false"
+                        android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" />
+                    <TextView android:id="@+id/widget_tomorrow_weekday" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:textSize="11sp" android:fontFamily="sans-serif-medium"
+                        android:maxLines="1" android:textColor="@color/widget_secondary" />
+                </LinearLayout>
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+                    <ListView android:id="@+id/widget_tomorrow_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
+                    <include android:id="@+id/widget_tomorrow_empty" layout="@layout/widget_empty_tomorrow" android:layout_width="match_parent" android:layout_height="match_parent"/>
+                </FrameLayout>
             </LinearLayout>
-            <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
-                <ListView android:id="@+id/widget_tomorrow_courses" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:scrollbarStyle="insideOverlay" android:clipToPadding="false"/>
-                <include android:id="@+id/widget_tomorrow_empty" layout="@layout/widget_empty_tomorrow" android:layout_width="match_parent" android:layout_height="match_parent"/>
-            </FrameLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_holiday_panel" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center" android:padding="12dp" android:background="@drawable/widget_today_panel" android:visibility="gone">
+            <ImageView android:id="@+id/widget_holiday_image" android:layout_width="120dp" android:layout_height="96dp" android:scaleType="fitCenter" android:contentDescription="@string/widget_label"/>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="14dp" android:gravity="center_vertical">
+                <TextView android:id="@+id/widget_holiday_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="假期快乐" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/widget_text" android:maxLines="1"/>
+                <TextView android:id="@+id/widget_holiday_subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="去享受假期吧" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_footer_container" android:paddingHorizontal="7dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/widget_footer" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/widget_secondary" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+            <TextView android:id="@+id/widget_done" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end"  android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:textColor="@color/widget_chip_text" android:textSize="11sp" android:fontFamily="sans-serif-medium" android:maxLines="1"/>
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/widget_holiday_panel" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center" android:padding="12dp" android:background="@drawable/widget_today_panel" android:visibility="gone">
-        <ImageView android:id="@+id/widget_holiday_image" android:layout_width="120dp" android:layout_height="96dp" android:scaleType="fitCenter" android:contentDescription="@string/widget_label"/>
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="14dp" android:gravity="center_vertical">
-            <TextView android:id="@+id/widget_holiday_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="假期快乐" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/widget_text" android:maxLines="1"/>
-            <TextView android:id="@+id/widget_holiday_subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="去享受假期吧" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1"/>
-        </LinearLayout>
-    </LinearLayout>
-    <LinearLayout android:id="@+id/widget_footer_container" android:paddingHorizontal="7dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/widget_footer" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/widget_secondary" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
-        <TextView android:id="@+id/widget_done" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end"  android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:textColor="@color/widget_chip_text" android:textSize="11sp" android:fontFamily="sans-serif-medium" android:maxLines="1"/>
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>

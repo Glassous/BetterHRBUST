@@ -2,9 +2,13 @@ package com.glassous.betterhrbust.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
-import android.media.MediaMetadataRetriever
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import com.glassous.betterhrbust.feature.dashboard.CoverKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -17,26 +21,89 @@ internal data class ResolvedWidgetStyle(
     val cover: Bitmap?
 )
 
-/** 读取封面文件（静态图 / 动图取首帧 / 视频取首帧），按最大边 400px 降采样避免 RemoteViews 事务过大。 */
+/**
+ * 读取并裁切桌面小部件静态封面图：
+ * - 仅静态图参与桌面小部件封面绘制；
+ * - 按小部件目标宽高比与 [WidgetCoverTransform] 精确裁剪出图，长边上限 480px 以控制 RemoteViews Binder 事务体积；
+ * - 可选圆角裁剪供 RemoteViews XML 布局直接使用。
+ */
 internal object WidgetCoverLoader {
-    private const val MAX_EDGE = 400
+    private const val PREVIEW_MAX_EDGE = 1280
+    private const val WIDGET_MAX_EDGE = 480
 
-    fun load(context: Context, fileName: String?): Bitmap? {
+    fun load(context: Context, fileName: String?, maxEdge: Int = PREVIEW_MAX_EDGE): Bitmap? {
         val name = fileName?.takeIf { it.isNotBlank() } ?: return null
         val file = File(context.filesDir, name)
         if (!file.exists() || !file.isFile) return null
-        return runCatching { decodeImage(file) }.getOrNull()
-            ?: runCatching { decodeVideoFrame(file) }.getOrNull()
+        return runCatching { decodeImage(file, maxEdge) }.getOrNull()
     }
 
-    private fun decodeImage(file: File): Bitmap? {
+    fun loadCropped(
+        context: Context,
+        fileName: String?,
+        aspectRatio: Float,
+        transform: WidgetCoverTransform = WidgetCoverTransform.Default,
+        cornerRadiusFraction: Float = 0f
+    ): Bitmap? {
+        val source = load(context, fileName, maxEdge = PREVIEW_MAX_EDGE) ?: return null
+        return try {
+            renderCropped(
+                source = source,
+                aspectRatio = aspectRatio,
+                transform = transform,
+                maxEdge = WIDGET_MAX_EDGE,
+                cornerRadiusFraction = cornerRadiusFraction
+            )
+        } finally {
+            source.recycle()
+        }
+    }
+
+    fun renderCropped(
+        source: Bitmap,
+        aspectRatio: Float,
+        transform: WidgetCoverTransform = WidgetCoverTransform.Default,
+        maxEdge: Int = WIDGET_MAX_EDGE,
+        cornerRadiusFraction: Float = 0f
+    ): Bitmap {
+        val safeRatio = if (aspectRatio.isFinite() && aspectRatio > 0.1f) aspectRatio.coerceIn(0.3f, 3.5f) else 1f
+        val dstW: Int
+        val dstH: Int
+        if (safeRatio >= 1f) {
+            dstW = maxEdge
+            dstH = (maxEdge / safeRatio).roundToInt().coerceAtLeast(1)
+        } else {
+            dstH = maxEdge
+            dstW = (maxEdge * safeRatio).roundToInt().coerceAtLeast(1)
+        }
+        val output = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        if (cornerRadiusFraction > 0f) {
+            val radius = minOf(dstW, dstH) * cornerRadiusFraction
+            val clipPath = Path().apply {
+                addRoundRect(RectF(0f, 0f, dstW.toFloat(), dstH.toFloat()), radius, radius, Path.Direction.CW)
+            }
+            canvas.clipPath(clipPath)
+        }
+        val rect = transform.computeDrawRect(
+            srcWidth = source.width.toFloat(),
+            srcHeight = source.height.toFloat(),
+            dstWidth = dstW.toFloat(),
+            dstHeight = dstH.toFloat()
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, null, RectF(rect.left, rect.top, rect.right, rect.bottom), paint)
+        return output
+    }
+
+    private fun decodeImage(file: File, maxEdge: Int): Bitmap? {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             val width = info.size.width
             val height = info.size.height
             if (width > 0 && height > 0) {
-                val ratio = MAX_EDGE.toFloat() / max(width, height)
+                val ratio = maxEdge.toFloat() / max(width, height)
                 if (ratio < 1f) {
                     decoder.setTargetSize(
                         (width * ratio).roundToInt().coerceAtLeast(1),
@@ -46,42 +113,21 @@ internal object WidgetCoverLoader {
             }
         }
     }
-
-    private fun decodeVideoFrame(file: File): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(file.absolutePath)
-            val raw = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.getFrameAtTime(0)
-                ?: return null
-            val longest = max(raw.width, raw.height)
-            if (longest <= MAX_EDGE) raw else {
-                val ratio = MAX_EDGE.toFloat() / longest
-                val scaled = Bitmap.createScaledBitmap(
-                    raw,
-                    (raw.width * ratio).roundToInt().coerceAtLeast(1),
-                    (raw.height * ratio).roundToInt().coerceAtLeast(1),
-                    true
-                )
-                if (scaled !== raw) raw.recycle()
-                scaled
-            }
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
 }
 
 internal object WidgetStyleRuntime {
     /**
-     * 运行期解析：读取单小部件覆盖、检查封面文件是否存在，必要时在 IO 线程解码封面；
-     * 封面解码失败时按要求整体回退默认样式。
+     * 运行期解析：读取单小部件覆盖与该形态的精调变换，检查静态封面文件，按需在 IO 线程裁剪封面；
+     * 封面解码失败时安全降级（若启用了莫奈配色则保留莫奈配色，否则回退默认样式）。
      */
     suspend fun resolve(
         context: Context,
         widgetId: Int,
         styleContext: WidgetStyleContext,
-        supportsCover: Boolean
+        widgetKind: WidgetKind,
+        aspectRatio: Float = widgetKind.defaultAspectRatio,
+        supportsCover: Boolean = true,
+        cornerRadiusFraction: Float = 0f
     ): ResolvedWidgetStyle {
         val override = WidgetStyleOverrideStore.get(context, widgetId)
         val coverFile = styleContext.coverFile?.takeIf { it.isNotBlank() }
@@ -91,6 +137,7 @@ internal object WidgetStyleRuntime {
                 globalMode = styleContext.globalMode,
                 override = override,
                 coverFilePresent = coverFilePresent,
+                coverKind = styleContext.coverKind,
                 coverSeed = styleContext.coverSeed,
                 monetEnabled = styleContext.monetEnabled,
                 supportsCover = supportsCover
@@ -98,10 +145,24 @@ internal object WidgetStyleRuntime {
         )
         var coverBitmap: Bitmap? = null
         if (decision.showCover) {
+            val transform = WidgetCoverTransformStore.get(context, widgetKind)
             coverBitmap = withContext(Dispatchers.IO) {
-                WidgetCoverLoader.load(context, coverFile)
+                WidgetCoverLoader.loadCropped(
+                    context = context,
+                    fileName = coverFile,
+                    aspectRatio = aspectRatio,
+                    transform = transform,
+                    cornerRadiusFraction = cornerRadiusFraction
+                )
             }
-            if (coverBitmap == null) decision = WidgetStyleDecision.Default
+            if (coverBitmap == null) {
+                val fallbackMode = WidgetStyleMode.fromFlags(useMonet = decision.useMonetPalette, useCover = false)
+                decision = if (fallbackMode == WidgetStyleMode.DEFAULT) {
+                    WidgetStyleDecision.Default
+                } else {
+                    decision.copy(effectiveMode = fallbackMode, showCover = false)
+                }
+            }
         }
         var palette = WidgetPalette.fromSeed(decision.seed.takeIf { decision.useMonetPalette })
         if (decision.showCover && coverBitmap != null) palette = palette.forCover()
@@ -121,12 +182,20 @@ internal object WidgetStyleRuntime {
                 globalMode = globalMode,
                 override = null,
                 coverFilePresent = coverFilePresent,
+                coverKind = styleContext.coverKind,
                 coverSeed = styleContext.coverSeed,
                 monetEnabled = styleContext.monetEnabled,
                 supportsCover = supportsCover
             )
         )
-        if (decision.showCover && coverBitmap == null) decision = WidgetStyleDecision.Default
+        if (decision.showCover && (coverBitmap == null || styleContext.coverKind != CoverKind.STATIC)) {
+            val fallbackMode = WidgetStyleMode.fromFlags(useMonet = decision.useMonetPalette, useCover = false)
+            decision = if (fallbackMode == WidgetStyleMode.DEFAULT) {
+                WidgetStyleDecision.Default
+            } else {
+                decision.copy(effectiveMode = fallbackMode, showCover = false)
+            }
+        }
         var palette = WidgetPalette.fromSeed(decision.seed.takeIf { decision.useMonetPalette })
         if (decision.showCover && coverBitmap != null) palette = palette.forCover()
         return ResolvedWidgetStyle(decision, palette, if (decision.showCover) coverBitmap else null)

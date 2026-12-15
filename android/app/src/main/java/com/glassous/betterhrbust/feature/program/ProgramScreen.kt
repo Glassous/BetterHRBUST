@@ -174,6 +174,7 @@ fun ProgramScreen(
         AppPullToRefreshBox(
             isRefreshing = isRefreshing || isSyncing,
             onRefresh = { refreshAll() },
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             if (groups.isEmpty() && (isRefreshing || isSyncing)) {

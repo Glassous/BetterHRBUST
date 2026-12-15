@@ -222,12 +222,22 @@ data class WidgetPalette(
     val OnSecondaryContainer: ColorProvider,
     /** 时间列 / 分隔线：surfaceContainerHigh。 */
     val TimeSurface: ColorProvider,
-    /** 封面模式下的可读性遮罩（与纸面同色的半透明蒙层） */
+    /** 封面模式下的可读性遮罩（与纸面同色的浅半透明蒙层，让封面在外框清晰可见） */
     val CoverScrim: ColorProvider,
-    /** 封面模式下的半透明内容面板 */
-    val CoverPanel: ColorProvider
+    /** 封面模式下的半透明内容面板（比外框略深，形成分层深度且透出封面） */
+    val CoverPanel: ColorProvider,
+    /** 封面模式下的半透明主/次胶囊底色 */
+    val CoverPrimaryContainer: ColorProvider,
+    val CoverSecondaryContainer: ColorProvider,
+    /** 是否处于封面图透出模式（供课程块与表头决定分层透明度） */
+    val isCoverActive: Boolean = false
 ) {
-    fun forCover(): WidgetPalette = copy(Panel = CoverPanel)
+    fun forCover(): WidgetPalette = copy(
+        Panel = CoverPanel,
+        PrimaryContainer = CoverPrimaryContainer,
+        SecondaryContainer = CoverSecondaryContainer,
+        isCoverActive = true
+    )
 
     fun dayColor(provider: ColorProvider): Color =
         (provider as? androidx.glance.color.DayNightColorProvider)?.day ?: Color.Unspecified
@@ -272,12 +282,20 @@ data class WidgetPalette(
             OnSecondaryContainer = dayNightColor(light.onSecondaryContainer, dark.onSecondaryContainer),
             TimeSurface = dayNightColor(light.surfaceContainerHigh, dark.surfaceContainerHigh),
             CoverScrim = dayNightColor(
-                light.surface.copy(alpha = .72f),
-                dark.surface.copy(alpha = .72f)
+                light.surface.copy(alpha = .34f),
+                dark.surface.copy(alpha = .42f)
             ),
             CoverPanel = dayNightColor(
-                light.surfaceContainerLow.copy(alpha = .88f),
-                dark.surfaceContainerLow.copy(alpha = .88f)
+                light.surfaceContainerLow.copy(alpha = .46f),
+                dark.surfaceContainerLow.copy(alpha = .52f)
+            ),
+            CoverPrimaryContainer = dayNightColor(
+                light.primaryContainer.copy(alpha = .82f),
+                dark.primaryContainer.copy(alpha = .82f)
+            ),
+            CoverSecondaryContainer = dayNightColor(
+                light.secondaryContainer.copy(alpha = .80f),
+                dark.secondaryContainer.copy(alpha = .80f)
             )
         )
     }
@@ -292,9 +310,13 @@ data class WidgetPalette(
 internal fun dayNightColor(day: Color, night: Color): ColorProvider =
     DayNightColorProvider(day = day, night = night)
 
-/** 课程块配色 → Glance 颜色提供者。 */
-internal fun WidgetCardColors.containerColor(): ColorProvider =
-    dayNightColor(containerDay, containerNight)
+/** 课程块配色 → Glance 颜色提供者（封面模式下使用半透明底色，让封面图贯穿课程块透出）。 */
+internal fun WidgetCardColors.containerColor(translucent: Boolean = false): ColorProvider =
+    if (translucent) {
+        dayNightColor(containerDay.copy(alpha = 0.76f), containerNight.copy(alpha = 0.76f))
+    } else {
+        dayNightColor(containerDay, containerNight)
+    }
 
 internal fun WidgetCardColors.contentColor(): ColorProvider =
     dayNightColor(contentDay, contentNight)
@@ -725,7 +747,7 @@ internal fun GridCourseBlock(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .cornerRadius(WidgetBlockCorner)
-                    .background(cell.colors.containerColor())
+                    .background(cell.colors.containerColor(translucent = palette.isCoverActive))
             ) {
                 content()
                 Box(
@@ -745,7 +767,7 @@ internal fun GridCourseBlock(
         Box(
             modifier = modifier
                 .cornerRadius(WidgetBlockCorner)
-                .background(cell.colors.containerColor())
+                .background(cell.colors.containerColor(translucent = palette.isCoverActive))
         ) {
             content()
         }

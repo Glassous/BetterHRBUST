@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.glance.unit.ColorProvider
 import com.glassous.betterhrbust.core.ui.theme.DarkColorScheme
 import com.glassous.betterhrbust.core.ui.theme.LightColorScheme
+import com.glassous.betterhrbust.feature.dashboard.CoverKind
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.pow
@@ -35,12 +36,19 @@ class WidgetStyleTest {
         assertEquals(WidgetStyleMode.DEFAULT, WidgetStyleMode.parse(null))
         assertEquals(WidgetStyleMode.DEFAULT, WidgetStyleMode.parse("bogus"))
         assertEquals(WidgetStyleMode.MONET, WidgetStyleMode.parse("monet"))
+        assertEquals(WidgetStyleMode.COVER_ONLY, WidgetStyleMode.parse("cover_only"))
         assertEquals(WidgetStyleMode.COVER_AND_MONET, WidgetStyleMode.parse("cover"))
+        assertEquals(WidgetStyleMode.DEFAULT, WidgetStyleMode.fromFlags(useMonet = false, useCover = false))
+        assertEquals(WidgetStyleMode.MONET, WidgetStyleMode.fromFlags(useMonet = true, useCover = false))
+        assertEquals(WidgetStyleMode.COVER_ONLY, WidgetStyleMode.fromFlags(useMonet = false, useCover = true))
+        assertEquals(WidgetStyleMode.COVER_AND_MONET, WidgetStyleMode.fromFlags(useMonet = true, useCover = true))
         assertEquals(WidgetStyleOverride.FOLLOW_GLOBAL, WidgetStyleOverride.parse(null))
         assertEquals(WidgetStyleOverride.FOLLOW_GLOBAL, WidgetStyleOverride.parse("unknown"))
+        assertEquals(WidgetStyleOverride.COVER_ONLY, WidgetStyleOverride.parse("COVER_ONLY"))
         assertEquals(WidgetStyleOverride.COVER_AND_MONET, WidgetStyleOverride.parse("COVER"))
         assertNull(WidgetStyleOverride.FOLLOW_GLOBAL.toMode())
         assertEquals(WidgetStyleMode.MONET, WidgetStyleOverride.MONET.toMode())
+        assertEquals(WidgetStyleMode.COVER_ONLY, WidgetStyleOverride.COVER_ONLY.toMode())
     }
 
     @Test fun defaultModeIgnoresCoverAndMonet() {
@@ -59,12 +67,12 @@ class WidgetStyleTest {
         assertNull(decision.seed)
     }
 
-    @Test fun monetModeRequiresCoverSeedAndMonetEnabled() {
+    @Test fun monetModeWorksIndependentlyOfDashboardMonetSwitch() {
         val base = WidgetStyleInput(
             globalMode = WidgetStyleMode.MONET,
             coverFilePresent = true,
             coverSeed = 0xFF3366CC.toInt(),
-            monetEnabled = true,
+            monetEnabled = false,
             supportsCover = true
         )
         val enabled = WidgetStyleResolver.resolve(base)
@@ -75,10 +83,6 @@ class WidgetStyleTest {
 
         assertEquals(
             WidgetStyleDecision.Default,
-            WidgetStyleResolver.resolve(base.copy(monetEnabled = false))
-        )
-        assertEquals(
-            WidgetStyleDecision.Default,
             WidgetStyleResolver.resolve(base.copy(coverFilePresent = false))
         )
         assertEquals(
@@ -87,38 +91,67 @@ class WidgetStyleTest {
         )
     }
 
-    @Test fun coverModeRequiresCoverAndRespectsWidgetSizeSupport() {
+    @Test fun coverOnlyAndCombinedModesRespectCoverKindAndPresence() {
         val base = WidgetStyleInput(
             globalMode = WidgetStyleMode.COVER_AND_MONET,
             coverFilePresent = true,
+            coverKind = CoverKind.STATIC,
             coverSeed = 0xFF3366CC.toInt(),
             monetEnabled = true,
             supportsCover = true
         )
-        val wide = WidgetStyleResolver.resolve(base)
-        assertEquals(WidgetStyleMode.COVER_AND_MONET, wide.effectiveMode)
-        assertTrue(wide.showCover)
-        assertTrue(wide.useMonetPalette)
-        assertEquals(base.coverSeed, wide.seed)
+        val both = WidgetStyleResolver.resolve(base)
+        assertEquals(WidgetStyleMode.COVER_AND_MONET, both.effectiveMode)
+        assertTrue(both.showCover)
+        assertTrue(both.useMonetPalette)
+        assertEquals(base.coverSeed, both.seed)
 
-        // 窄版小部件空间不足：只同步配色，不显示封面
-        val narrow = WidgetStyleResolver.resolve(base.copy(supportsCover = false))
-        assertEquals(WidgetStyleMode.COVER_AND_MONET, narrow.effectiveMode)
-        assertFalse(narrow.showCover)
-        assertTrue(narrow.useMonetPalette)
-        assertEquals(base.coverSeed, narrow.seed)
+        // 仅封面图（不启用莫奈配色）
+        val coverOnly = WidgetStyleResolver.resolve(base.copy(globalMode = WidgetStyleMode.COVER_ONLY))
+        assertEquals(WidgetStyleMode.COVER_ONLY, coverOnly.effectiveMode)
+        assertTrue(coverOnly.showCover)
+        assertFalse(coverOnly.useMonetPalette)
+        assertNull(coverOnly.seed)
 
-        // 莫奈关闭：仍显示封面，配色回退默认
-        val coverOnlyPalette = WidgetStyleResolver.resolve(base.copy(monetEnabled = false))
-        assertTrue(coverOnlyPalette.showCover)
-        assertFalse(coverOnlyPalette.useMonetPalette)
-        assertNull(coverOnlyPalette.seed)
+        // 视频 / 动图封面不支持小部件背景：组合模式降级为仅莫奈，仅封面模式回退默认
+        val videoCombined = WidgetStyleResolver.resolve(base.copy(coverKind = CoverKind.VIDEO))
+        assertEquals(WidgetStyleMode.MONET, videoCombined.effectiveMode)
+        assertFalse(videoCombined.showCover)
+        assertTrue(videoCombined.useMonetPalette)
+
+        val animatedCoverOnly = WidgetStyleResolver.resolve(
+            base.copy(globalMode = WidgetStyleMode.COVER_ONLY, coverKind = CoverKind.ANIMATED)
+        )
+        assertEquals(WidgetStyleDecision.Default, animatedCoverOnly)
 
         // 未设置封面：整体回退默认样式
         assertEquals(
             WidgetStyleDecision.Default,
             WidgetStyleResolver.resolve(base.copy(coverFilePresent = false))
         )
+    }
+
+    @Test fun coverTransformClampsSerializesAndNeverLeavesBlackEdges() {
+        val raw = WidgetCoverTransform(scale = 9f, offsetX = -3f, offsetY = 2.5f).clamped()
+        assertEquals(WidgetCoverTransform.MAX_SCALE, raw.scale, 1e-4f)
+        assertEquals(-1f, raw.offsetX, 1e-4f)
+        assertEquals(1f, raw.offsetY, 1e-4f)
+
+        val parsed = WidgetCoverTransform.parse(raw.encode())
+        assertEquals(raw.scale, parsed.scale, 1e-4f)
+        assertEquals(raw.offsetX, parsed.offsetX, 1e-4f)
+        assertEquals(raw.offsetY, parsed.offsetY, 1e-4f)
+
+        // 极端偏移下绘制矩形仍完整覆盖目标画框（无黑边）
+        for (ox in listOf(-1f, 0f, 1f)) {
+            for (oy in listOf(-1f, 0f, 1f)) {
+                val rect = WidgetCoverTransform(1.8f, ox, oy).computeDrawRect(1000f, 1500f, 400f, 300f)
+                assertTrue(rect.left <= 0.01f)
+                assertTrue(rect.top <= 0.01f)
+                assertTrue(rect.right >= 399.99f)
+                assertTrue(rect.bottom >= 299.99f)
+            }
+        }
     }
 
     @Test fun perWidgetOverrideTakesPrecedenceOverGlobalMode() {
@@ -209,8 +242,12 @@ class WidgetStyleTest {
 
     @Test fun coverPaletteUsesTranslucentPanelAndScrim() {
         val palette = WidgetPalette.fromSeed(0xFF6366F1.toInt()).forCover()
-        assertEquals(0.88f, palette.Panel.day().alpha, 0.02f)
-        assertEquals(0.72f, palette.CoverScrim.day().alpha, 0.02f)
+        assertTrue(palette.isCoverActive)
+        assertEquals(0.46f, palette.Panel.day().alpha, 0.02f)
+        assertEquals(0.52f, palette.Panel.night().alpha, 0.02f)
+        assertEquals(0.34f, palette.CoverScrim.day().alpha, 0.02f)
+        assertEquals(0.42f, palette.CoverScrim.night().alpha, 0.02f)
         assertEquals(1f, WidgetPalette.Default.Panel.day().alpha, 0.01f)
+        assertFalse(WidgetPalette.Default.isCoverActive)
     }
 }
