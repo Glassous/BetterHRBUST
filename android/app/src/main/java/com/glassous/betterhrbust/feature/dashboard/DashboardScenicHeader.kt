@@ -302,15 +302,23 @@ internal fun DashboardScenicHeader(
                         fadeOut(tween(170)) +
                         scaleOut(targetScale = 0.90f, animationSpec = tween(170))
                 ) {
-                    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress.value.fade(.70f, 1f) }
-                        .clickable(enabled = openEnabled, onClickLabel = "打开课表", onClick = onOpen)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = openEnabled, onClickLabel = "打开课表", onClick = onOpen)
                     ) {
                         if (photoBackdrop != null) {
-                            CourseGlass(photoBackdrop, courseBase, Modifier.matchParentSize())
+                            CourseGlass(
+                                backdrop = photoBackdrop,
+                                base = courseBase,
+                                modifier = Modifier.matchParentSize(),
+                                alpha = { progress.value.fade(.70f, 1f) }
+                            )
                         }
                         Box(
                             Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer { alpha = progress.value.fade(.70f, 1f) }
                                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
                                 .heightIn(min = 92.dp)
                                 .then(

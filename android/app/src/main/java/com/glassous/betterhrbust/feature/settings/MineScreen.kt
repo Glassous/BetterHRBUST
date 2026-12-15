@@ -12,9 +12,18 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,6 +78,7 @@ import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
+import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
@@ -77,9 +87,15 @@ import com.glassous.betterhrbust.core.ui.components.SegmentedControl
 import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
+import com.glassous.betterhrbust.core.ui.components.glassSurface
 import com.glassous.betterhrbust.core.ui.components.rememberSolidColorBackdrop
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.PortalCatalog
@@ -182,7 +198,17 @@ internal fun MineScreen(
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showFestivalMockDialog by remember { mutableStateOf(false) }
     var appIconMode by remember { mutableStateOf(com.glassous.betterhrbust.core.util.AppIconManager.getMode(context)) }
-    var syncMessage by remember { mutableStateOf("") }
+    var syncBannerMessage by remember { mutableStateOf("") }
+    var syncBannerIsError by remember { mutableStateOf(false) }
+    var syncBannerVisible by remember { mutableStateOf(false) }
+    var syncBannerTriggerId by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(syncBannerTriggerId) {
+        if (syncBannerTriggerId > 0 && syncBannerVisible) {
+            kotlinx.coroutines.delay(3000L)
+            syncBannerVisible = false
+        }
+    }
 
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -459,11 +485,17 @@ internal fun MineScreen(
             if (fromPullDown) loadAvatar(profile?.photoUrl.orEmpty())
             try {
                 val outcome = syncManager.syncAll(manual = true)
-                syncMessage = outcome.message
                 if (outcome.expired) {
+                    syncBannerVisible = false
                     authRepo.markSessionExpired(true)
                 } else {
                     loadCache()
+                    if (outcome.message.isNotBlank()) {
+                        syncBannerMessage = outcome.message
+                        syncBannerIsError = !outcome.success
+                        syncBannerVisible = true
+                        syncBannerTriggerId++
+                    }
                 }
             } finally {
                 if (fromPullDown) isRefreshing = false
@@ -494,12 +526,13 @@ internal fun MineScreen(
     }
 
     val surfaceCardColor = defaultTonalCardColor()
+    val mineBackdrop = rememberLayerBackdrop()
 
     Box(modifier = modifier.fillMaxSize()) {
         AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().layerBackdrop(mineBackdrop)
         ) {
             LazyColumn(
                 state = settingsList,
@@ -514,36 +547,27 @@ internal fun MineScreen(
             ) {
                 // 标题行
                 item {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            PageHeaderTitle("我的", modifier = Modifier.weight(1f), emphasized = true)
-                            FilledTonalIconButton(
-                                onClick = { refreshAll(fromPullDown = false) },
-                                enabled = !isSyncing,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = surfaceCardColor
-                                )
-                            ) {
-                                if (isSyncing) {
-                                    LoadingIndicator(modifier = Modifier.size(22.dp))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "手动刷新教务数据"
-                                    )
-                                }
-                            }
-                        }
-                        if (syncMessage.isNotEmpty()) {
-                            Text(
-                                text = syncMessage,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        PageHeaderTitle("我的", modifier = Modifier.weight(1f), emphasized = true)
+                        FilledTonalIconButton(
+                            onClick = { refreshAll(fromPullDown = false) },
+                            enabled = !isSyncing,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = surfaceCardColor
                             )
+                        ) {
+                            if (isSyncing) {
+                                LoadingIndicator(modifier = Modifier.size(22.dp))
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "手动刷新教务数据"
+                                )
+                            }
                         }
                     }
                 }
@@ -1514,6 +1538,122 @@ internal fun MineScreen(
                     }
                 }
             )
+        }
+
+        // 顶部刷新结果悬浮胶囊提示（与登录过期横幅一致的液态玻璃材质，无内置按钮，几秒后自动关闭）
+        AnimatedVisibility(
+            visible = syncBannerVisible && syncBannerMessage.isNotBlank(),
+            enter = slideInVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
+                fadeIn(animationSpec = tween(AppMotion.SmoothMillis)),
+            exit = slideOutVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
+                fadeOut(animationSpec = tween(AppMotion.SmoothMillis)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+        ) {
+            MineSyncTopBanner(
+                message = syncBannerMessage,
+                isError = syncBannerIsError,
+                backdrop = mineBackdrop
+            )
+        }
+    }
+}
+
+@Composable
+private fun MineSyncTopBanner(
+    message: String,
+    isError: Boolean,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val glassTint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.58f else 0.72f
+    )
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.45f else 0.55f
+    )
+    val bannerShape = AppShapes.Pill
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .glassSurface(
+                    backdrop = backdrop,
+                    shape = { bannerShape },
+                    tintColor = glassTint,
+                    blurRadius = 10.dp,
+                    refractionHeight = 12.dp,
+                    refractionAmount = 24.dp,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    depthEffect = true,
+                    chromaticAberration = true
+                )
+                .border(1.dp, borderColor, bannerShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(AppShapes.CookieBadge)
+                        .background(
+                            if (isError) MaterialTheme.colorScheme.errorContainer
+                            else MaterialTheme.colorScheme.primaryContainer
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = if (isError) "同步失败" else "同步完成",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

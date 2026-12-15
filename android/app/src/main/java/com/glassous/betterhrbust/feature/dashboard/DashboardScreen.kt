@@ -915,6 +915,7 @@ fun DashboardScreen(
             isRefreshing = isRefreshing,
             onRefresh = { refreshAll(fromPullDown = true) },
             enabled = !isCustomizing && editor == null,
+            clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
         ) {
             LazyVerticalStaggeredGrid(

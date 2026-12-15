@@ -432,7 +432,12 @@ private class VideoCoverView(context: Context, private val file: File) :
 
 // Extend the glass above the course text, fading in only the material, never the lettering.
 @Composable
-internal fun CourseGlass(backdrop: Backdrop, base: Color, modifier: Modifier) {
+internal fun CourseGlass(
+    backdrop: Backdrop,
+    base: Color,
+    modifier: Modifier,
+    alpha: () -> Float = { 1f }
+) {
     val shape = RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)
     val tint = Color(base.red * .72f, base.green * .72f, base.blue * .72f, .68f)
     val feather = 56.dp
@@ -443,7 +448,10 @@ internal fun CourseGlass(backdrop: Backdrop, base: Color, modifier: Modifier) {
         val extra = feather.roundToPx()
         val child = measurable.measure(constraints.offset(vertical = extra))
         layout(child.width, child.height - extra) { child.place(0, -extra) }
-    }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    }.graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+        this.alpha = alpha()
+    }
         .drawWithCache {
             val fade = Brush.verticalGradient(
                 0f to Color.Transparent, .25f to Color.Black.copy(alpha = .16f),

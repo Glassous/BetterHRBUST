@@ -940,6 +940,8 @@ fun AppPullToRefreshBox(
     enabled: Boolean = true,
     // 指示器下移，避免与穿透后的状态栏 / 悬浮页头重叠
     indicatorTopPadding: Dp = LocalTopContentInset.current,
+    // false 时指示器从屏幕最顶端滑出（系统顶栏区域完整可见、不被裁切），静止位置仍避让 indicatorTopPadding
+    clipIndicatorAtTopPadding: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
@@ -953,13 +955,22 @@ fun AppPullToRefreshBox(
     ) {
         content()
         if (enabled || isRefreshing) {
-            PullToRefreshDefaults.LoadingIndicator(
-                state = state,
-                isRefreshing = isRefreshing,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = indicatorTopPadding)
-            )
+            if (clipIndicatorAtTopPadding) {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = state,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = indicatorTopPadding)
+                )
+            } else {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = state,
+                    isRefreshing = isRefreshing,
+                    maxDistance = PullToRefreshDefaults.PositionalThreshold + indicatorTopPadding,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
         }
     }
 }
