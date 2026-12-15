@@ -166,6 +166,12 @@ fun TimetableLessonDeck(
     val nowTime = remember(nowMinutes) {
         LocalTime.of((nowMinutes / 60).coerceIn(0, 23), (nowMinutes % 60).coerceIn(0, 59))
     }
+    val nextLessonIndex = remember(entries, today, nowTime, currentWeek) {
+        entries.indexOfFirst { entry ->
+            entry is LessonTimelineEntry.Lesson &&
+                LessonTimelineBuilder.temporalStateOf(entry, today, nowTime, currentWeek) == LessonTemporalState.UPCOMING
+        }
+    }
 
     // 连续翻卡进度：0 = 静止，0 -> -1 = 上滑翻到下一张，0 -> +1 = 下滑翻到上一张
     val flipProgress = remember { Animatable(0f) }
@@ -539,6 +545,7 @@ fun TimetableLessonDeck(
                             today = today,
                             now = nowTime,
                             currentWeek = currentWeek,
+                            isNextLesson = index == nextLessonIndex,
                             isDark = isDark,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -587,6 +594,7 @@ private fun LessonDeckCard(
     today: LocalDate,
     now: LocalTime,
     currentWeek: Int,
+    isNextLesson: Boolean,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -596,6 +604,7 @@ private fun LessonDeckCard(
             today = today,
             now = now,
             currentWeek = currentWeek,
+            isNextLesson = isNextLesson,
             isDark = isDark,
             modifier = modifier
         )
@@ -614,6 +623,7 @@ private fun LessonCourseCard(
     today: LocalDate,
     now: LocalTime,
     currentWeek: Int,
+    isNextLesson: Boolean,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -635,7 +645,8 @@ private fun LessonCourseCard(
 
     val statusLabel = when {
         temporalState == LessonTemporalState.ONGOING -> if (cell.isExam) "考试进行中" else "正在上课"
-        temporalState == LessonTemporalState.UPCOMING && lesson.date == today -> if (cell.isExam) "今日考试" else "即将开始"
+        temporalState == LessonTemporalState.UPCOMING && isNextLesson -> if (cell.isExam) "下场考试" else "下节课"
+        temporalState == LessonTemporalState.UPCOMING && lesson.date == today -> if (cell.isExam) "今日考试" else "后续课程"
         temporalState == LessonTemporalState.UPCOMING -> if (cell.isExam) "后续考试" else "后续课程"
         else -> if (cell.isExam) "考试已结束" else "已结束"
     }
