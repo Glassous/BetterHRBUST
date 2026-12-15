@@ -76,4 +76,82 @@ class DashboardCustomizationTest {
         assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(-2f, 112f))
         assertTrue(DashboardHeaderHeightDefaults.isOutOfBounds(115f, 112f))
     }
+
+    @Test
+    fun hiddenItemsParseSerializeAndVisibilityQueries() {
+        assertTrue(DashboardHiddenItems.parse(null).isEmpty())
+        assertTrue(DashboardHiddenItems.parse("   ").isEmpty())
+
+        val raw = "header_greeting, unknown_item, gpa_bento, header_courses, gpa_bento"
+        val parsed = DashboardHiddenItems.parse(raw)
+        assertEquals(
+            setOf(
+                DashboardHeaderItemId.GREETING.key,
+                DashboardCardId.GPA.key,
+                DashboardHeaderItemId.COURSES.key
+            ),
+            parsed
+        )
+        assertFalse(DashboardHiddenItems.isHeaderGreetingVisible(parsed))
+        assertFalse(DashboardHiddenItems.isHeaderCoursesVisible(parsed))
+
+        val serialized = DashboardHiddenItems.serialize(parsed)
+        assertEquals(parsed, DashboardHiddenItems.parse(serialized))
+
+        val libraryItems = DashboardHiddenItems.removedLibraryItems(parsed)
+        assertEquals(
+            listOf(
+                DashboardLibraryItem.Header(DashboardHeaderItemId.GREETING),
+                DashboardLibraryItem.Header(DashboardHeaderItemId.COURSES),
+                DashboardLibraryItem.Card(DashboardCardId.GPA)
+            ),
+            libraryItems
+        )
+    }
+
+    @Test
+    fun moveToEndAndMoveToVisibleIndexBehaveCorrectly() {
+        val initial = listOf(
+            DashboardCardId.GPA,
+            DashboardCardId.WEEK,
+            DashboardCardId.EXAM,
+            DashboardCardId.PORTAL
+        )
+        assertEquals(
+            listOf(
+                DashboardCardId.WEEK,
+                DashboardCardId.EXAM,
+                DashboardCardId.PORTAL,
+                DashboardCardId.GPA
+            ),
+            DashboardCardId.moveToEnd(initial, DashboardCardId.GPA)
+        )
+
+        // 假设 WEEK 当前隐藏，可见卡片为 [EXAM, PORTAL]，将 GPA 拖入可见索引 1（EXAM 与 PORTAL 之间）
+        val visibleWithoutGpa = listOf(DashboardCardId.EXAM, DashboardCardId.PORTAL)
+        val insertedMiddle = DashboardCardId.moveToVisibleIndex(
+            order = initial,
+            cardId = DashboardCardId.GPA,
+            visibleCardsWithoutCard = visibleWithoutGpa,
+            targetVisibleIndex = 1
+        )
+        assertEquals(
+            listOf(
+                DashboardCardId.WEEK,
+                DashboardCardId.EXAM,
+                DashboardCardId.GPA,
+                DashboardCardId.PORTAL
+            ),
+            insertedMiddle
+        )
+
+        // 空可见列表时插入到头部
+        val insertedEmpty = DashboardCardId.moveToVisibleIndex(
+            order = initial,
+            cardId = DashboardCardId.PORTAL,
+            visibleCardsWithoutCard = emptyList(),
+            targetVisibleIndex = 0
+        )
+        assertEquals(DashboardCardId.PORTAL, insertedEmpty.first())
+    }
 }

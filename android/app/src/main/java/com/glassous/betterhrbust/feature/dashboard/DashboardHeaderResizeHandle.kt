@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,6 +54,7 @@ import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import kotlin.math.abs
 
 internal val HeaderResizeHandleHeight = 36.dp
+private const val ResizeHandleLongPressMillis = 180L
 
 /**
  * 顶部图片/风景区域下方的高度调节把手。
@@ -66,6 +68,7 @@ internal fun DashboardHeaderResizeHandle(
     atMinBound: Boolean,
     atMaxBound: Boolean,
     enabled: Boolean = true,
+    requireLongPress: Boolean = true,
     onDragStart: () -> Unit = {},
     onDragDeltaPx: (Float) -> Unit,
     onDragEnd: () -> Unit = {},
@@ -175,18 +178,47 @@ internal fun DashboardHeaderResizeHandle(
             modifier = Modifier
                 .size(width = 148.dp, height = HeaderResizeHandleHeight)
                 .onGloballyPositioned { handleCoords = it }
-                .pointerInput(enabled) {
+                .pointerInput(enabled, requireLongPress) {
                     if (!enabled) return@pointerInput
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val pointerId = down.id
+                        val startPos = down.position
                         val startRootY = handleCoords?.localToRoot(down.position)?.y ?: down.position.y
                         var lastRootY = startRootY
                         var dragStarted = false
                         try {
+                            if (requireLongPress) {
+                                var released = false
+                                var movedBeyondSlop = false
+                                withTimeoutOrNull(ResizeHandleLongPressMillis) {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == pointerId }
+                                        if (change == null || !change.pressed) {
+                                            released = true
+                                            break
+                                        }
+                                        if ((change.position - startPos).getDistance() > touchSlop) {
+                                            movedBeyondSlop = true
+                                            break
+                                        }
+                                    }
+                                }
+                                if (released || movedBeyondSlop) return@awaitEachGesture
+                                dragStarted = true
+                                isDragging = true
+                                lastBoundHit = null
+                                dragVelocityHint = 0f
+                                lastRootY = handleCoords?.localToRoot(startPos)?.y ?: startRootY
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnStart()
+                            }
+
                             while (true) {
-                                val event = awaitPointerEvent()
+                                val pass = if (requireLongPress) PointerEventPass.Initial else PointerEventPass.Main
+                                val event = awaitPointerEvent(pass)
                                 val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                 if (!change.pressed) {
                                     if (dragStarted) change.consume()

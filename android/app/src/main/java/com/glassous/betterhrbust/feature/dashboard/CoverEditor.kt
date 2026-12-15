@@ -184,6 +184,7 @@ internal fun BoxScope.CoverEditorOverlay(
                 atMinBound = extraHeightDp <= DashboardHeaderHeightDefaults.MinExtraDp + 0.5f,
                 atMaxBound = extraHeightDp >= safeMaxExtra - 0.5f,
                 enabled = !busy && safeMaxExtra > 1f,
+                requireLongPress = false,
                 onDragStart = onResizeStart,
                 onDragDeltaPx = onResizeDeltaPx,
                 onDragEnd = onResizeEnd

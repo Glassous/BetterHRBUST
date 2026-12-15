@@ -19,18 +19,18 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,10 +53,16 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
@@ -76,17 +83,20 @@ private const val SwapCooldownMillis = 140L
 @Composable
 internal fun rememberDashboardReorderState(
     gridState: LazyStaggeredGridState,
+    getBottomInsetPx: () -> Float = { 0f },
     onMove: (fromKey: String, toKey: String) -> Unit
 ): DashboardReorderState {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val edgeThresholdPx = with(LocalDensity.current) { 76.dp.toPx() }
+    val edgeThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
+    val latestBottomInsetPx by rememberUpdatedState(getBottomInsetPx)
     return remember(gridState, scope, edgeThresholdPx) {
         DashboardReorderState(
             gridState = gridState,
             scope = scope,
             edgeThresholdPx = edgeThresholdPx,
+            getBottomInsetPx = { latestBottomInsetPx() },
             onMove = { from, to -> latestOnMove(from, to) },
             onPickUpHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             onSwapHaptic = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
@@ -99,6 +109,7 @@ internal class DashboardReorderState(
     private val gridState: LazyStaggeredGridState,
     private val scope: CoroutineScope,
     private val edgeThresholdPx: Float,
+    private val getBottomInsetPx: () -> Float,
     private val onMove: (fromKey: String, toKey: String) -> Unit,
     private val onPickUpHaptic: () -> Unit,
     private val onSwapHaptic: () -> Unit
@@ -118,6 +129,8 @@ internal class DashboardReorderState(
         get() = draggingKey != null
 
     private var lastSlotPosInRoot: Offset? = null
+    private var lastVisualTopInViewport: Float? = null
+    private var lastVisualBottomInViewport: Float? = null
     private var lastSwapTimeMs: Long = 0L
     private var lastSwappedTarget: String? = null
     private var autoScrollJob: Job? = null
@@ -135,6 +148,9 @@ internal class DashboardReorderState(
         draggingKey = key
         dragOffset = Offset.Zero
         lastSlotPosInRoot = initialSlotPosInRoot
+        val item = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        lastVisualTopInViewport = item?.offset?.y?.toFloat()
+        lastVisualBottomInViewport = item?.let { (it.offset.y + it.size.height).toFloat() }
         lastSwappedTarget = null
         lastSwapTimeMs = 0L
         onPickUpHaptic()
@@ -159,6 +175,8 @@ internal class DashboardReorderState(
     fun onDragBy(delta: Offset) {
         val activeKey = draggingKey ?: return
         dragOffset += delta
+        lastVisualTopInViewport = lastVisualTopInViewport?.plus(delta.y)
+        lastVisualBottomInViewport = lastVisualBottomInViewport?.plus(delta.y)
         checkTargetSwap(activeKey)
         updateEdgeAutoScroll(activeKey)
     }
@@ -172,6 +190,8 @@ internal class DashboardReorderState(
         draggingKey = null
         dragOffset = Offset.Zero
         lastSlotPosInRoot = null
+        lastVisualTopInViewport = null
+        lastVisualBottomInViewport = null
         lastSwappedTarget = null
 
         settlingKey = activeKey
@@ -198,6 +218,8 @@ internal class DashboardReorderState(
         draggingKey = null
         dragOffset = Offset.Zero
         lastSlotPosInRoot = null
+        lastVisualTopInViewport = null
+        lastVisualBottomInViewport = null
         lastSwappedTarget = null
         settlingKey = null
         scope.launch { settlementOffset.snapTo(Offset.Zero) }
@@ -210,15 +232,22 @@ internal class DashboardReorderState(
         val centerY = currentItem.offset.y + dragOffset.y + currentItem.size.height / 2f
 
         val now = android.os.SystemClock.uptimeMillis()
-        val candidate = layoutInfo.visibleItemsInfo.firstOrNull { item ->
-            val targetKey = item.key as? String ?: return@firstOrNull false
-            if (targetKey == activeKey || targetKey == HeaderItemKey) return@firstOrNull false
+        val otherCards = layoutInfo.visibleItemsInfo.filter { item ->
+            val targetKey = item.key as? String ?: return@filter false
+            targetKey != activeKey && targetKey != HeaderItemKey
+        }
+        val directCandidate = otherCards.firstOrNull { item ->
             // 使用适度内缩命中框，避免不等高瀑布流卡片在边界来回抖动
             val insetX = item.size.width * 0.12f
             val insetY = item.size.height * 0.12f
             centerX in (item.offset.x + insetX)..(item.offset.x + item.size.width - insetX) &&
                 centerY in (item.offset.y + insetY)..(item.offset.y + item.size.height - insetY)
-        } ?: return
+        }
+        // 拖至底部（含 bottom sheet 覆盖区域）且位于当前所有可见卡片下方时，持续与最底部可见卡片交换，防止原槽位滚出视口
+        val candidate = directCandidate ?: otherCards
+            .maxByOrNull { it.offset.y + it.size.height }
+            ?.takeIf { bottomItem -> centerY > bottomItem.offset.y + bottomItem.size.height * 0.65f }
+            ?: return
 
         val targetKey = candidate.key as? String ?: return
         if (targetKey == lastSwappedTarget && now - lastSwapTimeMs < SwapCooldownMillis * 2) return
@@ -233,23 +262,38 @@ internal class DashboardReorderState(
     private fun updateEdgeAutoScroll(activeKey: String) {
         val layoutInfo = gridState.layoutInfo
         val currentItem = layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeKey }
-        if (currentItem == null) {
-            stopAutoScroll()
-            return
+        val visualTop: Float
+        val visualBottom: Float
+        if (currentItem != null) {
+            visualTop = currentItem.offset.y + dragOffset.y
+            visualBottom = visualTop + currentItem.size.height
+            lastVisualTopInViewport = visualTop
+            lastVisualBottomInViewport = visualBottom
+        } else {
+            visualTop = lastVisualTopInViewport ?: run {
+                stopAutoScroll()
+                return
+            }
+            visualBottom = lastVisualBottomInViewport ?: run {
+                stopAutoScroll()
+                return
+            }
         }
-        val visualTop = currentItem.offset.y + dragOffset.y
-        val visualBottom = visualTop + currentItem.size.height
         val viewportStart = layoutInfo.viewportStartOffset.toFloat()
         val viewportEnd = layoutInfo.viewportEndOffset.toFloat()
+        val bottomInsetPx = getBottomInsetPx().coerceAtLeast(0f)
+        val bottomTriggerY = viewportEnd - bottomInsetPx - edgeThresholdPx
+        val topTriggerY = viewportStart + edgeThresholdPx
 
         val speed = when {
-            visualTop < viewportStart + edgeThresholdPx -> {
-                val ratio = ((viewportStart + edgeThresholdPx - visualTop) / edgeThresholdPx).coerceIn(0f, 1f)
-                -(6f + 16f * ratio)
+            visualTop < topTriggerY -> {
+                val ratio = ((topTriggerY - visualTop) / edgeThresholdPx).coerceIn(0f, 1.5f)
+                -(6f + 34f * ratio * ratio)
             }
-            visualBottom > viewportEnd - edgeThresholdPx -> {
-                val ratio = ((visualBottom - (viewportEnd - edgeThresholdPx)) / edgeThresholdPx).coerceIn(0f, 1f)
-                6f + 16f * ratio
+            visualBottom > bottomTriggerY -> {
+                val span = (edgeThresholdPx + bottomInsetPx).coerceAtLeast(edgeThresholdPx)
+                val ratio = ((visualBottom - bottomTriggerY) / span).coerceIn(0f, 1.6f)
+                6f + 40f * ratio * ratio
             }
             else -> 0f
         }
@@ -280,9 +324,46 @@ internal class DashboardReorderState(
 }
 
 /**
+ * 概览页自定义态组件右上角移除按钮（卡片与顶部区域共用）。
+ */
+@Composable
+internal fun DashboardRemoveCornerButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .shadow(3.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(colors.errorContainer)
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Remove,
+                contentDescription = null,
+                tint = colors.onErrorContainer,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/**
  * 概览页可拖拽排序卡片包装容器：
  * - 非自定义态：零开销透传，保持原有共享元素与点击交互；
- * - 自定义态：呈现轻盈摆动、柔和编辑描边、顶部即时抓握把手，支持「把手零延迟拖动」与「卡片任意位置短按拖起」，
+ * - 自定义态：呈现轻盈摆动、柔和编辑描边与右上角移除按钮，支持长按卡片拖起排序，
  *   拖起时弹簧抬升并加阴影与主色高亮，松手后平滑弹簧归位。
  */
 @Composable
@@ -293,6 +374,10 @@ internal fun DashboardReorderableCard(
     onEnterCustomize: () -> Unit,
     reorderState: DashboardReorderState,
     modifier: Modifier = Modifier,
+    isRemoving: Boolean = false,
+    hideVisuals: Boolean = false,
+    onRemove: (() -> Unit)? = null,
+    onSlotPlaced: (key: String, posInRoot: Offset, size: IntSize) -> Unit = { _, _, _ -> },
     content: @Composable () -> Unit
 ) {
     val isDragged = reorderState.draggingKey == cardKey
@@ -301,10 +386,12 @@ internal fun DashboardReorderableCard(
     val latestIsCustomizing by rememberUpdatedState(isCustomizing)
     val latestDragEnabled by rememberUpdatedState(dragEnabled)
     val latestOnEnterCustomize by rememberUpdatedState(onEnterCustomize)
+    val latestOnSlotPlaced by rememberUpdatedState(onSlotPlaced)
     var currentPosInRoot by remember { mutableStateOf<Offset?>(null) }
+    var removeButtonBounds by remember { mutableStateOf<Rect?>(null) }
 
     // 每张卡片独立相位的微妙摇摆（仅自定义态静息且开启动效时激活）
-    val wobbleAngle = if (isCustomizing && !isDragged && !isSettling && animationsEnabled) {
+    val wobbleAngle = if (isCustomizing && !isDragged && !isSettling && !isRemoving && !hideVisuals && animationsEnabled) {
         val phaseSign = if ((cardKey.hashCode() and 1) == 0) 1f else -1f
         val duration = 300 + (abs(cardKey.hashCode()) % 7) * 18
         val infinite = rememberInfiniteTransition(label = "cardWobble_$cardKey")
@@ -323,12 +410,19 @@ internal fun DashboardReorderableCard(
 
     val scale by animateFloatAsState(
         targetValue = when {
+            isRemoving -> 0.76f
             isDragged -> 1.045f
             isCustomizing -> 0.985f
             else -> 1f
         },
-        animationSpec = AppMotion.springSnappy,
+        animationSpec = if (isRemoving) tween(175) else AppMotion.springSnappy,
         label = "cardScale_$cardKey"
+    )
+
+    val removeShiftYPx by animateFloatAsState(
+        targetValue = if (isRemoving) with(LocalDensity.current) { 18.dp.toPx() } else 0f,
+        animationSpec = tween(175),
+        label = "cardRemoveShift_$cardKey"
     )
 
     val elevation by animateDpAsState(
@@ -339,16 +433,19 @@ internal fun DashboardReorderableCard(
 
     val cardAlpha by animateFloatAsState(
         targetValue = when {
+            hideVisuals -> 0f
+            isRemoving -> 0f
             isDragged -> 0.96f
             isCustomizing && reorderState.isDragging -> 0.88f
             else -> 1f
         },
-        animationSpec = tween(160),
+        animationSpec = if (hideVisuals) tween(0) else tween(160),
         label = "cardAlpha_$cardKey"
     )
 
     val borderColor by animateColorAsState(
         targetValue = when {
+            hideVisuals || isRemoving -> Color.Transparent
             isDragged -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
             isCustomizing -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             else -> Color.Transparent
@@ -359,6 +456,7 @@ internal fun DashboardReorderableCard(
 
     val borderWidth by animateDpAsState(
         targetValue = when {
+            hideVisuals || isRemoving -> 0.dp
             isDragged -> 2.dp
             isCustomizing -> 1.dp
             else -> 0.dp
@@ -379,20 +477,21 @@ internal fun DashboardReorderableCard(
             .onPlaced { coords ->
                 val pos = coords.positionInRoot()
                 currentPosInRoot = pos
+                latestOnSlotPlaced(cardKey, pos, coords.size)
                 if (isDragged) {
                     reorderState.onCardPlaced(cardKey, pos)
                 }
             }
             .graphicsLayer {
                 translationX = translation.x
-                translationY = translation.y
+                translationY = translation.y + removeShiftYPx
                 scaleX = scale
                 scaleY = scale
                 rotationZ = wobbleAngle
                 alpha = cardAlpha
             }
             .then(
-                if (elevation > 0.5.dp) {
+                if (elevation > 0.5.dp && !hideVisuals) {
                     Modifier.shadow(elevation, AppShapes.BentoCard, clip = false)
                 } else Modifier
             )
@@ -408,6 +507,10 @@ internal fun DashboardReorderableCard(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!latestDragEnabled) return@awaitEachGesture
+                    // 若点击落在右上角移除按钮内，则不触发卡片长按拖拽
+                    if (latestIsCustomizing && removeButtonBounds?.contains(down.position) == true) {
+                        return@awaitEachGesture
+                    }
                     val pointerId = down.id
                     val startPos = down.position
                     val holdMillis = if (latestIsCustomizing) {
@@ -465,7 +568,7 @@ internal fun DashboardReorderableCard(
         content()
 
         // 自定义模式下覆盖透明遮罩以屏蔽卡片内部点击（如 GPA 问号、2x2 工具子项），同时不阻挡纵向滚动与短按拖动
-        if (isCustomizing) {
+        if (isCustomizing && !hideVisuals) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -492,49 +595,22 @@ internal fun DashboardReorderableCard(
             )
         }
 
-        // 顶部居中抓握短条：按住可零延迟立即拖动
+        // 右上角移除按钮（仅自定义态且非拖拽/非移除中显示）
         AnimatedVisibility(
-            visible = isCustomizing,
-            enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.7f, animationSpec = AppMotion.springSnappy),
-            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.7f, animationSpec = tween(150)),
+            visible = isCustomizing && !isDragged && !isRemoving && !hideVisuals && onRemove != null,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.65f, animationSpec = AppMotion.springSnappy),
+            exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.65f, animationSpec = tween(130)),
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 5.dp)
+                .align(Alignment.TopEnd)
+                .padding(top = 4.dp, end = 4.dp)
+                .onGloballyPositioned { coords ->
+                    removeButtonBounds = coords.boundsInParent()
+                }
         ) {
-            val gripColor by animateColorAsState(
-                targetValue = if (isDragged) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
-                },
-                animationSpec = tween(160),
-                label = "cardGripColor_$cardKey"
+            DashboardRemoveCornerButton(
+                contentDescription = "移除组件",
+                onClick = { onRemove?.invoke() }
             )
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 20.dp)
-                    .pointerInput(cardKey, reorderState) {
-                        detectDragGestures(
-                            onDragStart = { reorderState.startDrag(cardKey, currentPosInRoot) },
-                            onDragEnd = { reorderState.endDrag() },
-                            onDragCancel = { reorderState.endDrag() },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                reorderState.onDragBy(dragAmount)
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .width(if (isDragged) 34.dp else 26.dp)
-                        .height(3.5.dp)
-                        .clip(CircleShape)
-                        .background(gripColor)
-                )
-            }
         }
     }
 }

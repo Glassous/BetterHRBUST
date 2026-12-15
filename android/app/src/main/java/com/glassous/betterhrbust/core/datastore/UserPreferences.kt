@@ -60,6 +60,8 @@ data class AppPreferences(
     val monetEnabled: Boolean = false,
     /** 概览页自定义卡片顺序（逗号分隔的卡片 key；空串表示默认顺序） */
     val dashboardCardOrder: String = "",
+    /** 概览页已移除的组件 key 列表（逗号分隔；支持卡片与顶部概览文字/课表预告） */
+    val dashboardHiddenItems: String = "",
     /** 概览页顶部视觉区额外增高（dp，0 表示原始最低高度） */
     val dashboardHeaderExtraHeightDp: Float = 0f,
     /** 上课提示：课前 20 分钟提醒课程与教室，默认开启；全设备生效，小米呈现为超级岛，其余为实况 / 普通通知 */
@@ -123,6 +125,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_SEED = intPreferencesKey("dashboard_cover_seed")
         private val KEY_MONET = booleanPreferencesKey("dashboard_monet")
         private val KEY_DASHBOARD_CARD_ORDER = stringPreferencesKey("dashboard_card_order")
+        private val KEY_DASHBOARD_HIDDEN_ITEMS = stringPreferencesKey("dashboard_hidden_items")
         private val KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP = floatPreferencesKey("dashboard_header_extra_height_dp")
         private val KEY_POWER_SAVING_MODE = booleanPreferencesKey("power_saving_mode")
         private val KEY_CLASS_ISLAND_REMINDER = booleanPreferencesKey("class_island_reminder")
@@ -194,6 +197,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             coverSeed = prefs[KEY_SEED],
             monetEnabled = prefs[KEY_MONET] ?: false,
             dashboardCardOrder = prefs[KEY_DASHBOARD_CARD_ORDER] ?: "",
+            dashboardHiddenItems = prefs[KEY_DASHBOARD_HIDDEN_ITEMS] ?: "",
             dashboardHeaderExtraHeightDp = (prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] ?: 0f).coerceAtLeast(0f),
             powerSavingMode = prefs[KEY_POWER_SAVING_MODE] ?: false,
             classIslandReminder = prefs[KEY_CLASS_ISLAND_REMINDER] ?: true,
@@ -510,11 +514,17 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         store.edit { if (it[KEY_COVER] != null) it[KEY_MONET] = enabled }
     }
 
-    /** 保存概览页自定义布局（卡片顺序 + 顶部视觉区额外高度） */
-    suspend fun saveDashboardCustomization(cardOrder: String, headerExtraHeightDp: Float) {
+    /** 保存概览页自定义布局（卡片顺序 + 顶部视觉区额外高度 + 已移除组件） */
+    suspend fun saveDashboardCustomization(
+        cardOrder: String,
+        headerExtraHeightDp: Float,
+        hiddenItems: String = ""
+    ) {
         store.edit { prefs ->
             if (cardOrder.isBlank()) prefs.remove(KEY_DASHBOARD_CARD_ORDER)
             else prefs[KEY_DASHBOARD_CARD_ORDER] = cardOrder
+            if (hiddenItems.isBlank()) prefs.remove(KEY_DASHBOARD_HIDDEN_ITEMS)
+            else prefs[KEY_DASHBOARD_HIDDEN_ITEMS] = hiddenItems
             val clamped = headerExtraHeightDp.coerceAtLeast(0f)
             if (clamped <= 0f) prefs.remove(KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP)
             else prefs[KEY_DASHBOARD_HEADER_EXTRA_HEIGHT_DP] = clamped

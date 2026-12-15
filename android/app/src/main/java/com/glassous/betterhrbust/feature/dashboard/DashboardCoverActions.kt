@@ -87,6 +87,7 @@ internal fun DashboardCoverActions(
     syncing: Boolean, onSync: () -> Unit,
     customizing: Boolean,
     onEnterCustomize: () -> Unit,
+    onResetCustomize: () -> Unit,
     onCancelCustomize: () -> Unit,
     onConfirmCustomize: () -> Unit,
     previewExtraHeightDp: Float,
@@ -128,8 +129,8 @@ internal fun DashboardCoverActions(
     editor?.let {
         BackHandler { if (!busy) onCoverCancel() }
     }
-    val progress = controls.progress ?: return
-    val alpha = progress.value.fade(0f, .20f)
+    val progress = controls.progress
+    val alpha = progress?.value?.fade(0f, .20f) ?: 0f
     var expanded by remember(selected) { mutableStateOf(false) }
     LaunchedEffect(customizing, editor != null) {
         if (customizing || editor != null) expanded = false
@@ -250,17 +251,17 @@ internal fun DashboardCoverActions(
             }
         }
 
-        // 自定义态右上角悬浮操作区：液态玻璃文字胶囊「取消」+ 液态玻璃正圆形「对号」按钮（滚动列表时保持常驻悬浮）
+        // 自定义态右上角悬浮操作区：一行一个按钮，居右纵向排布（从上到下：对号、重置预设、取消）
         AnimatedVisibility(
             visible = customizing && editor == null,
             enter = fadeIn(tween(220)) + scaleIn(
                 initialScale = 0.82f,
-                transformOrigin = TransformOrigin(1f, 0.5f),
+                transformOrigin = TransformOrigin(1f, 0f),
                 animationSpec = AppMotion.springSnappy
             ),
             exit = fadeOut(tween(150)) + scaleOut(
                 targetScale = 0.85f,
-                transformOrigin = TransformOrigin(1f, 0.5f),
+                transformOrigin = TransformOrigin(1f, 0f),
                 animationSpec = tween(150)
             ),
             modifier = Modifier
@@ -268,29 +269,11 @@ internal fun DashboardCoverActions(
                 .padding(top = topInset + 16.dp, end = 24.dp)
         ) {
             val colors = MaterialTheme.colorScheme
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.End
             ) {
-                // 取消按钮：纯文字胶囊，接入与正常态一致的液态玻璃折射材质
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .dockGlass(backdrop, { CircleShape })
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onCancelCustomize)
-                        .padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "取消",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface
-                    )
-                }
-
-                // 对号按钮：仅对号图标，正圆形，主色半透明液态玻璃折射材质
+                // 1. 对号按钮：正圆形，主色半透明液态玻璃折射材质
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -305,6 +288,42 @@ internal fun DashboardCoverActions(
                         contentDescription = "保存",
                         tint = colors.onPrimary,
                         modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                // 2. 重置预设按钮：液态玻璃文字胶囊
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .dockGlass(backdrop, { CircleShape })
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onResetCustomize)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "重置预设",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
+                    )
+                }
+
+                // 3. 取消按钮：液态玻璃文字胶囊
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .dockGlass(backdrop, { CircleShape })
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onCancelCustomize)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
                     )
                 }
             }

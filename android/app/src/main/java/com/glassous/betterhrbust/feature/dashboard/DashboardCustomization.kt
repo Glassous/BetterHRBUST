@@ -63,6 +63,115 @@ internal enum class DashboardCardId(val key: String) {
             mutable.add(toIdx, moved)
             return mutable
         }
+
+        /**
+         * 将指定卡片移至顺序末尾（点击组件库追加到末尾时使用）。
+         */
+        fun moveToEnd(order: List<DashboardCardId>, cardId: DashboardCardId): List<DashboardCardId> {
+            val mutable = order.filterNot { it == cardId }.toMutableList()
+            mutable.add(cardId)
+            return mutable
+        }
+
+        /**
+         * 将指定卡片插入到当前可见卡片列表中的 [targetVisibleIndex] 位置对应的完整顺序中
+         * （一镜到底拖入概览页时使用，避免先追加到底部）。
+         */
+        fun moveToVisibleIndex(
+            order: List<DashboardCardId>,
+            cardId: DashboardCardId,
+            visibleCardsWithoutCard: List<DashboardCardId>,
+            targetVisibleIndex: Int
+        ): List<DashboardCardId> {
+            val without = order.filterNot { it == cardId }.toMutableList()
+            if (visibleCardsWithoutCard.isEmpty()) {
+                without.add(0, cardId)
+                return without
+            }
+            val clamped = targetVisibleIndex.coerceIn(0, visibleCardsWithoutCard.size)
+            val insertIndex = if (clamped >= visibleCardsWithoutCard.size) {
+                val lastVisible = visibleCardsWithoutCard.last()
+                val idx = without.indexOf(lastVisible)
+                if (idx >= 0) idx + 1 else without.size
+            } else {
+                val anchor = visibleCardsWithoutCard[clamped]
+                val idx = without.indexOf(anchor)
+                if (idx >= 0) idx else without.size
+            }
+            without.add(insertIndex.coerceIn(0, without.size), cardId)
+            return without
+        }
+
+        fun fromKey(key: String): DashboardCardId? = byKey[key]
+    }
+}
+
+/**
+ * 概览页顶部视觉区内可移除/恢复的组件标识。
+ */
+internal enum class DashboardHeaderItemId(val key: String, val label: String) {
+    GREETING("header_greeting", "顶部概览文字"),
+    COURSES("header_courses", "课程表预告");
+
+    companion object {
+        private val byKey: Map<String, DashboardHeaderItemId> = entries.associateBy { it.key }
+        fun fromKey(key: String): DashboardHeaderItemId? = byKey[key]
+    }
+}
+
+/**
+ * 组件库中展示的可移除组件统一抽象（包含顶部概览文字、课程表预告与全部 Bento 卡片）。
+ */
+internal sealed class DashboardLibraryItem(val key: String) {
+    data class Header(val headerId: DashboardHeaderItemId) : DashboardLibraryItem(headerId.key)
+    data class Card(val cardId: DashboardCardId) : DashboardLibraryItem(cardId.key)
+}
+
+/**
+ * 概览页已移除组件的解析、序列化与查询辅助。
+ */
+internal object DashboardHiddenItems {
+    private val validKeys: Set<String> = buildSet {
+        DashboardHeaderItemId.entries.forEach { add(it.key) }
+        DashboardCardId.entries.forEach { add(it.key) }
+    }
+
+    fun parse(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        val result = LinkedHashSet<String>()
+        raw.split(',').forEach { token ->
+            val key = token.trim()
+            if (key in validKeys) result.add(key)
+        }
+        return result
+    }
+
+    fun serialize(hidden: Collection<String>): String =
+        hidden.asSequence()
+            .map { it.trim() }
+            .filter { it in validKeys }
+            .distinct()
+            .joinToString(",")
+
+    fun isHeaderGreetingVisible(hidden: Set<String>): Boolean =
+        DashboardHeaderItemId.GREETING.key !in hidden
+
+    fun isHeaderCoursesVisible(hidden: Set<String>): Boolean =
+        DashboardHeaderItemId.COURSES.key !in hidden
+
+    /**
+     * 按确定顺序返回已移除组件列表（顶部组件在前，卡片按默认顺序在后）。
+     */
+    fun removedLibraryItems(hidden: Set<String>): List<DashboardLibraryItem> {
+        if (hidden.isEmpty()) return emptyList()
+        val result = ArrayList<DashboardLibraryItem>(hidden.size)
+        DashboardHeaderItemId.entries.forEach { headerId ->
+            if (headerId.key in hidden) result.add(DashboardLibraryItem.Header(headerId))
+        }
+        DashboardCardId.DefaultOrder.forEach { cardId ->
+            if (cardId.key in hidden) result.add(DashboardLibraryItem.Card(cardId))
+        }
+        return result
     }
 }
 

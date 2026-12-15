@@ -1,9 +1,18 @@
 package com.glassous.betterhrbust.feature.dashboard
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -21,9 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -41,6 +54,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.betterhrbust.core.ui.theme.AppMotion
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.util.FestivalTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -89,6 +103,11 @@ internal fun DashboardScenicHeader(
     cover: Bitmap?, editor: CoverEditor?, controls: CoverControls, onOpen: () -> Unit,
     extraHeightDp: androidx.compose.ui.unit.Dp = 0.dp,
     openEnabled: Boolean = true,
+    isCustomizing: Boolean = false,
+    showGreeting: Boolean = true,
+    showCourses: Boolean = true,
+    onRemoveGreeting: () -> Unit = {},
+    onRemoveCourses: () -> Unit = {},
     courses: @Composable () -> Unit
 ) {
     val height = remember { mutableIntStateOf(0) }
@@ -158,9 +177,79 @@ internal fun DashboardScenicHeader(
                                 Color.Black.copy(alpha = .75f), Offset(0f, 1.dp.toPx()), 4.dp.toPx()
                             ))
                         }
-                        ProvideTextStyle(greetingStyle) {
-                            HeaderGreeting(clock, festival, greeting, progress,
-                                Modifier.weight(1f).onSizeChanged { textBottom = it.height })
+                        Box(Modifier.weight(1f)) {
+                            LaunchedEffect(showGreeting) {
+                                if (!showGreeting) textBottom = 0
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showGreeting,
+                                enter = fadeIn(tween(220)) + scaleIn(
+                                    initialScale = 0.90f,
+                                    animationSpec = AppMotion.springSnappy
+                                ),
+                                exit = fadeOut(tween(170)) + scaleOut(
+                                    targetScale = 0.86f,
+                                    animationSpec = tween(170)
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isCustomizing) {
+                                                // 使用 drawBehind 外扩绘制编辑框，完全不改变布局宽高，避免撑高顶部图片区域
+                                                Modifier.drawBehind {
+                                                    val outsetX = 10.dp.toPx()
+                                                    val outsetY = 6.dp.toPx()
+                                                    val corner = CornerRadius(20.dp.toPx())
+                                                    val topLeft = Offset(-outsetX, -outsetY)
+                                                    val frameSize = Size(size.width + outsetX * 2f, size.height + outsetY * 2f)
+                                                    drawRoundRect(
+                                                        color = Color.Black.copy(alpha = 0.14f),
+                                                        topLeft = topLeft,
+                                                        size = frameSize,
+                                                        cornerRadius = corner
+                                                    )
+                                                    drawRoundRect(
+                                                        color = Color.White.copy(alpha = 0.32f),
+                                                        topLeft = topLeft,
+                                                        size = frameSize,
+                                                        cornerRadius = corner,
+                                                        style = Stroke(width = 1.dp.toPx())
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    ProvideTextStyle(greetingStyle) {
+                                        HeaderGreeting(
+                                            clock, festival, greeting, progress,
+                                            Modifier.fillMaxWidth().onSizeChanged { textBottom = it.height }
+                                        )
+                                    }
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = isCustomizing,
+                                        enter = fadeIn(tween(180)) + scaleIn(
+                                            initialScale = 0.65f,
+                                            animationSpec = AppMotion.springSnappy
+                                        ),
+                                        exit = fadeOut(tween(130)) + scaleOut(
+                                            targetScale = 0.65f,
+                                            animationSpec = tween(130)
+                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 6.dp, y = (-4).dp)
+                                    ) {
+                                        DashboardRemoveCornerButton(
+                                            contentDescription = "移除顶部概览文字",
+                                            onClick = onRemoveGreeting
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         Spacer(Modifier.size(96.dp, 48.dp).onGloballyPositioned {
@@ -168,16 +257,77 @@ internal fun DashboardScenicHeader(
                         })
                     }
                 }
-                Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress.value.fade(.70f, 1f) }
-                    .clickable(enabled = openEnabled, onClickLabel = "打开课表", onClick = onOpen)
+                AnimatedVisibility(
+                    visible = showCourses,
+                    enter = expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) +
+                        fadeIn(tween(220)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = AppMotion.springSnappy),
+                    exit = shrinkVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) +
+                        fadeOut(tween(170)) +
+                        scaleOut(targetScale = 0.90f, animationSpec = tween(170))
                 ) {
-                    if (photoBackdrop != null) {
-                        CourseGlass(photoBackdrop, courseBase, Modifier.matchParentSize())
+                    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress.value.fade(.70f, 1f) }
+                        .clickable(enabled = openEnabled, onClickLabel = "打开课表", onClick = onOpen)
+                    ) {
+                        if (photoBackdrop != null) {
+                            CourseGlass(photoBackdrop, courseBase, Modifier.matchParentSize())
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+                                .heightIn(min = 92.dp)
+                                .then(
+                                    if (isCustomizing) {
+                                        // 保持与非自定义态完全一致的边距与高度，通过 drawBehind 外扩绘制编辑框
+                                        Modifier.drawBehind {
+                                            val outsetX = 12.dp.toPx()
+                                            val outsetY = 8.dp.toPx()
+                                            val corner = CornerRadius(24.dp.toPx())
+                                            val topLeft = Offset(-outsetX, -outsetY)
+                                            val frameSize = Size(size.width + outsetX * 2f, size.height + outsetY * 2f)
+                                            drawRoundRect(
+                                                color = Color.Black.copy(alpha = 0.14f),
+                                                topLeft = topLeft,
+                                                size = frameSize,
+                                                cornerRadius = corner
+                                            )
+                                            drawRoundRect(
+                                                color = Color.White.copy(alpha = 0.32f),
+                                                topLeft = topLeft,
+                                                size = frameSize,
+                                                cornerRadius = corner,
+                                                style = Stroke(width = 1.dp.toPx())
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            courses()
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isCustomizing,
+                                enter = fadeIn(tween(180)) + scaleIn(
+                                    initialScale = 0.65f,
+                                    animationSpec = AppMotion.springSnappy
+                                ),
+                                exit = fadeOut(tween(130)) + scaleOut(
+                                    targetScale = 0.65f,
+                                    animationSpec = tween(130)
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 8.dp, y = (-4).dp)
+                            ) {
+                                DashboardRemoveCornerButton(
+                                    contentDescription = "移除课程表预告",
+                                    onClick = onRemoveCourses
+                                )
+                            }
+                        }
                     }
-                    Box(
-                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
-                            .heightIn(min = 92.dp), contentAlignment = Alignment.CenterStart
-                    ) { courses() }
                 }
             }
         }
