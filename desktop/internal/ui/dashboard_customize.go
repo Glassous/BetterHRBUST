@@ -217,40 +217,14 @@ func buildScenicCourseGlass(c *ui.Context, s *app.State, th *md3e.Theme) {
 		base = theme.ComputeSceneColors(s.DashboardSceneSpec()).Base
 	}
 	tint := app.CourseGlassTint(base)
-	reduceTrans := c.Preferences().ReduceTransparency
-	effects := dashboardDockEffects()
-	mainShape := liquidglass.Corners(0, 0, 36, 36)
-	main := ui.Box(c.Key("dash-course-glass-background")).
-		Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(0)
-	if reduceTrans {
-		main.Background(tint)
-	} else {
-		main.Material(liquidglass.Glass{
-			Shape:   mainShape,
-			Effects: effects,
-			Surface: tint,
-		})
-	}
-	black := ui.RGB(0, 0, 0)
-	feather := ui.Box(c.Key("dash-course-glass-feather")).
-		Absolute().Left(0).Right(0).Top(-56).Height(56).ZIndex(0).
-		MaskLinearGradient(ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{Color: ui.Transparent, At: 0},
-				{Color: black.Alpha(0.16), At: 0.25},
-				{Color: black.Alpha(0.84), At: 0.75},
-				{Color: black, At: 1},
-			},
-		})
-	if reduceTrans {
-		feather.Background(tint)
-	} else {
-		feather.Material(liquidglass.Glass{
-			Effects: effects,
-			Surface: tint,
-		})
-	}
+	glass := ui.Box(c.Key("dash-course-glass-background")).
+		Absolute().Left(0).Right(0).Top(-56).Bottom(0).ZIndex(0).IgnoreInput(true)
+	glass.Material(liquidglass.Glass{
+		Shape:   liquidglass.Corners(0, 0, theme.RadiusHero, theme.RadiusHero),
+		Effects: dashboardDockEffects(),
+		Surface: tint,
+		Feather: liquidglass.Feather{Top: 56},
+	})
 }
 
 // buildDashboardNormalActions 在正常态概览右上角渲染液态玻璃三点按钮与卡片菜单；
@@ -264,7 +238,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 			Size:        tokens.SizeS,
 			LeadingIcon: symbols.VpnKey.Draw,
 		})
-		loginBtn.Absolute().Top(18).Right(76).ZIndex(60)
+		loginBtn.Absolute().Top(46).Right(104).ZIndex(60)
 		if loginBtn.Clicked() {
 			s.Navigate("login")
 		}
@@ -292,8 +266,8 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 	shell := ui.Column(c.Key("dash-menu-shell")).
 		Absolute().
-		Top(18).
-		Right(20).
+		Top(42).
+		Right(48).
 		ZIndex(60)
 	var p float32
 	if reduceMotion {
@@ -438,8 +412,8 @@ func buildDashboardEditActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	ui.Column(c.Key("dash-edit-actions")).
 		Absolute().
-		Top(16).
-		Right(20).
+		Top(38).
+		Right(44).
 		Padding(8).
 		Radius(22).
 		Background(cs.SurfaceContainerHigh.Alpha(0.92)).
@@ -874,7 +848,7 @@ func drawDashboardCoverHero(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, s *app.Sta
 		return
 	}
 	zoom, offsetX, offsetY := s.CoverRenderParams()
-	p.Clip(r, 0, func() {
+	p.Clip(r, theme.RadiusHero, func() {
 		if bmp != nil {
 			iw, ih := ui.ImageSize(bmp)
 			if iw > 0 && ih > 0 {
@@ -887,14 +861,18 @@ func drawDashboardCoverHero(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, s *app.Sta
 				p.Image(bmp, ui.Rect{X: x, Y: y, W: dw, H: dh}, ui.FillBox)
 			}
 		}
-		drawDashboardCoverGradients(p, r, ink)
+		drawDashboardCoverGradients(p, r, s, ink)
 	})
 }
 
 // drawDashboardCoverGradients 绘制封面上的可读性暗角与底部渐变（静态图与动态媒体共用）。
-func drawDashboardCoverGradients(p *ui.Painter, r ui.Rect, ink theme.SceneColors) {
+func drawDashboardCoverGradients(p *ui.Painter, r ui.Rect, s *app.State, ink theme.SceneColors) {
 	if r.W <= 0 || r.H <= 0 {
 		return
+	}
+	bottomBase := s.CoverCourseBaseColor(r.W, r.H)
+	if bottomBase.A == 0 {
+		bottomBase = ink.Base
 	}
 	p.FillGradient(r, ui.LinearGradient{
 		Angle: 90,
@@ -907,10 +885,10 @@ func drawDashboardCoverGradients(p *ui.Painter, r ui.Rect, ink theme.SceneColors
 	p.FillGradient(r, ui.LinearGradient{
 		Angle: 180,
 		Stops: []ui.GradientStop{
-			{Color: ink.Base.Alpha(0), At: 0.58},
-			{Color: ink.Base.Alpha(0.18), At: 0.76},
-			{Color: ink.Base.Alpha(0.32), At: 0.92},
-			{Color: ink.Base.Alpha(0.58), At: 1},
+			{Color: bottomBase.Alpha(0), At: 0.58},
+			{Color: bottomBase.Alpha(0.18), At: 0.76},
+			{Color: bottomBase.Alpha(0.32), At: 0.92},
+			{Color: bottomBase.Alpha(0.58), At: 1},
 		},
 	}, 0)
 }
@@ -961,7 +939,7 @@ func buildDashboardCoverVideoLayer(c *ui.Context, s *app.State, th *md3e.Theme, 
 		})
 	})
 	layer.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		drawDashboardCoverGradients(p, r, ink)
+		drawDashboardCoverGradients(p, r, s, ink)
 	})
 }
 
@@ -1072,10 +1050,10 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 						s.CancelDashboardCoverEditor()
 					}
 
-					reselect := buildCoverEditorAction(c, th, "dash-cover-reselect", "重选", actionSize, false).
+					reselect := buildCoverEditorAction(c, th, "dash-cover-reselect", "重选图片", actionSize, false).
 						Grow(1).Basis(0)
 					reselect.Children(func() {
-						md3e.TextWith(c, "重选", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+						md3e.TextWith(c, "重选图片", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 					})
 					if reselect.Clicked() {
 						s.PickDashboardCover()
@@ -1099,7 +1077,7 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 					FillWidth().
 					Height(playbackHeight).
 					FocusRing(false).
-					Padding(0, 16, 0, 6).
+					Padding(0, 6, 0, 6).
 					Gap(8).
 					AlignItems(ui.Center).
 					Radius(playbackHeight / 2)
@@ -1113,9 +1091,11 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 					}).Border(1, cs.OutlineVariant.Alpha(0.48))
 				}
 				playback.Children(func() {
-					md3e.LabelText(c, "播放方式", md3e.TextOptions{
-						Role:  tokens.LabelMedium,
-						Color: cs.OnSurfaceVariant,
+					ui.Box(c).Padding(0, 6, 0, 12).Children(func() {
+						md3e.LabelText(c, "播放方式", md3e.TextOptions{
+							Role:  tokens.LabelMedium,
+							Color: cs.OnSurfaceVariant,
+						})
 					})
 					ui.Box(c).Grow(1)
 					for _, item := range []struct {
@@ -1127,7 +1107,7 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 						selected := app.NormalizeDashboardCoverPlayback(d.CoverDraftPlayback) == item.value
 						opt := ui.ButtonBase(c.Key(item.key)).
 							Height(playbackHeight-10).
-							Padding(0, 12, 0, 10).
+							Padding(0, 13, 0, 13).
 							Radius((playbackHeight - 10) / 2).
 							FocusRing(false).
 							Label(item.label)

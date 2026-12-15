@@ -243,12 +243,11 @@ func (s *State) EnsureDashboardCoverPlayer() {
 	}
 	loop := s.coverPlaybackEffective() != DashboardCoverPlaybackOnce
 	if d.CoverPlayer.Loop() != loop {
+		wasEnded := d.CoverPlayer.Ended()
 		d.CoverPlayer.SetLoop(loop)
-		if loop && d.CoverPlayer.Ended() {
+		if loop && wasEnded {
 			d.CoverPlayer.Seek(0)
-			if d.CoverPlayer.Playing() == false {
-				d.CoverPlayer.Play()
-			}
+			d.CoverPlayer.Play()
 		}
 	}
 	if s.NavID != "" && s.NavID != "dashboard" {
@@ -291,6 +290,7 @@ func (s *State) PickDashboardCover() {
 		paths, err := s.OpenFile(mygo.OpenDialogOptions{
 			Title: "选择概览页封面（图片 / 动图 / 视频）",
 			Filters: []mygo.FileFilter{
+				{Name: "支持的媒体（图片 / 动图 / 视频）", Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif", "apng", "mp4", "m4v", "mov", "webm", "3gp", "mkv"}},
 				{Name: "静态图片", Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp"}},
 				{Name: "动图", Extensions: []string{"gif", "apng"}},
 				{Name: "视频", Extensions: []string{"mp4", "m4v", "mov", "webm", "3gp", "mkv"}},

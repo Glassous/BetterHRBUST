@@ -94,19 +94,18 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 		topBottomPad = 168
 	}
 
+	islandBg := ink.Base
+	if hasCover {
+		// 透明静态图或动图区域显示页面背景底色。
+		islandBg = th.Colors.Surface
+	}
 	island := ui.Column(c.Key("dash-scenic-island")).
 		FillWidth().
 		MinWidth(0).
 		Radius(theme.RadiusHero).
 		Clip().
-		Background(ink.Base)
-	// 有自定义封面时在整个概览头部（问候区 + 课程预告区）铺满封面；无封面时由下方 hero 绘制动态风景画。
-	island.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || !hasCover {
-			return
-		}
-		drawDashboardCoverHero(p, r, coverBmp, s, ink)
-	})
+		Background(islandBg)
+	isDynamicPlayer := hasCover && app.DashboardCoverIsDynamic(d.Layout.CoverKind) && d.CoverPlayer != nil
 	if editorOpen {
 		var islandRef ui.Handle
 		island = island.Bind(&islandRef)
@@ -162,9 +161,16 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 		})
 	}
 	island.Children(func() {
-		// 动图 / 视频封面：使用 mygo Video + 原生解码器/系统媒体框架，应用与静态封面相同的裁切变换。
-		if hasCover && app.DashboardCoverIsDynamic(d.Layout.CoverKind) && d.CoverPlayer != nil {
+		// 封面背景层放在圆角裁剪容器内部（ZIndex=0），确保自定义封面保持圆角；动态封面仅由 Video 层渲染，避免透明帧叠加静态首帧重影。
+		if isDynamicPlayer {
 			buildDashboardCoverVideoLayer(c, s, th, ink)
+		} else if hasCover {
+			ui.Box(c.Key("dash-cover-static-layer")).
+				Absolute().Left(0).Right(0).Top(0).Bottom(0).
+				ZIndex(0).IgnoreInput(true).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					drawDashboardCoverHero(p, r, coverBmp, s, ink)
+				})
 		}
 		// 上半部分：动态风景画背景（在容器 Draw 中先于子层绘制）+ 问候/标题/日期/同步状态前景
 		ui.Box(c.Key("dash-scenic-hero")).
@@ -330,22 +336,21 @@ func buildScenicCourseFooter(c *ui.Context, s *app.State, th *md3e.Theme, summar
 		})
 	}
 	box.Children(func() {
+		content := ui.Box(c.Key("dash-courses-content")).FillWidth().ZIndex(1)
 		if customizing || editor {
-			content := ui.Box(c.Key("dash-courses-content")).FillWidth().IgnoreInput(true).ZIndex(1)
-			content.Children(func() {
-				buildScenicCourseFooterContent(c, s, th, summary)
-			})
-			if customizing {
-				remove := md3e.IconButton(c.Key("dash-remove-courses"), "移除课程表预告", symbols.Close.Draw, md3e.IconButtonOptions{
-					Variant: md3e.IconButtonFilled,
-					Size:    tokens.SizeXS,
-				}).Absolute().Top(8).Right(24).ZIndex(30)
-				if remove.Clicked() {
-					s.RemoveDashboardItem(app.DashboardHeaderCourses)
-				}
-			}
-		} else {
+			content.IgnoreInput(true)
+		}
+		content.Children(func() {
 			buildScenicCourseFooterContent(c, s, th, summary)
+		})
+		if customizing {
+			remove := md3e.IconButton(c.Key("dash-remove-courses"), "移除课程表预告", symbols.Close.Draw, md3e.IconButtonOptions{
+				Variant: md3e.IconButtonFilled,
+				Size:    tokens.SizeXS,
+			}).Absolute().Top(8).Right(24).ZIndex(30)
+			if remove.Clicked() {
+				s.RemoveDashboardItem(app.DashboardHeaderCourses)
+			}
 		}
 	})
 }

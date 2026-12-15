@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -307,8 +308,8 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// 新编辑覆盖层控件：取消/重选/确定/莫奈取色/恢复默认/把手存在，旧滑块卡片文案不存在。
-	for _, label := range []string{"取消", "重选", "确定", "莫奈取色", "恢复默认", "拖动调整顶部图片高度"} {
+	// 新编辑覆盖层控件：取消/重选图片/确定/莫奈取色/恢复默认/把手存在，旧滑块卡片文案不存在。
+	for _, label := range []string{"取消", "重选图片", "确定", "莫奈取色", "恢复默认", "拖动调整顶部图片高度"} {
 		if !tt.HasText(label) {
 			t.Fatalf("cover editor control %q missing: %v", label, tt.Texts())
 		}
@@ -325,7 +326,7 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 		t.Fatal("menu row 调整封面 should not be rendered while editing")
 	}
 	cancelR, okCancel := tt.Find("取消")
-	reselectR, okReselect := tt.Find("重选")
+	reselectR, okReselect := tt.Find("重选图片")
 	confirmR, okConfirm := tt.Find("确定")
 	if !okCancel || !okReselect || !okConfirm {
 		t.Fatalf("missing primary editor actions: cancel=%v reselect=%v confirm=%v", okCancel, okReselect, okConfirm)
@@ -847,5 +848,193 @@ func TestDashboardCoverAnimatedGIFPlaybackCancelAndConfirm(t *testing.T) {
 	if reopened.Dashboard.Layout.CoverKind != app.DashboardCoverKindAnimated ||
 		reopened.Dashboard.Layout.CoverPlayback != app.DashboardCoverPlaybackOnce {
 		t.Fatalf("animated cover kind/playback did not persist: %+v", reopened.Dashboard.Layout)
+	}
+}
+
+func dashboardTransparentPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 64, 48))
+	// 全透明底，仅底部少量像素带色以形成有效图像。
+	for x := 0; x < 64; x++ {
+		img.Set(x, 47, color.NRGBA{R: 20, G: 30, B: 50, A: 255})
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func dashboardDistinctFrameGIF(t *testing.T) []byte {
+	t.Helper()
+	pal := color.Palette{
+		color.RGBA{R: 0, G: 0, B: 0, A: 0},       // 0: 透明
+		color.RGBA{R: 230, G: 60, B: 60, A: 255}, // 1: 红色（首帧）
+		color.RGBA{R: 40, G: 200, B: 90, A: 255}, // 2: 绿色（末帧）
+	}
+	frame1 := image.NewPaletted(image.Rect(0, 0, 32, 24), pal)
+	frame2 := image.NewPaletted(image.Rect(0, 0, 32, 24), pal)
+	for y := 0; y < 24; y++ {
+		for x := 0; x < 32; x++ {
+			frame1.SetColorIndex(x, y, 1)
+			frame2.SetColorIndex(x, y, 2)
+		}
+	}
+	var buf bytes.Buffer
+	err := gif.EncodeAll(&buf, &gif.GIF{
+		Image:     []*image.Paletted{frame1, frame2},
+		Delay:     []int{10, 10},
+		LoopCount: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestDashboardCoverRoundedCornersMenuCourseOverlayTransparentAndMedia(t *testing.T) {
+	s := newFixture(t, true, true)
+	// 验证文件选择器首项即包含静态图、动图与视频，无需切换下拉筛选项。
+	var capturedOpts mygo.OpenDialogOptions
+	coverPath := filepath.Join(s.DataDir, "bright-cover.png")
+	bright := image.NewRGBA(image.Rect(0, 0, 80, 60))
+	for y := 0; y < 60; y++ {
+		for x := 0; x < 80; x++ {
+			bright.Set(x, y, color.RGBA{R: 245, G: 190, B: 110, A: 255})
+		}
+	}
+	var brightBuf bytes.Buffer
+	if err := png.Encode(&brightBuf, bright); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(coverPath, brightBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.OpenFile = func(opts mygo.OpenDialogOptions) ([]string, error) {
+		capturedOpts = opts
+		return []string{coverPath}, nil
+	}
+
+	tt := ui.NewTester(BuildView(s), 1200, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	s.PickDashboardCover()
+	tt.Frame()
+	if len(capturedOpts.Filters) == 0 {
+		t.Fatal("expected file picker filters")
+	}
+	for _, ext := range []string{"png", "gif", "apng", "mp4", "mov", "webm", "mkv"} {
+		if !slices.Contains(capturedOpts.Filters[0].Extensions, ext) {
+			t.Fatalf("first file filter should include %q so animated/video media are selectable immediately, got %v", ext, capturedOpts.Filters[0].Extensions)
+		}
+	}
+
+	// 确认保存静态封面并回到正常态。
+	if err := tt.Click("确定"); err != nil {
+		t.Fatalf("confirm cover: %v", err)
+	}
+	tt.Frame()
+
+	// 4. 右上角三点按钮应在封面容器内部，不超出容器边界。
+	moreInfo, okMore := tt.Access("更多选项")
+	if !okMore {
+		t.Fatal("missing 更多选项 button")
+	}
+	islandRight := float32(1200 - 24)
+	islandTop := float32(20 + 42) // TitleBar(42) + pageContainer top padding(20)
+	if moreInfo.Bounds.Y < islandTop+12 || moreInfo.Bounds.X+moreInfo.Bounds.W > islandRight-12 {
+		t.Fatalf("more menu button should sit inside cover container (top>=%v right<=%v), got %+v", islandTop+12, islandRight-12, moreInfo.Bounds)
+	}
+
+	// 1. 选择自定义封面后圆角保持：顶角外侧（2px,2px）应为页面底色 cs.Surface，而不是封面橙黄色。
+	img := tt.Image()
+	pageBg := s.CurrentTheme().Colors.Surface
+	tlR, tlG, tlB, _ := img.At(int(1200-s.Dashboard.HeaderWidth-24)+2, int(islandTop)+2).RGBA()
+	assertColorClose(t, "cover top-left outer corner", uint8(tlR>>8), uint8(tlG>>8), uint8(tlB>>8), pageBg)
+	trR, trG, trB, _ := img.At(int(islandRight)-2, int(islandTop)+2).RGBA()
+	assertColorClose(t, "cover top-right outer corner", uint8(trR>>8), uint8(trG>>8), uint8(trB>>8), pageBg)
+
+	// 2. 课程预告文字位于液态玻璃之上且未被遮挡、可正常点击进入课表。
+	courseR, okCourse := tt.Find("操作系统原理")
+	if !okCourse {
+		t.Fatalf("missing course preview title in header: %v", tt.Texts())
+	}
+	foundBrightText := false
+	for py := int(courseR.Y); py < int(courseR.Y+courseR.H); py++ {
+		for px := int(courseR.X); px < int(courseR.X+courseR.W); px++ {
+			cr, cg, cb, _ := img.At(px, py).RGBA()
+			if cr>>8 > 225 && cg>>8 > 225 && cb>>8 > 225 {
+				foundBrightText = true
+				break
+			}
+		}
+		if foundBrightText {
+			break
+		}
+	}
+	if !foundBrightText {
+		t.Fatal("course preview title pixels should be crisp white above course glass, not occluded")
+	}
+	if err := tt.Click("操作系统原理"); err != nil {
+		t.Fatalf("click course preview: %v", err)
+	}
+	tt.Frame()
+	if s.NavID != "timetable" {
+		t.Fatalf("clicking course preview should navigate to timetable, got %q", s.NavID)
+	}
+	s.Navigate("dashboard")
+	tt.Frame()
+
+	// 7. 透明图片应显示页面底色 cs.Surface（而非风景画暗底色 ink.Base）。
+	transPath := filepath.Join(s.DataDir, "transparent-cover.png")
+	if err := os.WriteFile(transPath, dashboardTransparentPNG(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDashboardCoverFile(transPath); err != nil {
+		t.Fatalf("set transparent png cover: %v", err)
+	}
+	s.CommitDashboardCoverEditor()
+	tt.Frame()
+	imgTrans := tt.Image()
+	// 采样封面右上空闲透明区域（避开左侧暗角渐变与右上角按钮）。
+	sampleX := int(islandRight) - 140
+	sampleY := int(islandTop) + 80
+	tr, tg, tb, _ := imgTrans.At(sampleX, sampleY).RGBA()
+	assertColorClose(t, "transparent cover shows page surface", uint8(tr>>8), uint8(tg>>8), uint8(tb>>8), pageBg)
+
+	// 6. 动图播完停止停留在最后一帧（绿色），切回循环播放重新播放。
+	s.Clock.MinuteOfDay = 21 * 60
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	gifPath := filepath.Join(s.DataDir, "distinct-frames.gif")
+	if err := os.WriteFile(gifPath, dashboardDistinctFrameGIF(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDashboardCoverFile(gifPath); err != nil {
+		t.Fatalf("set distinct-frame gif cover: %v", err)
+	}
+	s.Dashboard.CoverDraftPlayback = app.DashboardCoverPlaybackOnce
+	s.CommitDashboardCoverEditor()
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+	if s.Dashboard.CoverPlayer == nil || !s.Dashboard.CoverPlayer.Ended() {
+		t.Fatalf("expected once-playback GIF to reach Ended state, player=%v", s.Dashboard.CoverPlayer)
+	}
+	imgEnded := tt.Image()
+	er, eg, eb, _ := imgEnded.At(sampleX, sampleY).RGBA()
+	if eg>>8 <= er>>8 || eg>>8 <= eb>>8 {
+		t.Fatalf("once-playback GIF should stay on last (green) frame instead of rewinding to first (red) frame: rgb(%d,%d,%d)", er>>8, eg>>8, eb>>8)
+	}
+	// 切换回循环播放时应从头恢复播放。
+	s.OpenDashboardCoverEditor()
+	tt.Frame()
+	if err := tt.Click("循环播放"); err != nil {
+		t.Fatalf("switch back to loop playback: %v", err)
+	}
+	tt.Frame()
+	if s.Dashboard.CoverPlayer.Ended() || !s.Dashboard.CoverPlayer.Loop() || !s.Dashboard.CoverPlayer.Playing() {
+		t.Fatalf("switching from ended once to loop should restart playback: loop=%v ended=%v playing=%v",
+			s.Dashboard.CoverPlayer.Loop(), s.Dashboard.CoverPlayer.Ended(), s.Dashboard.CoverPlayer.Playing())
 	}
 }
