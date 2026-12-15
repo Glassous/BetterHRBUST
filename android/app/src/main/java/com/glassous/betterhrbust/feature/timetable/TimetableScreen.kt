@@ -363,17 +363,28 @@ fun TimetableScreen(
             forceHoliday = forceHoliday
         )
     }
+    val safeLessonInitialIndex = if (lessonEntries.isEmpty()) {
+        0
+    } else {
+        lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
+    }
     var lessonIndex by remember { mutableIntStateOf(0) }
-    var lessonIndexAnchored by remember { mutableStateOf(false) }
+    var lessonUserBrowsed by remember { mutableStateOf(false) }
+    val effectiveLessonIndex = if (lessonEntries.isEmpty()) {
+        0
+    } else if (!lessonUserBrowsed) {
+        safeLessonInitialIndex
+    } else {
+        lessonIndex.coerceIn(0, lessonEntries.lastIndex)
+    }
     val lessonDeckController = rememberLessonDeckController()
 
-    LaunchedEffect(lessonEntries.size, lessonInitialIndex, isLessonView) {
+    LaunchedEffect(lessonEntries.size, safeLessonInitialIndex, isLessonView, lessonUserBrowsed) {
         if (lessonEntries.isEmpty()) {
             lessonIndex = 0
-            lessonIndexAnchored = false
-        } else if (!lessonIndexAnchored) {
-            lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
-            lessonIndexAnchored = true
+            lessonUserBrowsed = false
+        } else if (!lessonUserBrowsed) {
+            lessonIndex = safeLessonInitialIndex
         } else if (lessonIndex > lessonEntries.lastIndex) {
             lessonIndex = lessonEntries.lastIndex
         }
@@ -382,9 +393,9 @@ fun TimetableScreen(
         if (isLessonView) {
             rescheduleMode = false
             rescheduleSource = null
+            lessonUserBrowsed = false
             if (lessonEntries.isNotEmpty()) {
-                lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
-                lessonIndexAnchored = true
+                lessonIndex = safeLessonInitialIndex
             }
         }
     }
@@ -671,8 +682,11 @@ fun TimetableScreen(
         // 点击组件只定位到今天；绝不沿用上一次浏览留下的分页位置。
         selectedWeek = currentWeek
         selectedDay = todayDay
-        if (isLessonView && lessonEntries.isNotEmpty()) {
-            lessonIndex = lessonInitialIndex.coerceIn(0, lessonEntries.lastIndex)
+        if (isLessonView) {
+            lessonUserBrowsed = false
+            if (lessonEntries.isNotEmpty()) {
+                lessonIndex = safeLessonInitialIndex
+            }
         } else {
             pagerState.scrollToPage(pageOf(viewMode, currentWeek, todayDay, maxTeachingWeek))
         }
@@ -868,6 +882,9 @@ fun TimetableScreen(
                         viewMode = viewMode,
                         onViewModeChange = { mode ->
                             displayModeTouched = true
+                            if (mode == TimetableViewMode.LESSON) {
+                                lessonUserBrowsed = false
+                            }
                             viewMode = mode
                             coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
                         },
@@ -958,8 +975,11 @@ fun TimetableScreen(
                         )
                         else -> TimetableLessonDeck(
                             entries = lessonEntries,
-                            currentIndex = lessonIndex,
-                            onIndexChange = { lessonIndex = it },
+                            currentIndex = effectiveLessonIndex,
+                            onIndexChange = { newIndex ->
+                                lessonUserBrowsed = newIndex != safeLessonInitialIndex
+                                lessonIndex = newIndex
+                            },
                             today = today,
                             nowMinutes = nowMinutes,
                             currentWeek = currentWeek,
@@ -1103,9 +1123,9 @@ fun TimetableScreen(
                     coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
                 },
                 onQuickAdd = { openQuickAdd() },
-                showBackToCurrent = lessonEntries.isNotEmpty() && lessonIndex != lessonInitialIndex,
+                showBackToCurrent = lessonEntries.isNotEmpty() && effectiveLessonIndex != safeLessonInitialIndex,
                 backToCurrentLabel = backToTargetLabel,
-                onBackToCurrent = { lessonDeckController.animateToIndex(lessonInitialIndex) },
+                onBackToCurrent = { lessonDeckController.animateToIndex(safeLessonInitialIndex) },
                 sharedTransitionScope = sharedScope,
                 animatedVisibilityScope = this@AnimatedVisibility
             )
