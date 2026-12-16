@@ -60,7 +60,8 @@ object DashboardUpcomingResolver {
         weekForDate: (LocalDate) -> Int?,
         advance: ScheduleAdvanceStatus,
         currentWeekCells: List<TimetableCell>? = null,
-        debugMockMode: DebugScheduleMode = DebugScheduleMock.mode
+        debugMockMode: DebugScheduleMode = DebugScheduleMock.mode,
+        semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
     ): DashboardUpcomingPlan? {
         if (advance.semesterCoursesFinished) return null
         if (currentWeek == null && debugMockMode == DebugScheduleMode.NONE) return null
@@ -71,7 +72,7 @@ object DashboardUpcomingResolver {
         fun cellsFor(week: Int): List<TimetableCell> {
             if (week == currentWeek && currentWeekCells != null) return currentWeekCells
             return TimetableOverrides.buildEffectiveTimetableCells(
-                rawCells, week, SectionMode.COMBINE, overrides, exams, weekForDate
+                rawCells, week, SectionMode.COMBINE, overrides, exams, weekForDate, semesterScope
             )
         }
 

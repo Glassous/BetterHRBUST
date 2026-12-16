@@ -59,7 +59,8 @@ data class AcademicAssistantSnapshot(
     val curriculum: CurriculumPlanResult?,
     val currentCourses: List<CurrentCourseItem>?,
     val profile: PersonalInfo?,
-    val notices: List<NoticeItem>
+    val notices: List<NoticeItem>,
+    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
 )
 
 data class ToolExecutionResult(
@@ -380,7 +381,8 @@ object AiAssistantToolset {
             rawCells = rawTable.cells,
             week = targetWeek,
             sectionMode = SectionMode.COMBINE,
-            overrides = snap.overrides
+            overrides = snap.overrides,
+            semesterScope = snap.semesterScope
         )
         val active = allWeekCells.filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, targetWeek) }
             .let { list -> if (filterDay != null) list.filter { it.day == filterDay } else list }
@@ -1458,7 +1460,8 @@ object AiAssistantToolset {
             rawCells = raw,
             week = week,
             sectionMode = SectionMode.COMBINE,
-            overrides = snap.overrides
+            overrides = snap.overrides,
+            semesterScope = snap.semesterScope
         ).filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
     }
 

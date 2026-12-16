@@ -176,11 +176,18 @@ private fun viewModeOfStored(value: String?): TimetableViewMode =
 /** 周视图列顺序（稳定实例，避免每次重组都新建列表）。 */
 private val WeekDays = (1..7).toList()
 
-/** 一次性课表定位请求（例如 AI 通知保存成功后自动跳转到目标周次并弹出提示）。 */
+enum class TimetableJumpSource {
+    NOTICE_IMPORT,
+    DASHBOARD_PREVIEW
+}
+
+/** 一次性课表定位请求（例如 AI 通知保存成功后或概览课程预告跳转到目标周次与星期）。 */
 data class TimetableJumpRequest(
     val week: Int,
     val day: Int,
     val message: String = "",
+    val animateTabSwitch: Boolean = false,
+    val source: TimetableJumpSource = TimetableJumpSource.NOTICE_IMPORT,
     val token: Long = System.nanoTime()
 )
 
@@ -226,7 +233,7 @@ fun TimetableScreen(
 
     val maxTeachingWeek = prefs?.semesterTeachingWeeks ?: 20
     val currentWeek = (prefs?.currentTeachingWeek ?: 1).coerceIn(1, maxTeachingWeek)
-    var selectedWeek by remember { mutableStateOf(currentWeek) }
+    var selectedWeek by remember { mutableStateOf(pendingJump?.week?.coerceIn(1, maxTeachingWeek) ?: currentWeek) }
     var viewMode by remember { mutableStateOf(TimetableViewMode.WEEK) }
     var sectionMode by remember { mutableStateOf(SectionMode.COMBINE) }
     // 仅显示所选周次实际开设的课程（隐藏「非本周」课程）
@@ -285,13 +292,14 @@ fun TimetableScreen(
 
     val today = remember { LocalDate.now() }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
-    var selectedDay by remember { mutableStateOf(todayDay) }
+    var selectedDay by remember { mutableStateOf(pendingJump?.day?.coerceIn(1, 7) ?: todayDay) }
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
     var autoAdvanceApplied by remember(debugMockMode) { mutableStateOf(false) }
     var showSemesterTimetable by remember(debugMockMode) { mutableStateOf(false) }
 
+    val semesterScope = prefs?.currentSemesterScope()
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
-    val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes, debugMockMode) {
+    val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes, debugMockMode, semesterScope) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetableResult?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -300,7 +308,8 @@ fun TimetableScreen(
             semesterTeachingWeeks = maxTeachingWeek,
             today = today,
             now = LocalTime.of(nowMinutes / 60, nowMinutes % 60),
-            weekForDate = { d -> prefs?.teachingWeekOn(d) }
+            weekForDate = { d -> prefs?.teachingWeekOn(d) },
+            semesterScope = semesterScope
         )
     }
 
@@ -311,8 +320,9 @@ fun TimetableScreen(
     val isDayView = viewMode == TimetableViewMode.DAY
     val isLessonView = viewMode == TimetableViewMode.LESSON
 
-    val lessonFirstWeekMonday = remember(prefs?.currentWeek, prefs?.currentWeekReferenceDate, maxTeachingWeek, today) {
-        SchoolCalendar.semesterOn(today)?.start
+    val lessonFirstWeekMonday = remember(prefs?.currentWeek, prefs?.currentWeekReferenceDate, maxTeachingWeek, today, semesterScope) {
+        semesterScope?.startDate
+            ?: SchoolCalendar.semesterOn(today)?.start
             ?: com.glassous.betterhrbust.core.util.TeachingWeek.mondayForWeek(
                 prefs?.currentWeek ?: 1,
                 prefs?.currentWeekReferenceDate.orEmpty(),
@@ -329,7 +339,8 @@ fun TimetableScreen(
         lessonFirstWeekMonday,
         prefs,
         today,
-        debugMockMode
+        debugMockMode,
+        semesterScope
     ) {
         val raw = timetableResult?.cells.orEmpty()
         if (timetableResult == null &&
@@ -347,7 +358,8 @@ fun TimetableScreen(
                 firstWeekMonday = lessonFirstWeekMonday,
                 weekForDate = prefs?.let { p -> p::teachingWeekOn },
                 today = today,
-                isWinterHolidayOverride = scheduleAdvance.isWinterHoliday
+                isWinterHolidayOverride = scheduleAdvance.isWinterHoliday,
+                semesterScope = semesterScope
             )
         }
     }
@@ -415,13 +427,13 @@ fun TimetableScreen(
      * effect** —— 观察式写法会在翻页过程中被状态回写重启，从而取消进行中的动画（卡在半格）
      * 或在手势进行中抢断（滑动受阻）。
      */
-    fun navigateTo(week: Int, day: Int) {
+    fun navigateTo(week: Int, day: Int, animate: Boolean = true) {
         selectedWeek = week
         selectedDay = day
         val target = pageOf(viewMode, week.coerceIn(1, maxTeachingWeek), day, maxTeachingWeek)
         coroutineScope.launch {
             // 远距离直接跳转避免长距离翻页闪烁，近邻页平滑滚动
-            if (abs(target - pagerState.currentPage) > 4) {
+            if (!animate || abs(target - pagerState.currentPage) > 4) {
                 pagerState.scrollToPage(target)
             } else {
                 pagerState.animateScrollToPage(target)
@@ -659,12 +671,13 @@ fun TimetableScreen(
         }
     }
 
-    // 一次性定位请求（AI 通知导入完成后定位目标周次与星期，消费一次，避免配置变更重复触发）
+    // 一次性定位请求（AI 通知导入或概览课程预告跳转到目标周次与星期，消费一次，避免配置变更重复触发）
     LaunchedEffect(pendingJump?.token) {
         val jump = pendingJump ?: return@LaunchedEffect
         val targetWeek = jump.week.coerceIn(1, maxTeachingWeek)
         val targetDay = jump.day.coerceIn(1, 7)
-        navigateTo(targetWeek, targetDay)
+        autoAdvanceApplied = true
+        navigateTo(targetWeek, targetDay, animate = !jump.animateTabSwitch)
         if (jump.message.isNotBlank()) {
             notifyMessage(jump.message)
         }
@@ -726,12 +739,19 @@ fun TimetableScreen(
                             timetableResult = res.data
                             cacheError = ""
                         }
-                        is Resource.Error -> cacheError = res.message
+                        is Resource.Error -> {
+                            timetableResult = null
+                            cacheError = res.message
+                        }
                         else -> Unit
                     }
                 }
                 academicRepo.getCurrentCourses(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                    if (res is Resource.Success) currentCourses = res.data
+                    when (res) {
+                        is Resource.Success -> currentCourses = res.data
+                        is Resource.Error -> currentCourses = emptyList()
+                        else -> Unit
+                    }
                 }
                 academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
                     if (res is Resource.Success) exams = res.data
@@ -764,7 +784,7 @@ fun TimetableScreen(
         }
     }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate) {
+    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate, prefs?.year, prefs?.term) {
         if (prefs != null && prefs!!.studentId.isNotEmpty()) {
             loadCache()
         }
@@ -787,16 +807,16 @@ fun TimetableScreen(
                 maxWeeks = maxTeachingWeek
             )
     }
-    val selectedWeekActiveCells = remember(timetableResult, timetableOverrides, exams, selectedWeek, sectionMode, prefs) {
+    val selectedWeekActiveCells = remember(timetableResult, timetableOverrides, exams, selectedWeek, sectionMode, prefs, semesterScope) {
         val raw = timetableResult?.cells.orEmpty()
-        if (raw.isEmpty() && timetableOverrides.customCourses.isEmpty() && exams.isEmpty()) emptyList()
-        else TimetableOverrides.buildEffectiveTimetableCells(
+        TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = raw,
             week = selectedWeek,
             sectionMode = sectionMode,
             overrides = timetableOverrides,
             exams = exams,
-            weekForDate = prefs?.let { p -> p::teachingWeekOn }
+            weekForDate = prefs?.let { p -> p::teachingWeekOn },
+            semesterScope = semesterScope
         ).filter { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
     }
     val daysWithCoursesInSelectedWeek = remember(selectedWeekActiveCells) {
@@ -1001,7 +1021,7 @@ fun TimetableScreen(
                     val hasAnyData = result != null && (
                         result.cells.isNotEmpty() ||
                             result.unarranged.isNotEmpty() ||
-                            timetableOverrides.customCourses.isNotEmpty()
+                            TimetableOverrides.scopeToSemester(timetableOverrides, semesterScope?.semesterId).customCourses.isNotEmpty()
                         )
                     val isHolidayEgg = (prefs != null && result != null ||
                         debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
@@ -1064,6 +1084,7 @@ fun TimetableScreen(
                             exams = exams,
                             currentCourses = currentCourses,
                             weekForDate = prefs?.let { p -> p::teachingWeekOn },
+                            semesterScope = semesterScope,
                             semesterWeeks = maxTeachingWeek,
                             referenceWeek = prefs?.currentWeek ?: 1,
                             referenceDate = prefs?.currentWeekReferenceDate.orEmpty(),
@@ -2460,6 +2481,7 @@ private fun TimetableContent(
     exams: List<ExamItem>,
     currentCourses: List<CurrentCourseItem>,
     weekForDate: ((LocalDate) -> Int?)?,
+    semesterScope: com.glassous.betterhrbust.core.util.SemesterScope?,
     semesterWeeks: Int,
     referenceWeek: Int,
     referenceDate: String,
@@ -2537,7 +2559,7 @@ private fun TimetableContent(
         ) { page ->
             val pageWeek = weekOfPage(viewMode, page)
             val displayWeek = if (!isDayView && dragTargetWeek != null) dragTargetWeek else pageWeek
-            val mergedCells = remember(result.cells, overrides, exams, currentCourses, weekForDate, displayWeek, sectionMode) {
+            val mergedCells = remember(result.cells, overrides, exams, currentCourses, weekForDate, semesterScope, displayWeek, sectionMode) {
                 AcademicParsers.enrichTimetableCredits(
                     cells = TimetableOverrides.buildEffectiveTimetableCells(
                         rawCells = result.cells,
@@ -2545,7 +2567,8 @@ private fun TimetableContent(
                         sectionMode = sectionMode,
                         overrides = overrides,
                         exams = exams,
-                        weekForDate = weekForDate
+                        weekForDate = weekForDate,
+                        semesterScope = semesterScope
                     ),
                     courses = currentCourses
                 )

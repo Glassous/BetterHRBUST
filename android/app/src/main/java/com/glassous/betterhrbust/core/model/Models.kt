@@ -131,6 +131,7 @@ data class CustomCourseEntry(
     val startTime: String = "",
     val endTime: String = "",
     val note: String = "",
+    val semesterId: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -161,6 +162,7 @@ data class TimetableRescheduleEntry(
     val location: String = "",
     val teacher: String = "",
     val note: String = "",
+    val semesterId: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -171,6 +173,7 @@ data class CancelledCourseEntry(
     val week: Int = 1,
     val sourceMatch: RescheduleSourceMatch,
     val reason: String = "",
+    val semesterId: String = "",
     val createdAt: Long = 0L
 )
 

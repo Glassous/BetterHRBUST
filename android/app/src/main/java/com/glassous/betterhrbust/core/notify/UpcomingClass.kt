@@ -96,19 +96,23 @@ object UpcomingClassResolver {
         windowMinutes: Long = WINDOW_MINUTES,
         overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
         exams: List<ExamItem> = emptyList(),
-        examWindowMinutes: Long = EXAM_WINDOW_MINUTES
+        examWindowMinutes: Long = EXAM_WINDOW_MINUTES,
+        semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
     ): UpcomingClass? {
         val nowDateTime = date.atTime(now)
-        val examCandidate = examsOnDate(exams, date)
+        val scopedExams = TimetableOverrides.filterExamsForSemester(exams, semesterScope)
+        val examCandidate = examsOnDate(scopedExams, date)
             .firstOrNull { it.start.isAfter(nowDateTime) && Duration.between(nowDateTime, it.start).seconds <= examWindowMinutes * 60 }
 
-        // 教学周未知（假期 / 尚未同步）时不做课程猜测性提醒，但仍可提醒当天考试
-        val classCandidate = if (week != null && (cells.isNotEmpty() || overrides.customCourses.isNotEmpty())) {
+        val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
+        // 教学周未知（假期 / 尚未同步）时不做课程猜测性提醒，但仍可提醒当天本学期考试
+        val classCandidate = if (week != null && (cells.isNotEmpty() || scopedOverrides.customCourses.isNotEmpty())) {
             val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
                 rawCells = cells,
                 week = week,
                 sectionMode = SectionMode.COMBINE,
-                overrides = overrides
+                overrides = scopedOverrides,
+                semesterScope = semesterScope
             )
             val today = date.dayOfWeek.value
             val next = effectiveCells
@@ -169,27 +173,31 @@ object UpcomingClassResolver {
         windowMinutes: Long = WINDOW_MINUTES,
         overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
         exams: List<ExamItem> = emptyList(),
-        examWindowMinutes: Long = EXAM_WINDOW_MINUTES
+        examWindowMinutes: Long = EXAM_WINDOW_MINUTES,
+        semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
     ): LocalDateTime? {
-        if (cells.isEmpty() && overrides.customCourses.isEmpty() && exams.isEmpty()) return null
+        val scopedExams = TimetableOverrides.filterExamsForSemester(exams, semesterScope)
+        val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
+        if (cells.isEmpty() && scopedOverrides.customCourses.isEmpty() && scopedExams.isEmpty()) return null
         val today = now.toLocalDate()
-        val activeNow = resolve(cells, today, weekForDate(today), now.toLocalTime(), windowMinutes, overrides, exams, examWindowMinutes)
+        val activeNow = resolve(cells, today, weekForDate(today), now.toLocalTime(), windowMinutes, scopedOverrides, scopedExams, examWindowMinutes, semesterScope)
         if (activeNow != null) {
             return nextActiveBoundary(activeNow, now)
         }
         for (offset in 0L..LOOKAHEAD_DAYS) {
             val candidateDate = today.plusDays(offset)
-            val earliestExam = examsOnDate(exams, candidateDate)
+            val earliestExam = examsOnDate(scopedExams, candidateDate)
                 .firstOrNull { it.start.isAfter(now) }
 
             val week = weekForDate(candidateDate)
-            val earliestClass = if (week != null && (cells.isNotEmpty() || overrides.customCourses.isNotEmpty())) {
+            val earliestClass = if (week != null && (cells.isNotEmpty() || scopedOverrides.customCourses.isNotEmpty())) {
                 val dayOfWeek = candidateDate.dayOfWeek.value
                 val effectiveCells = TimetableOverrides.buildEffectiveTimetableCells(
                     rawCells = cells,
                     week = week,
                     sectionMode = SectionMode.COMBINE,
-                    overrides = overrides
+                    overrides = scopedOverrides,
+                    semesterScope = semesterScope
                 )
                 effectiveCells
                     .attendable(dayOfWeek, week)

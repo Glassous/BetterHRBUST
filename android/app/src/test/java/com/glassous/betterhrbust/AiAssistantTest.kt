@@ -243,21 +243,25 @@ class AiAssistantTest {
                     id = "cancel_1",
                     week = 14,
                     sourceMatch = del.sourceMatch!!,
-                    reason = "老师出差停课"
+                    reason = "老师出差停课",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
         val week14Cells = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = sampleCells(),
             week = 14,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            semesterScope = scope
         )
         val week15Cells = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = sampleCells(),
             week = 15,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            semesterScope = scope
         )
         assertFalse(week14Cells.any { it.courseName.contains("软件体系结构") && !it.isCancelled })
         assertTrue(week14Cells.any { it.courseName.contains("软件体系结构") && it.isCancelled })

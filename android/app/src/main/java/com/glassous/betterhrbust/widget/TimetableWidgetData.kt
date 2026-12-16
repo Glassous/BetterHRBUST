@@ -218,14 +218,21 @@ internal object TimetableWidgetLoader {
             .copy(styleContext = snapshot.prefs.toWidgetStyleContext())
         val prefs = snapshot.prefs
 
+        val expectedSemesterId = prefs.currentSemesterId
+        val semesterScope = prefs.currentSemesterScope()
         val timetable = runCatching {
-            app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull()?.json
-                ?.let { AcademicParsers.normalizeTimetableCells(json.decodeFromString<TimetableResult>(it)) }
+            val entity = app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull()
+            if (entity != null && expectedSemesterId != null && entity.semesterId == expectedSemesterId) {
+                AcademicParsers.normalizeTimetableCells(json.decodeFromString<TimetableResult>(entity.json))
+            } else {
+                null
+            }
         }.getOrNull() ?: TimetableResult()
         val overrides = runCatching {
             app.database.timetableOverrideDao().getOverrides(prefs.studentId).firstOrNull()?.json
                 ?.let { json.decodeFromString<TimetableOverridesPayload>(it) }
         }.getOrNull() ?: TimetableOverridesPayload()
+        val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
         val exams = runCatching {
             app.database.examDao().getExams(prefs.studentId).firstOrNull()?.json
                 ?.let { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it)) }
@@ -233,7 +240,7 @@ internal object TimetableWidgetLoader {
 
         val week = (snapshot.week ?: return TimetableWidgetData.empty(todayDay)).coerceIn(1, prefs.semesterTeachingWeeks)
         fun cellsFor(target: Int) = TimetableOverrides.buildEffectiveTimetableCells(
-            timetable.cells, target, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn
+            timetable.cells, target, SectionMode.COMBINE, scopedOverrides, exams, prefs::teachingWeekOn, semesterScope
         ).filterNot { it.isMovedOut }
         val mergedCells = cellsFor(week)
 
@@ -241,14 +248,15 @@ internal object TimetableWidgetLoader {
         val now = snapshot.time
         val advance = com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable.cells,
-            overrides = overrides,
+            overrides = scopedOverrides,
             exams = exams,
             currentWeek = week,
             semesterTeachingWeeks = prefs.semesterTeachingWeeks,
             today = snapshot.date,
             now = now,
             weekForDate = prefs::teachingWeekOn,
-            currentWeekCells = mergedCells
+            currentWeekCells = mergedCells,
+            semesterScope = semesterScope
         )
         val shiftDay = advance.todayFinished && !advance.semesterCoursesFinished && advance.tomorrowWeek != null
         val dayTargetDate = if (shiftDay) advance.tomorrow else snapshot.date
@@ -280,7 +288,8 @@ internal object TimetableWidgetLoader {
         val todayCells = actualTodayRows.flatMap { it.cells }.filter { it.activeInWeek }
         val displayDayRows = if (shiftDay) buildTodayRows(daySourceCells, dayStyles, dayTargetDay) else actualTodayRows
 
-        val firstWeekMonday = SchoolCalendar.semesterOn(snapshot.date)?.start
+        val firstWeekMonday = semesterScope?.startDate
+            ?: SchoolCalendar.semesterOn(snapshot.date)?.start
             ?: TeachingWeek.mondayForWeek(
                 prefs.currentWeek,
                 prefs.currentWeekReferenceDate,
@@ -289,13 +298,14 @@ internal object TimetableWidgetLoader {
             )
         val lessonTimeline = LessonTimelineBuilder.build(
             rawCells = timetable.cells,
-            overrides = overrides,
+            overrides = scopedOverrides,
             exams = exams,
             semesterTeachingWeeks = prefs.semesterTeachingWeeks,
             firstWeekMonday = firstWeekMonday,
             weekForDate = prefs::teachingWeekOn,
             today = snapshot.date,
-            isWinterHolidayOverride = advance.isWinterHoliday
+            isWinterHolidayOverride = advance.isWinterHoliday,
+            semesterScope = semesterScope
         )
         val lessonInitialIndex = LessonTimelineBuilder.resolveInitialIndex(
             entries = lessonTimeline,
@@ -310,7 +320,7 @@ internal object TimetableWidgetLoader {
 
         return TimetableWidgetData(
             hasSession = true,
-            hasTimetable = timetable.cells.isNotEmpty() || timetable.unarranged.isNotEmpty() || overrides.customCourses.isNotEmpty(),
+            hasTimetable = timetable.cells.isNotEmpty() || timetable.unarranged.isNotEmpty() || scopedOverrides.customCourses.isNotEmpty(),
             currentWeek = week,
             todayDay = todayDay,
             weekRows = buildWeekRows(weekSourceCells, weekStyles),

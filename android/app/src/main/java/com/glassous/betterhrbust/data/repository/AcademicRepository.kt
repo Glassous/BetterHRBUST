@@ -53,11 +53,18 @@ class AcademicRepository(
             if (AcademicParsers.isLoginPage(html)) {
                 emptyList()
             } else {
-                val courses = AcademicParsers.parseStudentContext(html).courses
+                val ctx = AcademicParsers.parseStudentContext(html)
+                val courses = ctx.courses
                 if (courses.isNotEmpty() && studentId.isNotEmpty() && session != null) {
                     requireCurrentSession(session)
+                    val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(ctx.year, ctx.term)
+                        ?: session.currentSemesterId.orEmpty()
                     database.currentCoursesDao().insert(
-                        CurrentCoursesEntity(studentId = studentId, json = json.encodeToString(courses))
+                        CurrentCoursesEntity(
+                            studentId = studentId,
+                            json = json.encodeToString(courses),
+                            semesterId = semesterId
+                        )
                     )
                 }
                 courses
@@ -83,10 +90,12 @@ class AcademicRepository(
         if (session?.studentId != studentId) throw AccountSwitchedException("请求账号已失效")
         emit(Resource.Loading)
 
+        val expectedSemesterId = session.currentSemesterId
         val localEntity = database.currentCoursesDao().getCurrentCourses(studentId).firstOrNull()
-        if (localEntity != null && !forceRefresh) {
+        val validLocalEntity = localEntity?.takeIf { expectedSemesterId != null && it.semesterId == expectedSemesterId }
+        if (validLocalEntity != null && !forceRefresh) {
             try {
-                val cached = json.decodeFromString<List<CurrentCourseItem>>(localEntity.json)
+                val cached = json.decodeFromString<List<CurrentCourseItem>>(validLocalEntity.json)
                 requireCurrentSession(session)
                 emit(Resource.Success(cached, isOfflineCache = true))
                 if (cacheOnly) return@flow
@@ -111,10 +120,11 @@ class AcademicRepository(
             if (!AcademicParsers.hasCurrentCoursesTable(html)) {
                 throw java.io.IOException("教务课程名录结构无法识别")
             }
-            val parsed = AcademicParsers.parseStudentContext(html).courses
+            val parsedCtx = AcademicParsers.parseStudentContext(html)
+            val parsed = parsedCtx.courses
 
-            if (parsed.isEmpty() && localEntity != null) {
-                val cached = json.decodeFromString<List<CurrentCourseItem>>(localEntity.json)
+            if (parsed.isEmpty() && validLocalEntity != null) {
+                val cached = json.decodeFromString<List<CurrentCourseItem>>(validLocalEntity.json)
                 if (cached.isNotEmpty()) {
                     requireCurrentSession(session)
                     emit(Resource.Success(cached, isOfflineCache = true))
@@ -123,8 +133,12 @@ class AcademicRepository(
             }
 
             val encoded = json.encodeToString(parsed)
+            val fetchedSemesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(parsedCtx.year, parsedCtx.term)
+                ?: expectedSemesterId.orEmpty()
             requireCurrentSession(session)
-            database.currentCoursesDao().insert(CurrentCoursesEntity(studentId = studentId, json = encoded))
+            database.currentCoursesDao().insert(
+                CurrentCoursesEntity(studentId = studentId, json = encoded, semesterId = fetchedSemesterId)
+            )
 
             requireCurrentSession(session)
             emit(Resource.Success(parsed, isOfflineCache = false))
@@ -133,9 +147,9 @@ class AcademicRepository(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            if (localEntity != null) {
+            if (validLocalEntity != null) {
                 try {
-                    val cached = json.decodeFromString<List<CurrentCourseItem>>(localEntity.json)
+                    val cached = json.decodeFromString<List<CurrentCourseItem>>(validLocalEntity.json)
                     requireCurrentSession(session)
                     emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
@@ -160,11 +174,13 @@ class AcademicRepository(
         if (session?.studentId != studentId) throw AccountSwitchedException("请求账号已失效")
         emit(Resource.Loading)
 
-        // 1. Check local cache
+        // 1. Check local cache (must match requested academic semester)
+        val expectedSemesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(year, term)
         val localEntity = database.timetableDao().getTimetable(studentId).firstOrNull()
-        if (localEntity != null && !forceRefresh) {
+        val validLocalEntity = localEntity?.takeIf { expectedSemesterId != null && it.semesterId == expectedSemesterId }
+        if (validLocalEntity != null && !forceRefresh) {
             try {
-                val cached = decodeCachedTimetable(localEntity.json)
+                val cached = decodeCachedTimetable(validLocalEntity.json)
                 requireCurrentSession(session)
                 emit(Resource.Success(cached, isOfflineCache = true))
                 // 离线只读模式：命中缓存后不再联网
@@ -177,7 +193,7 @@ class AcademicRepository(
         }
 
         if (cacheOnly) {
-            emit(Resource.Error("本地暂无课表缓存，请在顶部刷新数据"))
+            emit(Resource.Error("本地暂无本学期课表缓存，请在顶部刷新数据"))
             return@flow
         }
 
@@ -194,8 +210,8 @@ class AcademicRepository(
 
             // 远端返回空（异常页 / 登录页被解析为空结果）时保留既有缓存，
             // 避免一次失败的刷新把已持久化的课表永久覆盖为空
-            if (parsed.cells.isEmpty() && parsed.unarranged.isEmpty() && localEntity != null) {
-                val cached = decodeCachedTimetable(localEntity.json)
+            if (parsed.cells.isEmpty() && parsed.unarranged.isEmpty() && validLocalEntity != null) {
+                val cached = decodeCachedTimetable(validLocalEntity.json)
                 if (cached.cells.isNotEmpty() || cached.unarranged.isNotEmpty()) {
                     requireCurrentSession(session)
                     emit(Resource.Success(cached, isOfflineCache = true))
@@ -211,7 +227,9 @@ class AcademicRepository(
             // Cache to database
             val encoded = json.encodeToString(enriched)
             requireCurrentSession(session)
-            database.timetableDao().insert(TimetableEntity(studentId = studentId, json = encoded))
+            database.timetableDao().insert(
+                TimetableEntity(studentId = studentId, json = encoded, semesterId = expectedSemesterId.orEmpty())
+            )
 
             requireCurrentSession(session)
             emit(Resource.Success(enriched, isOfflineCache = false))
@@ -220,9 +238,9 @@ class AcademicRepository(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            if (localEntity != null) {
+            if (validLocalEntity != null) {
                 try {
-                    val cached = decodeCachedTimetable(localEntity.json)
+                    val cached = decodeCachedTimetable(validLocalEntity.json)
                     requireCurrentSession(session)
                     emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
                     return@flow
@@ -994,7 +1012,9 @@ class AcademicRepository(
 
     suspend fun getCachedTimetableOnce(studentId: String): TimetableResult? {
         if (studentId.isBlank()) return null
+        val expectedSemesterId = prefs.preferencesFlow.firstOrNull()?.currentSemesterId ?: return null
         val entity = database.timetableDao().getTimetableOnce(studentId) ?: return null
+        if (entity.semesterId != expectedSemesterId) return null
         return runCatching { decodeCachedTimetable(entity.json) }.getOrNull()
     }
 
@@ -1028,7 +1048,9 @@ class AcademicRepository(
 
     suspend fun getCachedCurrentCoursesOnce(studentId: String): List<CurrentCourseItem>? {
         if (studentId.isBlank()) return null
+        val expectedSemesterId = prefs.preferencesFlow.firstOrNull()?.currentSemesterId ?: return null
         val entity = database.currentCoursesDao().getCurrentCoursesOnce(studentId) ?: return null
+        if (entity.semesterId != expectedSemesterId) return null
         return runCatching { json.decodeFromString<List<CurrentCourseItem>>(entity.json) }.getOrNull()
     }
 
@@ -1054,8 +1076,14 @@ class AcademicRepository(
         )
     }
 
+    private suspend fun resolveActiveSemesterId(): String =
+        prefs.preferencesFlow.firstOrNull()?.currentSemesterId.orEmpty()
+
     suspend fun upsertTimetableReschedule(studentId: String, raw: TimetableRescheduleEntry): TimetableRescheduleEntry {
-        val entry = com.glassous.betterhrbust.core.util.TimetableOverrides.normalizeReschedule(raw)
+        val semesterId = raw.semesterId.ifBlank { resolveActiveSemesterId() }
+        val entry = com.glassous.betterhrbust.core.util.TimetableOverrides.normalizeReschedule(
+            raw.copy(semesterId = semesterId)
+        )
         val current = getTimetableOverridesSnapshot(studentId)
         val updated = current.reschedules.toMutableList()
         val idx = updated.indexOfFirst { it.id == entry.id }
@@ -1078,7 +1106,10 @@ class AcademicRepository(
     }
 
     suspend fun upsertCustomCourse(studentId: String, raw: CustomCourseEntry): CustomCourseEntry {
-        val entry = com.glassous.betterhrbust.core.util.TimetableOverrides.normalizeCustomCourse(raw)
+        val semesterId = raw.semesterId.ifBlank { resolveActiveSemesterId() }
+        val entry = com.glassous.betterhrbust.core.util.TimetableOverrides.normalizeCustomCourse(
+            raw.copy(semesterId = semesterId)
+        )
         val current = getTimetableOverridesSnapshot(studentId)
         val updated = current.customCourses.toMutableList()
         val idx = updated.indexOfFirst { it.id == entry.id }
@@ -1102,16 +1133,18 @@ class AcademicRepository(
 
     suspend fun upsertCancelledCourse(studentId: String, raw: CancelledCourseEntry): CancelledCourseEntry {
         val now = System.currentTimeMillis()
+        val semesterId = raw.semesterId.ifBlank { resolveActiveSemesterId() }
         val entry = raw.copy(
             id = raw.id.ifBlank { com.glassous.betterhrbust.core.util.TimetableOverrides.newId("cancel") },
             week = raw.week.coerceIn(1, 26),
             reason = raw.reason.trim(),
+            semesterId = semesterId,
             createdAt = if (raw.createdAt > 0L) raw.createdAt else now
         )
         val current = getTimetableOverridesSnapshot(studentId)
         val updated = current.cancelledCourses.toMutableList()
         val idx = updated.indexOfFirst {
-            it.id == entry.id || (it.week == entry.week &&
+            it.id == entry.id || (it.semesterId == entry.semesterId && it.week == entry.week &&
                 it.sourceMatch.originDay == entry.sourceMatch.originDay &&
                 it.sourceMatch.originCombineSection == entry.sourceMatch.originCombineSection &&
                 it.sourceMatch.courseName == entry.sourceMatch.courseName)

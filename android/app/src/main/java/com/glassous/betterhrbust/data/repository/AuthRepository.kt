@@ -326,10 +326,15 @@ class AuthRepository(
                     database.currentCoursesDao().clear(studentContext.studentId)
                 }
                 if (studentContext.courses.isNotEmpty()) {
+                    val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(
+                        studentContext.year,
+                        studentContext.term
+                    ).orEmpty()
                     database.currentCoursesDao().insert(
                         CurrentCoursesEntity(
                             studentId = studentContext.studentId,
-                            json = kotlinx.serialization.json.Json.encodeToString(studentContext.courses)
+                            json = kotlinx.serialization.json.Json.encodeToString(studentContext.courses),
+                            semesterId = semesterId
                         )
                     )
                 }

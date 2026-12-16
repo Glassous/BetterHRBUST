@@ -52,9 +52,10 @@ class NoticeImportTest {
         assertEquals(5, rawMove.targetCombineSection)
         assertEquals(9, rawMove.targetBaseSection)
 
-        val entry = TimetableOverrides.normalizeReschedule(rawMove)
+        val scope = SchoolCalendar.scopeFor("46", "2")!!
+        val entry = TimetableOverrides.normalizeReschedule(rawMove.copy(semesterId = scope.semesterId))
         val saved = empty.copy(reschedules = listOf(entry))
-        fun week(n: Int) = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), n, SectionMode.COMBINE, saved)
+        fun week(n: Int) = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), n, SectionMode.COMBINE, saved, semesterScope = scope)
 
         // 第 14 周仅该次原课移出
         assertTrue(week(14).single().isMovedOut)
@@ -78,9 +79,9 @@ class NoticeImportTest {
         assertEquals("D502", widgetWeek15Mon.single().location)
         assertEquals("18:00–19:40", widgetWeek15Mon.single().time)
 
-        val reminderOld = UpcomingClassResolver.resolve(listOf(cell), dec04, 14, LocalTime.of(13, 15), overrides = saved)
+        val reminderOld = UpcomingClassResolver.resolve(listOf(cell), dec04, 14, LocalTime.of(13, 15), overrides = saved, semesterScope = scope)
         assertNull(reminderOld)
-        val reminderNew = UpcomingClassResolver.resolve(listOf(cell), dec07, 15, LocalTime.of(17, 45), overrides = saved)
+        val reminderNew = UpcomingClassResolver.resolve(listOf(cell), dec07, 15, LocalTime.of(17, 45), overrides = saved, semesterScope = scope)
         assertNotNull(reminderNew)
         assertEquals(course, reminderNew!!.courseName)
         assertEquals("D502", reminderNew.location)
@@ -107,8 +108,9 @@ class NoticeImportTest {
         )
         val p = preview(roomChange)
         assertTrue(p.isRoomOnlyChange)
-        val saved = empty.copy(reschedules = listOf(TimetableOverrides.normalizeReschedule(p.moveEntry())))
-        val week14 = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), 14, SectionMode.COMBINE, saved)
+        val scope = SchoolCalendar.scopeFor("46", "2")!!
+        val saved = empty.copy(reschedules = listOf(TimetableOverrides.normalizeReschedule(p.moveEntry().copy(semesterId = scope.semesterId))))
+        val week14 = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), 14, SectionMode.COMBINE, saved, semesterScope = scope)
         assertEquals(1, week14.size)
         assertFalse(week14.single().isMovedOut)
         assertTrue(week14.single().isRescheduled)
@@ -186,9 +188,10 @@ class NoticeImportTest {
     @Test
     fun makeUpCourseUsesExistingOverridesAndPreventsDuplicateImports() {
         val add = change.copy(action = "add", source = null, target = NoticeSlot("2026-12-07", 10, "base"))
-        val entry = TimetableOverrides.normalizeCustomCourse(preview(add).addedEntry())
+        val scope = SchoolCalendar.scopeFor("46", "2")!!
+        val entry = TimetableOverrides.normalizeCustomCourse(preview(add).addedEntry().copy(semesterId = scope.semesterId))
         val saved = empty.copy(customCourses = listOf(entry))
-        val scheduled = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), 15, SectionMode.COMBINE, saved)
+        val scheduled = TimetableOverrides.buildEffectiveTimetableCells(listOf(cell), 15, SectionMode.COMBINE, saved, semesterScope = scope)
             .single { it.isCustomCourse }
         assertEquals("18:55", scheduled.customStartTime)
         assertEquals("19:40", scheduled.customEndTime)

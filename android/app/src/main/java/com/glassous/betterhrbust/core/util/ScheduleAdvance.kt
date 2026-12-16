@@ -107,8 +107,9 @@ object ScheduleAdvance {
         return today.monthValue >= 11 || today.monthValue <= 3
     }
 
-    fun hasUpcomingExams(exams: List<ExamItem>): Boolean =
-        exams.any { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
+    fun hasUpcomingExams(exams: List<ExamItem>, semesterScope: SemesterScope? = null): Boolean =
+        TimetableOverrides.filterExamsForSemester(exams, semesterScope)
+            .any { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
 
     fun resolve(
         rawCells: List<TimetableCell>,
@@ -119,7 +120,8 @@ object ScheduleAdvance {
         today: LocalDate,
         now: LocalTime,
         weekForDate: (LocalDate) -> Int?,
-        currentWeekCells: List<TimetableCell>? = null
+        currentWeekCells: List<TimetableCell>? = null,
+        semesterScope: SemesterScope? = null
     ): ScheduleAdvanceStatus {
         val tomorrow = today.plusDays(1)
         val tomorrowDay = tomorrow.dayOfWeek.value
@@ -178,7 +180,8 @@ object ScheduleAdvance {
             DebugScheduleMode.NONE -> Unit
         }
         val winter = isWinterOn(today)
-        val hasExams = hasUpcomingExams(exams)
+        val scopedExams = TimetableOverrides.filterExamsForSemester(exams, semesterScope)
+        val hasExams = hasUpcomingExams(scopedExams, semesterScope)
         if (currentWeek == null) {
             return ScheduleAdvanceStatus(
                 todayFinished = true,
@@ -197,7 +200,7 @@ object ScheduleAdvance {
 
         val todayDay = today.dayOfWeek.value
         fun cellsFor(week: Int) = TimetableOverrides.buildEffectiveTimetableCells(
-            rawCells, week, SectionMode.COMBINE, overrides, exams, weekForDate
+            rawCells, week, SectionMode.COMBINE, overrides, scopedExams, weekForDate, semesterScope
         )
 
         fun TimetableCell.activeIn(week: Int) =

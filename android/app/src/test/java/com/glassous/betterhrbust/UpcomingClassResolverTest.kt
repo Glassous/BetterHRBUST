@@ -189,16 +189,18 @@ class UpcomingClassResolverTest {
                     targetDay = today,
                     targetSectionMode = "combine",
                     targetCombineSection = 3,
-                    location = "创新楼B405"
+                    location = "创新楼B405",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
 
         // 原第 1 大节（08:10）已调走，07:55 不应再提醒
-        assertNull(UpcomingClassResolver.resolve(listOf(original), date, week, at(7, 55), overrides = overrides))
+        assertNull(UpcomingClassResolver.resolve(listOf(original), date, week, at(7, 55), overrides = overrides, semesterScope = scope))
 
         // 新第 3 大节（13:30）前 20 分钟（13:15）触发提醒，且教室为自定义目标教室
-        val moved = UpcomingClassResolver.resolve(listOf(original), date, week, at(13, 15), overrides = overrides)
+        val moved = UpcomingClassResolver.resolve(listOf(original), date, week, at(13, 15), overrides = overrides, semesterScope = scope)
         assertNotNull(moved)
         assertEquals("高等数学", moved!!.courseName)
         assertEquals("创新楼B405", moved.location)
@@ -209,7 +211,8 @@ class UpcomingClassResolverTest {
             cells = listOf(original),
             now = LocalDateTime.of(date, at(7, 0)),
             overrides = overrides,
-            weekForDate = { week }
+            weekForDate = { week },
+            semesterScope = scope
         )
         assertEquals(LocalDateTime.of(date, at(13, 10)), wakeup)
     }
@@ -228,14 +231,16 @@ class UpcomingClassResolverTest {
                     day = today,
                     timeMode = "custom",
                     startTime = "14:15",
-                    endTime = "16:45"
+                    endTime = "16:45",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
 
         // 13:54 超过 20 分钟不触发；13:55 恰好 20 分钟触发
-        assertNull(UpcomingClassResolver.resolve(emptyList(), date, week, at(13, 54), overrides = overrides))
-        val lab = UpcomingClassResolver.resolve(emptyList(), date, week, at(13, 55), overrides = overrides)
+        assertNull(UpcomingClassResolver.resolve(emptyList(), date, week, at(13, 54), overrides = overrides, semesterScope = scope))
+        val lab = UpcomingClassResolver.resolve(emptyList(), date, week, at(13, 55), overrides = overrides, semesterScope = scope)
         assertNotNull(lab)
         assertEquals("大学物理实验", lab!!.courseName)
         assertEquals("实验楼A302", lab.location)
@@ -247,7 +252,8 @@ class UpcomingClassResolverTest {
             cells = emptyList(),
             now = LocalDateTime.of(date, at(12, 0)),
             overrides = overrides,
-            weekForDate = { week }
+            weekForDate = { week },
+            semesterScope = scope
         )
         assertEquals(LocalDateTime.of(date, at(13, 55)), wakeup)
     }
@@ -270,11 +276,13 @@ class UpcomingClassResolverTest {
                     targetDay = today,
                     targetSectionMode = "combine",
                     targetCombineSection = 3,
-                    location = "创新楼B405"
+                    location = "创新楼B405",
+                    semesterId = "2026-2"
                 )
             )
         )
-        val moved = UpcomingClassResolver.resolve(listOf(original), date, week, at(13, 15), overrides = reschedule)
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
+        val moved = UpcomingClassResolver.resolve(listOf(original), date, week, at(13, 15), overrides = reschedule, semesterScope = scope)
         assertNotNull(moved)
         assertEquals("调课", moved!!.tag)
         assertFalse(moved.isExam)
@@ -295,10 +303,12 @@ class UpcomingClassResolverTest {
                         day = today,
                         timeMode = "custom",
                         startTime = "14:15",
-                        endTime = "16:45"
+                        endTime = "16:45",
+                        semesterId = "2026-2"
                     )
                 )
-            )
+            ),
+            semesterScope = scope
         )
         assertNotNull(lab)
         assertEquals("实验", lab!!.tag)
@@ -319,24 +329,27 @@ class UpcomingClassResolverTest {
                     id = "cancel-1",
                     week = week,
                     sourceMatch = TimetableOverrides.buildRescheduleSourceMatch(original),
-                    reason = "运动会"
+                    reason = "运动会",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
 
         // 07:50 处于已停课的第 1 大节课前 20 分钟内：不应提醒
-        assertNull(UpcomingClassResolver.resolve(listOf(original, second), date, week, at(7, 50), overrides = overrides))
+        assertNull(UpcomingClassResolver.resolve(listOf(original, second), date, week, at(7, 50), overrides = overrides, semesterScope = scope))
 
         // 唤醒调度跳过已停课时段，指向第 2 大节（10:10）前 20 分钟
         val wakeup = UpcomingClassResolver.nextReminderWakeup(
             cells = listOf(original, second),
             now = LocalDateTime.of(date, at(7, 0)),
             overrides = overrides,
-            weekForDate = { week }
+            weekForDate = { week },
+            semesterScope = scope
         )
         assertEquals(LocalDateTime.of(date, at(9, 50)), wakeup)
 
         // 下一周该课程恢复正常提醒
-        assertNotNull(UpcomingClassResolver.resolve(listOf(original, second), date, week + 1, at(7, 50), overrides = overrides))
+        assertNotNull(UpcomingClassResolver.resolve(listOf(original, second), date, week + 1, at(7, 50), overrides = overrides, semesterScope = scope))
     }
 }

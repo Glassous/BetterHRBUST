@@ -672,6 +672,7 @@ class AiAssistantViewModel : ViewModel() {
             val currentCoursesDef = async { repo.getCachedCurrentCoursesOnce(sid) }
             val profileDef = async { repo.getCachedProfileOnce(uname) }
             val noticesDef = async { repo.getCachedNoticesOnce() }
+            val semesterScope = prefs.currentSemesterScope()
             AcademicAssistantSnapshot(
                 studentId = sid,
                 username = uname,
@@ -683,13 +684,14 @@ class AiAssistantViewModel : ViewModel() {
                 lastSyncText = lastSyncText,
                 sendMaskedProfile = configStore.loadSettings().sendMaskedProfile,
                 timetable = timetableDef.await(),
-                overrides = overridesDef.await(),
+                overrides = TimetableOverrides.scopeToSemester(overridesDef.await(), semesterScope?.semesterId),
                 scores = scoresDef.await(),
-                exams = examsDef.await(),
+                exams = TimetableOverrides.filterExamsForSemester(examsDef.await().orEmpty(), semesterScope),
                 curriculum = curriculumDef.await(),
                 currentCourses = currentCoursesDef.await(),
                 profile = profileDef.await(),
-                notices = noticesDef.await()
+                notices = noticesDef.await(),
+                semesterScope = semesterScope
             )
         }
     }

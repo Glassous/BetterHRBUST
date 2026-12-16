@@ -199,7 +199,7 @@ object ClassReminderTicker {
             Triple(emptyList<TimetableCell>(), TimetableOverridesPayload(), emptyList<ExamItem>())
         } else {
             Triple(
-                decode(app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull()),
+                decode(app.database.timetableDao().getTimetable(prefs.studentId).firstOrNull(), prefs.currentSemesterId),
                 decodeOverrides(app.database.timetableOverrideDao().getOverrides(prefs.studentId).firstOrNull()),
                 decodeExams(app.database.examDao().getExams(prefs.studentId).firstOrNull())
             )
@@ -213,6 +213,8 @@ object ClassReminderTicker {
             .distinctUntilChanged { old, new ->
                 old.classIslandReminder == new.classIslandReminder &&
                     old.studentId == new.studentId &&
+                    old.year == new.year &&
+                    old.term == new.term &&
                     old.currentWeek == new.currentWeek &&
                     old.currentWeekReferenceDate == new.currentWeekReferenceDate &&
                     old.semesterTeachingWeeks == new.semesterTeachingWeeks
@@ -226,13 +228,19 @@ object ClassReminderTicker {
                         app.database.timetableOverrideDao().getOverrides(prefs.studentId),
                         app.database.examDao().getExams(prefs.studentId)
                     ) { entity, overrideEntity, examEntity ->
-                        Snapshot(prefs, decode(entity), decodeOverrides(overrideEntity), decodeExams(examEntity))
+                        Snapshot(
+                            prefs,
+                            decode(entity, prefs.currentSemesterId),
+                            decodeOverrides(overrideEntity),
+                            decodeExams(examEntity)
+                        )
                     }
                 }
             }
 
-    private fun decode(entity: TimetableEntity?): List<TimetableCell> {
-        val raw = entity?.json ?: return emptyList()
+    private fun decode(entity: TimetableEntity?, expectedSemesterId: String?): List<TimetableCell> {
+        if (entity == null || expectedSemesterId == null || entity.semesterId != expectedSemesterId) return emptyList()
+        val raw = entity.json
         return runCatching {
             AcademicParsers.normalizeTimetableCells(json.decodeFromString<TimetableResult>(raw)).cells
         }.getOrDefault(emptyList())
@@ -285,20 +293,23 @@ object ClassReminderTicker {
         val date = now.toLocalDate()
         val time = now.toLocalTime()
         val week = prefs.teachingWeekOn(date)
+        val semesterScope = prefs.currentSemesterScope()
         val upcoming = UpcomingClassResolver.resolve(
             cells = snapshot.cells,
             date = date,
             week = week,
             now = time,
             overrides = snapshot.overrides,
-            exams = snapshot.exams
+            exams = snapshot.exams,
+            semesterScope = semesterScope
         )
         val nextWakeup = UpcomingClassResolver.nextReminderWakeup(
             cells = snapshot.cells,
             now = now,
             weekForDate = prefs::teachingWeekOn,
             overrides = snapshot.overrides,
-            exams = snapshot.exams
+            exams = snapshot.exams,
+            semesterScope = semesterScope
         )
         ClassReminderScheduler.schedule(app, nextWakeup, force = forceReschedule)
 

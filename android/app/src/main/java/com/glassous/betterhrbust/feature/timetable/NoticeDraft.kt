@@ -255,7 +255,13 @@ internal fun NoticeDraft.resolvePreview(
     cells: List<TimetableCell>,
     overrides: TimetableOverridesPayload,
     studentClass: String,
-    selectedSourceCellId: String? = null
+    selectedSourceCellId: String? = null,
+    semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? =
+        com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(firstMonday)?.let { sem ->
+            com.glassous.betterhrbust.core.util.SchoolCalendar.semesterIdOf(sem.label)?.let { id ->
+                com.glassous.betterhrbust.core.util.SemesterScope(id, sem.start, sem.teachingEnd, sem.periodEnd, sem.weeks)
+            }
+        }
 ): NoticeResolution {
     val normalizedAction = action.trim().lowercase()
     when (normalizedAction) {
@@ -388,7 +394,13 @@ internal fun NoticeDraft.resolvePreview(
     val effectiveRoom = targetRoom.ifBlank { match?.location.orEmpty() }
     val targetStart = LocalTime.parse(to.startTime)
     val targetEnd = LocalTime.parse(to.endTime)
-    val collision = TimetableOverrides.buildEffectiveTimetableCells(cells, to.week, SectionMode.COMBINE, overrides)
+    val collision = TimetableOverrides.buildEffectiveTimetableCells(
+        cells,
+        to.week,
+        SectionMode.COMBINE,
+        overrides,
+        semesterScope = semesterScope
+    )
         .firstOrNull { cell ->
             val time = TimetableOverrides.effectiveTimeRangeOf(cell)
             val isSameOriginCell = match != null && from?.week == to.week && cell == match

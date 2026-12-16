@@ -200,7 +200,11 @@ fun DashboardScreen(
                         currentPrefs.term,
                         cacheOnly = true
                     ).collect { res ->
-                        if (res is Resource.Success) timetable = res.data
+                        when (res) {
+                            is Resource.Success -> timetable = res.data
+                            is Resource.Error -> timetable = null
+                            else -> Unit
+                        }
                     }
                     academicRepo.getScores(currentPrefs.studentId, cacheOnly = true).collect { res ->
                         if (res is Resource.Success) scoreResult = res.data
@@ -236,7 +240,7 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate) {
+    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate, prefs?.year, prefs?.term) {
         if (prefs != null && prefs!!.studentId.isNotEmpty()) {
             loadCache()
         }
@@ -290,14 +294,15 @@ fun DashboardScreen(
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
     val isScheduleDataReady = (prefs != null && timetable != null) ||
         debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE
-    val weekCells = remember(timetable, timetableOverrides, exams, activeTeachingWeek, prefs) {
+    val semesterScope = prefs?.currentSemesterScope()
+    val weekCells = remember(timetable, timetableOverrides, exams, activeTeachingWeek, prefs, semesterScope) {
         val week = activeTeachingWeek ?: return@remember emptyList<TimetableCell>()
         TimetableOverrides.buildEffectiveTimetableCells(
             timetable?.cells.orEmpty(), week, SectionMode.COMBINE, timetableOverrides, exams,
-            prefs?.let { it::teachingWeekOn }
+            prefs?.let { it::teachingWeekOn }, semesterScope
         )
     }
-    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode) {
+    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode, semesterScope) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
@@ -307,13 +312,14 @@ fun DashboardScreen(
             today = today,
             now = clock.toLocalTime(),
             weekForDate = { d -> prefs?.teachingWeekOn(d) },
-            currentWeekCells = weekCells
+            currentWeekCells = weekCells,
+            semesterScope = semesterScope
         )
     }
 
     val upcomingPlan = remember(
         prefs, timetable, timetableOverrides, exams, activeTeachingWeek,
-        totalTeachingWeeks, today, clock, scheduleAdvance, weekCells, debugMockMode
+        totalTeachingWeeks, today, clock, scheduleAdvance, weekCells, debugMockMode, semesterScope
     ) {
         DashboardUpcomingResolver.resolve(
             rawCells = timetable?.cells.orEmpty(),
@@ -326,7 +332,8 @@ fun DashboardScreen(
             weekForDate = { d -> prefs?.teachingWeekOn(d) },
             advance = scheduleAdvance,
             currentWeekCells = weekCells,
-            debugMockMode = debugMockMode
+            debugMockMode = debugMockMode,
+            semesterScope = semesterScope
         )
     }
 
@@ -339,8 +346,9 @@ fun DashboardScreen(
         }
     }
 
-    val upcomingExam = remember(exams, today) {
-        exams.firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
+    val upcomingExam = remember(exams, today, semesterScope) {
+        TimetableOverrides.filterExamsForSemester(exams, semesterScope)
+            .firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 

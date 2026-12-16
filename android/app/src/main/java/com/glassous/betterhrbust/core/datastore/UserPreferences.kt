@@ -85,16 +85,32 @@ data class AppPreferences(
     val firstRunSyncAccepted: Boolean = false,
     val firstRunSyncReport: String = "",
 ) {
+    val currentSemesterId: String?
+        get() = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(year, term)
+
+    fun currentSemesterScope(): com.glassous.betterhrbust.core.util.SemesterScope? =
+        com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor(year, term)
+
     fun teachingWeekOn(date: java.time.LocalDate): Int? {
-        if (com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date) != null)
+        val scope = currentSemesterScope()
+        if (scope != null) return scope.teachingWeekOn(date)
+        if (year.isNotBlank()) {
+            if (currentSemesterId == null) return null
+            if (com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date) != null) return null
+        } else if (com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date) != null) {
             return com.glassous.betterhrbust.core.util.SchoolCalendar.weekOn(date)
+        }
         return com.glassous.betterhrbust.core.util.TeachingWeek.resolve(currentWeek, currentWeekReferenceDate, date, semesterTeachingWeeks)
     }
 
     val currentTeachingWeek: Int
         get() {
-            val date=java.time.LocalDate.now()
-            val semester=com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date)
+            val date = java.time.LocalDate.now()
+            val scope = currentSemesterScope()
+            if (scope != null) {
+                return scope.teachingWeekOn(date) ?: scope.teachingWeeks
+            }
+            val semester = if (year.isBlank()) com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date) else null
             return teachingWeekOn(date) ?: semester?.weeks ?: currentWeek.takeIf { it in 1..semesterTeachingWeeks } ?: 1
         }
 
@@ -179,13 +195,19 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             "light" -> false
             else -> null
         }
+        val yearStr = prefs[KEY_YEAR] ?: ""
+        val termStr = prefs[KEY_TERM] ?: "2"
+        val activeScope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor(yearStr, termStr)
+        val fallbackSemester = if (yearStr.isBlank()) {
+            com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(java.time.LocalDate.now())
+        } else null
         AppPreferences(
             username = prefs[KEY_USERNAME] ?: "",
             studentId = prefs[KEY_STUDENT_ID] ?: "",
-            year = prefs[KEY_YEAR] ?: "",
-            term = prefs[KEY_TERM] ?: "2",
-            semesterTeachingWeeks = com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(java.time.LocalDate.now())?.weeks ?: prefs[KEY_SEMESTER_WEEKS] ?: 20,
-            calendarWeekCountKnown = com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(java.time.LocalDate.now()) != null || prefs.contains(KEY_SEMESTER_WEEKS),
+            year = yearStr,
+            term = termStr,
+            semesterTeachingWeeks = activeScope?.teachingWeeks ?: fallbackSemester?.weeks ?: prefs[KEY_SEMESTER_WEEKS] ?: 20,
+            calendarWeekCountKnown = activeScope != null || fallbackSemester != null || prefs.contains(KEY_SEMESTER_WEEKS),
             currentWeek = prefs[KEY_CURRENT_WEEK] ?: 1,
             currentWeekReferenceDate = prefs[KEY_WEEK_REFERENCE_DATE] ?: "",
             selectedWeek = prefs[KEY_SELECTED_WEEK] ?: 1,

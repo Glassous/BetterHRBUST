@@ -159,6 +159,7 @@ import com.glassous.betterhrbust.feature.settings.OpenSourceLicensesScreen
 import com.glassous.betterhrbust.feature.settings.WidgetStyleSettingsScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
 import com.glassous.betterhrbust.feature.timetable.TimetableJumpRequest
+import com.glassous.betterhrbust.feature.timetable.TimetableJumpSource
 import com.glassous.betterhrbust.feature.timetable.TimetableScreen
 import com.glassous.betterhrbust.feature.webcontainer.WebContainerScreen
 import com.glassous.betterhrbust.navigation.*
@@ -585,13 +586,17 @@ fun MainAppScaffold(
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
                                     day = targetDay,
-                                    message = feedback
+                                    message = feedback,
+                                    animateTabSwitch = false,
+                                    source = TimetableJumpSource.NOTICE_IMPORT
                                 )
                             },
                             onOpenTimetableWeek = { targetWeek, targetDay ->
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
-                                    day = targetDay
+                                    day = targetDay,
+                                    animateTabSwitch = true,
+                                    source = TimetableJumpSource.DASHBOARD_PREVIEW
                                 )
                             },
                             onGoLogin = { showReLogin = true },
@@ -626,13 +631,17 @@ fun MainAppScaffold(
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
                                     day = targetDay,
-                                    message = feedback
+                                    message = feedback,
+                                    animateTabSwitch = false,
+                                    source = TimetableJumpSource.NOTICE_IMPORT
                                 )
                             },
                             onOpenTimetableWeek = { targetWeek, targetDay ->
                                 pendingTimetableJump = TimetableJumpRequest(
                                     week = targetWeek,
-                                    day = targetDay
+                                    day = targetDay,
+                                    animateTabSwitch = true,
+                                    source = TimetableJumpSource.DASHBOARD_PREVIEW
                                 )
                             },
                             onGoLogin = { showReLogin = true },
@@ -1749,11 +1758,20 @@ internal fun MainPagerScreen(
         onPendingTabHandled()
     }
 
-    // AI 通知导入保存后：自动切换到「课表」Tab，由 TimetableScreen 消费一次性周次定位请求
+    // 课表定位请求（AI 通知导入或概览课程预告）：切换到「课表」Tab，由 TimetableScreen 消费一次性定位请求；
+    // 通过 coroutineScope.launch 驱动翻页，避免 onTimetableJumpHandled() 清空 pendingTimetableJump 时取消切页动画。
+    var lastHandledJumpToken by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(pendingTimetableJump?.token) {
-        if (pendingTimetableJump != null) {
-            tabIndex = MainActivity.TAB_TIMETABLE
-            pagerState.scrollToPage(MainActivity.TAB_TIMETABLE)
+        val jump = pendingTimetableJump ?: return@LaunchedEffect
+        if (lastHandledJumpToken == jump.token) return@LaunchedEffect
+        lastHandledJumpToken = jump.token
+        tabIndex = MainActivity.TAB_TIMETABLE
+        coroutineScope.launch {
+            if (jump.animateTabSwitch) {
+                pagerState.animateScrollToPage(MainActivity.TAB_TIMETABLE)
+            } else {
+                pagerState.scrollToPage(MainActivity.TAB_TIMETABLE)
+            }
         }
     }
 

@@ -159,7 +159,8 @@ class TimetableWidgetTest {
                     targetDay = 5,
                     targetSectionMode = "combine",
                     targetCombineSection = 3,
-                    location = "西区主楼E402"
+                    location = "西区主楼E402",
+                    semesterId = "2026-2"
                 )
             ),
             customCourses = listOf(
@@ -173,15 +174,18 @@ class TimetableWidgetTest {
                     day = 5,
                     timeMode = "custom",
                     startTime = "14:00",
-                    endTime = "16:30"
+                    endTime = "16:30",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
         val effective = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = listOf(baseCell),
             week = 6,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            semesterScope = scope
         )
         val date = LocalDate.parse("2026-10-09") // Friday (day=5) in week 6
 
@@ -231,15 +235,18 @@ class TimetableWidgetTest {
                     id = "cancel-1",
                     week = 6,
                     sourceMatch = TimetableOverrides.buildRescheduleSourceMatch(baseCell),
-                    reason = "运动会"
+                    reason = "运动会",
+                    semesterId = "2026-2"
                 )
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
         val effective = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = listOf(baseCell, other),
             week = 6,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            semesterScope = scope
         )
         val date = LocalDate.parse("2026-10-09") // 周五，第 6 周
 
@@ -271,7 +278,8 @@ class TimetableWidgetTest {
             rawCells = listOf(baseCell, other),
             week = 7,
             sectionMode = SectionMode.COMBINE,
-            overrides = overrides
+            overrides = overrides,
+            semesterScope = scope
         )
         assertTrue(TimetableWidgetModel.dayCourses(week7, 7, date).none { it.cancelled })
     }
@@ -284,13 +292,15 @@ class TimetableWidgetTest {
             location = "考场A-101",
             property = "期末"
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
         val effective = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = emptyList(),
             week = 6,
             sectionMode = SectionMode.COMBINE,
             overrides = TimetableOverridesPayload(),
             exams = listOf(exam),
-            weekForDate = { 6 }
+            weekForDate = { 6 },
+            semesterScope = scope
         )
         val date = LocalDate.parse("2026-10-09")
         val courses = TimetableWidgetModel.dayCourses(effective, 6, date, LocalTime.parse("14:30"))

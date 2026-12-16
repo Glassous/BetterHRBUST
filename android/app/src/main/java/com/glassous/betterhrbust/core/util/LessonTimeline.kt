@@ -56,11 +56,13 @@ object LessonTimelineBuilder {
         firstWeekMonday: LocalDate?,
         weekForDate: ((LocalDate) -> Int?)?,
         today: LocalDate = LocalDate.now(),
-        isWinterHolidayOverride: Boolean? = null
+        isWinterHolidayOverride: Boolean? = null,
+        semesterScope: SemesterScope? = null
     ): List<LessonTimelineEntry> {
         val maxWeeks = semesterTeachingWeeks.coerceAtLeast(1)
         val lessons = ArrayList<LessonTimelineEntry.Lesson>(maxWeeks * 12)
         val includedExamKeys = HashSet<String>()
+        val scopedExams = TimetableOverrides.filterExamsForSemester(exams, semesterScope)
 
         for (week in 1..maxWeeks) {
             val effective = TimetableOverrides.buildEffectiveTimetableCells(
@@ -68,8 +70,9 @@ object LessonTimelineBuilder {
                 week = week,
                 sectionMode = SectionMode.COMBINE,
                 overrides = overrides,
-                exams = exams,
-                weekForDate = weekForDate
+                exams = scopedExams,
+                weekForDate = weekForDate,
+                semesterScope = semesterScope
             )
             val enriched = if (currentCourses.isNotEmpty()) {
                 AcademicParsers.enrichTimetableCredits(effective, currentCourses)
@@ -100,8 +103,8 @@ object LessonTimelineBuilder {
             }
         }
 
-        // 兜底纳入超出 1..semesterTeachingWeeks 或未能映射教学周的考试，保证期末考试不遗漏
-        exams.forEachIndexed { index, exam ->
+        // 兜底纳入超出 1..semesterTeachingWeeks 或未能映射教学周的本学期考试（如考试周考试、本学期内补考/缓考）
+        scopedExams.forEachIndexed { index, exam ->
             val dedupKey = examDedupKey(exam.courseId, exam.courseName, exam.time)
             if (dedupKey in includedExamKeys) return@forEachIndexed
             val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: return@forEachIndexed

@@ -25,6 +25,8 @@ import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 private data class WidgetPrefsKey(
     val studentId: String,
     val username: String,
+    val year: String,
+    val term: String,
     val coverFile: String?,
     val coverSeed: Int?,
     val monetEnabled: Boolean,
@@ -114,6 +116,8 @@ class BetterHrbustApp : Application() {
                     WidgetPrefsKey(
                         studentId = prefs.studentId,
                         username = prefs.username,
+                        year = prefs.year,
+                        term = prefs.term,
                         coverFile = prefs.coverFile,
                         coverSeed = prefs.coverSeed,
                         monetEnabled = prefs.monetEnabled,

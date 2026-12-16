@@ -294,16 +294,47 @@ object TimetableOverrides {
     }
 
     /**
+     * 仅保留属于指定学期的本地覆盖记录（未标记学期的旧记录或其它学期记录不参与投影，但保留在持久化存储中）。
+     */
+    fun scopeToSemester(
+        overrides: TimetableOverridesPayload,
+        semesterId: String?
+    ): TimetableOverridesPayload {
+        val target = semesterId?.trim()?.takeIf { it.isNotEmpty() } ?: return TimetableOverridesPayload()
+        return TimetableOverridesPayload(
+            reschedules = overrides.reschedules.filter { it.semesterId == target },
+            customCourses = overrides.customCourses.filter { it.semesterId == target },
+            cancelledCourses = overrides.cancelledCourses.filter { it.semesterId == target }
+        )
+    }
+
+    /**
+     * 仅保留考试日期落在本学期校历范围内的考试（含考试周与本学期内的补考/缓考）。
+     */
+    fun filterExamsForSemester(
+        exams: List<ExamItem>,
+        semesterScope: SemesterScope?
+    ): List<ExamItem> {
+        if (semesterScope == null || exams.isEmpty()) return emptyList()
+        return exams.filter { exam ->
+            val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: return@filter false
+            semesterScope.containsDate(parsed.date)
+        }
+    }
+
+    /**
      * 将考试安排投影为指定教学周的课表单元格（非破坏性，不修改原始课表缓存）。
      */
     fun buildExamTimetableCells(
         exams: List<ExamItem>,
         week: Int,
-        weekForDate: (LocalDate) -> Int?
+        weekForDate: (LocalDate) -> Int?,
+        semesterScope: SemesterScope? = null
     ): List<TimetableCell> {
-        if (exams.isEmpty()) return emptyList()
+        val scopedExams = filterExamsForSemester(exams, semesterScope)
+        if (scopedExams.isEmpty()) return emptyList()
         val result = ArrayList<TimetableCell>()
-        for ((index, exam) in exams.withIndex()) {
+        for ((index, exam) in scopedExams.withIndex()) {
             val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: continue
             val examWeek = weekForDate(parsed.date) ?: continue
             if (examWeek != week) continue
@@ -352,15 +383,17 @@ object TimetableOverrides {
         sectionMode: SectionMode = SectionMode.COMBINE,
         overrides: TimetableOverridesPayload,
         exams: List<ExamItem> = emptyList(),
-        weekForDate: ((LocalDate) -> Int?)? = null
+        weekForDate: ((LocalDate) -> Int?)? = null,
+        semesterScope: SemesterScope? = null
     ): List<TimetableCell> {
-        val movedOutReschedules = overrides.reschedules.filter { it.week == week }
-        val movedInReschedules = overrides.reschedules.filter { effectiveTargetWeek(it) == week }
-        val weekCustomCourses = overrides.customCourses.filter { it.week == week }
-        val weekCancelled = overrides.cancelledCourses.filter { it.week == week }
+        val scopedOverrides = scopeToSemester(overrides, semesterScope?.semesterId)
+        val movedOutReschedules = scopedOverrides.reschedules.filter { it.week == week }
+        val movedInReschedules = scopedOverrides.reschedules.filter { effectiveTargetWeek(it) == week }
+        val weekCustomCourses = scopedOverrides.customCourses.filter { it.week == week }
+        val weekCancelled = scopedOverrides.cancelledCourses.filter { it.week == week }
 
-        val examCells = if (exams.isNotEmpty() && weekForDate != null) {
-            buildExamTimetableCells(exams, week, weekForDate)
+        val examCells = if (exams.isNotEmpty() && weekForDate != null && semesterScope != null) {
+            buildExamTimetableCells(exams, week, weekForDate, semesterScope)
         } else emptyList()
         if (movedOutReschedules.isEmpty() && movedInReschedules.isEmpty() &&
             weekCustomCourses.isEmpty() && weekCancelled.isEmpty() && examCells.isEmpty()

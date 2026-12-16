@@ -7,7 +7,8 @@ import androidx.room.PrimaryKey
 data class TimetableEntity(
     @PrimaryKey val studentId: String,
     val json: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val semesterId: String = ""
 )
 
 @Entity(tableName = "score_cache")
@@ -51,7 +52,8 @@ data class CurriculumPlanEntity(
 data class CurrentCoursesEntity(
     @PrimaryKey val studentId: String,
     val json: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val semesterId: String = ""
 )
 
 @Entity(tableName = "timetable_overrides")

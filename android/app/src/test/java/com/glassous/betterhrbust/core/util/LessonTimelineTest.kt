@@ -71,11 +71,19 @@ class LessonTimelineTest {
                         originDay = 3,
                         originCombineSection = 2
                     ),
-                    reason = "停课"
+                    reason = "停课",
+                    semesterId = "2026-2"
                 )
             )
         )
 
+        val scope = SemesterScope(
+            semesterId = "2026-2",
+            startDate = firstMonday,
+            teachingEndDate = firstMonday.plusDays(13),
+            periodEndDate = firstMonday.plusDays(30),
+            teachingWeeks = 2
+        )
         val entries = LessonTimelineBuilder.build(
             rawCells = cells,
             overrides = overrides,
@@ -84,7 +92,8 @@ class LessonTimelineTest {
             firstWeekMonday = firstMonday,
             weekForDate = ::weekForDate,
             today = firstMonday,
-            isWinterHolidayOverride = true
+            isWinterHolidayOverride = true,
+            semesterScope = scope
         )
 
         // 第1周高数 + 第2周高数 + 第2周数据结构 + 超出教学周的期末考试 + 末卡期末快乐课 = 5 张

@@ -63,10 +63,16 @@ object WidgetDataSource {
         val week=prefs.teachingWeekOn(date)
         val profile=if(prefs.studentId.isBlank())null else app.database.profileDao().getProfile(prefs.username).first()
         val verified=profile?.let { runCatching { json.decodeFromString<PersonalInfo>(it.json).studentNumber==prefs.username }.getOrDefault(false) }==true
-        val entity=if(verified)app.database.timetableDao().getTimetable(prefs.studentId).first() else null
+        val expectedSemesterId = prefs.currentSemesterId
+        val semesterScope = prefs.currentSemesterScope()
+        val entity = if (verified) {
+            app.database.timetableDao().getTimetable(prefs.studentId).first()
+                ?.takeIf { expectedSemesterId != null && it.semesterId == expectedSemesterId }
+        } else null
         val table=entity?.let { runCatching { AcademicParsers.normalizeTimetableCells(json.decodeFromString<TimetableResult>(it.json)) }.getOrNull() }
         val overrideEntity=if(verified)app.database.timetableOverrideDao().getOverrides(prefs.studentId).first() else null
         val overrides=overrideEntity?.let { runCatching { json.decodeFromString<TimetableOverridesPayload>(it.json) }.getOrNull() } ?: TimetableOverridesPayload()
+        val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
         val examEntity=if(verified)app.database.examDao().getExams(prefs.studentId).first() else null
         val exams=examEntity?.let { runCatching { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json)) }.getOrNull() }.orEmpty()
         val nextWeek=prefs.teachingWeekOn(date.plusDays(1))
@@ -77,7 +83,7 @@ object WidgetDataSource {
             if (target == null || table == null) return emptyList()
             return weeks.getOrPut(target) {
                 TimetableOverrides.buildEffectiveTimetableCells(
-                    table.cells, target, SectionMode.COMBINE, overrides, exams, prefs::teachingWeekOn
+                    table.cells, target, SectionMode.COMBINE, scopedOverrides, exams, prefs::teachingWeekOn, semesterScope
                 )
             }
         }

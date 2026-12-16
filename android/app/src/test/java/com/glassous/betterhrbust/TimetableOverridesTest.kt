@@ -49,20 +49,24 @@ class TimetableOverridesTest {
                 day = 3,
                 timeMode = "custom",
                 startTime = "18:30",
-                endTime = "20:30"
+                endTime = "20:30",
+                semesterId = "2026-2"
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
         val week10 = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = emptyList(),
             week = 10,
             sectionMode = SectionMode.COMBINE,
-            overrides = TimetableOverridesPayload(customCourses = listOf(lab))
+            overrides = TimetableOverridesPayload(customCourses = listOf(lab)),
+            semesterScope = scope
         )
         val week11 = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = emptyList(),
             week = 11,
             sectionMode = SectionMode.COMBINE,
-            overrides = TimetableOverridesPayload(customCourses = listOf(lab))
+            overrides = TimetableOverridesPayload(customCourses = listOf(lab)),
+            semesterScope = scope
         )
 
         assertEquals(1, week10.size)
@@ -106,21 +110,25 @@ class TimetableOverridesTest {
                 targetSectionMode = "combine",
                 targetCombineSection = 3,
                 location = "东-2号楼405",
-                note = "临时调课"
+                note = "临时调课",
+                semesterId = "2026-2"
             )
         )
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")
 
         val week10 = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = listOf(rawCell),
             week = 10,
             sectionMode = SectionMode.COMBINE,
-            overrides = TimetableOverridesPayload(reschedules = listOf(reschedule))
+            overrides = TimetableOverridesPayload(reschedules = listOf(reschedule)),
+            semesterScope = scope
         )
         val week11 = TimetableOverrides.buildEffectiveTimetableCells(
             rawCells = listOf(rawCell),
             week = 11,
             sectionMode = SectionMode.COMBINE,
-            overrides = TimetableOverridesPayload(reschedules = listOf(reschedule))
+            overrides = TimetableOverridesPayload(reschedules = listOf(reschedule)),
+            semesterScope = scope
         )
 
         assertEquals(2, week10.size)
