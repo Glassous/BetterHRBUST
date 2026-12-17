@@ -22,14 +22,11 @@ data class SemesterScope(
     }
 }
 
-/** 由 shared/school-calendar.json 生成；更新校历时运行 tools/generate-school-calendar.mjs。 */
+/** 校历查询逻辑。校历数据由 tools/generate-school-calendar.mjs 单独生成。 */
 object SchoolCalendar {
-    const val SOURCE = "http://jwzx.hrbust.edu.cn/homepage/infoSingleArticle.do?articleId=416"
+    const val SOURCE = SchoolCalendarData.SOURCE
     data class Semester(val label: String, val start: LocalDate, val teachingEnd: LocalDate, val periodEnd: LocalDate, val weeks: Int)
-    private val semesters = listOf(
-        Semester("2026 秋", LocalDate.parse("2026-08-31"), LocalDate.parse("2027-01-10"), LocalDate.parse("2027-02-24"), 19),
-        Semester("2027 春", LocalDate.parse("2027-03-01"), LocalDate.parse("2027-07-11"), LocalDate.parse("2027-08-25"), 19)
-    )
+    private val semesters = SchoolCalendarData.semesters
 
     /** 将教务学年（如 `46` 或 `2026`）与学期（`1`=春，`2`=秋）规范化为 `YYYY-T`（如 `2026-2`）。 */
     fun normalizeSemesterId(year: String, term: String): String? {
