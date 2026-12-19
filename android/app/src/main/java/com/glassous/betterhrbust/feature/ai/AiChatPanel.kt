@@ -1,0 +1,260 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.glassous.betterhrbust.feature.ai
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.glassous.betterhrbust.R
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
+import com.glassous.glescompose.glass.rememberSolidColorBackdrop
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.navigation.LocalSharedTransitionScope
+import com.glassous.glescompose.panel.ChatPanelMotion
+import com.glassous.glescompose.panel.ChatPanelOverlay
+import com.glassous.glescompose.panel.ChatProfileHeader
+import com.glassous.glescompose.panel.chatPanelBackdrop
+import com.glassous.glescompose.panel.rememberChatPanelMotion
+import com.glassous.glescompose.topbar.GlesTopBarDefaults
+import com.glassous.glescompose.topbar.GlassTopBarIconButton
+import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
+
+private const val AssistantName = "BetterHRBUST"
+private val AssistantAvatarSize = 88.dp
+
+private enum class PanelPage(val label: String) {
+    History("历史记录"), Settings("设置")
+}
+
+@Composable
+internal fun AiChatPanelLayout(
+    vm: AiAssistantViewModel,
+    backdrop: Backdrop,
+    onBack: () -> Unit,
+    onNewChat: () -> Unit,
+    onSelectSession: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(topPadding: Dp, openSettings: () -> Unit, panelActive: Boolean) -> Unit
+) {
+    val sharedScope = checkNotNull(LocalSharedTransitionScope.current)
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var open by remember { mutableStateOf(false) }
+    var initialPage by remember { mutableStateOf(PanelPage.History) }
+    val dismiss = {
+        focus.clearFocus()
+        open = false
+    }
+    val motion = rememberChatPanelMotion(open = open, onDismiss = dismiss)
+    fun showPanel(settingsOnly: Boolean = false) {
+        focus.clearFocus()
+        scope.launch {
+            val settings = vm.settingsForPanel()
+            initialPage = if (settingsOnly || !settings.apiKeyConfigured) PanelPage.Settings else PanelPage.History
+            open = true
+        }
+    }
+
+    val density = LocalDensity.current
+    val topInset = LocalTopContentInset.current
+    // 以原生头像、间距和昵称的首帧高度预留空间，随后采用实测值。展开时保留背后列表的位置。
+    var headerHeight by remember(density) {
+        mutableStateOf(AssistantAvatarSize + 18.dp + with(density) { 24.sp.toDp() })
+    }
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().chatPanelBackdrop(motion)) {
+            content(topInset + headerHeight, { showPanel(settingsOnly = true) }, open || motion.active)
+            CompositionLocalProvider(LocalPageContentBackdrop provides backdrop) {
+                AiAssistantTopBar(
+                    motion = motion,
+                    sharedScope = sharedScope,
+                    hasConversation = vm.messages.isNotEmpty(),
+                    headerHeight = headerHeight,
+                    onHeaderHeight = { headerHeight = it },
+                    onBack = onBack,
+                    onNewChat = onNewChat,
+                    onOpen = { showPanel() }
+                )
+            }
+        }
+        motion.transition.AnimatedVisibility(
+            visible = { it },
+            enter = EnterTransition.None,
+            exit = ExitTransition.None,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            ChatPanelOverlay(
+                motion = motion,
+                sharedTransitionScope = sharedScope,
+                title = AssistantName,
+                showAvatarFrame = false,
+                avatar = { AssistantAvatar(it) },
+                onDismiss = dismiss,
+                backgroundBackdrop = backdrop
+            ) {
+                AiPanelPages(vm, initialPage, onSelectSession, dismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiAssistantTopBar(
+    motion: ChatPanelMotion,
+    sharedScope: SharedTransitionScope,
+    hasConversation: Boolean,
+    headerHeight: Dp,
+    onHeaderHeight: (Dp) -> Unit,
+    onBack: () -> Unit,
+    onNewChat: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val background = MaterialTheme.colorScheme.background
+    val density = LocalDensity.current
+    val topInset = LocalTopContentInset.current
+    val fade = remember(background) {
+        Brush.verticalGradient(
+            0f to background.copy(alpha = 0.88f),
+            0.55f to background.copy(alpha = 0.72f),
+            0.84f to background.copy(alpha = 0.36f),
+            1f to background.copy(alpha = 0f)
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(topInset).background(background.copy(alpha = 0.88f)))
+    Box(Modifier.fillMaxWidth().padding(top = topInset), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth().height(headerHeight).background(fade))
+        ChatProfileHeader(
+            motion = motion,
+            sharedTransitionScope = sharedScope,
+            title = AssistantName,
+            showAvatarFrame = false,
+            avatarSize = AssistantAvatarSize,
+            onOpen = onOpen,
+            modifier = Modifier.onSizeChanged {
+                if (!motion.active && it.height > 0) onHeaderHeight(with(density) { it.height.toDp() })
+            },
+            avatar = { modifier -> AssistantAvatar(modifier) }
+        )
+        // 仅中间的头像和昵称向下延伸，两侧控件保持原顶栏的垂直位置。
+        Box(Modifier.fillMaxWidth().height(GlesTopBarDefaults.PageTopBarHeight).padding(horizontal = 16.dp)) {
+            GlassTopBarIconButton(onClick = onBack, size = 42.dp, modifier = Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
+            }
+            if (hasConversation) {
+                GlassTopBarIconButton(onClick = onNewChat, size = 40.dp, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Default.Add, contentDescription = "新建对话", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantAvatar(modifier: Modifier) {
+    Image(
+        painter = painterResource(R.drawable.ic_ai_copilot),
+        contentDescription = "AI 助手",
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun AiPanelPages(
+    vm: AiAssistantViewModel,
+    initialPage: PanelPage,
+    onSelectSession: (String) -> Unit,
+    dismiss: () -> Unit
+) {
+    val options = remember { PanelPage.entries.map { it to it.label } }
+    val pager = rememberPagerState(initialPage = initialPage.ordinal) { options.size }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage == PanelPage.History.ordinal) focus.clearFocus()
+    }
+    // 面板内容本身会被录制给顶栏采样，内部玻璃控件使用独立底色，避免循环采样。
+    val backdrop = rememberSolidColorBackdrop(MaterialTheme.colorScheme.background)
+    CompositionLocalProvider(LocalPageContentBackdrop provides backdrop) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+            LiquidGlassSegmentedControl(
+                options = options,
+                selected = PanelPage.entries[pager.currentPage],
+                onSelect = { page -> scope.launch { pager.animateScrollToPage(page.ordinal) } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                itemDecoration = { Modifier.heightIn(min = 44.dp) }
+            )
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                // 在本次面板展开期间保留未保存的表单输入，不持久化密钥草稿。
+                beyondViewportPageCount = 1
+            ) { index ->
+                when (PanelPage.entries[index]) {
+                    PanelPage.History -> AiHistoryContent(
+                        sessions = vm.historySessions,
+                        activeSessionId = vm.currentSessionId,
+                        onSelectSession = {
+                            onSelectSession(it)
+                            dismiss()
+                        },
+                        onDeleteSession = vm::deleteHistorySession
+                    )
+                    PanelPage.Settings -> AiSettingsForm(
+                        settings = vm.settings,
+                        readApiKey = vm::readApiKey,
+                        dismiss = dismiss,
+                        onSave = vm::saveSettings
+                    )
+                }
+            }
+        }
+    }
+}

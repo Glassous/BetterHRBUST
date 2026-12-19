@@ -212,6 +212,13 @@ class AiAssistantViewModel : ViewModel() {
         refreshSettingsAndWelcome()
     }
 
+    // “我的”也能修改配置。冷启动尚无缓存时等待读取结果，避免按占位值打开错误的子页。
+    suspend fun settingsForPanel(): AiAssistantSettings {
+        settings = AiAssistantConfigStore.peekCachedSettings()
+            ?: withContext(Dispatchers.IO) { configStore.loadSettings() }
+        return settings
+    }
+
     fun readApiKey(): String = configStore.readApiKey()
 
     fun loadHistorySession(sessionId: String) {

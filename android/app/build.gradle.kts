@@ -141,7 +141,7 @@ androidComponents {
 dependencies {
     // GlesCompose 共享 UI 组件库（底栏、悬浮 BottomSheet、次级页面、顶栏、液态玻璃等）
     // 本地仓库导入：先在 GlesCompose 工程执行 :gles-ui:publishReleasePublicationToMavenLocal
-    implementation("com.glassous:gles-ui:1.0.0")
+    implementation("com.glassous:gles-ui:1.0.3")
 
     implementation("org.shredzone.commons:commons-suncalc:3.11")
     // AndroidX Core & Base

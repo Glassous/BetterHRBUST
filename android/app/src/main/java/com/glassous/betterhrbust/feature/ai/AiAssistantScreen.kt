@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -54,6 +55,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,11 +66,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -76,13 +78,11 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.AlertDialog
@@ -148,31 +148,27 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.TimetableCell
-import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
-import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
-import com.glassous.glescompose.topbar.GlassTopBarIconButton
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
-import com.glassous.glescompose.topbar.GlesTopBarDefaults
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.glescompose.glass.glassSurface
-import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.glescompose.motion.pressClickable
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.text.SimpleDateFormat
-import java.time.LocalTime
 import java.util.Date
 import java.util.Locale
 
@@ -198,8 +194,6 @@ fun AiAssistantScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showSettingsSheet by remember { mutableStateOf(false) }
-    var showHistorySheet by remember { mutableStateOf(false) }
     var showCropSheet by remember { mutableStateOf(false) }
     var voiceNoticeTip by remember { mutableStateOf("") }
 
@@ -256,9 +250,31 @@ fun AiAssistantScreen(
 
     // 页面底色与内容一同录入 aiContentBackdrop，确保液态玻璃（顶部按钮与底部输入栏）
     // 能正确采集到底部背景与发送/回复文字，避免透明底导致离屏层采样发黑或丢失内容。
-    Box(
-        modifier = modifier.fillMaxSize()
-    ) {
+    fun stopVoiceInput() {
+        if (voiceController.isListening || voiceController.isTranscribing) {
+            voiceController.stopListening()
+        }
+    }
+
+    AiChatPanelLayout(
+        modifier = modifier,
+        vm = vm,
+        backdrop = aiContentBackdrop,
+        onBack = {
+            stopVoiceInput()
+            onBack()
+        },
+        onNewChat = {
+            voiceNoticeTip = ""
+            stopVoiceInput()
+            vm.startNewChat()
+        },
+        onSelectSession = { sessionId ->
+            voiceNoticeTip = ""
+            stopVoiceInput()
+            vm.loadHistorySession(sessionId)
+        }
+    ) { topPadding, openSettings, panelActive ->
         // 内容层铺满整屏，不再为输入区预留布局高度：输入区以悬浮方式叠加在其之上，
         // 滚动时内容可真正从输入区与顶栏按钮背后穿过并参与高斯模糊/液态玻璃采样。
         Box(
@@ -269,12 +285,12 @@ fun AiAssistantScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             if (vm.messages.isEmpty()) {
-                AiWelcomeContent(
+                AiSuggestions(
                     settings = vm.settings,
-                    onOpenSettings = { showSettingsSheet = true },
+                    onOpenSettings = openSettings,
                     onQuickPrompt = { prompt ->
                         if (!vm.settings.apiKeyConfigured) {
-                            showSettingsSheet = true
+                            openSettings()
                         } else {
                             vm.sendQuickPrompt(prompt)
                         }
@@ -283,10 +299,9 @@ fun AiAssistantScreen(
                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     onStartVoice = triggerVoiceInput,
+                    topContentPadding = topPadding,
                     bottomContentPadding = contentBottomInset,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 760.dp)
+                    modifier = Modifier.widthIn(max = 760.dp).fillMaxSize()
                 )
             } else {
                 LazyColumn(
@@ -297,7 +312,7 @@ fun AiAssistantScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = pageTopBarTopPadding(extra = 8.dp),
+                        top = topPadding + 8.dp,
                         bottom = contentBottomInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -316,7 +331,7 @@ fun AiAssistantScreen(
                             )
                             is AiChatMessage.Error -> ErrorMessageBubble(
                                 message = msg,
-                                onOpenSettings = { showSettingsSheet = true }
+                                onOpenSettings = openSettings
                             )
                         }
                     }
@@ -328,6 +343,7 @@ fun AiAssistantScreen(
             // 悬浮多模态输入区（参考 Whitz 双形态设计，严格对齐 ime ∪ navigationBars）
             AiComposerDock(
                 modifier = Modifier.align(Alignment.BottomCenter),
+                panelActive = panelActive,
                 inputText = vm.inputText,
                 onInputChange = {
                     vm.inputText = it
@@ -353,9 +369,7 @@ fun AiAssistantScreen(
                 onClearImage = { vm.clearPendingImage() },
                 onSend = {
                     voiceNoticeTip = ""
-                    if (voiceController.isListening || voiceController.isTranscribing) {
-                        voiceController.stopListening()
-                    }
+                    stopVoiceInput()
                     vm.sendMessage()
                 },
                 onStop = { vm.stopGeneration() }
@@ -368,27 +382,6 @@ fun AiAssistantScreen(
                     }
                 }
             }
-
-            // 顶部渐隐固定顶栏（固定贴齐状态栏下方，键盘弹出时绝不被顶出屏幕）
-            AiAssistantTopBar(
-                hasConversation = vm.messages.isNotEmpty(),
-                historyCount = vm.historySessions.size,
-                onBack = {
-                    if (voiceController.isListening || voiceController.isTranscribing) {
-                        voiceController.stopListening()
-                    }
-                    onBack()
-                },
-                onOpenHistory = { showHistorySheet = true },
-                onNewChat = {
-                    voiceNoticeTip = ""
-                    if (voiceController.isListening || voiceController.isTranscribing) {
-                        voiceController.stopListening()
-                    }
-                    vm.startNewChat()
-                },
-                onOpenSettings = { showSettingsSheet = true }
-            )
         }
 
         SnackbarHost(
@@ -397,45 +390,6 @@ fun AiAssistantScreen(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(bottom = 92.dp, start = 16.dp, end = 16.dp)
-        )
-    }
-
-    if (showHistorySheet) {
-        AiHistoryBottomSheet(
-            sessions = vm.historySessions,
-            activeSessionId = vm.currentSessionId,
-            onDismiss = { showHistorySheet = false },
-            onSelectSession = { sessionId ->
-                voiceNoticeTip = ""
-                if (voiceController.isListening || voiceController.isTranscribing) {
-                    voiceController.stopListening()
-                }
-                vm.loadHistorySession(sessionId)
-                showHistorySheet = false
-            },
-            onDeleteSession = { sessionId ->
-                vm.deleteHistorySession(sessionId)
-            }
-        )
-    }
-
-    if (showSettingsSheet) {
-        AiSettingsBottomSheet(
-            settings = vm.settings,
-            readApiKey = vm::readApiKey,
-            onDismiss = { showSettingsSheet = false },
-            onSave = { key, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
-                vm.saveSettings(
-                    apiKeyInput = key,
-                    clearKey = clearKey,
-                    baseUrl = baseUrl,
-                    model = model,
-                    sendMaskedProfile = sendProfile,
-                    autoFillCaptcha = autoFillCaptcha,
-                    silentLogin = silentLogin
-                )
-                showSettingsSheet = false
-            }
         )
     }
 
@@ -452,383 +406,162 @@ fun AiAssistantScreen(
 }
 
 @Composable
-private fun AiAssistantTopBar(
-    hasConversation: Boolean,
-    historyCount: Int,
-    onBack: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onNewChat: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val barFadeBrush = remember(backgroundColor) {
-        Brush.verticalGradient(
-            0.00f to backgroundColor.copy(alpha = 0.88f),
-            0.55f to backgroundColor.copy(alpha = 0.72f),
-            0.84f to backgroundColor.copy(alpha = 0.36f),
-            1.00f to backgroundColor.copy(alpha = 0f)
-        )
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(LocalTopContentInset.current)
-                .background(backgroundColor.copy(alpha = 0.88f))
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(GlesTopBarDefaults.PageTopBarHeight)
-                .background(barFadeBrush)
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                GlassTopBarIconButton(
-                    onClick = onBack,
-                    size = 42.dp
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AI 助手",
-                        style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                GlassTopBarIconButton(
-                    onClick = onOpenHistory,
-                    size = 40.dp
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = if (historyCount > 0) "对话历史（$historyCount）" else "对话历史",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                if (hasConversation) {
-                    GlassTopBarIconButton(
-                        onClick = onNewChat,
-                        size = 40.dp
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "新建对话",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                GlassTopBarIconButton(
-                    onClick = onOpenSettings,
-                    size = 40.dp
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = "AI 设置",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiWelcomeContent(
+private fun AiSuggestions(
     settings: AiAssistantSettings,
     onOpenSettings: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     onPickImage: () -> Unit,
     onStartVoice: () -> Unit,
+    topContentPadding: Dp,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 0.dp
 ) {
-    val greeting = remember {
-        when (LocalTime.now().hour) {
-            in 5..10 -> "早上好"
-            in 11..13 -> "中午好"
-            in 14..17 -> "下午好"
-            else -> "晚上好"
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = pageTopBarTopPadding(extra = 10.dp),
-                bottom = 20.dp + bottomContentPadding
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(modifier) {
+        // 窄屏和大字号优先容纳完整文案，平板最多三列。
+        val minColumn = maxOf(136.dp, with(LocalDensity.current) { 128.sp.toDp() })
+        val columns = ((maxWidth - 20.dp) / (minColumn + 12.dp)).toInt().coerceIn(1, 3)
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = topContentPadding + 16.dp,
+                bottom = bottomContentPadding + 16.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // 顶部 Bento Hero 欢迎卡片（延续概览页 MD3E 有机底纹风格）
-        BentoAccentCard(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            decorShape = AppShapes.CookieBadge,
-            decorSize = 112.dp,
-            decorOffsetX = 24.dp,
-            decorOffsetY = (-24).dp,
-            contentPadding = PaddingValues(18.dp)
+            verticalItemSpacing = 12.dp,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_ai_copilot),
-                    contentDescription = "AI 助手",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+            if (!settings.apiKeyConfigured) {
+                item(key = "settings", span = StaggeredGridItemSpan.FullLine) {
+                    TonalSurfaceCard(
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                        contentPadding = PaddingValues(16.dp),
+                        onClick = onOpenSettings
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.deepseek),
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = "配置 DeepSeek API Key",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                        }
+                    }
+                }
+            }
+            item(key = "grades") {
+                SuggestionCard(
+                    icon = Icons.Default.School,
+                    title = "学业进度",
+                    subtitle = "查 GPA、学位绩点和已修学分",
+                    tint = colors.primary,
+                    highlighted = true,
+                    onClick = { onQuickPrompt("帮我查一下现在的必修课 GPA、学位绩点和学分完成进度") }
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$greeting，随时问我",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "查课表、GPA、考试，或直接一句话加课、调课、删课与识别截图",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
-                    )
-                }
             }
-        }
-
-        if (!settings.apiKeyConfigured) {
-            TonalSurfaceCard(
-                shape = AppShapes.BentoCard,
-                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                contentPadding = PaddingValues(16.dp),
-                onClick = onOpenSettings
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.deepseek),
-                        contentDescription = "DeepSeek",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "先配置 DeepSeek API Key",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "密钥由 Android Keystore 加密存于本机，点此立即设置",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+            item(key = "timetable") {
+                SuggestionCard(
+                    icon = Icons.Default.CalendarMonth,
+                    title = "今明课表",
+                    subtitle = "几点上课？在哪间教室？",
+                    tint = colors.tertiary,
+                    onClick = { onQuickPrompt("今天和明天都有什么课？几点在哪个教室？") }
+                )
             }
-        }
-
-        Text(
-            text = "试试这样问我",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-
-        // 2×2 Bento 快捷提问卡片（固定双行副标题等高对称，消除 IntrinsicSize.Max 二次测量）
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickPromptBentoCard(
-                icon = Icons.Default.School,
-                title = "学业与绩点",
-                subtitle = "查 GPA、学位绩点与学分进度",
-                tint = MaterialTheme.colorScheme.primary,
-                onClick = { onQuickPrompt("帮我查一下现在的必修课 GPA、学位绩点和学分完成进度") },
-                modifier = Modifier.weight(1f)
-            )
-            QuickPromptBentoCard(
-                icon = Icons.Default.CalendarMonth,
-                title = "今天与明天课表",
-                subtitle = "时间、教室与任课老师",
-                tint = MaterialTheme.colorScheme.tertiary,
-                onClick = { onQuickPrompt("今天和明天都有什么课？几点在哪个教室？") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickPromptBentoCard(
-                icon = Icons.AutoMirrored.Filled.EventNote,
-                title = "近期考试安排",
-                subtitle = "考场、时间与倒计时",
-                tint = MaterialTheme.colorScheme.secondary,
-                onClick = { onQuickPrompt("帮我查一下最近有哪些考试安排、时间和考场") },
-                modifier = Modifier.weight(1f)
-            )
-            QuickPromptBentoCard(
-                icon = Icons.Default.EditCalendar,
-                title = "一句话加课",
-                subtitle = "本周周四下午1点半加算法课",
-                tint = MaterialTheme.colorScheme.primary,
-                onClick = { onQuickPrompt("帮我在本周周四下午1点半的时候加一节算法课") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // 多模态快捷入口（发截图 / 语音说）
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TonalSurfaceCard(
-                shape = AppShapes.Card,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                onClick = onPickImage,
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Image,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "发通知截图",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "调课/补课自动识图",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            item(key = "exams") {
+                SuggestionCard(
+                    icon = Icons.AutoMirrored.Filled.EventNote,
+                    title = "近期考试",
+                    subtitle = "查考试时间和考场",
+                    tint = colors.secondary,
+                    onClick = { onQuickPrompt("帮我查一下最近有哪些考试安排、时间和考场") }
+                )
             }
-
-            TonalSurfaceCard(
-                shape = AppShapes.Card,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                onClick = onStartVoice,
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "语音提问",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "动嘴查课或调课",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            item(key = "addCourse") {
+                SuggestionCard(
+                    icon = Icons.Default.EditCalendar,
+                    title = "一句话加课",
+                    subtitle = "本周四下午 1:30 加一节算法课",
+                    tint = colors.tertiary,
+                    highlighted = true,
+                    onClick = { onQuickPrompt("帮我在本周周四下午1点半的时候加一节算法课") }
+                )
+            }
+            item(key = "image") {
+                SuggestionCard(
+                    icon = Icons.Outlined.Image,
+                    title = "识别截图",
+                    subtitle = "从通知中提取调课、补课信息",
+                    tint = colors.primary,
+                    onClick = onPickImage
+                )
+            }
+            item(key = "voice") {
+                SuggestionCard(
+                    icon = Icons.Default.Mic,
+                    title = "语音提问",
+                    subtitle = "说出想查的课",
+                    tint = colors.secondary,
+                    onClick = onStartVoice
+                )
             }
         }
     }
 }
 
 @Composable
-private fun QuickPromptBentoCard(
+private fun SuggestionCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
     tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    highlighted: Boolean = false,
+    onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val background = defaultTonalCardColor()
     TonalSurfaceCard(
-        shape = AppShapes.BentoCard,
-        contentPadding = PaddingValues(14.dp),
-        onClick = onClick,
-        modifier = modifier
+        containerColor = if (highlighted) androidx.compose.ui.graphics.lerp(background, tint, 0.11f) else background,
+        contentPadding = PaddingValues(16.dp),
+        onClick = onClick
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = tint.copy(alpha = 0.14f),
-                modifier = Modifier.size(34.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+        Surface(
+            shape = if (highlighted) AppShapes.CookieBadge else AppShapes.IconTile,
+            color = if (highlighted) tint else tint.copy(alpha = 0.12f),
+            modifier = Modifier.size(if (highlighted) 48.dp else 40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (highlighted) androidx.compose.material3.contentColorFor(tint) else tint,
+                    modifier = Modifier.size(24.dp)
+                )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
+        Spacer(Modifier.height(if (highlighted) 28.dp else 16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp),
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 23.sp),
+            color = colors.onSurfaceVariant
+        )
     }
 }
 
@@ -1328,6 +1061,7 @@ private fun ErrorMessageBubble(
 
 @Composable
 private fun AiComposerDock(
+    panelActive: Boolean,
     modifier: Modifier = Modifier,
     inputText: String,
     onInputChange: (String) -> Unit,
@@ -1524,7 +1258,7 @@ private fun AiComposerDock(
             var composerExpanded by remember { mutableStateOf(false) }
             var isMultilineLayout by remember { mutableStateOf(false) }
             var singleLineAvailableWidthPx by remember(screenWidthDp) { mutableFloatStateOf(0f) }
-            BackHandler(enabled = composerExpanded) { composerExpanded = false }
+            BackHandler(enabled = composerExpanded && !panelActive) { composerExpanded = false }
 
             LaunchedEffect(inputText, composerExpanded) {
                 when {
@@ -1542,33 +1276,24 @@ private fun AiComposerDock(
                 composerExpanded ||
                 isMultilineLayout
 
-            val composerBottomPadding by animateDpAsState(
-                targetValue = if (isComposerActive) 4.dp else 14.dp,
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                label = "aiComposerBottomPadding"
-            )
             val composerHorizontalInset by animateDpAsState(
                 targetValue = if (isComposerActive) 0.dp else if (isTablet) 64.dp else 18.dp,
-                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                animationSpec = tween(220, easing = GlesMotion.StandardEasing),
                 label = "aiComposerHorizontalInset"
             )
-            val composerCapsuleMinHeight by animateDpAsState(
-                targetValue = if (isComposerActive) 48.dp else if (isTablet) 104.dp else 62.dp,
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                label = "aiComposerCapsuleMinHeight"
-            )
+            val composerCapsuleMinHeight = if (isComposerActive) 48.dp else if (isTablet) 104.dp else 62.dp
             val composerCapsuleCorner by animateDpAsState(
                 targetValue = when {
                     isMultilineLayout -> 24.dp
                     isComposerActive -> 26.dp
                     else -> 30.dp
                 },
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                animationSpec = tween(220, easing = GlesMotion.StandardEasing),
                 label = "aiComposerCapsuleCorner"
             )
             val imageButtonSize by animateDpAsState(
                 targetValue = if (isComposerActive) 48.dp else 60.dp,
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                animationSpec = tween(220, easing = GlesMotion.StandardEasing),
                 label = "aiImageButtonSize"
             )
 
@@ -1642,7 +1367,7 @@ private fun AiComposerDock(
                     .padding(
                         start = composerHorizontalInset.coerceAtLeast(0.dp),
                         end = composerHorizontalInset.coerceAtLeast(0.dp),
-                        bottom = composerBottomPadding.coerceAtLeast(0.dp)
+                        bottom = 4.dp
                     ),
                 verticalAlignment = Alignment.Bottom
             ) {
@@ -1652,12 +1377,12 @@ private fun AiComposerDock(
                     enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
                         expandHorizontally(
                             expandFrom = Alignment.Start,
-                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                            animationSpec = tween(220, easing = GlesMotion.StandardEasing)
                         ),
                     exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
                         shrinkHorizontally(
                             shrinkTowards = Alignment.Start,
-                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                            animationSpec = tween(220, easing = GlesMotion.StandardEasing)
                         )
                 ) {
                     Box(
@@ -1700,7 +1425,6 @@ private fun AiComposerDock(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = composerCapsuleMinHeight.coerceAtLeast(0.dp))
                         .clip(capsuleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -1724,24 +1448,17 @@ private fun AiComposerDock(
                             )
                     )
 
-                    val inputMinHeight by animateDpAsState(
-                        targetValue = if (composerExpanded) 200.dp else 24.dp,
-                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                        label = "aiInputMinHeight"
-                    )
-                    val inputMaxHeight by animateDpAsState(
-                        targetValue = if (composerExpanded) 240.dp else 110.dp,
-                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                        label = "aiInputMaxHeight"
-                    )
-                    val safeInputMinHeight = inputMinHeight.coerceAtLeast(24.dp)
-                    val safeInputMaxHeight = inputMaxHeight.coerceAtLeast(safeInputMinHeight)
-
+                    // 只对内容的最终尺寸做一次无过冲动画。底部工具行始终贴住下沿，新增行向上展开。
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+                            .animateContentSize(
+                                animationSpec = tween(220, easing = GlesMotion.StandardEasing),
+                                alignment = Alignment.BottomStart
+                            )
+                            .heightIn(min = composerCapsuleMinHeight)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.Center
                     ) {
                         // 第一行：输入区（保持 BasicTextField 组合树位置不变，切换单/多行不丢焦点）
                         Box(
@@ -1812,7 +1529,10 @@ private fun AiComposerDock(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = safeInputMinHeight, max = safeInputMaxHeight)
+                                        .heightIn(
+                                            min = if (composerExpanded) 200.dp else 24.dp,
+                                            max = if (composerExpanded) 240.dp else 110.dp
+                                        )
                                         .focusRequester(inputFocusRequester)
                                         .onFocusChanged { isInputFocused = it.isFocused }
                                 )
@@ -1890,12 +1610,17 @@ private fun AiComposerDock(
     }
 }
 
-/**
- * AI 模型设置面板：AI 助手页顶栏「设置」与「我的 → AI 模型设置」共用同一套面板。
- *
- * 模型固定为 [AiAssistantSettings.DEFAULT_MODEL]（deepseek-flash），不再暴露模型选择；
- * 仅保留 API Key、脱敏学籍开关与自定义兼容接口地址。
- */
+internal typealias SaveAiSettings = (
+    apiKey: String,
+    clearKey: Boolean,
+    baseUrl: String,
+    model: String,
+    sendProfile: Boolean,
+    autoFillCaptcha: Boolean,
+    silentLogin: Boolean
+) -> Unit
+
+/** “我的”与新手引导保留底部弹窗，表单与聊天面板共用。 */
 @Composable
 fun AiSettingsBottomSheet(
     settings: AiAssistantSettings,
@@ -1903,17 +1628,38 @@ fun AiSettingsBottomSheet(
     highlightApiKey: Boolean = false,
     readApiKey: () -> String = { "" },
     onDismiss: () -> Unit,
-    onSave: (
-        apiKey: String,
-        clearKey: Boolean,
-        baseUrl: String,
-        model: String,
-        sendProfile: Boolean,
-        autoFillCaptcha: Boolean,
-        silentLogin: Boolean
-    ) -> Unit
+    onSave: SaveAiSettings
 ) {
-    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
+    FloatingBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        AiSettingsForm(
+            settings = settings,
+            showLoginAssist = showLoginAssist,
+            highlightApiKey = highlightApiKey,
+            readApiKey = readApiKey,
+            dismiss = { dismiss() },
+            onSave = onSave,
+            topInset = handleTopInset + 4.dp,
+            topShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top),
+            bottomShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Bottom)
+        )
+    }
+}
+
+@Composable
+internal fun AiSettingsForm(
+    settings: AiAssistantSettings,
+    readApiKey: () -> String,
+    dismiss: () -> Unit,
+    onSave: SaveAiSettings,
+    showLoginAssist: Boolean = false,
+    highlightApiKey: Boolean = false,
+    topInset: Dp = 12.dp,
+    topShape: RoundedCornerShape = AppShapes.BentoCard,
+    bottomShape: RoundedCornerShape = AppShapes.BentoCard
+) {
     var keyInput by remember { mutableStateOf("") }
     var baseUrlInput by remember { mutableStateOf(settings.baseUrl) }
     var sendProfile by remember { mutableStateOf(settings.sendMaskedProfile) }
@@ -1929,261 +1675,233 @@ fun AiSettingsBottomSheet(
         settings.copy(baseUrl = baseUrlInput).supportsVision
     }
 
-    FloatingBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(top = topInset, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val topShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top)
-        val bottomShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Bottom)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(top = handleTopInset + 4.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        // 顶部语义头卡
+        Surface(
+            shape = topShape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         ) {
-            // 顶部语义头卡
-            Surface(
-                shape = topShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // DeepSeek 品牌标识（官方 Logo），替代通用钥匙图标
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.deepseek),
-                            contentDescription = "DeepSeek",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("AI 模型设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = if (settings.apiKeyConfigured) {
-                                "API Key 已加密存于本机 Keystore（不参与云备份）"
-                            } else {
-                                "填入你的 DeepSeek API Key 即可开始使用"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = keyInput,
-                onValueChange = { keyInput = it.take(256) },
-                singleLine = true,
-                label = {
-                    Text(if (settings.apiKeyConfigured) "更换 DeepSeek API Key（留空保持不变）" else "DeepSeek API Key")
-                },
-                placeholder = { Text("sk-...") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .guideHighlight(highlightApiKey, registerTarget = false)
-                    .registerInputField()
-            )
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // DeepSeek 品牌标识（官方 Logo），替代通用钥匙图标
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.deepseek),
+                        contentDescription = "DeepSeek",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AI 模型设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (settings.apiKeyConfigured) {
+                            "API Key 已加密存于本机 Keystore（不参与云备份）"
+                        } else {
+                            "填入你的 DeepSeek API Key 即可开始使用"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
 
+        OutlinedTextField(
+            value = keyInput,
+            onValueChange = { keyInput = it.take(256) },
+            singleLine = true,
+            label = {
+                Text(if (settings.apiKeyConfigured) "更换 DeepSeek API Key（留空保持不变）" else "DeepSeek API Key")
+            },
+            placeholder = { Text("sk-...") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier
+                .fillMaxWidth()
+                .guideHighlight(highlightApiKey, registerTarget = false)
+                .registerInputField()
+        )
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("允许查询脱敏学籍", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "仅开放学院、专业与班级（用于核对调课通知班级），证件号/手机号/邮箱始终打码",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                LiquidGlassSwitch(checked = sendProfile, onCheckedChange = { sendProfile = it })
+            }
+        }
+
+        if (showLoginAssist && aiEnabled) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("允许查询脱敏学籍", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("登录辅助", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "仅开放学院、专业与班级（用于核对调课通知班级），证件号/手机号/邮箱始终打码",
+                            "两项开关相互独立；仅支持图片上传（视觉识别）的 API 可用，DeepSeek 官方支持。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    LiquidGlassSwitch(checked = sendProfile, onCheckedChange = { sendProfile = it })
-                }
-            }
-
-            if (showLoginAssist && aiEnabled) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("登录辅助", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        if (!visionSupported) {
                             Text(
-                                "两项开关相互独立；仅支持图片上传（视觉识别）的 API 可用，DeepSeek 官方支持。",
+                                "当前模型（${settings.model}）可能不支持图片上传，请使用支持视觉识别的模型或接口。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("自动填充验证码", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                "仅在手动进入登录或重新登录时自动识别并填入（最多 5 次）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (!visionSupported) {
-                                Text(
-                                    "当前模型（${settings.model}）可能不支持图片上传，请使用支持视觉识别的模型或接口。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
                         }
+                        LiquidGlassSwitch(checked = autoFillCaptcha, onCheckedChange = { autoFillCaptcha = it })
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("自动填充验证码", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(
-                                    "仅在手动进入登录或重新登录时自动识别并填入（最多 5 次）",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            LiquidGlassSwitch(checked = autoFillCaptcha, onCheckedChange = { autoFillCaptcha = it })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("静默登录", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                "每次进入 App 若登录已过期（需已记住密码），自动在后台完成登录且不提示",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("静默登录", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(
-                                    "每次进入 App 若登录已过期（需已记住密码），自动在后台完成登录且不提示",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            LiquidGlassSwitch(
-                                checked = silentLogin,
-                                onCheckedChange = { next ->
-                                    if (next) {
-                                        showSilentLoginConfirm = true
-                                    } else {
-                                        silentLogin = false
-                                    }
+                        LiquidGlassSwitch(
+                            checked = silentLogin,
+                            onCheckedChange = { next ->
+                                if (next) {
+                                    showSilentLoginConfirm = true
+                                } else {
+                                    silentLogin = false
                                 }
-                            )
-                        }
-                    }
-                }
-            }
-
-            TextButton(
-                onClick = { showAdvanced = !showAdvanced },
-                contentPadding = PaddingValues(horizontal = 4.dp)
-            ) {
-                Text(if (showAdvanced) "收起高级接口配置" else "自定义兼容接口地址")
-            }
-
-            if (showAdvanced) {
-                OutlinedTextField(
-                    value = baseUrlInput,
-                    onValueChange = { baseUrlInput = it.take(300) },
-                    singleLine = true,
-                    label = { Text("接口地址（OpenAI 兼容）") },
-                    supportingText = { Text("默认 ${AiAssistantSettings.DEFAULT_BASE_URL}") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Text(
-                "测试连接会向当前接口发送 API Key 和一条测试消息。聊天、调课通知识别及开启后的验证码识别会发送对应输入。",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(
-                enabled = aiEnabled && !testing,
-                onClick = {
-                    testing = true
-                    testResult = null
-                    testScope.launch {
-                        try {
-                            val key = keyInput.trim().ifBlank(readApiKey)
-                            val result = DeepSeekAssistantClient().complete(
-                                settings.copy(baseUrl = baseUrlInput.trim().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }),
-                                key,
-                                listOf(WireMessage(role = "user", text = "Reply OK.")),
-                                kotlinx.serialization.json.JsonArray(emptyList())
-                            )
-                            testResult = if (result.content.isNotBlank()) "连接成功" else "接口未返回有效回复"
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            testResult = "连接失败，请检查接口地址、密钥和网络"
-                        } finally {
-                            testing = false
-                        }
-                    }
-                }
-            ) { Text(if (testing) "正在测试…" else "测试连接") }
-            testResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-
-            // 底部同心操作区
-            Surface(
-                shape = bottomShape,
-                color = Color.Transparent
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (settings.apiKeyConfigured) {
-                        OutlinedButton(
-                            onClick = {
-                                onSave(
-                                    "",
-                                    true,
-                                    baseUrlInput,
-                                    AiAssistantSettings.DEFAULT_MODEL,
-                                    sendProfile,
-                                    autoFillCaptcha,
-                                    silentLogin
-                                )
-                                dismiss()
                             }
-                        ) {
-                            Text("清除密钥", maxLines = 1, softWrap = false)
-                        }
+                        )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = { dismiss() }) {
-                        Text("取消", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+
+        TextButton(
+            onClick = { showAdvanced = !showAdvanced },
+            contentPadding = PaddingValues(horizontal = 4.dp)
+        ) {
+            Text(if (showAdvanced) "收起高级接口配置" else "自定义兼容接口地址")
+        }
+
+        if (showAdvanced) {
+            OutlinedTextField(
+                value = baseUrlInput,
+                onValueChange = { baseUrlInput = it.take(300) },
+                singleLine = true,
+                label = { Text("接口地址（OpenAI 兼容）") },
+                supportingText = { Text("默认 ${AiAssistantSettings.DEFAULT_BASE_URL}") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Text(
+            "测试连接会向当前接口发送 API Key 和一条测试消息。聊天、调课通知识别及开启后的验证码识别会发送对应输入。",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton(
+            enabled = aiEnabled && !testing,
+            onClick = {
+                testing = true
+                testResult = null
+                testScope.launch {
+                    try {
+                        val key = keyInput.trim().ifBlank(readApiKey)
+                        val result = DeepSeekAssistantClient().complete(
+                            settings.copy(baseUrl = baseUrlInput.trim().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }),
+                            key,
+                            listOf(WireMessage(role = "user", text = "Reply OK.")),
+                            kotlinx.serialization.json.JsonArray(emptyList())
+                        )
+                        testResult = if (result.content.isNotBlank()) "连接成功" else "接口未返回有效回复"
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        testResult = "连接失败，请检查接口地址、密钥和网络"
+                    } finally {
+                        testing = false
                     }
-                    Button(
+                }
+            }
+        ) { Text(if (testing) "正在测试…" else "测试连接") }
+        testResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+
+        // 底部同心操作区
+        Surface(
+            shape = bottomShape,
+            color = Color.Transparent
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (settings.apiKeyConfigured) {
+                    OutlinedButton(
                         onClick = {
                             onSave(
-                                keyInput,
-                                false,
+                                "",
+                                true,
                                 baseUrlInput,
                                 AiAssistantSettings.DEFAULT_MODEL,
                                 sendProfile,
@@ -2193,8 +1911,28 @@ fun AiSettingsBottomSheet(
                             dismiss()
                         }
                     ) {
-                        Text("保存设置", maxLines = 1, softWrap = false)
+                        Text("清除密钥", maxLines = 1, softWrap = false)
                     }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = { dismiss() }) {
+                    Text("取消", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = {
+                        onSave(
+                            keyInput,
+                            false,
+                            baseUrlInput,
+                            AiAssistantSettings.DEFAULT_MODEL,
+                            sendProfile,
+                            autoFillCaptcha,
+                            silentLogin
+                        )
+                        dismiss()
+                    }
+                ) {
+                    Text("保存设置", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -2479,45 +2217,30 @@ private fun AiVoiceRecorderCard(
 }
 
 @Composable
-private fun AiHistoryBottomSheet(
+internal fun AiHistoryContent(
     sessions: List<AiChatSessionSummary>,
     activeSessionId: String?,
-    onDismiss: () -> Unit,
     onSelectSession: (String) -> Unit,
     onDeleteSession: (String) -> Unit
 ) {
-    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
     val timeFormatter = remember { SimpleDateFormat("M/d HH:mm", Locale.getDefault()) }
     // 删除会话不可恢复，先弹二次确认，避免误触丢历史
     var pendingDelete by remember { mutableStateOf<AiChatSessionSummary?>(null) }
 
-    FloatingBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(top = handleTopInset + 4.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("对话历史", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "仅保存已成功回复的对话，进入 AI 助手默认开启新对话",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (sessions.isEmpty()) {
+        item {
+            Text(
+                text = "仅保存已成功回复的对话，进入 AI 助手默认开启新对话",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (sessions.isEmpty()) {
+            item {
                 TonalSurfaceCard(
                     shape = AppShapes.BentoCard,
                     contentPadding = PaddingValues(18.dp)
@@ -2528,73 +2251,61 @@ private fun AiHistoryBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp)
+            }
+        }
+        items(sessions, key = { it.id }) { session ->
+            val isActive = session.id == activeSessionId
+            TonalSurfaceCard(
+                shape = AppShapes.Card,
+                containerColor = if (isActive) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                } else {
+                    defaultTonalCardColor()
+                },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                onClick = { onSelectSession(session.id) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(sessions, key = { it.id }) { session ->
-                        val isActive = session.id == activeSessionId
-                        TonalSurfaceCard(
-                            shape = AppShapes.Card,
-                            containerColor = if (isActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            } else {
-                                defaultTonalCardColor()
-                            },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                            onClick = {
-                                onSelectSession(session.id)
-                                dismiss()
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = session.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (session.preview.isNotBlank()) {
-                                        Text(
-                                            text = session.preview,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = "${session.turnCount} 轮对话 · ${timeFormatter.format(Date(session.updatedAt))}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { pendingDelete = session },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "删除历史对话",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = session.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (session.preview.isNotBlank()) {
+                            Text(
+                                text = session.preview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                        Text(
+                            text = "${session.turnCount} 轮对话 · ${timeFormatter.format(Date(session.updatedAt))}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { pendingDelete = session },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "删除历史对话",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -2621,7 +2332,7 @@ private fun AiHistoryBottomSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                     Text("取消")
                 }
             }
