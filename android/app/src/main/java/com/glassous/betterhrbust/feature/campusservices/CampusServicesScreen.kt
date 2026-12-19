@@ -27,16 +27,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.glescompose.topbar.PageBackdropBox
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.navigation.WebContainerRoute
@@ -59,7 +60,7 @@ val CAMPUS_WEB_SERVICES: List<CampusWebService> = listOf(
         description = "学校主页、新闻公告与院系部门导航",
         tag = "学校官网",
         icon = Icons.Outlined.Public,
-        sharedOrigin = SecondarySharedOrigin.CAMPUS_SERVICE_OFFICIAL
+        sharedOrigin = AppSharedOrigin.CAMPUS_SERVICE_OFFICIAL
     ),
     CampusWebService(
         id = "ehall",
@@ -68,7 +69,7 @@ val CAMPUS_WEB_SERVICES: List<CampusWebService> = listOf(
         description = "一站式校内办事服务与统一身份认证（持久化保存登录状态）",
         tag = "办事大厅",
         icon = Icons.Outlined.Apps,
-        sharedOrigin = SecondarySharedOrigin.CAMPUS_SERVICE_EHALL
+        sharedOrigin = AppSharedOrigin.CAMPUS_SERVICE_EHALL
     ),
     CampusWebService(
         id = "faculty",
@@ -77,7 +78,7 @@ val CAMPUS_WEB_SERVICES: List<CampusWebService> = listOf(
         description = "全校教师简介、研究方向与联系方式检索",
         tag = "师资主页",
         icon = Icons.Outlined.Person,
-        sharedOrigin = SecondarySharedOrigin.CAMPUS_SERVICE_FACULTY
+        sharedOrigin = AppSharedOrigin.CAMPUS_SERVICE_FACULTY
     ),
     CampusWebService(
         id = "lib",
@@ -86,7 +87,7 @@ val CAMPUS_WEB_SERVICES: List<CampusWebService> = listOf(
         description = "馆藏检索、电子资源与座位预约服务",
         tag = "图书资源",
         icon = Icons.AutoMirrored.Outlined.MenuBook,
-        sharedOrigin = SecondarySharedOrigin.CAMPUS_SERVICE_LIB
+        sharedOrigin = AppSharedOrigin.CAMPUS_SERVICE_LIB
     )
 )
 

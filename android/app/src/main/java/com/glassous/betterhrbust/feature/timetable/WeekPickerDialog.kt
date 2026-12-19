@@ -19,10 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
-import com.glassous.betterhrbust.core.ui.components.sheetInnerGlass
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.glass.SheetGlassSurface
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
+import com.glassous.glescompose.glass.sheetInnerGlass
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
 /** 每行展示的周次数量（5 列，增大单手点击热区）。 */

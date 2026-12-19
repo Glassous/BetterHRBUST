@@ -37,8 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import com.glassous.betterhrbust.core.ui.components.dockGlass
-import com.glassous.betterhrbust.core.ui.components.liquidGlassSurfaceAvailable
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
+import com.glassous.glescompose.glass.liquidGlassSurfaceAvailable
+import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.theme.appColorScheme
 import com.glassous.betterhrbust.core.ui.theme.LocalMonetEnabled
 import com.materialkolor.ktx.animateColorScheme

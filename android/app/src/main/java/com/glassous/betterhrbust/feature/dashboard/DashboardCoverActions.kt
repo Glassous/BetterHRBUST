@@ -7,21 +7,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -35,8 +28,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -45,15 +36,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.glass.LiquidGlassActionMenuDefaults
+import com.glassous.glescompose.glass.LiquidGlassActionMenuItem
+import com.glassous.glescompose.glass.LiquidGlassActionMenuOverlay
+import com.glassous.glescompose.glass.rememberLiquidGlassActionMenuState
 import com.glassous.betterhrbust.core.ui.components.dockGlass
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal class CoverControls {
     var previewMonet by mutableStateOf(false)
@@ -139,7 +132,6 @@ internal fun DashboardCoverActions(
             controls.previewPlayback = media.playback
         }
     }
-    val frame = controls.frame
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
     val confirmCover: () -> Unit = {
         val currentEditor = editor
@@ -164,130 +156,115 @@ internal fun DashboardCoverActions(
     }
     val progress = controls.progress
     val alpha = progress?.value?.fade(0f, .20f) ?: 0f
-    var expanded by remember(selected) { mutableStateOf(false) }
-    LaunchedEffect(customizing, editor != null) {
-        if (customizing || editor != null) expanded = false
-    }
     val file = prefs?.coverFile
-    val pressedSource = remember { MutableInteractionSource() }
-    val pressed by pressedSource.collectIsPressedAsState()
-    val motion = remember { Animatable(0f) }
-    LaunchedEffect(expanded, pressed) {
-        val target = when {
-            expanded -> 1f
-            pressed -> -.032f
-            else -> 0f
-        }
-        motion.animateTo(target, spring(dampingRatio = .78f, stiffness = if (expanded) 280f else 480f,
-            visibilityThreshold = .002f))
+    val hasCover = file != null
+    // 右上角「刷新 + 更多」呼出菜单由 GlesCompose 提供，展开 / 按压形变与外部点击收起均由库统一管理
+    val menuState = rememberLiquidGlassActionMenuState()
+    LaunchedEffect(selected, customizing, editor != null) {
+        // 切换一级 Tab、进入自定义主页或封面编辑时收起菜单
+        menuState.dismiss()
     }
-    BackHandler(expanded) { expanded = false }
-    val p = motion.value
     val density = LocalDensity.current
     val topInset = LocalTopContentInset.current
     val offset = controls.anchor - controls.root
-    // Keep all rows mounted while the card shrinks after restoring the default.
-    var closingWithCover by remember { mutableStateOf(false) }
-    if (expanded) SideEffect { closingWithCover = file != null }
-    val showCoverRows = if (expanded) file != null else closingWithCover
-    val row = maxOf(52.dp, with(density) { 26.sp.toDp() + 16.dp })
-    val labelStyle = MaterialTheme.typography.bodyLarge
-    val measurer = rememberTextMeasurer()
-    val width = remember(showCoverRows, measurer, labelStyle, frame.width, density) {
-        with(density) {
-            fun label(text: String) = measurer.measure(text, labelStyle, softWrap = false).size.width.toDp()
-            val content = if (showCoverRows) {
-                maxOf(label("调整封面"), label("自定义主页"), label("莫奈取色") + SwitchGap + CoverSwitchWidth)
-            } else maxOf(label("设置封面"), label("自定义主页"))
-            (content + MenuInset * 2 + 1.dp).coerceAtMost((frame.width.toDp() - 48.dp).coerceAtLeast(96.dp))
+
+    fun pickOrEditCover() {
+        if (busy) return
+        if (!hasCover) {
+            pick()
+            return
+        }
+        val existing = controls.photo
+        if (existing != null) {
+            controls.previewMonet = prefs?.monetEnabled == true
+            controls.previewPlayback = existing.playback
+            controls.pending = existing
+        } else if (file != null) {
+            perform {
+                controls.previewMonet = prefs?.monetEnabled == true
+                val media = store.readCover(
+                    file,
+                    CoverKind.parse(prefs?.coverKind),
+                    CoverPlayback.parse(prefs?.coverPlayback),
+                    CoverCropSpec.parse(prefs?.coverCrop)
+                )
+                controls.previewPlayback = media.playback
+                controls.pending = media
+            }
+        } else {
+            pick()
         }
     }
-    val height = if (!showCoverRows) row * 2 + 12.dp else row * 3 + 12.dp
-    val shape = RoundedCornerShape((24 + 4 * p).dp)
-    val buttonsAlpha = p.fade(0f, .32f)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val maxMenuHeight = (maxHeight - with(density) { offset.y.toDp() } - 12.dp).coerceAtLeast(48.dp)
-        val targetHeight = minOf(height, maxMenuHeight)
-        if (!customizing && editor == null && (expanded || p > .02f)) {
-            Box(Modifier.matchParentSize().pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.changes.any { it.pressed && !it.previousPressed }) expanded = false
-                        event.changes.forEach { it.consume() }
+
+    val menuItems = buildList {
+        add(
+            LiquidGlassActionMenuItem.Action(if (hasCover) "调整封面" else "设置封面") {
+                pickOrEditCover()
+            }
+        )
+        if (hasCover) {
+            add(
+                LiquidGlassActionMenuItem.Toggle(
+                    label = "莫奈取色",
+                    checked = prefs?.monetEnabled == true,
+                    onCheckedChange = { enabled ->
+                        perform {
+                            manager.setMonetEnabled(enabled)
+                            TimetableWidgetUpdater.refreshAsync()
+                        }
                     }
-                }
-            })
+                )
+            )
         }
-        // 正常态右上角胶囊（刷新 + 更多菜单）
+        add(LiquidGlassActionMenuItem.Action("自定义主页") { onEnterCustomize() })
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 正常态右上角胶囊（刷新 + 更多菜单）：锚点跟随顶部概览区，随页面滚动一起移动
         if (!customizing && editor == null && alpha > 0f) {
-            Box(Modifier
-                .absoluteOffset { IntOffset((offset.x + (96.dp - width).toPx() * p).roundToInt(), offset.y.roundToInt()) }
-                .size(96.dp + (width - 96.dp) * p, 48.dp + (targetHeight - 48.dp) * p)
-                .graphicsLayer { this.alpha = alpha }
-                .dockGlass(backdrop, { shape }).clip(shape),
-                contentAlignment = Alignment.TopEnd
+            val anchorYDp = with(density) { offset.y.toDp() }
+            val topPadding = anchorYDp.coerceAtLeast(0.dp)
+            val translateY = anchorYDp.coerceAtMost(0.dp)
+            val endPadding = (
+                maxWidth - with(density) { offset.x.toDp() } -
+                    LiquidGlassActionMenuDefaults.CapsuleWidth
+                ).coerceAtLeast(0.dp)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.alpha = alpha
+                        translationY = with(density) { translateY.toPx() }
+                    }
             ) {
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                    if (buttonsAlpha > 0f) {
-                        Row(Modifier.requiredSize(96.dp, 48.dp).graphicsLayer { this.alpha = buttonsAlpha }) {
-                            IconButton(onClick = onSync, enabled = !syncing && !expanded, modifier = Modifier.size(48.dp)) {
-                                if (syncing) LoadingIndicator(Modifier.size(22.dp).semantics { contentDescription = "正在同步教务数据" })
-                                else Icon(Icons.Default.Refresh, "同步教务数据")
-                            }
-                            IconButton(onClick = { expanded = true }, interactionSource = pressedSource,
-                                modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "更多选项") }
+                LiquidGlassActionMenuOverlay(
+                    items = menuItems,
+                    backdrop = backdrop,
+                    state = menuState,
+                    topPadding = topPadding,
+                    endPadding = endPadding,
+                    modifier = Modifier.fillMaxSize()
+                ) { state ->
+                    IconButton(
+                        onClick = onSync,
+                        enabled = !syncing && !state.expanded,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        if (syncing) {
+                            LoadingIndicator(
+                                Modifier
+                                    .size(22.dp)
+                                    .semantics { contentDescription = "正在同步教务数据" }
+                            )
+                        } else {
+                            Icon(Icons.Default.Refresh, "同步教务数据")
                         }
                     }
-                    if (p > .18f) {
-                        Column(Modifier.wrapContentSize(Alignment.TopEnd, unbounded = true)
-                            .requiredSize(width, targetHeight).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                            CoverRow(if (!showCoverRows) "设置封面" else "调整封面", row, p, .18f, {
-                                expanded = false
-                                if (busy) return@CoverRow
-                                if (!showCoverRows) {
-                                    pick()
-                                } else {
-                                    val existing = controls.photo
-                                    if (existing != null) {
-                                        controls.previewMonet = prefs?.monetEnabled == true
-                                        controls.previewPlayback = existing.playback
-                                        controls.pending = existing
-                                    } else if (file != null) {
-                                        perform {
-                                            controls.previewMonet = prefs?.monetEnabled == true
-                                            val media = store.readCover(
-                                                file,
-                                                CoverKind.parse(prefs?.coverKind),
-                                                CoverPlayback.parse(prefs?.coverPlayback),
-                                                CoverCropSpec.parse(prefs?.coverCrop)
-                                            )
-                                            controls.previewPlayback = media.playback
-                                            controls.pending = media
-                                        }
-                                    } else {
-                                        pick()
-                                    }
-                                }
-                            })
-                            if (showCoverRows) {
-                                val checked = prefs?.monetEnabled == true
-                                val toggle: (Boolean) -> Unit = { enabled ->
-                                    perform {
-                                        manager.setMonetEnabled(enabled)
-                                        TimetableWidgetUpdater.refreshAsync()
-                                    }
-                                }
-                                CoverRow("莫奈取色", row, p, .30f, { toggle(!checked) }) {
-                                    Spacer(Modifier.width(SwitchGap))
-                                    LiquidGlassSwitch(checked, toggle, Modifier.width(CoverSwitchWidth))
-                                }
-                            }
-                            CoverRow("自定义主页", row, p, if (showCoverRows) .42f else .32f, {
-                                expanded = false
-                                onEnterCustomize()
-                            })
-                        }
+                    IconButton(
+                        onClick = { state.expand() },
+                        interactionSource = state.triggerInteractionSource,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.MoreVert, "更多选项")
                     }
                 }
             }
@@ -299,7 +276,7 @@ internal fun DashboardCoverActions(
             enter = fadeIn(tween(220)) + scaleIn(
                 initialScale = 0.82f,
                 transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = AppMotion.springSnappy
+                animationSpec = GlesMotion.springSnappy
             ),
             exit = fadeOut(tween(150)) + scaleOut(
                 targetScale = 0.85f,
@@ -408,21 +385,4 @@ internal fun DashboardCoverActions(
     }
 }
 
-private val MenuInset = 22.dp
-private val CoverSwitchWidth = 54.dp
-private val SwitchGap = 18.dp
 
-@Composable
-private fun CoverRow(
-    title: String, height: Dp, progress: Float, start: Float,
-    action: () -> Unit, trailing: @Composable () -> Unit = {}
-) {
-    val opacity = 1f - progress.fade(start, start + .5f)
-    Row(Modifier.fillMaxWidth().heightIn(min = height)
-        .graphicsLayer { alpha = opacity; translationY = -8.dp.toPx() * (1 - opacity) }
-        .clickable(enabled = opacity > .6f, onClick = action).padding(horizontal = MenuInset),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
-        trailing()
-    }
-}

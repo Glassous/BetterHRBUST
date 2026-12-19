@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,7 +146,7 @@ internal object GuideCelebrationTimeline {
     fun backdropEnvelope(elapsedMs: Float): Float = when {
         elapsedMs <= 0f || elapsedMs >= TOTAL_DURATION_MS -> 0f
         elapsedMs < BACKDROP_ENTER_END_MS -> {
-            AppMotion.EmphasizedDecelerate.transform(
+            GlesMotion.EmphasizedDecelerate.transform(
                 (elapsedMs / BACKDROP_ENTER_END_MS).coerceIn(0f, 1f)
             )
         }
@@ -154,7 +154,7 @@ internal object GuideCelebrationTimeline {
         else -> {
             val exitT = ((elapsedMs - BACKDROP_EXIT_START_MS) /
                 (TOTAL_DURATION_MS - BACKDROP_EXIT_START_MS)).coerceIn(0f, 1f)
-            1f - AppMotion.EmphasizedAccelerate.transform(exitT)
+            1f - GlesMotion.EmphasizedAccelerate.transform(exitT)
         }
     }
 
@@ -169,7 +169,7 @@ internal object GuideCelebrationTimeline {
         if (elapsedMs <= ANTICIPATION_START_MS) return 0f
         val raw = ((elapsedMs - ANTICIPATION_START_MS) /
             (ANTICIPATION_END_MS - ANTICIPATION_START_MS)).coerceIn(0f, 1f)
-        val bloom = AppMotion.EmphasizedDecelerate.transform(raw)
+        val bloom = GlesMotion.EmphasizedDecelerate.transform(raw)
         return 0.35f + 0.65f * bloom
     }
 
@@ -177,7 +177,7 @@ internal object GuideCelebrationTimeline {
     fun anticipationGlowEnvelope(elapsedMs: Float): Float = when {
         elapsedMs <= ANTICIPATION_START_MS || elapsedMs >= 3650f -> 0f
         elapsedMs < ANTICIPATION_END_MS -> {
-            AppMotion.EmphasizedDecelerate.transform(
+            GlesMotion.EmphasizedDecelerate.transform(
                 ((elapsedMs - ANTICIPATION_START_MS) /
                     (ANTICIPATION_END_MS - ANTICIPATION_START_MS)).coerceIn(0f, 1f)
             )
@@ -186,7 +186,7 @@ internal object GuideCelebrationTimeline {
         else -> {
             val out = ((elapsedMs - BACKDROP_EXIT_START_MS) / (3650f - BACKDROP_EXIT_START_MS))
                 .coerceIn(0f, 1f)
-            1f - AppMotion.EmphasizedAccelerate.transform(out)
+            1f - GlesMotion.EmphasizedAccelerate.transform(out)
         }
     }
 
@@ -204,7 +204,7 @@ internal object GuideCelebrationTimeline {
         else -> {
             val exitT = ((elapsedMs - MASCOT_EXIT_START_MS) /
                 (MASCOT_EXIT_END_MS - MASCOT_EXIT_START_MS)).coerceIn(0f, 1f)
-            1f - AppMotion.EmphasizedAccelerate.transform(exitT)
+            1f - GlesMotion.EmphasizedAccelerate.transform(exitT)
         }
     }
 
@@ -216,7 +216,7 @@ internal object GuideCelebrationTimeline {
         if (elapsedMs <= MASCOT_EXIT_START_MS) return 1f
         val t = ((elapsedMs - MASCOT_EXIT_START_MS) /
             (MASCOT_EXIT_END_MS - MASCOT_EXIT_START_MS)).coerceIn(0f, 1f)
-        val eased = AppMotion.EmphasizedAccelerate.transform(t)
+        val eased = GlesMotion.EmphasizedAccelerate.transform(t)
         return 1f - 0.58f * eased
     }
 
@@ -224,7 +224,7 @@ internal object GuideCelebrationTimeline {
     fun mascotOrbMorphAlpha(elapsedMs: Float): Float = when {
         elapsedMs <= ORB_MORPH_START_MS || elapsedMs >= ORB_MORPH_END_MS -> 0f
         elapsedMs <= ORB_MORPH_PEAK_MS -> {
-            AppMotion.EmphasizedDecelerate.transform(
+            GlesMotion.EmphasizedDecelerate.transform(
                 ((elapsedMs - ORB_MORPH_START_MS) /
                     (ORB_MORPH_PEAK_MS - ORB_MORPH_START_MS)).coerceIn(0f, 1f)
             )
@@ -242,7 +242,7 @@ internal object GuideCelebrationTimeline {
         val duration = if (ringIndex == 0) RIPPLE_0_DURATION_MS else RIPPLE_1_DURATION_MS
         if (elapsedMs <= start) return 0f
         val raw = ((elapsedMs - start) / duration).coerceIn(0f, 1f)
-        return AppMotion.EmphasizedDecelerate.transform(raw)
+        return GlesMotion.EmphasizedDecelerate.transform(raw)
     }
 
     /** 同心涟漪的平滑衰减透明度。 */
@@ -263,7 +263,7 @@ internal object GuideCelebrationTimeline {
     fun burstAuraIntensity(elapsedMs: Float): Float = when {
         elapsedMs <= BURST_START_MS || elapsedMs >= 1750f -> 0f
         elapsedMs < 1020f -> {
-            AppMotion.EmphasizedDecelerate.transform(
+            GlesMotion.EmphasizedDecelerate.transform(
                 ((elapsedMs - BURST_START_MS) / (1020f - BURST_START_MS)).coerceIn(0f, 1f)
             )
         }
@@ -290,14 +290,14 @@ internal object GuideCelebrationTimeline {
         val start = TITLE_START_MS + charIndex.coerceAtLeast(0) * TITLE_CHAR_STAGGER_MS
         if (elapsedMs <= start) return 0f
         val raw = ((elapsedMs - start) / TITLE_CHAR_DURATION_MS).coerceIn(0f, 1f)
-        return AppMotion.EmphasizedDecelerate.transform(raw)
+        return GlesMotion.EmphasizedDecelerate.transform(raw)
     }
 
     /** Phase 6 副标题入场进度（延迟主标题 150ms，1750ms 开始柔和上浮）。 */
     fun subtitleProgress(elapsedMs: Float): Float {
         if (elapsedMs <= SUBTITLE_START_MS) return 0f
         val raw = ((elapsedMs - SUBTITLE_START_MS) / SUBTITLE_DURATION_MS).coerceIn(0f, 1f)
-        return AppMotion.EmphasizedDecelerate.transform(raw)
+        return GlesMotion.EmphasizedDecelerate.transform(raw)
     }
 
     /** Phase 7 文案退场透明度（3280–3600ms）。 */
@@ -307,7 +307,7 @@ internal object GuideCelebrationTimeline {
         else -> {
             val out = ((elapsedMs - TEXT_EXIT_START_MS) /
                 (TEXT_EXIT_END_MS - TEXT_EXIT_START_MS)).coerceIn(0f, 1f)
-            1f - AppMotion.EmphasizedAccelerate.transform(out)
+            1f - GlesMotion.EmphasizedAccelerate.transform(out)
         }
     }
 
@@ -346,7 +346,7 @@ internal object GuideCelebrationTimeline {
         if (elapsedMs <= LANDING_SHIMMER_START_MS) return 0f
         val raw = ((elapsedMs - LANDING_SHIMMER_START_MS) /
             (LANDING_SHIMMER_END_MS - LANDING_SHIMMER_START_MS)).coerceIn(0f, 1f)
-        return AppMotion.EmphasizedDecelerate.transform(raw)
+        return GlesMotion.EmphasizedDecelerate.transform(raw)
     }
 }
 

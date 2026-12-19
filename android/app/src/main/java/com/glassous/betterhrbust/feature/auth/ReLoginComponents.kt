@@ -40,12 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.components.LocalRootBackdrop
-import com.glassous.betterhrbust.core.ui.components.glassSurface
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalRootBackdrop
+import com.glassous.glescompose.glass.glassSurface
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme

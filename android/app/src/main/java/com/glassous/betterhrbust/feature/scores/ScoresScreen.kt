@@ -42,28 +42,28 @@ import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
 import com.glassous.betterhrbust.core.model.ScoreStats
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
-import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
-import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
+import com.glassous.glescompose.glass.SheetGlassSurface
+import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
-import com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetMetrics
+import com.glassous.glescompose.sheet.LocalFloatingSheetMetrics
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.ResponsiveStatGrid
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.betterhrbust.core.ui.components.StatEntry
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
-import com.glassous.betterhrbust.core.ui.isTabletDevice
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
+import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
@@ -179,27 +179,27 @@ fun ScoresScreen(
     // 数值刷新时滚动过渡，避免直接跳变
     val animatedGpa by animateFloatAsState(
         targetValue = (stats?.gpa ?: 0.0).toFloat(),
-        animationSpec = tween(AppMotion.SmoothMillis),
+        animationSpec = tween(GlesMotion.SmoothMillis),
         label = "gpa"
     )
     val animatedAvg by animateFloatAsState(
         targetValue = (stats?.weightedAvg ?: 0.0).toFloat(),
-        animationSpec = tween(AppMotion.SmoothMillis),
+        animationSpec = tween(GlesMotion.SmoothMillis),
         label = "avg"
     )
     val animatedEarned by animateFloatAsState(
         targetValue = (stats?.earnedCredits ?: 0.0).toFloat(),
-        animationSpec = tween(AppMotion.SmoothMillis),
+        animationSpec = tween(GlesMotion.SmoothMillis),
         label = "earnedCredits"
     )
     val animatedTotal by animateFloatAsState(
         targetValue = (stats?.totalCredits ?: 0.0).toFloat(),
-        animationSpec = tween(AppMotion.SmoothMillis),
+        animationSpec = tween(GlesMotion.SmoothMillis),
         label = "totalCredits"
     )
     val animatedFailed by animateIntAsState(
         targetValue = stats?.failedCount ?: 0,
-        animationSpec = tween(AppMotion.SmoothMillis),
+        animationSpec = tween(GlesMotion.SmoothMillis),
         label = "failedCount"
     )
 
@@ -509,8 +509,8 @@ fun ScoresScreen(
                         AnimatedContent(
                             targetState = filteredScores.size,
                             transitionSpec = {
-                                (fadeIn(tween(AppMotion.SmoothMillis)) +
-                                    slideInVertically(tween(AppMotion.SmoothMillis)) { it / 2 })
+                                (fadeIn(tween(GlesMotion.SmoothMillis)) +
+                                    slideInVertically(tween(GlesMotion.SmoothMillis)) { it / 2 })
                                     .togetherWith(fadeOut(tween(120)))
                             },
                             label = "resultCount"
@@ -579,7 +579,7 @@ fun ScoresScreen(
                                             )
                                             AnimatedVisibility(
                                                 visible = !item.passed,
-                                                enter = fadeIn(tween(AppMotion.SmoothMillis)) +
+                                                enter = fadeIn(tween(GlesMotion.SmoothMillis)) +
                                                     scaleIn(initialScale = 0.85f)
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -601,7 +601,7 @@ fun ScoresScreen(
                                                 recordCountMap[item.courseId.ifEmpty { item.courseName }] ?: 1
                                             AnimatedVisibility(
                                                 visible = recordCount > 1,
-                                                enter = fadeIn(tween(AppMotion.SmoothMillis)) +
+                                                enter = fadeIn(tween(GlesMotion.SmoothMillis)) +
                                                     scaleIn(initialScale = 0.85f)
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -780,11 +780,12 @@ fun ScoresScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     val propOptions = listOf("全部", "必修", "限选", "任选")
-                    SegmentedControl(
+                    LiquidGlassSegmentedControl(
                         options = propOptions.map { it to it },
                         selected = selectedProperty,
                         onSelect = { selectedProperty = it },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        liquidGlass = false
                     )
                 }
 
@@ -795,11 +796,12 @@ fun ScoresScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     val statusOptions = listOf("全部", "仅及格", "未通过")
-                    SegmentedControl(
+                    LiquidGlassSegmentedControl(
                         options = statusOptions.map { it to it },
                         selected = selectedPassStatus,
                         onSelect = { selectedPassStatus = it },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        liquidGlass = false
                     )
                 }
 
@@ -829,7 +831,7 @@ private fun ScoreDetailContent(
     var contentVisible by remember(item) { mutableStateOf(false) }
     LaunchedEffect(item) { contentVisible = true }
 
-    val topInset = if (inSheet) com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetTopInset.current else 0.dp
+    val topInset = if (inSheet) com.glassous.glescompose.sheet.LocalFloatingSheetTopInset.current else 0.dp
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -939,13 +941,13 @@ private fun DetailSection(
         visible = visible,
         enter = fadeIn(
             tween(
-                durationMillis = AppMotion.SmoothMillis,
-                delayMillis = AppMotion.stagger(index)
+                durationMillis = GlesMotion.SmoothMillis,
+                delayMillis = GlesMotion.stagger(index)
             )
         ) + slideInVertically(
             tween(
                 durationMillis = 320,
-                delayMillis = AppMotion.stagger(index)
+                delayMillis = GlesMotion.stagger(index)
             )
         ) { it / 6 }
     ) {

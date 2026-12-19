@@ -49,19 +49,19 @@ import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.model.CourseSearchItem
 import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
+import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.navigation.WebContainerRoute
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.CancellationException
@@ -154,11 +154,12 @@ fun CourseLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    SegmentedControl(
+                    LiquidGlassSegmentedControl(
                         options = listOf(0 to "按课程名", 1 to "按课程号"),
                         selected = fieldIndex,
                         onSelect = { fieldIndex = it },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        liquidGlass = false
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(

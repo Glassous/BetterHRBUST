@@ -25,8 +25,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes

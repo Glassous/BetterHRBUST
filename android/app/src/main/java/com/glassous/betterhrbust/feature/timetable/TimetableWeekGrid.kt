@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette

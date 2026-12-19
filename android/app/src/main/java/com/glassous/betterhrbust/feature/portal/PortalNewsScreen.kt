@@ -30,14 +30,14 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.PortalArticle
 import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalListItem
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.topbar.PageBackdropBox
+import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
@@ -259,10 +259,10 @@ fun PortalNewsScreen(
                         onShowAll = {
                             navigator?.push(
                                 PortalAllNoticesRoute,
-                                SecondarySharedOrigin.PORTAL_NOTICES_ALL
+                                AppSharedOrigin.PORTAL_NOTICES_ALL
                             )
                         },
-                        origin = SecondarySharedOrigin.PORTAL_NOTICES_ALL
+                        origin = AppSharedOrigin.PORTAL_NOTICES_ALL
                     )
                 }
 
@@ -282,10 +282,10 @@ fun PortalNewsScreen(
                         onShowAll = {
                             navigator?.push(
                                 PortalAllNewsRoute,
-                                SecondarySharedOrigin.PORTAL_NEWS_ALL
+                                AppSharedOrigin.PORTAL_NEWS_ALL
                             )
                         },
-                        origin = SecondarySharedOrigin.PORTAL_NEWS_ALL
+                        origin = AppSharedOrigin.PORTAL_NEWS_ALL
                     )
                 }
 

@@ -38,15 +38,16 @@ import com.glassous.betterhrbust.core.model.StageSegment
 import com.glassous.betterhrbust.core.model.StageStatus
 import com.glassous.betterhrbust.core.model.TeachingProcessData
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.EmptyView
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.topbar.PageBackdropBox
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.LocalFloatingSheetTopInset
 import com.glassous.betterhrbust.core.ui.components.LoadingView
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
@@ -1431,7 +1432,7 @@ private fun ClassPickerSheet(
         (if (keyword.isEmpty()) list else list.filter { it.name.lowercase().contains(keyword) }).take(80)
     }
 
-    val topInset = com.glassous.betterhrbust.core.ui.components.LocalFloatingSheetTopInset.current
+    val topInset = LocalFloatingSheetTopInset.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1513,9 +1514,10 @@ private fun SegmentedOptions(
     selected: Int,
     onSelect: (Int) -> Unit
 ) {
-    SegmentedControl(
+    LiquidGlassSegmentedControl(
         options = options.mapIndexed { index, label -> index to label },
         selected = selected,
-        onSelect = onSelect
+        onSelect = onSelect,
+        liquidGlass = false
     )
 }

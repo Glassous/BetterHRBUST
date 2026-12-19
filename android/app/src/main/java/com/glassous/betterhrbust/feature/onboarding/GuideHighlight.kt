@@ -10,7 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -101,13 +101,13 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
             spot.blocking -> 0.68f
             else -> 0.55f
         },
-        animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.StandardEasing),
+        animationSpec = tween(GlesMotion.SmoothMillis, easing = GlesMotion.StandardEasing),
         label = "guideScrim"
     )
     LaunchedEffect(spot, firstTarget) {
         if (firstTarget == null) return@LaunchedEffect
         spot.focus.snapTo(0f)
-        spot.focus.animateTo(1f, tween(AppMotion.SecondaryEnterMillis, easing = AppMotion.EmphasizedDecelerate))
+        spot.focus.animateTo(1f, tween(GlesMotion.SecondaryEnterMillis, easing = GlesMotion.EmphasizedDecelerate))
     }
     LaunchedEffect(spot, firstTarget) {
         if (!spot.blocking || firstTarget == null || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
@@ -116,14 +116,14 @@ internal fun Modifier.spotlight(spot: GuideSpotlight?): Modifier {
         while (isActive) {
             spot.gesture.snapTo(0f)
             delay(450)
-            spot.gesture.animateTo(1f, tween(1150, easing = AppMotion.StandardEasing))
+            spot.gesture.animateTo(1f, tween(1150, easing = GlesMotion.StandardEasing))
             delay(650)
         }
     }
     LaunchedEffect(spot, spot.tap) {
         if (spot.tap == null) return@LaunchedEffect
         spot.feedback.snapTo(0f)
-        spot.feedback.animateTo(1f, tween(AppMotion.ScreenMillis, easing = AppMotion.StandardEasing))
+        spot.feedback.animateTo(1f, tween(GlesMotion.ScreenMillis, easing = GlesMotion.StandardEasing))
         spot.tap = null
     }
     return onGloballyPositioned {

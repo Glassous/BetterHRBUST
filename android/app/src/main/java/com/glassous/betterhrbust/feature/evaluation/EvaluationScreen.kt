@@ -22,14 +22,14 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.topbar.PageBackdropBox
+import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.*
@@ -342,7 +342,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
         }
     }
     if (confirming) template?.let { form ->
-        GlassAlertDialog(onDismissRequest = { confirming = false },
+        LiquidGlassAlertDialog(onDismissRequest = { confirming = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("确认批量教学评价") },
             text = { Column {

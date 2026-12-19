@@ -25,10 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
-import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.feature.exams.ExamsScreen
 import com.glassous.betterhrbust.feature.scores.ScoresScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -75,7 +75,7 @@ fun AcademicHubScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Crossfade(
             targetState = activeTab,
-            animationSpec = tween(AppMotion.SmoothMillis),
+            animationSpec = tween(GlesMotion.SmoothMillis),
             label = "academicSubTab",
             modifier = Modifier
                 .fillMaxSize()
@@ -189,7 +189,7 @@ private fun AcademicHubHeader(
             }
 
             // 独立悬浮的胶囊液态玻璃切换器，顶部圆角由拱桥遮罩精确包裹
-            SegmentedControl(
+            LiquidGlassSegmentedControl(
                 options = listOf(0 to "成绩单", 1 to "考试日程"),
                 selected = activeTab,
                 onSelect = onSubTabChange,

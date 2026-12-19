@@ -8,7 +8,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime

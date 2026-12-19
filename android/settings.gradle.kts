@@ -17,6 +17,9 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // GlesCompose（com.glassous:gles-ui）通过本地 Maven 仓库引入：
+        // 先在 GlesCompose 工程执行 .\gradlew.bat :gles-ui:publishReleasePublicationToMavenLocal
+        mavenLocal()
         google()
         mavenCentral()
     }

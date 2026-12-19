@@ -148,27 +148,27 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.TimetableCell
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
-import com.glassous.betterhrbust.core.ui.isTabletDevice
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
-import com.glassous.betterhrbust.core.ui.components.GlassTopBarIconButton
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.topbar.GlassTopBarIconButton
+import com.glassous.glescompose.glass.LiquidGlassSwitch
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
-import com.glassous.betterhrbust.core.ui.components.PageTopBarHeight
+import com.glassous.glescompose.topbar.GlesTopBarDefaults
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.glassSurface
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.glescompose.glass.glassSurface
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.text.SimpleDateFormat
@@ -480,7 +480,7 @@ private fun AiAssistantTopBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(PageTopBarHeight)
+                .height(GlesTopBarDefaults.PageTopBarHeight)
                 .background(barFadeBrush)
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart
@@ -2201,7 +2201,7 @@ fun AiSettingsBottomSheet(
     }
 
     if (showSilentLoginConfirm) {
-        GlassAlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showSilentLoginConfirm = false },
             title = { Text("确认开启静默登录？") },
             text = {
@@ -2603,7 +2603,7 @@ private fun AiHistoryBottomSheet(
 
     val deleting = pendingDelete
     if (deleting != null) {
-        GlassAlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             title = { Text("删除这条对话？") },

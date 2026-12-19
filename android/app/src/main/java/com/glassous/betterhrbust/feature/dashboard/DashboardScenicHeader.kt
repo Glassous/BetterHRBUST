@@ -54,8 +54,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
 import com.glassous.betterhrbust.core.model.TimetableCell
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.FestivalTheme
@@ -228,7 +228,7 @@ internal fun DashboardScenicHeader(
                                 visible = showGreeting,
                                 enter = fadeIn(tween(220)) + scaleIn(
                                     initialScale = 0.90f,
-                                    animationSpec = AppMotion.springSnappy
+                                    animationSpec = GlesMotion.springSnappy
                                 ),
                                 exit = fadeOut(tween(170)) + scaleOut(
                                     targetScale = 0.86f,
@@ -276,7 +276,7 @@ internal fun DashboardScenicHeader(
                                         visible = isCustomizing,
                                         enter = fadeIn(tween(180)) + scaleIn(
                                             initialScale = 0.65f,
-                                            animationSpec = AppMotion.springSnappy
+                                            animationSpec = GlesMotion.springSnappy
                                         ),
                                         exit = fadeOut(tween(130)) + scaleOut(
                                             targetScale = 0.65f,
@@ -304,7 +304,7 @@ internal fun DashboardScenicHeader(
                     visible = showCourses,
                     enter = expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) +
                         fadeIn(tween(220)) +
-                        scaleIn(initialScale = 0.94f, animationSpec = AppMotion.springSnappy),
+                        scaleIn(initialScale = 0.94f, animationSpec = GlesMotion.springSnappy),
                     exit = shrinkVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) +
                         fadeOut(tween(170)) +
                         scaleOut(targetScale = 0.90f, animationSpec = tween(170))
@@ -363,7 +363,7 @@ internal fun DashboardScenicHeader(
                                 visible = isCustomizing,
                                 enter = fadeIn(tween(180)) + scaleIn(
                                     initialScale = 0.65f,
-                                    animationSpec = AppMotion.springSnappy
+                                    animationSpec = GlesMotion.springSnappy
                                 ),
                                 exit = fadeOut(tween(130)) + scaleOut(
                                     targetScale = 0.65f,

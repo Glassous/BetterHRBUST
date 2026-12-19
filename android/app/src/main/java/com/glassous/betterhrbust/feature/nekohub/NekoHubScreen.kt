@@ -103,8 +103,8 @@ import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.oauth.OAuthManager
 import com.glassous.betterhrbust.core.oauth.OAuthProtocol
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import kotlinx.coroutines.launch
 
@@ -624,10 +624,10 @@ fun NekoHubScreen(
                         visible = oauthCardState !is NekoHubOAuthCardState.Hidden,
                         enter = slideInVertically(
                             initialOffsetY = { it / 6 },
-                            animationSpec = tween(260, easing = AppMotion.EmphasizedDecelerate)
+                            animationSpec = tween(260, easing = GlesMotion.EmphasizedDecelerate)
                         ) + scaleIn(
                             initialScale = 0.94f,
-                            animationSpec = tween(260, easing = AppMotion.EmphasizedDecelerate)
+                            animationSpec = tween(260, easing = GlesMotion.EmphasizedDecelerate)
                         ),
                         exit = slideOutVertically(
                             targetOffsetY = { it / 8 },

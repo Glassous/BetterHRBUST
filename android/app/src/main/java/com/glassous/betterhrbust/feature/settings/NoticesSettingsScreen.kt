@@ -44,21 +44,21 @@ import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.notify.HyperIslandSupport
 import com.glassous.betterhrbust.core.notify.isDebuggable
 import com.glassous.betterhrbust.core.model.UpdateState
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.launch
@@ -340,7 +340,7 @@ fun NoticesSettingsScreen(
                                 null -> "系统"
                             }
                             val modes = listOf("系统", "浅色", "深色")
-                            SegmentedControl(
+                            LiquidGlassSegmentedControl(
                                 options = modes.map { it to it },
                                 selected = currentMode,
                                 onSelect = { mode ->
@@ -353,7 +353,8 @@ fun NoticesSettingsScreen(
                                         prefsManager.setDarkTheme(saveVal)
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                liquidGlass = false
                             )
                         }
                     }
@@ -664,8 +665,8 @@ fun NoticesSettingsScreen(
             ) {
                 AnimatedVisibility(
                     visible = contentVisible,
-                    enter = fadeIn(tween(AppMotion.SmoothMillis, delayMillis = 40)) +
-                        slideInVertically(tween(AppMotion.ScreenMillis)) { it / 10 }
+                    enter = fadeIn(tween(GlesMotion.SmoothMillis, delayMillis = 40)) +
+                        slideInVertically(tween(GlesMotion.ScreenMillis)) { it / 10 }
                 ) {
                     Column(
                         modifier = Modifier
@@ -706,7 +707,7 @@ fun NoticesSettingsScreen(
 
         // Clear Cache Confirmation Dialog
         if (showClearCacheDialog) {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showClearCacheDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("确认清理缓存？") },
@@ -744,7 +745,7 @@ fun NoticesSettingsScreen(
 
         // Logout Confirmation Dialog
         if (showLogoutDialog) {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showLogoutDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("退出登录") },

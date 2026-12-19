@@ -37,7 +37,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item
@@ -94,23 +94,23 @@ internal fun LiveGuideControls(
     val ringScale = remember { Animatable(1f) }
     LaunchedEffect(page) {
         ringScale.animateTo(1.09f, tween(150))
-        ringScale.animateTo(1f, AppMotion.springGentle)
+        ringScale.animateTo(1f, GlesMotion.springGentle)
     }
     val actionColor by animateColorAsState(
         if (waiting) colors.primaryContainer else colors.primary,
-        tween(AppMotion.SmoothMillis), label = "guideAction"
+        tween(GlesMotion.SmoothMillis), label = "guideAction"
     )
     val actionInk by animateColorAsState(
         if (waiting) colors.onPrimaryContainer else colors.onPrimary,
-        tween(AppMotion.SmoothMillis), label = "guideActionInk"
+        tween(GlesMotion.SmoothMillis), label = "guideActionInk"
     )
     val surround by animateColorAsState(
         colors.scrim.copy(alpha = if (waiting) 0.68f else 0.55f),
-        tween(AppMotion.SmoothMillis), label = "guideSurround"
+        tween(GlesMotion.SmoothMillis), label = "guideSurround"
     )
     val progress by animateFloatAsState(
         (page.ordinal + 1f) / GuidePage.entries.size,
-        tween(AppMotion.ScreenMillis, easing = AppMotion.StandardEasing),
+        tween(GlesMotion.ScreenMillis, easing = GlesMotion.StandardEasing),
         label = "guideProgress"
     )
     Box(Modifier.fillMaxWidth().background(surround)) {
@@ -164,7 +164,7 @@ internal fun LiveGuideControls(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     transitionSpec = {
                         val direction = targetState.first.ordinal.compareTo(initialState.first.ordinal)
-                        (slideInHorizontally(tween(AppMotion.SmoothMillis)) { it / 8 * direction } + fadeIn())
+                        (slideInHorizontally(tween(GlesMotion.SmoothMillis)) { it / 8 * direction } + fadeIn())
                             .togetherWith(slideOutHorizontally(tween(150)) { -it / 8 * direction } + fadeOut(tween(130)))
                     },
                     label = "guideHint"
@@ -195,7 +195,7 @@ internal fun LiveGuideControls(
                     val actionPressed by actionInteractionSource.collectIsPressedAsState()
                     val actionPressScale by animateFloatAsState(
                         targetValue = if (actionPressed) 0.96f else 1f,
-                        animationSpec = AppMotion.springSnappy,
+                        animationSpec = GlesMotion.springSnappy,
                         label = "guideActionPressScale"
                     )
                     Button(

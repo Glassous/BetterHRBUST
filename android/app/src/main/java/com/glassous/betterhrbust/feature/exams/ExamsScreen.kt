@@ -24,15 +24,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ExamItem
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
-import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
+import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
@@ -373,7 +373,7 @@ fun ExamsScreen(
                     if (finishedExams.isNotEmpty()) {
                         item {
                             SharedCardOriginContainer(
-                                origin = SecondarySharedOrigin.EXAM_HISTORY,
+                                origin = AppSharedOrigin.EXAM_HISTORY,
                                 shape = AppShapes.BentoCard,
                                 modifier = Modifier.fillMaxWidth()
                             ) { titleModifier ->

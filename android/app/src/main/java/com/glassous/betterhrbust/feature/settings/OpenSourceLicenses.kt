@@ -56,14 +56,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.MetricPill
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
+import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
 internal data class OpenSourceLibrary(
@@ -385,7 +385,7 @@ fun OpenSourceLicensesScreen(
     }
 
     selectedLib?.let { lib ->
-        GlassAlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { selectedLib = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             title = { Text(lib.name) },

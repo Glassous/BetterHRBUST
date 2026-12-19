@@ -69,9 +69,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetDefaults
-import com.glassous.betterhrbust.core.ui.components.PeekableFloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
+import com.glassous.glescompose.sheet.PeekableFloatingBottomSheet
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CoroutineScope
@@ -520,7 +520,7 @@ internal fun DashboardComponentLibrarySheet(
         header = { isExpanded, toggle ->
             val chevronRotation by animateFloatAsState(
                 targetValue = if (isExpanded) 180f else 0f,
-                animationSpec = AppMotion.springSnappy,
+                animationSpec = GlesMotion.springSnappy,
                 label = "libraryChevronRot"
             )
             Row(

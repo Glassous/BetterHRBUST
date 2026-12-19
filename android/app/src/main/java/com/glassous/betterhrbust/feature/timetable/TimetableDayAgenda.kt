@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor

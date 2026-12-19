@@ -82,12 +82,12 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.unit.ColorProvider
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme

@@ -107,26 +107,27 @@ import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.FestivalThemes
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
@@ -366,14 +367,14 @@ fun DashboardScreen(
 
     val compactTools = remember {
         listOf(
-            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, SecondarySharedOrigin.DASHBOARD_COURSES),
-            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, SecondarySharedOrigin.DASHBOARD_EVALUATION),
-            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, SecondarySharedOrigin.DASHBOARD_RESOURCES),
+            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, AppSharedOrigin.DASHBOARD_COURSES),
+            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, AppSharedOrigin.DASHBOARD_EVALUATION),
+            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, AppSharedOrigin.DASHBOARD_RESOURCES),
             CompactToolItem(
                 "课程库",
                 Icons.Outlined.Search,
                 CourseLibraryRoute,
-                SecondarySharedOrigin.DASHBOARD_COURSE_LIBRARY
+                AppSharedOrigin.DASHBOARD_COURSE_LIBRARY
             )
         )
     }
@@ -764,9 +765,9 @@ fun DashboardScreen(
                 iconShape = AppShapes.Clover,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_PORTAL else null,
+                sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_PORTAL else null,
                 onClick = guardClick {
-                    onNavigate(PortalNewsRoute, SecondarySharedOrigin.DASHBOARD_PORTAL)
+                    onNavigate(PortalNewsRoute, AppSharedOrigin.DASHBOARD_PORTAL)
                 }
             )
             DashboardCardId.CLASSROOM -> QuickFeatureBentoCard(
@@ -778,17 +779,17 @@ fun DashboardScreen(
                 iconShape = AppShapes.Arch,
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_CLASSROOMS else null,
+                sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_CLASSROOMS else null,
                 onClick = guardClick {
-                    onNavigate(ClassroomsRoute, SecondarySharedOrigin.DASHBOARD_CLASSROOMS)
+                    onNavigate(ClassroomsRoute, AppSharedOrigin.DASHBOARD_CLASSROOMS)
                 }
             )
             DashboardCardId.CREDITS -> CreditsProgressBentoCard(
                 creditsProgress = creditsProgress,
                 stats = stats,
-                sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_PROGRAM else null,
+                sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_PROGRAM else null,
                 onClick = guardClick {
-                    onNavigate(ProgramRoute, SecondarySharedOrigin.DASHBOARD_PROGRAM)
+                    onNavigate(ProgramRoute, AppSharedOrigin.DASHBOARD_PROGRAM)
                 }
             )
             DashboardCardId.TEACHING_PROCESS -> QuickFeatureBentoCard(
@@ -800,9 +801,9 @@ fun DashboardScreen(
                 iconShape = AppShapes.CookieBadge,
                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS else null,
+                sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_TEACHING_PROCESS else null,
                 onClick = guardClick {
-                    onNavigate(TeachingProcessRoute, SecondarySharedOrigin.DASHBOARD_TEACHING_PROCESS)
+                    onNavigate(TeachingProcessRoute, AppSharedOrigin.DASHBOARD_TEACHING_PROCESS)
                 }
             )
             DashboardCardId.MORE_TOOLS -> CompactToolsBentoCard(
@@ -838,9 +839,9 @@ fun DashboardScreen(
                         iconShape = AppShapes.Clover,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_NEKOHUB else null,
+                        sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_NEKOHUB else null,
                         onClick = guardClick {
-                            onNavigate(NekoHubRoute, SecondarySharedOrigin.DASHBOARD_NEKOHUB)
+                            onNavigate(NekoHubRoute, AppSharedOrigin.DASHBOARD_NEKOHUB)
                         }
                     )
                 }
@@ -865,11 +866,11 @@ fun DashboardScreen(
                 iconShape = AppShapes.CookieBadge,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                sharedOrigin = if (interactive) SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES else null,
+                sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_CAMPUS_SERVICES else null,
                 onClick = guardClick {
                     onNavigate(
                         CampusServicesRoute,
-                        SecondarySharedOrigin.DASHBOARD_CAMPUS_SERVICES
+                        AppSharedOrigin.DASHBOARD_CAMPUS_SERVICES
                     )
                 }
             )
@@ -1119,7 +1120,7 @@ fun DashboardScreen(
             val hasChanges = draftCardOrder != savedCardOrder ||
                 draftHiddenItems != savedHiddenItems ||
                 !DashboardHeaderHeightDefaults.roughlyEqual(draftHeaderExtraDp, savedHeaderExtraDp)
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showExitCustomizeDialog = false },
                 title = { Text("退出自定义主页？") },
                 text = {

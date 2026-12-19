@@ -49,8 +49,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.motion.GlesMotion
 import kotlin.math.abs
 
 internal val HeaderResizeHandleHeight = 36.dp
@@ -119,7 +119,7 @@ internal fun DashboardHeaderResizeHandle(
             isDragging -> 1.07f
             else -> 1f
         },
-        animationSpec = AppMotion.springSnappy,
+        animationSpec = GlesMotion.springSnappy,
         label = "handleScale"
     )
     val directionShift by animateFloatAsState(

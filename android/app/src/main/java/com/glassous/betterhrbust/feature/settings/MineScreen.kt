@@ -72,27 +72,28 @@ import com.glassous.betterhrbust.core.model.UpdateState
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.notify.HyperIslandSupport
 import com.glassous.betterhrbust.core.notify.isDebuggable
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.components.LocalPageContentBackdrop
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.glass.LiquidGlassSwitch
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SegmentedControl
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.betterhrbust.core.ui.components.glassSurface
-import com.glassous.betterhrbust.core.ui.components.rememberSolidColorBackdrop
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.glass.glassSurface
+import com.glassous.glescompose.glass.rememberSolidColorBackdrop
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -250,7 +251,7 @@ internal fun MineScreen(
         pinRequested = false
     }
     if (showPinHelp && pinnedCount == 0 && guidePage == GuidePage.WIDGET) {
-        GlassAlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showPinHelp = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             title = { Text("桌面还没有双日课表") },
@@ -576,7 +577,7 @@ internal fun MineScreen(
                 // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
                 item {
                     SharedCardOriginContainer(
-                        origin = SecondarySharedOrigin.MINE_PROFILE,
+                        origin = AppSharedOrigin.MINE_PROFILE,
                         shape = AppShapes.Hero
                     ) { _ ->
                         BentoAccentCard(
@@ -675,7 +676,7 @@ internal fun MineScreen(
                 // 2. 教务公告卡片（门户 columnId=354）：展示最新 2 条，点击进详情，全部进门户公告列表
                 item {
                     SharedCardOriginContainer(
-                        origin = SecondarySharedOrigin.MINE_NOTICES,
+                        origin = AppSharedOrigin.MINE_NOTICES,
                         shape = AppShapes.Card
                     ) { noticeTitleModifier ->
                         TonalSurfaceCard(
@@ -795,7 +796,7 @@ internal fun MineScreen(
                             subtitle = "一键完成期末教学质量评价",
                             iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            sharedOrigin = SecondarySharedOrigin.MINE_EVALUATION,
+                            sharedOrigin = AppSharedOrigin.MINE_EVALUATION,
                             modifier = Modifier.bringIntoViewRequester(evaluationRow)
                                 .guideHighlight(GuidePage.EVALUATION),
                             onClick = onEvaluation
@@ -806,7 +807,7 @@ internal fun MineScreen(
                             subtitle = "检索历年试卷与课程学习资料",
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            sharedOrigin = SecondarySharedOrigin.MINE_RESOURCES,
+                            sharedOrigin = AppSharedOrigin.MINE_RESOURCES,
                             onClick = onResources
                         )
                         MineActionRow(
@@ -815,7 +816,7 @@ internal fun MineScreen(
                             subtitle = "资料下载、常用资料与机构制度",
                             iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             iconTint = MaterialTheme.colorScheme.primary,
-                            sharedOrigin = SecondarySharedOrigin.MINE_PORTAL_FILES,
+                            sharedOrigin = AppSharedOrigin.MINE_PORTAL_FILES,
                             onClick = onPortalFiles
                         )
                         MineActionRow(
@@ -824,7 +825,7 @@ internal fun MineScreen(
                             subtitle = "完整进入教务在线原站，已登录时自动同步登录态",
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            sharedOrigin = SecondarySharedOrigin.MINE_SOURCE_SITE,
+                            sharedOrigin = AppSharedOrigin.MINE_SOURCE_SITE,
                             onClick = onSourceSite
                         )
                         MineActionRow(
@@ -833,7 +834,7 @@ internal fun MineScreen(
                             subtitle = "选课、等级考试报名、重修报名与修改密码",
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            sharedOrigin = SecondarySharedOrigin.MINE_NATIVE_ENTRIES,
+                            sharedOrigin = AppSharedOrigin.MINE_NATIVE_ENTRIES,
                             onClick = onNativeEntries
                         )
                         MineActionRow(
@@ -1105,7 +1106,7 @@ internal fun MineScreen(
                                     subtitle = "调整桌面小部件样式",
                                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    sharedOrigin = SecondarySharedOrigin.MINE_WIDGET_STYLE,
+                                    sharedOrigin = AppSharedOrigin.MINE_WIDGET_STYLE,
                                     onClick = onWidgetStyle
                                 )
                             }
@@ -1150,7 +1151,7 @@ internal fun MineScreen(
                                 subtitle = "提交使用中遇到的问题、建议或数据偏差",
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                sharedOrigin = SecondarySharedOrigin.MINE_FEEDBACK,
+                                sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
                                 onClick = onFeedback
                             )
                             MineActionRow(
@@ -1339,7 +1340,7 @@ internal fun MineScreen(
                             icon = Icons.Outlined.VerifiedUser,
                             title = "开源清单与许可声明",
                             subtitle = "MIT License · 查看第三方开源组件与协议",
-                            sharedOrigin = SecondarySharedOrigin.MINE_OPEN_SOURCE,
+                            sharedOrigin = AppSharedOrigin.MINE_OPEN_SOURCE,
                             onClick = onOpenSource
                         )
                     }
@@ -1361,7 +1362,7 @@ internal fun MineScreen(
 
         if (showFestivalMockDialog) {
             val currentMock = com.glassous.betterhrbust.core.util.DebugFestivalMock.selectedFestival
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showFestivalMockDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("选择模拟节日") },
@@ -1413,7 +1414,7 @@ internal fun MineScreen(
         }
 
         if (debugBuild && showAppIconDialog) {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showAppIconDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("彩蛋应用图标") },
@@ -1465,7 +1466,7 @@ internal fun MineScreen(
         }
 
         if (showClearCacheDialog) {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showClearCacheDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("确认清理缓存？") },
@@ -1500,7 +1501,7 @@ internal fun MineScreen(
         }
 
         if (showLogoutDialog) {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = { showLogoutDialog = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 title = { Text("退出登录") },
@@ -1528,10 +1529,10 @@ internal fun MineScreen(
         // 顶部刷新结果悬浮胶囊提示（与登录过期横幅一致的液态玻璃材质，无内置按钮，几秒后自动关闭）
         AnimatedVisibility(
             visible = syncBannerVisible && syncBannerMessage.isNotBlank(),
-            enter = slideInVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                fadeIn(animationSpec = tween(AppMotion.SmoothMillis)),
-            exit = slideOutVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                fadeOut(animationSpec = tween(AppMotion.SmoothMillis)),
+            enter = slideInVertically(animationSpec = tween(GlesMotion.SmoothMillis)) { -it } +
+                fadeIn(animationSpec = tween(GlesMotion.SmoothMillis)),
+            exit = slideOutVertically(animationSpec = tween(GlesMotion.SmoothMillis)) { -it } +
+                fadeOut(animationSpec = tween(GlesMotion.SmoothMillis)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -1744,7 +1745,7 @@ private fun ThemeModeGlassSwitch(
 ) {
     val backdrop = rememberSolidColorBackdrop(MaterialTheme.colorScheme.background)
     CompositionLocalProvider(LocalPageContentBackdrop provides backdrop) {
-        SegmentedControl(
+        LiquidGlassSegmentedControl(
             options = listOf("系统", "浅色", "深色").map { it to it },
             selected = selected,
             onSelect = onSelect,

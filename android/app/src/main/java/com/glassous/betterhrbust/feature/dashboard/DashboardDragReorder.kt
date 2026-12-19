@@ -65,8 +65,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -415,7 +415,7 @@ internal fun DashboardReorderableCard(
             isCustomizing -> 0.985f
             else -> 1f
         },
-        animationSpec = if (isRemoving) tween(175) else AppMotion.springSnappy,
+        animationSpec = if (isRemoving) tween(175) else GlesMotion.springSnappy,
         label = "cardScale_$cardKey"
     )
 
@@ -598,7 +598,7 @@ internal fun DashboardReorderableCard(
         // 右上角移除按钮（仅自定义态且非拖拽/非移除中显示）
         AnimatedVisibility(
             visible = isCustomizing && !isDragged && !isRemoving && !hideVisuals && onRemove != null,
-            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.65f, animationSpec = AppMotion.springSnappy),
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.65f, animationSpec = GlesMotion.springSnappy),
             exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.65f, animationSpec = tween(130)),
             modifier = Modifier
                 .align(Alignment.TopEnd)

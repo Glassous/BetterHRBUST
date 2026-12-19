@@ -31,11 +31,12 @@ import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalDownloadGroup
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 

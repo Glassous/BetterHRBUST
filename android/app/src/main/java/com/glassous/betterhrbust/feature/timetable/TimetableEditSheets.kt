@@ -22,10 +22,10 @@ import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 
@@ -439,7 +439,7 @@ internal fun CustomCourseEditorSheet(
             initialMinute = mins % 60,
             is24Hour = true
         )
-        GlassAlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { editingTimeTarget = null },
             title = { Text(if (activeTimeTarget == "start") "选择开始时间" else "选择结束时间") },
             text = { TimePicker(state = pickerState) },

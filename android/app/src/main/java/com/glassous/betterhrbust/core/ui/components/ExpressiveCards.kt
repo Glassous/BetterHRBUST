@@ -31,7 +31,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
-import com.glassous.betterhrbust.core.ui.theme.pressClickable
+import com.glassous.glescompose.glass.SheetGlassSurface
+import com.glassous.glescompose.motion.pressClickable
 
 /**
  * MD3E 色彩表面分层卡片（无生硬 1dp 灰边框）。

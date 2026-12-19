@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,12 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
-import com.glassous.betterhrbust.core.ui.components.GlassDialog
-import com.glassous.betterhrbust.core.ui.components.GlassDialogSurface
+import com.glassous.glescompose.dialog.LiquidGlassDialog
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.Resource
@@ -153,150 +149,144 @@ fun QuickLoginDialog(
         }
     }
 
-    GlassDialog(
+    LiquidGlassDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        shape = AppShapes.Hero,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth(),
     ) {
-        GlassDialogSurface(
-            shape = AppShapes.Hero,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .widthIn(max = 420.dp)
                 .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
+            Text(
+                text = "登录教务系统",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("学号") },
+                singleLine = true,
+                enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .registerInputField(),
+                shape = AppTextFieldShape
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("密码") },
+                singleLine = true,
+                enabled = !isLoading,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .registerInputField(),
+                shape = AppTextFieldShape
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "登录教务系统",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                OutlinedTextField(
+                    value = captcha,
+                    onValueChange = { captcha = it },
+                    label = { Text("验证码") },
+                    singleLine = true,
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .weight(1f)
+                        .registerInputField(),
+                    shape = AppTextFieldShape
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 100.dp, height = 52.dp)
+                        .clip(AppShapes.InnerCard)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { refreshCaptcha() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bitmap = captchaBitmap
+                    when {
+                        isCaptchaLoading -> CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        bitmap != null -> Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "验证码，点击刷新",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        else -> Text(
+                            text = "点击刷新",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = rememberPassword,
+                    onCheckedChange = { rememberPassword = it },
+                    enabled = !isLoading
                 )
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "记住密码",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
 
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("学号") },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .registerInputField(),
-                    shape = AppTextFieldShape
+            errorMessage?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("密码") },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .registerInputField(),
-                    shape = AppTextFieldShape
-                )
+            }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss, enabled = !isLoading) {
+                    Text("取消")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { submit() },
+                    enabled = !isLoading && captchaBitmap != null,
+                    shape = AppShapes.Pill
                 ) {
-                    OutlinedTextField(
-                        value = captcha,
-                        onValueChange = { captcha = it },
-                        label = { Text("验证码") },
-                        singleLine = true,
-                        enabled = !isLoading,
-                        modifier = Modifier
-                            .weight(1f)
-                            .registerInputField(),
-                        shape = AppTextFieldShape
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 100.dp, height = 52.dp)
-                            .clip(AppShapes.InnerCard)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable { refreshCaptcha() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val bitmap = captchaBitmap
-                        when {
-                            isCaptchaLoading -> CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            bitmap != null -> Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "验证码，点击刷新",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            else -> Text(
-                                text = "点击刷新",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = rememberPassword,
-                        onCheckedChange = { rememberPassword = it },
-                        enabled = !isLoading
-                    )
-                    Text(
-                        text = "记住密码",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                errorMessage?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onDismiss, enabled = !isLoading) {
-                        Text("取消")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { submit() },
-                        enabled = !isLoading && captchaBitmap != null,
-                        shape = AppShapes.Pill
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Text("登录")
-                    }
+                    Text("登录")
                 }
             }
         }

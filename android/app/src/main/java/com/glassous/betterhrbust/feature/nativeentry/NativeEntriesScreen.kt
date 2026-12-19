@@ -31,16 +31,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.FixedPageTopBar
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
-import com.glassous.betterhrbust.core.ui.components.PageBackdropBox
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
+import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.SharedCardOriginContainer
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
-import com.glassous.betterhrbust.core.ui.components.pageTopBarTopPadding
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.PortalCatalog
@@ -114,15 +114,15 @@ fun NativeEntriesScreen(
             item(key = "entries") {
                 val origins = remember {
                     mapOf(
-                        2050 to SecondarySharedOrigin.NATIVE_ENTRY_COURSE,
-                        2090 to SecondarySharedOrigin.NATIVE_ENTRY_EXAM,
-                        2010 to SecondarySharedOrigin.NATIVE_ENTRY_RETAKE,
-                        155 to SecondarySharedOrigin.NATIVE_ENTRY_PASSWORD
+                        2050 to AppSharedOrigin.NATIVE_ENTRY_COURSE,
+                        2090 to AppSharedOrigin.NATIVE_ENTRY_EXAM,
+                        2010 to AppSharedOrigin.NATIVE_ENTRY_RETAKE,
+                        155 to AppSharedOrigin.NATIVE_ENTRY_PASSWORD
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SharedCardOriginContainer(
-                        origin = SecondarySharedOrigin.NATIVE_ENTRY_SOURCE_SITE,
+                        origin = AppSharedOrigin.NATIVE_ENTRY_SOURCE_SITE,
                         shape = AppShapes.Card
                     ) { titleModifier ->
                         TonalSurfaceCard(
@@ -136,7 +136,7 @@ fun NativeEntriesScreen(
                                             url = sourceUrl,
                                             title = "教务源站"
                                         ),
-                                        SecondarySharedOrigin.NATIVE_ENTRY_SOURCE_SITE
+                                        AppSharedOrigin.NATIVE_ENTRY_SOURCE_SITE
                                     )
                                 } else {
                                     ExternalLinks.open(

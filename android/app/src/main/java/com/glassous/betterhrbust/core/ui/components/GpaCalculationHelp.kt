@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 
 /**
  * GPA 计算说明入口 + 说明弹窗。
@@ -51,7 +51,7 @@ fun GpaCalculationHelp(
     } else {
         TextButton(onClick = { open = true }) { Text("GPA 计算说明") }
     }
-    if (open) GlassAlertDialog(
+    if (open) LiquidGlassAlertDialog(
         onDismissRequest = { open = false },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("GPA 计算说明") },

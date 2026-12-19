@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.oauth.OAuthManager
 import com.glassous.betterhrbust.core.oauth.OAuthProtocol
-import com.glassous.betterhrbust.core.ui.components.GlassAlertDialog
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.betterhrbust.core.util.ExternalLinks
 
 sealed interface ExternalOAuthDialogState {
@@ -64,7 +64,7 @@ fun ExternalOAuthDialogHost(
         is ExternalOAuthDialogState.Hidden -> Unit
 
         is ExternalOAuthDialogState.Verifying -> {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = onDismiss,
                 icon = { LoadingIndicator(modifier = Modifier.size(28.dp)) },
                 title = { Text("正在核验学生身份") },
@@ -81,7 +81,7 @@ fun ExternalOAuthDialogHost(
         }
 
         is ExternalOAuthDialogState.Unauthenticated -> {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = onDismiss,
                 icon = {
                     Icon(
@@ -140,7 +140,7 @@ fun ExternalOAuthDialogHost(
         is ExternalOAuthDialogState.Consent -> {
             val targetHost = OAuthProtocol.redirectHost(state.request.redirectUri)
                 .ifEmpty { "手动复制凭证" }
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = onDismiss,
                 icon = {
                     Icon(
@@ -248,7 +248,7 @@ fun ExternalOAuthDialogHost(
         }
 
         is ExternalOAuthDialogState.Error -> {
-            GlassAlertDialog(
+            LiquidGlassAlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text("无法处理认证请求") },
                 text = { Text(state.message, style = MaterialTheme.typography.bodyMedium) },

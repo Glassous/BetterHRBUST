@@ -83,36 +83,39 @@ import androidx.navigation.compose.rememberNavController
 import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheetHost
-import com.glassous.betterhrbust.core.ui.components.LocalFloatingBottomSheetHost
-import com.glassous.betterhrbust.core.ui.components.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.ui.components.LocalRootBackdrop
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetHostState
+import com.glassous.glescompose.sheet.FloatingBottomSheetHost
+import com.glassous.glescompose.sheet.LocalFloatingBottomSheetHost
+import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalRootBackdrop
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetHostState
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryActiveOriginsState
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryHostDepth
-import com.glassous.betterhrbust.core.ui.components.LocalSecondaryPageNavigator
-import com.glassous.betterhrbust.core.ui.components.SecondaryPageNavigator
-import com.glassous.betterhrbust.core.ui.components.LocalSharedTransitionScope
-import com.glassous.betterhrbust.core.ui.components.LocalSuppressedReturnOriginState
-import com.glassous.betterhrbust.core.ui.components.NavigationDock
-import com.glassous.betterhrbust.core.ui.components.NavigationDockDestination
-import com.glassous.betterhrbust.core.ui.components.NavigationDockLeadingAction
-import com.glassous.betterhrbust.core.ui.components.SecondaryPageSurface
-import com.glassous.betterhrbust.core.ui.components.SecondarySharedOrigin
-import com.glassous.betterhrbust.core.ui.components.NavigationDockDefaults
-import com.glassous.betterhrbust.core.ui.components.navigationDockBottomMargin
-import com.glassous.betterhrbust.core.ui.components.navigationDockInset
-import com.glassous.betterhrbust.core.ui.components.navigationDockStartPadding
-import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseConnection
-import com.glassous.betterhrbust.core.ui.components.rememberNavigationDockCollapseState
-import com.glassous.betterhrbust.core.ui.isTabletDevice
+import com.glassous.glescompose.navigation.LocalSecondaryActiveOriginsState
+import com.glassous.glescompose.navigation.LocalSecondaryHostDepth
+import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
+import com.glassous.glescompose.navigation.SecondaryPageNavigator
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+import com.glassous.glescompose.navigation.LocalSharedTransitionScope
+import com.glassous.glescompose.navigation.LocalSuppressedReturnOriginState
+import com.glassous.glescompose.dialog.LiquidGlassDialogHost
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogHost
+import com.glassous.glescompose.dialog.rememberLiquidGlassDialogHostState
+import com.glassous.glescompose.dock.NavigationDock
+import com.glassous.glescompose.dock.NavigationDockDestination
+import com.glassous.glescompose.dock.NavigationDockLeadingAction
+import com.glassous.glescompose.navigation.SecondaryPageSurface
+import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.glescompose.dock.NavigationDockDefaults
+import com.glassous.glescompose.dock.navigationDockBottomMargin
+import com.glassous.glescompose.dock.navigationDockInset
+import com.glassous.glescompose.dock.navigationDockStartPadding
+import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
+import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.betterhrbust.feature.academic.AcademicHubScreen
@@ -250,12 +253,14 @@ class MainActivity : ComponentActivity() {
             ) {
                 val rootBackdrop = rememberLayerBackdrop()
                 val sheetHostState = rememberFloatingBottomSheetHostState()
+                val dialogHostState = rememberLiquidGlassDialogHostState()
 
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                     LocalScenicStatusBar provides scenicStatusBar,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalFloatingBottomSheetHost provides sheetHostState,
+                    LocalLiquidGlassDialogHost provides dialogHostState,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
@@ -295,6 +300,7 @@ class MainActivity : ComponentActivity() {
 
                         CompositionLocalProvider(LocalRootBackdrop provides rootBackdrop) {
                             FloatingBottomSheetHost(hostState = sheetHostState)
+                            LiquidGlassDialogHost(hostState = dialogHostState)
                         }
                     }
                 }
@@ -525,16 +531,16 @@ fun MainAppScaffold(
                     navController = navController,
                     startDestination = startDestination,
                     enterTransition = {
-                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
+                        fadeIn(animationSpec = tween(GlesMotion.SmoothMillis, easing = LinearEasing))
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
+                        fadeOut(animationSpec = tween(GlesMotion.SmoothMillis, easing = LinearEasing))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
+                        fadeIn(animationSpec = tween(GlesMotion.SmoothMillis, easing = LinearEasing))
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis, easing = LinearEasing))
+                        fadeOut(animationSpec = tween(GlesMotion.SmoothMillis, easing = LinearEasing))
                     },
                     modifier = Modifier
                         .fillMaxSize()
@@ -663,8 +669,8 @@ fun MainAppScaffold(
                 SideEffect { if (guidePage != null) lastPage = guidePage }
                 AnimatedVisibility(
                     visible = guidePage != null,
-                    enter = androidx.compose.animation.expandVertically(tween(AppMotion.ScreenMillis, easing = AppMotion.EmphasizedDecelerate)) + fadeIn(),
-                    exit = androidx.compose.animation.shrinkVertically(tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedAccelerate)) + fadeOut()
+                    enter = androidx.compose.animation.expandVertically(tween(GlesMotion.ScreenMillis, easing = GlesMotion.EmphasizedDecelerate)) + fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically(tween(GlesMotion.SmoothMillis, easing = GlesMotion.EmphasizedAccelerate)) + fadeOut()
                 ) {
                     val page = guidePage ?: lastPage
                     val next = { moveGuide(page, GuideProgress.afterNext(page.ordinal, GuidePage.entries.size)) }
@@ -685,10 +691,10 @@ fun MainAppScaffold(
             CompositionLocalProvider(LocalRootBackdrop provides bannerBackdrop) {
                 AnimatedVisibility(
                     visible = showSessionBanner,
-                    enter = slideInVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                        fadeIn(animationSpec = tween(AppMotion.SmoothMillis)),
-                    exit = slideOutVertically(animationSpec = tween(AppMotion.SmoothMillis)) { -it } +
-                        fadeOut(animationSpec = tween(AppMotion.SmoothMillis)),
+                    enter = slideInVertically(animationSpec = tween(GlesMotion.SmoothMillis)) { -it } +
+                        fadeIn(animationSpec = tween(GlesMotion.SmoothMillis)),
+                    exit = slideOutVertically(animationSpec = tween(GlesMotion.SmoothMillis)) { -it } +
+                        fadeOut(animationSpec = tween(GlesMotion.SmoothMillis)),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
@@ -873,7 +879,7 @@ private data class SecondaryDestination(
  */
 private val SecondaryStackSaver = listSaver<MutableList<SecondaryDestination>, Any>(
     save = { stack ->
-        stack.flatMap { listOf(it.id.name, it.origin?.name ?: "", it.sessionKey, it.webUrl, it.webTitle) }
+        stack.flatMap { listOf(it.id.name, it.origin?.id ?: "", it.sessionKey, it.webUrl, it.webTitle) }
     },
     restore = { flat ->
         mutableStateListOf<SecondaryDestination>().apply {
@@ -883,7 +889,7 @@ private val SecondaryStackSaver = listSaver<MutableList<SecondaryDestination>, A
                     SecondaryDestination(
                         id = SecondaryPageId.valueOf(chunk[0] as String),
                         origin = (chunk[1] as String).takeIf { it.isNotEmpty() }
-                            ?.let { SecondarySharedOrigin.valueOf(it) },
+                            ?.let { AppSharedOrigin.valueOf(it) },
                         sessionKey = (chunk[2] as Number).toLong(),
                         webUrl = chunk.getOrNull(3) as? String ?: "",
                         webTitle = chunk.getOrNull(4) as? String ?: ""
@@ -1137,8 +1143,8 @@ private fun MainPagerWithSecondaryHost(
                     predictiveProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(
-                            durationMillis = AppMotion.SecondaryExitMillis,
-                            easing = AppMotion.StandardEasing
+                            durationMillis = GlesMotion.SecondaryExitMillis,
+                            easing = GlesMotion.StandardEasing
                         )
                     )
                 }
@@ -1146,8 +1152,8 @@ private fun MainPagerWithSecondaryHost(
                     predictiveTouchY.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(
-                            durationMillis = AppMotion.SecondaryExitMillis,
-                            easing = AppMotion.StandardEasing
+                            durationMillis = GlesMotion.SecondaryExitMillis,
+                            easing = GlesMotion.StandardEasing
                         )
                     )
                 }
@@ -1226,8 +1232,8 @@ private fun MainPagerWithSecondaryHost(
     val baseBackdropDepthState = animateFloatAsState(
         targetValue = if (hasActiveSecondary) 1f else 0f,
         animationSpec = tween(
-            durationMillis = AppMotion.SecondaryExitMillis,
-            easing = AppMotion.StandardEasing
+            durationMillis = GlesMotion.SecondaryExitMillis,
+            easing = GlesMotion.StandardEasing
         ),
         label = "mainBackdropDepth"
     )
@@ -1361,7 +1367,7 @@ private fun MainPagerWithSecondaryHost(
                                 predictiveOwner = activeSecondary?.sessionKey
                             }
                             predictiveSwipeEdge = backEvent.swipeEdge
-                            val eased = AppMotion.predictiveBackDecelerate(backEvent.progress)
+                            val eased = GlesMotion.predictiveBackDecelerate(backEvent.progress)
                             predictiveProgress.snapTo(eased)
                             val deltaY = ((backEvent.touchY - startY) * 0.08f)
                                 .coerceIn(-maxVerticalFollowPx, maxVerticalFollowPx)
@@ -1373,8 +1379,8 @@ private fun MainPagerWithSecondaryHost(
                         // 划回取消：弹性恢复全屏，并在回弹结束后释放手势归属
                         val cancelledOwner = predictiveOwner
                         coroutineScope.launch {
-                            val resetProgress = launch { predictiveProgress.animateTo(0f, AppMotion.springGentle) }
-                            val resetTouch = launch { predictiveTouchY.animateTo(0f, AppMotion.springGentle) }
+                            val resetProgress = launch { predictiveProgress.animateTo(0f, GlesMotion.springGentle) }
+                            val resetTouch = launch { predictiveTouchY.animateTo(0f, GlesMotion.springGentle) }
                             resetProgress.join()
                             resetTouch.join()
                             if (predictiveOwner == cancelledOwner) {
@@ -1504,13 +1510,13 @@ private fun MainPagerWithSecondaryHost(
                                     initialScale = 0.92f,
                                     transformOrigin = TransformOrigin(0.5f, 0.45f),
                                     animationSpec = tween(
-                                        durationMillis = AppMotion.SecondaryEnterMillis,
-                                        easing = AppMotion.EmphasizedDecelerate
+                                        durationMillis = GlesMotion.SecondaryEnterMillis,
+                                        easing = GlesMotion.EmphasizedDecelerate
                                     )
                                 ) + slideIn(
                                     animationSpec = tween(
-                                        durationMillis = AppMotion.SecondaryEnterMillis,
-                                        easing = AppMotion.EmphasizedDecelerate
+                                        durationMillis = GlesMotion.SecondaryEnterMillis,
+                                        easing = GlesMotion.EmphasizedDecelerate
                                     )
                                 ) { fullSize -> IntOffset(x = 0, y = fullSize.height / 14) } + fadeIn(
                                     animationSpec = tween(220, easing = LinearEasing)
@@ -1523,13 +1529,13 @@ private fun MainPagerWithSecondaryHost(
                                     targetScale = 0.90f,
                                     transformOrigin = TransformOrigin(0.5f, 0.5f),
                                     animationSpec = tween(
-                                        durationMillis = AppMotion.SecondaryExitMillis,
-                                        easing = AppMotion.StandardEasing
+                                        durationMillis = GlesMotion.SecondaryExitMillis,
+                                        easing = GlesMotion.StandardEasing
                                     )
                                 ) + fadeOut(
                                     animationSpec = tween(
-                                        durationMillis = AppMotion.SecondaryExitMillis,
-                                        easing = AppMotion.StandardEasing
+                                        durationMillis = GlesMotion.SecondaryExitMillis,
+                                        easing = GlesMotion.StandardEasing
                                     )
                                 )
                             }
@@ -1673,18 +1679,18 @@ internal fun MainPagerScreen(
         if (!animationsEnabled || powerManager?.isPowerSaveMode == true || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
             pagerState.scrollToPage(destination)
         } else if (distance in -1..1) {
-            pagerState.animateScrollToPage(destination, animationSpec = tween(AppMotion.ScreenMillis, easing = AppMotion.StandardEasing))
+            pagerState.animateScrollToPage(destination, animationSpec = tween(GlesMotion.ScreenMillis, easing = GlesMotion.StandardEasing))
         } else {
             // Avoid sweeping through unrelated tabs or fading the entire pager to blank.
             val direction = if (distance > 0) 1 else -1
             try {
                 guidePageSlide = -direction
-                androidx.compose.animation.core.animate(1f, 0.45f, animationSpec = tween(110, easing = AppMotion.EmphasizedAccelerate)) { value, _ ->
+                androidx.compose.animation.core.animate(1f, 0.45f, animationSpec = tween(110, easing = GlesMotion.EmphasizedAccelerate)) { value, _ ->
                     guidePageOpacity = value
                 }
                 pagerState.scrollToPage(destination)
                 guidePageSlide = direction
-                androidx.compose.animation.core.animate(0.45f, 1f, animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)) { value, _ ->
+                androidx.compose.animation.core.animate(0.45f, 1f, animationSpec = tween(GlesMotion.SmoothMillis, easing = GlesMotion.EmphasizedDecelerate)) { value, _ ->
                     guidePageOpacity = value
                 }
             } finally {
@@ -1777,7 +1783,6 @@ internal fun MainPagerScreen(
 
     // 首帧落位到持久化的折叠态：用户手动展开 / 折叠后写回偏好，冷启动沿用
     val dockCollapseState = rememberNavigationDockCollapseState(initiallyCollapsed = dockCollapsed)
-    val dockCollapseConnection = rememberNavigationDockCollapseConnection(dockCollapseState)
 
     val dockDestinations = remember {
         TopLevelDestination.entries.map {
@@ -1832,7 +1837,7 @@ internal fun MainPagerScreen(
             }
             if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_AI", false) == true) {
                 activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_AI")
-                latestOnOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT)
+                latestOnOpenNoticeImport(AppSharedOrigin.DOCK_NOTICE_IMPORT)
             }
             if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES", false) == true) {
                 activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES")
@@ -1847,11 +1852,11 @@ internal fun MainPagerScreen(
             academicSubTab = idx
         }
     }
-    val onMineProfile = remember { { latestOnOpenSecondary(ProfileRoute, SecondarySharedOrigin.MINE_PROFILE) } }
-    val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, SecondarySharedOrigin.MINE_EVALUATION) } }
-    val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, SecondarySharedOrigin.MINE_RESOURCES) } }
-    val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, SecondarySharedOrigin.MINE_PORTAL_FILES) } }
-    val onMinePortalNotices = remember { { latestOnOpenSecondary(PortalAllNoticesRoute, SecondarySharedOrigin.MINE_NOTICES) } }
+    val onMineProfile = remember { { latestOnOpenSecondary(ProfileRoute, AppSharedOrigin.MINE_PROFILE) } }
+    val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, AppSharedOrigin.MINE_EVALUATION) } }
+    val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, AppSharedOrigin.MINE_RESOURCES) } }
+    val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, AppSharedOrigin.MINE_PORTAL_FILES) } }
+    val onMinePortalNotices = remember { { latestOnOpenSecondary(PortalAllNoticesRoute, AppSharedOrigin.MINE_NOTICES) } }
     val onMineSourceSite = remember {
         {
             latestOnOpenSecondary(
@@ -1859,14 +1864,14 @@ internal fun MainPagerScreen(
                     url = com.glassous.betterhrbust.core.network.AcademicHttpClient.INDEX_URL,
                     title = "教务源站"
                 ),
-                SecondarySharedOrigin.MINE_SOURCE_SITE
+                AppSharedOrigin.MINE_SOURCE_SITE
             )
         }
     }
-    val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, SecondarySharedOrigin.MINE_NATIVE_ENTRIES) } }
-    val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, SecondarySharedOrigin.MINE_FEEDBACK) } }
-    val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, SecondarySharedOrigin.MINE_OPEN_SOURCE) } }
-    val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, SecondarySharedOrigin.MINE_WIDGET_STYLE) } }
+    val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, AppSharedOrigin.MINE_NATIVE_ENTRIES) } }
+    val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, AppSharedOrigin.MINE_FEEDBACK) } }
+    val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, AppSharedOrigin.MINE_OPEN_SOURCE) } }
+    val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, AppSharedOrigin.MINE_WIDGET_STYLE) } }
     val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
         { index: Int ->
             tabIndex = index
@@ -1886,8 +1891,8 @@ internal fun MainPagerScreen(
         NavigationDockLeadingAction(
             imageRes = R.drawable.ic_ai_copilot,
             contentDescription = "打开 AI 教务助手",
-            onClick = { latestOnOpenNoticeImport(SecondarySharedOrigin.DOCK_NOTICE_IMPORT) },
-            sharedOrigin = SecondarySharedOrigin.DOCK_NOTICE_IMPORT,
+            onClick = { latestOnOpenNoticeImport(AppSharedOrigin.DOCK_NOTICE_IMPORT) },
+            sharedOrigin = AppSharedOrigin.DOCK_NOTICE_IMPORT,
             onPositionedInRoot = onAiEntryPositioned,
             celebrationPulseToken = aiEntryPulseToken,
         )
@@ -1952,7 +1957,7 @@ internal fun MainPagerScreen(
                     2 -> AcademicHubScreen(
                         subTab = academicSubTab,
                         onSubTabChange = onAcademicSubTabChange,
-                        onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, SecondarySharedOrigin.EXAM_HISTORY) }
+                        onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, AppSharedOrigin.EXAM_HISTORY) }
                     )
                     3 -> MineScreen(
                         guidePage = if (entryTab != null) visibleGuide else guidePage,
@@ -1979,14 +1984,14 @@ internal fun MainPagerScreen(
             AnimatedVisibility(
                 visible = !dashboardModalActive,
                 enter = (if (isTablet) slideInHorizontally(
-                    animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)
+                    animationSpec = tween(GlesMotion.SmoothMillis, easing = GlesMotion.EmphasizedDecelerate)
                 ) { -it } else slideInVertically(
-                    animationSpec = tween(AppMotion.SmoothMillis, easing = AppMotion.EmphasizedDecelerate)
-                ) { it }) + fadeIn(tween(AppMotion.SmoothMillis)),
+                    animationSpec = tween(GlesMotion.SmoothMillis, easing = GlesMotion.EmphasizedDecelerate)
+                ) { it }) + fadeIn(tween(GlesMotion.SmoothMillis)),
                 exit = (if (isTablet) slideOutHorizontally(
-                    animationSpec = tween(220, easing = AppMotion.EmphasizedAccelerate)
+                    animationSpec = tween(220, easing = GlesMotion.EmphasizedAccelerate)
                 ) { -it } else slideOutVertically(
-                    animationSpec = tween(220, easing = AppMotion.EmphasizedAccelerate)
+                    animationSpec = tween(220, easing = GlesMotion.EmphasizedAccelerate)
                 ) { it }) + fadeOut(tween(180)),
                 modifier = Modifier.align(
                     if (isTablet) Alignment.CenterStart else Alignment.BottomCenter

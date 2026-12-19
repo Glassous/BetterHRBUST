@@ -78,21 +78,21 @@ import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.model.UnarrangedCourse
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.parser.AcademicParsers
-import com.glassous.betterhrbust.core.ui.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.LocalTopContentInset
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
-import com.glassous.betterhrbust.core.ui.components.FloatingBottomSheet
-import com.glassous.betterhrbust.core.ui.components.FloatingSheetSectionPosition
-import com.glassous.betterhrbust.core.ui.components.LiquidGlassSwitch
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
+import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.LoadingView
-import com.glassous.betterhrbust.core.ui.components.SheetGlassSurface
+import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.components.dockGlass
-import com.glassous.betterhrbust.core.ui.components.rememberFloatingBottomSheetState
-import com.glassous.betterhrbust.core.ui.components.sheetInnerGlass
-import com.glassous.betterhrbust.core.ui.theme.AppMotion
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
+import com.glassous.glescompose.glass.sheetInnerGlass
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -893,10 +893,10 @@ fun TimetableScreen(
                     visible = !isLessonView,
                     enter = expandVertically(
                         animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
-                    ) + fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
+                    ) + fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
                     exit = shrinkVertically(
                         animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
-                    ) + fadeOut(animationSpec = AppMotion.sharedFadeOutSpec)
+                    ) + fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec)
                 ) {
                     TimetableControlBar(
                         viewMode = viewMode,
@@ -1130,8 +1130,8 @@ fun TimetableScreen(
         // 与周/日视图顶栏对应控件采用同组件共享元素过渡。
         AnimatedVisibility(
             visible = isLessonView,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
             modifier = Modifier
                 .align(Alignment.TopEnd)
         ) {
@@ -1400,9 +1400,9 @@ private fun TimetableControlBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopViewModeToggle),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.FillBounds,
                 alignment = Alignment.Center
@@ -1415,9 +1415,9 @@ private fun TimetableControlBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopQuickAdd),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.Center
@@ -1430,9 +1430,9 @@ private fun TimetableControlBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopBackToNow),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.FillBounds,
                 alignment = Alignment.Center
@@ -2279,9 +2279,9 @@ private fun LessonFloatingGlassTopBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopViewModeToggle),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.FillBounds,
                 alignment = Alignment.Center
@@ -2294,9 +2294,9 @@ private fun LessonFloatingGlassTopBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopQuickAdd),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.Center
@@ -2309,9 +2309,9 @@ private fun LessonFloatingGlassTopBar(
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key = SharedKeyTopBackToNow),
             animatedVisibilityScope = animatedVisibilityScope,
-            enter = fadeIn(animationSpec = AppMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = AppMotion.sharedFadeOutSpec),
-            boundsTransform = AppMotion.sharedBoundsTransform,
+            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+            boundsTransform = GlesMotion.sharedBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = ContentScale.FillBounds,
                 alignment = Alignment.Center
