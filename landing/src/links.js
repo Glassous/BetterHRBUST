@@ -13,6 +13,9 @@ export const LINUX_DEB = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-linux-a
 export const LINUX_RPM = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-linux-x86_64.rpm`
 export const LINUX_ARM64_DEB = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-linux-arm64.deb`
 export const LINUX_ARM64_RPM = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-linux-aarch64.rpm`
+export const MACOS_PKG = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-macos-arm64.pkg`
+export const MACOS_DMG = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-macos-arm64.dmg`
+export const MACOS_APP_ZIP = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-macos-arm64.app.zip`
 export const ANDROID_APK = `${RELEASES}/latest/download/BetterHRBUST-2.1.0-android.apk`
 
 export const USERSCRIPT =

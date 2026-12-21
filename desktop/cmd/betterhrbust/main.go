@@ -33,6 +33,12 @@ func main() {
 		state.Browser.Shutdown()
 	})
 
+	// macOS 通过 Info.plist 的 CFBundleURLTypes（mygo.json urlSchemes）唤起；
+	// Windows / Linux 在安装器或 EnsureURLProtocol 注册后，第二实例也会走到这里或 OnSecondInstance。
+	mygo.App.OnOpenURL(func(u string) {
+		state.HandleDeepLink(u)
+	})
+
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		for _, arg := range args {
 			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "betterhrbust://") {

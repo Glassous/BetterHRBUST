@@ -2,7 +2,9 @@
 
 package app
 
-// EnsureURLProtocol 在非 Windows 平台由系统打包清单处理，此处为空操作。
+// EnsureURLProtocol 在非 Windows 平台由打包清单处理：
+// macOS 依赖 mygo.json 的 urlSchemes 写入 Info.plist CFBundleURLTypes；
+// Linux 依赖桌面条目 / xdg-mime（mygo 打包时写入）。此处为空操作。
 func EnsureURLProtocol() {}
 
 // DetectSourceBrowserExe 在非 Windows 平台暂不做进程识别，回退系统默认浏览器。

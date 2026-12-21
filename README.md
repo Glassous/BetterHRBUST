@@ -27,7 +27,7 @@
   <a href="https://github.com/Glassous/BetterHRBUST/releases"><img src="https://img.shields.io/badge/全部版本-Releases-181717?logo=github&logoColor=white" alt="全部版本" /></a>
 </p>
 
-自制的现代化哈尔滨理工大学教务在线（URP）客户端：Web / 油猴 / 桌面端（Windows · Linux）/ Android 原生 / 终端界面五端同源。
+自制的现代化哈尔滨理工大学教务在线（URP）客户端：Web / 油猴 / 桌面端（Windows · macOS · Linux）/ Android 原生 / 终端界面五端同源。
 
 Android 源码版本为 **2.1.0（versionCode 14）**，上课提醒升级为全设备可用的「上课提示」：小米澎湃 OS 3 呈现为超级岛、Android 16 设备走实况通知，其余设备回落为普通通知；设置页移除适配自检，调试包内置模拟提醒入口。资料索引来自教务处公开下载栏目，包含 **9 个分类、97 条资料及 126 个附件链接**；网页与 Android 使用同一份索引。正式安装包以 [Releases](https://github.com/Glassous/BetterHRBUST/releases) 中已经发布的文件为准。
 
@@ -238,19 +238,24 @@ https://raw.githubusercontent.com/Glassous/BetterHRBUST/dist/better-hrbust.user.
 AI 学业助手与 WebView 浏览器窗口（Windows / macOS 外链优先在应用内打开，
 Linux 保持零 WebView 依赖并回退系统浏览器）。
 
-```powershell
+```bash
 cd desktop
-go tool mygo build                          # 当前平台开发构建
+go tool mygo build                          # 当前平台开发构建（macOS 得到 .app）
+make release-bundle VERSION=2.1.1           # 本机发布包（Linux / macOS）
+```
+
+```powershell
+# Windows 安装包 + 便携包
 powershell -File .\packaging\windows\build-installer.ps1 `
-  -AppVersion 2.1.0 -PackageVersion 2.1.0 -Arch amd64   # Windows 安装包 + 便携包
+  -AppVersion 2.1.1 -PackageVersion 2.1.1 -Arch amd64
 ```
 
 Linux 用 `desktop/packaging/linux/install.sh` 与 `desktop/cmd/packlinux` 生成
-tar.gz / deb / rpm；macOS 用 `desktop/packaging/macos/build-pkg.sh` 生成 pkg / dmg。
-CI 的 `release-desktop.yml` 会在 Release 发布后统一构建 Windows（amd64 / arm64）、
-Linux（amd64 / arm64）与 macOS arm64，并合并为 `BetterHRBUST-<版本>-desktop-all.zip`。
-也可以在 Actions 中手动运行该工作流并把 tag 留空：只生成可下载的
-`BetterHRBUST-desktop-all` Actions 产物，不会创建或修改任何 Release。
+tar.gz / deb / rpm；macOS 用 `desktop/packaging/macos/build-pkg.sh`（或 `make release-bundle`）
+生成 `.app.zip` / `.dmg` / `.pkg`。详细步骤见 [`desktop/README.md`](./desktop/README.md)。
+CI 的 `build-desktop-native.yml` 会构建 Windows（amd64 / arm64）、
+Linux（amd64 / arm64）与 macOS arm64，并合并为 `BetterHRBUST-<版本>-desktop-all.zip`
+Actions 产物；也可在 Actions 中手动 `workflow_dispatch`。
 
 安装版与便携版都附带命令行程序（安装时自动写入用户 PATH），数据与图形界面同源：
 
@@ -369,21 +374,21 @@ cd admin && npm run build   # 产物：admin/dist
 
 | 平台 | 文件名 | 生成方式 |
 | --- | --- | --- |
-| 桌面端全平台包 | `BetterHRBUST-<version>-desktop-all.zip` | `release-desktop.yml`（含 Windows / Linux / macOS 全部产物） |
+| 桌面端全平台包 | `BetterHRBUST-<version>-desktop-all.zip` | `build-desktop-native.yml`（含 Windows / Linux / macOS 全部产物） |
 | Windows amd64 安装版 | `BetterHRBUST-<version>-windows-setup.exe` | `build-installer.ps1 -Arch amd64` |
 | Windows amd64 便携版 | `BetterHRBUST-<version>-windows-portable.zip` | 同上（安装包同目录三个 exe 压缩） |
 | Windows arm64 安装版 | `BetterHRBUST-<version>-windows-arm64-setup.exe` | `build-installer.ps1 -Arch arm64` |
 | Windows arm64 便携版 | `BetterHRBUST-<version>-windows-arm64-portable.zip` | 同上 |
-| Linux（Debian / Ubuntu） | `BetterHRBUST-<version>-linux-amd64.deb` / `-linux-arm64.deb` | `release-desktop.yml` |
+| Linux（Debian / Ubuntu） | `BetterHRBUST-<version>-linux-amd64.deb` / `-linux-arm64.deb` | `build-desktop-native.yml` |
 | Linux（RHEL / Fedora / openSUSE） | `BetterHRBUST-<version>-linux-x86_64.rpm` / `-linux-aarch64.rpm` | 同上 |
-| macOS（Apple Silicon） | `BetterHRBUST-<version>-macos-arm64.pkg` / `.dmg` / `.app.zip` | `packaging/macos/build-pkg.sh` |
+| macOS（Apple Silicon） | `BetterHRBUST-<version>-macos-arm64.pkg` / `.dmg` / `.app.zip` | `packaging/macos/build-pkg.sh` / `make release-bundle` |
 | Android | `BetterHRBUST-<version>-android.apk` | `./gradlew :app:assembleRelease`（构建脚本自动命名，见 `app/build.gradle.kts`） |
 
 **发布流程**：
 
-1. 桌面端可在 Actions 的 `release-desktop.yml` 运行记录中下载各平台产物；Android 从 Actions 的 `BetterHRBUST-Android` 下载 CI 已签名、已按 `BetterHRBUST-<version>-android.apk` 命名的 APK；
+1. 桌面端可在 Actions 的 `build-desktop-native.yml` 运行记录中下载各平台产物；Android 从 Actions 的 `BetterHRBUST-Android` 下载 CI 已签名、已按 `BetterHRBUST-<version>-android.apk` 命名的 APK；
 2. 打 tag `v<version>`（如 `v2.1.0`）并创建 Release，标题建议 `BetterHRBUST v<version>`，正文填写更新日志；
-3. 桌面端产物由 `release-desktop.yml` 在 Release 发布后自动上传（`workflow_dispatch` 可补传）；Android 产物手动上传；
+3. 桌面端产物由 `build-desktop-native.yml` 生成 Actions Artifact（`workflow_dispatch` 可手动跑），按需上传到该次 Release；Android 产物手动上传；
 4. 把 README 顶部「快捷下载」徽章与 `landing/src/links.js` 中的版本号同步替换为新版本。
 
 > [!TIP]

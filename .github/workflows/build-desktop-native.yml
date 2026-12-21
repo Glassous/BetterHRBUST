@@ -1,10 +1,11 @@
 name: Build Desktop (Native Go)
 
-# 纯 Go 原生桌面端（Zero WebView · 零 CGO）Windows / Linux 整合打包：
+# 纯 Go 原生桌面端（Zero WebView · 零 CGO）Windows / Linux / macOS 整合打包：
 #   version job       → 解析版本号 + 无本地 replace 校验
 #   build-windows job → amd64 / arm64 安装包（setup.exe）与便携包（portable.zip）
 #   build-linux job   → amd64 / arm64 deb 与 x86_64 / aarch64 rpm
-#   package job       → 汇总 8 个单平台产物与 BetterHRBUST-<版本>-desktop-all.zip（共 9 个文件）并上传 Actions Artifact
+#   build-macos job   → arm64 .app.zip / .dmg / .pkg（ad-hoc 签名，未公证）
+#   package job       → 汇总 11 个单平台产物与 BetterHRBUST-<版本>-desktop-all.zip（共 12 个文件）并上传 Actions Artifact
 
 on:
   push:
@@ -190,16 +191,84 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-macos:
+    name: 打包 macOS (${{ matrix.arch }})
+    needs: check
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            desktop/go.sum
+            tui/go.sum
+
+      - name: 构建 macOS .app、DMG 与可选组件 PKG（ad-hoc 签名）
+        working-directory: desktop
+        env:
+          CGO_ENABLED: '0'
+          ARCH: ${{ matrix.arch }}
+          APP_VERSION: ${{ needs.check.outputs.app_version }}
+          PACKAGE_VERSION: ${{ needs.check.outputs.package_version }}
+        run: |
+          set -euo pipefail
+          export MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=${APP_VERSION}"
+
+          go tool mygo build -platform "darwin/${ARCH}" -sign "-" -skip-notarize -skip-dmg -version "${PACKAGE_VERSION}"
+
+          src="dist/darwin-${ARCH}"
+          app_bundle="${src}/BetterHRBUST.app"
+          test -d "$app_bundle"
+          plutil -p "${app_bundle}/Contents/Info.plist" | grep -q 'betterhrbust'
+
+          (
+            cd ../tui
+            tui_ldflags="-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=${APP_VERSION}"
+            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTCLI" ./cmd/betterhrbust-cli
+            GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "$tui_ldflags" -o "../desktop/${src}/BetterHRBUSTTUI" ./cmd/betterhrbust-tui
+          )
+
+          rm -rf release-out
+          mkdir -p release-out
+          ./packaging/macos/build-pkg.sh \
+            "$app_bundle" \
+            "${src}/BetterHRBUSTCLI" \
+            "${src}/BetterHRBUSTTUI" \
+            "${APP_VERSION}" \
+            "${PACKAGE_VERSION}" \
+            "${ARCH}" \
+            "release-out"
+
+          test -s "release-out/BetterHRBUST-${PACKAGE_VERSION}-macos-${ARCH}.pkg"
+          test -s "release-out/BetterHRBUST-${PACKAGE_VERSION}-macos-${ARCH}.app.zip"
+          test -s "release-out/BetterHRBUST-${PACKAGE_VERSION}-macos-${ARCH}.dmg"
+          ls -lh release-out/
+
+      - name: 上传 macOS 产物
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-macos-${{ matrix.arch }}
+          path: desktop/release-out/*
+          if-no-files-found: error
+          retention-days: 7
+
   package:
     name: 汇总 desktop-all.zip 并上传
-    needs: [check, build-windows, build-linux]
+    needs: [check, build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PACKAGE_VERSION: ${{ needs.check.outputs.package_version }}
     steps:
-      - name: 汇总 Windows + Linux 产物（平铺无子目录，共 1 + 4×2 = 9 个文件）
+      - name: 汇总 Windows + Linux + macOS 产物（平铺无子目录，共 1 + 11 = 12 个文件）
         run: |
           set -euo pipefail
           rm -rf staging release-assets
@@ -215,6 +284,9 @@ jobs:
             "BetterHRBUST-${PACKAGE_VERSION}-linux-arm64.deb"
             "BetterHRBUST-${PACKAGE_VERSION}-linux-x86_64.rpm"
             "BetterHRBUST-${PACKAGE_VERSION}-linux-aarch64.rpm"
+            "BetterHRBUST-${PACKAGE_VERSION}-macos-arm64.pkg"
+            "BetterHRBUST-${PACKAGE_VERSION}-macos-arm64.dmg"
+            "BetterHRBUST-${PACKAGE_VERSION}-macos-arm64.app.zip"
           )
 
           for f in "${expected[@]}"; do
@@ -227,13 +299,13 @@ jobs:
             cp "$src_file" "release-assets/$f"
           done
 
-          # 全平台整合包：直接平铺上述 8 个文件，无子文件夹、无安装说明，Windows 便携版保持 .zip
+          # 全平台整合包：直接平铺上述 11 个文件，无子文件夹、无安装说明，Windows 便携版保持 .zip
           (cd release-assets && zip -r -q -X "../BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" *)
           mv "BetterHRBUST-${PACKAGE_VERSION}-desktop-all.zip" release-assets/
 
           file_count="$(find release-assets -maxdepth 1 -type f | wc -l)"
-          if [ "$file_count" -ne 9 ]; then
-            echo "::error::期望 9 个产物（1 个整合包 + 8 个单平台包），实际 ${file_count} 个"
+          if [ "$file_count" -ne 12 ]; then
+            echo "::error::期望 12 个产物（1 个整合包 + 11 个单平台包），实际 ${file_count} 个"
             ls -la release-assets/
             exit 1
           fi
