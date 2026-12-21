@@ -7,6 +7,7 @@ import {
   DESKTOP_ALL,
   LINUX_DEB,
   LINUX_RPM,
+  MACOS_PKG,
   RELEASES,
   USERSCRIPT,
   WINDOWS_PORTABLE,
@@ -60,8 +61,11 @@ const platforms = [
     name: 'Mac 版',
     logo: '/Apple_logo.svg',
     logoClass: 'h-16 w-auto',
-    desc: 'macOS 原生客户端，正在开发中',
-    links: [{ label: '敬请期待', soon: true }]
+    desc: 'Apple Silicon 原生客户端，与 Windows / Linux 同源',
+    links: [
+      { label: '下载 pkg', href: MACOS_PKG, primary: true },
+      { label: '含 macOS 整合包', href: DESKTOP_ALL, primary: false }
+    ]
   },
   {
     name: 'App Store',
