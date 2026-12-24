@@ -359,7 +359,8 @@ func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorSche
 
 func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary query.SummaryData, interactive bool) {
 	cs := th.Colors
-	if len(summary.UpcomingExams) == 0 {
+	upcoming := upcomingExamItems(summary.UpcomingExams, s.Clock)
+	if len(upcoming) == 0 {
 		theme.TonalSurfaceCard(c.Key("dash-exams-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
@@ -396,7 +397,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 		return
 	}
 
-	first := summary.UpcomingExams[0]
+	first := upcoming[0]
 	days, ok := examDaysUntil(first.Exam.Time, s.Clock.Today)
 	if !ok && first.Status == "今日考试" {
 		days, ok = 0, true
@@ -404,7 +405,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 	urgent := ok && days >= 0 && days <= 3
 	bg, fg := cs.TertiaryContainer, cs.OnTertiaryContainer
 	pillBg, pillFg := cs.OnTertiaryContainer.Alpha(0.12), cs.OnTertiaryContainer
-	pillText := fmt.Sprintf("共 %d 场", len(summary.UpcomingExams))
+	pillText := fmt.Sprintf("共 %d 场", len(upcoming))
 	if urgent {
 		bg, fg = cs.ErrorContainer, cs.OnErrorContainer
 		pillBg, pillFg = cs.Error, cs.OnError
