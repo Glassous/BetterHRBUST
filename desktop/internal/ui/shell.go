@@ -9,7 +9,6 @@ import (
 	"github.com/imicola/mygo-md3e/symbols"
 	"github.com/imicola/mygo-md3e/tokens"
 
-	"github.com/Glassous/BetterHRBUST/core/update"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
@@ -542,7 +541,7 @@ func buildGlobalUpdateDialog(c *ui.Context, s *app.State) {
 			Label: "前往下载",
 			OnClick: func() {
 				// 特例：更新下载页改由系统默认浏览器打开，避免在应用内窗口下载安装包时受限。
-				s.OpenInSystemBrowser(nonEmptyText(release.ReleaseURL, update.ReleasesPage))
+				s.OpenInSystemBrowser(release.DownloadTarget())
 			},
 		},
 	})

@@ -18,6 +18,7 @@ import {
   WINDOWS_PORTABLE,
   WINDOWS_SETUP
 } from './links.js'
+import { fetchLatestReleaseInfo } from './release-service.js'
 
 gsap.registerPlugin(ScrollTrigger, Flip)
 
@@ -41,6 +42,7 @@ let isClosingLightbox = false
 
 const dark = ref(false)
 const release = ref(null)
+const releaseSource = ref('fallback')
 const activeSection = ref('overview')
 const showToc = ref(false)
 const tocOpen = ref(false)
@@ -265,14 +267,15 @@ const faqs = [
 function resolveAssetUrl(pattern, fallback) {
   const matched = release.value?.assets?.find((item) => pattern.test(item.name))
   if (matched?.browser_download_url) return matched.browser_download_url
-  if (!release.value) return `${RELEASES}/latest`
-  return fallback
+  if (!release.value) return fallback
+  // 已拿到最新版本但该附件未在列表中：回退到该版本的 Release 页面，避免链接 404
+  return release.value.html_url || fallback
 }
 
 function downloadPrimary(platform) {
   if (platform.key === 'userscript') return USERSCRIPT
   if (platform.isRepoDoc) return platform.fallbackHref
-  return resolveAssetUrl(platform.pattern, `${RELEASES}/latest`)
+  return resolveAssetUrl(platform.pattern, platform.fallbackHref || `${RELEASES}/latest`)
 }
 
 function downloadSub(link) {
@@ -446,12 +449,13 @@ onMounted(async () => {
     document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   } catch {}
   try {
-    const response = await fetch('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', {
-      signal: AbortSignal.timeout(8000)
-    })
-    if (response.ok) release.value = await response.json()
+    const result = await fetchLatestReleaseInfo()
+    if (result?.release) {
+      release.value = result.release
+      releaseSource.value = result.source
+    }
   } catch {
-    /* API 不可用时保留发行页入口。 */
+    /* 中转与 GitHub API 均不可用时保留基于真实 tag 的兜底下载链接，页面不白屏。 */
   }
 })
 
@@ -970,7 +974,7 @@ onUnmounted(() => {
     <section id="downloads" class="download-section section-container">
       <span class="eyebrow">从这里开始</span>
       <h2>选一个你习惯的方式。</h2>
-      <p class="section-subtitle">{{ version }} · 下载来自原仓库的正式发行版</p>
+      <p class="section-subtitle">{{ version }} · {{ releaseSource === 'mirror' ? '经国内加速通道分发，源站为 GitHub Release' : '下载来自原仓库的正式发行版' }}</p>
 
       <div class="download-grid">
         <article v-for="platform in platforms" :key="platform.key" class="download-card">

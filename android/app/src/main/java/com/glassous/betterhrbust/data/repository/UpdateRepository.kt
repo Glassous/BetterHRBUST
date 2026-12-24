@@ -4,6 +4,7 @@ import android.util.Log
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.GitHubRelease
 import com.glassous.betterhrbust.core.model.UpdateState
+import com.glassous.betterhrbust.core.util.MirrorReleaseParser
 import com.glassous.betterhrbust.core.util.VersionComparator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,36 +22,49 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * 版本更新检测仓库（数据源：GitHub Release）
+ * 版本更新检测仓库（数据源：自建版本中转优先，失败回退 GitHub Release）
  *
- * 与桌面端 `web/src/services/update.js` 完全同口径：
- * - 请求 `GET https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest`；
+ * - 优先请求自建中转接口 `https://bthadmin.vodyanitsa.top/api/release/latest`，国内网络无需直连 GitHub API 即可查更新；
+ *   中转失败、超时或响应无效时自动回退 `https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest`；
+ * - 发现新版本时下载入口指向 Android APK 附件直链（COS 优先、GitHub 兜底），仍跳浏览器下载，不做应用内下载安装；
  * - 仓库尚无任何 Release 时返回 404，属正常状态：按「暂无更新」处理，不报错；
  * - 版本比较走 [VersionComparator]（剥离 v / android-v 等前缀后按段数值比较）；
- * - 检测结果以 [UpdateState] 暴露，UI 侧只做展示与跳转，不做应用内下载安装。
+ * - 检测结果以 [UpdateState] 暴露，UI 侧只做展示与跳转。
  *
- * 节流：启动时的静默检测按天节流（见 [checkIfNeeded]），把请求量压到日均 ≤1 次，
- * 远低于 GitHub 未认证 API 的 60 次/小时限流。
+ * 节流：启动时的静默检测按天节流（见 [checkIfNeeded]），把请求量压到日均 ≤1 次。
  *
  * 使用独立的 OkHttpClient：不携带教务 Cookie / Referer，避免污染教务会话链路。
  */
 class UpdateRepository(
     /** 当前应用版本（versionName，由 Application 从 PackageManager 读取） */
     val currentVersion: String,
-    private val prefs: UserPreferencesManager
+    private val prefs: UserPreferencesManager,
+    private val mirrorApiUrl: String = MIRROR_API,
+    private val githubApiUrl: String = RELEASE_API,
+    okHttpClient: OkHttpClient? = null
 ) {
     companion object {
         private const val TAG = "UpdateRepository"
         private const val RELEASE_API =
             "https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest"
+        const val MIRROR_API = "https://bthadmin.vodyanitsa.top/api/release/latest"
         const val RELEASES_PAGE = "https://github.com/Glassous/BetterHRBUST/releases"
         private const val USE_MOCK_UPDATE_FOR_TEST = false
     }
 
-    private val client = OkHttpClient.Builder()
+    private val client = okHttpClient ?: OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+
+    /** 中转探测使用更短的超时，国内网络不通或中转故障时快速回退 GitHub。 */
+    private val mirrorClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -160,7 +174,7 @@ class UpdateRepository(
         }
     }
 
-    /** 请求 GitHub 最新 Release；仓库暂无 Release（404）或 tag 无法解析出版本号时返回 null */
+    /** 优先请求自建中转接口，失败或超时回退 GitHub；仓库暂无 Release（404）时返回 null */
     private suspend fun fetchLatestRelease(): ReleasePayload? = withContext(Dispatchers.IO) {
         if (USE_MOCK_UPDATE_FOR_TEST) {
             return@withContext ReleasePayload(
@@ -170,15 +184,50 @@ class UpdateRepository(
                 publishedDate = "2026-12-04"
             )
         }
+
+        if (mirrorApiUrl.isNotBlank()) {
+            try {
+                fetchFromMirror()?.let { return@withContext it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "中转接口不可用，回退 GitHub 直连", e)
+            }
+        }
+
+        fetchFromGitHub()
+    }
+
+    private fun fetchFromMirror(): ReleasePayload? {
         val request = Request.Builder()
-            .url(RELEASE_API)
+            .url(mirrorApiUrl)
+            .header("Accept", "application/json")
+            .header("User-Agent", "BetterHRBUST-Android/$currentVersion")
+            .build()
+
+        mirrorClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("中转接口返回 ${response.code}")
+            val parsed = MirrorReleaseParser.parseMirror(response.body?.string().orEmpty(), RELEASES_PAGE)
+                ?: throw IOException("中转接口响应缺少有效版本数据")
+            return ReleasePayload(
+                version = parsed.version,
+                notes = parsed.notes,
+                releaseUrl = parsed.downloadUrl,
+                publishedDate = parsed.publishedDate
+            )
+        }
+    }
+
+    private fun fetchFromGitHub(): ReleasePayload? {
+        val request = Request.Builder()
+            .url(githubApiUrl)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "BetterHRBUST-Android/$currentVersion")
             .build()
 
         client.newCall(request).execute().use { response ->
-            if (response.code == 404) return@withContext null
+            if (response.code == 404) return null
             if (response.code == 403 || response.code == 429) {
                 throw IOException("请求过于频繁，请稍后再试")
             }
@@ -187,21 +236,15 @@ class UpdateRepository(
             }
 
             val payload = response.body?.string().orEmpty()
-            if (payload.isBlank()) return@withContext null
+            if (payload.isBlank()) return null
 
             val release = json.decodeFromString<GitHubRelease>(payload)
-            if (release.draft) return@withContext null
-
-            val version = VersionComparator.normalize(
-                release.tagName.ifBlank { release.name }
-            )
-            if (version.isEmpty()) return@withContext null
-
-            ReleasePayload(
-                version = version,
-                notes = release.body.trim(),
-                releaseUrl = release.htmlUrl.ifBlank { RELEASES_PAGE },
-                publishedDate = release.publishedAt.take(10)
+            val parsed = MirrorReleaseParser.fromGitHub(release, RELEASES_PAGE) ?: return null
+            return ReleasePayload(
+                version = parsed.version,
+                notes = parsed.notes,
+                releaseUrl = parsed.downloadUrl,
+                publishedDate = parsed.publishedDate
             )
         }
     }

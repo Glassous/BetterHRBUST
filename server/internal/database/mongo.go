@@ -47,9 +47,16 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 	}
 
 	admins := db.Collection(model.AdminCollection)
-	_, err := admins.Indexes().CreateOne(ctx, mongo.IndexModel{
+	if _, err := admins.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "username", Value: 1}},
 		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return err
+	}
+
+	releases := db.Collection(model.ReleaseCollection)
+	_, err := releases.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "publishedAt", Value: -1}},
 	})
 	return err
 }

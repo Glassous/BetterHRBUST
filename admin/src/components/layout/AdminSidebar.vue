@@ -172,7 +172,10 @@ const navGroups = computed(() => [
   },
   {
     title: '系统',
-    items: [{ id: 'oauth', label: 'OAuth 可信来源', icon: 'lock' }]
+    items: [
+      { id: 'oauth', label: 'OAuth 可信来源', icon: 'lock' },
+      { id: 'release', label: '版本与 COS 转存', icon: 'refresh' }
+    ]
   },
   {
     title: '账号',

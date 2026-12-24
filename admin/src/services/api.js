@@ -112,7 +112,11 @@ export const adminApi = {
 
   getTrustedOrigins: () => request('/admin/oauth/trusted-origins'),
   updateTrustedOrigins: origins =>
-    request('/admin/oauth/trusted-origins', { method: 'PUT', body: { origins } })
+    request('/admin/oauth/trusted-origins', { method: 'PUT', body: { origins } }),
+
+  getReleaseSyncStatus: () => request('/admin/release-sync'),
+  syncReleaseNow: (force = false) =>
+    request('/admin/release-sync/sync', { method: 'POST', body: { force } })
 };
 
 function buildQuery(params = {}) {

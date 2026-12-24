@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/feedback"
-	"github.com/Glassous/BetterHRBUST/core/update"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
@@ -375,7 +374,7 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 								Size:         tokens.SizeXS,
 								TrailingIcon: symbols.OpenInNew.Draw,
 							}).Clicked() {
-								s.OpenExternal(nonEmptyText(release.ReleaseURL, update.ReleasesPage))
+								s.OpenExternal(release.DownloadTarget())
 							}
 						})
 				} else {

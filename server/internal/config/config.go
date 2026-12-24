@@ -96,6 +96,30 @@ type Config struct {
 	// NotifyEnabled 单独控制是否发送提醒，便于保留收件配置的前提下临时关闭。
 	NotifyEnabled bool
 
+	// ---------- 「版本信息中转与 COS 附件转存」配置 ----------
+	// ReleaseRepo GitHub 仓库标识（owner/repo），默认 Glassous/BetterHRBUST。
+	ReleaseRepo string
+	// ReleaseGitHubToken 可选 GitHub Token，用于提高 releases/latest 拉取限额与附件下载稳定性；
+	// 只存于服务端环境变量，绝不写入日志、接口响应或前端代码。
+	ReleaseGitHubToken string
+	// ReleaseWebhookSecret GitHub release webhook 的 HMAC-SHA256 密钥；为空时 webhook 接口拒绝请求。
+	ReleaseWebhookSecret string
+	// ReleasePollMinutes 定时轮询对账间隔（分钟），默认 12。
+	ReleasePollMinutes int
+	// ReleaseKeepVersions COS 旧版本保留数量（含最新版），默认 2（最新版 + 上一版）。
+	ReleaseKeepVersions int
+	// COSRegion / COSBucket / COSSecretID / COSSecretKey 任一为空白表示未启用 COS 转存，
+	// 版本中转接口仍正常工作（附件返回 GitHub 直链）。
+	COSRegion    string
+	COSBucket    string
+	COSSecretID  string
+	COSSecretKey string
+	// COSPrefix 对象键前缀，默认 releases/。
+	COSPrefix string
+	// COSPublicBaseURL 可选的公开访问域名（CDN 加速域名或自定义域名，如 https://dl.example.com）；
+	// 留空时按 <bucket>.cos.<region>.myqcloud.com 拼接直链。
+	COSPublicBaseURL string
+
 	// Warnings 收集启动期的降级提示，由调用方决定是否输出（命令行工具可静默忽略）。
 	Warnings []string
 }
@@ -135,6 +159,25 @@ func Load() Config {
 
 		NotifyEmail:   normalizeMailbox(os.Getenv("FEEDBACK_NOTIFY_EMAIL")),
 		NotifyEnabled: envBool("FEEDBACK_NOTIFY_ENABLED", true),
+
+		ReleaseRepo:          envString("RELEASE_GITHUB_REPO", "Glassous/BetterHRBUST"),
+		ReleaseGitHubToken:   envString("RELEASE_GITHUB_TOKEN", envString("GITHUB_TOKEN", "")),
+		ReleaseWebhookSecret: envString("GITHUB_WEBHOOK_SECRET", ""),
+		ReleasePollMinutes:   int(envInt("RELEASE_POLL_INTERVAL_MINUTES", 12)),
+		ReleaseKeepVersions:  int(envInt("RELEASE_KEEP_VERSIONS", 2)),
+		COSRegion:            envString("COS_REGION", ""),
+		COSBucket:            envString("COS_BUCKET", ""),
+		COSSecretID:          envString("COS_SECRET_ID", ""),
+		COSSecretKey:         envString("COS_SECRET_KEY", ""),
+		COSPrefix:            normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
+		COSPublicBaseURL:     strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
+	}
+
+	if cfg.ReleasePollMinutes < 5 || cfg.ReleasePollMinutes > 60 {
+		cfg.ReleasePollMinutes = 12
+	}
+	if cfg.ReleaseKeepVersions < 1 {
+		cfg.ReleaseKeepVersions = 2
 	}
 
 	if cfg.JWTSecret == "" {
@@ -162,7 +205,26 @@ func Load() Config {
 	} else if !cfg.NotifyEnabled {
 		cfg.Warnings = append(cfg.Warnings, "FEEDBACK_NOTIFY_ENABLED=false，新反馈提醒已关闭")
 	}
+	if !cfg.COSConfigured() {
+		cfg.Warnings = append(cfg.Warnings, "未完整配置 COS_REGION / COS_BUCKET / COS_SECRET_ID / COS_SECRET_KEY，版本中转仍可用，附件将返回 GitHub 直链")
+	}
+	if cfg.ReleaseWebhookSecret == "" {
+		cfg.Warnings = append(cfg.Warnings, "未配置 GITHUB_WEBHOOK_SECRET，release webhook 接口将拒绝请求（定时轮询与手动同步不受影响）")
+	}
 	return cfg
+}
+
+// COSConfigured 判断 COS 转存所需参数是否齐全。
+func (c Config) COSConfigured() bool {
+	return c.COSRegion != "" && c.COSBucket != "" && c.COSSecretID != "" && c.COSSecretKey != ""
+}
+
+func normalizeCOSPrefix(raw string) string {
+	cleaned := strings.Trim(strings.TrimSpace(raw), "/")
+	if cleaned == "" || strings.Contains(cleaned, "..") {
+		return "releases/"
+	}
+	return cleaned + "/"
 }
 
 // parseReplyTemplates 解析 REPLY_TEMPLATES：多条文案用 || 分隔，每条为「按钮文案::正文」；

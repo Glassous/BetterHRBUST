@@ -58,3 +58,72 @@ func TestFetchLatestReleaseAndCheckUpdate(t *testing.T) {
 		t.Fatalf("expected rate limit error, got %v", err)
 	}
 }
+
+func TestMirrorPreferredAndFallsBackToGitHub(t *testing.T) {
+	var hitMirror, hitGitHub int
+	mirrorSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitMirror++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"message":"ok","data":{
+			"tagName":"v2.9.0","version":"2.9.0","name":"BetterHRBUST v2.9.0","notes":"中转说明",
+			"releaseUrl":"https://github.com/Glassous/BetterHRBUST/releases/tag/v2.9.0","publishedAt":"2026-12-24T08:00:00Z","stale":false,
+			"assets":[
+				{"name":"BetterHRBUST-2.9.0-windows-setup.exe","downloadUrl":"https://cdn.example.com/releases/v2.9.0/win.exe"},
+				{"name":"BetterHRBUST-2.9.0-android.apk","downloadUrl":"https://cdn.example.com/releases/v2.9.0/a.apk"},
+				{"name":"BetterHRBUST-2.9.0-linux-amd64.deb","downloadUrl":"https://cdn.example.com/releases/v2.9.0/l.deb"}
+			]
+		}}`))
+	}))
+	defer mirrorSrv.Close()
+
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitGitHub++
+		_, _ = w.Write([]byte(`{"tag_name":"v2.9.0","html_url":"https://github.com/Glassous/BetterHRBUST/releases/tag/v2.9.0"}`))
+	}))
+	defer ghSrv.Close()
+
+	// 1. 中转可用：只请求中转
+	c := NewClient(ghSrv.URL)
+	c.MirrorURL = mirrorSrv.URL
+	c.HTTP = mirrorSrv.Client()
+	res, err := c.CheckUpdate(context.Background(), "2.8.0")
+	if err != nil || !res.HasUpdate || res.Release == nil {
+		t.Fatalf("中转优先检测失败: %+v err=%v", res, err)
+	}
+	if hitMirror != 1 || hitGitHub != 0 {
+		t.Fatalf("中转可用时不应请求 GitHub：mirror=%d github=%d", hitMirror, hitGitHub)
+	}
+	if got := SelectPlatformDownloadURL(res.Release.Assets, "android", "arm64"); got != "https://cdn.example.com/releases/v2.9.0/a.apk" {
+		t.Fatalf("Android 附件选择错误: %s", got)
+	}
+	if got := SelectPlatformDownloadURL(res.Release.Assets, "windows", "amd64"); got != "https://cdn.example.com/releases/v2.9.0/win.exe" {
+		t.Fatalf("Windows 附件选择错误: %s", got)
+	}
+	if res.Release.DownloadTarget() != res.Release.DownloadURL && res.Release.DownloadURL == "" {
+		t.Fatal("DownloadTarget 回退异常")
+	}
+
+	// 2. 中转返回 503：自动回退 GitHub 直连
+	hitMirror, hitGitHub = 0, 0
+	brokenMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitMirror++
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer brokenMirror.Close()
+	c2 := NewClient(ghSrv.URL)
+	c2.MirrorURL = brokenMirror.URL
+	c2.HTTP = brokenMirror.Client()
+	res2, err := c2.FetchLatestRelease(context.Background())
+	if err != nil || res2 == nil || res2.Version != "2.9.0" {
+		t.Fatalf("回退 GitHub 失败: %+v err=%v", res2, err)
+	}
+	if hitMirror != 1 || hitGitHub != 1 {
+		t.Fatalf("中转失败应回退一次 GitHub：mirror=%d github=%d", hitMirror, hitGitHub)
+	}
+
+	// 3. DownloadTarget 无直链时回退 ReleaseURL
+	empty := &ReleaseInfo{ReleaseURL: "https://example.com/page"}
+	if empty.DownloadTarget() != "https://example.com/page" {
+		t.Fatalf("DownloadTarget = %s", empty.DownloadTarget())
+	}
+}

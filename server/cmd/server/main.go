@@ -83,21 +83,43 @@ func main() {
 	adminService := service.NewAdminService(adminRepo, cfg.JWTSecret, cfg.JWTTTL)
 	oauthSettingsService := service.NewOAuthSettingsService(settingsRepo)
 
+	// 版本中转与 COS 转存：COS 未配置时仍提供版本中转（返回 GitHub 直链）
+	var releaseCOS service.ReleaseCOS
+	if cfg.COSConfigured() {
+		if c, err := service.NewTencentCOS(cfg.COSRegion, cfg.COSBucket, cfg.COSSecretID, cfg.COSSecretKey, cfg.COSPublicBaseURL); err != nil {
+			log.Printf("初始化腾讯云 COS 客户端失败，附件转存降级为 GitHub 直链: %v", err)
+		} else {
+			releaseCOS = c
+		}
+	}
+	releaseService := service.NewReleaseService(service.ReleaseServiceConfig{
+		Repo:          cfg.ReleaseRepo,
+		GitHubToken:   cfg.ReleaseGitHubToken,
+		WebhookSecret: cfg.ReleaseWebhookSecret,
+		PollInterval:  time.Duration(cfg.ReleasePollMinutes) * time.Minute,
+		KeepVersions:  cfg.ReleaseKeepVersions,
+		COSPrefix:     cfg.COSPrefix,
+	}, repository.NewReleaseRepository(db), releaseCOS)
+
 	limiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.FeedbackRules...)
 	loginLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.LoginRules...)
+	releaseLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.ReleaseRules...)
 	if !cfg.RateLimit {
 		limiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
 		loginLimiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
+		releaseLimiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
 	}
 
 	engine := router.New(router.Deps{
-		Config:        cfg,
-		Feedback:      feedbackService,
-		Admins:        adminService,
-		OAuthSettings: oauthSettingsService,
-		AdminRepo:     adminRepo,
-		Limiter:       limiter,
-		LoginLimiter:  loginLimiter,
+		Config:         cfg,
+		Feedback:       feedbackService,
+		Admins:         adminService,
+		OAuthSettings:  oauthSettingsService,
+		Release:        releaseService,
+		AdminRepo:      adminRepo,
+		Limiter:        limiter,
+		LoginLimiter:   loginLimiter,
+		ReleaseLimiter: releaseLimiter,
 		HealthCheck: func(ctx context.Context) error {
 			return mongoClient.Ping(ctx, nil)
 		},
@@ -114,6 +136,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	releaseService.Start(ctx)
+	defer releaseService.Close()
 
 	go func() {
 		log.Printf("服务已启动，监听 :%s（限流: %v，数据库: %s，邮件回复: %v，新反馈提醒: %v）",

@@ -30,17 +30,23 @@ var (
 	LoginRules = []middleware.RateLimitRule{
 		{Limit: 10, Window: 15 * time.Minute},
 	}
+	// ReleaseRules 版本信息中转公开查询限流：每分钟 120 次（客户端已有按天节流）。
+	ReleaseRules = []middleware.RateLimitRule{
+		{Limit: 120, Window: time.Minute},
+	}
 )
 
 // Deps 路由依赖集合。
 type Deps struct {
-	Config        config.Config
-	Feedback      *service.FeedbackService
-	Admins        *service.AdminService
-	OAuthSettings *service.OAuthSettingsService
-	AdminRepo     *repository.AdminRepository
-	Limiter       *middleware.RateLimiter
-	LoginLimiter  *middleware.RateLimiter
+	Config         config.Config
+	Feedback       *service.FeedbackService
+	Admins         *service.AdminService
+	OAuthSettings  *service.OAuthSettingsService
+	Release        *service.ReleaseService
+	AdminRepo      *repository.AdminRepository
+	Limiter        *middleware.RateLimiter
+	LoginLimiter   *middleware.RateLimiter
+	ReleaseLimiter *middleware.RateLimiter
 	// HealthCheck 探活依赖，为空时 /api/healthz 仅返回进程存活。
 	HealthCheck func(ctx context.Context) error
 }
@@ -85,6 +91,16 @@ func New(deps Deps) *gin.Engine {
 	if oauthHandler != nil {
 		api.GET("/oauth/trusted-origins", oauthHandler.PublicListTrustedOrigins)
 	}
+	var releaseHandler *handler.ReleaseHandler
+	if deps.Release != nil {
+		releaseHandler = handler.NewReleaseHandler(deps.Release)
+		releaseLimiter := deps.ReleaseLimiter
+		if releaseLimiter == nil {
+			releaseLimiter = middleware.NewRateLimiter(nil, deps.Config.JWTSecret)
+		}
+		api.GET("/release/latest", releaseLimiter.Middleware("release-latest", nil), releaseHandler.Latest)
+		api.POST("/hooks/github-release", middleware.BodyLimit(handler.WebhookMaxBodyBytes), releaseHandler.GitHubWebhook)
+	}
 
 	// ---------------- 管理端接口 ----------------
 	adminGroup := api.Group("/admin")
@@ -108,6 +124,10 @@ func New(deps Deps) *gin.Engine {
 	if oauthHandler != nil {
 		authorized.GET("/oauth/trusted-origins", oauthHandler.AdminGetTrustedOrigins)
 		authorized.PUT("/oauth/trusted-origins", oauthHandler.AdminUpdateTrustedOrigins)
+	}
+	if releaseHandler != nil {
+		authorized.GET("/release-sync", releaseHandler.AdminStatus)
+		authorized.POST("/release-sync/sync", releaseHandler.AdminSync)
 	}
 
 	superOnly := authorized.Group("")

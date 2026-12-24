@@ -18,11 +18,44 @@ data class GitHubRelease(
     val assets: List<GitHubAsset> = emptyList()
 )
 
-/** Release 附件（更新检测当前只跳转 Release 页，保留资源信息供后续按平台跳直链） */
+/** Release 附件 */
 @Serializable
 data class GitHubAsset(
     val name: String = "",
-    @SerialName("browser_download_url") val browserDownloadUrl: String = ""
+    @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    val size: Long = 0,
+    val digest: String = ""
+)
+
+/** 自建版本中转接口统一响应外壳（data 字段结构与 PublicRelease 对应） */
+@Serializable
+data class MirrorReleaseEnvelope(
+    val code: Int = -1,
+    val message: String = "",
+    val data: MirrorReleaseData? = null
+)
+
+@Serializable
+data class MirrorReleaseData(
+    @SerialName("tagName") val tagName: String = "",
+    val version: String = "",
+    val name: String = "",
+    val notes: String = "",
+    val releaseUrl: String = "",
+    val publishedAt: String = "",
+    val stale: Boolean = false,
+    val assets: List<MirrorReleaseAsset> = emptyList()
+)
+
+@Serializable
+data class MirrorReleaseAsset(
+    val name: String = "",
+    val size: Long = 0,
+    val digest: String = "",
+    val downloadUrl: String = "",
+    val githubUrl: String = "",
+    val cosUrl: String = "",
+    val mirrored: Boolean = false
 )
 
 /**

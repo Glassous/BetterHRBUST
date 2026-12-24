@@ -344,6 +344,16 @@ docker compose exec server seed-admin -username admin -nickname 超级管理员
 > 容器内由 `docker-compose.yml` 的 `env_file` 注入。仅 `MONGO_URI`、`REDIS_ADDR`、
 > `PORT`、`TRUSTED_PROXIES` 会在容器内被 compose 覆盖为容器内网取值；
 > `JWT_SECRET`、SMTP 等其余配置对本地与容器完全一致，不再需要两处同步。
+>
+> **版本信息中转与附件转存 COS**（`.env` 完整注释见 `server/.env.example`）：
+> - `GITHUB_WEBHOOK_SECRET`：GitHub 仓库 Settings → Webhooks 添加 `https://bthadmin.vodyanitsa.top/api/hooks/github-release`
+>   （`application/json`，勾选 **Release** 事件），Secret 与该变量一致；HMAC-SHA256 校验失败或非本仓库事件会被拒绝。
+> - `COS_REGION` / `COS_BUCKET` / `COS_SECRET_ID` / `COS_SECRET_KEY`：建议使用 CAM 子账号，最小权限仅授予专用桶 `releases/*` 前缀的读写。
+>   桶设为公有读（或绑定 CDN 加速域名并用 `COS_PUBLIC_BASE_URL` 指定），客户端下载直连 COS，不经服务端中转，支持断点续传。
+> - `COS_PUBLIC_BASE_URL`：可选 CDN 域名；`RELEASE_POLL_INTERVAL_MINUTES`（默认 12 分钟）与 `RELEASE_KEEP_VERSIONS`（默认保留最新 2 版）可调。
+> - COS 未完整配置时版本中转接口 `GET /api/release/latest` 仍可用（返回 GitHub 直链）；GitHub 拉取失败时返回缓存并标记 `stale`。
+> - 运维提醒：COS 下行流量按量计费，上线后请在腾讯云控制台为该桶配置 CDN 缓存策略与**用量 / 费用告警**；
+>   生产 `.env` 修改后需重启服务端（1Panel systemd 部署执行 `systemctl restart betterhrbust-server`）。
 
 管理端可构建为静态产物后由任意静态服务器托管，并把 `/api` 反向代理到服务端
 （或在 `admin/.env.local` 中设置 `VITE_API_BASE` 指向服务端地址）：
@@ -356,8 +366,11 @@ cd admin && npm run build   # 产物：admin/dist
 
 ### 7. 发布 Release 与更新检测
 
-桌面端与 Android 端的更新检测均读取 GitHub 的 **latest Release**
-（`https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest`，请求按天节流）：
+桌面端与 Android 端的更新检测优先读取自建中转接口 `GET https://bthadmin.vodyanitsa.top/api/release/latest`
+（数据来自服务端缓存的 GitHub latest Release，附件链接已按 COS 转存状态逐个切换为 COS 或 GitHub 直链），
+中转失败或超时自动回退 `https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest`（请求按天节流与版本比较口径不变）。
+发现新版本后浏览器下载入口指向本平台附件直链（无匹配附件时回退 Release 页面）。landing 页面同样中转优先、GitHub 回退，
+双通道均不可用时使用 `landing/src/links.js` 中指向真实 tag 的兜底链接。
 
 | 端 | 更新检测入口 | 当前版本来源 |
 | --- | --- | --- |
@@ -384,7 +397,7 @@ cd admin && npm run build   # 产物：admin/dist
 1. 桌面端可在 Actions 的 `release-desktop.yml` 运行记录中下载各平台产物；Android 从 Actions 的 `BetterHRBUST-Android` 下载 CI 已签名、已按 `BetterHRBUST-<version>-android.apk` 命名的 APK；
 2. 打 tag `v<version>`（如 `v2.1.0`）并创建 Release，标题建议 `BetterHRBUST v<version>`，正文填写更新日志；
 3. 桌面端产物由 `release-desktop.yml` 在 Release 发布后自动上传（`workflow_dispatch` 可补传）；Android 产物手动上传；
-4. 把 README 顶部「快捷下载」徽章与 `landing/src/links.js` 中的版本号同步替换为新版本。
+4. 把 README 顶部「快捷下载」徽章与 `landing/src/links.js` 中的 `FALLBACK_RELEASE_TAG` / `FALLBACK_RELEASE_VERSION` 同步替换为新版本（仅作双通道均不可用时的兜底；正常展示与下载链接由服务端实时下发）。
 
 > [!TIP]
 > **tag 统一用 `v<version>`**：桌面端与 Android 共用同一个 Release（内含三份产物）。
@@ -610,6 +623,7 @@ BetterHRBUST 建立在众多开源项目之上。以下列出直接驱动各端�
 | [go-redis](https://github.com/redis/go-redis) | Redis 客户端与限流 | MIT |
 | [MongoDB Go Driver](https://github.com/mongodb/mongo-go-driver) | 反馈数据存储 | Apache-2.0 |
 | [golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto)（bcrypt） | 管理员口令哈希 | BSD-3-Clause |
+| [cos-go-sdk-v5](https://github.com/tencentyun/cos-go-sdk-v5) | 腾讯云 COS 附件上传 / 校验 / 清理 | MIT |
 
 ### 开源致谢
 
