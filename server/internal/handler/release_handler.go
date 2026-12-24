@@ -31,6 +31,11 @@ func NewReleaseHandler(svc *service.ReleaseService) *ReleaseHandler {
 // Latest GET /api/release/latest
 // 公开接口：不读取 Cookie、不收集学生信息，带 Cache-Control / ETag，失败时由服务层回退缓存并标 stale。
 func (h *ReleaseHandler) Latest(c *gin.Context) {
+	// 公开只读版本源（不读取 Cookie、无凭据），显式允许任意网站跨域读取，
+	// 确保独立域名部署的 landing（如 https://betterhrbust.kamisato.top）无需改 CORS_ORIGINS 也能接入。
+	c.Header("Access-Control-Allow-Origin", "*")
+	c.Header("Vary", "Origin")
+
 	doc, err := h.svc.PublicLatest(c.Request.Context())
 	if err != nil {
 		c.Header("Cache-Control", "no-store")

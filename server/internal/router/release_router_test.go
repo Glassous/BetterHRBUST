@@ -155,10 +155,14 @@ func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 		t.Fatalf("他仓库事件应返回 403，实际 %d", wOther.Code)
 	}
 
-	// 2. 公开版本中转接口 + ETag / 304 + 缓存头
+	// 2. 公开版本中转接口 + ETag / 304 + 缓存头 + 跨域放行（landing 独立域名直连）
 	reqPub := httptest.NewRequest(http.MethodGet, "/api/release/latest", nil)
+	reqPub.Header.Set("Origin", "https://betterhrbust.kamisato.top")
 	wPub := httptest.NewRecorder()
 	engine.ServeHTTP(wPub, reqPub)
+	if got := wPub.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("公开版本接口应允许跨域读取（ACAO=*），实际 %q", got)
+	}
 	if wPub.Code != http.StatusOK {
 		t.Fatalf("GET /api/release/latest 应返回 200，实际 %d body=%s", wPub.Code, wPub.Body.String())
 	}
