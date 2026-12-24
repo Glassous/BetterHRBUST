@@ -568,8 +568,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			!strings.Contains(strings.ToLower(ex.Exam.Location), kw) {
 			continue
 		}
-		days, hasDate := examDaysUntil(ex.Exam.Time, s.Clock.Today)
-		finished := ex.Status == "已结束" || (hasDate && days < 0)
+		finished := examIsFinished(ex.Exam.Time, ex.Status, s.Clock)
 		if s.Academic.ExamStatus == 1 && finished {
 			continue
 		}
@@ -631,7 +630,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			for i, item := range filtered {
 				itemCopy := item
 				days, hasDate := examDaysUntil(itemCopy.Exam.Time, s.Clock.Today)
-				isFinished := itemCopy.Status == "已结束" || (hasDate && days < 0)
+				isFinished := examIsFinished(itemCopy.Exam.Time, itemCopy.Status, s.Clock)
 				isUrgent := !isFinished && ((hasDate && days <= 3) || itemCopy.Status == "今日考试")
 
 				cardBg := cs.SurfaceContainer
