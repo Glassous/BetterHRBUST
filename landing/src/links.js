@@ -8,8 +8,8 @@ export const RELEASES = `${GITHUB_REPO}/releases`
 export const MIRROR_RELEASE_API = 'https://bthadmin.vodyanitsa.top/api/release/latest'
 export const GITHUB_RELEASE_API = 'https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest'
 
-export const FALLBACK_RELEASE_TAG = 'v2.1.0'
-export const FALLBACK_RELEASE_VERSION = '2.1.0'
+export const FALLBACK_RELEASE_TAG = 'v2.2.0'
+export const FALLBACK_RELEASE_VERSION = '2.2.0'
 
 export function buildReleaseAssetUrl(tag, assetName) {
   return `${RELEASES}/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`
@@ -32,6 +32,9 @@ export const LINUX_DEB = fallbackAsset('linux-amd64.deb')
 export const LINUX_RPM = fallbackAsset('linux-x86_64.rpm')
 export const LINUX_ARM64_DEB = fallbackAsset('linux-arm64.deb')
 export const LINUX_ARM64_RPM = fallbackAsset('linux-aarch64.rpm')
+export const MACOS_PKG = fallbackAsset('macos-arm64.pkg')
+export const MACOS_DMG = fallbackAsset('macos-arm64.dmg')
+export const MACOS_APP_ZIP = fallbackAsset('macos-arm64.app.zip')
 export const ANDROID_APK = fallbackAsset('android.apk')
 
 export const USERSCRIPT =

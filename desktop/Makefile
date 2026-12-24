@@ -32,21 +32,28 @@ bundle:
 	MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$(VERSION)" \
 		go tool mygo build -skip-installer -skip-dmg -version "$(VERSION)"
 
-## release-bundle: 打包含 CLI 与 TUI 的本机发布产物到 release-out/（当前支持 Linux）
+## release-bundle: 打包含 CLI 与 TUI 的本机发布产物到 release-out/（Linux / macOS）
 release-bundle:
 	@set -e; \
 	pkg_ver="$$(echo "$(VERSION)" | sed -E 's/^native-v?//; s/^v//')"; \
 	if ! echo "$$pkg_ver" | grep -qE '^[0-9]'; then pkg_ver="0.0.0-dev"; fi; \
 	MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=$(VERSION)" \
-		go tool mygo build -platform "$(TARGET_OS)/$(TARGET_ARC)" -version "$$pkg_ver"; \
+		go tool mygo build -platform "$(TARGET_OS)/$(TARGET_ARC)" -sign "-" -skip-notarize -skip-dmg -version "$$pkg_ver"; \
 	if [ "$(TARGET_OS)" = "linux" ]; then \
 		mkdir -p "dist/linux-$(TARGET_ARC)" release-out; \
 		(cd ../tui && GOOS=linux GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" ./cmd/betterhrbust-cli); \
 		cp "dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" "dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI"; \
 		go run ./cmd/packlinux -stage "dist/linux-$(TARGET_ARC)" -cli "dist/linux-$(TARGET_ARC)/BetterHRBUSTCLI" -tui "dist/linux-$(TARGET_ARC)/BetterHRBUSTTUI" -install-script packaging/linux/install.sh -version "$$pkg_ver" -arch "$(TARGET_ARC)" -out release-out; \
 		echo "Linux 整合产物位于 release-out/"; \
+	elif [ "$(TARGET_OS)" = "darwin" ]; then \
+		src="dist/darwin-$(TARGET_ARC)"; \
+		mkdir -p "$$src" release-out; \
+		(cd ../tui && GOOS=darwin GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/$$src/BetterHRBUSTCLI" ./cmd/betterhrbust-cli); \
+		(cd ../tui && GOOS=darwin GOARCH="$(TARGET_ARC)" go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=$(VERSION)" -o "../desktop/$$src/BetterHRBUSTTUI" ./cmd/betterhrbust-tui); \
+		./packaging/macos/build-pkg.sh "$$src/BetterHRBUST.app" "$$src/BetterHRBUSTCLI" "$$src/BetterHRBUSTTUI" "$(VERSION)" "$$pkg_ver" "$(TARGET_ARC)" release-out; \
+		echo "macOS 整合产物位于 release-out/"; \
 	else \
-		echo "请使用 packaging/windows/build-installer.ps1 或 packaging/macos/build-pkg.sh 打包 $(TARGET_OS)"; \
+		echo "请使用 packaging/windows/build-installer.ps1 打包 Windows"; \
 	fi
 
 ## release-matrix: 五目标纯 Go 交叉编译验证到 dist/matrix/

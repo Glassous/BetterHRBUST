@@ -1,6 +1,6 @@
 # BetterHRBUST 发布页
 
-Vue 3 + Vite 静态发布页。提供全端功能介绍、Windows / Linux / Android / TUI / 油猴下载（含 macOS 即将推出展示）、使用指南、FAQ、主题切换、响应式全屏目录与备案信息展示。
+Vue 3 + Vite 静态发布页。提供全端功能介绍、Windows / macOS / Linux / Android / TUI / 油猴下载、使用指南、FAQ、主题切换、响应式全屏目录与备案信息展示。
 
 ## 本地开发与构建
 
@@ -14,7 +14,7 @@ npm run preview   # 预览构建结果
 
 图片和脚本均使用相对路径（`base: './'`），支持部署在任意子路径下。
 
-页面通过 GitHub Releases API 读取原仓库最新公开版本与附件地址（自动匹配 Windows 安装版/便携版、Linux `.deb`/`.rpm`、全平台整合包及 Android APK）。API 不可用或尚无匹配附件时，按钮会平滑回退到正式 Releases 页面。
+页面通过 GitHub Releases API 读取原仓库最新公开版本与附件地址（自动匹配 Windows 安装版/便携版、Linux `.deb`/`.rpm`、macOS `.pkg`/`.dmg`/`.app.zip`、全平台整合包及 Android APK）。API 不可用或尚无匹配附件时，按钮会平滑回退到正式 Releases 页面。
 
 ## 页面结构与预览机制
 
@@ -46,7 +46,7 @@ npm run capture:tui
 # 1) 构建并安装独立预览包（包名后缀 .debug.widgetpreview，与 debug/release 完全隔离）
 cd android
 .\gradlew.bat -PlocalWidgetPreview=true :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r -t app\build\outputs\apk\debug\BetterHRBUST-2.1.0-android-debug.apk
+adb install -r -t app\build\outputs\apk\debug\BetterHRBUST-2.2.0-android-debug.apk
 adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
 
 # 2) 运行自动化采集脚本（注入脱敏数据 + 切换浅/深双主题并拉取全部页面截图）

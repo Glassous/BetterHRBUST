@@ -11,6 +11,9 @@ import {
   LINUX_ARM64_RPM,
   LINUX_DEB,
   LINUX_RPM,
+  MACOS_APP_ZIP,
+  MACOS_DMG,
+  MACOS_PKG,
   RELEASES,
   USERSCRIPT,
   WINDOWS_ARM64_PORTABLE,
@@ -195,11 +198,16 @@ const platforms = [
     name: 'macOS 桌面版',
     key: 'macos',
     logo: 'Apple_logo.svg',
-    description: 'macOS 原生桌面客户端正在适配中，敬请期待后续版本发布。',
-    requirement: 'macOS (Apple Silicon)',
-    primaryLabel: '即将推出',
-    soon: true,
-    subLinks: []
+    description: 'mygo 原生桌面客户端，支持课表、成绩、考试、内置 WebView 与 betterhrbust:// 深链。',
+    requirement: 'macOS 12+ · Apple Silicon',
+    primaryLabel: '下载 pkg 安装包',
+    pattern: /macos-arm64\.pkg$/i,
+    fallbackHref: MACOS_PKG,
+    subLinks: [
+      { label: 'DMG 磁盘映像', pattern: /macos-arm64\.dmg$/i, fallback: MACOS_DMG },
+      { label: '.app.zip', pattern: /macos-arm64\.app\.zip$/i, fallback: MACOS_APP_ZIP },
+      { label: '全平台整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
+    ]
   },
   {
     name: 'Android 客户端',

@@ -375,7 +375,7 @@ func SelectPlatformDownloadURL(assets []ReleaseAsset, goos, goarch string) strin
 			suffixes = []string{"-linux-amd64.deb", "-linux-x86_64.rpm", "-desktop-all.zip"}
 		}
 	case "darwin":
-		suffixes = []string{"-darwin-universal.dmg", "-darwin-arm64.zip", "-macos.dmg"}
+		suffixes = []string{"-macos-arm64.pkg", "-macos-arm64.dmg", "-macos-arm64.app.zip", "-darwin-universal.dmg"}
 	}
 
 	for _, suffix := range suffixes {

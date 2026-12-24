@@ -28,25 +28,39 @@ const server = createServer((req, res) => {
       }));
       await page.route('https://bthadmin.vodyanitsa.top/api/release/latest', route => route.fulfill({
         contentType: 'application/json', body: JSON.stringify({ code: 0, message: 'ok', data: {
-          tagName: 'v2.1.0', version: '2.1.0', releaseUrl: 'https://github.com/Glassous/BetterHRBUST/releases/tag/v2.1.0',
+          tagName: 'v2.2.0', version: '2.2.0', releaseUrl: 'https://github.com/Glassous/BetterHRBUST/releases/tag/v2.2.0',
           assets: [
-            { name: 'BetterHRBUST-2.1.0-android.apk', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-android.apk', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-windows-setup.exe', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-windows-setup.exe', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-windows-portable.zip', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-windows-portable.zip', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-windows-arm64-setup.exe', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-windows-arm64-setup.exe', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-windows-arm64-portable.zip', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-windows-arm64-portable.zip', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-desktop-all.zip', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-desktop-all.zip', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-linux-amd64.deb', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-linux-amd64.deb', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-linux-x86_64.rpm', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-linux-x86_64.rpm', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-linux-arm64.deb', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-linux-arm64.deb', mirrored: true },
-            { name: 'BetterHRBUST-2.1.0-linux-aarch64.rpm', downloadUrl: 'https://cos.example.test/releases/v2.1.0/BetterHRBUST-2.1.0-linux-aarch64.rpm', mirrored: true }
+            { name: 'BetterHRBUST-2.2.0-android.apk', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-android.apk', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-windows-setup.exe', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-windows-setup.exe', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-windows-portable.zip', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-windows-portable.zip', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-windows-arm64-setup.exe', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-windows-arm64-setup.exe', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-windows-arm64-portable.zip', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-windows-arm64-portable.zip', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-desktop-all.zip', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-desktop-all.zip', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-linux-amd64.deb', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-linux-amd64.deb', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-linux-x86_64.rpm', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-linux-x86_64.rpm', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-linux-arm64.deb', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-linux-arm64.deb', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-linux-aarch64.rpm', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-linux-aarch64.rpm', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-macos-arm64.pkg', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.pkg', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-macos-arm64.dmg', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.dmg', mirrored: true },
+            { name: 'BetterHRBUST-2.2.0-macos-arm64.app.zip', downloadUrl: 'https://cos.example.test/releases/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.app.zip', mirrored: true }
           ]
         } })
       }));
       await page.route('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', route => route.fulfill({
-        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v2.1.0', assets: [
-          { name: 'BetterHRBUST-2.1.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0/BetterHRBUST-2.1.0-android.apk' },
-          { name: 'BetterHRBUST-2.1.0-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0/BetterHRBUST-2.1.0-linux-amd64.deb' }
+        contentType: 'application/json', body: JSON.stringify({ tag_name: 'v2.2.0', assets: [
+          { name: 'BetterHRBUST-2.2.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk' },
+          { name: 'BetterHRBUST-2.2.0-windows-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-windows-setup.exe' },
+          { name: 'BetterHRBUST-2.2.0-windows-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-windows-portable.zip' },
+          { name: 'BetterHRBUST-2.2.0-windows-arm64-setup.exe', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-windows-arm64-setup.exe' },
+          { name: 'BetterHRBUST-2.2.0-windows-arm64-portable.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-windows-arm64-portable.zip' },
+          { name: 'BetterHRBUST-2.2.0-desktop-all.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-desktop-all.zip' },
+          { name: 'BetterHRBUST-2.2.0-linux-amd64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-linux-amd64.deb' },
+          { name: 'BetterHRBUST-2.2.0-linux-x86_64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-linux-x86_64.rpm' },
+          { name: 'BetterHRBUST-2.2.0-linux-arm64.deb', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-linux-arm64.deb' },
+          { name: 'BetterHRBUST-2.2.0-linux-aarch64.rpm', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-linux-aarch64.rpm' },
+          { name: 'BetterHRBUST-2.2.0-macos-arm64.pkg', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.pkg' },
+          { name: 'BetterHRBUST-2.2.0-macos-arm64.dmg', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.dmg' },
+          { name: 'BetterHRBUST-2.2.0-macos-arm64.app.zip', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-macos-arm64.app.zip' }
         ] })
       }));
       await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
@@ -142,12 +156,12 @@ const server = createServer((req, res) => {
     const githubFallback = await browser.newPage();
     await githubFallback.route('https://bthadmin.vodyanitsa.top/**', route => route.abort());
     await githubFallback.route('https://api.github.com/repos/Glassous/BetterHRBUST/releases/latest', route => route.fulfill({
-      contentType: 'application/json', body: JSON.stringify({ tag_name: 'v2.1.0', html_url: 'https://github.com/Glassous/BetterHRBUST/releases/tag/v2.1.0', assets: [
-        { name: 'BetterHRBUST-2.1.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0/BetterHRBUST-2.1.0-android.apk' }
+      contentType: 'application/json', body: JSON.stringify({ tag_name: 'v2.2.0', html_url: 'https://github.com/Glassous/BetterHRBUST/releases/tag/v2.2.0', assets: [
+        { name: 'BetterHRBUST-2.2.0-android.apk', browser_download_url: 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk' }
       ] })
     }));
     await githubFallback.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
-    assert.equal(await githubFallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0/BetterHRBUST-2.1.0-android.apk');
+    assert.equal(await githubFallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk');
     await githubFallback.close();
 
     // 中转与 GitHub 全部不可用：使用 links.js 中指向真实 tag 的兜底链接，不白屏、按钮有效
@@ -155,7 +169,7 @@ const server = createServer((req, res) => {
     await fallback.route('https://api.github.com/**', route => route.abort());
     await fallback.route('https://bthadmin.vodyanitsa.top/**', route => route.abort());
     await fallback.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
-    assert.equal(await fallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0/BetterHRBUST-2.1.0-android.apk');
+    assert.equal(await fallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk');
     const animated = await browser.newPage({ viewport: { width: 1440, height: 1050 }, reducedMotion: 'no-preference' });
     animated.on('pageerror', error => errors.push(error.message));
     await animated.route('https://api.github.com/**', route => route.abort());
