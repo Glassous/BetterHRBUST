@@ -2,149 +2,544 @@ import SwiftUI
 
 struct AcademicHubView: View {
     @EnvironmentObject var app: AppState
+
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
             Picker("学业", selection: $app.academicSegment) {
                 Text("成绩单").tag(0)
                 Text("考试日程").tag(1)
             }
             .pickerStyle(.segmented)
-            .padding()
-            if app.academicSegment == 0 { ScoresView() } else { ExamsView() }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color(.secondarySystemGroupedBackground))
+
+            if app.academicSegment == 0 {
+                ScoresView()
+            } else {
+                ExamsView()
+            }
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("学业")
-        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 96) }
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if !app.upcomingExams.isEmpty { app.academicSegment = 1 }
+            let scope = app.studentId.isEmpty ? "default" : app.studentId
+            if app.academicInitializedForStudent != scope {
+                app.academicInitializedForStudent = scope
+                if !app.upcomingExams.isEmpty {
+                    app.academicSegment = 1
+                }
+            }
         }
-        .refreshable { await app.syncAll(manual: true) }
+        .refreshable {
+            await app.syncAll(manual: true)
+        }
     }
 }
 
 struct ScoresView: View {
     @EnvironmentObject var app: AppState
+
     @State private var query = ""
     @State private var semester = "全部学期"
-    @State private var selected: ScoreItem?
+    @State private var propertyFilter = "全部"
+    @State private var passFilter = "全部"
     @State private var showAlgo = false
+    @State private var showFilterSheet = false
+    @State private var selectedScore: DedupedScore?
 
-    var filtered: [ScoreItem] {
-        app.scores.filter { item in
-            let matchQuery = query.isEmpty || item.courseName.contains(query) || item.courseId.contains(query)
-            let label = GpaCalculator.semesterLabel(year: item.year, term: item.term)
-            let matchSem = semester == "全部学期" || label == semester
-            return matchQuery && matchSem
+    private let propertyOptions = ["全部", "必修", "限选", "任选"]
+    private let passOptions = ["全部", "仅及格", "未通过"]
+
+    private var dedupedScores: [DedupedScore] {
+        GpaCalculator.dedupeScores(app.scores).sorted { a, b in
+            let ka = GpaCalculator.semesterSortKey(year: a.item.year, term: a.item.term)
+            let kb = GpaCalculator.semesterSortKey(year: b.item.year, term: b.item.term)
+            if ka != kb { return ka > kb }
+            return a.item.courseId < b.item.courseId
         }
     }
 
-    var semesters: [String] {
-        ["全部学期"] + Array(Set(app.scores.map { GpaCalculator.semesterLabel(year: $0.year, term: $0.term) })).sorted()
+    private var semesters: [String] {
+        let pairs = Set(app.scores.map { GpaCalculator.semesterLabel(year: $0.year, term: $0.term) })
+        let sorted = pairs.sorted { a, b in
+            let ap = a.split(separator: " ").map(String.init)
+            let bp = b.split(separator: " ").map(String.init)
+            return GpaCalculator.semesterSortKey(year: ap.first, term: ap.dropFirst().first) > GpaCalculator.semesterSortKey(year: bp.first, term: bp.dropFirst().first)
+        }
+        return ["全部学期"] + sorted
+    }
+
+    private var filtered: [DedupedScore] {
+        dedupedScores.filter { entry in
+            let item = entry.item
+            let matchQuery = query.trimmingCharacters(in: .whitespaces).isEmpty
+                || item.courseName.localizedCaseInsensitiveContains(query)
+                || item.courseId.localizedCaseInsensitiveContains(query)
+            let semLabel = GpaCalculator.semesterLabel(year: item.year, term: item.term)
+            let matchSem = semester == "全部学期" || semLabel == semester
+            let matchProp: Bool
+            switch propertyFilter {
+            case "必修": matchProp = GpaCalculator.resolveProperty(item.property) == "required"
+            case "限选": matchProp = GpaCalculator.resolveProperty(item.property) == "limited"
+            case "任选": matchProp = GpaCalculator.resolveProperty(item.property) == "elective"
+            default: matchProp = true
+            }
+            let matchPass: Bool
+            switch passFilter {
+            case "仅及格": matchPass = item.passed
+            case "未通过": matchPass = !item.passed
+            default: matchPass = true
+            }
+            return matchQuery && matchSem && matchProp && matchPass
+        }
+    }
+
+    private var activeFilterCount: Int {
+        var count = 0
+        if semester != "全部学期" { count += 1 }
+        if propertyFilter != "全部" { count += 1 }
+        if passFilter != "全部" { count += 1 }
+        return count
     }
 
     var body: some View {
-        List {
-            Section("学业概览") {
-                LabeledContent("GPA", value: String(format: "%.2f", app.stats.gpa))
-                LabeledContent("均分", value: String(format: "%.1f", app.stats.weightedAvg))
-                LabeledContent("学分", value: String(format: "%.1f", app.stats.earnedCredits))
-                LabeledContent("挂科", value: "\(app.stats.failedCount) 门")
-                Button("特色算法详情") { showAlgo = true }
-            }
-            Section {
-                TextField("搜索课程名或课号...", text: $query)
-                Picker("学期", selection: $semester) {
-                    ForEach(semesters, id: \.self) { Text($0) }
-                }
-            }
-            Section("成绩明细") {
-                if filtered.isEmpty { Text("未找到成绩记录") }
-                ForEach(filtered) { item in
-                    Button {
-                        selected = item
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(item.courseName)
-                                Text("\(item.year) \(item.term) · \(item.property)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(item.score).foregroundStyle(item.passed ? Color.primary : Color.red)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                overviewCard
+                searchAndFilterBar
+                Text("\(filtered.count) 门课程")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+
+                if filtered.isEmpty {
+                    ContentUnavailableView("未找到成绩记录", systemImage: "doc.text.magnifyingglass", description: Text("尝试调整搜索词或重置筛选条件"))
+                        .padding(.top, 24)
+                } else {
+                    LazyVStack(spacing: 10) {
+                        ForEach(filtered) { entry in
+                            scoreRow(entry)
                         }
                     }
                 }
             }
-            Color.clear.frame(height: 88).listRowBackground(Color.clear)
+            .padding(16)
+            .padding(.bottom, 24)
         }
-        .sheet(isPresented: $showAlgo) { AlgorithmSheet() }
-        .sheet(item: $selected) { item in
-            NavigationStack {
-                List {
-                    LabeledContent("课程号", value: item.courseId)
-                    LabeledContent("成绩", value: item.score)
-                    LabeledContent("学分", value: String(item.credit))
-                    LabeledContent("属性", value: item.property)
-                    LabeledContent("考试性质", value: item.examType)
-                    LabeledContent("课组", value: item.courseGroup)
+        .sheet(isPresented: $showFilterSheet) {
+            scoreFilterSheet
+        }
+        .sheet(item: $selectedScore) { entry in
+            ScoreDetailSheet(item: entry.item)
+        }
+    }
+
+    private var overviewCard: some View {
+        let s = app.stats
+        return TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("学业概览")
+                        .font(.headline)
+                    Spacer()
+                    StatusPill(text: s.risk.label, color: s.risk.level == "none" ? AppTheme.emerald : .red)
                 }
-                .navigationTitle(item.courseName)
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    statTile(title: "GPA", value: s.courseCount > 0 ? String(format: "%.2f", s.gpa) : "--", tint: AppTheme.brand)
+                    statTile(title: "均分", value: s.courseCount > 0 ? String(format: "%.1f", s.weightedAvg) : "--", tint: .primary)
+                    statTile(title: "学分", value: "\(formatCleanNumber(s.earnedCredits))/\(formatCleanNumber(s.totalCredits))", tint: .primary)
+                    statTile(title: "挂科", value: "\(s.failedCount)", tint: s.failedCount > 0 ? .red : .primary)
+                }
+
+                DisclosureGroup(isExpanded: $showAlgo) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(GpaCalculator.statsScopeNote)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 6)
+
+                        algorithmRow(
+                            title: "① 学位证算法",
+                            detail: String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
+                            value: s.degree.courseCount > 0 ? String(format: "%.2f", s.degree.gpa) : "--",
+                            status: s.degree.qualified ? "达标" : "未达标",
+                            ok: s.degree.qualified
+                        )
+
+                        algorithmRow(
+                            title: "② 推免资格自检",
+                            detail: "补考 + 重修累计，上限 \(s.recommend.retakeLimit) 门 · \(s.recommend.allPassed ? "必修成绩全部合格" : "仍有未合格必修")",
+                            value: "\(s.recommend.retakeCount)/\(s.recommend.retakeLimit)",
+                            status: s.recommend.qualified ? "良好" : "需注意",
+                            ok: s.recommend.qualified
+                        )
+
+                        algorithmRow(
+                            title: "③ 学业风险预警",
+                            detail: s.risk.description,
+                            value: s.risk.label,
+                            status: s.risk.level == "none" ? "正常" : "预警",
+                            ok: s.risk.level == "none"
+                        )
+                    }
+                } label: {
+                    Text(showAlgo ? "收起算法" : "特色算法详情")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.brand)
+                }
             }
         }
     }
+
+    private func statTile(title: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title2.monospacedDigit().bold())
+                .foregroundStyle(tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color(.secondarySystemGroupedBackground).opacity(0.72), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func algorithmRow(title: String, detail: String, value: String, status: String, ok: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(value)
+                    .font(.subheadline.monospacedDigit().bold())
+                    .foregroundStyle(ok ? AppTheme.emerald : .red)
+                StatusPill(text: status, color: ok ? AppTheme.emerald : .red)
+            }
+        }
+        .padding(10)
+        .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var searchAndFilterBar: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("搜索课程名或课号...", text: $query)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+
+                Button {
+                    showFilterSheet = true
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.title3)
+                        .foregroundStyle(activeFilterCount > 0 ? AppTheme.brand : .primary)
+                        .overlay(alignment: .topTrailing) {
+                            if activeFilterCount > 0 {
+                                Text("\(activeFilterCount)")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 15, height: 15)
+                                    .background(AppTheme.brand, in: Circle())
+                                    .offset(x: 4, y: -4)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    filterChip(semester == "全部学期" ? "学期: 全部" : semester, active: semester != "全部学期") {
+                        showFilterSheet = true
+                    }
+                    filterChip("性质: \(propertyFilter)", active: propertyFilter != "全部") {
+                        if let idx = propertyOptions.firstIndex(of: propertyFilter) {
+                            propertyFilter = propertyOptions[(idx + 1) % propertyOptions.count]
+                        }
+                    }
+                    filterChip("状态: \(passFilter)", active: passFilter != "全部") {
+                        if let idx = passOptions.firstIndex(of: passFilter) {
+                            passFilter = passOptions[(idx + 1) % passOptions.count]
+                        }
+                    }
+                    if activeFilterCount > 0 || !query.isEmpty {
+                        Button("重置") {
+                            semester = "全部学期"
+                            propertyFilter = "全部"
+                            passFilter = "全部"
+                            query = ""
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+    }
+
+    private func filterChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(active ? .white : .primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(active ? AppTheme.brand : Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func scoreRow(_ entry: DedupedScore) -> some View {
+        let item = entry.item
+        return Button {
+            selectedScore = entry
+        } label: {
+            GlassCard(padding: 14, cornerRadius: 18) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.courseName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        HStack(spacing: 6) {
+                            if !item.passed {
+                                StatusPill(text: "未通过", color: .red)
+                            }
+                            if entry.recordCount > 1 {
+                                StatusPill(text: "补考/重修已合并", color: .purple)
+                            }
+                        }
+                        Text("\(GpaCalculator.semesterLabel(year: item.year, term: item.term)) · \(item.property) · \(formatCleanNumber(item.credit)) 学分")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(item.score)
+                        .font(.title3.monospacedDigit().bold())
+                        .foregroundStyle(item.passed ? AppTheme.brand : .red)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background((item.passed ? AppTheme.brand : Color.red).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var scoreFilterSheet: some View {
+        NavigationStack {
+            Form {
+                Section("学期") {
+                    Picker("学期", selection: $semester) {
+                        ForEach(semesters, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                Section("课程性质") {
+                    Picker("课程性质", selection: $propertyFilter) {
+                        ForEach(propertyOptions, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section("通过状态") {
+                    Picker("通过状态", selection: $passFilter) {
+                        ForEach(passOptions, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section {
+                    Button("全部重置", role: .destructive) {
+                        semester = "全部学期"
+                        propertyFilter = "全部"
+                        passFilter = "全部"
+                    }
+                }
+            }
+            .navigationTitle("筛选成绩")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成（\(filtered.count) 门）") { showFilterSheet = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
 }
 
-struct AlgorithmSheet: View {
-    @EnvironmentObject var app: AppState
+struct ScoreDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: ScoreItem
+
     var body: some View {
         NavigationStack {
             List {
-                Section("① 学位证算法") {
-                    LabeledContent("学位绩点", value: String(format: "%.2f", app.stats.degree.gpa))
-                    LabeledContent("门槛", value: "≥ 1.5")
-                    Text(app.stats.degree.qualified ? "达到学位绩点门槛" : "未达到学位绩点门槛")
-                    Text(GpaCalculator.statsScopeNote).font(.caption).foregroundStyle(.secondary)
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.courseName)
+                            .font(.title3.bold())
+                        Text("\(item.courseId)\(item.courseSeq.isEmpty ? "" : " · \(item.courseSeq)")")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+
+                    HStack(spacing: 10) {
+                        detailMetric("总评分数", value: item.score, color: item.passed ? AppTheme.brand : .red)
+                        detailMetric("学分", value: formatCleanNumber(item.credit), color: .primary)
+                        detailMetric("学时", value: "\(item.hours)", color: .primary)
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
-                Section("② 推免资格自检") {
-                    Text(app.stats.recommend.allPassed ? "必修课全部合格" : "存在未合格必修课")
-                    Text("补考重修累计 \(app.stats.recommend.retakeCount) 门，上限 \(app.stats.recommend.retakeLimit) 门")
-                    Text(app.stats.recommend.qualified ? "当前口径下符合推免自检" : "当前口径下未满足推免自检")
+
+                Section("修读信息") {
+                    LabeledContent("修读学年学期", value: "\(item.year) 学年 第 \(item.term) 学期")
+                    LabeledContent("选课属性", value: item.property)
+                    LabeledContent("所属课组", value: item.courseGroup.ifEmpty("无"))
+                    LabeledContent("考试性质", value: item.examType)
                 }
-                Section("③ 学业风险预警") {
-                    Text(app.stats.risk.label)
-                    Text(app.stats.risk.description)
-                    Text("阈值以学校教务处口径为准").font(.caption).foregroundStyle(.secondary)
+
+                Section("成绩信息") {
+                    LabeledContent("及格状态", value: item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")")
+                        .foregroundStyle(item.passed ? Color.primary : Color.red)
+                    LabeledContent("备注", value: item.remark.ifEmpty("无"))
                 }
             }
-            .navigationTitle("特色算法详情")
+            .navigationTitle("课程成绩明细")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
         }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func detailMetric(_ title: String, value: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.title3.bold()).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
 struct ExamsView: View {
     @EnvironmentObject var app: AppState
+
     var body: some View {
-        List {
-            if app.upcomingExams.isEmpty {
-                Text(app.finishedExams.isEmpty ? "目前没有待考安排" : "本期考试已结束，可在下方查看历史考试。")
-            }
-            ForEach(app.upcomingExams) { exam in
-                examRow(exam)
-            }
-            if !app.finishedExams.isEmpty {
-                Section("已结束") {
-                    ForEach(app.finishedExams) { examRow($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("近期考试（\(app.upcomingExams.count) 门）")
+                    .font(.headline)
+                    .padding(.horizontal, 4)
+
+                if app.upcomingExams.isEmpty {
+                    GlassCard(padding: 20) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("近期暂无待考科目", systemImage: "calendar.badge.checkmark")
+                                .font(.headline)
+                            Text(app.finishedExams.isEmpty ? "目前没有待考安排。" : "当前已公布的 \(app.finishedExams.count) 门考试均已结束，可前往二级页查看与筛选历史考试。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    ForEach(app.upcomingExams) { exam in
+                        examCard(exam)
+                    }
+                }
+
+                if !app.exams.isEmpty {
+                    Button {
+                        app.openSecondary(.examHistory)
+                    } label: {
+                        GlassCard(padding: 14) {
+                            HStack {
+                                IconTile(systemImage: "clock.arrow.circlepath", tint: AppTheme.brand, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("全部考试（\(app.exams.count) 门）")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("筛选未开考与已结束的历史考试")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            Button("全部考试 (\(app.exams.count) 门)") { app.openSecondary(.examHistory) }
-            Color.clear.frame(height: 88).listRowBackground(Color.clear)
+            .padding(16)
+            .padding(.bottom, 24)
         }
     }
 
-    private func examRow(_ exam: ExamItem) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(exam.courseName).font(.headline)
-            Text(exam.time).font(.caption)
-            Text(exam.location).font(.caption).foregroundStyle(.secondary)
-            if exam.isUpcoming { Text("\(max(exam.countdownDays, 0)) 天后").font(.caption.weight(.semibold)).foregroundStyle(AppTheme.brand) }
+    private func examCard(_ exam: ExamItem) -> some View {
+        let urgent = exam.countdownDays <= 3
+        let tint: Color = urgent ? .red : AppTheme.brand
+        return TintedCard(tint: tint, padding: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(exam.courseName)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                VStack(spacing: 2) {
+                    if exam.countdownDays <= 0 {
+                        Text("今天")
+                            .font(.headline.bold())
+                            .foregroundStyle(tint)
+                    } else {
+                        Text("\(exam.countdownDays)")
+                            .font(.title2.monospacedDigit().bold())
+                            .foregroundStyle(tint)
+                        Text("天后")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
         }
     }
 }
@@ -152,34 +547,110 @@ struct ExamsView: View {
 struct ExamHistoryView: View {
     @EnvironmentObject var app: AppState
     @State private var filter = 0
+    @State private var property = "全部"
     @State private var query = ""
-    var items: [ExamItem] {
+
+    private var properties: [String] {
+        let all = Array(Set(app.exams.map(\.property).filter { !$0.isEmpty })).sorted()
+        return all.count > 1 ? ["全部"] + all : []
+    }
+
+    private var items: [ExamItem] {
         app.exams.filter { exam in
-            let match = query.isEmpty || exam.courseName.contains(query)
+            let matchQuery = query.isEmpty
+                || exam.courseName.localizedCaseInsensitiveContains(query)
+                || exam.location.localizedCaseInsensitiveContains(query)
+                || exam.courseId.localizedCaseInsensitiveContains(query)
+            let matchProp = property == "全部" || exam.property == property
+            let matchStatus: Bool
             switch filter {
-            case 1: return match && exam.isUpcoming
-            case 2: return match && exam.isFinished
-            default: return match
+            case 1: matchStatus = exam.isUpcoming
+            case 2: matchStatus = exam.isFinished
+            default: matchStatus = true
             }
+            return matchQuery && matchProp && matchStatus
         }
     }
+
     var body: some View {
-        List {
-            Picker("筛选", selection: $filter) {
-                Text("全部").tag(0)
-                Text("未开考").tag(1)
-                Text("已结束").tag(2)
-            }
-            .pickerStyle(.segmented)
-            TextField("搜索课程", text: $query)
-            if items.isEmpty { Text("暂无考试记录") }
-            ForEach(items) { exam in
-                VStack(alignment: .leading) {
-                    Text(exam.courseName)
-                    Text("\(exam.time) · \(exam.location)").font(.caption).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("搜索课程名、考场或课程号", text: $query)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        statusChip("全部 (\(app.exams.count))", selected: filter == 0) { filter = 0 }
+                        statusChip("未开考 (\(app.upcomingExams.count))", selected: filter == 1) { filter = 1 }
+                        statusChip("已结束 (\(app.finishedExams.count))", selected: filter == 2) { filter = 2 }
+                        ForEach(properties, id: \.self) { prop in
+                            statusChip(prop, selected: property == prop) {
+                                property = (property == prop) ? "全部" : prop
+                            }
+                        }
+                    }
+                }
+
+                if items.isEmpty {
+                    ContentUnavailableView("暂无考试记录", systemImage: "calendar.badge.exclamationmark")
+                        .padding(.top, 36)
+                } else {
+                    ForEach(items) { exam in
+                        let badge: (String, Color) = {
+                            if exam.isFinished { return ("已结束", .secondary) }
+                            if exam.countdownDays <= 0 { return ("今日开考", .red) }
+                            if exam.countdownDays <= 3 { return ("还有 \(exam.countdownDays) 天", .red) }
+                            return ("还有 \(exam.countdownDays) 天", AppTheme.brand)
+                        }()
+                        GlassCard(padding: 14, cornerRadius: 18) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .top) {
+                                    Text(exam.courseName)
+                                        .font(.headline)
+                                        .foregroundStyle(exam.isFinished ? .secondary : .primary)
+                                    Spacer()
+                                    StatusPill(text: badge.0, color: badge.1)
+                                }
+                                Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
                 }
             }
+            .padding(16)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("全部考试")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func statusChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(selected ? .white : .primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? AppTheme.brand : Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

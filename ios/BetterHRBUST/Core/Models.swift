@@ -113,6 +113,8 @@ struct CustomCourseEntry: Codable, Equatable, Identifiable {
     var note: String
     var startTime: String
     var endTime: String
+    var slotType: String? = nil
+    var span: Int? = nil
 }
 
 struct TimetableRescheduleEntry: Codable, Equatable, Identifiable {
@@ -124,6 +126,12 @@ struct TimetableRescheduleEntry: Codable, Equatable, Identifiable {
     var toDay: Int
     var toSection: Int
     var week: Int
+    var targetWeek: Int? = nil
+    var newLocation: String? = nil
+    var newTeacher: String? = nil
+    var note: String? = nil
+
+    var effectiveTargetWeek: Int { targetWeek ?? week }
 }
 
 struct CancelledCourseEntry: Codable, Equatable, Identifiable {
@@ -131,6 +139,9 @@ struct CancelledCourseEntry: Codable, Equatable, Identifiable {
     var cellId: String
     var courseName: String
     var week: Int
+    var originDay: Int? = nil
+    var originSection: Int? = nil
+    var reason: String? = nil
 }
 
 struct TimetableOverridesPayload: Codable, Equatable {
@@ -304,6 +315,8 @@ struct ClassroomRoom: Codable, Equatable, Identifiable {
     var id: String { name }
     var name: String
     var occupancy: [ClassroomOccupancy]
+    var roomType: String = ""
+    var seats: Int = 0
 }
 
 struct FreeClassroomSlot: Equatable, Identifiable {
@@ -322,6 +335,8 @@ struct CourseSearchItem: Codable, Equatable, Identifiable {
     var teacher: String
     var credit: String
     var college: String
+    var hours: String = ""
+    var examWay: String = ""
 }
 
 struct NoticeItem: Codable, Equatable, Identifiable {
@@ -356,12 +371,99 @@ struct PortalArticle: Codable, Equatable {
     var body: String
     var attachments: [PortalAttachment]
     var sourceUrl: String
+    var views: String = ""
+    var note: String = ""
 }
 
 struct PortalAttachment: Codable, Equatable, Identifiable {
     var id: String { href }
     var name: String
     var href: String
+}
+
+enum PortalCatalog {
+    struct Column: Identifiable {
+        var id: Int
+        var name: String
+        var per: Int
+    }
+
+    struct DownloadGroup: Identifiable {
+        var id: Int
+        var name: String
+    }
+
+    struct StaticPage: Identifiable {
+        var id: String { key }
+        var key: String
+        var columnId: Int
+        var name: String
+        var summary: String
+    }
+
+    struct UsefulArticle: Identifiable {
+        var id: String
+        var title: String
+        var tag: String
+    }
+
+    struct NativeEntry: Identifiable {
+        var id: Int { moduleId }
+        var moduleId: Int
+        var name: String
+        var description: String
+        var note: String
+        var icon: String
+    }
+
+    static let notices = Column(id: 354, name: "教务公告", per: 8)
+    static let news = Column(id: 355, name: "教学新闻", per: 6)
+    static let hot = Column(id: 353, name: "关于教务处", per: 4)
+    static let achievements = Column(id: 3981, name: "教学成果", per: 4)
+    static let innovation = Column(id: 4055, name: "创新创业", per: 6)
+    static let downloadsColumnId = 344
+    static let mailbox = "jwccz@hrbust.edu.cn"
+
+    static let downloadGroups: [DownloadGroup] = [
+        DownloadGroup(id: 442, name: "教学大纲模板"),
+        DownloadGroup(id: 445, name: "竞赛与期刊"),
+        DownloadGroup(id: 3508, name: "多媒体教室"),
+        DownloadGroup(id: 3519, name: "实验室"),
+        DownloadGroup(id: 443, name: "出国与四六级"),
+        DownloadGroup(id: 3271, name: "网络教学平台"),
+        DownloadGroup(id: 444, name: "学生证与缓考"),
+        DownloadGroup(id: 2730, name: "成果奖励"),
+        DownloadGroup(id: 2334, name: "毕业证明"),
+        DownloadGroup(id: 2106, name: "调课动画"),
+        DownloadGroup(id: 354, name: "考风通知")
+    ]
+
+    static let staticPages: [StaticPage] = [
+        StaticPage(key: "org", columnId: 339, name: "组织机构", summary: "教务处科室设置与人员分工"),
+        StaticPage(key: "duties", columnId: 340, name: "工作职责", summary: "各科室职责范围"),
+        StaticPage(key: "flows", columnId: 341, name: "工作流程", summary: "常用业务办理流程"),
+        StaticPage(key: "majors", columnId: 342, name: "专业设置", summary: "本科专业与学院分布"),
+        StaticPage(key: "docs", columnId: 343, name: "管理文件", summary: "教学管理规章制度")
+    ]
+
+    static let usefulArticles: [UsefulArticle] = [
+        UsefulArticle(id: "416", title: "校历及节假日安排", tag: "校历"),
+        UsefulArticle(id: "3354", title: "新作息时间表", tag: "作息"),
+        UsefulArticle(id: "3451", title: "教学工作要点（一）", tag: "要点"),
+        UsefulArticle(id: "3452", title: "教学工作要点（二）", tag: "要点"),
+        UsefulArticle(id: "3453", title: "教学工作要点（三）", tag: "要点")
+    ]
+
+    static let nativeEntries: [NativeEntry] = [
+        NativeEntry(moduleId: 2050, name: "学生选课", description: "选课、退课与课节分组", note: "非选课期进入会提示「现在不能选课」", icon: "checkmark.rectangle.stack"),
+        NativeEntry(moduleId: 2090, name: "等级考试报名", description: "四六级等等级考试报名与取消", note: "报名条件与时间由考试通知决定", icon: "doc.badge.plus"),
+        NativeEntry(moduleId: 2010, name: "重修重考报名", description: "重修、重考、补考与缓考申请", note: "管理员同意后不可自行取消", icon: "arrow.triangle.2.circlepath"),
+        NativeEntry(moduleId: 155, name: "修改密码", description: "教务在线登录密码修改", note: "会真实修改账号密码，请谨慎操作", icon: "key.fill")
+    ]
+
+    static func nativeEntryPath(moduleId: Int) -> String {
+        "accessModule.do?moduleId=\(moduleId)"
+    }
 }
 
 struct EvaluationTask: Codable, Equatable, Identifiable {
@@ -541,10 +643,15 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 }
 
 enum AppTab: Int, CaseIterable, Identifiable {
-    case dashboard, timetable, academic, mine
+    case ai = 0
+    case dashboard = 1
+    case timetable = 2
+    case academic = 3
+    case mine = 4
     var id: Int { rawValue }
     var title: String {
         switch self {
+        case .ai: return "AI"
         case .dashboard: return "概览"
         case .timetable: return "课表"
         case .academic: return "学业"
@@ -553,11 +660,66 @@ enum AppTab: Int, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .ai: return "sparkles"
         case .dashboard: return "house.fill"
         case .timetable: return "calendar"
         case .academic: return "graduationcap.fill"
         case .mine: return "person.fill"
         }
+    }
+}
+
+struct TimetableJumpTarget: Equatable {
+    var week: Int
+    var day: Int
+    var message: String = ""
+}
+
+struct AISettings: Codable, Equatable {
+    static let defaultBaseUrl = "https://api.deepseek.com/chat/completions"
+    static let defaultModel = "deepseek-flash"
+
+    var baseUrl: String = defaultBaseUrl
+    var model: String = defaultModel
+    var allowProfileAccess: Bool = true
+    var autoFillCaptcha: Bool = false
+
+    var isDeepSeekOfficial: Bool {
+        baseUrl.lowercased().contains("api.deepseek.com")
+    }
+}
+
+struct AIToolTrace: Codable, Equatable, Identifiable {
+    var id: String = UUID().uuidString
+    var label: String
+    var summary: String = ""
+    var isRunning: Bool = false
+    var isError: Bool = false
+}
+
+struct AIMessage: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var role: String
+    var text: String
+    var timestamp: Date = Date()
+    var toolTraces: [AIToolTrace] = []
+    var hadImage: Bool = false
+    var isError: Bool = false
+}
+
+struct AIChatSession: Codable, Equatable, Identifiable {
+    var id: String = UUID().uuidString
+    var title: String
+    var updatedAt: Date = Date()
+    var messages: [AIMessage] = []
+
+    var preview: String {
+        messages.last(where: { !$0.text.isEmpty })?.text
+            .replacingOccurrences(of: "\n", with: " ") ?? ""
+    }
+
+    var turnCount: Int {
+        max(1, messages.filter { $0.role == "user" }.count)
     }
 }
 
