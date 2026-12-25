@@ -16,7 +16,8 @@ class WidgetListService : RemoteViewsService() {
             val snapshot=WidgetDataSource.load(this@WidgetListService) ?: return@runBlocking
             if(snapshot.prefs.username!=intent.getStringExtra("owner") || snapshot.prefs.lastLoginAt!=intent.getLongExtra("epoch",-1) || snapshot.message.isNotEmpty() || snapshot.semesterCoursesFinished)return@runBlocking
             val remaining=TimetableWidgetModel.progress(snapshot.today,snapshot.time).remaining
-            val shiftToTomorrow = remaining.isEmpty() && !snapshot.tomorrowUnknown
+            val allowShift = intent.getBooleanExtra("allowShift", true)
+            val shiftToTomorrow = allowShift && remaining.isEmpty() && !snapshot.tomorrowUnknown
             val list=when(intent.getIntExtra("column",0)) {
                 0->if (shiftToTomorrow) snapshot.tomorrow else remaining
                 // 「下一节课」回落：跳过已停课课程

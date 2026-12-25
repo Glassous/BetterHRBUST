@@ -67,10 +67,19 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         private val mutex = Mutex()
         private val json = Json { ignoreUnknownKeys = true }
 
-        suspend fun refreshAll(context: Context) = mutex.withLock {
+        suspend fun refreshAll(context: Context) {
+            refreshForProvider(context, TimetableWidgetProvider::class.java, allowShiftToTomorrow = true)
+            refreshForProvider(context, TimetableTodayTomorrowWidgetProvider::class.java, allowShiftToTomorrow = false)
+        }
+
+        internal suspend fun refreshForProvider(
+            context: Context,
+            providerClass: Class<out AppWidgetProvider>,
+            allowShiftToTomorrow: Boolean
+        ) = mutex.withLock {
             val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, TimetableWidgetProvider::class.java))
-            // 没有双日课表时不要取消闹钟：用户可能只添加了 Glance 原子组件，
+            val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+            // 没有对应双日课表时不要取消闹钟：用户可能只添加了其它课表组件，
             // 由 TimetableWidgetUpdater 统一判断并维护排程。
             if (ids.isEmpty()) return@withLock
             val snapshot=WidgetDataSource.load(context) ?: return@withLock
@@ -120,7 +129,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     hasUpcomingExams = snapshot.hasUpcomingExams,
                     isWinterHoliday = snapshot.isWinterHoliday,
                     palette = palette,
-                    cover = cover
+                    cover = cover,
+                    allowShiftToTomorrow = allowShiftToTomorrow
                 )
                 manager.updateAppWidget(id, views)
                 if (android.os.Build.VERSION.SDK_INT < 31) {
@@ -136,7 +146,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                    tomorrowCourses: List<WidgetCourse> = emptyList(), width: Int = 360, tomorrowUnknown: Boolean = false, widgetId: Int = 0, owner: com.glassous.betterhrbust.core.datastore.AppPreferences? = null,
                    dayAfterTomorrowCourses: List<WidgetCourse> = emptyList(), dayAfterTomorrowUnknown: Boolean = false, semesterCoursesFinished: Boolean = false,
                    hasUpcomingExams: Boolean = false, isWinterHoliday: Boolean = false,
-                   palette: WidgetPalette? = null, cover: android.graphics.Bitmap? = null): RemoteViews {
+                   palette: WidgetPalette? = null, cover: android.graphics.Bitmap? = null,
+                   allowShiftToTomorrow: Boolean = true): RemoteViews {
             val nextOnly = height < 140
             val singleDay = width < 260 || nextOnly
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
@@ -146,7 +157,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             // 「下一节课」回落时跳过已停课课程：停课的那节课不会上，不能当作下一节
             val nextFallback = if (tomorrowUnknown) emptyList() else tomorrowCourses.filterNot { it.cancelled }
             val isHolidayEgg = (message.isEmpty() || message == "假期快乐") && semesterCoursesFinished && !hasUpcomingExams
-            val shiftToTomorrow = message.isEmpty() && !semesterCoursesFinished && remaining.isEmpty() && !tomorrowUnknown
+            val shiftToTomorrow = allowShiftToTomorrow && message.isEmpty() && !semesterCoursesFinished && remaining.isEmpty() && !tomorrowUnknown
             val weekdays=listOf("周一","周二","周三","周四","周五","周六","周日")
             val views = RemoteViews(context.packageName, if(nextOnly) R.layout.widget_timetable_compact else R.layout.widget_timetable)
             // 每个底板只发送一次非零背景操作，避免宿主合并更新时保留清空操作。
@@ -384,8 +395,9 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                     val adapter=Intent(context,WidgetListService::class.java).apply {
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId)
                         putExtra("featured", featured != null && day == 0)
+                        putExtra("allowShift", allowShiftToTomorrow)
                         putExtra("nextOnly",nextOnly);putExtra("column",day);putExtra("owner",owner?.username);putExtra("epoch",owner?.lastLoginAt ?: -1)
-                        data=android.net.Uri.parse("betterhrbust-widget://$widgetId/$day/$nextOnly/${featured != null}/${owner?.lastLoginAt ?: -1}")
+                        data=android.net.Uri.parse("betterhrbust-widget://$widgetId/$day/$nextOnly/${featured != null}/$allowShiftToTomorrow/${owner?.lastLoginAt ?: -1}")
                     }
                     @Suppress("DEPRECATION")
                     views.setRemoteAdapter(viewId,adapter)

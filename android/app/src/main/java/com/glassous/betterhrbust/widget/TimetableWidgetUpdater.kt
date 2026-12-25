@@ -86,6 +86,7 @@ object TimetableWidgetUpdater {
 
     private val WidgetProviders = listOf(
         TimetableWidgetProvider::class.java,
+        TimetableTodayTomorrowWidgetProvider::class.java,
         TimetableWeekWidgetReceiver::class.java,
         TimetableDayNarrowWidgetReceiver::class.java,
         TimetableDayWideWidgetReceiver::class.java,
