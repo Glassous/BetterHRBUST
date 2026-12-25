@@ -44,16 +44,16 @@ struct LoginView: View {
                         AdaptiveSplitArrangement(
                             spacing: 0,
                             preferSideBySide: true,
-                            preferNativeArrangement: true,
+                            preferNativeArrangement: false,
                             hasActiveDivision: reserved.hasActiveDivision,
                             secondaryLeadingWhenSideBySide: true
                         ) {
-                            loginFormScroll(includeCompactHeader: false, minHeight: geo.size.height)
+                            loginFormScroll(includeCompactHeader: false)
                         } secondary: {
                             brandShowcasePane(isCompactHeight: verticalSizeClass == .compact)
                         }
                     } else {
-                        loginFormScroll(includeCompactHeader: true, minHeight: geo.size.height)
+                        loginFormScroll(includeCompactHeader: true)
                     }
                 }
             }
@@ -224,46 +224,48 @@ struct LoginView: View {
         }
     }
 
-    private func loginFormScroll(includeCompactHeader: Bool, minHeight: CGFloat) -> some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if includeCompactHeader {
-                    Spacer(minLength: 24)
-                    header
-                } else {
-                    Spacer(minLength: 16)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("登录教务在线")
-                            .font(.title2.bold())
-                        Text("支持校园网直连、校外 aTrust 通道及演示模式体验")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+    private func loginFormScroll(includeCompactHeader: Bool) -> some View {
+        GeometryReader { formGeo in
+            ScrollView {
+                VStack(spacing: 16) {
+                    if includeCompactHeader {
+                        Spacer(minLength: 24)
+                        header
+                    } else {
+                        Spacer(minLength: 16)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("登录教务在线")
+                                .font(.title2.bold())
+                            Text("支持校园网直连、校外 aTrust 通道及演示模式体验")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    modePicker
+                    if app.connectionMode == .custom { customCard }
+                    if app.connectionMode == .atrust { atrustCard }
+                    if app.sessionExpired { expiredCard }
+                    formCard
+                    Button {
+                        app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
+                    } label: {
+                        Text("使用演示数据进入")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("demo-login")
+                    Text("演示模式使用本地样例数据，不会登录真实教务系统。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Spacer(minLength: 16)
                 }
-                modePicker
-                if app.connectionMode == .custom { customCard }
-                if app.connectionMode == .atrust { atrustCard }
-                if app.sessionExpired { expiredCard }
-                formCard
-                Button {
-                    app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
-                } label: {
-                    Text("使用演示数据进入")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("demo-login")
-                Text("演示模式使用本地样例数据，不会登录真实教务系统。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Spacer(minLength: 16)
+                .padding(20)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity, minHeight: max(0, formGeo.size.height - 12))
             }
-            .padding(20)
-            .frame(maxWidth: 460)
-            .frame(maxWidth: .infinity, minHeight: max(0, minHeight - 12))
         }
     }
 
