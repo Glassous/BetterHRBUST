@@ -222,6 +222,7 @@ struct MineView: View {
                 }
             }
         }
+        .contentMargins(.bottom, 108, for: .scrollContent)
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {

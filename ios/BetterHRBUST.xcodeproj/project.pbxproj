@@ -35,6 +35,7 @@
 		F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */; };
 		BD44DD3452F16CAE286D9B43 /* PortalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89D0507C0F68671CC2A87459 /* PortalViews.swift */; };
 		62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */; };
+		46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -67,6 +68,7 @@
 		1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicSecondaryViews.swift; sourceTree = "<group>"; };
 		89D0507C0F68671CC2A87459 /* PortalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalViews.swift; sourceTree = "<group>"; };
 		5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSheets.swift; sourceTree = "<group>"; };
+		69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenicLandscapeView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -122,6 +124,7 @@
 				063D4556EB77B0BC730D333D /* MainShellView.swift */,
 				4EA617C629DA45D3E0022E09 /* MineView.swift */,
 				89D0507C0F68671CC2A87459 /* PortalViews.swift */,
+				69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */,
 				6024312260281BFC1EA77608 /* SecondaryViews.swift */,
 				5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */,
 				0246391E68C5C430C9400AE3 /* TimetableView.swift */,
@@ -260,6 +263,7 @@
 				F87372C7B664C8720BEA376F /* MockData.swift in Sources */,
 				1286BA981F95C8E9359177D1 /* Models.swift in Sources */,
 				BD44DD3452F16CAE286D9B43 /* PortalViews.swift in Sources */,
+				46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */,
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,

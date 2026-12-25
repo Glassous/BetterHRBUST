@@ -5,6 +5,7 @@ import UIKit
 struct DashboardView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
     @State private var showGpaHelp = false
@@ -18,21 +19,27 @@ struct DashboardView: View {
     }()
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                heroHeader
-                waterfallGrid
-                    .padding(.horizontal, 12)
+        GeometryReader { geo in
+            let targetHeaderHeight = max(460, geo.size.height * 0.60)
+            let topSafe = max(geo.safeAreaInsets.top, 44)
+            let bannerOffset: CGFloat = (app.isDemoMode ? 44 : 0) + (app.showSessionBanner ? 64 : 0)
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    heroHeader(targetHeight: targetHeaderHeight, topPadding: topSafe + 16 + bannerOffset)
+                    waterfallGrid
+                        .padding(.horizontal, 12)
+                }
+                .padding(.bottom, 124)
             }
-            .padding(.bottom, 28)
+            .background(Color(.systemGroupedBackground))
+            .ignoresSafeArea(edges: .top)
+            .refreshable {
+                await app.syncAll(manual: true)
+                await app.loadPortal()
+            }
         }
-        .background(Color(.systemGroupedBackground))
-        .ignoresSafeArea(edges: .top)
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable {
-            await app.syncAll(manual: true)
-            await app.loadPortal()
-        }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, item in
             Task {
@@ -52,56 +59,65 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Large Top Header
+    // MARK: - Large Top Header (60% Screen Height + Scenic Landscape + Holiday Mascots)
 
-    private var heroHeader: some View {
-        let festival = FestivalTheme.current()
+    private func heroHeader(targetHeight: CGFloat, topPadding: CGFloat) -> some View {
+        let now = Date()
+        let festival = FestivalTheme.current(date: now)
+        let vacation = festival == nil ? FestivalTheme.vacation(date: now, currentWeek: app.currentWeek, totalWeeks: app.semesterTotalWeeks) : nil
         let plan = TimetableLogic.resolveUpcoming(
             cells: app.timetable.cells,
             overrides: app.overrides,
             currentWeek: app.currentWeek,
-            totalWeeks: app.semesterTotalWeeks
+            totalWeeks: app.semesterTotalWeeks,
+            now: now
         )
+        let mascotClearance: CGFloat = {
+            guard let plan else { return 118 }
+            if plan.entries.count > 2 { return 212 }
+            if plan.entries.count > 1 { return 188 }
+            return 146
+        }()
+        let greetingSub = festival?.subtitle.replacingOccurrences(of: "，祝你", with: "，\n祝你") ?? TimetableLogic.greeting(for: now)
 
         return ZStack(alignment: .top) {
-            headerBackground
-                .ignoresSafeArea(edges: .top)
+            headerBackground(now: now, festival: festival, vacation: vacation, mascotClearance: mascotClearance)
 
             VStack(alignment: .leading, spacing: 20) {
-                // Top safe area spacing + greeting row
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(festival?.subtitle ?? TimetableLogic.greeting())
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(greetingSub)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(2)
+                        Text(festival?.label ?? "概览")
+                            .font(.system(size: 38, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text(Self.headerDateFormatter.string(from: now))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white.opacity(0.86))
-                        Text(festival?.title ?? "概览")
-                            .font(.system(size: 36, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text(Self.headerDateFormatter.string(from: Date()))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.84))
                     }
-                    .shadow(color: .black.opacity(app.coverImage == nil ? 0 : 0.28), radius: 6, y: 2)
+                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
 
                     Spacer()
 
                     headerActions
                 }
-                .padding(.top, 60)
+                .padding(.top, topPadding)
 
-                Spacer(minLength: 48)
+                Spacer(minLength: 88)
 
                 upcomingCoursePreview(plan: plan)
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 22)
+            .padding(.bottom, 24)
         }
-        .frame(minHeight: 370)
+        .frame(minHeight: targetHeight)
         .clipShape(
             UnevenRoundedRectangle(
                 topLeadingRadius: 0,
-                bottomLeadingRadius: 32,
-                bottomTrailingRadius: 32,
+                bottomLeadingRadius: 36,
+                bottomTrailingRadius: 36,
                 topTrailingRadius: 0,
                 style: .continuous
             )
@@ -109,43 +125,26 @@ struct DashboardView: View {
     }
 
     @ViewBuilder
-    private var headerBackground: some View {
+    private func headerBackground(now: Date, festival: FestivalInfo?, vacation: VacationKind?, mascotClearance: CGFloat) -> some View {
         if let cover = app.coverImage {
             ZStack {
                 Image(uiImage: cover)
                     .resizable()
                     .scaledToFill()
                 LinearGradient(
-                    colors: [.black.opacity(0.28), .black.opacity(0.18), .black.opacity(0.58)],
+                    colors: [.black.opacity(0.32), .black.opacity(0.18), .black.opacity(0.62)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
         } else {
-            let colors = skyGradientColors()
-            ZStack {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.28)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-            }
-        }
-    }
-
-    private func skyGradientColors(date: Date = Date()) -> [Color] {
-        let hour = Calendar.current.component(.hour, from: date)
-        let seed = app.monetEnabled ? app.coverSeed : AppTheme.brand
-        switch hour {
-        case 5..<9:
-            return [Color(red: 0.30, green: 0.45, blue: 0.78), Color(red: 0.85, green: 0.56, blue: 0.46)]
-        case 9..<16:
-            return [Color(red: 0.22, green: 0.46, blue: 0.84), seed.opacity(0.88)]
-        case 16..<19:
-            return [Color(red: 0.36, green: 0.34, blue: 0.68), Color(red: 0.86, green: 0.46, blue: 0.38)]
-        default:
-            return [Color(red: 0.08, green: 0.12, blue: 0.26), Color(red: 0.22, green: 0.26, blue: 0.48)]
+            ScenicLandscapeView(
+                date: now,
+                festival: festival,
+                vacation: vacation,
+                isDark: colorScheme == .dark,
+                mascotBottomPadding: mascotClearance
+            )
         }
     }
 

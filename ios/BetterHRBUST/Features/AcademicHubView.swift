@@ -126,7 +126,7 @@ struct ScoresView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 24)
+            .padding(.bottom, 116)
         }
         .sheet(isPresented: $showFilterSheet) {
             scoreFilterSheet
@@ -498,7 +498,7 @@ struct ExamsView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 24)
+            .padding(.bottom, 116)
         }
     }
 
@@ -552,7 +552,7 @@ struct ExamHistoryView: View {
 
     private var properties: [String] {
         let all = Array(Set(app.exams.map(\.property).filter { !$0.isEmpty })).sorted()
-        return all.count > 1 ? ["全部"] + all : []
+        return all.count > 1 ? all : []
     }
 
     private var items: [ExamItem] {
@@ -589,15 +589,24 @@ struct ExamHistoryView: View {
                 .background(Color(.secondarySystemGroupedBackground), in: Capsule())
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         statusChip("全部 (\(app.exams.count))", selected: filter == 0) { filter = 0 }
                         statusChip("未开考 (\(app.upcomingExams.count))", selected: filter == 1) { filter = 1 }
                         statusChip("已结束 (\(app.finishedExams.count))", selected: filter == 2) { filter = 2 }
-                        ForEach(properties, id: \.self) { prop in
-                            statusChip(prop, selected: property == prop) {
-                                property = (property == prop) ? "全部" : prop
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if !properties.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(properties, id: \.self) { prop in
+                                statusChip(prop, selected: property == prop) {
+                                    property = (property == prop) ? "全部" : prop
+                                }
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                 }
 
@@ -636,6 +645,7 @@ struct ExamHistoryView: View {
                 }
             }
             .padding(16)
+            .padding(.bottom, 40)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("全部考试")
@@ -645,10 +655,12 @@ struct ExamHistoryView: View {
     private func statusChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(selected ? .white : .primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
                 .background(selected ? AppTheme.brand : Color(.secondarySystemGroupedBackground), in: Capsule())
         }
         .buttonStyle(.plain)

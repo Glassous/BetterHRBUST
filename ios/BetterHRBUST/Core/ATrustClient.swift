@@ -239,9 +239,8 @@ final class ATrustClient: ObservableObject {
         let config = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?mod=1&\(Self.clientQuery)")!
         _ = try await follow(url: config, method: "GET", body: nil, contentType: nil)
         if let ticket = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ticket" })?.value {
-            var reqBody: [String: Any] = ["ticket": ticket, "deviceId": deviceId()]
+            let reqBody: [String: Any] = ["ticket": ticket, "deviceId": deviceId()]
             let json = try JSONSerialization.data(withJSONObject: reqBody)
-            _ = reqBody
             let report = URL(string: "\(Self.portalBase)/controller/v1/public/reportEnv?\(Self.clientQuery)")!
             _ = try await follow(url: report, method: "POST", body: json, contentType: "application/json")
         }
