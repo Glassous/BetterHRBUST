@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -32,7 +33,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
@@ -59,7 +63,20 @@ fun AuthScreen(
     val isSessionExpired by authRepo.isSessionExpired.collectAsState()
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val atrustStatus by atrustClient.statusFlow.collectAsState()
-    val isATrustMode = prefs?.connectionMode == "atrust"
+    val savedConnectionMode = prefs?.connectionMode ?: "direct"
+    var activeConnectionMode by remember(savedConnectionMode) { mutableStateOf(savedConnectionMode) }
+    val isATrustMode = activeConnectionMode == "atrust"
+    val appLogoBitmap = remember(context) {
+        runCatching {
+            context.packageManager.getApplicationIcon(context.packageName)
+                .toBitmap(width = 168, height = 168)
+                .asImageBitmap()
+        }.getOrElse {
+            ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+                ?.toBitmap(width = 168, height = 168)
+                ?.asImageBitmap()
+        }
+    }
 
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -287,18 +304,29 @@ fun AuthScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start
                     ) {
-                        Surface(
-                            modifier = Modifier.size(56.dp),
-                            shape = AppShapes.Pill,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.School,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(30.dp)
-                                )
+                        if (appLogoBitmap != null) {
+                            Image(
+                                bitmap = appLogoBitmap,
+                                contentDescription = "BetterHRBUST",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.size(56.dp),
+                                shape = AppShapes.Pill,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.School,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
@@ -313,8 +341,13 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     ConnectionModeSelector(
+                        backdropColor = MaterialTheme.colorScheme.background,
                         onModeChanged = { mode ->
+                            activeConnectionMode = mode
                             errorMessage = null
+                            if (mode == "custom") {
+                                return@ConnectionModeSelector
+                            }
                             cancelInFlightCaptcha()
                             if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
                                 captchaBytes = null

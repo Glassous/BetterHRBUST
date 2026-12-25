@@ -42,7 +42,8 @@ class ATrustCookieJar(
             "sdp_limit_auth_tag.sig",
             "csrftoken",
             "sdp_app_token",
-            "sdp_csrf_token"
+            "sdp_csrf_token",
+            "online"
         )
 
         /** 属于 aTrust 网关且允许跨 `*.atrust.hrbust.edu.cn` 共享的通票 Cookie */
@@ -455,6 +456,15 @@ class ATrustCookieJar(
         parentDomain: String = ATrustClient.DEFAULT_PORTAL_HOST
     ): Int = withContext(Dispatchers.IO) {
         importFromCookieHeader(sourceUrl, cookieHeader, parentDomain)
+    }
+
+    /** 清除全部网关 Cookie（保留持久化 deviceId 与上次账号名，便于重试登录）。 */
+    fun clearCookies() {
+        ensureLoaded()
+        synchronized(ioLock) {
+            cookieStore.clear()
+            persistToDiskLocked()
+        }
     }
 
     /** 清除全部网关 Cookie（保留持久化 deviceId 便于下一次复用可信设备）。 */

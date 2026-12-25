@@ -427,6 +427,14 @@ class AcademicHttpClient(
      */
     private fun checkSessionExpiration(originUrl: String, finalUrl: String, html: String) {
         if (isAuthEndpoint(originUrl)) return
+        if (isUsingATrust() && (
+                finalUrl.contains("atrust.hrbust.edu.cn", ignoreCase = true) ||
+                    ATrustClient.looksLikeATrustPortalHtml(html)
+                )
+        ) {
+            onVpnExpired?.invoke()
+            throw VpnExpiredException()
+        }
         if (finalUrl.contains("login") ||
             com.glassous.betterhrbust.core.parser.AcademicParsers.isLoginPage(html)
         ) {

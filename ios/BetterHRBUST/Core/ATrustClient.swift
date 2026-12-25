@@ -1,4 +1,3 @@
-import CommonCrypto
 import Foundation
 import UIKit
 
@@ -7,20 +6,13 @@ struct ATrustStatus: Equatable {
     var message: String = "校外 aTrust 未连接"
 }
 
-enum ATrustLoginOutcome {
-    case needCaptcha(Data?)
-    case needSms
-    case fallbackBrowser(String)
-    case done
-}
-
+/// 校外 aTrust 2.0 零信任网关客户端（统一使用内置浏览器完成认证并同步通票）。
 final class ATrustClient: ObservableObject {
     static let portalBase = "https://atrust.hrbust.edu.cn"
     static let casBase = "https://auth.hrbust.edu.cn"
     static let webProxyBase = AcademicHttpClient.atrustBase
     static let sfDomain = "cas98874"
     static let clientQuery = "clientType=SDPBrowserClient&platform=Windows&lang=zh-CN"
-    private static let aesChars = Array("ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678")
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
     let cookies = CookieBox()
@@ -29,12 +21,6 @@ final class ATrustClient: ObservableObject {
     var demoMode = false
     #endif
 
-    private var challengeSalt = ""
-    private var challengeExecution = ""
-    private var challengeLt = ""
-    private var challengeAction = ""
-    private var pendingUsername = ""
-    private var pendingPassword = ""
     private let session: URLSession
 
     init() {
@@ -52,85 +38,48 @@ final class ATrustClient: ObservableObject {
         host == "hrbust.edu.cn" || host.hasSuffix(".hrbust.edu.cn")
     }
 
+    static func rewriteWebViewAuthUrl(_ rawUrl: String) -> String? {
+        guard let url = URL(string: rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let host = url.host?.lowercased(),
+              let portalHost = URL(string: portalBase)?.host?.lowercased(),
+              let casHost = URL(string: casBase)?.host?.lowercased() else {
+            return nil
+        }
+        let path = url.path
+        let lowerPath = path.lowercased()
+        let isAuthServer = lowerPath == "/authserver" || lowerPath.hasPrefix("/authserver/")
+        if host == portalHost && lowerPath == "/passport/v1/public/caslogin" {
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            let sf = items?.first(where: { $0.name == "sfDomain" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let domain = (sf?.isEmpty == false ? sf! : sfDomain)
+            let service = "\(portalBase):443/passport/v1/auth/cas?sfDomain=\(domain)"
+            let encoded = service.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? service
+            return "\(casBase)/authserver/login?service=\(encoded)"
+        }
+        if isATrustHost(host) && isAuthServer {
+            let query = url.query.map { "?\($0)" } ?? ""
+            return "\(casBase)\(path)\(query)"
+        }
+        if host == casHost && url.scheme?.lowercased() == "http" && isAuthServer {
+            let query = url.query.map { "?\($0)" } ?? ""
+            return "\(casBase)\(path)\(query)"
+        }
+        return nil
+    }
+
+    func hasWebProxyToken() -> Bool {
+        !(cookies.value("sdp_user_token") ?? "").isEmpty
+    }
+
     func snapshotLocalStatus() {
-        let connected = !(cookies.value("sid") ?? "").isEmpty || !(cookies.value("sdp_user_token") ?? "").isEmpty
+        // 仅在持有有效 sdp_user_token 通票时判定为已连接，避免残留未完成 sid 误报“已连接”。
+        let connected = hasWebProxyToken()
         status = ATrustStatus(connected: connected, message: connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接")
     }
 
     func markDisconnected(_ reason: String = "校外 aTrust 会话已过期，请重新连接") {
         cookies.clear()
         status = ATrustStatus(connected: false, message: reason)
-    }
-
-    func beginLogin(username: String, password: String) async throws -> ATrustLoginOutcome {
-        pendingUsername = username
-        pendingPassword = password
-        #if DEBUG
-        if demoMode {
-            return .needCaptcha(DemoCaptcha.image(code: "2468"))
-        }
-        #endif
-        try await loadCasChallenge()
-        if let captcha = try await fetchCasCaptchaIfNeeded(username: username) {
-            return .needCaptcha(captcha)
-        }
-        return try await submitPassword(captcha: "")
-    }
-
-    func submitPassword(captcha: String) async throws -> ATrustLoginOutcome {
-        #if DEBUG
-        if demoMode {
-            if captcha != "2468" && !captcha.isEmpty && captcha != "2468" {
-                throw AcademicError.message("认证验证码错误")
-            }
-            return .needSms
-        }
-        #endif
-        let encrypted = try Self.encryptCasPassword(password: pendingPassword, salt: challengeSalt)
-        var fields = [
-            "username": pendingUsername,
-            "password": encrypted,
-            "captcha": captcha,
-            "_eventId": "submit",
-            "cllt": "userNameLogin",
-            "dllt": "generalLogin",
-            "lt": challengeLt,
-            "execution": challengeExecution
-        ]
-        if captcha.isEmpty { fields.removeValue(forKey: "captcha") }
-        let action = challengeAction.isEmpty ? "\(Self.casBase)/authserver/login" : challengeAction
-        let (_, http, finalUrl) = try await follow(url: URL(string: action)!, method: "POST", body: form(fields), contentType: "application/x-www-form-urlencoded")
-        return try await interpretRedirect(finalUrl: finalUrl, status: http.statusCode)
-    }
-
-    func sendSmsCode() async throws {
-        #if DEBUG
-        if demoMode { return }
-        #endif
-        let body = form(["userName": pendingUsername, "authCodeTypeName": "reAuthDynamicCodeType"])
-        _ = try await follow(url: URL(string: "\(Self.casBase)/authserver/dynamicCode/getDynamicCodeByReauth.do")!, method: "POST", body: body, contentType: "application/x-www-form-urlencoded")
-    }
-
-    func submitSmsCode(_ code: String) async throws -> ATrustLoginOutcome {
-        #if DEBUG
-        if demoMode {
-            if code != "123456" { throw AcademicError.message("短信验证码错误") }
-            cookies.importHeader("sid=demo-sid; sdp_user_token=demo-token", domain: "atrust.hrbust.edu.cn")
-            snapshotLocalStatus()
-            return .done
-        }
-        #endif
-        let service = "\(Self.portalBase)/passport/v1/auth/cas?sfDomain=\(Self.sfDomain)"
-        let body = form([
-            "service": service,
-            "reAuthType": "3",
-            "dynamicCode": code,
-            "skipTmpReAuth": "false"
-        ])
-        _ = try await follow(url: URL(string: "\(Self.casBase)/authserver/reAuthCheck/reAuthSubmit.do")!, method: "POST", body: body, contentType: "application/x-www-form-urlencoded")
-        let login = URL(string: "\(Self.casBase)/authserver/login?service=\(service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? service)")!
-        let (_, http, finalUrl) = try await follow(url: login, method: "GET", body: nil, contentType: nil)
-        return try await interpretRedirect(finalUrl: finalUrl, status: http.statusCode)
     }
 
     func checkOnline() async -> Bool {
@@ -140,19 +89,40 @@ final class ATrustClient: ObservableObject {
             return status.connected
         }
         #endif
+        let hasAny = !(cookies.value("sid") ?? "").isEmpty || hasWebProxyToken()
+        guard hasAny else {
+            status = ATrustStatus(connected: false, message: "校外 aTrust 未连接")
+            return false
+        }
         do {
-            let url = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?mod=1&\(Self.clientQuery)")!
-            let (data, _, _) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
+            let url = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?needTicket=1&mod=1&\(Self.clientQuery)")!
+            let (data, http, _) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
             let text = String(data: data, encoding: .utf8) ?? ""
-            let online = text.contains("\"isLogin\":true") || text.contains("\"isOnline\":true") || !(cookies.value("sid") ?? "").isEmpty
-            if online {
-                try await ensureWebProxyToken()
+            var online = http.statusCode == 200 && (text.contains("\"isLogin\":true") || text.contains("\"isLogin\":1"))
+            if !online {
+                // 兼容 authConfig 返回 401 或未带 isLogin 的场景，以独立 onlineInfo 接口为准。
+                let onlineUrl = URL(string: "\(Self.portalBase)/passport/v1/user/onlineInfo?\(Self.clientQuery)")!
+                let (onData, onHttp, _) = try await follow(url: onlineUrl, method: "GET", body: nil, contentType: nil)
+                let onText = String(data: onData, encoding: .utf8) ?? ""
+                online = onHttp.statusCode == 200 && (onText.contains("\"isOnline\":true") || onText.contains("\"isOnline\":1"))
             }
-            snapshotLocalStatus()
-            return status.connected
+            if online {
+                if !hasWebProxyToken() {
+                    try await ensureWebProxyToken()
+                }
+                snapshotLocalStatus()
+                return status.connected
+            }
+            if hasWebProxyToken() {
+                try await ensureWebProxyToken()
+                snapshotLocalStatus()
+                return status.connected
+            }
+            markDisconnected("校外 aTrust 会话已过期，请重新连接")
+            return false
         } catch {
-            snapshotLocalStatus()
-            return status.connected
+            markDisconnected("校外 aTrust 会话已过期，请重新连接")
+            return false
         }
     }
 
@@ -174,108 +144,46 @@ final class ATrustClient: ObservableObject {
         snapshotLocalStatus()
     }
 
-    static func encryptCasPassword(password: String, salt: String) throws -> String {
-        let keyStr = salt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if keyStr.isEmpty { throw AcademicError.message("统一身份认证加密盐为空，拒绝以明文提交密码") }
-        let keyBytes = Array(keyStr.utf8)
-        guard [16, 24, 32].contains(keyBytes.count) else {
-            throw AcademicError.message("统一身份认证加密盐长度异常（\(keyBytes.count) 字节）")
+    @discardableResult
+    func importBrowserCookies(_ httpCookies: [HTTPCookie]) -> Bool {
+        let gateway = httpCookies.filter { ck in
+            let host = ck.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return Self.isATrustHost(host) && ck.name.lowercased() != "jsessionid" && !ck.value.isEmpty
         }
-        let prefix = randomAesString(64)
-        let ivStr = randomAesString(16)
-        let plain = Array((prefix + password).utf8)
-        let iv = Array(ivStr.utf8)
-        var out = [UInt8](repeating: 0, count: plain.count + kCCBlockSizeAES128)
-        var outLen = 0
-        let status = CCCrypt(
-            CCOperation(kCCEncrypt),
-            CCAlgorithm(kCCAlgorithmAES),
-            CCOptions(kCCOptionPKCS7Padding),
-            keyBytes, keyBytes.count,
-            iv,
-            plain, plain.count,
-            &out, out.count,
-            &outLen
-        )
-        guard status == kCCSuccess else { throw AcademicError.message("统一身份认证密码加密失败") }
-        return Data(out.prefix(outLen)).base64EncodedString()
-    }
-
-    private func loadCasChallenge() async throws {
-        let service = "\(URL(string: Self.portalBase)!.host!):443/passport/v1/auth/cas?sfDomain=\(Self.sfDomain)"
-        let encoded = service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? service
-        let url = URL(string: "\(Self.casBase)/authserver/login?service=\(encoded)")!
-        let (data, _, _) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
-        let html = String(data: data, encoding: .utf8) ?? CharsetDecoder.decode(data, contentType: nil, preferred: .utf8)
-        challengeSalt = html.firstMatch(#"id=["']pwdEncryptSalt["'][^>]*value=["']([^"']+)["']"#)
-            ?? html.firstMatch(#"pwdEncryptSalt\s*=\s*["']([^"']+)["']"#)
-            ?? html.firstMatch(#"pwdDefaultEncryptSalt\s*=\s*["']([^"']+)["']"#)
-            ?? ""
-        challengeExecution = html.firstMatch(#"name=["']execution["'][^>]*value=["']([^"']+)["']"#) ?? ""
-        challengeLt = html.firstMatch(#"name=["']lt["'][^>]*value=["']([^"']+)["']"#) ?? ""
-        challengeAction = html.firstMatch(#"<form[^>]*id=["']loginForm["'][^>]*action=["']([^"']+)["']"#) ?? "\(Self.casBase)/authserver/login"
-        if challengeSalt.isEmpty {
-            throw AcademicError.message("未能解析统一身份认证加密参数（pwdEncryptSalt），请稍后重试或改用浏览器登录")
-        }
-    }
-
-    private func fetchCasCaptchaIfNeeded(username: String) async throws -> Data? {
-        let check = URL(string: "\(Self.casBase)/authserver/checkNeedCaptcha.htl?username=\(username.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? username)&_=\(Int(Date().timeIntervalSince1970 * 1000))")!
-        let (data, _, _) = try await follow(url: check, method: "GET", body: nil, contentType: nil)
-        let text = String(data: data, encoding: .utf8) ?? ""
-        if text.contains("true") {
-            let img = URL(string: "\(Self.casBase)/authserver/getCaptcha.htl?_t=\(Int(Date().timeIntervalSince1970 * 1000))")!
-            let (bytes, _, _) = try await follow(url: img, method: "GET", body: nil, contentType: nil)
-            return bytes
-        }
-        return nil
-    }
-
-    private func interpretRedirect(finalUrl: URL, status: Int) async throws -> ATrustLoginOutcome {
-        let url = finalUrl.absoluteString
-        if url.contains("/reauthcheck") || url.contains("reAuth") {
-            return .needSms
-        }
-        if url.contains("/passport/v1/auth/cas") {
-            try await completeCallback(finalUrl)
-            try await ensureWebProxyToken()
-            snapshotLocalStatus()
-            return .done
-        }
-        if let host = finalUrl.host, !Self.isATrustHost(host) && host != "auth.hrbust.edu.cn" {
-            return .fallbackBrowser("当前账号触发了非短信二次验证，请改用内置浏览器")
-        }
-        if status == 200 && url.contains("authserver/login") {
-            throw AcademicError.message("统一身份认证失败，请检查学工号与密码")
-        }
-        return .fallbackBrowser("需要在内置浏览器中完成校外认证")
-    }
-
-    private func completeCallback(_ url: URL) async throws {
-        _ = try await follow(url: url, method: "GET", body: nil, contentType: nil)
-        let config = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?mod=1&\(Self.clientQuery)")!
-        _ = try await follow(url: config, method: "GET", body: nil, contentType: nil)
-        if let ticket = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ticket" })?.value {
-            let reqBody: [String: Any] = ["ticket": ticket, "deviceId": deviceId()]
-            let json = try JSONSerialization.data(withJSONObject: reqBody)
-            let report = URL(string: "\(Self.portalBase)/controller/v1/public/reportEnv?\(Self.clientQuery)")!
-            _ = try await follow(url: report, method: "POST", body: json, contentType: "application/json")
-        }
-        let check = URL(string: "\(Self.portalBase)/passport/v1/auth/authCheck?\(Self.clientQuery)")!
-        _ = try await follow(url: check, method: "GET", body: nil, contentType: nil)
+        guard !gateway.isEmpty else { return false }
+        let header = gateway.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        cookies.importHeader(header, domain: ".atrust.hrbust.edu.cn")
+        snapshotLocalStatus()
+        return true
     }
 
     private func ensureWebProxyToken() async throws {
-        let url = URL(string: Self.webProxyBase)!
-        let (data, http, finalUrl) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
-        let html = String(data: data, encoding: .utf8) ?? ""
-        if finalUrl.absoluteString.contains("login") || html.contains("pwdEncryptSalt") {
-            markDisconnected()
-            throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        let candidates = [
+            Self.webProxyBase,
+            "http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/"
+        ]
+        var lastError: Error?
+        for raw in candidates {
+            guard let url = URL(string: raw) else { continue }
+            do {
+                let (data, http, finalUrl) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
+                let html = String(data: data, encoding: .utf8) ?? ""
+                if finalUrl.absoluteString.contains("login") || html.contains("pwdEncryptSalt") {
+                    lastError = AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+                    continue
+                }
+                if http.statusCode >= 400 {
+                    lastError = AcademicError.message("无法取得教务通票")
+                    continue
+                }
+                if hasWebProxyToken() { return }
+            } catch {
+                lastError = error
+            }
         }
-        if http.statusCode >= 400 {
-            throw AcademicError.message("无法取得教务通票")
-        }
+        if hasWebProxyToken() { return }
+        markDisconnected()
+        throw lastError ?? AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
     }
 
     private func follow(url: URL, method: String, body: Data?, contentType: String?) async throws -> (Data, HTTPURLResponse, URL) {
@@ -305,26 +213,6 @@ final class ATrustClient: ObservableObject {
             return (data, http, current)
         }
         throw AcademicError.message("aTrust 重定向次数过多")
-    }
-
-    private func form(_ fields: [String: String]) -> Data {
-        let encoded = fields.map { key, value in
-            let k = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
-            let v = value.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? value
-            return "\(k)=\(v)"
-        }.joined(separator: "&")
-        return Data(encoded.utf8)
-    }
-
-    private static func randomAesString(_ length: Int) -> String {
-        String((0..<length).map { _ in aesChars.randomElement()! })
-    }
-
-    private func deviceId() -> String {
-        if let existing = PreferenceStore.string("atrust_device_id").nilIfEmpty { return existing }
-        let id = UUID().uuidString
-        PreferenceStore.set(id, key: "atrust_device_id")
-        return id
     }
 }
 

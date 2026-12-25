@@ -282,6 +282,13 @@ fun WebContainerScreen(
                                 ): Boolean {
                                     val target = request?.url?.toString().orEmpty()
                                     if (target.isEmpty()) return false
+                                    // 内置浏览器会话过期跳统一身份认证时，避免落到 aTrust 明文 :1080 CAS 地址
+                                    val appForAuth = runCatching { BetterHrbustApp.instance }.getOrNull()
+                                    val rewrittenAuth = appForAuth?.atrustClient?.rewriteWebViewAuthUrl(target)
+                                    if (rewrittenAuth != null && rewrittenAuth != target) {
+                                        view?.loadUrl(rewrittenAuth)
+                                        return true
+                                    }
                                     if (request?.isForMainFrame != false && tryHardSwitchToPreset(target, view)) {
                                         return true
                                     }
@@ -443,15 +450,26 @@ private fun readATrustCookieHeadersFromWebView(): List<Pair<HttpUrl, String>> {
     val portalUrl = activeATrustPortalOrigin().toHttpUrlOrNull()
     val proxyUrl = activeATrustAcademicBaseUrl().toHttpUrlOrNull()
     val result = mutableListOf<Pair<HttpUrl, String>>()
-    if (portalUrl != null) {
-        cookieManager.getCookie(portalUrl.toString())?.takeIf { it.isNotBlank() }?.let {
-            result.add(portalUrl to it)
+    val seenHeaders = mutableSetOf<String>()
+    fun addIfPresent(url: HttpUrl, queryUrl: String) {
+        val header = cookieManager.getCookie(queryUrl)?.takeIf { it.isNotBlank() } ?: return
+        val key = "${url.host.lowercase()}|$header"
+        if (seenHeaders.add(key)) {
+            result.add(url to header)
         }
     }
+    if (portalUrl != null) {
+        val origin = portalUrl.toString().trimEnd('/')
+        addIfPresent(portalUrl, origin)
+        addIfPresent(portalUrl, "$origin/")
+        addIfPresent(portalUrl, "$origin/portal/")
+        addIfPresent(portalUrl, "$origin/passport/v1/public/authConfig")
+        addIfPresent(portalUrl, "$origin/passport/v1/user/onlineInfo")
+        addIfPresent(portalUrl, "$origin/controller/v1/public/verify")
+    }
     if (proxyUrl != null) {
-        cookieManager.getCookie(proxyUrl.originUrl())?.takeIf { it.isNotBlank() }?.let {
-            result.add(proxyUrl to it)
-        }
+        addIfPresent(proxyUrl, proxyUrl.originUrl())
+        addIfPresent(proxyUrl, proxyUrl.toString())
     }
     return result
 }

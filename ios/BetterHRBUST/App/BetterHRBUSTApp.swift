@@ -81,6 +81,7 @@ struct RootView: View {
             }
         }
         .task {
+            await app.verifyATrustOnStartup()
             if app.isLoggedIn && !app.isDemoMode {
                 await app.syncAll(manual: false)
             }

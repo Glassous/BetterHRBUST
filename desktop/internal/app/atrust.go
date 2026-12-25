@@ -48,6 +48,61 @@ func (s *State) initATrust() {
 	if s.ATrust.Username == "" {
 		s.ATrust.Username = strings.TrimSpace(s.Login.Username)
 	}
+	if s.ConnectionMode() == config.ConnectionModeATrust {
+		if !s.ATrust.HasWebProxy {
+			s.fallbackToDirectIfATrustFailed("上次 aTrust 连接未完成，已自动切回校园网直连")
+		} else {
+			s.verifyATrustOnStartup()
+		}
+	}
+}
+
+func (s *State) fallbackToDirectIfATrustFailed(reason string) {
+	if s == nil {
+		return
+	}
+	if gw := s.Campus.ATrustSession(); gw != nil {
+		gw.Clear()
+	}
+	if s.Browser != nil {
+		s.Browser.ClearATrustSession()
+	}
+	s.ATrust.Connected = false
+	s.ATrust.HasPortal = false
+	s.ATrust.HasWebProxy = false
+	s.clearATrustTransientForm(true)
+	if s.ConnectionMode() == config.ConnectionModeATrust {
+		_ = s.ApplyAcademicBase(campus.OfficialBaseURL, true)
+	}
+	if reason != "" {
+		s.ATrust.Error = reason
+		s.Toast(reason)
+	}
+}
+
+func (s *State) verifyATrustOnStartup() {
+	client := s.atrustClient()
+	s.runAsync(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		info, err := client.CheckOnline(ctx)
+		online := err == nil && info != nil && info.IsOnline
+		if !online {
+			_ = client.Logout(ctx)
+		}
+		s.Dispatch(func() {
+			if online {
+				s.RefreshATrustStatus()
+				s.ATrust.Connected = true
+				s.ATrust.HasWebProxy = info.HasWebProxy
+				if s.Browser != nil {
+					s.Browser.SyncATrustSession()
+				}
+			} else if s.ConnectionMode() == config.ConnectionModeATrust {
+				s.fallbackToDirectIfATrustFailed("校外 aTrust 会话已过期，已自动切回校园网直连")
+			}
+		})
+	})
 }
 
 func (s *State) atrustClient() *atrust.Client {
@@ -158,8 +213,20 @@ func (s *State) SubmitATrustPassword() {
 			s.ATrust.Busy = false
 			s.ATrust.StatusText = ""
 			if err != nil {
-				if out != nil && out.Challenge != nil {
-					s.ATrust.Challenge = out.Challenge
+				if out != nil {
+					if out.Challenge != nil {
+						s.ATrust.Challenge = out.Challenge
+					}
+					if out.Status == atrust.StatusNeedCaptcha || len(out.CaptchaImage) > 0 {
+						s.ATrust.NeedCaptcha = true
+						s.ATrust.CaptchaBytes = out.CaptchaImage
+						s.ATrust.CaptchaBitmap = capBmp
+						s.ATrust.Captcha = ""
+						s.ATrust.captchaSeq++
+					}
+					if out.Status == atrust.StatusFallbackBrowser {
+						s.ATrust.FallbackBrowser = true
+					}
 				}
 				s.ATrust.Error = err.Error()
 				return
@@ -373,14 +440,7 @@ func (s *State) CheckATrustOnline() {
 				}
 				s.Toast("aTrust 校园 VPN 当前在线")
 			} else {
-				s.ATrust.Connected = false
-				s.ATrust.HasPortal = false
-				s.ATrust.HasWebProxy = false
-				s.RefreshATrustStatus()
-				if s.Browser != nil {
-					s.Browser.ClearATrustSession()
-				}
-				s.Toast("aTrust 会话已过期，请重新连接")
+				s.fallbackToDirectIfATrustFailed("aTrust 会话已过期，已自动切回校园网直连")
 			}
 		})
 	})
@@ -501,7 +561,13 @@ func (s *State) onBrowserATrustCookiesCaptured(cookies []atrust.StoredCookie) {
 		if !wasConnected && s.ATrust.Connected && s.ATrust.HasWebProxy {
 			s.ATrust.FallbackBrowser = false
 			s.ATrust.Error = ""
+			if !s.Config.UsingATrust() {
+				_ = s.ApplyAcademicBase(campus.ATrustBaseURL, true)
+			}
 			s.Toast("已自动从内置浏览器同步 aTrust 登录态")
+			if s.shouldRefreshLoginCaptcha() {
+				s.RefreshCaptcha()
+			}
 		}
 	})
 }

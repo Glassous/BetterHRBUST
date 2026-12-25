@@ -70,7 +70,9 @@ fun QuickLoginDialog(
     val prefsManager = remember { app.preferencesManager }
     val atrustClient = remember { app.atrustClient }
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
-    val isATrustMode = prefs?.connectionMode == "atrust"
+    val savedConnectionMode = prefs?.connectionMode ?: "direct"
+    var activeConnectionMode by remember(savedConnectionMode) { mutableStateOf(savedConnectionMode) }
+    val isATrustMode = activeConnectionMode == "atrust"
     val coroutineScope = rememberCoroutineScope()
 
     var username by remember { mutableStateOf(prefs?.username.orEmpty()) }
@@ -218,8 +220,11 @@ fun QuickLoginDialog(
             )
 
             ConnectionModeSelector(
+                backdropColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 onModeChanged = { mode ->
+                    activeConnectionMode = mode
                     errorMessage = null
+                    if (mode == "custom") return@ConnectionModeSelector
                     cancelInFlightCaptcha()
                     if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
                         captchaBitmap = null

@@ -317,7 +317,7 @@ func (s *Session) Status() Status {
 		academicBase = DefaultAcademicBaseURL
 	}
 	return Status{
-		Connected:       hasToken || hasPortal,
+		Connected:       hasToken,
 		HasPortal:       hasPortal,
 		HasWebProxy:     hasToken,
 		Username:        s.username,

@@ -1178,6 +1178,9 @@ func (s *State) RefreshCaptcha() {
 		s.Login.CaptchaError = err.Error()
 		return
 	}
+	if s.Config.UsingATrust() && s.Campus.BaseURL() != campus.ATrustBaseURL {
+		_ = s.Campus.SetBaseURL(campus.ATrustBaseURL)
+	}
 	s.Login.CaptchaLoading = true
 	s.Login.CaptchaError = ""
 	s.Login.Captcha = ""
@@ -1306,6 +1309,9 @@ func (s *State) TriggerSync() {
 	}
 	s.Syncing = true
 	s.SyncError = ""
+	if s.Config.UsingATrust() && s.Campus.BaseURL() != campus.ATrustBaseURL {
+		_ = s.Campus.SetBaseURL(campus.ATrustBaseURL)
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
@@ -1317,6 +1323,7 @@ func (s *State) TriggerSync() {
 				s.SyncError = err.Error()
 				if errors.Is(err, campus.ErrVPNExpired) {
 					s.ATrust.Connected = false
+					s.ATrust.HasWebProxy = false
 					s.Toast("校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust")
 					return
 				}

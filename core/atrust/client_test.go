@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,7 +81,7 @@ func TestSessionCookieMatchingAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat session file: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if perm := info.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" {
 		t.Fatalf("expected 0600 perm, got %o", perm)
 	}
 
@@ -148,7 +149,7 @@ func TestClientFullSMSMFAAndMod1Guard(t *testing.T) {
 				http.SetCookie(w, &http.Cookie{Name: "route", Value: "cas-node-1", Path: "/"})
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				_, _ = w.Write([]byte(`<html><body>
-					<form id="pwdFromId" method="post">
+					<form id="pwdFromId" action="/authserver/login" method="post">
 						<input type="hidden" id="pwdEncryptSalt" value="abcdef1234567890" />
 						<input type="hidden" name="execution" value="e1s1" />
 						<input type="hidden" name="lt" value="LT-1" />
@@ -229,8 +230,8 @@ func TestClientFullSMSMFAAndMod1Guard(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
 				"data": map[string]any{
-					"csrfToken": "csrf-tok-999",
-					"isLogin":   isLogin,
+					"security": map[string]any{"csrfToken": "csrf-tok-999"},
+					"isLogin":  isLogin,
 				},
 			})
 
@@ -256,6 +257,12 @@ func TestClientFullSMSMFAAndMod1Guard(t *testing.T) {
 			_, _ = w.Write([]byte(`{"code":0,"message":"OK"}`))
 
 		case "/passport/v1/auth/authCheck":
+			if r.Header.Get("x-csrf-token") != "csrf-tok-999" || r.URL.Query().Get("clientType") != BrowserClientType {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"code":400,"message":"missing gateway query or csrf"}`))
+				return
+			}
 			if !sidValid.Load() || !envReported.Load() {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"code":75500001,"message":"当前认证已超时"}`))
@@ -263,7 +270,15 @@ func TestClientFullSMSMFAAndMod1Guard(t *testing.T) {
 			}
 			authChecked.Store(true)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":"","onlineInfo":{"isOnline":true,"userName":"测试同学"}}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":"","currentService":"auth/cas"}}`))
+
+		case "/passport/v1/user/onlineInfo":
+			w.Header().Set("Content-Type", "application/json")
+			if !sidValid.Load() || !authChecked.Load() {
+				_, _ = w.Write([]byte(`{"code":75500002,"message":"会话无效","data":{"isOnline":false}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"code":0,"data":{"isOnline":true,"userName":"测试同学"}}`))
 
 		case "/controller/v1/public/verify":
 			if !sidValid.Load() || !authChecked.Load() {
@@ -318,13 +333,16 @@ func TestClientFullSMSMFAAndMod1Guard(t *testing.T) {
 		t.Fatalf("unexpected challenge: %+v", ch)
 	}
 
-	// 第一次不输验证码 → 触发 StatusNeedCaptcha 并返回新 execution + 图片
+	// 第一次不输验证码 → 提交前预检查发现需要验证码，直接返回 StatusNeedCaptcha（不消耗 execution）
+	if !strings.Contains(ch.LoginURL, "service=") {
+		t.Fatalf("loginURL must keep service query parameter, got %s", ch.LoginURL)
+	}
 	out, err := client.SubmitPassword(ctx, ch, "20240001", "Pass1234", "")
 	if err != nil {
 		t.Fatalf("SubmitPassword(no captcha) returned unexpected error: %v", err)
 	}
-	if out.Status != StatusNeedCaptcha || len(out.CaptchaImage) == 0 || out.Challenge.Execution != "e1s2" {
-		t.Fatalf("expected StatusNeedCaptcha with refreshed execution, got %+v", out)
+	if out.Status != StatusNeedCaptcha || len(out.CaptchaImage) == 0 || out.Challenge.Execution != "e1s1" {
+		t.Fatalf("expected StatusNeedCaptcha without consuming execution, got %+v", out)
 	}
 
 	// 第二次带上验证码 → 进入 SMS MFA
@@ -504,9 +522,11 @@ func TestCompleteATrustCallbackHardening(t *testing.T) {
 				http.SetCookie(w, &http.Cookie{Name: "sid.sig", Value: "g1", Path: "/"})
 				http.Redirect(w, r, "/portal/shortcut.html?nextService=auth/authCheck", http.StatusFound)
 			case "/passport/v1/public/authConfig":
-				_, _ = w.Write([]byte(`{"code":0,"data":{"csrfToken":"c1"}}`))
+				_, _ = w.Write([]byte(`{"code":0,"data":{"security":{"csrfToken":"c1"}}}`))
 			case "/passport/v1/auth/authCheck":
-				_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":"","onlineInfo":{"isOnline":false}}}`))
+				_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":""}}`))
+			case "/passport/v1/user/onlineInfo":
+				_, _ = w.Write([]byte(`{"code":75500002,"message":"会话无效","data":{"isOnline":false}}`))
 			default:
 				http.NotFound(w, r)
 			}
@@ -744,15 +764,17 @@ func TestLogoutRefreshesSessionAndUsesHeaderCSRF(t *testing.T) {
 
 func TestSubmitPasswordReusesCheckNeedCaptcha(t *testing.T) {
 	var captchaHits atomic.Int32
+	var postHits atomic.Int32
 	casSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/authserver/login":
 			if r.Method == http.MethodGet {
-				_, _ = w.Write([]byte(`<form id="pwdFromId"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e1"></form>`))
+				_, _ = w.Write([]byte(`<form id="pwdFromId" action="/authserver/login"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e1"></form>`))
 				return
 			}
-			// 返回无“验证码”字样的错误页，触发 CheckNeedCaptcha
-			_, _ = w.Write([]byte(`<span id="showErrorTip">用户名或密码错误</span><form id="pwdFromId"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e2"></form>`))
+			postHits.Add(1)
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`<span id="showErrorTip">验证码错误，请重新输入</span><form id="pwdFromId" action="/authserver/login"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e2"></form>`))
 		case "/authserver/checkNeedCaptcha.htl":
 			_, _ = w.Write([]byte(`{"isNeed":true}`))
 		case "/authserver/getCaptcha.htl":
@@ -773,6 +795,7 @@ func TestSubmitPasswordReusesCheckNeedCaptcha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 空验证码预检查：不发起 POST 直接弹出验证码
 	out, err := cli.SubmitPassword(context.Background(), ch, "20240001", "wrong", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -780,8 +803,23 @@ func TestSubmitPasswordReusesCheckNeedCaptcha(t *testing.T) {
 	if out.Status != StatusNeedCaptcha || len(out.CaptchaImage) == 0 {
 		t.Fatalf("expected StatusNeedCaptcha with image, got %+v", out)
 	}
+	if postHits.Load() != 0 {
+		t.Fatalf("expected zero password POST before captcha pre-check, got %d", postHits.Load())
+	}
 	if got := captchaHits.Load(); got != 1 {
 		t.Fatalf("expected getCaptcha.htl to be fetched exactly once, got %d", got)
+	}
+
+	// 用户已输入验证码但服务端返回 401 验证码错误：刷新 execution 并返回新验证码
+	out, err = cli.SubmitPassword(context.Background(), out.Challenge, "20240001", "wrong", "9999")
+	if err != nil {
+		t.Fatalf("unexpected error on wrong captcha: %v", err)
+	}
+	if out.Status != StatusNeedCaptcha || out.Challenge.Execution != "e2" || postHits.Load() != 1 {
+		t.Fatalf("expected refreshed challenge e2 after wrong captcha, got %+v", out)
+	}
+	if u, _ := url.Parse(out.Challenge.LoginURL); u.Query().Get("service") == "" {
+		t.Fatalf("refreshed LoginURL lost service query: %s", out.Challenge.LoginURL)
 	}
 }
 
@@ -863,5 +901,239 @@ func TestCheckOnlineRequiresCodeZeroAndStatusReflectsConfiguredEndpoints(t *test
 	}
 	if info.IsOnline {
 		t.Fatalf("expected IsOnline=false when code != 0, got %+v", info)
+	}
+}
+
+func TestCASRedirectExceptionMessageRecoversChallenge(t *testing.T) {
+	casSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/authserver/login":
+			if r.Method == http.MethodPost {
+				loc := "/authserver/login?service=" + url.QueryEscape("https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874") +
+					"&exception.message=" + url.QueryEscape("A problem occurred restoring the flow execution with key 'e1s1'")
+				http.Redirect(w, r, loc, http.StatusFound)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><body><form id="pwdFromId" action="/authserver/login" method="post"><input id="pwdEncryptSalt" value="abcdef1234567890"><input name="execution" value="e9s1"></form></body></html>`))
+		case "/authserver/checkNeedCaptcha.htl":
+			_, _ = w.Write([]byte(`{"isNeed":false}`))
+		}
+	}))
+	defer casSrv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: "https://atrust.hrbust.edu.cn",
+		CASOrigin:    casSrv.URL,
+		AcademicBase: casSrv.URL + "/academic/",
+	})
+	ch, err := cli.BeginLogin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cli.SubmitPassword(context.Background(), ch, "20240001", "Pass1234", "")
+	if err == nil {
+		t.Fatalf("expected error describing expired flow execution, got out=%+v", out)
+	}
+	if out == nil || out.Challenge == nil || out.Challenge.Execution != "e9s1" {
+		t.Fatalf("expected refreshed challenge e9s1, got %+v", out)
+	}
+	if strings.Contains(err.Error(), "浏览器") || !strings.Contains(err.Error(), "会话") {
+		t.Fatalf("expected session-expired message instead of generic browser fallback, got %v", err)
+	}
+}
+
+func TestCompleteATrustCallbackCommonErrorAndConcurrencyRetry(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("common_error redirect surfaces gateway reason", func(t *testing.T) {
+		errInfo := `{"errorTitle":"认证失败","errorMessage":"获取关键信息失败，请重新登录","errorCode":75500000}`
+		loc := "/portal/shortcut.html?dest=%23!%2Fcommon_info&type=common_error&source=logout_cas&err_info=" + url.QueryEscape(errInfo)
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, loc, http.StatusFound)
+		}))
+		defer portalSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		cli := NewClientWithConfig(sess, ClientConfig{PortalOrigin: portalSrv.URL, CASOrigin: portalSrv.URL})
+		_, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas?ticket=ST-bad", "20240001")
+		if err == nil || !strings.Contains(err.Error(), "获取关键信息失败") || !strings.Contains(err.Error(), "75500000") {
+			t.Fatalf("expected detailed gateway error, got %v", err)
+		}
+	})
+
+	t.Run("concurrency retry and PASSPORT_ALREADY_LOGIN finish via onlineInfo", func(t *testing.T) {
+		var chkHits atomic.Int32
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/passport/v1/auth/cas":
+				http.SetCookie(w, &http.Cookie{Name: "sid", Value: "s-ok", Path: "/"})
+				http.SetCookie(w, &http.Cookie{Name: "sid.sig", Value: "g-ok", Path: "/"})
+				http.Redirect(w, r, "/portal/shortcut.html", http.StatusFound)
+			case "/passport/v1/public/authConfig":
+				_, _ = w.Write([]byte(`{"code":0,"data":{"security":{"csrfToken":"csrf-real"}}}`))
+			case "/passport/v1/auth/authCheck":
+				if r.Header.Get("x-csrf-token") != "csrf-real" || r.URL.Query().Get("clientType") != BrowserClientType || r.URL.Query().Get("lang") != "zh-CN" {
+					t.Errorf("authCheck missing gateway params/headers: query=%v headers=%v", r.URL.Query(), r.Header)
+				}
+				if chkHits.Add(1) == 1 {
+					_, _ = w.Write([]byte(`{"code":75500001,"message":"failed in concurrency login"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"code":75500006,"message":"already login","data":{"nextService":""}}`))
+			case "/passport/v1/user/onlineInfo":
+				_, _ = w.Write([]byte(`{"code":0,"data":{"isOnline":true,"displayName":"张三"}}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer portalSrv.Close()
+
+		acadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "sdp_user_token", Value: "tok-web", Path: "/"})
+			_, _ = w.Write([]byte(`<html><body>ok</body></html>`))
+		}))
+		defer acadSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: portalSrv.URL,
+			CASOrigin:    portalSrv.URL,
+			AcademicBase: acadSrv.URL + "/academic/",
+		})
+		out, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas?ticket=ST-ok", "20240001")
+		if err != nil {
+			t.Fatalf("expected callback success after retry, got %v", err)
+		}
+		if out.Status != StatusDone || out.Online == nil || out.Online.DisplayName != "张三" {
+			t.Fatalf("unexpected outcome: %+v", out)
+		}
+		if chkHits.Load() != 2 {
+			t.Fatalf("expected authCheck retried once on concurrency login, got %d", chkHits.Load())
+		}
+	})
+}
+
+func TestDirectCASLoginAndWebViewRewrite(t *testing.T) {
+	service := "https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874"
+	wantDirect := "https://auth.hrbust.edu.cn/authserver/login?service=" + url.QueryEscape(service)
+	if got := DirectCASLoginURL(DefaultPortalOrigin, DefaultCASDomain); got != wantDirect {
+		t.Fatalf("DirectCASLoginURL = %q, want %q", got, wantDirect)
+	}
+
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{
+			in:   "https://atrust.hrbust.edu.cn/passport/v1/public/casLogin?sfDomain=cas98874&clientType=SDPBrowserClient",
+			want: wantDirect,
+		},
+		{
+			in:   "http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/authserver/login?service=" + url.QueryEscape(service),
+			want: "https://auth.hrbust.edu.cn/authserver/login?service=" + url.QueryEscape(service),
+		},
+		{
+			in:   "http://auth.hrbust.edu.cn/authserver/getCaptcha.htl?_t=123",
+			want: "https://auth.hrbust.edu.cn/authserver/getCaptcha.htl?_t=123",
+		},
+		{
+			// WebProxy 地址缺失 service 时自动补齐官方 service
+			in:   "http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/authserver/login",
+			want: "https://auth.hrbust.edu.cn/authserver/login?service=" + url.QueryEscape(service),
+		},
+		// 门户首页、门户 SPA 与已直连的 HTTPS CAS 页面保持不变
+		{in: "https://atrust.hrbust.edu.cn/portal/", want: ""},
+		{in: "https://atrust.hrbust.edu.cn/passport/v1/auth/cas?ticket=ST-1", want: ""},
+		{in: "https://auth.hrbust.edu.cn/authserver/login?service=" + url.QueryEscape(service), want: ""},
+	}
+	for _, tc := range cases {
+		if got := RewriteWebViewAuthURL(tc.in); got != tc.want {
+			t.Fatalf("RewriteWebViewAuthURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestSubmitSMSCodeSendsExecutionAndRetriesWithoutSkipTmpReAuth(t *testing.T) {
+	var (
+		sawExecution atomic.Bool
+		sawLT        atomic.Bool
+		skipAttempts atomic.Int32
+		noSkipHits   atomic.Int32
+	)
+	casSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/authserver/reAuthCheck/reAuthSubmit.do":
+			_ = r.ParseForm()
+			if r.FormValue("execution") == "re-e1s1" {
+				sawExecution.Store(true)
+			}
+			if r.FormValue("lt") == "LT-re" {
+				sawLT.Store(true)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if r.FormValue("skipTmpReAuth") == "true" {
+				skipAttempts.Add(1)
+				_, _ = w.Write([]byte(`{"code":"reAuth_fail","msg":"当前环境不支持免二次验证"}`))
+				return
+			}
+			noSkipHits.Add(1)
+			if r.FormValue("dynamicCode") != "654321" {
+				_, _ = w.Write([]byte(`{"code":"reAuth_fail","msg":"短信验证码错误"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"code":"reAuth_success","msg":"认证成功"}`))
+		case "/authserver/login":
+			// 用非 CAS/门户地址结束，避免测试依赖完整 aTrust 回调链路。
+			http.Redirect(w, r, "https://example.invalid/done", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer casSrv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: "https://atrust.hrbust.edu.cn",
+		CASOrigin:    casSrv.URL,
+		AcademicBase: casSrv.URL + "/academic/",
+	})
+	mfa := &MFAChallenge{
+		Service:       "https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874",
+		ReAuthType:    "3",
+		IsMultifactor: "true",
+		Username:      "20240001",
+		SupportedSMS:  true,
+		Execution:     "re-e1s1",
+		LT:            "LT-re",
+		ViewURL:       casSrv.URL + "/authserver/reAuthCheck/reAuthLoginView.do",
+	}
+	out, err := cli.SubmitSMSCode(context.Background(), mfa, "654321", true)
+	if err != nil {
+		t.Fatalf("SubmitSMSCode failed: %v", err)
+	}
+	if out == nil || out.Status != StatusFallbackBrowser {
+		t.Fatalf("expected follow-up redirect to non-CAS host to fall back, got %+v", out)
+	}
+	if !sawExecution.Load() || !sawLT.Load() {
+		t.Fatalf("expected execution/lt from reAuth page to be submitted, execution=%v lt=%v", sawExecution.Load(), sawLT.Load())
+	}
+	if skipAttempts.Load() != 1 || noSkipHits.Load() != 1 {
+		t.Fatalf("expected one skipTmpReAuth=true attempt then one false retry, got skip=%d noSkip=%d", skipAttempts.Load(), noSkipHits.Load())
+	}
+
+	// 解析阶段应提取 reAuth 页面中的 execution / lt。
+	parsed := parseReAuthPage(`<html><body>
+		<form id="reAuthForm">
+			<input type="hidden" name="reAuthType" value="3" />
+			<input type="hidden" name="isMultifactor" value="true" />
+			<input type="hidden" name="execution" value="re-e1s1" />
+			<input type="hidden" name="lt" value="LT-re" />
+		</form>
+	</body></html>`, "https://auth.hrbust.edu.cn/authserver/reAuthCheck/reAuthLoginView.do", "svc", "20240001")
+	if parsed.Execution != "re-e1s1" || parsed.LT != "LT-re" {
+		t.Fatalf("parseReAuthPage lost execution/lt: %+v", parsed)
 	}
 }

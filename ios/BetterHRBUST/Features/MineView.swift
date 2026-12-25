@@ -345,6 +345,7 @@ struct ATrustSettingsSheet: View {
     @EnvironmentObject var atrust: ATrustClient
     @Environment(\.dismiss) private var dismiss
     @State private var checking = false
+    @State private var showBrowser = false
 
     var body: some View {
         NavigationStack {
@@ -359,6 +360,11 @@ struct ATrustSettingsSheet: View {
                     }
                 }
                 Section("操作") {
+                    if !atrust.status.connected {
+                        Button("连接 aTrust（内置浏览器）") {
+                            showBrowser = true
+                        }
+                    }
                     Button {
                         checking = true
                         Task {
@@ -390,6 +396,11 @@ struct ATrustSettingsSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showBrowser) {
+                ATrustBrowserView(onConnected: {
+                    app.applyConnectionMode(.atrust)
+                })
             }
         }
         .presentationDetents([.medium])

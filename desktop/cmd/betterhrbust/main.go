@@ -17,6 +17,7 @@ import (
 func main() {
 	mygo.App.SetName("BetterHRBUST")
 	mygo.App.SetVersion(app.AppVersion)
+	mygo.App.SetLanguages("zh-CN", "zh")
 
 	// 单实例锁：重复启动时唤醒并聚焦已有主窗口。
 	if !mygo.App.RequestSingleInstanceLock() {

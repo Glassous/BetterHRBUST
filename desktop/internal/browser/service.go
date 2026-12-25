@@ -95,9 +95,10 @@ type Service struct {
 	win            *mygo.Window
 	view           *mygo.WebView
 	currentURL     string
-	vaultLoaded    bool
-	vaultWarmed    bool
-	academicSynced bool
+	vaultLoaded         bool
+	vaultWarmed         bool
+	academicSynced      bool
+	atrustAutoOpenProxy bool
 
 	captureMu    sync.Mutex
 	captureTimer *time.Timer
@@ -197,12 +198,37 @@ func (s *Service) OpenCampusSite(site CampusSite) {
 	}
 }
 
-// OpenATrustPortal 在内置浏览器窗口打开哈理工 aTrust 门户（供非短信多因子等场景兜底登录）。
+// OpenATrustPortal 在内置浏览器窗口直接打开 HTTPS 统一身份认证登录页（aTrust 免客户端通道）。
+// 不经过 aTrust 门户本地登录页（备案密码/备案手机认证）与明文 :1080 WebProxy CAS 入口，
+// 避免用户误用门户本地账号或收不到短信验证码。
 func (s *Service) OpenATrustPortal() error {
 	if s == nil {
 		return fmt.Errorf("内置浏览器服务未初始化")
 	}
-	return s.OpenURL(atrust.DefaultPortalOrigin+"/", "aTrust 校园 VPN")
+	s.mu.Lock()
+	s.atrustAutoOpenProxy = true
+	s.mu.Unlock()
+	// 若当前未持有有效 sdp_user_token，清理残留的半成品/失效网关 Cookie，避免干扰新一轮认证与短信下发。
+	if s.vault != nil {
+		s.ensureVaultLoaded()
+		if !s.hasVaultWebProxyToken() {
+			s.ClearATrustSession()
+		}
+	}
+	target := atrust.DefaultPortalOrigin + "/"
+	return s.OpenURL(target, "校外访问（aTrust）")
+}
+
+func (s *Service) hasVaultWebProxyToken() bool {
+	if s.vault == nil {
+		return false
+	}
+	for _, ck := range s.vault.SnapshotATrust() {
+		if strings.EqualFold(ck.Name, "sdp_user_token") && ck.Value != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenAcademicSource 在内置浏览器窗口打开完整教务源站（已登录且会话有效时先校验会话并带入 Cookie）。
@@ -260,6 +286,9 @@ func (s *Service) OpenURL(rawURL, title string) error {
 	target, err := NormalizeExternalURL(rawURL)
 	if err != nil {
 		return err
+	}
+	if rewritten := atrust.RewriteWebViewAuthURL(target); rewritten != "" && rewritten != target {
+		target = rewritten
 	}
 	s.mu.Lock()
 	builder := s.hooks.ViewBuilder
@@ -489,7 +518,15 @@ func (s *Service) CaptureCookies() {
 	if s.vault.MergeFromWebView(filtered, academicBase) {
 		_ = s.vault.Save()
 	}
-	if len(capturedATrust) > 0 && s.hooks.OnATrustCookiesCaptured != nil {
+	// 仅在真正拿到 sdp_user_token 时回传网关 Cookie 给主应用，防止未完成登录的半成品 sid 被误判为已连接。
+	hasToken := false
+	for _, ck := range capturedATrust {
+		if strings.EqualFold(ck.Name, "sdp_user_token") && ck.Value != "" {
+			hasToken = true
+			break
+		}
+	}
+	if hasToken && s.hooks.OnATrustCookiesCaptured != nil {
 		s.hooks.OnATrustCookiesCaptured(capturedATrust)
 	}
 }
@@ -514,7 +551,8 @@ func (s *Service) createWindow(target, title string, builder func(*ui.Context)) 
 		URL:             target,
 		BackgroundColor: bgHex,
 		Page: mygo.PageOptions{
-			Session: s.session,
+			Session:  s.session,
+			DevTools: mygo.DevToolsEnabled, // mygo 在 Windows 上将 WebView2 的 AreBrowserAcceleratorKeysEnabled 绑定至 DevTools，开启后恢复 Ctrl+V/C/A/F5 等快捷键
 		},
 	})
 	if err != nil {
@@ -543,6 +581,14 @@ func (s *Service) bindPageEvents(win *mygo.Window, view *mygo.WebView) {
 		if e == nil || strings.TrimSpace(e.URL) == "" {
 			return
 		}
+		// aTrust 门户 casLogin / 明文 :1080 WebProxy CAS 入口统一改写为直连 HTTPS 统一身份认证。
+		if rewritten := atrust.RewriteWebViewAuthURL(e.URL); rewritten != "" && rewritten != e.URL {
+			e.PreventDefault()
+			s.dispatch(func() {
+				s.navigatePrepared(rewritten, "")
+			})
+			return
+		}
 		academicBase := s.academicBase()
 		loggedIn := s.isAcademicLoggedIn()
 		curURL := s.CurrentURL()
@@ -567,6 +613,9 @@ func (s *Service) bindPageEvents(win *mygo.Window, view *mygo.WebView) {
 	view.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
 		if strings.TrimSpace(req.URL) != "" {
 			target := req.URL
+			if rewritten := atrust.RewriteWebViewAuthURL(target); rewritten != "" && rewritten != target {
+				target = rewritten
+			}
 			s.dispatch(func() {
 				s.navigatePrepared(target, "")
 			})
@@ -588,9 +637,29 @@ func (s *Service) bindPageEvents(win *mygo.Window, view *mygo.WebView) {
 		})
 	})
 
-	// 4. 页面加载完成后防抖捕获校内站点最新 Cookie 写回 Vault。
+	// 4. 页面加载完成后防抖捕获校内站点最新 Cookie 写回 Vault；
+	//    - 处于统一身份认证页面时，自动填充并记住账号/密码/手机号（保存在 WebView2 同源 localStorage）；
+	//    - 处于 aTrust 内置浏览器登录流程且已进入门户工作台时，自动跳转教务在线以触发 sdp_user_token 下发。
 	view.Page().OnDidFinishLoad(func() {
 		s.scheduleCapture()
+		s.mu.Lock()
+		cur := s.currentURL
+		autoOpen := s.atrustAutoOpenProxy
+		s.mu.Unlock()
+		lower := strings.ToLower(cur)
+		if strings.Contains(lower, "auth.hrbust.edu.cn/authserver/") {
+			injectCASAutoFillScript(view)
+		}
+		if autoOpen &&
+			strings.Contains(lower, atrust.DefaultPortalHost+"/portal") &&
+			!strings.Contains(lower, "login") {
+			s.mu.Lock()
+			s.atrustAutoOpenProxy = false
+			s.mu.Unlock()
+			s.dispatch(func() {
+				s.navigatePrepared(campus.ATrustBaseURL, "教务在线（aTrust）")
+			})
+		}
 	})
 
 	// 5. 窗口关闭前同步落盘全部校内 Cookie，确保关闭销毁后 Session Cookie 不丢失。
@@ -618,6 +687,9 @@ func (s *Service) navigatePrepared(rawURL, title string) {
 	target, err := NormalizeExternalURL(rawURL)
 	if err != nil {
 		return
+	}
+	if rewritten := atrust.RewriteWebViewAuthURL(target); rewritten != "" && rewritten != target {
+		target = rewritten
 	}
 	s.mu.Lock()
 	win := s.win
@@ -653,6 +725,62 @@ func (s *Service) loadInExistingView(win *mygo.Window, view *mygo.WebView, targe
 	win.Focus()
 	win.Invalidate()
 	return nil
+}
+
+const casAutoFillJS = `(function(){
+  if (window.__bh_autofill_installed) return;
+  window.__bh_autofill_installed = true;
+  var KEY = 'bh_cas_saved_v1';
+  function load(){
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; }
+  }
+  function save(patch){
+    try {
+      var cur = load();
+      for (var k in patch) { if (patch[k]) cur[k] = patch[k]; }
+      localStorage.setItem(KEY, JSON.stringify(cur));
+    } catch(e){}
+  }
+  function setVal(el, v){
+    if (!el || !v || el.value) return;
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    if (setter && setter.set) setter.set.call(el, v); else el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  var userSel = '#username, input[name="username"], input[name="userName"]';
+  var passSel = '#password, input[type="password"]';
+  var phoneSel = '#phone, #mobile, input[name="phone"], input[name="mobile"], input[type="tel"]';
+  function fill(){
+    var d = load();
+    setVal(document.querySelector(userSel), d.u);
+    setVal(document.querySelector(passSel), d.p);
+    setVal(document.querySelector(phoneSel), d.m);
+  }
+  function capture(){
+    var u = document.querySelector(userSel);
+    var p = document.querySelector(passSel);
+    var m = document.querySelector(phoneSel);
+    save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '', m: m && m.value ? m.value.trim() : '' });
+  }
+  fill();
+  setTimeout(fill, 400);
+  setTimeout(fill, 1200);
+  document.addEventListener('change', capture, true);
+  document.addEventListener('submit', capture, true);
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if (t && (t.type === 'submit' || t.tagName === 'BUTTON' || t.tagName === 'A')) capture();
+  }, true);
+})();`
+
+func injectCASAutoFillScript(view *mygo.WebView) {
+	if view == nil || view.IsDestroyed() {
+		return
+	}
+	go func() {
+		_, _ = view.Page().Eval(casAutoFillJS)
+	}()
 }
 
 func (s *Service) ensureVaultLoaded() {

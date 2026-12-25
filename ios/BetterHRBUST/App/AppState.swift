@@ -54,7 +54,6 @@ final class AppState: ObservableObject {
     #if DEBUG
     @Published var demoCaptchaCode = MockData.captcha
     #endif
-    @Published var atrustCaptchaImage: UIImage?
     @Published var profile = PersonalInfo()
     @Published var courses: [CurrentCourseItem] = []
     @Published var timetable = TimetableResult()
@@ -139,6 +138,26 @@ final class AppState: ObservableObject {
             }
         }
         http.atrustCookies = atrust.cookies
+        http.setBaseUrl(resolvedBaseUrl())
+    }
+
+    /// 冷启动核验：若处于 aTrust 模式但缺少有效 sdp_user_token 或在线检查失败，
+    /// 自动清理残留网关 Cookie 并切回校园网直连，避免误显“已连接”。
+    func verifyATrustOnStartup() async {
+        #if DEBUG
+        if isDemoMode { return }
+        #endif
+        guard connectionMode == .atrust else { return }
+        if !atrust.hasWebProxyToken() {
+            atrust.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
+            applyConnectionMode(.direct)
+            return
+        }
+        let online = await atrust.checkOnline()
+        if !online {
+            atrust.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
+            applyConnectionMode(.direct)
+        }
     }
 
     func applyLaunchArguments() {

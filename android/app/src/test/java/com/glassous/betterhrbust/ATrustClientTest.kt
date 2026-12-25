@@ -159,7 +159,7 @@ class ATrustClientTest {
                 }
                 mod1Verified.set(true)
             }
-            val resp = """{"code":0,"data":{"csrfToken":"CSRF_TOK_1","isLogin":${cookie.contains("sid=PORTAL_SID_1")}}}""".toByteArray()
+            val resp = """{"code":0,"data":{"security":{"csrfToken":"CSRF_TOK_1"},"isLogin":${cookie.contains("sid=PORTAL_SID_1")}}}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
@@ -188,7 +188,15 @@ class ATrustClientTest {
             ex.responseBody.use { it.write(resp) }
         }
         portalServer.createContext("/passport/v1/auth/authCheck") { ex ->
-            val resp = """{"code":0,"data":{"onlineInfo":{"isOnline":true,"userName":"测试同学"}}}""".toByteArray()
+            assertEquals("CSRF_TOK_1", ex.requestHeaders.getFirst("x-csrf-token"))
+            assertTrue(ex.requestURI.rawQuery.orEmpty().contains("clientType=${ATrustClient.BROWSER_CLIENT_TYPE}"))
+            val resp = """{"code":0,"data":{"nextService":"","currentService":"auth/cas"}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.createContext("/passport/v1/user/onlineInfo") { ex ->
+            val resp = """{"code":0,"data":{"isOnline":true,"userName":"测试同学"}}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
@@ -221,9 +229,10 @@ class ATrustClientTest {
                     ex.close()
                     return@createContext
                 }
+                // 贴近线上真实 HTML：action 不带 ?service（由官方 login.js 运行时拼接）
                 val html = """
                     <html><body>
-                    <form id="pwdFromId" action="/authserver/login?service=$portalBase/passport/v1/auth/cas?sfDomain=cas98874" method="post">
+                    <form id="pwdFromId" action="/authserver/login" method="post">
                       <input id="pwdEncryptSalt" value="0123456789abcdef" />
                       <input name="execution" value="e1s1" />
                       <input name="lt" value="LT-1" />
@@ -233,6 +242,12 @@ class ATrustClientTest {
                 ex.sendResponseHeaders(200, html.size.toLong())
                 ex.responseBody.use { it.write(html) }
             } else {
+                val serviceParam = ex.requestURI.rawQuery.orEmpty()
+                    .split('&')
+                    .firstOrNull { it.startsWith("service=") }
+                    ?.substringAfter("service=")
+                    ?.let { URLDecoder.decode(it, "UTF-8") }
+                assertEquals("$portalBase/passport/v1/auth/cas?sfDomain=cas98874", serviceParam)
                 val form = ex.requestBody.bufferedReader().readText()
                 assertFalse("提交到 CAS 的密码必须是 AES 密文而非明文", form.contains("SecretPass123"))
                 ex.responseHeaders.add("Location", "$casBase/authserver/reAuthCheck/reAuthLoginView.do?service=$portalBase/passport/v1/auth/cas?sfDomain=cas98874")
@@ -251,6 +266,8 @@ class ATrustClientTest {
                 <html><body>
                 <span id="phone">138****5678</span>
                 <script>var reAuthParams = {service:'$portalBase/passport/v1/auth/cas?sfDomain=cas98874', reAuthType:'3', isMultifactor:'true'};</script>
+                <input type="hidden" name="execution" value="re-e1s1" />
+                <input type="hidden" name="lt" value="LT-re" />
                 <input name="dynamicCode" />
                 </body></html>
             """.trimIndent().toByteArray()
@@ -267,7 +284,17 @@ class ATrustClientTest {
         }
         casServer.createContext("/authserver/reAuthCheck/reAuthSubmit.do") { ex ->
             val body = ex.requestBody.bufferedReader().readText()
+            assertTrue("应提交 reAuth 页面的 execution", body.contains("execution=re-e1s1"))
+            assertTrue("应提交 reAuth 页面的 lt", body.contains("lt=LT-re"))
             assertTrue(body.contains("dynamicCode=654321"))
+            if (body.contains("skipTmpReAuth=true")) {
+                // 模拟部分部署不接受免二次验证：客户端应以 skipTmpReAuth=false 自动重试
+                val resp = """{"code":"reAuth_fail","msg":"当前环境不支持免二次验证"}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, resp.size.toLong())
+                ex.responseBody.use { it.write(resp) }
+                return@createContext
+            }
             smsPassed.set(true)
             val resp = """{"code":"reAuth_success","msg":"ok"}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
@@ -703,6 +730,19 @@ class ATrustClientTest {
         val authCheckOnline = AtomicBoolean(false)
 
         portalServer.createContext("/passport/v1/auth/cas") { ex ->
+            if (ex.requestURI.rawQuery.orEmpty().contains("ST-common-err")) {
+                val errInfo = java.net.URLEncoder.encode(
+                    """{"errorTitle":"认证失败","errorMessage":"获取关键信息失败","errorCode":75500000}""",
+                    "UTF-8"
+                )
+                ex.responseHeaders.add(
+                    "Location",
+                    "/portal/shortcut.html?dest=%23!%2Fcommon_info&type=common_error&source=logout_cas&err_info=$errInfo"
+                )
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+                return@createContext
+            }
             ex.responseHeaders.add("Set-Cookie", "sid=SID_CB; Path=/")
             val dataJson = java.net.URLEncoder.encode("""{"ticket":"T1"}""", "UTF-8")
             ex.responseHeaders.add("Location", "/portal/shortcut.html?source=cas&data=$dataJson")
@@ -710,7 +750,7 @@ class ATrustClientTest {
             ex.close()
         }
         portalServer.createContext("/passport/v1/public/authConfig") { ex ->
-            val resp = """{"code":0,"data":{"csrfToken":"CSRF"}}""".toByteArray()
+            val resp = """{"code":0,"data":{"security":{"csrfToken":"CSRF"}}}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
@@ -727,7 +767,14 @@ class ATrustClientTest {
             ex.responseBody.use { it.write(resp) }
         }
         portalServer.createContext("/passport/v1/auth/authCheck") { ex ->
-            val resp = """{"code":0,"data":{"onlineInfo":{"isOnline":${authCheckOnline.get()}}}}""".toByteArray()
+            assertEquals("CSRF", ex.requestHeaders.getFirst("x-csrf-token"))
+            val resp = """{"code":0,"data":{"nextService":""}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.createContext("/passport/v1/user/onlineInfo") { ex ->
+            val resp = """{"code":0,"data":{"isOnline":${authCheckOnline.get()}}}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
@@ -756,8 +803,174 @@ class ATrustClientTest {
             } catch (e: java.io.IOException) {
                 assertTrue(e.message.orEmpty().contains("在线"))
             }
+            // common_error 跳转必须透出网关 errorMessage 而不是笼统认证失败
+            try {
+                client.completeATrustCallback("$portalBase/passport/v1/auth/cas?ticket=ST-common-err", "2024000001")
+                fail("common_error 跳转必须抛出携带 err_info 的 IOException")
+            } catch (e: java.io.IOException) {
+                assertTrue(e.message.orEmpty().contains("获取关键信息失败"))
+                assertTrue(e.message.orEmpty().contains("75500000"))
+            }
         } finally {
             portalServer.stop(0)
+        }
+    }
+
+    @Test
+    fun rewriteWebViewAuthUrlAvoidsCleartextWebProxyCasRedirect() {
+        val client = ATrustClient(
+            portalOrigin = "https://atrust.hrbust.edu.cn",
+            casOrigin = "https://auth.hrbust.edu.cn"
+        )
+        val expectedService = "https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874"
+
+        // 1. 门户「登录」按钮：casLogin 会 302 到明文 http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/...
+        assertEquals(
+            "https://auth.hrbust.edu.cn/authserver/login?service=" + java.net.URLEncoder.encode(expectedService, "UTF-8"),
+            client.directCasLoginUrl()
+        )
+        val casLogin = client.rewriteWebViewAuthUrl(
+            "https://atrust.hrbust.edu.cn/passport/v1/public/casLogin?sfDomain=cas98874"
+        )
+        assertNotNull(casLogin)
+        val casLoginUrl = casLogin!!.toHttpUrl()
+        assertEquals("https", casLoginUrl.scheme)
+        assertEquals("auth.hrbust.edu.cn", casLoginUrl.host)
+        assertEquals("/authserver/login", casLoginUrl.encodedPath)
+        assertEquals(expectedService, casLoginUrl.queryParameter("service"))
+
+        // 2. 已被 WebProxy 改写的明文 CAS 地址：重写为直连 HTTPS 同路径同参数
+        val proxyCas = "http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/authserver/login?service=" +
+            java.net.URLEncoder.encode(expectedService, "UTF-8")
+        val rewrittenProxy = client.rewriteWebViewAuthUrl(proxyCas)
+        assertNotNull(rewrittenProxy)
+        val proxyUrl = rewrittenProxy!!.toHttpUrl()
+        assertEquals("https", proxyUrl.scheme)
+        assertEquals("auth.hrbust.edu.cn", proxyUrl.host)
+        assertEquals("/authserver/login", proxyUrl.encodedPath)
+        assertEquals(expectedService, proxyUrl.queryParameter("service"))
+
+        // 3. 明文 HTTP 的 CAS 地址升级为 HTTPS
+        val httpCas = "http://auth.hrbust.edu.cn/authserver/login?service=" +
+            java.net.URLEncoder.encode(expectedService, "UTF-8")
+        assertEquals(
+            "https://auth.hrbust.edu.cn/authserver/login?service=" + java.net.URLEncoder.encode(expectedService, "UTF-8"),
+            client.rewriteWebViewAuthUrl(httpCas)
+        )
+
+        // 4. 门户首页、外部站点不改写
+        assertNull(client.rewriteWebViewAuthUrl("https://atrust.hrbust.edu.cn/"))
+        assertNull(client.rewriteWebViewAuthUrl("https://atrust.hrbust.edu.cn/portal/shortcut.html?dest=login"))
+        assertNull(client.rewriteWebViewAuthUrl("https://www.hrbust.edu.cn/"))
+        assertNull(client.rewriteWebViewAuthUrl("javascript:void(0)"))
+    }
+
+    @Test
+    fun parseCasLoginPageKeepsServiceQueryWhenHtmlActionOmitsIt() {
+        val client = ATrustClient(
+            portalOrigin = "https://atrust.hrbust.edu.cn",
+            casOrigin = "https://auth.hrbust.edu.cn"
+        )
+        val serviceUrl = "https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874"
+        val loginUrl = "https://auth.hrbust.edu.cn/authserver/login?service=" +
+            java.net.URLEncoder.encode(serviceUrl, "UTF-8")
+        // 与线上完全一致：action="/authserver/login" 不带 query
+        val html = """
+            <form id="pwdFromId" method="post" action="/authserver/login">
+              <input type="hidden" name="execution" value="e1s1" />
+              <input type="hidden" id="pwdEncryptSalt" value="0123456789abcdef" />
+            </form>
+        """.trimIndent()
+        val ch = client.parseCasLoginPage(html, serviceUrl, loginUrl)
+        assertEquals(serviceUrl, ch.loginUrl.toHttpUrl().queryParameter("service"))
+        assertEquals(serviceUrl, ch.serviceUrl)
+    }
+
+    @Test
+    fun submitPasswordRecoversFromExceptionMessageRedirectAnd401Challenge() = runBlocking {
+        val casServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val portalServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val casBase = "http://127.0.0.1:${casServer.address.port}"
+        val portalBase = "http://127.0.0.1:${portalServer.address.port}"
+        val postCount = AtomicInteger(0)
+
+        portalServer.createContext("/passport/v1/public/authConfig") { ex ->
+            val resp = """{"code":0,"data":{"security":{"csrfToken":"CSRF"}}}""".toByteArray()
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        casServer.createContext("/authserver/login") { ex ->
+            if (ex.requestMethod == "POST") {
+                val n = postCount.incrementAndGet()
+                if (n == 1) {
+                    val loc = "$casBase/authserver/login?service=" + java.net.URLEncoder.encode("$portalBase/passport/v1/auth/cas", "UTF-8") +
+                        "&exception.message=" + java.net.URLEncoder.encode("A problem occurred restoring the flow execution with key 'e1s1'", "UTF-8")
+                    ex.responseHeaders.add("Location", loc)
+                    ex.sendResponseHeaders(302, -1)
+                    ex.close()
+                    return@createContext
+                }
+                val html401 = """
+                    <html><body><span id="showErrorTip">该账号非常用账号或用户名密码有误</span>
+                    <form id="pwdFromId" action="/authserver/login"><input id="pwdEncryptSalt" value="0123456789abcdef"/><input name="execution" value="e3s3"/></form>
+                    </body></html>
+                """.trimIndent().toByteArray()
+                ex.sendResponseHeaders(401, html401.size.toLong())
+                ex.responseBody.use { it.write(html401) }
+                return@createContext
+            }
+            val execution = if (postCount.get() == 0) "e1s1" else "e2s2"
+            val html = """
+                <html><body>
+                <form id="pwdFromId" action="/authserver/login" method="post">
+                  <input id="pwdEncryptSalt" value="0123456789abcdef" />
+                  <input name="execution" value="$execution" />
+                </form></body></html>
+            """.trimIndent().toByteArray()
+            ex.responseHeaders.add("Content-Type", "text/html;charset=UTF-8")
+            ex.sendResponseHeaders(200, html.size.toLong())
+            ex.responseBody.use { it.write(html) }
+        }
+        casServer.createContext("/authserver/checkNeedCaptcha.htl") { ex ->
+            val resp = """{"isNeed":false}""".toByteArray()
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.start()
+        casServer.start()
+        try {
+            val client = ATrustClient(
+                cookieJar = ATrustCookieJar(),
+                portalOrigin = portalBase,
+                casOrigin = casBase,
+                academicBaseUrl = "$portalBase/academic/"
+            )
+            val ch = client.beginLogin()
+            assertEquals("e1s1", ch.execution)
+            assertTrue(ch.loginUrl.toHttpUrl().queryParameter("service")!!.contains("sfDomain"))
+
+            // 第一次 POST 302 回 login?exception.message -> 自动刷新 challenge 并给出明确原因
+            try {
+                client.submitPassword("2024000001", "SecretPass123", challenge = ch)
+                fail("exception.message 回跳应抛出 LoginFailedException")
+            } catch (e: ATrustClient.LoginFailedException) {
+                assertEquals("e2s2", e.challenge?.execution)
+                assertTrue(e.message.orEmpty().contains("会话"))
+                assertTrue(e.challenge!!.loginUrl.toHttpUrl().queryParameter("service")!!.contains("sfDomain"))
+            }
+
+            // 第二次 POST 401 密码错误 -> 抛出 LoginFailedException 并携带 e3s3 新 challenge，不会把旧 execution 再用一次
+            val refreshed = client.beginLogin().copy(execution = "e2s2")
+            try {
+                client.submitPassword("2024000001", "SecretPass123", challenge = refreshed)
+                fail("401 密码错误应抛出 LoginFailedException")
+            } catch (e: ATrustClient.LoginFailedException) {
+                assertEquals("e3s3", e.challenge?.execution)
+                assertTrue(e.message.orEmpty().contains("用户名密码有误"))
+            }
+        } finally {
+            portalServer.stop(0)
+            casServer.stop(0)
         }
     }
 
@@ -804,6 +1017,61 @@ class ATrustClientTest {
             assertTrue("期望 DEEP(/academic/sub) < MID(/academic) < ROOT(/)，实际: $capturedHeader", deepIdx in 0 until midIdx && midIdx < rootIdx)
         } finally {
             academicServer.stop(0)
+        }
+    }
+
+    @Test
+    fun failedLoginDoesNotPersistUnauthenticatedSidAndOfflineCheckClearsStaleCookies() = runBlocking {
+        val portalServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val portalBase = "http://127.0.0.1:${portalServer.address.port}"
+        val portalHost = "127.0.0.1"
+
+        portalServer.createContext("/passport/v1/public/authConfig") { ex ->
+            ex.responseHeaders.add("Set-Cookie", "sid=PREAUTH_SID; Path=/")
+            ex.responseHeaders.add("Content-Type", "application/json")
+            val body = """{"code":0,"data":{"isLogin":false,"security":{"csrfToken":"CSRF_1"}}}""".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        portalServer.createContext("/authserver/login") { ex ->
+            ex.sendResponseHeaders(500, -1)
+            ex.close()
+        }
+        portalServer.start()
+        try {
+            val jar = ATrustCookieJar()
+            val client = ATrustClient(
+                cookieJar = jar,
+                portalOrigin = portalBase,
+                casOrigin = portalBase,
+                academicBaseUrl = "$portalBase/academic/"
+            )
+
+            // 1. beginLogin 在 CAS 失败时不得把未认证 sid 写入持久化 jar
+            try {
+                client.beginLogin()
+                fail("Expected IOException when CAS login page returns 500")
+            } catch (_: java.io.IOException) {
+                // expected
+            }
+            assertFalse("失败的 beginLogin 不得持久化未认证 sid", jar.hasPortalSession(portalHost))
+            assertFalse("失败的 beginLogin 后本地状态不得为已连接", client.snapshotLocalStatus().connected)
+
+            // 2. 历史残留的未认证 sid 经过 checkOnline() 发现 isLogin=false 后必须被清除
+            jar.saveFromResponse(
+                "$portalBase/".toHttpUrl(),
+                listOf(Cookie.Builder().name("sid").value("STALE_SID").hostOnlyDomain(portalHost).path("/").build())
+            )
+            jar.setUsername("2024000001")
+            assertTrue(client.snapshotLocalStatus().connected)
+
+            val checked = client.checkOnline()
+            assertFalse("checkOnline 收到 isLogin=false 应返回未连接", checked.connected)
+            assertFalse("checkOnline 离线后应清除残留 sid", jar.hasPortalSession(portalHost))
+            assertFalse("后续 snapshotLocalStatus 不得再误判为已连接", client.snapshotLocalStatus().connected)
+            assertEquals("清除过期 Cookie 时应保留账号名便于重试", "2024000001", jar.username())
+        } finally {
+            portalServer.stop(0)
         }
     }
 }

@@ -133,17 +133,7 @@ func IsPortalLoginURLForHost(raw, portalHost string) bool {
 	if !strings.EqualFold(stripHostPort(u.Hostname()), target) {
 		return false
 	}
-	path := strings.ToLower(u.Path)
-	if strings.HasPrefix(path, "/portal/shortcut.html") {
-		dest := strings.ToLower(u.Query().Get("dest"))
-		if strings.Contains(dest, "login") {
-			return true
-		}
-		if u.Query().Get("appUrl") != "" && u.Query().Get("source") == "" {
-			return true
-		}
-	}
-	return path == "/portal" || path == "/portal/" || strings.HasPrefix(path, "/portal/index.html")
+	return isPortalLoginPath(u)
 }
 
 // LooksLikePortalShell 判断 HTML 正文是否是 aTrust 门户的 shortcut/login 加载壳页。
@@ -160,6 +150,83 @@ func LooksLikePortalShell(html string) bool {
 		return true
 	}
 	return false
+}
+
+// CASServiceURL 生成 aTrust 网关的 CAS service 回调地址，与官方 casLogin 的 service 参数保持一致。
+func CASServiceURL(portalOrigin, casDomain string) string {
+	origin := strings.TrimRight(strings.TrimSpace(portalOrigin), "/")
+	if origin == "" {
+		origin = DefaultPortalOrigin
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		domain := strings.TrimSpace(casDomain)
+		if domain == "" {
+			domain = DefaultCASDomain
+		}
+		return fmt.Sprintf("%s:443/passport/v1/auth/cas?sfDomain=%s", DefaultPortalOrigin, url.QueryEscape(domain))
+	}
+	host := u.Host
+	if strings.EqualFold(u.Scheme, "https") && u.Port() == "" {
+		host = u.Hostname() + ":443"
+	}
+	domain := strings.TrimSpace(casDomain)
+	if domain == "" {
+		domain = DefaultCASDomain
+	}
+	return fmt.Sprintf("%s://%s/passport/v1/auth/cas?sfDomain=%s", u.Scheme, host, url.QueryEscape(domain))
+}
+
+// DirectCASLoginURL 直连 HTTPS 统一身份认证登录页（不经过 aTrust 门户本地登录页与明文 :1080 WebProxy）。
+func DirectCASLoginURL(portalOrigin, casDomain string) string {
+	return DefaultCASOrigin + "/authserver/login?service=" + url.QueryEscape(CASServiceURL(portalOrigin, casDomain))
+}
+
+// RewriteWebViewAuthURL 将内置 WebView 中会落到 aTrust 门户本地登录页或明文 WebProxy CAS 的地址，
+// 统一改写为直连 HTTPS 统一身份认证地址；无需改写时返回空字符串。
+//
+// 覆盖三类导航：
+//  1. 门户登录入口 `/passport/v1/public/casLogin?sfDomain=...` -> 直连 CAS 登录页；
+//  2. `*.atrust.hrbust.edu.cn[:1080]/authserver/...` -> 直连 HTTPS CAS 同路径同参数；
+//  3. 明文 `http://auth.hrbust.edu.cn/authserver/...` -> 升级为 HTTPS。
+func RewriteWebViewAuthURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	host := strings.ToLower(stripHostPort(u.Hostname()))
+	path := u.EscapedPath()
+	lowerPath := strings.ToLower(path)
+	isAuthServerPath := lowerPath == "/authserver" || strings.HasPrefix(lowerPath, "/authserver/")
+
+	if host == DefaultPortalHost && lowerPath == "/passport/v1/public/caslogin" {
+		sf := strings.TrimSpace(u.Query().Get("sfDomain"))
+		return DirectCASLoginURL("", sf)
+	}
+	if IsATrustHost(host) && isAuthServerPath {
+		target := DefaultCASOrigin + path
+		query := u.RawQuery
+		if lowerPath == "/authserver/login" && u.Query().Get("service") == "" {
+			extra := "service=" + url.QueryEscape(CASServiceURL("", ""))
+			if query == "" {
+				query = extra
+			} else {
+				query += "&" + extra
+			}
+		}
+		if query != "" {
+			target += "?" + query
+		}
+		return target
+	}
+	if host == "auth.hrbust.edu.cn" && !strings.EqualFold(u.Scheme, "https") && isAuthServerPath {
+		target := DefaultCASOrigin + path
+		if u.RawQuery != "" {
+			target += "?" + u.RawQuery
+		}
+		return target
+	}
+	return ""
 }
 
 // EncryptCASPassword 实现金智教育（Wisedu）统一身份认证标准 AES-128-CBC 密码加密：

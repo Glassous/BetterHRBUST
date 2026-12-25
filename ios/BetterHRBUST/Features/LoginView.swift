@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import UIKit
 
 struct LoginView: View {
@@ -14,14 +15,7 @@ struct LoginView: View {
     @State private var loading = false
     @State private var error = ""
     @State private var customDraft = ""
-    @State private var casUser = ""
-    @State private var casPassword = ""
-    @State private var casCaptcha = ""
-    @State private var smsCode = ""
-    @State private var atrustStep: ATrustStep = .idle
     @State private var showBrowser = false
-
-    enum ATrustStep { case idle, captcha, sms }
 
     var body: some View {
         NavigationStack {
@@ -62,7 +56,9 @@ struct LoginView: View {
             .task { await app.refreshCaptcha() }
         }
         .sheet(isPresented: $showBrowser) {
-            ATrustBrowserView()
+            ATrustBrowserView(onConnected: {
+                Task { await app.refreshCaptcha() }
+            })
         }
     }
 
@@ -402,49 +398,26 @@ struct LoginView: View {
                 Text(atrustStatusDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField("统一身份认证学工号", text: $casUser)
-                    .textInputAutocapitalization(.never)
-                    .padding(10)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                SecureField("统一身份认证密码", text: $casPassword)
-                    .padding(10)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                if atrustStep == .captcha {
-                    HStack {
-                        TextField("认证验证码", text: $casCaptcha)
-                            .padding(10)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        if let image = app.atrustCaptchaImage {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 96, height: 36)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .onTapGesture { Task { await startATrust() } }
-                        }
-                    }
-                }
-                if atrustStep == .sms {
-                    HStack {
-                        TextField("短信验证码", text: $smsCode)
-                            .keyboardType(.numberPad)
-                            .padding(10)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        Button("发送短信") { Task { try? await atrust.sendSmsCode() } }
+                if atrust.status.connected {
+                    HStack(spacing: 8) {
+                        Button("检测") { Task { _ = await atrust.checkOnline() } }
                             .buttonStyle(.bordered)
+                        Button("断开") { Task { await atrust.logout() } }
+                            .buttonStyle(.bordered)
+                            .foregroundStyle(.red)
+                        Spacer()
                     }
+                    .font(.caption.weight(.semibold))
+                } else {
+                    Button {
+                        showBrowser = true
+                    } label: {
+                        Label("连接 aTrust（内置浏览器）", systemImage: "safari")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
                 }
-                HStack(spacing: 8) {
-                    Button("连接 aTrust") { Task { await startATrust() } }
-                        .buttonStyle(.borderedProminent)
-                    Button("浏览器登录") { showBrowser = true }
-                        .buttonStyle(.bordered)
-                    Spacer()
-                    Button("检测") { Task { _ = await atrust.checkOnline() } }
-                    Button("断开") { Task { await atrust.logout() } }
-                        .foregroundStyle(.red)
-                }
-                .font(.caption.weight(.semibold))
             }
         }
         .accessibilityIdentifier("atrust-card")
@@ -568,66 +541,218 @@ struct LoginView: View {
         if let message { error = message }
         loading = false
     }
-
-    private func startATrust() async {
-        error = ""
-        #if DEBUG
-        app.atrust.demoMode = app.isDemoMode
-        #endif
-        do {
-            let outcome = try await atrust.beginLogin(username: casUser, password: casPassword)
-            switch outcome {
-            case .needCaptcha(let data):
-                atrustStep = .captcha
-                if let data { app.atrustCaptchaImage = UIImage(data: data) }
-                if !casCaptcha.isEmpty {
-                    let next = try await atrust.submitPassword(captcha: casCaptcha)
-                    await handle(next)
-                }
-            case .needSms:
-                atrustStep = .sms
-            case .fallbackBrowser:
-                showBrowser = true
-            case .done:
-                atrustStep = .idle
-                await app.refreshCaptcha()
-            }
-            if atrustStep == .sms && !smsCode.isEmpty {
-                _ = try await atrust.submitSmsCode(smsCode)
-                await app.refreshCaptcha()
-            }
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func handle(_ outcome: ATrustLoginOutcome) async {
-        switch outcome {
-        case .needSms: atrustStep = .sms
-        case .fallbackBrowser: showBrowser = true
-        case .done:
-            atrustStep = .idle
-            await app.refreshCaptcha()
-        case .needCaptcha: atrustStep = .captcha
-        }
-    }
 }
 
 struct ATrustBrowserView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var atrust: ATrustClient
+    var onConnected: (() -> Void)? = nil
+
+    @State private var syncHint: String?
+    @State private var syncing = false
+    @State private var requestSyncTick = 0
+
     var body: some View {
         NavigationStack {
-            WebContainerView(url: "https://atrust.hrbust.edu.cn/", title: "校外 aTrust", restrictCampusHosts: true)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成同步") {
-                            atrust.completeBrowserSession(cookieHeader: "sid=browser-sid")
-                            dismiss()
-                        }
-                    }
+            VStack(spacing: 0) {
+                if let syncHint, !syncHint.isEmpty {
+                    Text(syncHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemBackground))
                 }
+                ATrustWebView(
+                    atrust: atrust,
+                    syncRequestTick: requestSyncTick,
+                    onHint: { syncHint = $0 },
+                    onConnected: {
+                        onConnected?()
+                        dismiss()
+                    }
+                )
+                .ignoresSafeArea(edges: .bottom)
+            }
+            .navigationTitle("浏览器登录 aTrust")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(syncing ? "校验中…" : "完成同步") {
+                        requestSyncTick += 1
+                    }
+                    .disabled(syncing)
+                }
+            }
         }
         .adaptiveSheetSizing(.page)
+    }
+}
+
+private struct ATrustWebView: UIViewRepresentable {
+    let atrust: ATrustClient
+    let syncRequestTick: Int
+    let onHint: (String?) -> Void
+    let onConnected: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(atrust: atrust, onHint: onHint, onConnected: onConnected)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.webView = webView
+        if let url = URL(string: "\(ATrustClient.portalBase)/") {
+            webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.lastHandledSyncTick != syncRequestTick {
+            context.coordinator.lastHandledSyncTick = syncRequestTick
+            context.coordinator.syncCookies(auto: false)
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let atrust: ATrustClient
+        let onHint: (String?) -> Void
+        let onConnected: () -> Void
+        weak var webView: WKWebView?
+        var autoOpenedProxy = false
+        var syncing = false
+        var lastHandledSyncTick = 0
+
+        init(atrust: ATrustClient, onHint: @escaping (String?) -> Void, onConnected: @escaping () -> Void) {
+            self.atrust = atrust
+            self.onHint = onHint
+            self.onConnected = onConnected
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.allow)
+                return
+            }
+            if let rewritten = ATrustClient.rewriteWebViewAuthUrl(url.absoluteString),
+               let next = URL(string: rewritten),
+               rewritten != url.absoluteString {
+                decisionHandler(.cancel)
+                webView.load(URLRequest(url: next))
+                return
+            }
+            if let host = url.host?.lowercased(), !ATrustClient.isAllowedInAppHost(host) {
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            let current = webView.url?.absoluteString ?? ""
+            let lower = current.lowercased()
+            if lower.contains("auth.hrbust.edu.cn/authserver/") {
+                webView.evaluateJavaScript(Self.casAutoFillJS, completionHandler: nil)
+            }
+            let isPortalWorkbench = lower.contains("/portal/") && !lower.contains("login")
+            let isProxy = webView.url?.host?.lowercased() == URL(string: ATrustClient.webProxyBase)?.host?.lowercased()
+            if isProxy {
+                syncCookies(auto: true)
+            } else if isPortalWorkbench && !autoOpenedProxy {
+                autoOpenedProxy = true
+                DispatchQueue.main.async { self.onHint("正在自动进入教务在线获取访问通票…") }
+                if let target = URL(string: ATrustClient.webProxyBase) {
+                    webView.load(URLRequest(url: target))
+                }
+            }
+        }
+
+        private static let casAutoFillJS = """
+        (function(){
+          if (window.__bh_autofill_installed) return;
+          window.__bh_autofill_installed = true;
+          var KEY = 'bh_cas_saved_v1';
+          function load(){
+            try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; }
+          }
+          function save(patch){
+            try {
+              var cur = load();
+              for (var k in patch) { if (patch[k]) cur[k] = patch[k]; }
+              localStorage.setItem(KEY, JSON.stringify(cur));
+            } catch(e){}
+          }
+          function setVal(el, v){
+            if (!el || !v || el.value) return;
+            var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+            if (setter && setter.set) setter.set.call(el, v); else el.value = v;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          var userSel = '#username, input[name="username"], input[name="userName"]';
+          var passSel = '#password, input[type="password"]';
+          var phoneSel = '#phone, #mobile, input[name="phone"], input[name="mobile"], input[type="tel"]';
+          function fill(){
+            var d = load();
+            setVal(document.querySelector(userSel), d.u);
+            setVal(document.querySelector(passSel), d.p);
+            setVal(document.querySelector(phoneSel), d.m);
+          }
+          function capture(){
+            var u = document.querySelector(userSel);
+            var p = document.querySelector(passSel);
+            var m = document.querySelector(phoneSel);
+            save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '', m: m && m.value ? m.value.trim() : '' });
+          }
+          fill();
+          setTimeout(fill, 400);
+          setTimeout(fill, 1200);
+          document.addEventListener('change', capture, true);
+          document.addEventListener('submit', capture, true);
+          document.addEventListener('click', function(ev){
+            var t = ev.target;
+            if (t && (t.type === 'submit' || t.tagName === 'BUTTON' || t.tagName === 'A')) capture();
+          }, true);
+        })();
+        """
+
+        func syncCookies(auto: Bool) {
+            guard !syncing else { return }
+            syncing = true
+            if !auto {
+                DispatchQueue.main.async { self.onHint("正在校验 aTrust 会话…") }
+            }
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] allCookies in
+                guard let self else { return }
+                let imported = self.atrust.importBrowserCookies(allCookies)
+                Task { @MainActor in
+                    defer { self.syncing = false }
+                    if imported && self.atrust.hasWebProxyToken() {
+                        let online = await self.atrust.checkOnline()
+                        if online {
+                            self.onConnected()
+                            return
+                        }
+                    }
+                    let current = self.webView?.url?.absoluteString.lowercased() ?? ""
+                    let onWorkbench = current.contains("/portal/") && !current.contains("login")
+                    if !auto && onWorkbench && !self.autoOpenedProxy {
+                        self.autoOpenedProxy = true
+                        self.onHint("正在自动进入教务在线获取访问通票…")
+                        if let target = URL(string: ATrustClient.webProxyBase) {
+                            self.webView?.load(URLRequest(url: target))
+                        }
+                    } else if !auto {
+                        self.onHint("尚未检测到有效 aTrust 通票，请先完成登录")
+                    }
+                }
+            }
+        }
     }
 }

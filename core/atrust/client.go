@@ -57,6 +57,8 @@ type MFAChallenge struct {
 	SupportedSMS     bool   `json:"supportedSms"`
 	AuthCodeTypeName string `json:"authCodeTypeName"`
 	ViewURL          string `json:"viewUrl"`
+	Execution        string `json:"execution,omitempty"`
+	LT               string `json:"lt,omitempty"`
 }
 
 // SMSResult 表示触发短信验证码下发的结果。
@@ -206,15 +208,7 @@ func (c *Client) AcademicBaseURL() string { return c.academicBase }
 // 生产默认地址保持与官方 casLogin 完全一致的 :443 形式：
 // https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874
 func (c *Client) serviceURL() string {
-	u, err := url.Parse(c.portalOrigin)
-	if err != nil {
-		return fmt.Sprintf("%s:443/passport/v1/auth/cas?sfDomain=%s", DefaultPortalOrigin, url.QueryEscape(c.casDomain))
-	}
-	host := u.Host
-	if strings.EqualFold(u.Scheme, "https") && u.Port() == "" {
-		host = u.Hostname() + ":443"
-	}
-	return fmt.Sprintf("%s://%s/passport/v1/auth/cas?sfDomain=%s", u.Scheme, host, url.QueryEscape(c.casDomain))
+	return CASServiceURL(c.portalOrigin, c.casDomain)
 }
 
 func (c *Client) isPortalURL(u *url.URL) bool {
@@ -242,17 +236,154 @@ func (c *Client) isPortalLoginRedirect(raw string) bool {
 	if err != nil || !c.isPortalURL(u) {
 		return false
 	}
+	return isPortalLoginPath(u)
+}
+
+func isPortalLoginPath(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
 	path := strings.ToLower(u.Path)
 	if strings.HasPrefix(path, "/portal/shortcut.html") {
-		dest := strings.ToLower(u.Query().Get("dest"))
+		q := u.Query()
+		// 门户回调失败错误页（type=common_error）单独透传具体原因，不按普通登录页处理
+		if strings.EqualFold(q.Get("type"), "common_error") || q.Get("err_info") != "" {
+			return false
+		}
+		dest := strings.ToLower(q.Get("dest"))
 		if strings.Contains(dest, "login") {
 			return true
 		}
-		if u.Query().Get("appUrl") != "" && u.Query().Get("source") == "" {
+		if q.Get("appUrl") != "" && q.Get("source") == "" {
 			return true
 		}
 	}
 	return path == "/portal" || path == "/portal/" || strings.HasPrefix(path, "/portal/index.html")
+}
+
+// portalCommonError 解析 aTrust 门户回调失败跳转中的 err_info 与 query 错误码。
+func portalCommonError(u *url.URL) (string, bool) {
+	if u == nil {
+		return "", false
+	}
+	q := u.Query()
+	rawInfo := strings.TrimSpace(q.Get("err_info"))
+	isCommonErr := strings.EqualFold(strings.TrimSpace(q.Get("type")), "common_error") || rawInfo != ""
+	if !isCommonErr {
+		return "", false
+	}
+	var info struct {
+		ErrorTitle   string `json:"errorTitle"`
+		ErrorMessage string `json:"errorMessage"`
+		ErrorCode    int    `json:"errorCode"`
+	}
+	_ = json.Unmarshal([]byte(rawInfo), &info)
+	title := strings.TrimSpace(info.ErrorTitle)
+	msg := strings.TrimSpace(info.ErrorMessage)
+	var b strings.Builder
+	b.WriteString("aTrust 认证失败")
+	if title != "" {
+		b.WriteString("：" + title)
+	}
+	if msg != "" && msg != title {
+		b.WriteString("（" + msg + "）")
+	}
+	if info.ErrorCode != 0 {
+		b.WriteString(fmt.Sprintf(" [错误码 %d]", info.ErrorCode))
+	}
+	if title == "" && msg == "" {
+		if code := strings.TrimSpace(q.Get("err_code")); code != "" {
+			b.WriteString("（错误码 " + code + "）")
+		}
+	}
+	return b.String(), true
+}
+
+func jsonBusinessError(body []byte) (int, string, bool) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return 0, "", false
+	}
+	var payload struct {
+		Code    *int   `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(trimmed, &payload); err != nil || payload.Code == nil || *payload.Code == 0 {
+		return 0, "", false
+	}
+	return *payload.Code, strings.TrimSpace(payload.Message), true
+}
+
+func extractCSRFToken(body []byte, resp *http.Response) string {
+	var payload struct {
+		Data struct {
+			CSRFToken string `json:"csrfToken"`
+			Security  struct {
+				CSRFToken string `json:"csrfToken"`
+			} `json:"security"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &payload); err == nil {
+		if tok := strings.TrimSpace(payload.Data.Security.CSRFToken); tok != "" {
+			return tok
+		}
+		if tok := strings.TrimSpace(payload.Data.CSRFToken); tok != "" {
+			return tok
+		}
+	}
+	if resp != nil {
+		if tok := strings.TrimSpace(resp.Header.Get("x-csrf-token")); tok != "" {
+			return tok
+		}
+	}
+	return ""
+}
+
+func (c *Client) gatewayAPIURL(pathAndQuery string) string {
+	base, err := url.Parse(c.portalOrigin + pathAndQuery)
+	if err != nil {
+		return c.portalOrigin + pathAndQuery
+	}
+	q := base.Query()
+	if q.Get("clientType") == "" {
+		q.Set("clientType", BrowserClientType)
+	}
+	if q.Get("platform") == "" {
+		q.Set("platform", "Windows")
+	}
+	if q.Get("lang") == "" {
+		q.Set("lang", "zh-CN")
+	}
+	base.RawQuery = q.Encode()
+	return base.String()
+}
+
+func (c *Client) gatewayAPIHeaders(csrf string) map[string]string {
+	h := map[string]string{
+		"x-sdp-traceid": c.currentTraceID(),
+		"Referer":       c.portalOrigin + "/portal/shortcut.html",
+		"Accept":        "application/json, text/plain, */*",
+	}
+	if strings.TrimSpace(csrf) != "" {
+		h["x-csrf-token"] = strings.TrimSpace(csrf)
+	}
+	return h
+}
+
+func ensureServiceQuery(rawURL, service string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return rawURL
+	}
+	service = strings.TrimSpace(service)
+	if service != "" {
+		q := u.Query()
+		if q.Get("service") != service {
+			q.Set("service", service)
+			u.RawQuery = q.Encode()
+		}
+	}
+	return u.String()
 }
 
 func (c *Client) isVerifyRedirect(raw string) bool {
@@ -374,6 +505,25 @@ func (c *Client) SubmitPassword(
 			return nil, err
 		}
 	}
+	chCopy := *challenge
+	chCopy.ServiceURL = nonEmptyStr(strings.TrimSpace(chCopy.ServiceURL), c.serviceURL())
+	chCopy.LoginURL = ensureServiceQuery(chCopy.LoginURL, chCopy.ServiceURL)
+	challenge = &chCopy
+	trimmedCaptcha := strings.TrimSpace(captcha)
+
+	// 提交前先查询验证码要求，避免在需要验证码时先发一次空验证码请求，白白消耗 execution 与失败次数。
+	if trimmedCaptcha == "" {
+		if need, img, ct, checkErr := c.CheckNeedCaptcha(ctx, user); checkErr == nil && need {
+			msg := "统一身份认证需要输入图片验证码"
+			return &LoginOutcome{
+				Status:             StatusNeedCaptcha,
+				Message:            msg,
+				Challenge:          challenge,
+				CaptchaImage:       img,
+				CaptchaContentType: ct,
+			}, nil
+		}
+	}
 
 	encryptedPwd, err := EncryptCASPassword(password, challenge.Salt)
 	if err != nil {
@@ -382,7 +532,7 @@ func (c *Client) SubmitPassword(
 	form := url.Values{}
 	form.Set("username", user)
 	form.Set("password", encryptedPwd)
-	form.Set("captcha", strings.TrimSpace(captcha))
+	form.Set("captcha", trimmedCaptcha)
 	form.Set("_eventId", "submit")
 	form.Set("cllt", "userNameLogin")
 	form.Set("dllt", "generalLogin")
@@ -458,11 +608,16 @@ func (c *Client) followCASRedirect(
 ) (*LoginOutcome, error) {
 	currentBase := baseURL
 	nextLoc := strings.TrimSpace(location)
-	for hop := 0; hop < 6 && nextLoc != ""; hop++ {
+	seen := make(map[string]bool)
+	for hop := 0; hop < 8 && nextLoc != ""; hop++ {
 		resolved, err := resolveLocation(currentBase, nextLoc)
 		if err != nil {
 			return nil, fmt.Errorf("解析认证跳转地址失败：%w", err)
 		}
+		if seen[resolved] {
+			break
+		}
+		seen[resolved] = true
 		parsed, err := url.Parse(resolved)
 		if err != nil {
 			return nil, fmt.Errorf("解析认证跳转地址失败：%w", err)
@@ -481,6 +636,11 @@ func (c *Client) followCASRedirect(
 			}, nil
 		}
 
+		if isPortal {
+			if msg, ok := portalCommonError(parsed); ok {
+				return nil, errors.New(msg)
+			}
+		}
 		// 命中统一身份认证二次认证页面（reAuthCheck）
 		if isCAS && strings.Contains(lowerPath, "/reauthcheck/") {
 			return c.loadMFAChallenge(ctx, resolved, serviceURL, username)
@@ -488,6 +648,10 @@ func (c *Client) followCASRedirect(
 		// 命中 aTrust CAS 回调（携带 ticket=ST-...）
 		if isPortal && strings.HasPrefix(lowerPath, "/passport/v1/auth/cas") {
 			return c.completeATrustCallback(ctx, resolved, username)
+		}
+		// CAS 重定向回登录页（如 execution 过期/重放 exception.message，或登录流程被重置）
+		if isCAS && strings.HasPrefix(lowerPath, "/authserver/login") {
+			return c.recoverCASLoginBounce(ctx, resolved, serviceURL, username)
 		}
 		// 否则继续跟进同源 CAS / 门户中间跳转
 		resp, _, err := c.doRaw(ctx, http.MethodGet, resolved, nil, map[string]string{
@@ -497,6 +661,15 @@ func (c *Client) followCASRedirect(
 			return nil, fmt.Errorf("跟进统一身份认证跳转失败：%w", err)
 		}
 		if !isRedirectStatus(resp.StatusCode) {
+			if isPortal {
+				if _, ok := portalCommonError(parsed); ok {
+					msg, _ := portalCommonError(parsed)
+					return nil, errors.New(msg)
+				}
+				if c.isPortalLoginRedirect(resolved) {
+					return nil, ErrVPNExpired
+				}
+			}
 			break
 		}
 		currentBase = resolved
@@ -507,6 +680,90 @@ func (c *Client) followCASRedirect(
 		Message:   "统一身份认证跳转至未预期的验证页，请改用浏览器登录 aTrust",
 		PortalURL: c.portalOrigin,
 	}, nil
+}
+
+// recoverCASLoginBounce 处理 CAS 302 跳回 /authserver/login 的情况（常见于 execution 过期/重放）。
+// 若 CAS 已建立会话并继续 302 带 ticket 跳转，则继续跟进；否则解析最新表单参数并按需刷新验证码。
+func (c *Client) recoverCASLoginBounce(
+	ctx context.Context,
+	loginPageURL, serviceURL, username string,
+) (*LoginOutcome, error) {
+	parsed, _ := url.Parse(loginPageURL)
+	exceptionMsg := ""
+	if parsed != nil {
+		exceptionMsg = strings.TrimSpace(parsed.Query().Get("exception.message"))
+		if exceptionMsg != "" {
+			// 重放错误页 URL 通常不带最新 service 参数，恢复表单提交地址时补齐官方 service。
+			cleanURL := *parsed
+			q := cleanURL.Query()
+			q.Del("exception.message")
+			cleanURL.RawQuery = q.Encode()
+			loginPageURL = cleanURL.String()
+		}
+	}
+
+	resp, body, err := c.doRaw(ctx, http.MethodGet, loginPageURL, nil, map[string]string{
+		"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("刷新统一身份认证登录状态失败：%w", err)
+	}
+	if isRedirectStatus(resp.StatusCode) && strings.TrimSpace(resp.Header.Get("Location")) != "" {
+		loc := strings.TrimSpace(resp.Header.Get("Location"))
+		if next, err := resolveLocation(loginPageURL, loc); err == nil {
+			if u, err := url.Parse(next); err == nil && c.isCASURL(u) && strings.HasPrefix(strings.ToLower(u.Path), "/authserver/login") {
+				// 避免登录页自跳转造成无限递归，落入下方表单刷新/报错逻辑。
+			} else {
+				return c.followCASRedirect(ctx, loginPageURL, loc, serviceURL, username)
+			}
+		}
+	}
+
+	htmlText := string(body)
+	refreshed, parseErr := parseCASLoginPage(htmlText, serviceURL, loginPageURL)
+	if parseErr != nil {
+		return nil, fmt.Errorf("统一身份认证会话已失效且无法刷新登录表单：%v", parseErr)
+	}
+	errTip := extractCASErrorTip(htmlText)
+	msg := errTip
+	if msg == "" && exceptionMsg != "" {
+		if len([]rune(exceptionMsg)) > 160 {
+			exceptionMsg = string([]rune(exceptionMsg)[:160]) + "…"
+		}
+		msg = "统一身份认证登录会话已失效（" + exceptionMsg + "），请重新提交"
+	}
+	if msg == "" {
+		msg = "统一身份认证会话已过期，请重新提交学工号与密码"
+	}
+
+	needCap := strings.Contains(msg, "验证码")
+	var capImg []byte
+	var capCT string
+	if needCap {
+		img, ct, capErr := c.FetchCaptcha(ctx)
+		if capErr == nil {
+			capImg, capCT = img, ct
+		}
+	} else if need, img, ct, checkErr := c.CheckNeedCaptcha(ctx, username); checkErr == nil && need {
+		needCap = true
+		capImg, capCT = img, ct
+	}
+	if needCap {
+		if len(capImg) == 0 {
+			msg += "（获取验证码图片失败，请稍后重试）"
+		}
+		return &LoginOutcome{
+			Status:             StatusNeedCaptcha,
+			Message:            msg,
+			Challenge:          refreshed,
+			CaptchaImage:       capImg,
+			CaptchaContentType: capCT,
+		}, nil
+	}
+	return &LoginOutcome{
+		Message:   msg,
+		Challenge: refreshed,
+	}, errors.New(msg)
 }
 
 func (c *Client) loadMFAChallenge(
@@ -553,6 +810,12 @@ func (c *Client) SendSMSCode(ctx context.Context, mfa *MFAChallenge) (*SMSResult
 	form := url.Values{}
 	form.Set("userName", strings.TrimSpace(mfa.Username))
 	form.Set("authCodeTypeName", authCodeType)
+	if strings.TrimSpace(mfa.Execution) != "" {
+		form.Set("execution", strings.TrimSpace(mfa.Execution))
+	}
+	if strings.TrimSpace(mfa.LT) != "" {
+		form.Set("lt", strings.TrimSpace(mfa.LT))
+	}
 
 	endpoint := c.casOrigin + "/authserver/dynamicCode/getDynamicCodeByReauth.do"
 	resp, body, err := c.doRaw(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()), map[string]string{
@@ -576,13 +839,20 @@ func (c *Client) SendSMSCode(ctx context.Context, mfa *MFAChallenge) (*SMSResult
 		CodeTime      int    `json:"codeTime"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return nil, fmt.Errorf("解析短信接口响应失败：%w", err)
+		snippet := strings.TrimSpace(string(body))
+		if len([]rune(snippet)) > 160 {
+			snippet = string([]rune(snippet)[:160]) + "…"
+		}
+		return nil, fmt.Errorf("解析短信接口响应失败（HTTP %d，响应：%s）", resp.StatusCode, snippet)
 	}
 	res := strings.ToLower(strings.TrimSpace(payload.Res))
-	if res != "success" && res != "ok" {
+	if res != "success" && res != "ok" && res != "true" && res != "1" {
 		msg := nonEmptyStr(strings.TrimSpace(payload.ReturnMessage), strings.TrimSpace(payload.Message))
 		if msg == "" {
 			msg = "短信验证码发送失败，请稍后重试"
+		}
+		if res != "" {
+			msg += "（res=" + res + "）"
 		}
 		return nil, errors.New(msg)
 	}
@@ -622,50 +892,90 @@ func (c *Client) SubmitSMSCode(
 	isMulti := nonEmptyStr(strings.TrimSpace(mfa.IsMultifactor), "true")
 	reAuthType := nonEmptyStr(strings.TrimSpace(mfa.ReAuthType), "3")
 
-	form := url.Values{}
-	form.Set("service", service)
-	form.Set("reAuthType", reAuthType)
-	form.Set("isMultifactor", isMulti)
-	form.Set("password", "")
-	form.Set("dynamicCode", trimmedCode)
-	form.Set("uuid", "")
-	form.Set("answer1", "")
-	form.Set("answer2", "")
-	form.Set("otpCode", "")
-	if skipTmpReAuth {
-		form.Set("skipTmpReAuth", "true")
-	} else {
-		form.Set("skipTmpReAuth", "false")
-	}
-
 	submitURL := c.casOrigin + "/authserver/reAuthCheck/reAuthSubmit.do"
-	resp, body, err := c.doRaw(ctx, http.MethodPost, submitURL, strings.NewReader(form.Encode()), map[string]string{
-		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
-		"X-Requested-With": "XMLHttpRequest",
-		"Origin":           c.casOrigin,
-		"Referer":          nonEmptyStr(mfa.ViewURL, c.casOrigin+"/authserver/reAuthCheck/reAuthLoginView.do"),
-		"Accept":           "application/json, text/javascript, */*; q=0.01",
-	})
-	if err != nil {
-		return nil, fmt.Errorf("提交短信验证码失败：%w", err)
-	}
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("短信验证码校验接口返回异常（HTTP %d）", resp.StatusCode)
-	}
-	var payload struct {
-		Code string `json:"code"`
-		Msg  string `json:"msg"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return nil, fmt.Errorf("解析短信验证响应失败：%w", err)
-	}
-	codeVal := strings.ToLower(strings.TrimSpace(payload.Code))
-	if codeVal != "reauth_success" && codeVal != "0" && codeVal != "success" && codeVal != "ok" {
-		msg := strings.TrimSpace(payload.Msg)
+	submitOnce := func(skip bool) (bool, string, *http.Response, error) {
+		form := url.Values{}
+		form.Set("service", service)
+		form.Set("reAuthType", reAuthType)
+		form.Set("isMultifactor", isMulti)
+		form.Set("password", "")
+		form.Set("dynamicCode", trimmedCode)
+		form.Set("uuid", "")
+		form.Set("answer1", "")
+		form.Set("answer2", "")
+		form.Set("otpCode", "")
+		if strings.TrimSpace(mfa.Execution) != "" {
+			form.Set("execution", strings.TrimSpace(mfa.Execution))
+		}
+		if strings.TrimSpace(mfa.LT) != "" {
+			form.Set("lt", strings.TrimSpace(mfa.LT))
+		}
+		if skip {
+			form.Set("skipTmpReAuth", "true")
+		} else {
+			form.Set("skipTmpReAuth", "false")
+		}
+		resp, body, err := c.doRaw(ctx, http.MethodPost, submitURL, strings.NewReader(form.Encode()), map[string]string{
+			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
+			"X-Requested-With": "XMLHttpRequest",
+			"Origin":           c.casOrigin,
+			"Referer":          nonEmptyStr(mfa.ViewURL, c.casOrigin+"/authserver/reAuthCheck/reAuthLoginView.do"),
+			"Accept":           "application/json, text/javascript, */*; q=0.01",
+		})
+		if err != nil {
+			return false, "", nil, fmt.Errorf("提交短信验证码失败：%w", err)
+		}
+		if isRedirectStatus(resp.StatusCode) {
+			// 部分部署校验通过后直接 302 回 CAS 登录页换取票据，而非返回 JSON。
+			return true, strings.TrimSpace(resp.Header.Get("Location")), resp, nil
+		}
+		if resp.StatusCode >= 400 {
+			return false, "", resp, fmt.Errorf("短信验证码校验接口返回异常（HTTP %d）", resp.StatusCode)
+		}
+		var payload struct {
+			Code    any    `json:"code"`
+			Msg     string `json:"msg"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			snippet := strings.TrimSpace(string(body))
+			if len([]rune(snippet)) > 160 {
+				snippet = string([]rune(snippet)[:160]) + "…"
+			}
+			return false, "", resp, fmt.Errorf("解析短信验证响应失败（HTTP %d，响应：%s）", resp.StatusCode, snippet)
+		}
+		codeVal := strings.ToLower(strings.TrimSpace(fmt.Sprint(payload.Code)))
+		msg := nonEmptyStr(strings.TrimSpace(payload.Msg), strings.TrimSpace(payload.Message))
+		if codeVal == "<nil>" {
+			codeVal = ""
+		}
+		success := codeVal == "reauth_success" || codeVal == "success" || codeVal == "0" || codeVal == "200" || codeVal == "ok"
+		if success {
+			return true, "", resp, nil
+		}
 		if msg == "" {
 			msg = "短信验证码错误或已过期"
 		}
-		return nil, errors.New(msg)
+		return false, msg, resp, nil
+	}
+
+	ok, detail, resp, err := submitOnce(skipTmpReAuth)
+	if err != nil {
+		return nil, err
+	}
+	if !ok && skipTmpReAuth {
+		// 兼容部分部署不接受 skipTmpReAuth=true 的情况：用同一验证码以 false 重试一次。
+		if ok2, detail2, resp2, err2 := submitOnce(false); err2 == nil && ok2 {
+			ok, detail, resp = ok2, detail2, resp2
+		} else if err2 != nil {
+			return nil, err2
+		}
+	}
+	if !ok {
+		return nil, errors.New(nonEmptyStr(detail, "短信验证码错误或已过期"))
+	}
+	if resp != nil && isRedirectStatus(resp.StatusCode) && detail != "" {
+		return c.followCASRedirect(ctx, submitURL, detail, service, mfa.Username)
 	}
 
 	// 二次认证通过后重新请求 CAS login 换取 ST 票据并跳往 aTrust 回调
@@ -687,19 +997,30 @@ func (c *Client) completeATrustCallback(
 	ctx context.Context,
 	callbackURL, username string,
 ) (*LoginOutcome, error) {
-	cbResp, _, err := c.doRaw(ctx, http.MethodGet, callbackURL, nil, map[string]string{
+	cbResp, cbBody, err := c.doRaw(ctx, http.MethodGet, callbackURL, nil, map[string]string{
 		"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("aTrust 回调认证失败：%w", err)
 	}
 	if cbResp.StatusCode >= 400 {
+		if code, msg, ok := jsonBusinessError(cbBody); ok {
+			return nil, fmt.Errorf("aTrust 回调认证失败（%d）：%s", code, nonEmptyStr(msg, "网关拒绝票据"))
+		}
 		return nil, fmt.Errorf("aTrust 回调返回异常（HTTP %d）", cbResp.StatusCode)
+	}
+	if code, msg, ok := jsonBusinessError(cbBody); ok {
+		return nil, fmt.Errorf("aTrust 回调认证失败（%d）：%s", code, nonEmptyStr(msg, "网关返回业务错误"))
 	}
 
 	var envTicket string
 	if loc := strings.TrimSpace(cbResp.Header.Get("Location")); loc != "" {
 		if resolved, err := resolveLocation(callbackURL, loc); err == nil {
+			if u, err := url.Parse(resolved); err == nil {
+				if msg, ok := portalCommonError(u); ok {
+					return nil, errors.New(msg)
+				}
+			}
 			if c.isPortalLoginRedirect(resolved) {
 				return nil, ErrVPNExpired
 			}
@@ -716,17 +1037,9 @@ func (c *Client) completeATrustCallback(
 		}
 	}
 
-	traceID := c.currentTraceID()
 	// 关键协议约束：必须携带 mod=1，否则 aTrust 会重置刚刚建立的 sid 会话！
-	authCfgURL := fmt.Sprintf(
-		"%s/passport/v1/public/authConfig?mod=1&clientType=%s&platform=Windows&lang=zh-CN",
-		c.portalOrigin, BrowserClientType,
-	)
-	cfgResp, cfgBody, err := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, map[string]string{
-		"x-sdp-traceid": traceID,
-		"Referer":       c.portalOrigin + "/portal/shortcut.html",
-		"Accept":        "application/json, text/plain, */*",
-	})
+	authCfgURL := c.gatewayAPIURL("/passport/v1/public/authConfig?mod=1")
+	cfgResp, cfgBody, err := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, c.gatewayAPIHeaders(""))
 	if err != nil {
 		return nil, fmt.Errorf("读取 aTrust 会话配置失败：%w", err)
 	}
@@ -734,111 +1047,153 @@ func (c *Client) completeATrustCallback(
 		return nil, fmt.Errorf("读取 aTrust 会话配置异常（HTTP %d）", cfgResp.StatusCode)
 	}
 	var cfgPayload struct {
-		Code int `json:"code"`
-		Data struct {
-			CSRFToken string `json:"csrfToken"`
-		} `json:"data"`
+		Code    int    `json:"code"`
+		Message string `json:"message"`
 	}
 	if err := json.Unmarshal(cfgBody, &cfgPayload); err != nil {
 		return nil, fmt.Errorf("解析 aTrust 会话配置响应失败：%w", err)
 	}
 	if cfgPayload.Code != 0 {
-		return nil, fmt.Errorf("读取 aTrust 会话配置失败（%d）", cfgPayload.Code)
+		return nil, fmt.Errorf("读取 aTrust 会话配置失败（%d）：%s", cfgPayload.Code, cfgPayload.Message)
 	}
-	csrfToken := strings.TrimSpace(cfgPayload.Data.CSRFToken)
+	csrfToken := extractCSRFToken(cfgBody, cfgResp)
 	if csrfToken == "" {
-		csrfToken = strings.TrimSpace(cfgResp.Header.Get("x-csrf-token"))
+		return nil, errors.New("读取 aTrust 会话配置未返回 CSRF Token，无法继续认证确认")
 	}
 
 	// 上报无客户端浏览器环境（pre-login env report）
 	if envTicket != "" {
-		deviceID := c.session.DeviceID()
-		envBody, _ := json.Marshal(map[string]any{
-			"ticket":   envTicket,
-			"deviceId": deviceID,
-			"env": map[string]any{
-				"endpoint": map[string]any{
-					"device_id": deviceID,
-					"device":    map[string]any{"type": "browser"},
-				},
-			},
-		})
-		reportURL := fmt.Sprintf(
-			"%s/controller/v1/public/reportEnv?clientType=%s&platform=Windows&lang=zh-CN",
-			c.portalOrigin, BrowserClientType,
-		)
-		repResp, repRaw, err := c.doRaw(ctx, http.MethodPost, reportURL, bytes.NewReader(envBody), map[string]string{
-			"Content-Type":  "application/json;charset=UTF-8",
-			"x-csrf-token":  csrfToken,
-			"x-sdp-traceid": traceID,
-			"Origin":        c.portalOrigin,
-			"Referer":       c.portalOrigin + "/portal/shortcut.html",
-			"Accept":        "application/json, text/plain, */*",
-		})
-		if err != nil {
-			return nil, fmt.Errorf("上报 aTrust 浏览器环境失败：%w", err)
-		}
-		if repResp.StatusCode >= 400 {
-			return nil, fmt.Errorf("上报 aTrust 浏览器环境失败（HTTP %d）", repResp.StatusCode)
-		}
-		var repPayload struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		}
-		if err := json.Unmarshal(repRaw, &repPayload); err != nil {
-			return nil, fmt.Errorf("解析 aTrust 环境上报响应失败：%w", err)
-		}
-		if repPayload.Code != 0 {
-			return nil, fmt.Errorf("上报 aTrust 环境被拒绝（%d）：%s", repPayload.Code, repPayload.Message)
+		if err := c.reportBrowserEnv(ctx, envTicket, csrfToken); err != nil {
+			return nil, err
 		}
 	}
 
-	// 完成最终认证检查，确认在线
-	checkURL := fmt.Sprintf(
-		"%s/passport/v1/auth/authCheck?clientType=%s&platform=Windows&lang=zh-CN",
-		c.portalOrigin, BrowserClientType,
-	)
-	chkResp, chkRaw, err := c.doRaw(ctx, http.MethodGet, checkURL, nil, map[string]string{
-		"x-csrf-token":  csrfToken,
-		"x-sdp-traceid": traceID,
-		"Referer":       c.portalOrigin + "/portal/shortcut.html",
-		"Accept":        "application/json, text/plain, */*",
-	})
-	if err != nil {
-		return nil, fmt.Errorf("确认 aTrust 在线状态失败：%w", err)
+	// authCheck 官方状态机：code==75500006 表示已登录（PASSPORT_ALREADY_LOGIN）；
+	// nextService 为 auth/authCheck / auth/accessCheck 时需继续推进；并发登录冲突最多重试 4 次。
+	const alreadyLoginCode = 75500006
+	concurrencyRetries := 0
+	stepRedirects := 0
+	reportedTickets := map[string]bool{}
+	if envTicket != "" {
+		reportedTickets[envTicket] = true
 	}
-	if chkResp.StatusCode >= 400 {
-		return nil, fmt.Errorf("aTrust 在线确认失败（HTTP %d）", chkResp.StatusCode)
-	}
-	var chkPayload struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Data    struct {
-			NextService string `json:"nextService"`
-			OnlineInfo  struct {
-				IsOnline bool   `json:"isOnline"`
-				UserName string `json:"userName"`
-			} `json:"onlineInfo"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(chkRaw, &chkPayload); err != nil {
-		return nil, fmt.Errorf("解析 aTrust 在线确认响应失败：%w", err)
-	}
-	if chkPayload.Code != 0 {
-		return nil, fmt.Errorf("aTrust 认证确认失败（%d）：%s", chkPayload.Code, nonEmptyStr(chkPayload.Message, "请重试"))
-	}
-	if !chkPayload.Data.OnlineInfo.IsOnline {
+
+	for {
+		checkURL := c.gatewayAPIURL("/passport/v1/auth/authCheck")
+		chkResp, chkRaw, err := c.doRaw(ctx, http.MethodGet, checkURL, nil, c.gatewayAPIHeaders(csrfToken))
+		if err != nil {
+			return nil, fmt.Errorf("确认 aTrust 在线状态失败：%w", err)
+		}
+		if chkResp.StatusCode >= 400 {
+			return nil, fmt.Errorf("aTrust 在线确认失败（HTTP %d）", chkResp.StatusCode)
+		}
+		var chkPayload struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+			Data    struct {
+				NextService string `json:"nextService"`
+				Ticket      string `json:"ticket"`
+				Env         *struct {
+					Need bool `json:"need"`
+				} `json:"env"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(chkRaw, &chkPayload); err != nil {
+			return nil, fmt.Errorf("解析 aTrust 在线确认响应失败：%w", err)
+		}
+
+		if chkPayload.Data.Env != nil && chkPayload.Data.Env.Need {
+			if tkt := strings.TrimSpace(chkPayload.Data.Ticket); tkt != "" && !reportedTickets[tkt] {
+				if err := c.reportBrowserEnv(ctx, tkt, csrfToken); err != nil {
+					return nil, err
+				}
+				reportedTickets[tkt] = true
+			}
+		}
+
+		if chkPayload.Code != 0 && chkPayload.Code != alreadyLoginCode {
+			msg := nonEmptyStr(strings.TrimSpace(chkPayload.Message), "请重试")
+			if msg == "failed in concurrency login" && concurrencyRetries < 3 {
+				concurrencyRetries++
+				continue
+			}
+			return nil, fmt.Errorf("aTrust 认证确认失败（%d）：%s", chkPayload.Code, msg)
+		}
+
 		nextSvc := strings.TrimSpace(chkPayload.Data.NextService)
-		if nextSvc != "" {
+		if chkPayload.Code == alreadyLoginCode {
+			nextSvc = ""
+		}
+		switch nextSvc {
+		case "":
+			goto authCheckDone
+		case "auth/authCheck":
+			stepRedirects++
+			if stepRedirects <= 3 {
+				continue
+			}
+			return nil, errors.New("aTrust 认证确认循环超时（authCheck 未收敛）")
+		case "auth/accessCheck":
+			accURL := c.gatewayAPIURL("/passport/v1/auth/accessCheck")
+			accBody, _ := json.Marshal(map[string]any{"rnd": time.Now().UnixMilli()})
+			headers := c.gatewayAPIHeaders(csrfToken)
+			headers["Content-Type"] = "application/json;charset=UTF-8"
+			headers["Origin"] = c.portalOrigin
+			accResp, accRaw, err := c.doRaw(ctx, http.MethodPost, accURL, bytes.NewReader(accBody), headers)
+			if err != nil {
+				return nil, fmt.Errorf("aTrust 访问权限检查失败：%w", err)
+			}
+			if accResp.StatusCode >= 400 {
+				return nil, fmt.Errorf("aTrust 访问权限检查失败（HTTP %d）", accResp.StatusCode)
+			}
+			var accPayload struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(accRaw, &accPayload); err != nil || accPayload.Code != 0 {
+				return nil, fmt.Errorf("aTrust 访问权限检查未通过：%s", nonEmptyStr(accPayload.Message, "请改用内置浏览器完成登录"))
+			}
+			stepRedirects++
+			if stepRedirects <= 4 {
+				continue
+			}
+			return nil, errors.New("aTrust 访问权限检查循环超时")
+		default:
 			return &LoginOutcome{
 				Status:    StatusFallbackBrowser,
 				Message:   fmt.Sprintf("aTrust 网关要求额外认证步骤（%s），请改用内置浏览器完成登录", nextSvc),
 				PortalURL: c.portalOrigin,
 			}, nil
 		}
+	}
+
+authCheckDone:
+	// 官方在线状态以独立接口 /passport/v1/user/onlineInfo 的 data.isOnline 为准（authCheck 本身不返回 onlineInfo）
+	onlineURL := c.gatewayAPIURL("/passport/v1/user/onlineInfo")
+	onResp, onRaw, err := c.doRaw(ctx, http.MethodGet, onlineURL, nil, c.gatewayAPIHeaders(csrfToken))
+	if err != nil {
+		return nil, fmt.Errorf("查询 aTrust 在线信息失败：%w", err)
+	}
+	if onResp.StatusCode >= 400 {
+		return nil, fmt.Errorf("查询 aTrust 在线信息异常（HTTP %d）", onResp.StatusCode)
+	}
+	var onPayload struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Data    struct {
+			IsOnline    bool   `json:"isOnline"`
+			UserName    string `json:"userName"`
+			Username    string `json:"username"`
+			DisplayName string `json:"displayName"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(onRaw, &onPayload); err != nil {
+		return nil, fmt.Errorf("解析 aTrust 在线信息响应失败：%w", err)
+	}
+	if onPayload.Code != 0 || !onPayload.Data.IsOnline {
 		return &LoginOutcome{
 			Status:    StatusFallbackBrowser,
-			Message:   "aTrust 网关未确认在线状态，请改用内置浏览器完成登录",
+			Message:   "aTrust 网关未确认在线状态（" + nonEmptyStr(strings.TrimSpace(onPayload.Message), "会话未上线") + "），请重新登录或改用内置浏览器完成登录",
 			PortalURL: c.portalOrigin,
 		}, nil
 	}
@@ -855,6 +1210,7 @@ func (c *Client) completeATrustCallback(
 		return nil, err
 	}
 
+	displayName := nonEmptyStr(onPayload.Data.DisplayName, nonEmptyStr(onPayload.Data.UserName, onPayload.Data.Username))
 	return &LoginOutcome{
 		Status:  StatusDone,
 		Message: "校园 VPN（aTrust）已连接",
@@ -862,9 +1218,45 @@ func (c *Client) completeATrustCallback(
 			IsOnline:    true,
 			HasWebProxy: c.session.HasWebProxyToken(),
 			Username:    c.session.Username(),
-			DisplayName: strings.TrimSpace(chkPayload.Data.OnlineInfo.UserName),
+			DisplayName: displayName,
 		},
 	}, nil
+}
+
+func (c *Client) reportBrowserEnv(ctx context.Context, envTicket, csrfToken string) error {
+	deviceID := c.session.DeviceID()
+	envBody, _ := json.Marshal(map[string]any{
+		"ticket":   envTicket,
+		"deviceId": deviceID,
+		"env": map[string]any{
+			"endpoint": map[string]any{
+				"device_id": deviceID,
+				"device":    map[string]any{"type": "browser"},
+			},
+		},
+	})
+	reportURL := c.gatewayAPIURL("/controller/v1/public/reportEnv")
+	headers := c.gatewayAPIHeaders(csrfToken)
+	headers["Content-Type"] = "application/json;charset=UTF-8"
+	headers["Origin"] = c.portalOrigin
+	repResp, repRaw, err := c.doRaw(ctx, http.MethodPost, reportURL, bytes.NewReader(envBody), headers)
+	if err != nil {
+		return fmt.Errorf("上报 aTrust 浏览器环境失败：%w", err)
+	}
+	if repResp.StatusCode >= 400 {
+		return fmt.Errorf("上报 aTrust 浏览器环境失败（HTTP %d）", repResp.StatusCode)
+	}
+	var repPayload struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(repRaw, &repPayload); err != nil {
+		return fmt.Errorf("解析 aTrust 环境上报响应失败：%w", err)
+	}
+	if repPayload.Code != 0 {
+		return fmt.Errorf("上报 aTrust 环境被拒绝（%d）：%s", repPayload.Code, repPayload.Message)
+	}
+	return nil
 }
 
 // EnsureWebProxyToken 沿泛域名教务入口自动跟进 /controller/v1/public/verify 换取/续签 sdp_user_token。
@@ -1002,17 +1394,7 @@ func (c *Client) Logout(ctx context.Context) error {
 			"x-sdp-traceid": traceID,
 			"Accept":        "application/json, text/plain, */*",
 		}); err == nil {
-			var payload struct {
-				Data struct {
-					CSRFToken string `json:"csrfToken"`
-				} `json:"data"`
-			}
-			if json.Unmarshal(body, &payload) == nil {
-				csrfToken = strings.TrimSpace(payload.Data.CSRFToken)
-			}
-			if csrfToken == "" && cfgResp != nil {
-				csrfToken = strings.TrimSpace(cfgResp.Header.Get("x-csrf-token"))
-			}
+			csrfToken = extractCSRFToken(body, cfgResp)
 		}
 		logoutURL := fmt.Sprintf(
 			"%s/passport/v1/auth/logout?clientType=%s&platform=Windows&lang=zh-CN",
@@ -1077,13 +1459,27 @@ func parseCASLoginPage(rawHTML, serviceURL, loginURL string) (*LoginChallenge, e
 	}
 	ch := &LoginChallenge{
 		ServiceURL: serviceURL,
-		LoginURL:   loginURL,
+		LoginURL:   ensureServiceQuery(loginURL, serviceURL),
 	}
 
 	// 优先读取密码登录表单（#pwdFromId）内的隐藏字段，避免串用短信/扫码表单的 execution
 	pwdForm := findElementByID(doc, "pwdFromId")
 	if pwdForm != nil {
 		collectCASInputs(pwdForm, ch)
+		// 线上 HTML 原始 action 常为 /authserver/login（?service 由官方 JS 动态拼接），
+		// 解析 action 时必须确保保留 service 查询参数，且严格限制同源/同协议，防止密码外发。
+		action := strings.TrimSpace(htmlAttr(pwdForm, "action"))
+		if action != "" {
+			if resolvedAction, err := resolveLocation(loginURL, action); err == nil {
+				if baseU, err1 := url.Parse(loginURL); err1 == nil {
+					if actU, err2 := url.Parse(resolvedAction); err2 == nil &&
+						cSameAuthority(baseU, actU) &&
+						strings.EqualFold(baseU.Scheme, actU.Scheme) {
+						ch.LoginURL = ensureServiceQuery(resolvedAction, serviceURL)
+					}
+				}
+			}
+		}
 	}
 	// 部分页面 salt 放在表单外的隐藏 input
 	if ch.Salt == "" || ch.Execution == "" {
@@ -1172,6 +1568,12 @@ func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFACha
 		if v := strings.TrimSpace(fields["userName"]); v != "" && mfa.Username == "" {
 			mfa.Username = v
 		}
+		if v := strings.TrimSpace(fields["execution"]); v != "" && mfa.Execution == "" {
+			mfa.Execution = v
+		}
+		if v := strings.TrimSpace(fields["lt"]); v != "" && mfa.LT == "" {
+			mfa.LT = v
+		}
 	}
 
 	if doc, err := html.Parse(strings.NewReader(rawHTML)); err == nil {
@@ -1197,6 +1599,12 @@ func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFACha
 			}
 			if name == "isMultifactor" && mfa.IsMultifactor == "" && val != "" {
 				mfa.IsMultifactor = val
+			}
+			if name == "execution" && mfa.Execution == "" && val != "" {
+				mfa.Execution = val
+			}
+			if name == "lt" && mfa.LT == "" && val != "" {
+				mfa.LT = val
 			}
 		})
 	}
@@ -1295,6 +1703,13 @@ func isRedirectStatus(code int) bool {
 		code == http.StatusSeeOther ||
 		code == http.StatusTemporaryRedirect ||
 		code == http.StatusPermanentRedirect
+}
+
+func cSameAuthority(a, b *url.URL) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return strings.EqualFold(effectiveAuthority(a), effectiveAuthority(b))
 }
 
 func resolveLocation(baseRaw, loc string) (string, error) {

@@ -3,7 +3,9 @@ package com.glassous.betterhrbust
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import android.app.Application
 import android.content.pm.PackageManager
@@ -132,6 +134,31 @@ class BetterHrbustApp : Application() {
                         portalRepository.clearCache()
                     }
                 }
+        }
+        // 冷启动核验：若处于 aTrust 模式但缺少有效 sdp_user_token 或在线检查失败，
+        // 自动清理残留网关 Cookie 并切回「校园网直连」，避免误显“已连接”或刷新走失效代理。
+        widgetScope.launch(Dispatchers.IO) {
+            val initialPrefs = preferencesManager.preferencesFlow.first()
+            httpClient.setBaseUrl(initialPrefs.academicBaseUrl)
+            if (initialPrefs.connectionMode == "atrust") {
+                atrustCookieJar.awaitLoaded()
+                if (!atrustCookieJar.hasWebProxyToken()) {
+                    atrustCookieJar.clearCookies()
+                    atrustClient.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
+                    httpClient.setBaseUrl("")
+                    preferencesManager.setAcademicBaseUrl("")
+                    portalRepository.clearCache()
+                } else {
+                    val checked = runCatching { atrustClient.checkOnline() }.getOrNull()
+                    if (checked?.connected != true) {
+                        atrustCookieJar.clearCookies()
+                        atrustClient.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
+                        httpClient.setBaseUrl("")
+                        preferencesManager.setAcademicBaseUrl("")
+                        portalRepository.clearCache()
+                    }
+                }
+            }
         }
         // 登录、退出、同步和教学周变动都刷新桌面；仅观察本地存储，不额外联网。
         // 外层只取身份键（studentId + username）且去重：DataStore 任意键写入

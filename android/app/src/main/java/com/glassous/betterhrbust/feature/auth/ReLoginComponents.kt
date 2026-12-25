@@ -200,7 +200,9 @@ fun ReLoginOverlay(
     val prefsManager = remember { BetterHrbustApp.instance.preferencesManager }
     val atrustClient = remember { BetterHrbustApp.instance.atrustClient }
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
-    val isATrustMode = prefs?.connectionMode == "atrust"
+    val savedConnectionMode = prefs?.connectionMode ?: "direct"
+    var activeConnectionMode by remember(savedConnectionMode) { mutableStateOf(savedConnectionMode) }
+    val isATrustMode = activeConnectionMode == "atrust"
     val coroutineScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -428,8 +430,11 @@ fun ReLoginOverlay(
             Spacer(modifier = Modifier.height(14.dp))
 
             ConnectionModeSelector(
+                backdropColor = MaterialTheme.colorScheme.background,
                 onModeChanged = { mode ->
+                    activeConnectionMode = mode
                     errorMessage = null
+                    if (mode == "custom") return@ConnectionModeSelector
                     cancelInFlightCaptcha()
                     if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
                         captchaBytes = null

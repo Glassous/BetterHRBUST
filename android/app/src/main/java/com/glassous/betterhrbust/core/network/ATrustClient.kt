@@ -37,6 +37,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -67,6 +68,7 @@ class ATrustClient(
         const val DEFAULT_WEBPROXY_BASE = "http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/"
         const val DEFAULT_SF_DOMAIN = "cas98874"
         const val BROWSER_CLIENT_TYPE = "SDPBrowserClient"
+        private const val PASSPORT_ALREADY_LOGIN_CODE = 75500006
         private const val CLIENT_QUERY = "clientType=$BROWSER_CLIENT_TYPE&platform=Windows&lang=zh-CN"
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -188,6 +190,12 @@ class ATrustClient(
         }
     }
 
+    /** CAS 明确拒绝（如密码错误、会话失效）时抛出，携带刷新后的 challenge 供下次提交复用，避免 execution 重放。 */
+    class LoginFailedException(
+        message: String,
+        val challenge: LoginChallenge? = null
+    ) : IOException(message)
+
     data class LoginChallenge(
         val serviceUrl: String,
         val loginUrl: String,
@@ -205,7 +213,9 @@ class ATrustClient(
         val maskedPhone: String = "",
         val supportedSms: Boolean = false,
         val authCodeTypeName: String = "reAuthDynamicCodeType",
-        val viewUrl: String = ""
+        val viewUrl: String = "",
+        val execution: String = "",
+        val lt: String = ""
     )
 
     data class SmsResult(
@@ -276,12 +286,33 @@ class ATrustClient(
             }.sortedByDescending { it.path.length }
         }
 
+        fun cookieValue(name: String, host: String): String? {
+            val now = System.currentTimeMillis()
+            return store.values
+                .filter { c ->
+                    c.expiresAt > now &&
+                        c.name.equals(name, ignoreCase = true) &&
+                        ATrustCookieJar.domainMatches(host, c.domain, c.hostOnly)
+                }
+                .sortedByDescending { it.path.length }
+                .firstOrNull()?.value
+        }
+
+        fun cookiesForHost(host: String): List<Cookie> {
+            val now = System.currentTimeMillis()
+            return store.values
+                .filter { c ->
+                    c.expiresAt > now && ATrustCookieJar.domainMatches(host, c.domain, c.hostOnly)
+                }
+        }
+
         fun clear() {
             store.clear()
         }
     }
 
     private val casJar = EphemeralCookieJar()
+    private val portalStaging = AtomicBoolean(false)
 
     private val compositeJar = object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -290,7 +321,15 @@ class ATrustClient(
                     !it.name.equals("JSESSIONID", ignoreCase = true) &&
                         (isATrustPortalUrl(url, portalBase) || ATrustCookieJar.isGatewayCookieName(it.name))
                 }
-                if (gateway.isNotEmpty()) cookieJar.saveFromResponse(url, gateway)
+                if (gateway.isNotEmpty()) {
+                    // 登录握手尚未经 onlineInfo 确认在线前，网关 Cookie 仅暂存在内存 casJar，
+                    // 避免未完成或失败的连接在 atrust_cookies.json 中留下未认证 sid 导致误判“已连接”。
+                    if (portalStaging.get() && isATrustPortalUrl(url, portalBase)) {
+                        casJar.saveFromResponse(url, gateway)
+                    } else {
+                        cookieJar.saveFromResponse(url, gateway)
+                    }
+                }
             } else {
                 casJar.saveFromResponse(url, cookies)
             }
@@ -298,13 +337,33 @@ class ATrustClient(
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val combined = LinkedHashMap<Triple<String, String, String>, Cookie>()
-            for (c in casJar.loadForRequest(url)) {
-                combined[Triple(c.name, c.domain, c.path)] = c
-            }
             for (c in cookieJar.loadForRequest(url)) {
                 combined[Triple(c.name, c.domain, c.path)] = c
             }
+            // casJar 中的暂存网关/CAS Cookie 覆盖旧持久化 Cookie，确保新会话不被残留 sid 干扰
+            for (c in casJar.loadForRequest(url)) {
+                combined[Triple(c.name, c.domain, c.path)] = c
+            }
             return combined.values.toList()
+        }
+    }
+
+    private inline fun <T> withPortalStaging(block: () -> T): T {
+        val prev = portalStaging.getAndSet(true)
+        return try {
+            block()
+        } finally {
+            portalStaging.set(prev)
+        }
+    }
+
+    private fun promotePortalCookiesToPersistentJar() {
+        val portalUrl = portalBase.toHttpUrl()
+        val staged = casJar.cookiesForHost(portalHost).filter {
+            !it.name.equals("JSESSIONID", ignoreCase = true)
+        }
+        if (staged.isNotEmpty()) {
+            cookieJar.saveFromResponse(portalUrl, staged)
         }
     }
 
@@ -345,8 +404,9 @@ class ATrustClient(
     fun snapshotLocalStatus(detail: String = ""): ATrustStatus {
         val hasPortal = cookieJar.hasPortalSession(portalHost)
         val hasProxy = cookieJar.hasWebProxyToken(webProxyHost)
+        // 仅在持有有效 sdp_user_token 通票时视为已连接，避免上次未完成/失败连接残留的 sid 误报“已连接”
         return ATrustStatus(
-            connected = hasPortal || hasProxy,
+            connected = hasProxy,
             hasPortalSession = hasPortal,
             hasWebProxyToken = hasProxy,
             username = cookieJar.username(),
@@ -371,7 +431,7 @@ class ATrustClient(
         )
     }
 
-    private fun buildServiceUrl(): String {
+    private fun buildServiceUrl(sfDomainOverride: String? = null): String {
         val parsed = portalBase.toHttpUrl()
         val hostPart = if (parsed.isHttps && parsed.port == 443) {
             "${parsed.host}:443"
@@ -380,11 +440,53 @@ class ATrustClient(
         } else {
             "${parsed.host}:${parsed.port}"
         }
-        return "${parsed.scheme}://$hostPart/passport/v1/auth/cas?sfDomain=${urlEncode(sfDomain)}"
+        val sf = sfDomainOverride?.trim().orEmpty().ifEmpty { sfDomain }
+        return "${parsed.scheme}://$hostPart/passport/v1/auth/cas?sfDomain=${urlEncode(sf)}"
+    }
+
+    /** 直连 HTTPS 统一身份认证登录页，避免落到 aTrust 门户本地登录页（备案密码/备案手机认证）与明文 WebProxy。 */
+    fun directCasLoginUrl(): String = "$casBase/authserver/login?service=${urlEncode(buildServiceUrl())}"
+
+    /**
+     * 改写 WebView 中会触发 aTrust 明文 WebProxy CAS 的导航，改为直连 HTTPS 统一身份认证：
+     * 1. 门户登录入口 `/passport/v1/public/casLogin?sfDomain=...` -> `https://auth.hrbust.edu.cn/authserver/login?service=...`
+     *    （官方 casLogin 会 302 到 `http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/authserver/login?...`，
+     *    被 Android 明文流量策略拦截为 net::ERR_CLEARTEXT_NOT_PERMITTED）
+     * 2. aTrust WebProxy 改写后的 `*.atrust.hrbust.edu.cn[:1080]/authserver/...` -> 直连 HTTPS CAS 同路径同参数
+     * 3. 明文 `http://auth.hrbust.edu.cn/authserver/...` -> 升级为 HTTPS
+     * 返回 null 表示无需改写。
+     */
+    fun rewriteWebViewAuthUrl(rawUrl: String): String? {
+        val parsed = rawUrl.trim().toHttpUrlOrNull() ?: return null
+        val host = parsed.host.lowercase()
+        val path = parsed.encodedPath
+        val lowerPath = path.lowercase()
+        val casParsed = casBase.toHttpUrlOrNull() ?: return null
+
+        if (host == portalHost.lowercase() && lowerPath == "/passport/v1/public/caslogin") {
+            val sf = parsed.queryParameter("sfDomain").orEmpty().trim()
+            val service = buildServiceUrl(sf.ifEmpty { null })
+            return "$casBase/authserver/login?service=${urlEncode(service)}"
+        }
+        if (host == DEFAULT_PORTAL_HOST || host.endsWith(".$DEFAULT_PORTAL_HOST")) {
+            if (lowerPath == "/authserver" || lowerPath.startsWith("/authserver/")) {
+                val query = parsed.encodedQuery
+                return "$casBase$path" + if (query.isNullOrEmpty()) "" else "?$query"
+            }
+        }
+        if (host == casParsed.host.lowercase() && !parsed.isHttps &&
+            (lowerPath == "/authserver" || lowerPath.startsWith("/authserver/"))
+        ) {
+            val query = parsed.encodedQuery
+            return "$casBase$path" + if (query.isNullOrEmpty()) "" else "?$query"
+        }
+        return null
     }
 
     private fun currentTraceId(): String =
-        cookieJar.cookieValue("straceid", portalHost)?.takeIf { it.isNotBlank() } ?: randomTraceId()
+        casJar.cookieValue("straceid", portalHost)?.takeIf { it.isNotBlank() }
+            ?: cookieJar.cookieValue("straceid", portalHost)?.takeIf { it.isNotBlank() }
+            ?: randomTraceId()
 
     private data class HttpResult(
         val code: Int,
@@ -438,55 +540,61 @@ class ATrustClient(
 
     /** 初始化一次全新的 aTrust + CAS 登录流程，获取加密盐与 execution 参数。 */
     suspend fun beginLogin(): LoginChallenge = withContext(Dispatchers.IO) {
-        casJar.clear()
+        withPortalStaging {
+            casJar.clear()
 
-        val initUrl = "$portalBase/passport/v1/public/authConfig?needTicket=1&$CLIENT_QUERY"
-        try {
-            execute(
-                method = "GET",
-                url = initUrl,
-                headers = mapOf(
-                    "x-sdp-traceid" to randomTraceId(),
-                    "Accept" to "application/json, text/plain, */*"
+            val initUrl = "$portalBase/passport/v1/public/authConfig?needTicket=1&$CLIENT_QUERY"
+            try {
+                execute(
+                    method = "GET",
+                    url = initUrl,
+                    headers = mapOf(
+                        "x-sdp-traceid" to randomTraceId(),
+                        "Accept" to "application/json, text/plain, */*"
+                    )
                 )
-            )
-        } catch (e: IOException) {
-            throw IOException("无法连接校园 VPN 门户（$portalHost）：${e.message}", e)
-        }
-
-        val serviceUrl = buildServiceUrl()
-        val loginUrl = "$casBase/authserver/login?service=${urlEncode(serviceUrl)}"
-        val resp = try {
-            execute(
-                method = "GET",
-                url = loginUrl,
-                headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            )
-        } catch (e: IOException) {
-            throw IOException("无法连接统一身份认证中心（${casBase.toHttpUrl().host}）：${e.message}", e)
-        }
-
-        if (isRedirect(resp.code) && !resp.location.isNullOrBlank()) {
-            val resolved = loginUrl.toHttpUrl().resolve(resp.location)?.toString().orEmpty()
-            if (resolved.isNotEmpty()) {
-                return@withContext LoginChallenge(
-                    serviceUrl = serviceUrl,
-                    loginUrl = loginUrl,
-                    salt = "",
-                    execution = "",
-                    alreadyRedirectedCallbackUrl = resolved
-                )
+            } catch (e: IOException) {
+                throw IOException("无法连接校园 VPN 门户（$portalHost）：${e.message}", e)
             }
+
+            val serviceUrl = buildServiceUrl()
+            val loginUrl = "$casBase/authserver/login?service=${urlEncode(serviceUrl)}"
+            val resp = try {
+                execute(
+                    method = "GET",
+                    url = loginUrl,
+                    headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                )
+            } catch (e: IOException) {
+                throw IOException("无法连接统一身份认证中心（${casBase.toHttpUrl().host}）：${e.message}", e)
+            }
+
+            if (isRedirect(resp.code) && !resp.location.isNullOrBlank()) {
+                val resolved = loginUrl.toHttpUrl().resolve(resp.location)?.toString().orEmpty()
+                if (resolved.isNotEmpty()) {
+                    return@withPortalStaging LoginChallenge(
+                        serviceUrl = serviceUrl,
+                        loginUrl = loginUrl,
+                        salt = "",
+                        execution = "",
+                        alreadyRedirectedCallbackUrl = resolved
+                    )
+                }
+            }
+            if (resp.code >= 400) {
+                throw IOException("统一身份认证登录页返回异常（HTTP ${resp.code}）")
+            }
+            parseCasLoginPage(resp.body.toString(Charsets.UTF_8), serviceUrl, loginUrl)
         }
-        if (resp.code >= 400) {
-            throw IOException("统一身份认证登录页返回异常（HTTP ${resp.code}）")
-        }
-        parseCasLoginPage(resp.body.toString(Charsets.UTF_8), serviceUrl, loginUrl)
     }
 
     suspend fun checkNeedCaptcha(username: String): Boolean = withContext(Dispatchers.IO) {
+        checkNeedCaptchaBlocking(username)
+    }
+
+    private fun checkNeedCaptchaBlocking(username: String): Boolean {
         val user = username.trim()
-        if (user.isEmpty()) return@withContext false
+        if (user.isEmpty()) return false
         val endpoint = "$casBase/authserver/checkNeedCaptcha.htl?username=${urlEncode(user)}&_=${System.currentTimeMillis()}"
         val resp = runCatching {
             execute(
@@ -497,16 +605,20 @@ class ATrustClient(
                     "Accept" to "application/json, text/javascript, */*; q=0.01"
                 )
             )
-        }.getOrNull() ?: return@withContext false
-        if (resp.code >= 400) return@withContext false
+        }.getOrNull() ?: return false
+        if (resp.code >= 400) return false
         val text = resp.body.toString(Charsets.UTF_8).trim()
-        if (text.equals("true", ignoreCase = true)) return@withContext true
-        runCatching {
+        if (text.equals("true", ignoreCase = true)) return true
+        return runCatching {
             json.parseToJsonElement(text).jsonObject["isNeed"]?.jsonPrimitive?.booleanOrNull == true
         }.getOrDefault(false)
     }
 
     suspend fun fetchCaptcha(): ByteArray = withContext(Dispatchers.IO) {
+        fetchCaptchaBlocking()
+    }
+
+    private fun fetchCaptchaBlocking(): ByteArray {
         val endpoint = "$casBase/authserver/getCaptcha.htl?_t=${System.currentTimeMillis()}"
         val resp = execute(
             method = "GET",
@@ -516,7 +628,7 @@ class ATrustClient(
         if (resp.code >= 400 || resp.body.isEmpty()) {
             throw IOException("获取统一身份认证验证码失败（HTTP ${resp.code}）")
         }
-        resp.body
+        return resp.body
     }
 
     suspend fun submitPassword(
@@ -529,11 +641,16 @@ class ATrustClient(
         if (user.isEmpty()) throw IOException("请输入统一身份认证学工号")
         if (password.isEmpty()) throw IOException("请输入统一身份认证密码")
 
-        val active = if (challenge == null || (challenge.execution.isEmpty() && challenge.alreadyRedirectedCallbackUrl.isEmpty())) {
+        val rawActive = if (challenge == null || (challenge.execution.isEmpty() && challenge.alreadyRedirectedCallbackUrl.isEmpty())) {
             beginLogin()
         } else {
             challenge
         }
+        val activeService = rawActive.serviceUrl.ifBlank { buildServiceUrl() }
+        val active = rawActive.copy(
+            serviceUrl = activeService,
+            loginUrl = ensureServiceQuery(rawActive.loginUrl, activeService)
+        )
 
         if (active.alreadyRedirectedCallbackUrl.isNotEmpty()) {
             return@withContext followCasRedirect(active.loginUrl, active.alreadyRedirectedCallbackUrl, active.serviceUrl, user)
@@ -560,19 +677,23 @@ class ATrustClient(
             "lt" to active.lt,
             "execution" to active.execution
         )
-        val resp = execute(
-            method = "POST",
-            url = active.loginUrl,
-            headers = mapOf(
-                "Origin" to casBase,
-                "Referer" to active.loginUrl,
-                "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            ),
-            form = form
-        )
+        val resp = withPortalStaging {
+            execute(
+                method = "POST",
+                url = active.loginUrl,
+                headers = mapOf(
+                    "Origin" to casBase,
+                    "Referer" to active.loginUrl,
+                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+                ),
+                form = form
+            )
+        }
 
         if (isRedirect(resp.code) && !resp.location.isNullOrBlank()) {
-            return@withContext followCasRedirect(active.loginUrl, resp.location, active.serviceUrl, user)
+            return@withContext withPortalStaging {
+                followCasRedirect(active.loginUrl, resp.location, active.serviceUrl, user)
+            }
         }
 
         val html = resp.body.toString(Charsets.UTF_8)
@@ -589,7 +710,10 @@ class ATrustClient(
                 message = errTip.ifBlank { "统一身份认证需要输入图片验证码" }
             )
         }
-        throw IOException(errTip.ifBlank { "统一身份认证登录失败（HTTP ${resp.code}），请检查学工号与密码" })
+        throw LoginFailedException(
+            errTip.ifBlank { "统一身份认证登录失败（HTTP ${resp.code}），请检查学工号与密码" },
+            challenge = refreshed
+        )
     }
 
     internal fun followCasRedirect(
@@ -619,6 +743,14 @@ class ATrustClient(
             if (isPortal && lowerPath.startsWith("/passport/v1/auth/cas")) {
                 return completeATrustCallback(resolved.toString(), username)
             }
+            if (isPortal) {
+                portalCommonErrorMessage(resolved)?.let { msg ->
+                    throw LoginFailedException(msg)
+                }
+            }
+            if (isCas && lowerPath.startsWith("/authserver/login")) {
+                return recoverCasLoginBounce(resolved, serviceUrl, username)
+            }
             if (!isPortal && !isCas) {
                 return LoginOutcome.FallbackBrowser(
                     reason = "统一身份认证跳转至非预期域名（${resolved.host}），请改用内置浏览器完成登录",
@@ -631,6 +763,12 @@ class ATrustClient(
                 headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             )
             if (!isRedirect(resp.code)) {
+                if (isCas && lowerPath.startsWith("/authserver/login")) {
+                    val html = resp.body.toString(Charsets.UTF_8)
+                    val refreshed = runCatching { parseCasLoginPage(html, serviceUrl, resolved.toString()) }.getOrNull()
+                    val tip = extractCasErrorTip(html).ifBlank { "统一身份认证未能签发登录票据，请重新提交" }
+                    throw LoginFailedException(tip, refreshed)
+                }
                 return LoginOutcome.FallbackBrowser(
                     reason = "统一身份认证跳转至未预期的验证页，请改用浏览器登录 aTrust",
                     portalUrl = portalBase
@@ -643,6 +781,54 @@ class ATrustClient(
             reason = "统一身份认证跳转至未预期的验证页，请改用浏览器登录 aTrust",
             portalUrl = portalBase
         )
+    }
+
+    private fun recoverCasLoginBounce(
+        bounceUrl: HttpUrl,
+        serviceUrl: String,
+        username: String
+    ): LoginOutcome {
+        val exceptionMsg = bounceUrl.queryParameter("exception.message").orEmpty().trim()
+        val cleanUrl = bounceUrl.newBuilder()
+            .removeAllQueryParameters("exception.message")
+            .build()
+        val cleanStr = cleanUrl.toString()
+        val resp = execute(
+            method = "GET",
+            url = cleanStr,
+            headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        )
+        if (isRedirect(resp.code) && !resp.location.isNullOrBlank()) {
+            val next = cleanUrl.resolve(resp.location!!)
+            val casParsed = casBase.toHttpUrlOrNull()
+            val isSelfLoginRedirect = next != null && casParsed != null &&
+                effectiveAuthority(next) == effectiveAuthority(casParsed) &&
+                next.encodedPath.lowercase().startsWith("/authserver/login")
+            if (!isSelfLoginRedirect) {
+                return followCasRedirect(cleanStr, resp.location, serviceUrl, username)
+            }
+        }
+        val html = resp.body.toString(Charsets.UTF_8)
+        val refreshed = runCatching {
+            parseCasLoginPage(html, serviceUrl, cleanStr)
+        }.getOrNull() ?: throw LoginFailedException("统一身份认证会话已失效，请重新点击登录获取最新表单", null)
+
+        val errTip = extractCasErrorTip(html)
+        val msg = when {
+            errTip.isNotBlank() -> errTip
+            exceptionMsg.isNotEmpty() -> "统一身份认证登录会话已失效，请重新提交（${exceptionMsg.take(120)}）"
+            else -> "统一身份认证会话已过期，请重新提交学工号与密码"
+        }
+        val needCaptcha = msg.contains("验证码") || checkNeedCaptchaBlocking(username)
+        if (needCaptcha) {
+            val img = runCatching { fetchCaptchaBlocking() }.getOrDefault(ByteArray(0))
+            return LoginOutcome.NeedCaptcha(
+                challenge = refreshed,
+                captchaBytes = img,
+                message = msg
+            )
+        }
+        throw LoginFailedException(msg, refreshed)
     }
 
     private fun loadMfaChallenge(
@@ -683,22 +869,29 @@ class ATrustClient(
                 "Referer" to challenge.viewUrl.ifBlank { "$casBase/authserver/reAuthCheck/reAuthLoginView.do" },
                 "Accept" to "application/json, text/javascript, */*; q=0.01"
             ),
-            form = mapOf(
+            form = linkedMapOf(
                 "userName" to challenge.username.trim(),
                 "authCodeTypeName" to authCodeType
-            )
+            ).apply {
+                if (challenge.execution.isNotBlank()) put("execution", challenge.execution.trim())
+                if (challenge.lt.isNotBlank()) put("lt", challenge.lt.trim())
+            }
         )
         if (resp.code >= 400) {
             throw IOException("短信验证码接口返回异常（HTTP ${resp.code}）")
         }
+        val text = resp.body.toString(Charsets.UTF_8)
         val obj = runCatching {
-            json.parseToJsonElement(resp.body.toString(Charsets.UTF_8)).jsonObject
-        }.getOrElse { throw IOException("解析短信接口响应失败", it) }
+            json.parseToJsonElement(text).jsonObject
+        }.getOrElse {
+            throw IOException("解析短信接口响应失败（HTTP ${resp.code}，响应：${text.trim().take(160)}）", it)
+        }
 
         val res = obj.stringField("res").lowercase()
         val returnMsg = obj.stringField("returnMessage").ifBlank { obj.stringField("msg") }
-        if (res != "success" && res != "ok") {
-            throw IOException(returnMsg.ifBlank { "短信验证码发送失败，请稍后重试" })
+        if (res != "success" && res != "ok" && res != "true" && res != "1") {
+            val detail = if (res.isNotBlank()) "（res=$res）" else ""
+            throw IOException(returnMsg.ifBlank { "短信验证码发送失败，请稍后重试" } + detail)
         }
         val mobile = obj.stringField("mobile").ifBlank { challenge.maskedPhone }
         val cooldown = obj["codeTime"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 120
@@ -719,40 +912,71 @@ class ATrustClient(
 
         val service = challenge.service.ifBlank { buildServiceUrl() }
         val submitUrl = "$casBase/authserver/reAuthCheck/reAuthSubmit.do"
-        val resp = execute(
-            method = "POST",
-            url = submitUrl,
-            headers = mapOf(
-                "X-Requested-With" to "XMLHttpRequest",
-                "Origin" to casBase,
-                "Referer" to challenge.viewUrl.ifBlank { "$casBase/authserver/reAuthCheck/reAuthLoginView.do" },
-                "Accept" to "application/json, text/javascript, */*; q=0.01"
-            ),
-            form = linkedMapOf(
-                "service" to service,
-                "reAuthType" to challenge.reAuthType.ifBlank { "3" },
-                "isMultifactor" to challenge.isMultifactor.ifBlank { "true" },
-                "password" to "",
-                "dynamicCode" to trimmedCode,
-                "uuid" to "",
-                "answer1" to "",
-                "answer2" to "",
-                "otpCode" to "",
-                "skipTmpReAuth" to if (skipTmpReAuth) "true" else "false"
+        fun submitOnce(skip: Boolean): Triple<Boolean, String, HttpResult?> {
+            val resp = execute(
+                method = "POST",
+                url = submitUrl,
+                headers = mapOf(
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Origin" to casBase,
+                    "Referer" to challenge.viewUrl.ifBlank { "$casBase/authserver/reAuthCheck/reAuthLoginView.do" },
+                    "Accept" to "application/json, text/javascript, */*; q=0.01"
+                ),
+                form = linkedMapOf(
+                    "service" to service,
+                    "reAuthType" to challenge.reAuthType.ifBlank { "3" },
+                    "isMultifactor" to challenge.isMultifactor.ifBlank { "true" },
+                    "password" to "",
+                    "dynamicCode" to trimmedCode,
+                    "uuid" to "",
+                    "answer1" to "",
+                    "answer2" to "",
+                    "otpCode" to ""
+                ).apply {
+                    if (challenge.execution.isNotBlank()) put("execution", challenge.execution.trim())
+                    if (challenge.lt.isNotBlank()) put("lt", challenge.lt.trim())
+                    put("skipTmpReAuth", if (skip) "true" else "false")
+                }
             )
-        )
-        if (resp.code >= 400) {
-            throw IOException("短信验证码校验接口返回异常（HTTP ${resp.code}）")
+            if (isRedirect(resp.code)) {
+                // 部分部署校验通过后直接 302 回 CAS 登录页换取票据，而非返回 JSON。
+                return Triple(true, resp.location.orEmpty().trim(), resp)
+            }
+            if (resp.code >= 400) {
+                throw IOException("短信验证码校验接口返回异常（HTTP ${resp.code}）")
+            }
+            val text = resp.body.toString(Charsets.UTF_8)
+            val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse {
+                val snippet = text.trim().take(160)
+                throw IOException("解析短信验证响应失败（HTTP ${resp.code}，响应：$snippet）", it)
+            }
+            val resultCode = obj.stringField("code").lowercase()
+            val msg = obj.stringField("msg").ifBlank { obj.stringField("message") }
+            val success = resultCode == "reauth_success" || resultCode == "success" ||
+                resultCode == "0" || resultCode == "200" || resultCode == "ok"
+            if (success) return Triple(true, "", resp)
+            return Triple(false, msg.ifBlank { "短信验证码错误或已过期" }, resp)
         }
-        val obj = runCatching {
-            json.parseToJsonElement(resp.body.toString(Charsets.UTF_8)).jsonObject
-        }.getOrElse { throw IOException("解析短信验证响应失败", it) }
 
-        val resultCode = obj.stringField("code")
-        if (!resultCode.equals("reAuth_success", ignoreCase = true) &&
-            !resultCode.contains("success", ignoreCase = true)
-        ) {
-            throw IOException(obj.stringField("msg").ifBlank { "短信验证码错误或已过期" })
+        var (ok, detail, resp) = submitOnce(skipTmpReAuth)
+        if (!ok && skipTmpReAuth) {
+            // 兼容部分部署不接受 skipTmpReAuth=true 的情况：用同一验证码以 false 重试一次。
+            val retry = submitOnce(false)
+            if (retry.first) {
+                ok = true
+                detail = retry.second
+                resp = retry.third
+            } else if (retry.second.isNotBlank()) {
+                detail = retry.second
+            }
+        }
+        if (!ok) {
+            throw IOException(detail.ifBlank { "短信验证码错误或已过期" })
+        }
+        if (resp != null && isRedirect(resp.code) && detail.isNotBlank()) {
+            return@withContext withPortalStaging {
+                followCasRedirect(submitUrl, detail, service, challenge.username)
+            }
         }
 
         val retryUrl = "$casBase/authserver/login?service=${urlEncode(service)}"
@@ -764,22 +988,34 @@ class ATrustClient(
         if (!isRedirect(retryResp.code) || retryResp.location.isNullOrBlank()) {
             throw IOException("短信认证已通过，但未能获取 aTrust 登录票据（HTTP ${retryResp.code}）")
         }
-        followCasRedirect(retryUrl, retryResp.location, service, challenge.username)
+        withPortalStaging {
+            followCasRedirect(retryUrl, retryResp.location, service, challenge.username)
+        }
     }
 
-    internal fun completeATrustCallback(callbackUrl: String, username: String): LoginOutcome {
+    internal fun completeATrustCallback(callbackUrl: String, username: String): LoginOutcome = withPortalStaging {
         val cbResp = execute(
             method = "GET",
             url = callbackUrl,
             headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         )
         if (cbResp.code >= 400) {
+            val bizMsg = extractJsonBusinessMessage(cbResp.body)
+            if (bizMsg != null) {
+                throw IOException("aTrust 回调认证失败（${bizMsg.first}）：${bizMsg.second}")
+            }
             throw IOException("aTrust 回调返回异常（HTTP ${cbResp.code}）")
+        }
+        extractJsonBusinessMessage(cbResp.body)?.let { (code, msg) ->
+            throw IOException("aTrust 回调认证失败（$code）：${msg.ifBlank { "网关返回业务错误" }}")
         }
 
         var envTicket = ""
         if (!cbResp.location.isNullOrBlank()) {
             val resolved = callbackUrl.toHttpUrl().resolve(cbResp.location)
+            if (resolved != null) {
+                portalCommonErrorMessage(resolved)?.let { msg -> throw IOException(msg) }
+            }
             if (resolved != null && isATrustLoginRedirect(resolved, portalBase, casBase)) {
                 markDisconnected("aTrust 回调未完成登录，已跳转回门户登录页")
                 throw VpnExpiredException("aTrust 登录回调失败，请重新登录")
@@ -808,54 +1044,111 @@ class ATrustClient(
             throw IOException("读取 aTrust 会话配置异常（HTTP ${cfgResp.code}）")
         }
         val csrfToken = runCatching {
-            json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
-                .jsonObject["data"]?.jsonObject?.stringField("csrfToken").orEmpty()
+            val data = json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
+                .jsonObject.objOrNull("data")
+            val securityCsrf = data?.objOrNull("security")?.stringField("csrfToken").orEmpty()
+            securityCsrf.ifBlank { data?.stringField("csrfToken").orEmpty() }
         }.getOrDefault("").ifBlank { cfgResp.csrfHeader.orEmpty().trim() }
+        if (csrfToken.isBlank()) {
+            throw IOException("读取 aTrust 会话配置未返回 CSRF Token，无法继续认证确认")
+        }
 
+        val reportedTickets = mutableSetOf<String>()
         if (envTicket.isNotEmpty()) {
-            val deviceId = cookieJar.deviceId()
-            val envPayload = buildJsonObject {
-                put("ticket", envTicket)
-                put("deviceId", deviceId)
-                put("env", buildJsonObject {
-                    put("endpoint", buildJsonObject {
-                        put("device_id", deviceId)
-                        put("device", buildJsonObject { put("type", "browser") })
-                    })
-                })
-            }.toString()
-            val reportUrl = "$portalBase/controller/v1/public/reportEnv?$CLIENT_QUERY"
-            val repResp = execute(
-                method = "POST",
-                url = reportUrl,
+            reportBrowserEnv(envTicket, csrfToken, traceId)
+            reportedTickets.add(envTicket)
+        }
+
+        var concurrencyRetries = 0
+        var stepRedirects = 0
+        while (true) {
+            val checkUrl = "$portalBase/passport/v1/auth/authCheck?$CLIENT_QUERY"
+            val chkResp = execute(
+                method = "GET",
+                url = checkUrl,
                 headers = mapOf(
                     "x-csrf-token" to csrfToken,
                     "x-sdp-traceid" to traceId,
-                    "Origin" to portalBase,
                     "Referer" to "$portalBase/portal/shortcut.html",
                     "Accept" to "application/json, text/plain, */*"
-                ),
-                jsonBody = envPayload
+                )
             )
-            if (repResp.code >= 400) {
-                throw IOException("上报 aTrust 浏览器环境失败（HTTP ${repResp.code}）")
+            if (chkResp.code >= 400) {
+                throw IOException("aTrust 在线确认失败（HTTP ${chkResp.code}）")
             }
-            val repObj = runCatching {
-                json.parseToJsonElement(repResp.body.toString(Charsets.UTF_8)).jsonObject
-            }.getOrElse {
-                throw IOException("解析 aTrust 环境上报响应失败", it)
+            val chkObj = runCatching {
+                json.parseToJsonElement(chkResp.body.toString(Charsets.UTF_8)).jsonObject
+            }.getOrElse { throw IOException("解析 aTrust 在线确认响应失败", it) }
+
+            val chkCode = chkObj["code"]?.jsonPrimitive?.intOrNull ?: -1
+            val chkMsg = chkObj.stringField("message")
+            val dataObj = chkObj.objOrNull("data")
+
+            val envObj = dataObj?.objOrNull("env")
+            val envNeed = (envObj?.get("need") as? JsonPrimitive)?.booleanOrNull == true
+            val envTicketInChk = dataObj?.stringField("ticket").orEmpty()
+            if (envNeed && envTicketInChk.isNotEmpty() && envTicketInChk !in reportedTickets) {
+                reportBrowserEnv(envTicketInChk, csrfToken, traceId)
+                reportedTickets.add(envTicketInChk)
             }
-            val repCode = repObj["code"]?.jsonPrimitive?.intOrNull ?: -1
-            if (repCode != 0) {
-                val msg = repObj.stringField("message").ifBlank { "请重试" }
-                throw IOException("上报 aTrust 环境被拒绝（$repCode）：$msg")
+
+            if (chkCode != 0 && chkCode != PASSPORT_ALREADY_LOGIN_CODE) {
+                val msg = chkMsg.ifBlank { "请重试" }
+                if (msg == "failed in concurrency login" && concurrencyRetries < 3) {
+                    concurrencyRetries++
+                    continue
+                }
+                throw IOException("aTrust 认证确认失败（$chkCode）：$msg")
+            }
+
+            var nextService = dataObj?.stringField("nextService").orEmpty()
+            if (chkCode == PASSPORT_ALREADY_LOGIN_CODE) {
+                nextService = ""
+            }
+            when (nextService) {
+                "" -> break
+                "auth/authCheck" -> {
+                    stepRedirects++
+                    if (stepRedirects > 3) throw IOException("aTrust 认证确认循环超时，请稍后重试")
+                    continue
+                }
+                "auth/accessCheck" -> {
+                    val accResp = execute(
+                        method = "POST",
+                        url = "$portalBase/passport/v1/auth/accessCheck?$CLIENT_QUERY",
+                        headers = mapOf(
+                            "x-csrf-token" to csrfToken,
+                            "x-sdp-traceid" to traceId,
+                            "Origin" to portalBase,
+                            "Referer" to "$portalBase/portal/shortcut.html",
+                            "Accept" to "application/json, text/plain, */*"
+                        ),
+                        jsonBody = buildJsonObject { put("rnd", System.currentTimeMillis()) }.toString()
+                    )
+                    val accObj = runCatching {
+                        json.parseToJsonElement(accResp.body.toString(Charsets.UTF_8)).jsonObject
+                    }.getOrNull()
+                    val accCode = accObj?.get("code")?.jsonPrimitive?.intOrNull ?: -1
+                    if (accResp.code >= 400 || accCode != 0) {
+                        throw IOException("aTrust 访问权限检查未通过：${accObj?.stringField("message").orEmpty().ifBlank { "请改用内置浏览器完成登录" }}")
+                    }
+                    stepRedirects++
+                    if (stepRedirects > 4) throw IOException("aTrust 访问权限检查循环超时")
+                    continue
+                }
+                else -> {
+                    return LoginOutcome.FallbackBrowser(
+                        reason = "aTrust 网关要求额外认证步骤（$nextService），请改用内置浏览器完成登录",
+                        portalUrl = portalBase
+                    )
+                }
             }
         }
 
-        val checkUrl = "$portalBase/passport/v1/auth/authCheck?$CLIENT_QUERY"
-        val chkResp = execute(
+        // 官方在线状态以独立接口 /passport/v1/user/onlineInfo 的 data.isOnline 为准
+        val onlineResp = execute(
             method = "GET",
-            url = checkUrl,
+            url = "$portalBase/passport/v1/user/onlineInfo?$CLIENT_QUERY",
             headers = mapOf(
                 "x-csrf-token" to csrfToken,
                 "x-sdp-traceid" to traceId,
@@ -863,37 +1156,74 @@ class ATrustClient(
                 "Accept" to "application/json, text/plain, */*"
             )
         )
-        if (chkResp.code >= 400) {
-            throw IOException("aTrust 在线确认失败（HTTP ${chkResp.code}）")
+        if (onlineResp.code >= 400) {
+            throw IOException("查询 aTrust 在线信息异常（HTTP ${onlineResp.code}）")
         }
-        val chkObj = runCatching {
-            json.parseToJsonElement(chkResp.body.toString(Charsets.UTF_8)).jsonObject
-        }.getOrElse { throw IOException("解析 aTrust 在线确认响应失败", it) }
-
-        val chkCode = chkObj["code"]?.jsonPrimitive?.intOrNull ?: -1
-        if (chkCode != 0) {
-            val msg = chkObj.stringField("message").ifBlank { "请重试" }
-            throw IOException("aTrust 认证确认失败（$chkCode）：$msg")
-        }
-        val dataObj = chkObj["data"]?.jsonObject
-        val nextService = dataObj?.stringField("nextService").orEmpty()
-        val isOnline = dataObj?.get("onlineInfo")?.jsonObject?.get("isOnline")?.jsonPrimitive?.booleanOrNull == true
+        val onObj = runCatching {
+            json.parseToJsonElement(onlineResp.body.toString(Charsets.UTF_8)).jsonObject
+        }.getOrElse { throw IOException("解析 aTrust 在线信息响应失败", it) }
+        val onCode = onObj["code"]?.jsonPrimitive?.intOrNull ?: -1
+        val onData = onObj.objOrNull("data")
+        val isOnline = onCode == 0 && isTruthyLogin(onData?.get("isOnline"))
         if (!isOnline) {
-            if (nextService.isNotEmpty()) {
-                return LoginOutcome.FallbackBrowser(
-                    reason = "aTrust 网关要求额外认证步骤（$nextService），请改用内置浏览器完成登录",
-                    portalUrl = portalBase
-                )
-            }
-            throw IOException("aTrust 认证未处于在线状态，请重新登录或改用内置浏览器")
+            val reason = onObj.stringField("message").ifBlank { "网关未上线" }
+            throw IOException("aTrust 认证未处于在线状态（$reason），请重新登录或改用内置浏览器")
         }
 
+        // onlineInfo 已确认在线，此时才将暂存的网关 Cookie 写入持久化容器
+        promotePortalCookiesToPersistentJar()
         if (username.isNotBlank()) {
             cookieJar.setUsername(username)
         }
-        ensureWebProxyTokenBlocking()
+        try {
+            ensureWebProxyTokenBlocking()
+        } catch (e: Exception) {
+            cookieJar.clearCookies()
+            markDisconnected(e.message ?: "aTrust WebProxy 通票获取失败，请重新连接")
+            throw e
+        }
         val status = refreshLocalStatus("校园 VPN（aTrust）已连接")
-        return LoginOutcome.Done(status = status)
+        LoginOutcome.Done(status = status)
+    }
+
+    private fun reportBrowserEnv(envTicket: String, csrfToken: String, traceId: String) {
+        val deviceId = cookieJar.deviceId()
+        val envPayload = buildJsonObject {
+            put("ticket", envTicket)
+            put("deviceId", deviceId)
+            put("env", buildJsonObject {
+                put("endpoint", buildJsonObject {
+                    put("device_id", deviceId)
+                    put("device", buildJsonObject { put("type", "browser") })
+                })
+            })
+        }.toString()
+        val reportUrl = "$portalBase/controller/v1/public/reportEnv?$CLIENT_QUERY"
+        val repResp = execute(
+            method = "POST",
+            url = reportUrl,
+            headers = mapOf(
+                "x-csrf-token" to csrfToken,
+                "x-sdp-traceid" to traceId,
+                "Origin" to portalBase,
+                "Referer" to "$portalBase/portal/shortcut.html",
+                "Accept" to "application/json, text/plain, */*"
+            ),
+            jsonBody = envPayload
+        )
+        if (repResp.code >= 400) {
+            throw IOException("上报 aTrust 浏览器环境失败（HTTP ${repResp.code}）")
+        }
+        val repObj = runCatching {
+            json.parseToJsonElement(repResp.body.toString(Charsets.UTF_8)).jsonObject
+        }.getOrElse {
+            throw IOException("解析 aTrust 环境上报响应失败", it)
+        }
+        val repCode = repObj["code"]?.jsonPrimitive?.intOrNull ?: -1
+        if (repCode != 0) {
+            val msg = repObj.stringField("message").ifBlank { "请重试" }
+            throw IOException("上报 aTrust 环境被拒绝（$repCode）：$msg")
+        }
     }
 
     /** 沿泛域名教务入口自动跟进 `/controller/v1/public/verify` 换取或续签 `sdp_user_token`。 */
@@ -902,7 +1232,36 @@ class ATrustClient(
     }
 
     private fun ensureWebProxyTokenBlocking(): Boolean {
-        var current = webProxyBase
+        val originEntry = webProxyBase.toHttpUrlOrNull()?.let { u ->
+            val defaultPort = (u.scheme == "http" && u.port == 80) || (u.scheme == "https" && u.port == 443)
+            if (defaultPort) "${u.scheme}://${u.host}/" else "${u.scheme}://${u.host}:${u.port}/"
+        }
+        val candidates = buildList {
+            // 先走教务子路径入口；若未签发 sdp_user_token，再回退到与工作台「05-教务在线」相同的根入口
+            add(webProxyBase)
+            if (!originEntry.isNullOrBlank() && originEntry != webProxyBase) {
+                add(originEntry)
+            }
+        }
+        var lastException: Exception? = null
+        for ((idx, entryUrl) in candidates.withIndex()) {
+            try {
+                val hasToken = followWebProxyEntryBlocking(entryUrl)
+                if (hasToken || idx == candidates.lastIndex) {
+                    return hasToken
+                }
+            } catch (e: VpnExpiredException) {
+                lastException = e
+                if (idx == candidates.lastIndex) throw e
+            }
+        }
+        if (lastException != null) throw lastException
+        markDisconnected()
+        throw VpnExpiredException()
+    }
+
+    private fun followWebProxyEntryBlocking(entryUrl: String): Boolean {
+        var current = entryUrl
         repeat(10) {
             val resp = execute(
                 method = "GET",
@@ -956,37 +1315,71 @@ class ATrustClient(
             return@withContext off
         }
 
-        val authCfgUrl = "$portalBase/passport/v1/public/authConfig?mod=1&$CLIENT_QUERY"
+        val authCfgUrl = "$portalBase/passport/v1/public/authConfig?needTicket=1&mod=1&$CLIENT_QUERY"
+        val traceId = currentTraceId()
         val resp = runCatching {
             execute(
                 method = "GET",
                 url = authCfgUrl,
                 headers = mapOf(
-                    "x-sdp-traceid" to currentTraceId(),
+                    "x-sdp-traceid" to traceId,
+                    "Referer" to "$portalBase/portal/",
                     "Accept" to "application/json, text/plain, */*"
                 )
             )
         }.getOrNull()
 
-        if (resp != null && resp.code == 200) {
-            val isLogin = runCatching {
-                val el = json.parseToJsonElement(resp.body.toString(Charsets.UTF_8))
-                    .jsonObject["data"]?.jsonObject?.get("isLogin")
-                isTruthyLogin(el)
-            }.getOrDefault(false)
-            if (isLogin) {
-                if (!cookieJar.hasWebProxyToken(webProxyHost)) {
-                    try {
-                        ensureWebProxyTokenBlocking()
-                    } catch (_: VpnExpiredException) {
-                        val off = ATrustStatus(connected = false, username = cookieJar.username(), detail = "aTrust 会话已过期")
-                        _statusFlow.value = off
-                        return@withContext off
+        val authBody = resp?.body?.toString(Charsets.UTF_8).orEmpty()
+        val cfgData = if (resp != null && resp.code == 200) {
+            runCatching {
+                json.parseToJsonElement(authBody).jsonObject.objOrNull("data")
+            }.getOrNull()
+        } else {
+            null
+        }
+        var isLogin = isTruthyLogin(cfgData?.get("isLogin"))
+
+        // 无论 authConfig?needTicket=1&mod=1 返回 401 还是未带 isLogin=true，
+        // 均以官方独立的 /passport/v1/user/onlineInfo（HAR 实测无需 x-csrf-token）作为在线判定依据。
+        if (!isLogin) {
+            val csrfToken = cfgData?.objOrNull("security")?.stringField("csrfToken").orEmpty()
+                .ifBlank { cfgData?.stringField("csrfToken").orEmpty() }
+                .ifBlank { resp?.csrfHeader.orEmpty().trim() }
+            val onlineResp = runCatching {
+                execute(
+                    method = "GET",
+                    url = "$portalBase/passport/v1/user/onlineInfo?$CLIENT_QUERY",
+                    headers = buildMap {
+                        if (csrfToken.isNotBlank()) put("x-csrf-token", csrfToken)
+                        put("x-sdp-traceid", traceId)
+                        put("Referer", "$portalBase/portal/")
+                        put("Accept", "application/json, text/plain, */*")
                     }
-                }
-                val online = refreshLocalStatus("校园 VPN（aTrust）在线")
-                return@withContext online
+                )
+            }.getOrNull()
+            if (onlineResp != null && onlineResp.code == 200) {
+                isLogin = runCatching {
+                    val onObj = json.parseToJsonElement(onlineResp.body.toString(Charsets.UTF_8)).jsonObject
+                    val onCode = onObj["code"]?.jsonPrimitive?.intOrNull ?: -1
+                    val onFlag = isTruthyLogin(onObj.objOrNull("data")?.get("isOnline"))
+                    onCode == 0 && onFlag
+                }.getOrDefault(false)
             }
+        }
+
+        if (isLogin) {
+            if (!cookieJar.hasWebProxyToken(webProxyHost)) {
+                try {
+                    ensureWebProxyTokenBlocking()
+                } catch (_: VpnExpiredException) {
+                    cookieJar.clearCookies()
+                    val off = ATrustStatus(connected = false, username = cookieJar.username(), detail = "aTrust 会话已过期")
+                    _statusFlow.value = off
+                    return@withContext off
+                }
+            }
+            val online = refreshLocalStatus("校园 VPN（aTrust）在线")
+            return@withContext online
         }
 
         if (cookieJar.hasWebProxyToken(webProxyHost)) {
@@ -996,6 +1389,7 @@ class ATrustClient(
             }
         }
 
+        cookieJar.clearCookies()
         val expired = ATrustStatus(
             connected = false,
             hasPortalSession = false,
@@ -1022,8 +1416,10 @@ class ATrustClient(
                             "Accept" to "application/json, text/plain, */*"
                         )
                     )
-                    json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
-                        .jsonObject["data"]?.jsonObject?.stringField("csrfToken").orEmpty()
+                    val data = json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
+                        .jsonObject.objOrNull("data")
+                    data?.objOrNull("security")?.stringField("csrfToken").orEmpty()
+                        .ifBlank { data?.stringField("csrfToken").orEmpty() }
                         .ifBlank { cfgResp.csrfHeader.orEmpty() }
                 }.getOrDefault("")
 
@@ -1127,9 +1523,9 @@ class ATrustClient(
                     throw IOException("统一身份认证表单尝试降级为 HTTP，已拒绝提交")
                 }
             }
-            resolved.toString()
+            ensureServiceQuery(resolved.toString(), serviceUrl)
         } else {
-            loginUrl
+            ensureServiceQuery(loginUrl, serviceUrl)
         }
         val salt = form?.selectFirst("input#pwdEncryptSalt")?.attr("value").orEmpty().trim()
             .ifEmpty { doc.selectFirst("input#pwdEncryptSalt")?.attr("value").orEmpty().trim() }
@@ -1259,6 +1655,8 @@ class ATrustClient(
         var isMultifactor = "true"
         var parsedUser = username
         var authCodeType = "reAuthDynamicCodeType"
+        var execution = ""
+        var lt = ""
 
         val match = REAUTH_PARAMS_REGEX.find(html)
         if (match != null) {
@@ -1271,11 +1669,19 @@ class ATrustClient(
                 obj.stringField("isMultifactor").takeIf { it.isNotEmpty() }?.let { isMultifactor = it }
                 obj.stringField("userName").takeIf { it.isNotEmpty() }?.let { parsedUser = it }
                 obj.stringField("authCodeTypeName").takeIf { it.isNotEmpty() }?.let { authCodeType = it }
+                obj.stringField("execution").takeIf { it.isNotEmpty() }?.let { execution = it }
+                obj.stringField("lt").takeIf { it.isNotEmpty() }?.let { lt = it }
             }
         }
 
         if (reAuthType.isEmpty()) {
             reAuthType = doc.selectFirst("input[name=reAuthType], #reAuthType")?.attr("value").orEmpty().trim()
+        }
+        if (execution.isEmpty()) {
+            execution = doc.selectFirst("input[name=execution]")?.attr("value").orEmpty().trim()
+        }
+        if (lt.isEmpty()) {
+            lt = doc.selectFirst("input[name=lt]")?.attr("value").orEmpty().trim()
         }
         val maskedPhone = doc.selectFirst("#phone, #mobile, .phone-num")?.text()?.trim().orEmpty()
             .ifEmpty { MASKED_PHONE_REGEX.find(html)?.value.orEmpty() }
@@ -1291,11 +1697,64 @@ class ATrustClient(
             maskedPhone = maskedPhone,
             supportedSms = supportsSms,
             authCodeTypeName = authCodeType,
-            viewUrl = viewUrl
+            viewUrl = viewUrl,
+            execution = execution,
+            lt = lt
         )
     }
 
     private fun isRedirect(code: Int): Boolean = code in listOf(301, 302, 303, 307, 308)
+
+    /**
+     * 线上 CAS HTML 中 #pwdFromId 的原始 action 只是 `/authserver/login`，
+     * `?service=...` 由官方 login.js 在运行时拼到 DOM action 上。静态解析若直接 resolve(action)，
+     * OkHttp 会丢弃基础 URL 的查询串导致签发票据时缺少 service（表现为 HTTP 500）。
+     */
+    private fun ensureServiceQuery(rawUrl: String, serviceUrl: String): String {
+        val parsed = rawUrl.toHttpUrlOrNull() ?: return rawUrl
+        val effectiveService = serviceUrl.trim().ifEmpty {
+            parsed.queryParameter("service").orEmpty().trim()
+        }
+        if (effectiveService.isEmpty()) return rawUrl
+        if (parsed.queryParameter("service") == effectiveService) return rawUrl
+        return parsed.newBuilder().setQueryParameter("service", effectiveService).build().toString()
+    }
+
+    private fun portalCommonErrorMessage(u: HttpUrl): String? {
+        val errInfoRaw = u.queryParameter("err_info").orEmpty().trim()
+        val isCommonErr = u.queryParameter("type").equals("common_error", ignoreCase = true) || errInfoRaw.isNotEmpty()
+        if (!isCommonErr) return null
+        var title = ""
+        var msg = ""
+        var code = 0
+        if (errInfoRaw.isNotEmpty()) {
+            runCatching {
+                val obj = json.parseToJsonElement(errInfoRaw).jsonObject
+                title = obj.stringField("errorTitle")
+                msg = obj.stringField("errorMessage")
+                code = obj["errorCode"]?.jsonPrimitive?.intOrNull ?: 0
+            }
+        }
+        val sb = StringBuilder("aTrust 认证失败")
+        if (title.isNotEmpty()) sb.append("：").append(title)
+        if (msg.isNotEmpty() && msg != title) sb.append("（").append(msg).append("）")
+        if (code != 0) sb.append(" [错误码 ").append(code).append("]")
+        if (title.isEmpty() && msg.isEmpty() && code == 0) sb.append("，请重新登录")
+        return sb.toString()
+    }
+
+    private fun extractJsonBusinessMessage(body: ByteArray): Pair<Int, String>? {
+        val text = body.toString(Charsets.UTF_8).trimStart()
+        if (!text.startsWith("{")) return null
+        return runCatching {
+            val obj = json.parseToJsonElement(text).jsonObject
+            val code = obj["code"]?.jsonPrimitive?.intOrNull ?: return null
+            if (code == 0) return null
+            code to obj.stringField("message")
+        }.getOrNull()
+    }
+
+    private fun JsonObject.objOrNull(key: String): JsonObject? = this[key] as? JsonObject
 
     private fun urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
