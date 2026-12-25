@@ -112,23 +112,43 @@ enum MockData {
         NoticeItem(id: "n2", title: "教学运行周次说明", content: "本学期共 19 教学周。演示数据仅用于离线展示。", date: "2026-09-01")
     ]
 
+    static let portalNotices = [
+        PortalListItem(articleId: "1002", columnId: "354", title: "关于做好2026-2027学年寒假教学安排的通知", date: "2026-12-16", href: "info.do?articleId=1002", external: false, column: "教务公告"),
+        PortalListItem(articleId: "1004", columnId: "354", title: "关于开展期末本科教学质量评价工作的通知", date: "2026-12-12", href: "info.do?articleId=1004", external: false, column: "教务公告"),
+        PortalListItem(articleId: "1005", columnId: "354", title: "2026年下半年全国大学英语四、六级考试考生须知", date: "2026-12-08", href: "info.do?articleId=1005", external: false, column: "教务公告"),
+        PortalListItem(articleId: "1006", columnId: "354", title: "关于2027年春季学期教材选用与征订的通知", date: "2026-12-02", href: "info.do?articleId=1006", external: false, column: "教务公告")
+    ]
+
     static let portalNews = [
-        PortalListItem(articleId: "1001", columnId: "1", title: "教务处召开期末教学工作会议", date: "2026-12-20", href: "info.do?articleId=1001", external: false, column: "教学新闻"),
-        PortalListItem(articleId: "1002", columnId: "1", title: "关于做好寒假教学安排的通知", date: "2026-12-16", href: "info.do?articleId=1002", external: false, column: "教务公告"),
-        PortalListItem(articleId: "1003", columnId: "2", title: "我校学子在程序设计竞赛中获奖", date: "2026-12-10", href: "info.do?articleId=1003", external: false, column: "教学成果")
+        PortalListItem(articleId: "1001", columnId: "355", title: "教务处召开期末教学运行与考风建设工作会议", date: "2026-12-20", href: "info.do?articleId=1001", external: false, column: "教学新闻"),
+        PortalListItem(articleId: "1003", columnId: "355", title: "我校学子在国际大学生程序设计竞赛中斩获金奖", date: "2026-12-10", href: "info.do?articleId=1003", external: true, column: "教学新闻"),
+        PortalListItem(articleId: "1007", columnId: "355", title: "本科教育教学审核评估整改推进会顺利召开", date: "2026-12-05", href: "info.do?articleId=1007", external: false, column: "教学新闻")
+    ]
+
+    static let portalAchievements = [
+        PortalListItem(articleId: "1008", columnId: "3981", title: "我校新增 3 门国家级一流本科课程", date: "2026-11-28", href: "info.do?articleId=1008", external: false, column: "教学成果")
+    ]
+
+    static let portalInnovation = [
+        PortalListItem(articleId: "1009", columnId: "4055", title: "2026年大学生创新创业训练计划结题验收通知", date: "2026-11-21", href: "info.do?articleId=1009", external: false, column: "创新创业")
+    ]
+
+    static let portalHot = [
+        PortalListItem(articleId: "1010", columnId: "353", title: "教务处开展本科人才培养方案修订专题调研", date: "2026-11-18", href: "info.do?articleId=1010", external: false, column: "关于教务处")
     ]
 
     static let portalFiles = [
-        PortalListItem(articleId: "2001", columnId: "344", title: "学生证补办流程", date: "2026-10-09", href: "info.do?articleId=2001", external: false, column: "学籍管理"),
-        PortalListItem(articleId: "2002", columnId: "344", title: "缓考申请表", date: "2026-10-09", href: "info.do?articleId=2002", external: false, column: "教务管理")
+        PortalListItem(articleId: "2001", columnId: "444", title: "学生证补办流程", date: "2026-10-09", href: "info.do?articleId=2001", external: false, column: "学生证与缓考"),
+        PortalListItem(articleId: "2002", columnId: "444", title: "缓考申请表", date: "2026-10-09", href: "info.do?articleId=2002", external: false, column: "学生证与缓考"),
+        PortalListItem(articleId: "2003", columnId: "442", title: "本科课程教学大纲编写模板（2026版）", date: "2026-09-18", href: "info.do?articleId=2003", external: false, column: "教学大纲模板")
     ]
 
     static let classrooms = [
-        ClassroomRoom(name: "西5-301", occupancy: [ClassroomOccupancy(day: 1, start: 1, span: 2, type: "course")]),
-        ClassroomRoom(name: "西5-302", occupancy: []),
-        ClassroomRoom(name: "西5-303", occupancy: [ClassroomOccupancy(day: 1, start: 3, span: 2, type: "course")]),
-        ClassroomRoom(name: "东1-208", occupancy: [ClassroomOccupancy(day: 1, start: 1, span: 2, type: "course")]),
-        ClassroomRoom(name: "计算机楼402", occupancy: [ClassroomOccupancy(day: 3, start: 3, span: 2, type: "course")])
+        ClassroomRoom(name: "西5-301", occupancy: [ClassroomOccupancy(day: 1, start: 1, span: 2, type: "course"), ClassroomOccupancy(day: 1, start: 5, span: 2, type: "course")], roomType: "多媒体教室", seats: 120),
+        ClassroomRoom(name: "西5-302", occupancy: [], roomType: "普通教室", seats: 80),
+        ClassroomRoom(name: "西5-303", occupancy: [ClassroomOccupancy(day: 1, start: 3, span: 2, type: "course")], roomType: "多媒体教室", seats: 96),
+        ClassroomRoom(name: "东1-208", occupancy: [ClassroomOccupancy(day: 1, start: 1, span: 2, type: "exam")], roomType: "多媒体教室", seats: 150),
+        ClassroomRoom(name: "计算机楼402", occupancy: [ClassroomOccupancy(day: 3, start: 3, span: 2, type: "course")], roomType: "机房", seats: 60)
     ]
 
     static let classroomOptions = ClassroomQueryOptions(
@@ -139,10 +159,10 @@ enum MockData {
     )
 
     static let courseLibrary = [
-        CourseSearchItem(courseId: "B120501", courseSeq: "01", courseName: "数据结构", teacher: "赵强", credit: "4", college: "计算机科学与技术学院"),
-        CourseSearchItem(courseId: "B120880", courseSeq: "02", courseName: "操作系统", teacher: "吴迪", credit: "3.5", college: "计算机科学与技术学院"),
-        CourseSearchItem(courseId: "A080101", courseSeq: "11", courseName: "高等数学A", teacher: "李明", credit: "5", college: "理学"),
-        CourseSearchItem(courseId: "E330210", courseSeq: "08", courseName: "音乐鉴赏", teacher: "周宁", credit: "2", college: "艺术学院")
+        CourseSearchItem(courseId: "B120501", courseSeq: "01", courseName: "数据结构", teacher: "赵强", credit: "4", college: "计算机科学与技术学院", hours: "64", examWay: "考试"),
+        CourseSearchItem(courseId: "B120880", courseSeq: "02", courseName: "操作系统", teacher: "吴迪", credit: "3.5", college: "计算机科学与技术学院", hours: "56", examWay: "考试"),
+        CourseSearchItem(courseId: "A080101", courseSeq: "11", courseName: "高等数学A", teacher: "李明", credit: "5", college: "理学院", hours: "80", examWay: "考试"),
+        CourseSearchItem(courseId: "E330210", courseSeq: "08", courseName: "音乐鉴赏", teacher: "周宁", credit: "2", college: "艺术学院", hours: "32", examWay: "考查")
     ]
 
     static let evaluations = [
@@ -155,9 +175,11 @@ enum MockData {
         PortalArticle(
             title: item.title,
             date: item.date,
-            body: "这是演示正文，用于离线展示教务动态与资料页面。原文标题：\(item.title)。正式环境会从教务处门户读取真实内容。",
-            attachments: item.column.contains("管理") ? [PortalAttachment(name: "附件示例.pdf", href: "https://jwzx.hrbust.edu.cn/homepage/")] : [],
-            sourceUrl: "http://jwzx.hrbust.edu.cn/homepage/\(item.href)"
+            body: "这是演示正文，用于离线展示教务动态与资料页面。\n\n原文标题：\(item.title)\n发布栏目：\(item.column)\n\n正式环境会从哈尔滨理工大学教务处门户实时读取完整正文与附件信息。",
+            attachments: item.column.contains("缓考") || item.column.contains("模板") ? [PortalAttachment(name: "\(item.title)-附件.pdf", href: "https://jwzx.hrbust.edu.cn/homepage/")] : [],
+            sourceUrl: "http://jwzx.hrbust.edu.cn/homepage/\(item.href)",
+            views: "128",
+            note: "当前展示为本地演示数据"
         )
     }
 

@@ -23,7 +23,8 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 16) {
+                    Spacer(minLength: 24)
                     header
                     modePicker
                     if app.connectionMode == .custom { customCard }
@@ -37,15 +38,18 @@ struct LoginView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .accessibilityIdentifier("demo-login")
                     Text("演示模式使用本地样例数据，不会登录真实教务系统。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(20)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
             }
-            .background(background)
-            .navigationBarTitleDisplayMode(.inline)
+            .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
             .task { await app.refreshCaptcha() }
         }
@@ -54,24 +58,24 @@ struct LoginView: View {
         }
     }
 
-    private var background: some View {
-        LinearGradient(colors: [AppTheme.brand.opacity(0.18), Color(.systemBackground)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
-    }
-
     private var header: some View {
-        HStack(spacing: 12) {
-            Image("Mascot").resizable().scaledToFit().frame(width: 56, height: 56)
-            VStack(alignment: .leading) {
-                Text("BetterHRBUST").font(.largeTitle.bold())
-                Text("哈尔滨理工大学教务在线").foregroundStyle(.secondary)
-            }
+        VStack(spacing: 10) {
+            Image("Mascot")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 68, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text("BetterHRBUST")
+                .font(.largeTitle.bold())
+            Text("哈尔滨理工大学教务在线")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
+        .padding(.bottom, 4)
     }
 
     private var modePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("连接方式").font(.headline)
             Picker("连接方式", selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
                 ForEach(ConnectionMode.allCases) { mode in
                     Text(mode.title).tag(mode)
@@ -79,7 +83,8 @@ struct LoginView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("connection-mode")
-            if app.username.isEmpty && app.connectionMode == .direct {
+
+            if app.username.isEmpty && app.connectionMode == .direct && !app.sessionExpired {
                 Text("首次登录需要校园网或校外 aTrust。校内可直接登录；校外请在上方切换到「校外 aTrust」。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -88,51 +93,81 @@ struct LoginView: View {
     }
 
     private var customCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 8) {
+        GlassCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("自定义教务根地址").font(.headline)
                 TextField("https://example.edu.cn/academic/", text: $customDraft)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
-                Button("应用") {
+                    .autocorrectionDisabled()
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Button("应用地址") {
                     app.customBaseUrl = customDraft
                     if let message = app.applyCustomBaseUrl() { error = message }
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
         }
         .onAppear { customDraft = app.customBaseUrl }
     }
 
     private var atrustCard: some View {
-        GlassCard {
+        GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接").font(.headline)
-                Text(atrustStatusDetail).font(.caption).foregroundStyle(.secondary)
-                TextField("统一身份认证学工号", text: $casUser).textInputAutocapitalization(.never)
+                HStack {
+                    Text(atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接")
+                        .font(.headline)
+                    Spacer()
+                    StatusPill(text: atrust.status.connected ? "已连接" : "未连接", color: atrust.status.connected ? AppTheme.emerald : .orange)
+                }
+                Text(atrustStatusDetail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("统一身份认证学工号", text: $casUser)
+                    .textInputAutocapitalization(.never)
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 SecureField("统一身份认证密码", text: $casPassword)
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 if atrustStep == .captcha {
                     HStack {
                         TextField("认证验证码", text: $casCaptcha)
+                            .padding(10)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         if let image = app.atrustCaptchaImage {
-                            Image(uiImage: image).resizable().frame(width: 96, height: 32).onTapGesture {
-                                Task { await startATrust() }
-                            }
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 96, height: 36)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .onTapGesture { Task { await startATrust() } }
                         }
                     }
                 }
                 if atrustStep == .sms {
                     HStack {
-                        TextField("短信验证码", text: $smsCode).keyboardType(.numberPad)
+                        TextField("短信验证码", text: $smsCode)
+                            .keyboardType(.numberPad)
+                            .padding(10)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         Button("发送短信") { Task { try? await atrust.sendSmsCode() } }
+                            .buttonStyle(.bordered)
                     }
                 }
-                HStack {
-                    Button("连接 aTrust") { Task { await startATrust() } }.buttonStyle(.borderedProminent)
+                HStack(spacing: 8) {
+                    Button("连接 aTrust") { Task { await startATrust() } }
+                        .buttonStyle(.borderedProminent)
                     Button("浏览器登录") { showBrowser = true }
+                        .buttonStyle(.bordered)
+                    Spacer()
                     Button("检测") { Task { _ = await atrust.checkOnline() } }
                     Button("断开") { Task { await atrust.logout() } }
+                        .foregroundStyle(.red)
                 }
-                .font(.caption)
+                .font(.caption.weight(.semibold))
             }
         }
         .accessibilityIdentifier("atrust-card")
@@ -147,10 +182,12 @@ struct LoginView: View {
     }
 
     private var expiredCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("登录状态已失效").font(.headline)
-                Text("教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看。重新登录后将恢复在线同步。")
+        TintedCard(tint: AppTheme.amber, padding: 14, cornerRadius: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("登录状态已失效", systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.amber)
+                Text("教务会话已过期，本地缓存仍可离线查看。重新登录后将恢复在线同步。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -158,43 +195,85 @@ struct LoginView: View {
     }
 
     private var formCard: some View {
-        GlassCard {
+        GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                TextField("学号", text: $username)
+                TextField("学号（例如 2401234567）", text: $username)
                     .keyboardType(.numberPad)
                     .textContentType(.username)
+                    .padding(12)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityIdentifier("login-username")
+
                 HStack {
                     Group {
-                        if showPassword { TextField("密码", text: $password) }
-                        else { SecureField("密码", text: $password) }
+                        if showPassword {
+                            TextField("密码", text: $password)
+                        } else {
+                            SecureField("密码", text: $password)
+                        }
                     }
-                    Button { showPassword.toggle() } label: { Image(systemName: showPassword ? "eye.slash" : "eye") }
+                    Button {
+                        showPassword.toggle()
+                    } label: {
+                        Image(systemName: showPassword ? "eye.slash" : "eye")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                HStack {
-                    TextField("验证码", text: $captcha).keyboardType(.asciiCapable).accessibilityIdentifier("login-captcha")
+                .padding(12)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                HStack(spacing: 10) {
+                    TextField("4 位验证码", text: $captcha)
+                        .keyboardType(.asciiCapable)
+                        .padding(12)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityIdentifier("login-captcha")
                     Button {
                         Task { await app.refreshCaptcha() }
                     } label: {
                         if let image = app.captchaImage {
-                            Image(uiImage: image).resizable().scaledToFit().frame(width: 96, height: 32)
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 108, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            Text(app.lastError.contains("验证码") ? "点击获取" : "正在获取验证码…")
+                            Text(app.lastError.contains("验证码") ? "点击重试" : "获取中…")
                                 .font(.caption)
-                                .frame(width: 96, height: 32)
+                                .frame(width: 108, height: 42)
+                                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
                     .accessibilityIdentifier("captcha-image")
                 }
-                Toggle("记住密码", isOn: $app.rememberPassword)
-                if !error.isEmpty { Text(error).foregroundStyle(.red).font(.caption) }
-                if !app.lastError.isEmpty { Text(app.lastError).foregroundStyle(.orange).font(.caption) }
+
+                Toggle("记住密码（保存在 Keychain）", isOn: $app.rememberPassword)
+                    .font(.subheadline)
+
+                if !error.isEmpty {
+                    Label(error, systemImage: "xmark.circle.fill")
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                }
+                if !app.lastError.isEmpty {
+                    Label(app.lastError, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                }
+
                 Button {
                     Task { await submit() }
                 } label: {
-                    Text(loading ? "正在登录..." : "登录").frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        if loading { ProgressView().tint(.white).controlSize(.small) }
+                        Text(loading ? "正在登录..." : "登录")
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .disabled(loading)
                 .accessibilityIdentifier("login-submit")
             }
@@ -208,18 +287,16 @@ struct LoginView: View {
     private func submit() async {
         loading = true
         error = ""
-        if app.isDemoMode == false && username == MockData.studentNumber {
-            // keep live path unless demo button used
-        }
         let message = await app.login(username: username, password: password, captcha: captcha)
         if let message { error = message }
         loading = false
     }
 
     private func startATrust() async {
-        app.atrust.demoMode = true
+        error = ""
+        app.atrust.demoMode = app.isDemoMode
         do {
-            let outcome = try await atrust.beginLogin(username: casUser.isEmpty ? "demo" : casUser, password: casPassword.isEmpty ? "demo" : casPassword)
+            let outcome = try await atrust.beginLogin(username: casUser, password: casPassword)
             switch outcome {
             case .needCaptcha(let data):
                 atrustStep = .captcha
@@ -234,9 +311,11 @@ struct LoginView: View {
                 showBrowser = true
             case .done:
                 atrustStep = .idle
+                await app.refreshCaptcha()
             }
-            if atrustStep == .sms && smsCode == MockData.smsCode {
+            if atrustStep == .sms && !smsCode.isEmpty {
                 _ = try await atrust.submitSmsCode(smsCode)
+                await app.refreshCaptcha()
             }
         } catch {
             self.error = error.localizedDescription
@@ -247,7 +326,9 @@ struct LoginView: View {
         switch outcome {
         case .needSms: atrustStep = .sms
         case .fallbackBrowser: showBrowser = true
-        case .done: atrustStep = .idle
+        case .done:
+            atrustStep = .idle
+            await app.refreshCaptcha()
         case .needCaptcha: atrustStep = .captcha
         }
     }

@@ -2,600 +2,643 @@ import SwiftUI
 import UIKit
 import WebKit
 
-struct ProgramView: View {
-    @EnvironmentObject var app: AppState
-    var body: some View {
-        List {
-            if app.curriculum.groups.isEmpty {
-                ContentUnavailableView("暂无培养方案数据", systemImage: "list.bullet.rectangle", description: Text("立即同步"))
-                Button("立即同步") { Task { await app.syncAll(manual: true) } }
-            }
-            Section {
-                LabeledContent("已获得学分", value: String(format: "%.1f", app.credits.earnedTotal))
-                LabeledContent("方案要求", value: String(format: "%.1f", app.credits.requiredTotal))
-                ProgressView(value: Double(app.credits.completionPercent), total: 100)
-            }
-            ForEach(app.curriculum.groups) { group in
-                Section("\(group.name) · 要求 \(String(format: "%g", group.requiredCredits)) 学分") {
-                    if GpaCalculator.isProfessionalElectiveGroup(group) {
-                        Text("专业选修课显示为 \(group.courses.count) 门候选中选 4 门")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    ForEach(group.courses) { course in
-                        LabeledContent(course.name, value: "\(course.credit) 学分")
-                    }
-                }
-            }
-        }
-        .navigationTitle("培养方案")
-    }
-}
-
-struct ClassroomsView: View {
-    @EnvironmentObject var app: AppState
-    @State private var area = "1"
-    @State private var building = "x5"
-    @State private var week = "17"
-    @State private var day = "1"
-    var body: some View {
-        List {
-            Picker("校区", selection: $area) {
-                ForEach(app.classroomOptions.areas) { Text($0.label).tag($0.value) }
-            }
-            Picker("教学楼", selection: $building) {
-                ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
-            }
-            Button("查询") {
-                Task { await app.queryClassrooms(area: area, building: building, week: week, day: day) }
-            }
-            if app.classroomRooms.isEmpty { Text("尚未查询") }
-            Section("空闲时段") {
-                ForEach(AcademicParsers.freeSlots(rooms: app.classroomRooms, day: Int(day) ?? 1)) { slot in
-                    Text("\(slot.room) 第\(slot.start)节起连续 \(slot.span) 节")
-                }
-            }
-            Section("教室占用矩阵") {
-                ForEach(app.classroomRooms) { room in
-                    VStack(alignment: .leading) {
-                        Text(room.name)
-                        Text(room.occupancy.isEmpty ? "全天空闲" : "占用 \(room.occupancy.count) 个节次")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .navigationTitle("自习空教室")
-        .task { await app.queryClassrooms(area: area, building: building, week: week, day: day) }
-    }
-}
-
-struct CoursesView: View {
-    @EnvironmentObject var app: AppState
-    @State private var filter = "全部"
-    var items: [CurrentCourseItem] {
-        app.courses.filter { course in
-            switch filter {
-            case "必修课": return course.property.contains("必修")
-            case "选修课": return course.property.contains("选")
-            default: return true
-            }
-        }
-    }
-    var body: some View {
-        List {
-            Picker("筛选", selection: $filter) {
-                Text("全部").tag("全部")
-                Text("本学期在修").tag("本学期在修")
-                Text("必修课").tag("必修课")
-                Text("选修课").tag("选修课")
-            }
-            if items.isEmpty { Text("未找到匹配的课程") }
-            ForEach(items) { course in
-                VStack(alignment: .leading) {
-                    Text(course.courseName).font(.headline)
-                    Text("\(course.teacher) · \(String(format: "%g", course.credit)) 学分 · \(course.property)").font(.caption).foregroundStyle(.secondary)
-                    Text(course.timeAndPlace).font(.caption)
-                }
-            }
-        }
-        .navigationTitle("我的课程名录")
-    }
-}
-
-struct CourseLibraryView: View {
-    @EnvironmentObject var app: AppState
-    @State private var query = ""
-    var body: some View {
-        List {
-            TextField("搜索课程", text: $query)
-            Button("检索") { Task { await app.searchCourses(keyword: query) } }
-            Button("全校开课查询") {
-                app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: "全校开课查询")
-            }
-            ForEach(app.courseLibrary) { item in
-                VStack(alignment: .leading) {
-                    Text(item.courseName)
-                    Text("\(item.courseId) · \(item.teacher) · \(item.college)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("课程库检索")
-        .task { await app.searchCourses(keyword: "") }
-    }
-}
+// MARK: - ProfileView (学籍档案)
 
 struct ProfileView: View {
     @EnvironmentObject var app: AppState
+
     var body: some View {
         List {
-            LabeledContent("学号", value: app.profile.studentNumber)
-            LabeledContent("姓名", value: app.profile.realName)
-            LabeledContent("院系", value: app.profile.college)
-            LabeledContent("专业", value: app.profile.major)
-            LabeledContent("班级", value: app.profile.className)
-            LabeledContent("年级", value: app.profile.grade)
-            LabeledContent("状态", value: app.profile.status)
-            LabeledContent("电话", value: app.profile.phone)
-            LabeledContent("邮箱", value: app.profile.email)
-            if !app.profile.changes.isEmpty {
-                Section("学籍异动") {
-                    ForEach(app.profile.changes) { change in
-                        VStack(alignment: .leading) {
-                            Text(change.type)
-                            Text("\(change.date) \(change.reason)").font(.caption).foregroundStyle(.secondary)
+            Section {
+                HStack(spacing: 14) {
+                    Image("Mascot")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 68, height: 68)
+                        .clipShape(Circle())
+                        .background(AppTheme.brand.opacity(0.12), in: Circle())
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text(app.profile.realName.ifEmpty("哈理工同学"))
+                                .font(.title3.bold())
+                            StatusPill(text: app.profile.status.ifEmpty("在籍"), color: AppTheme.emerald)
                         }
+                        Text("学号：\(app.profile.studentNumber.ifEmpty(app.username))")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+
+            Section("学业学籍信息") {
+                LabeledContent("所在院系", value: app.profile.college.ifEmpty("未登记"))
+                LabeledContent("专业名称", value: app.profile.major.ifEmpty("未登记"))
+                if !app.profile.direction.isEmpty {
+                    LabeledContent("专业方向", value: app.profile.direction)
+                }
+                LabeledContent("行政班级", value: app.profile.className.ifEmpty("未登记"))
+                LabeledContent("入学年级", value: app.profile.grade.ifEmpty("未登记"))
+                LabeledContent("学生类别", value: app.profile.studentType.ifEmpty("本科生"))
+            }
+
+            Section("个人联络资料") {
+                LabeledContent("联系电话", value: app.profile.phone.ifEmpty("未登记"))
+                LabeledContent("电子邮箱", value: app.profile.email.ifEmpty("未登记"))
+                LabeledContent("通讯地址", value: app.profile.address.ifEmpty("未登记"))
+                LabeledContent("邮政编码", value: app.profile.postalCode.ifEmpty("未登记"))
+            }
+
+            if !app.profile.changes.isEmpty {
+                Section("学籍异动记录（\(app.profile.changes.count) 条）") {
+                    ForEach(app.profile.changes) { change in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(change.type).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text(change.date).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if !change.reason.isEmpty {
+                                Text("原因：\(change.reason)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            if !change.remark.isEmpty {
+                                Text("备注：\(change.remark)").font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
                 }
             }
         }
         .navigationTitle("学籍档案")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await app.syncAll(manual: true) }
     }
 }
 
-struct EvaluationView: View {
-    @EnvironmentObject var app: AppState
-    @State private var confirm = false
-    var body: some View {
-        List {
-            Button("刷新列表") { Task { await app.loadEvaluations() } }
-            ForEach(app.evaluations) { task in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(task.courseName)
-                        Text("\(task.teacher) · \(task.status)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if task.completed { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                }
-            }
-            Button("一键评教") { confirm = true }
-        }
-        .navigationTitle("教学评价助手")
-        .task { await app.loadEvaluations() }
-        .alert("确认批量教学评价", isPresented: $confirm) {
-            Button("确认使用以上配置提交") {
-                if app.isDemoMode { app.submitDemoEvaluations() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("演示模式仅更新本地状态，不会向学校提交。")
-        }
-    }
-}
+// MARK: - ResourcesView (资料查找)
 
 struct ResourcesView: View {
     @EnvironmentObject var app: AppState
     @State private var query = ""
     @State private var category = "全部"
-    var items: [ResourceItem] {
+
+    private var items: [ResourceItem] {
         (app.resources?.items ?? []).filter { item in
-            (category == "全部" || item.category == category) && (query.isEmpty || item.title.contains(query))
+            (category == "全部" || item.category == category)
+                && (query.isEmpty || item.title.localizedCaseInsensitiveContains(query))
         }
     }
+
     var body: some View {
-        List {
-            TextField("搜索标题：学生证、缓考、四六级…", text: $query)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    chip("全部")
-                    ForEach(app.resources?.categories ?? []) { cat in chip(cat.name) }
-                }
-            }
-            if app.resources == nil { Text("资料索引读取失败") }
-            ForEach(items) { item in
-                Button(item.title) {
-                    app.webTarget = WebContainerTarget(url: item.href, title: item.title)
-                }
-            }
-            Button("打开教务处资料下载原站") {
-                app.webTarget = WebContainerTarget(url: app.resources?.source ?? "http://jwzx.hrbust.edu.cn/homepage/info.do?columnId=344", title: "资料下载")
-            }
-        }
-        .navigationTitle("资料查找")
-    }
-
-    private func chip(_ name: String) -> some View {
-        Button(name) { category = name }
-            .buttonStyle(.bordered)
-            .tint(category == name ? AppTheme.brand : .secondary)
-    }
-}
-
-struct PortalNewsView: View {
-    @EnvironmentObject var app: AppState
-    @State private var article: PortalArticle?
-    var body: some View {
-        List {
-            Section("教务公告") {
-                ForEach(app.portalNews.filter { $0.column.contains("公告") || $0.column.contains("新闻") }.prefix(5)) { item in
-                    Button(item.title) { article = MockData.article(for: item) }
-                }
-                Button("查看全部") { app.pushSecondary(.portalAllNotices) }
-            }
-            Section("教学新闻") {
-                ForEach(app.portalNews) { item in
-                    Button(item.title) { article = app.isDemoMode ? MockData.article(for: item) : MockData.article(for: item) }
-                }
-                Button("查看全部") { app.pushSecondary(.portalAllNews) }
-            }
-            Button("教务资料") { app.openSecondary(.portalFiles) }
-        }
-        .navigationTitle("教务动态")
-        .task { await app.loadPortal() }
-        .sheet(item: Binding(get: { article.map { ArticleBox(article: $0) } }, set: { article = $0?.article })) { box in
-            ArticleSheet(article: box.article)
-        }
-    }
-}
-
-struct PortalFilesView: View {
-    @EnvironmentObject var app: AppState
-    @State private var article: PortalArticle?
-    var body: some View {
-        List {
-            Text("资料下载、常用资料与办事依据").font(.caption).foregroundStyle(.secondary)
-            ForEach(app.portalFiles) { item in
-                Button(item.title) { article = MockData.article(for: item) }
-            }
-            Button("教务动态") { app.openSecondary(.portalNews) }
-        }
-        .navigationTitle("教务资料")
-        .sheet(item: Binding(get: { article.map { ArticleBox(article: $0) } }, set: { article = $0?.article })) { box in
-            ArticleSheet(article: box.article)
-        }
-    }
-}
-
-struct PortalAllArticlesView: View {
-    let title: String
-    let items: [PortalListItem]
-    var body: some View {
-        List(items) { item in
-            VStack(alignment: .leading) {
-                Text(item.title)
-                Text(item.date).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle(title)
-    }
-}
-
-struct ArticleBox: Identifiable {
-    var id: String { article.title }
-    var article: PortalArticle
-}
-
-struct ArticleSheet: View {
-    let article: PortalArticle
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(article.title).font(.title2.bold())
-                    Text(article.date).foregroundStyle(.secondary)
-                    Text(article.body)
-                    ForEach(article.attachments) { file in
-                        Text(file.name).foregroundStyle(AppTheme.brand)
-                    }
-                }
-                .padding()
-            }
-            .navigationTitle("正文")
-        }
-    }
-}
-
-struct CampusServicesView: View {
-    @EnvironmentObject var app: AppState
-    private let services = [
-        ("哈尔滨理工大学官网", "https://www.hrbust.edu.cn/", "学校门户"),
-        ("网上办事大厅", "https://ehall.hrbust.edu.cn/", "办事服务"),
-        ("教师个人主页", "https://faculty.hrbust.edu.cn/", "师资信息"),
-        ("图书馆", "https://lib.hrbust.edu.cn/", "馆藏与借阅")
-    ]
-    var body: some View {
-        List {
-            Text("校内网页服务").font(.caption).foregroundStyle(.secondary)
-            ForEach(services, id: \.0) { item in
-                Button {
-                    app.webTarget = WebContainerTarget(url: item.1, title: item.0)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(item.0)
-                        Text(item.2).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .navigationTitle("校园服务")
-    }
-}
-
-struct NativeEntriesView: View {
-    @EnvironmentObject var app: AppState
-    private let entries = [
-        ("选课", "manager/electcourse/elective.do"),
-        ("等级考试报名", "student/skilltest/index.jsdo"),
-        ("重修报名", "student/retake/index.jsdo"),
-        ("修改密码", "sysmgr/user_password.jsdo")
-    ]
-    var body: some View {
-        List {
-            Text("选课 / 等级考试报名 / 重修报名 / 改密将在内置浏览器中打开教务原站。")
-                .font(.caption).foregroundStyle(.secondary)
-            ForEach(entries, id: \.0) { item in
-                Button(item.0) {
-                    app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + item.1, title: item.0)
-                }
-            }
-        }
-        .navigationTitle("教务原生功能")
-    }
-}
-
-struct TeachingProcessView: View {
-    @EnvironmentObject var app: AppState
-    var semester: ProcessSemester? { app.teachingProcess?.semesters.first }
-    var classes: [ProcessClass] {
-        semester?.campuses.flatMap(\.classes) ?? []
-    }
-    var resolvedClass: ProcessClass? {
-        if let exact = classes.first(where: { $0.name == app.selectedProcessClass }) { return exact }
-        let hint = app.profile.className
-        if let fuzzy = classes.first(where: { hint.hasPrefix($0.name.prefix(3)) || $0.name.contains("软件24") }) {
-            return fuzzy
-        }
-        return classes.first
-    }
-    var body: some View {
-        List {
-            if let file = app.teachingProcess {
-                Text("原站更新日期 \(file.sourceUpdatedAt)").font(.caption).foregroundStyle(.secondary)
-            }
-            Picker("我的班级", selection: $app.selectedProcessClass) {
-                ForEach(classes) { item in
-                    Text(item.name).tag(item.name)
-                }
-            }
-            if let semester, let klass = resolvedClass {
-                let cells = TeachingProcessDecoder.decodePattern(app.teachingProcess?.patterns[safe: klass.patternIndex] ?? "")
-                Section(semester.label) {
-                    Text("班级 \(klass.name)")
-                    if let current = semester.weeks.first(where: { $0.w == app.currentWeek }),
-                       cells.indices.contains(app.currentWeek - 1) {
-                        LabeledContent("本周安排", value: TeachingProcessDecoder.label(for: cells[app.currentWeek - 1]))
-                        Text("第 \(current.w) 周 \(current.mon) ~ \(current.sun)")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                GlassCard(padding: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("教务处公开资料目录，原文与附件在学校网站打开。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-                    ForEach(semester.weeks, id: \.w) { week in
-                        let cell = cells.indices.contains(week.w - 1) ? cells[week.w - 1] : ""
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("第 \(week.w) 周 · \(TeachingProcessDecoder.label(for: cell))")
-                            Text("\(week.mon) ~ \(week.sun)")
-                                .font(.caption)
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("搜索标题：学生证、缓考、四六级…", text: $query)
+                            if !query.isEmpty {
+                                Button { query = "" } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+
+                        if let catalog = app.resources {
+                            Text("\(items.count) 条结果 · 索引更新 \(catalog.updatedAt.prefix(10))")
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        categoryChip("全部")
+                        ForEach(app.resources?.categories ?? []) { cat in
+                            categoryChip(cat.name)
+                        }
+                    }
+                }
+
+                if app.resources == nil {
+                    Text("资料索引读取失败").foregroundStyle(.red)
+                } else if items.isEmpty {
+                    ContentUnavailableView("未找到匹配资料", systemImage: "folder.badge.questionmark", description: Text("请尝试其他关键词或分类"))
+                        .padding(.top, 24)
+                } else {
+                    ForEach(items) { item in
+                        GlassCard(padding: 14, cornerRadius: 18) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(item.title).font(.subheadline.weight(.semibold))
+                                Text([item.category, item.date ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Button("查看学校原文") {
+                                        app.webTarget = WebContainerTarget(url: item.href, title: item.title)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                                if let attachments = item.attachments, !attachments.isEmpty {
+                                    ForEach(attachments, id: \.href) { file in
+                                        Button {
+                                            app.webTarget = WebContainerTarget(url: file.href, title: file.name)
+                                        } label: {
+                                            Label(file.name.ifEmpty("附件"), systemImage: "arrow.down.doc")
+                                                .font(.caption)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    app.webTarget = WebContainerTarget(
+                        url: app.resources?.source ?? "http://jwzx.hrbust.edu.cn/homepage/info.do?columnId=344",
+                        title: "资料下载"
+                    )
+                } label: {
+                    Label("打开教务处资料下载原站", systemImage: "safari")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
+            .padding(16)
         }
-        .navigationTitle("教学进程")
-        .onAppear {
-            if let klass = resolvedClass, app.selectedProcessClass != klass.name {
-                app.selectedProcessClass = klass.name
-            }
-        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("资料查找")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func categoryChip(_ name: String) -> some View {
+        Button(name) { category = name }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(category == name ? .white : .primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(category == name ? AppTheme.brand : Color(.secondarySystemGroupedBackground), in: Capsule())
     }
 }
+
+// MARK: - CampusServicesView (校园服务)
+
+struct CampusServicesView: View {
+    @EnvironmentObject var app: AppState
+
+    private let services: [(name: String, url: String, tag: String, desc: String, icon: String, tint: Color)] = [
+        ("哈尔滨理工大学官网", "https://www.hrbust.edu.cn/", "学校官网", "学校门户、新闻动态与通知公告", "globe", .blue),
+        ("网上办事大厅", "https://ehall.hrbust.edu.cn/", "办事大厅", "校内各项线上业务统一办理入口", "square.grid.2x2.fill", AppTheme.brand),
+        ("教师个人主页", "https://faculty.hrbust.edu.cn/", "师资主页", "查询教师简历、研究方向与联系方式", "person.crop.rectangle.fill", .teal),
+        ("图书馆", "https://lib.hrbust.edu.cn/", "图书资源", "馆藏检索、借阅查询与电子资源", "books.vertical.fill", .orange)
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                GlassCard(padding: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("校内网页服务").font(.headline)
+                        Text("点击后在内置浏览器中打开，保留登录状态。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(services, id: \.name) { site in
+                    Button {
+                        app.webTarget = WebContainerTarget(url: site.url, title: site.name)
+                    } label: {
+                        GlassCard(padding: 14, cornerRadius: 18) {
+                            HStack(spacing: 12) {
+                                IconTile(systemImage: site.icon, tint: site.tint, size: 42)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(site.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        StatusPill(text: site.tag, color: site.tint)
+                                    }
+                                    Text(site.desc).font(.caption).foregroundStyle(.secondary)
+                                    Text(site.url).font(.caption2).foregroundStyle(site.tint).lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("校园服务")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - NativeEntriesView (教务原生功能)
+
+struct NativeEntriesView: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                GlassCard(padding: 16) {
+                    Text("以下功能涉及选课、报名或账号安全，将在内置浏览器中打开教务原站，应用不会代提交。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Button {
+                    app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "index_new.jsp", title: "完整教务源站")
+                } label: {
+                    TintedCard(tint: AppTheme.brand, padding: 16) {
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "globe", tint: AppTheme.brand, size: 42)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text("完整教务源站").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                    StatusPill(text: "内置引擎", color: AppTheme.brand)
+                                }
+                                Text("直接访问教务在线原站主页").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
+                ForEach(PortalCatalog.nativeEntries) { entry in
+                    Button {
+                        app.webTarget = WebContainerTarget(
+                            url: app.resolvedBaseUrl() + PortalCatalog.nativeEntryPath(moduleId: entry.moduleId),
+                            title: entry.name
+                        )
+                    } label: {
+                        GlassCard(padding: 14, cornerRadius: 18) {
+                            HStack(spacing: 12) {
+                                IconTile(systemImage: entry.icon, tint: .indigo, size: 40)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        StatusPill(text: "教务原站", color: .secondary)
+                                    }
+                                    Text(entry.description).font(.caption).foregroundStyle(.secondary)
+                                    Text(entry.note).font(.caption2).foregroundStyle(.tertiary)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                GlassCard(padding: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("为什么这些功能不在应用内实现").font(.subheadline.weight(.semibold))
+                        Text("• 选课与报名关系到个人学业结果，原站提示与规则以教务处实时页面为准。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("• 修改密码属于高敏感操作，直接在原站完成更安全。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("教务原生功能")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - NekoHubView
 
 struct NekoHubView: View {
     var body: some View {
         WebContainerView(url: "https://hrbustnekohub.vodyanitsa.top", title: "NekoHub", restrictCampusHosts: false)
-            .navigationTitle("NekoHub")
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Text("可浏览学习资料，按需在站内登录并验证学生身份")
-                    .font(.caption)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                     .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
             }
     }
 }
 
+// MARK: - FeedbackView (意见反馈)
+
 struct FeedbackView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+
     @State private var content = ""
+    @State private var realNameEnabled = false
+    @State private var signature = ""
     @State private var contact = ""
-    @State private var message = ""
+    @State private var submitting = false
+    @State private var submitted = false
+    @State private var errorMessage = ""
+
     var body: some View {
         Form {
+            Section {
+                Text("欢迎提交使用中遇到的问题、功能建议或数据解析偏差。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             if !app.isLoggedIn {
-                Text("请先登录后再提交反馈")
+                Section {
+                    Label("请先登录教务在线后再提交反馈", systemImage: "lock.fill")
+                        .foregroundStyle(.orange)
+                    Button("前往登录") {
+                        app.isLoggedIn = false
+                    }
+                }
+            } else if submitted {
+                Section {
+                    VStack(spacing: 10) {
+                        IconTile(systemImage: "checkmark.circle.fill", tint: AppTheme.emerald, size: 48)
+                        Text("感谢你的反馈").font(.headline)
+                        Text(app.isDemoMode ? "演示模式未发送到服务器。" : "我们已收到你的建议。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Button("再写一条") {
+                                content = ""
+                                contact = ""
+                                submitted = false
+                            }
+                            .buttonStyle(.bordered)
+                            Button("返回") { dismiss() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                }
+            } else {
+                Section {
+                    TextEditor(text: $content)
+                        .frame(minHeight: 140)
+                    HStack {
+                        Spacer()
+                        Text("\(content.count) / 2000")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(content.count > 2000 ? .red : .secondary)
+                    }
+                } header: {
+                    Text("反馈内容（5 - 2000 字）")
+                }
+
+                Section("署名与联系（选填）") {
+                    Toggle("实名发布", isOn: $realNameEnabled)
+                    if realNameEnabled {
+                        TextField("姓名", text: $signature)
+                    }
+                    TextField("邮箱、手机号或 QQ（可选）", text: $contact)
+                }
+
+                if !errorMessage.isEmpty {
+                    Section {
+                        Text(errorMessage).font(.caption).foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        HStack {
+                            if submitting { ProgressView().controlSize(.small) }
+                            Text(submitting ? "正在提交…" : "提交反馈")
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(submitting)
+                    .listRowBackground(Color.clear)
+                }
             }
-            TextEditor(text: $content).frame(minHeight: 140)
-            TextField("联系方式（可选）", text: $contact)
-            Button("提交") {
-                Task { await submit() }
+
+            Section("关于隐私") {
+                Label("仅保存反馈内容、可选联系方式、可选署名与提交时间。", systemImage: "checkmark.shield")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Label("不会上传学号、成绩、课表、Cookie 或设备识别信息。", systemImage: "eye.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            if !message.isEmpty { Text(message) }
         }
         .navigationTitle("意见反馈")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            signature = app.realName
+        }
     }
 
     private func submit() async {
-        if content.count < 5 || content.count > 2000 {
-            message = "反馈内容需在 5 - 2000 字之间"
+        errorMessage = ""
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 5 && trimmed.count <= 2000 else {
+            errorMessage = "反馈内容需在 5 - 2000 字之间"
+            return
+        }
+        if realNameEnabled && signature.trimmingCharacters(in: .whitespaces).isEmpty {
+            errorMessage = "已开启实名发布，请先填写姓名或关闭该开关"
             return
         }
         if app.isDemoMode {
-            message = "反馈已提交，感谢你的反馈（演示模式未发送到服务器）"
+            submitted = true
             return
         }
+        submitting = true
+        defer { submitting = false }
         var req = URLRequest(url: URL(string: "https://bthadmin.vodyanitsa.top/api/feedback")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "content": content, "contact": contact, "signature": app.realName, "anonymous": false
+            "content": trimmed,
+            "contact": contact.trimmingCharacters(in: .whitespaces),
+            "signature": realNameEnabled ? signature.trimmingCharacters(in: .whitespaces) : "",
+            "anonymous": !realNameEnabled
         ])
         do {
             _ = try await URLSession.shared.data(for: req)
-            message = "反馈已提交，感谢你的反馈"
+            submitted = true
         } catch {
-            message = error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 }
+
+// MARK: - LicensesView (开源清单与许可声明)
 
 struct LicensesView: View {
-    var body: some View {
-        List {
-            Section("BetterHRBUST") {
-                Text("MIT License · 查看第三方开源组件与协议")
-                Link("查看仓库", destination: URL(string: "https://github.com/Glassous/BetterHRBUST")!)
-            }
-            Section("第三方") {
-                Text("SwiftSoup 2.15.1 · MIT")
-            }
-            Section("Contributors 贡献者") {
-                Text("贡献者列表来自 GitHub 仓库公开信息。")
-            }
-        }
-        .navigationTitle("开源清单与许可声明")
-    }
-}
-
-struct AIAssistantView: View {
-    @EnvironmentObject var app: AppState
-    @State private var input = ""
-    var body: some View {
-        VStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(app.aiMessages) { msg in
-                        Text(msg.text)
-                            .padding(10)
-                            .background(msg.role == "user" ? AppTheme.brand.opacity(0.15) : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .frame(maxWidth: .infinity, alignment: msg.role == "user" ? .trailing : .leading)
-                    }
-                }
-                .padding()
-            }
-            HStack {
-                TextField("询问课表、成绩或调课需求", text: $input)
-                Button("发送") { send() }
-            }
-            .padding()
-        }
-        .navigationTitle("AI 教务助手")
-        .onAppear {
-            if app.aiMessages.isEmpty {
-                app.aiMessages = [AIMessage(role: "assistant", text: "你好，我可以根据当前缓存的课表、成绩和考试回答问题。演示模式下使用本地样例数据。")]
-            }
-        }
-    }
-
-    private func send() {
-        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        app.aiMessages.append(AIMessage(role: "user", text: text))
-        input = ""
-        let reply: String
-        if text.contains("成绩") || text.contains("GPA") {
-            reply = "当前演示 GPA 为 \(String(format: "%.2f", app.stats.gpa))，已获必修学分 \(app.stats.earnedCredits)。"
-        } else if text.contains("考试") {
-            reply = app.upcomingExams.first.map { "最近考试是 \($0.courseName)，时间 \($0.time)。" } ?? "目前没有待考安排。"
-        } else if text.contains("课") {
-            reply = "本周课表已加载 \(app.effectiveCells(week: app.selectedWeek).count) 个教学单元。可在课表页查看周 / 日 / 课视图。"
-        } else {
-            reply = "已收到。演示模式不会调用外部模型；配置 DeepSeek API Key 后可走真实对话接口。"
-        }
-        app.aiMessages.append(AIMessage(role: "assistant", text: reply))
-    }
-}
-
-struct GuideOverlay: View {
-    @EnvironmentObject var app: AppState
-    private let pages: [(String, String, AppTab)] = [
-        ("查看你的课表", "在课表页切换周 / 日 / 课视图，并选择教学周。", .timetable),
-        ("查询学期成绩", "学业页可查看 GPA、学位算法与成绩明细。", .academic),
-        ("查看考试安排", "学业页可切换到考试日程。", .academic),
-        ("教学评价", "在「我的」打开教学评价助手。", .mine),
-        ("探索 NekoHub", "概览页可进入校园社区。", .dashboard),
-        ("配置 AI 助手", "底栏可打开 AI 教务助手。", .dashboard),
-        ("数据与隐私", "演示数据仅保存在本机，正式登录后的密码存放在 Keychain。", .mine)
+    private let libraries: [(name: String, version: String, license: String, url: String)] = [
+        ("SwiftSoup", "2.15.1", "MIT", "https://github.com/scinfu/SwiftSoup"),
+        ("Hrbust-Auto-Eva（参考）", "1.8", "MIT", "https://github.com/Leisurelybear/Hrbust-Auto-Eva")
     ]
 
     var body: some View {
+        List {
+            Section("BetterHRBUST") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("BetterHRBUST iOS").font(.headline)
+                        Spacer()
+                        StatusPill(text: "MIT License", color: AppTheme.brand)
+                    }
+                    Text("Copyright (c) 2026 Glassous")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Link("GitHub 仓库", destination: URL(string: "https://github.com/Glassous/BetterHRBUST")!)
+                Link("查看 LICENSE", destination: URL(string: "https://github.com/Glassous/BetterHRBUST/blob/main/LICENSE")!)
+            }
+
+            Section("Contributors 贡献者") {
+                Text("贡献者列表来自 GitHub 仓库公开信息，感谢所有参与维护与反馈的同学。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("第三方开源清单") {
+                ForEach(libraries, id: \.name) { lib in
+                    if let link = URL(string: lib.url) {
+                        Link(destination: link) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(lib.name).foregroundStyle(.primary)
+                                    Text("v\(lib.version)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                StatusPill(text: lib.license, color: .secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("开源清单与许可声明")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - GuideOverlay (首次引导)
+
+struct GuideOverlay: View {
+    @EnvironmentObject var app: AppState
+
+    private let pages: [(String, String, AppTab)] = [
+        ("查看你的课表", "在课表页切换周 / 日 / 课视图，点击顶部周数选择教学周。", .timetable),
+        ("查询学期成绩", "学业页可查看 GPA、内联特色算法详情与成绩筛选。", .academic),
+        ("查看考试安排", "学业页顶部切换「考试日程」，查看倒计时与历史考试。", .academic),
+        ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
+        ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
+        ("AI 教务助手", "点击底栏最左侧「AI」即可随时打开助手查课、查成绩。", .dashboard),
+        ("数据与隐私", "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+    ]
+
+    var body: some View {
+        let index = min(max(0, app.guideStep), pages.count - 1)
+        let current = pages[index]
         VStack {
             Spacer()
             VStack(alignment: .leading, spacing: 12) {
-                Text(pages[min(app.guideStep, pages.count - 1)].0).font(.title3.bold())
-                Text(pages[min(app.guideStep, pages.count - 1)].1)
                 HStack {
-                    Button("上一步") { app.guideStep = max(0, app.guideStep - 1) }
+                    Text(current.0).font(.title3.bold())
                     Spacer()
-                    Button(app.guideStep >= pages.count - 1 ? "结束导览" : "下一步") {
-                        if app.guideStep >= pages.count - 1 {
+                    StatusPill(text: "\(index + 1)/\(pages.count)", color: AppTheme.brand)
+                }
+                Text(current.1)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    if index > 0 {
+                        Button("上一步") {
+                            app.guideStep = max(0, index - 1)
+                            app.selectedTab = pages[app.guideStep].2
+                        }
+                    }
+                    Spacer()
+                    Button(index >= pages.count - 1 ? "结束导览" : "下一步") {
+                        if index >= pages.count - 1 {
                             app.showGuide = false
                             PreferenceStore.set(true, key: "guide_done")
                         } else {
-                            app.guideStep += 1
+                            app.guideStep = index + 1
                             app.selectedTab = pages[app.guideStep].2
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
                 }
             }
-            .padding()
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding()
         }
-        .background(Color.black.opacity(0.25).ignoresSafeArea())
-        .onAppear { app.selectedTab = pages[min(app.guideStep, pages.count - 1)].2 }
+        .background(Color.black.opacity(0.28).ignoresSafeArea())
+        .onAppear {
+            app.selectedTab = current.2
+        }
     }
 }
+
+// MARK: - WebContainerView (内置浏览器)
 
 struct WebContainerView: View {
     let url: String
     let title: String
     var restrictCampusHosts: Bool
+    @State private var isLoading = true
+
     var body: some View {
-        WebViewRepresentable(urlString: url, restrictCampusHosts: restrictCampusHosts)
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if let link = URL(string: url) {
-                        Link("用默认浏览器打开", destination: link)
+        VStack(spacing: 0) {
+            if isLoading {
+                ProgressView()
+                    .progressViewStyle(.linear)
+            }
+            WebViewRepresentable(urlString: url, restrictCampusHosts: restrictCampusHosts, isLoading: $isLoading)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let link = URL(string: url) {
+                    Link(destination: link) {
+                        Image(systemName: "safari")
                     }
+                    .accessibilityLabel("用默认浏览器打开")
                 }
             }
+        }
     }
 }
 
 struct WebViewRepresentable: UIViewRepresentable {
     let urlString: String
     var restrictCampusHosts: Bool
+    @Binding var isLoading: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(restrictCampusHosts: restrictCampusHosts) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(restrictCampusHosts: restrictCampusHosts, isLoading: $isLoading)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let view = WKWebView()
@@ -610,7 +653,29 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         let restrictCampusHosts: Bool
-        init(restrictCampusHosts: Bool) { self.restrictCampusHosts = restrictCampusHosts }
+        @Binding var isLoading: Bool
+
+        init(restrictCampusHosts: Bool, isLoading: Binding<Bool>) {
+            self.restrictCampusHosts = restrictCampusHosts
+            self._isLoading = isLoading
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            isLoading = true
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoading = false
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            isLoading = false
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            isLoading = false
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard restrictCampusHosts, let host = navigationAction.request.url?.host else {
                 decisionHandler(.allow)

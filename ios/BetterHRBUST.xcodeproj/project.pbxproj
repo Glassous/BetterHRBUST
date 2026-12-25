@@ -31,6 +31,11 @@
 		F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */; };
 		F87372C7B664C8720BEA376F /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2CCD70B01B11E5D14B9540 /* MockData.swift */; };
 		FED48D18BFC175E45F24ADFC /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = 0903A194191E08E37DBC2CF5 /* SwiftSoup */; };
+		409BC75E2B1749F11D9862A3 /* AIAssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24241020EC6B0C7065427B61 /* AIAssistantView.swift */; };
+		F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */; };
+		BD44DD3452F16CAE286D9B43 /* PortalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89D0507C0F68671CC2A87459 /* PortalViews.swift */; };
+		62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */; };
+		46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -59,6 +64,11 @@
 		E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHttpClient.swift; sourceTree = "<group>"; };
 		F2B1D633B6FD8827BC6D4D02 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHubView.swift; sourceTree = "<group>"; };
+		24241020EC6B0C7065427B61 /* AIAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantView.swift; sourceTree = "<group>"; };
+		1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicSecondaryViews.swift; sourceTree = "<group>"; };
+		89D0507C0F68671CC2A87459 /* PortalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalViews.swift; sourceTree = "<group>"; };
+		5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSheets.swift; sourceTree = "<group>"; };
+		69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenicLandscapeView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,11 +117,16 @@
 			isa = PBXGroup;
 			children = (
 				F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */,
+				1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */,
+				24241020EC6B0C7065427B61 /* AIAssistantView.swift */,
 				A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */,
 				6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */,
 				063D4556EB77B0BC730D333D /* MainShellView.swift */,
 				4EA617C629DA45D3E0022E09 /* MineView.swift */,
+				89D0507C0F68671CC2A87459 /* PortalViews.swift */,
+				69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */,
 				6024312260281BFC1EA77608 /* SecondaryViews.swift */,
+				5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */,
 				0246391E68C5C430C9400AE3 /* TimetableView.swift */,
 			);
 			path = Features;
@@ -230,11 +245,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
 				E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */,
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
+				F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */,
+				409BC75E2B1749F11D9862A3 /* AIAssistantView.swift in Sources */,
 				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,
+				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
 				6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */,
 				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,
 				BC730158C75041F72D49142F /* DashboardView.swift in Sources */,
@@ -245,9 +262,12 @@
 				06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */,
 				F87372C7B664C8720BEA376F /* MockData.swift in Sources */,
 				1286BA981F95C8E9359177D1 /* Models.swift in Sources */,
+				BD44DD3452F16CAE286D9B43 /* PortalViews.swift in Sources */,
+				46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */,
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
+				62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */,
 				B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

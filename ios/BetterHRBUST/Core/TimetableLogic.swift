@@ -6,6 +6,35 @@ enum SectionMode: String, CaseIterable, Identifiable {
     var label: String { self == .combine ? "大节" : "小节" }
 }
 
+enum TimetableViewMode: String, CaseIterable, Identifiable {
+    case week, day, lesson
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .week: return "周"
+        case .day: return "日"
+        case .lesson: return "课"
+        }
+    }
+}
+
+struct UpcomingPlan: Equatable {
+    var targetWeek: Int
+    var targetDay: Int
+    var isToday: Bool
+    var isTomorrow: Bool
+    var isSameWeek: Bool
+    var entries: [TimetableCell]
+    var headerPrefix: String
+    var pillLabel: String
+}
+
+struct CurrentSlotHighlight: Equatable {
+    var period: Int
+    var ongoing: Bool
+    var progress: Double
+}
+
 struct TimeSlot: Identifiable {
     var id: Int { period }
     var period: Int
@@ -46,13 +75,94 @@ enum TimetableLogic {
         mode == .combine ? combineSlots : baseSlots
     }
 
+    static func combineSlot(for section: Int) -> TimeSlot {
+        combineSlots.first { $0.period == section } ?? combineSlots[0]
+    }
+
+    static func minutes(from hhmm: String) -> Int? {
+        let parts = hhmm.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        return h * 60 + m
+    }
+
+    static func todayDayOfWeek(date: Date = Date()) -> Int {
+        let wd = Calendar.current.component(.weekday, from: date)
+        return wd == 1 ? 7 : wd - 1
+    }
+
+    static func slotTimeRange(for cell: TimetableCell) -> (start: String, end: String) {
+        if !cell.customStartTime.isEmpty && !cell.customEndTime.isEmpty {
+            return (cell.customStartTime, cell.customEndTime)
+        }
+        if !cell.customTimeText.isEmpty {
+            let parts = cell.customTimeText.split(separator: "-").map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count >= 2 { return (parts[0], parts[1]) }
+        }
+        let slot = combineSlot(for: cell.sectionIndex)
+        return (slot.start, slot.end)
+    }
+
+    static func nearestCombineSection(for startTime: String) -> Int {
+        guard let target = minutes(from: startTime) else { return 1 }
+        var best = 1
+        var bestDiff = Int.max
+        for slot in combineSlots {
+            if let s = minutes(from: slot.start) {
+                let diff = abs(target - s)
+                if diff < bestDiff {
+                    bestDiff = diff
+                    best = slot.period
+                }
+            }
+        }
+        return best
+    }
+
+    static func currentSlotHighlight(mode: SectionMode, now: Date = Date()) -> CurrentSlotHighlight? {
+        let list = slots(for: mode)
+        guard let firstStart = minutes(from: list.first?.start ?? "08:10"),
+              let lastEnd = minutes(from: list.last?.end ?? "21:30") else { return nil }
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        if nowMin < firstStart - 40 || nowMin > lastEnd + 10 { return nil }
+        for slot in list {
+            guard let s = minutes(from: slot.start), let e = minutes(from: slot.end) else { continue }
+            if nowMin >= s && nowMin <= e {
+                let progress = e > s ? Double(nowMin - s) / Double(e - s) : 0
+                return CurrentSlotHighlight(period: slot.period, ongoing: true, progress: progress)
+            }
+            if nowMin < s {
+                return CurrentSlotHighlight(period: slot.period, ongoing: false, progress: 0)
+            }
+        }
+        return nil
+    }
+
+    static func courseStatusLabel(cell: TimetableCell, week: Int, currentWeek: Int, now: Date = Date()) -> (label: String, isOngoing: Bool, isFinished: Bool) {
+        let todayDay = todayDayOfWeek(date: now)
+        if week < currentWeek { return ("已结束", false, true) }
+        if week > currentWeek { return ("后续课程", false, false) }
+        if cell.day < todayDay { return ("已结束", false, true) }
+        if cell.day > todayDay { return ("后续课程", false, false) }
+        let range = slotTimeRange(for: cell)
+        guard let s = minutes(from: range.start), let e = minutes(from: range.end) else {
+            return ("今日课程", false, false)
+        }
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        if nowMin > e { return ("已结束", false, true) }
+        if nowMin >= s { return ("上课中", true, false) }
+        if s - nowMin <= 30 { return ("即将开始", false, false) }
+        return ("待上课", false, false)
+    }
+
     static func isCourseActiveInWeek(_ weeksExpr: String?, targetWeek: Int) -> Bool {
         guard let weeksExpr, !weeksExpr.trimmingCharacters(in: .whitespaces).isEmpty else { return true }
         let isOdd = weeksExpr.contains("单")
         let isEven = weeksExpr.contains("双")
         if isOdd && targetWeek % 2 == 0 { return false }
         if isEven && targetWeek % 2 != 0 { return false }
-        let regex = try! NSRegularExpression(pattern: #"\d+(?:-\d+)?"#)
+        guard let regex = try? NSRegularExpression(pattern: #"\d+(?:-\d+)?"#) else { return true }
         let range = NSRange(weeksExpr.startIndex..., in: weeksExpr)
         let matches = regex.matches(in: weeksExpr, range: range)
         if matches.isEmpty { return true }
@@ -78,18 +188,30 @@ enum TimetableLogic {
                 result[idx].cancelledId = cancel.id
             }
         }
-        for move in overrides.reschedules where move.week == week {
-            if let idx = result.firstIndex(where: { $0.id == move.cellId }) {
+        for move in overrides.reschedules {
+            let targetW = move.effectiveTargetWeek
+            if move.week == week, let idx = result.firstIndex(where: { $0.id == move.cellId }) {
                 result[idx].isMovedOut = true
-                result[idx].movedToLabel = "\(dayNames[max(0, move.toDay - 1)]) 第\(move.toSection)节"
-                var moved = result[idx]
+                let destDay = dayNames[max(0, min(6, move.toDay - 1))]
+                let weekPrefix = targetW != move.week ? "第\(targetW)周 " : ""
+                result[idx].movedToLabel = "\(weekPrefix)\(destDay) 第\(move.toSection)大节"
+            }
+            if targetW == week, let origin = cells.first(where: { $0.id == move.cellId }) {
+                var moved = origin
                 moved.id = "\(move.cellId)-moved-\(move.id)"
                 moved.day = move.toDay
                 moved.sectionIndex = move.toSection
+                moved.sectionLabel = "第\(move.toSection)大节"
+                if let loc = move.newLocation, !loc.isEmpty { moved.location = loc }
+                if let t = move.newTeacher, !t.isEmpty { moved.teacher = t }
+                if let n = move.note, !n.isEmpty { moved.note = n }
                 moved.isRescheduled = true
                 moved.rescheduleId = move.id
                 moved.isMovedOut = false
-                moved.originSummary = "原 \(dayNames[max(0, move.fromDay - 1)]) 第\(move.fromSection)节"
+                moved.isCancelled = false
+                let fromDayName = dayNames[max(0, min(6, move.fromDay - 1))]
+                let fromWeekPrefix = targetW != move.week ? "第\(move.week)周 " : ""
+                moved.originSummary = "\(fromWeekPrefix)\(fromDayName) 第\(move.fromSection)大节"
                 result.append(moved)
             }
         }
@@ -120,6 +242,130 @@ enum TimetableLogic {
         return result
     }
 
+    static func resolveVisibleDays(cells: [TimetableCell], week: Int, currentWeek: Int, hideWeekend: Bool, rescheduleMode: Bool, todayDay: Int = todayDayOfWeek()) -> [Int] {
+        guard hideWeekend && !rescheduleMode else { return Array(1...7) }
+        let hasWeekendClass = cells.contains { $0.day >= 6 && !$0.isMovedOut }
+        let isTodayWeekend = week == currentWeek && todayDay >= 6
+        return (hasWeekendClass || isTodayWeekend) ? Array(1...7) : Array(1...5)
+    }
+
+    static func resolveUpcoming(cells: [TimetableCell], overrides: TimetableOverridesPayload, currentWeek: Int, totalWeeks: Int = maxTeachingWeek, now: Date = Date()) -> UpcomingPlan? {
+        let todayDay = todayDayOfWeek(date: now)
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        let maxW = max(currentWeek, totalWeeks)
+
+        func activeDayCells(week: Int, day: Int) -> [TimetableCell] {
+            applyOverrides(cells: cells, overrides: overrides, week: week)
+                .filter { cell in
+                    let weekActive = cell.isCustomCourse || isCourseActiveInWeek(cell.weeks, targetWeek: week) || cell.isRescheduled
+                    return weekActive && cell.day == day && !cell.isCancelled && !cell.isMovedOut
+                }
+                .sorted { $0.sectionIndex < $1.sectionIndex }
+        }
+
+        // 1. Today's remaining courses
+        let todayRemaining = activeDayCells(week: currentWeek, day: todayDay).filter { cell in
+            let endStr = slotTimeRange(for: cell).end
+            guard let endMin = minutes(from: endStr) else { return true }
+            return endMin >= nowMin
+        }
+        if !todayRemaining.isEmpty {
+            return UpcomingPlan(
+                targetWeek: currentWeek,
+                targetDay: todayDay,
+                isToday: true,
+                isTomorrow: false,
+                isSameWeek: true,
+                entries: todayRemaining,
+                headerPrefix: "下一节",
+                pillLabel: "\(todayRemaining.count) 节待上"
+            )
+        }
+
+        // 2. Remaining days of current week
+        if todayDay < 7 {
+            for day in (todayDay + 1)...7 {
+                let dayList = activeDayCells(week: currentWeek, day: day)
+                if !dayList.isEmpty {
+                    let isTomorrow = day == todayDay + 1
+                    let weekday = dayNames[day - 1]
+                    return UpcomingPlan(
+                        targetWeek: currentWeek,
+                        targetDay: day,
+                        isToday: false,
+                        isTomorrow: isTomorrow,
+                        isSameWeek: true,
+                        entries: dayList,
+                        headerPrefix: isTomorrow ? "明日第一节" : "\(weekday)第一节",
+                        pillLabel: isTomorrow ? "明日 \(dayList.count) 节" : "\(weekday) \(dayList.count) 节"
+                    )
+                }
+            }
+        }
+
+        // 3. Nearest day in future weeks
+        if currentWeek < maxW {
+            for week in (currentWeek + 1)...maxW {
+                for day in 1...7 {
+                    let dayList = activeDayCells(week: week, day: day)
+                    if !dayList.isEmpty {
+                        let isNextWeek = week == currentWeek + 1
+                        let isTomorrow = isNextWeek && todayDay == 7 && day == 1
+                        let weekday = dayNames[day - 1]
+                        let prefix: String
+                        if isNextWeek && isTomorrow {
+                            prefix = "下周 · 明日第一节"
+                        } else if isNextWeek {
+                            prefix = "下\(weekday)第一节"
+                        } else if isTomorrow {
+                            prefix = "第 \(week) 周 · 明日第一节"
+                        } else {
+                            prefix = "第 \(week) 周\(weekday)第一节"
+                        }
+                        return UpcomingPlan(
+                            targetWeek: week,
+                            targetDay: day,
+                            isToday: false,
+                            isTomorrow: isTomorrow,
+                            isSameWeek: false,
+                            entries: dayList,
+                            headerPrefix: prefix,
+                            pillLabel: "第 \(week) 周 · \(dayList.count) 节"
+                        )
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    static func dateFor(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> Date {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: now)
+        let todayDay = todayDayOfWeek(date: now)
+        let offsetDays = (week - currentWeek) * 7 + (day - todayDay)
+        return cal.date(byAdding: .day, value: offsetDays, to: todayStart) ?? todayStart
+    }
+
+    static func dayDateLabel(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> String {
+        let date = dateFor(week: week, day: day, currentWeek: currentWeek, now: now)
+        let cal = Calendar.current
+        let m = cal.component(.month, from: date)
+        let d = cal.component(.day, from: date)
+        return d == 1 ? "\(m)/\(d)" : "\(d)"
+    }
+
+    static func monthTitle(week: Int, currentWeek: Int, now: Date = Date()) -> String {
+        let start = dateFor(week: week, day: 1, currentWeek: currentWeek, now: now)
+        return "\(Calendar.current.component(.month, from: start))月"
+    }
+
+    static func monthDayText(_ date: Date) -> String {
+        let cal = Calendar.current
+        return "\(cal.component(.month, from: date))月\(cal.component(.day, from: date))日"
+    }
+
     static func greeting(for date: Date = Date()) -> String {
         let hour = Calendar.current.component(.hour, from: date)
         switch hour {
@@ -145,6 +391,20 @@ enum SchoolCalendar {
         return "\(calendarYear)-\(t)"
     }
 
+    static func currentSemester(_ date: Date = Date()) -> SchoolCalendarSemester? {
+        guard let file = load() else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let today = Calendar.current.startOfDay(for: date)
+        return file.semesters.first { semester in
+            guard let start = formatter.date(from: semester.startDate),
+                  let teachingEnd = formatter.date(from: semester.teachingEndDate) else { return false }
+            return today >= start && today <= teachingEnd
+        } ?? file.semesters.last
+    }
+
     static func weekOn(_ date: Date = Date()) -> Int? {
         guard let file = load() else { return nil }
         let formatter = DateFormatter()
@@ -163,15 +423,201 @@ enum SchoolCalendar {
     }
 }
 
+enum VacationKind: Equatable {
+    case winter, summer
+
+    var title: String { self == .winter ? "寒假快乐" : "暑假快乐" }
+    var subtitle: String { self == .winter ? "去享受寒假吧" : "去享受暑假吧" }
+    var mascotAsset: String { self == .winter ? "holiday_winter" : "holiday_summer" }
+}
+
+struct FestivalInfo: Equatable {
+    var id: String
+    var label: String
+    var title: String
+    var subtitle: String
+    var mascotAsset: String
+    var isWinterSnowSeason: Bool
+}
+
 enum FestivalTheme {
-    static func current(date: Date = Date()) -> (title: String, subtitle: String)? {
-        let cal = Calendar.current
-        let m = cal.component(.month, from: date)
-        let d = cal.component(.day, from: date)
-        if m == 1 && d == 1 { return ("元旦", "新年快乐") }
-        if m == 12 && d == 24 { return ("平安夜", "平安喜乐") }
-        if m == 12 && d == 25 { return ("圣诞节", "圣诞快乐") }
-        if m == 10 && d == 31 { return ("万圣节", "万圣夜快乐") }
+    private static let lunarInfo: [Int] = [
+        0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2,
+        0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977,
+        0x04970, 0x0a4b0, 0x0b4b5, 0x06a50, 0x06d40, 0x1ab54, 0x02b60, 0x09570, 0x052f2, 0x04970,
+        0x06566, 0x0d4a0, 0x0ea50, 0x16a95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950,
+        0x0d4a0, 0x1d8a6, 0x0b550, 0x056a0, 0x1a5b4, 0x025d0, 0x092d0, 0x0d2b2, 0x0a950, 0x0b557,
+        0x06ca0, 0x0b550, 0x15355, 0x04da0, 0x0a5b0, 0x14573, 0x052b0, 0x0a9a8, 0x0e950, 0x06aa0,
+        0x0aea6, 0x0ab50, 0x04b60, 0x0aae4, 0x0a570, 0x05260, 0x0f263, 0x0d950, 0x05b57, 0x056a0,
+        0x096d0, 0x04dd5, 0x04ad0, 0x0a4d0, 0x0d4d4, 0x0d250, 0x0d558, 0x0b540, 0x0b6a0, 0x195a6,
+        0x095b0, 0x049b0, 0x0a974, 0x0a4b0, 0x0b27a, 0x06a50, 0x06d40, 0x0af46, 0x0ab60, 0x09570,
+        0x04af5, 0x04970, 0x064b0, 0x074a3, 0x0ea50, 0x06b58, 0x05ac0, 0x0ab60, 0x096d5, 0x092e0,
+        0x0c960, 0x0d954, 0x0d4a0, 0x0da50, 0x07552, 0x056a0, 0x0abb7, 0x025d0, 0x092d0, 0x0cab5,
+        0x0a950, 0x0b4a0, 0x0baa4, 0x0ad50, 0x055d9, 0x04ba0, 0x0a5b0, 0x15176, 0x052b0, 0x0a930,
+        0x07954, 0x06aa0, 0x0ad50, 0x05b52, 0x04b60, 0x0a6e6, 0x0a4e0, 0x0d260, 0x0ea65, 0x0d530,
+        0x05aa0, 0x076a3, 0x096d0, 0x04afb, 0x04ad0, 0x0a4d0, 0x1d0b6, 0x0d250, 0x0d520, 0x0dd45,
+        0x0b5a0, 0x056d0, 0x055b2, 0x049b0, 0x0a577, 0x0a4b0, 0x0aa50, 0x1b255, 0x06d20, 0x0ada0,
+        0x14b63, 0x09370, 0x049f8, 0x04970, 0x064b0, 0x168a6, 0x0ea50, 0x06b20, 0x1a6c4, 0x0aae0,
+        0x092e0, 0x0d2e3, 0x0c960, 0x0d557, 0x0d4a0, 0x0da50, 0x05d55, 0x056a0, 0x0a6d0, 0x055d4,
+        0x052d0, 0x0a9b8, 0x0a950, 0x0b4a0, 0x0b6a6, 0x0ad50, 0x055a0, 0x0aba4, 0x0a5b0, 0x052b0,
+        0x0b273, 0x06930, 0x07337, 0x06aa0, 0x0ad50, 0x14b55, 0x04b60, 0x0a570, 0x054e4, 0x0d260,
+        0x0e968, 0x0d520, 0x0daa0, 0x16aa6, 0x056d0, 0x04ae0, 0x0a9d4, 0x0a4d0, 0x0d150, 0x0f252,
+        0x0d520
+    ]
+
+    private static var gregorian: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        return cal
+    }
+
+    private static func makeDate(_ y: Int, _ m: Int, _ d: Int) -> Date? {
+        gregorian.date(from: DateComponents(year: y, month: m, day: d))
+    }
+
+    private static func sameDay(_ a: Date?, _ b: Date) -> Bool {
+        guard let a else { return false }
+        return gregorian.isDate(a, inSameDayAs: b)
+    }
+
+    private static func lunarYearDays(_ year: Int) -> Int {
+        let info = lunarInfo[year - 1900]
+        var sum = 348
+        for m in 1...12 where (info & (1 << (16 - m))) != 0 { sum += 1 }
+        if (info & 0xf) != 0 { sum += (info & 0x10000) != 0 ? 30 : 29 }
+        return sum
+    }
+
+    static func lunarToSolar(year: Int, month: Int, day: Int) -> Date? {
+        guard (1900...2100).contains(year), (1...12).contains(month),
+              let base = makeDate(1900, 1, 31) else { return nil }
+        var offset = 0
+        for y in 1900..<year { offset += lunarYearDays(y) }
+        let info = lunarInfo[year - 1900]
+        let leap = info & 0xf
+        for m in 1..<month {
+            offset += (info & (1 << (16 - m))) != 0 ? 30 : 29
+            if leap > 0 && m == leap { offset += (info & 0x10000) != 0 ? 30 : 29 }
+        }
+        offset += day - 1
+        return gregorian.date(byAdding: .day, value: offset, to: base)
+    }
+
+    static func easterSunday(year: Int) -> Date? {
+        let a = year % 19, b = year / 100, c = year % 100
+        let d = b / 4, e = b % 4, f = (b + 8) / 25, g = (b - f + 1) / 3
+        let h = (19 * a + b - d - g + 15) % 30
+        let i = c / 4, k = c % 4
+        let l = (32 + 2 * e + 2 * i - h - k) % 7
+        let m = (a + 11 * h + 22 * l) / 451
+        let n = h + l - 7 * m + 114
+        return makeDate(year, n / 31, (n % 31) + 1)
+    }
+
+    static func thanksgivingDay(year: Int) -> Date? {
+        guard let nov1 = makeDate(year, 11, 1) else { return nil }
+        let wd = gregorian.component(.weekday, from: nov1) // 1=Sun .. 5=Thu
+        let isoWd = wd == 1 ? 7 : wd - 1
+        let day = 22 + ((4 - isoWd + 7) % 7)
+        return makeDate(year, 11, day)
+    }
+
+    static func setsubunDate(year: Int) -> Date? {
+        guard let feb1 = makeDate(year, 2, 1), let epoch = makeDate(1970, 1, 1) else { return nil }
+        let epochDays = gregorian.dateComponents([.day], from: epoch, to: feb1).day ?? 0
+        var jd = 2440587.5 + Double(epochDays)
+        for _ in 0..<12 {
+            let t = (jd - 2451545.0) / 36525.0
+            let l0 = (280.46646 + 36000.76983 * t + 0.0003032 * t * t).truncatingRemainder(dividingBy: 360.0)
+            let m = (357.52911 + 35999.05029 * t - 0.0001537 * t * t) * .pi / 180.0
+            let c = (1.914602 - 0.004817 * t - 0.000014 * t * t) * sin(m)
+                + (0.019993 - 0.000101 * t) * sin(2.0 * m)
+                + 0.000289 * sin(3.0 * m)
+            let omega = (125.04 - 1934.136 * t) * .pi / 180.0
+            let lon = l0 + c - 0.00569 - 0.00478 * sin(omega)
+            var diff = (315.0 - lon).truncatingRemainder(dividingBy: 360.0)
+            if diff > 180.0 { diff -= 360.0 } else if diff < -180.0 { diff += 360.0 }
+            jd += diff / 0.9856
+        }
+        let jstDayNum = Int(floor(jd + 9.0 / 24.0 - 2440587.5)) - 1
+        return gregorian.date(byAdding: .day, value: jstDayNum, to: epoch)
+    }
+
+    static func yiPengDate(year: Int) -> Date? {
+        guard let epoch = makeDate(1970, 1, 1) else { return nil }
+        let k0 = round((Double(year) + 10.6 / 12.0 - 2000.0) * 12.3685)
+        for dk in -1...1 {
+            let k = k0 + Double(dk) + 0.5
+            let t = k / 1236.85
+            var jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * t * t - 0.000000150 * t * t * t
+            let m = (2.5534 + 29.10535670 * k - 0.0000014 * t * t) * .pi / 180.0
+            let mp = (201.5643 + 385.81693528 * k + 0.0107582 * t * t) * .pi / 180.0
+            let f = (160.7108 + 390.67050284 * k - 0.0016118 * t * t) * .pi / 180.0
+            jde += -0.40614 * sin(mp) + 0.17302 * sin(m) + 0.01614 * sin(2.0 * mp)
+                + 0.01043 * sin(2.0 * f) + 0.00734 * sin(mp - m) - 0.00515 * sin(mp + m)
+            let dayNum = Int(floor(jde + 1.0 / 24.0 - 2440587.5))
+            if let d = gregorian.date(byAdding: .day, value: dayNum, to: epoch),
+               gregorian.component(.year, from: d) == year,
+               gregorian.component(.month, from: d) == 11 {
+                return d
+            }
+        }
+        return nil
+    }
+
+    static func current(date: Date = Date()) -> FestivalInfo? {
+        let comps = gregorian.dateComponents([.year, .month, .day], from: date)
+        guard let y = comps.year, let m = comps.month, let d = comps.day else { return nil }
+
+        if m == 1 && d == 1 {
+            return FestivalInfo(id: "new_year", label: "元旦", title: "元旦快乐", subtitle: "新年伊始，万事胜意，祝你元旦快乐！", mascotAsset: "holiday_new_year", isWinterSnowSeason: true)
+        }
+        if let spring = lunarToSolar(year: y, month: 1, day: 1) {
+            if let chuxi = gregorian.date(byAdding: .day, value: -1, to: spring), sameDay(chuxi, date) {
+                return FestivalInfo(id: "chuxi", label: "除夕", title: "除夕快乐", subtitle: "辞旧迎新，阖家团圆，祝你除夕夜平安顺遂！", mascotAsset: "holiday_chuxi", isWinterSnowSeason: true)
+            }
+            if sameDay(spring, date) {
+                return FestivalInfo(id: "spring_festival", label: "春节", title: "春节快乐", subtitle: "岁岁常欢愉，年年皆胜意，祝你新春快乐！", mascotAsset: "holiday_spring_festival", isWinterSnowSeason: true)
+            }
+        }
+        if sameDay(setsubunDate(year: y), date) {
+            return FestivalInfo(id: "setsubun", label: "节分", title: "节分快乐", subtitle: "福气临门，驱邪纳吉，祝你节分迎春顺遂！", mascotAsset: "holiday_setsubun", isWinterSnowSeason: true)
+        }
+        if sameDay(lunarToSolar(year: y, month: 1, day: 15), date) {
+            return FestivalInfo(id: "lantern_festival", label: "元宵节", title: "元宵节快乐", subtitle: "花好月圆，灯火可亲，祝你元宵节快乐！", mascotAsset: "holiday_lantern_festival", isWinterSnowSeason: true)
+        }
+        if sameDay(easterSunday(year: y), date) {
+            return FestivalInfo(id: "easter", label: "复活节", title: "复活节快乐", subtitle: "春意盎然，愿惊喜与好运常伴！", mascotAsset: "holiday_easter", isWinterSnowSeason: false)
+        }
+        if sameDay(lunarToSolar(year: y, month: 5, day: 5), date) {
+            return FestivalInfo(id: "dragon_boat", label: "端午节", title: "端午安康", subtitle: "粽香飘溢，龙舟竞渡，祝你端午安康顺遂！", mascotAsset: "holiday_dragon_boat", isWinterSnowSeason: false)
+        }
+        if sameDay(lunarToSolar(year: y, month: 8, day: 15), date) {
+            return FestivalInfo(id: "mid_autumn", label: "中秋节", title: "中秋快乐", subtitle: "但愿人长久，千里共婵娟，祝你中秋快乐！", mascotAsset: "holiday_mid_autumn", isWinterSnowSeason: false)
+        }
+        if m == 10 && d == 31 {
+            return FestivalInfo(id: "halloween", label: "万圣节", title: "万圣节快乐", subtitle: "不给糖就捣蛋，祝你今晚开心！", mascotAsset: "holiday_halloween", isWinterSnowSeason: false)
+        }
+        if sameDay(yiPengDate(year: y), date) {
+            return FestivalInfo(id: "yi_peng", label: "天灯节", title: "天灯节快乐", subtitle: "万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！", mascotAsset: "holiday_yi_peng", isWinterSnowSeason: false)
+        }
+        if sameDay(thanksgivingDay(year: y), date) {
+            return FestivalInfo(id: "thanksgiving", label: "感恩节", title: "感恩节快乐", subtitle: "心怀感恩，岁岁温暖，祝你感恩节快乐！", mascotAsset: "holiday_thanksgiving", isWinterSnowSeason: false)
+        }
+        if m == 12 && d == 24 {
+            return FestivalInfo(id: "christmas_eve", label: "平安夜", title: "平安夜快乐", subtitle: "岁岁平安，夜夜好梦，祝你平安夜快乐！", mascotAsset: "holiday_christmas_eve", isWinterSnowSeason: true)
+        }
+        if m == 12 && d == 25 {
+            return FestivalInfo(id: "christmas", label: "圣诞节", title: "圣诞快乐", subtitle: "愿冬日暖意与好运常伴，祝你圣诞快乐！", mascotAsset: "holiday_christmas", isWinterSnowSeason: true)
+        }
+        return nil
+    }
+
+    static func vacation(date: Date = Date(), currentWeek: Int, totalWeeks: Int) -> VacationKind? {
+        let month = gregorian.component(.month, from: date)
+        if SchoolCalendar.weekOn(date) == nil || currentWeek > totalWeeks {
+            return (month >= 6 && month <= 9) ? .summer : .winter
+        }
         return nil
     }
 }

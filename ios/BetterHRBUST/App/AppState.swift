@@ -12,16 +12,20 @@ final class AppState: ObservableObject {
     @Published var showGuide = false
     @Published var guideStep = 0
     @Published var selectedTab: AppTab = .dashboard
+    @Published var lastNonAITab: AppTab = .dashboard
+    @Published var showAIAssistant = false
     @Published var academicSegment = 0
+    @Published var academicInitializedForStudent = ""
     @Published var secondaryStack: [SecondaryPage] = []
     @Published var webTarget: WebContainerTarget?
+    @Published var pendingTimetableJump: TimetableJumpTarget?
     @Published var connectionMode: ConnectionMode = .direct
     @Published var customBaseUrl = ""
     @Published var appearance: AppearanceMode = .system
     @Published var powerSaving = false
     @Published var monetEnabled = true
     @Published var coverImage: UIImage?
-    @Published var coverSeed: Color = Color(red: 0.39, green: 0.40, blue: 0.95)
+    @Published var coverSeed: Color = AppTheme.brand
     @Published var rememberPassword = false
     @Published var username = ""
     @Published var realName = ""
@@ -30,8 +34,12 @@ final class AppState: ObservableObject {
     @Published var term = "2"
     @Published var currentWeek = 17
     @Published var selectedWeek = 17
+    @Published var selectedDay = TimetableLogic.todayDayOfWeek()
     @Published var isSyncing = false
     @Published var syncMessage = ""
+    @Published var lastSyncAt: Date?
+    @Published var syncBannerText = ""
+    @Published var syncBannerIsError = false
     @Published var captchaImage: UIImage?
     @Published var demoCaptchaCode = MockData.captcha
     @Published var atrustCaptchaImage: UIImage?
@@ -43,14 +51,23 @@ final class AppState: ObservableObject {
     @Published var curriculum = CurriculumPlanResult()
     @Published var notices: [NoticeItem] = []
     @Published var overrides = TimetableOverridesPayload()
-    @Published var dashboardOrder: [String] = DashboardCardID.defaultOrder
-    @Published var hiddenCards: Set<String> = []
     @Published var classroomRooms: [ClassroomRoom] = []
     @Published var classroomOptions = ClassroomQueryOptions()
+    @Published var defaultAreaId = ""
+    @Published var defaultBuildingId = ""
+    @Published var defaultBuildingName = ""
     @Published var courseLibrary: [CourseSearchItem] = []
     @Published var evaluations: [EvaluationTask] = []
+    @Published var portalNotices: [PortalListItem] = []
     @Published var portalNews: [PortalListItem] = []
+    @Published var portalAchievements: [PortalListItem] = []
+    @Published var portalInnovation: [PortalListItem] = []
+    @Published var portalHot: [PortalListItem] = []
     @Published var portalFiles: [PortalListItem] = []
+    @Published var portalDownloadGroups: [String: [PortalListItem]] = [:]
+    @Published var portalUpdatedAt: Date?
+    @Published var portalLoading = false
+    @Published var portalError = ""
     @Published var resources: ResourceCatalog?
     @Published var teachingProcess: TeachingProcessFile?
     @Published var selectedProcessClass = "软件24（1-8）"
@@ -59,21 +76,34 @@ final class AppState: ObservableObject {
     @Published var hideWeekend = true
     @Published var onlyThisWeek = true
     @Published var sectionMode: SectionMode = .combine
+    @Published var timetableViewMode: TimetableViewMode = .week
     @Published var rescheduleMode = false
     @Published var aiApiKey = ""
+    @Published var aiSettings = AISettings()
     @Published var aiMessages: [AIMessage] = []
+    @Published var aiSessions: [AIChatSession] = []
+    @Published var activeAISessionId: String?
 
     let http = AcademicHttpClient()
     let atrust = ATrustClient()
 
     var stats: ScoreStats { GpaCalculator.buildStats(scores) }
-    var credits: CreditsProgress { GpaCalculator.computeCreditsProgress(scores: scores, groups: curriculum.groups, planTotalCredits: curriculum.totalRequiredCredits) }
+    var credits: CreditsProgress {
+        GpaCalculator.computeCreditsProgress(scores: scores, groups: curriculum.groups, planTotalCredits: curriculum.totalRequiredCredits)
+    }
     var upcomingExams: [ExamItem] { exams.filter { !$0.isFinished } }
     var finishedExams: [ExamItem] { exams.filter(\.isFinished) }
+    var semesterTotalWeeks: Int {
+        SchoolCalendar.currentSemester()?.teachingWeeks ?? 19
+    }
+    var aiKeyConfigured: Bool {
+        !aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init() {
         loadPreferences()
         restoreCache()
+        loadAISessions()
         resources = BundleJSON.load("resources")
         teachingProcess = BundleJSON.load("teaching-process")
         applyLaunchArguments()
@@ -98,10 +128,20 @@ final class AppState: ObservableObject {
             enterDemo(skipGuide: args.contains("-skipGuide") || args.contains("-demo"))
         }
         if let idx = args.firstIndex(of: "-tab"), args.indices.contains(idx + 1), let tab = Int(args[idx + 1]), let value = AppTab(rawValue: tab) {
-            selectedTab = value
+            if value == .ai {
+                showAIAssistant = true
+                selectedTab = .dashboard
+            } else {
+                selectedTab = value
+                lastNonAITab = value
+            }
         }
         if let idx = args.firstIndex(of: "-page"), args.indices.contains(idx + 1), let page = SecondaryPage(rawValue: args[idx + 1]) {
-            openSecondary(page)
+            if page == .aiAssistant {
+                showAIAssistant = true
+            } else {
+                openSecondary(page)
+            }
         }
         if args.contains("-login") {
             isLoggedIn = false
@@ -131,13 +171,22 @@ final class AppState: ObservableObject {
         powerSaving = PreferenceStore.bool("power_saving")
         monetEnabled = PreferenceStore.bool("monet", default: true)
         rememberPassword = PreferenceStore.bool("remember_password")
-        dashboardOrder = DashboardCardID.parse(PreferenceStore.string("dashboard_order"))
-        hiddenCards = Set(PreferenceStore.string("dashboard_hidden").split(separator: ",").map(String.init).filter { !$0.isEmpty })
+        hideWeekend = PreferenceStore.bool("hide_weekend", default: true)
+        onlyThisWeek = PreferenceStore.bool("only_this_week", default: true)
+        sectionMode = SectionMode(rawValue: PreferenceStore.string("section_mode")) ?? .combine
+        timetableViewMode = TimetableViewMode(rawValue: PreferenceStore.string("timetable_view_mode")) ?? .week
+        defaultAreaId = PreferenceStore.string("classroom_default_area")
+        defaultBuildingId = PreferenceStore.string("classroom_default_building")
+        defaultBuildingName = PreferenceStore.string("classroom_default_building_name")
+        selectedProcessClass = PreferenceStore.string("teaching_process_class").ifEmpty("软件24（1-8）")
         currentWeek = max(1, PreferenceStore.int("current_week", default: SchoolCalendar.weekOn() ?? 17))
         selectedWeek = currentWeek
         aiApiKey = KeychainStore.get("ai_api_key") ?? ""
-        if rememberPassword, let saved = KeychainStore.get("saved_password") {
-            _ = saved
+        if let savedSettings = CacheStore.load(AISettings.self, name: "ai_settings.json") {
+            aiSettings = savedSettings
+        }
+        if let data = PreferenceStore.defaults.data(forKey: "cover_image_data"), let img = UIImage(data: data) {
+            coverImage = img
         }
         isLoggedIn = !username.isEmpty && !studentId.isEmpty && PreferenceStore.bool("logged_in")
         isDemoMode = PreferenceStore.bool("demo_mode")
@@ -154,12 +203,51 @@ final class AppState: ObservableObject {
         PreferenceStore.set(powerSaving, key: "power_saving")
         PreferenceStore.set(monetEnabled, key: "monet")
         PreferenceStore.set(rememberPassword, key: "remember_password")
-        PreferenceStore.set(dashboardOrder.joined(separator: ","), key: "dashboard_order")
-        PreferenceStore.set(hiddenCards.sorted().joined(separator: ","), key: "dashboard_hidden")
+        PreferenceStore.set(hideWeekend, key: "hide_weekend")
+        PreferenceStore.set(onlyThisWeek, key: "only_this_week")
+        PreferenceStore.set(sectionMode.rawValue, key: "section_mode")
+        PreferenceStore.set(timetableViewMode.rawValue, key: "timetable_view_mode")
+        PreferenceStore.set(defaultAreaId, key: "classroom_default_area")
+        PreferenceStore.set(defaultBuildingId, key: "classroom_default_building")
+        PreferenceStore.set(defaultBuildingName, key: "classroom_default_building_name")
+        PreferenceStore.set(selectedProcessClass, key: "teaching_process_class")
         PreferenceStore.set(currentWeek, key: "current_week")
         PreferenceStore.set(isLoggedIn, key: "logged_in")
         PreferenceStore.set(isDemoMode, key: "demo_mode")
         PreferenceStore.set(resolvedBaseUrl(), key: "academic_base_url")
+    }
+
+    func setCoverImage(_ image: UIImage?, seed: Color? = nil) {
+        coverImage = image
+        if let seed { coverSeed = seed }
+        if let image, let jpeg = image.jpegData(compressionQuality: 0.78) {
+            PreferenceStore.defaults.set(jpeg, forKey: "cover_image_data")
+        } else {
+            PreferenceStore.defaults.removeObject(forKey: "cover_image_data")
+            coverSeed = AppTheme.brand
+        }
+    }
+
+    func saveAISettings() {
+        CacheStore.save(aiSettings, name: "ai_settings.json")
+        if aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            KeychainStore.delete("ai_api_key")
+        } else {
+            KeychainStore.set(aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines), account: "ai_api_key")
+        }
+    }
+
+    private var aiSessionCacheName: String {
+        let scope = studentId.isEmpty ? "guest" : studentId
+        return "ai_sessions_\(scope).json"
+    }
+
+    func loadAISessions() {
+        aiSessions = CacheStore.load([AIChatSession].self, name: aiSessionCacheName) ?? []
+    }
+
+    func persistAISessions() {
+        CacheStore.save(aiSessions, name: aiSessionCacheName)
     }
 
     func resolvedBaseUrl() -> String {
@@ -216,6 +304,7 @@ final class AppState: ObservableObject {
         atrust.demoMode = true
         isLoggedIn = true
         sessionExpired = false
+        showSessionBanner = false
         username = MockData.studentNumber
         studentId = "10001"
         realName = MockData.profile.realName
@@ -230,12 +319,24 @@ final class AppState: ObservableObject {
         classroomRooms = MockData.classrooms
         courseLibrary = MockData.courseLibrary
         evaluations = MockData.evaluations
+        portalNotices = MockData.portalNotices
         portalNews = MockData.portalNews
+        portalAchievements = MockData.portalAchievements
+        portalInnovation = MockData.portalInnovation
+        portalHot = MockData.portalHot
         portalFiles = MockData.portalFiles
+        portalDownloadGroups = [
+            "教学大纲模板": MockData.portalFiles.filter { $0.column == "教学大纲模板" },
+            "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
+        ]
+        portalUpdatedAt = Date()
         currentWeek = SchoolCalendar.weekOn() ?? 17
         selectedWeek = currentWeek
+        selectedDay = TimetableLogic.todayDayOfWeek()
+        lastSyncAt = Date()
         if skipGuide { PreferenceStore.set(true, key: "guide_done") }
         showGuide = !skipGuide && !PreferenceStore.bool("guide_done")
+        loadAISessions()
         persistPreferences()
         persistCache()
     }
@@ -253,18 +354,10 @@ final class AppState: ObservableObject {
             return
         }
         do {
-            if isDemoMode {
-                captchaImage = UIImage(data: DemoCaptcha.image(code: MockData.captcha))
-                return
-            }
             let data = try await http.downloadCaptcha()
             captchaImage = UIImage(data: data)
         } catch {
-            if ProcessInfo.processInfo.arguments.contains("-demo") || isDemoMode {
-                captchaImage = UIImage(data: DemoCaptcha.image(code: MockData.captcha))
-            } else {
-                lastError = (error as? AcademicError)?.errorDescription ?? "暂时无法取得教务验证码，请稍后重试。"
-            }
+            lastError = (error as? AcademicError)?.errorDescription ?? "暂时无法取得教务验证码，请稍后重试。"
         }
     }
 
@@ -272,7 +365,7 @@ final class AppState: ObservableObject {
         if username.isEmpty || password.isEmpty { return "请输入学号和密码" }
         if captcha.count != 4 { return "请输入 4 位验证码" }
         if captchaImage == nil { return "请先获取验证码" }
-        if isDemoMode || captcha == MockData.captcha && password == MockData.password {
+        if isDemoMode || (captcha == MockData.captcha && password == MockData.password) {
             enterDemo(skipGuide: false)
             if rememberPassword { KeychainStore.set(password, account: "saved_password") }
             return nil
@@ -300,11 +393,14 @@ final class AppState: ObservableObject {
             self.isLoggedIn = true
             self.isDemoMode = false
             self.sessionExpired = false
+            self.showSessionBanner = false
+            self.academicInitializedForStudent = ""
             if rememberPassword {
                 KeychainStore.set(password, account: "saved_password")
             } else {
                 KeychainStore.delete("saved_password")
             }
+            loadAISessions()
             persistPreferences()
             await syncAll(manual: false)
             showGuide = !PreferenceStore.bool("guide_done")
@@ -318,6 +414,10 @@ final class AppState: ObservableObject {
         if !isDemoMode { await http.logout() }
         isLoggedIn = false
         isDemoMode = false
+        showSessionBanner = false
+        selectedTab = .dashboard
+        lastNonAITab = .dashboard
+        secondaryStack.removeAll()
         PreferenceStore.set(false, key: "logged_in")
         PreferenceStore.set(false, key: "demo_mode")
         persistPreferences()
@@ -332,6 +432,8 @@ final class AppState: ObservableObject {
         }
         if isDemoMode {
             exams = MockData.exams
+            lastSyncAt = Date()
+            if manual { showSyncBanner("同步完成（演示数据）", isError: false) }
             persistCache()
             return
         }
@@ -359,10 +461,15 @@ final class AppState: ObservableObject {
                 let planHtml = (try? await http.get("manager/studyschedule/studentScheduleShowByTerm.do?z=z", preferred: CharsetDecoder.gbk)) ?? jump
                 curriculum = AcademicParsers.parseCurriculumPlan(planHtml)
             }
+            lastSyncAt = Date()
+            lastError = ""
+            if manual { showSyncBanner("同步完成", isError: false) }
             persistCache()
             persistPreferences()
         } catch {
-            lastError = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+            let msg = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+            lastError = msg
+            if manual { showSyncBanner("同步失败：\(msg)", isError: true) }
             if case AcademicError.sessionExpired = error as? AcademicError ?? .message("") {
                 sessionExpired = true
                 showSessionBanner = manual
@@ -370,29 +477,113 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func showSyncBanner(_ text: String, isError: Bool) {
+        syncBannerText = text
+        syncBannerIsError = isError
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if self.syncBannerText == text {
+                self.syncBannerText = ""
+            }
+        }
+    }
+
     func loadPortal() async {
+        portalLoading = true
+        portalError = ""
+        defer { portalLoading = false }
         if isDemoMode {
+            portalNotices = MockData.portalNotices
             portalNews = MockData.portalNews
+            portalAchievements = MockData.portalAchievements
+            portalInnovation = MockData.portalInnovation
+            portalHot = MockData.portalHot
             portalFiles = MockData.portalFiles
+            portalDownloadGroups = [
+                "教学大纲模板": MockData.portalFiles.filter { $0.column == "教学大纲模板" },
+                "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
+            ]
+            portalUpdatedAt = Date()
             return
         }
         do {
-            let newsHtml = try await http.get("/homepage/infoArticleList.do?columnId=2", preferred: .utf8, sessionSensitive: false)
-            let fileHtml = try await http.get("/homepage/info.do?columnId=344", preferred: .utf8, sessionSensitive: false)
-            portalNews = PortalParsers.parseList(newsHtml, column: "教学新闻")
-            portalFiles = PortalParsers.parseList(fileHtml, column: "资料下载")
+            async let noticesReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.notices.id)&pagingNumberPer=\(PortalCatalog.notices.per)", preferred: .utf8, sessionSensitive: false)
+            async let newsReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.news.id)&pagingNumberPer=\(PortalCatalog.news.per)", preferred: .utf8, sessionSensitive: false)
+            async let achReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.achievements.id)&pagingNumberPer=\(PortalCatalog.achievements.per)", preferred: .utf8, sessionSensitive: false)
+            async let innReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.innovation.id)&pagingNumberPer=\(PortalCatalog.innovation.per)", preferred: .utf8, sessionSensitive: false)
+            async let hotReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.hot.id)&pagingNumberPer=\(PortalCatalog.hot.per)", preferred: .utf8, sessionSensitive: false)
+            async let filesReq = http.get("/homepage/info.do?columnId=\(PortalCatalog.downloadsColumnId)", preferred: .utf8, sessionSensitive: false)
+
+            portalNotices = PortalParsers.parseList(try await noticesReq, column: PortalCatalog.notices.name)
+            portalNews = PortalParsers.parseList(try await newsReq, column: PortalCatalog.news.name)
+            portalAchievements = (try? PortalParsers.parseList(await achReq, column: PortalCatalog.achievements.name)) ?? []
+            portalInnovation = (try? PortalParsers.parseList(await innReq, column: PortalCatalog.innovation.name)) ?? []
+            portalHot = (try? PortalParsers.parseList(await hotReq, column: PortalCatalog.hot.name)) ?? []
+            portalFiles = (try? PortalParsers.parseList(await filesReq, column: "资料下载")) ?? []
+            portalUpdatedAt = Date()
         } catch {
+            portalError = error.localizedDescription
             lastError = error.localizedDescription
         }
     }
 
-    func searchCourses(keyword: String) async {
+    func loadPortalDownloads() async {
         if isDemoMode {
-            courseLibrary = MockData.courseLibrary.filter { keyword.isEmpty || $0.courseName.contains(keyword) || $0.courseId.contains(keyword) }
+            portalDownloadGroups = [
+                "教学大纲模板": MockData.portalFiles.filter { $0.column == "教学大纲模板" },
+                "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
+            ]
+            return
+        }
+        var grouped: [String: [PortalListItem]] = [:]
+        for group in PortalCatalog.downloadGroups.prefix(6) {
+            if let html = try? await http.get("/homepage/infoArticleList.do?columnId=\(group.id)&pagingNumberPer=8", preferred: .utf8, sessionSensitive: false) {
+                let items = PortalParsers.parseList(html, column: group.name)
+                if !items.isEmpty { grouped[group.name] = items }
+            }
+        }
+        portalDownloadGroups = grouped
+    }
+
+    func loadPortalArticle(for item: PortalListItem) async -> Result<PortalArticle, Error> {
+        if isDemoMode {
+            return .success(MockData.article(for: item))
+        }
+        let path: String
+        if item.href.hasPrefix("http://") || item.href.hasPrefix("https://") {
+            path = item.href
+        } else if item.href.hasPrefix("/") {
+            path = item.href
+        } else if !item.articleId.isEmpty {
+            path = "/homepage/infoSingleArticle.do?articleId=\(item.articleId)"
+        } else {
+            path = "/homepage/\(item.href)"
+        }
+        do {
+            let html = try await http.get(path, preferred: .utf8, sessionSensitive: false)
+            let resolved = http.resolve(path)?.absoluteString ?? path
+            var parsed = PortalParsers.parseArticle(html, sourceUrl: resolved)
+            if parsed.title.isEmpty { parsed.title = item.title }
+            if parsed.date.isEmpty { parsed.date = item.date }
+            return .success(parsed)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func searchCourses(keyword: String, byCourseCode: Bool = false) async {
+        if isDemoMode {
+            courseLibrary = MockData.courseLibrary.filter {
+                if keyword.isEmpty { return true }
+                return byCourseCode
+                    ? $0.courseId.localizedCaseInsensitiveContains(keyword)
+                    : ($0.courseName.localizedCaseInsensitiveContains(keyword) || $0.courseId.localizedCaseInsensitiveContains(keyword))
+            }
             return
         }
         do {
-            let html = try await http.post("manager/querycourse/course_list.jsdo", fields: ["kcmc": keyword, "pageNo": "1"], preferred: CharsetDecoder.gbk, gbk: true)
+            let fieldKey = byCourseCode ? "kch" : "kcmc"
+            let html = try await http.post("manager/querycourse/course_list.jsdo", fields: [fieldKey: keyword, "pageNo": "1"], preferred: CharsetDecoder.gbk, gbk: true)
             courseLibrary = AcademicParsers.parseCourseList(html)
         } catch {
             lastError = error.localizedDescription
@@ -432,8 +623,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    func submitDemoEvaluations() {
+    func submitDemoEvaluations(ids: Set<String>) {
         evaluations = evaluations.map { task in
+            guard ids.isEmpty || ids.contains(task.id) else { return task }
             var copy = task
             copy.completed = true
             copy.status = "已评估"
@@ -469,11 +661,30 @@ final class AppState: ObservableObject {
         }
     }
 
+    func openTimetable(week: Int? = nil, day: Int? = nil, message: String = "") {
+        if let week { selectedWeek = week }
+        if let day { selectedDay = day }
+        if !message.isEmpty {
+            pendingTimetableJump = TimetableJumpTarget(week: selectedWeek, day: selectedDay, message: message)
+        }
+        selectedTab = .timetable
+        lastNonAITab = .timetable
+        showAIAssistant = false
+    }
+
     func openSecondary(_ page: SecondaryPage) {
+        if page == .aiAssistant {
+            showAIAssistant = true
+            return
+        }
         secondaryStack = [page]
     }
 
     func pushSecondary(_ page: SecondaryPage) {
+        if page == .aiAssistant {
+            showAIAssistant = true
+            return
+        }
         secondaryStack.append(page)
     }
 
@@ -488,49 +699,17 @@ final class AppState: ObservableObject {
     func effectiveCells(week: Int) -> [TimetableCell] {
         TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
             .filter { cell in
-                if cell.isCustomCourse { return true }
-                if onlyThisWeek { return TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: week) || cell.isCancelled || cell.isRescheduled }
+                if cell.isCustomCourse || cell.isRescheduled { return true }
+                if onlyThisWeek {
+                    return TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: week) || cell.isCancelled || cell.isMovedOut
+                }
                 return true
             }
     }
 
+    func allCellsForWeek(week: Int) -> [TimetableCell] {
+        TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
+    }
+
     var savedPassword: String { KeychainStore.get("saved_password") ?? "" }
-}
-
-enum DashboardCardID {
-    static let defaultOrder = ["gpa_bento", "week_bento", "exam_bento", "portal_bento", "classroom_bento", "credits_bento", "teaching_process_bento", "more_tools_bento", "scores_bento", "nekohub_bento", "notice_bento", "campus_services_bento"]
-
-    static func parse(_ raw: String) -> [String] {
-        if raw.isEmpty { return defaultOrder }
-        var result: [String] = []
-        for token in raw.split(separator: ",").map(String.init) where defaultOrder.contains(token) && !result.contains(token) {
-            result.append(token)
-        }
-        for id in defaultOrder where !result.contains(id) { result.append(id) }
-        return result
-    }
-
-    static func title(_ id: String) -> String {
-        switch id {
-        case "gpa_bento": return "GPA"
-        case "week_bento": return "教学周"
-        case "exam_bento": return "近期考试"
-        case "portal_bento": return "教务动态"
-        case "classroom_bento": return "空教室"
-        case "credits_bento": return "培养方案学分"
-        case "teaching_process_bento": return "教学进程"
-        case "more_tools_bento": return "课程名录 / 教学评价 / 资料查找 / 课程库"
-        case "scores_bento": return "成绩单"
-        case "nekohub_bento": return "NekoHub"
-        case "notice_bento": return "最新教务公告"
-        case "campus_services_bento": return "校园服务"
-        default: return id
-        }
-    }
-}
-
-struct AIMessage: Identifiable, Equatable {
-    var id = UUID()
-    var role: String
-    var text: String
 }

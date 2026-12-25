@@ -1,53 +1,129 @@
 import SwiftUI
 
+enum AppMetrics {
+    static let heroRadius: CGFloat = 28
+    static let cardRadius: CGFloat = 22
+    static let innerRadius: CGFloat = 14
+    static let tagRadius: CGFloat = 10
+    static let sectionSpacing: CGFloat = 14
+    static let gridSpacing: CGFloat = 12
+    static let horizontalPadding: CGFloat = 16
+}
+
 enum AppTheme {
     static let brand = Color(red: 0.388, green: 0.400, blue: 0.945)
     static let rose = Color(red: 0.96, green: 0.35, blue: 0.45)
     static let amber = Color(red: 0.96, green: 0.62, blue: 0.18)
     static let emerald = Color(red: 0.18, green: 0.72, blue: 0.52)
 
+    static let coursePalette: [Color] = [
+        Color(red: 0.39, green: 0.45, blue: 0.95),
+        Color(red: 0.18, green: 0.65, blue: 0.58),
+        Color(red: 0.93, green: 0.52, blue: 0.24),
+        Color(red: 0.85, green: 0.35, blue: 0.52),
+        Color(red: 0.42, green: 0.60, blue: 0.25),
+        Color(red: 0.28, green: 0.53, blue: 0.85),
+        Color(red: 0.62, green: 0.38, blue: 0.85),
+        Color(red: 0.16, green: 0.62, blue: 0.78)
+    ]
+
     static func courseColor(_ name: String) -> Color {
-        let palette: [Color] = [
-            Color(red: 0.39, green: 0.45, blue: 0.95),
-            Color(red: 0.20, green: 0.68, blue: 0.62),
-            Color(red: 0.95, green: 0.55, blue: 0.28),
-            Color(red: 0.85, green: 0.38, blue: 0.55),
-            Color(red: 0.45, green: 0.62, blue: 0.28),
-            Color(red: 0.35, green: 0.55, blue: 0.85)
-        ]
-        let hash = abs(name.hashValue)
-        return palette[hash % palette.count]
+        var hash = 0
+        for scalar in name.unicodeScalars {
+            hash = (hash &* 31) &+ Int(scalar.value)
+        }
+        return coursePalette[abs(hash) % coursePalette.count]
     }
 }
 
 struct GlassCard<Content: View>: View {
     @EnvironmentObject var app: AppState
+    var padding: CGFloat = 14
+    var cornerRadius: CGFloat = AppMetrics.cardRadius
     var content: () -> Content
 
-    init(@ViewBuilder content: @escaping () -> Content) {
+    init(padding: CGFloat = 14, cornerRadius: CGFloat = AppMetrics.cardRadius, @ViewBuilder content: @escaping () -> Content) {
+        self.padding = padding
+        self.cornerRadius = cornerRadius
         self.content = content
     }
 
     var body: some View {
         content()
-            .padding(14)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if app.powerSaving {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(Color(.secondarySystemBackground))
                 } else {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(.clear)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
                 }
             }
     }
 }
 
+struct TintedCard<Content: View>: View {
+    var tint: Color
+    var padding: CGFloat = 16
+    var cornerRadius: CGFloat = AppMetrics.cardRadius
+    var content: () -> Content
+
+    init(tint: Color, padding: CGFloat = 16, cornerRadius: CGFloat = AppMetrics.cardRadius, @ViewBuilder content: @escaping () -> Content) {
+        self.tint = tint
+        self.padding = padding
+        self.cornerRadius = cornerRadius
+        self.content = content
+    }
+
+    var body: some View {
+        content()
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+struct StatusPill: View {
+    var text: String
+    var color: Color = AppTheme.brand
+    var systemImage: String? = nil
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.caption2.weight(.semibold))
+            }
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+struct IconTile: View {
+    var systemImage: String
+    var tint: Color = AppTheme.brand
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.30, style: .continuous))
+    }
+}
+
 struct DemoBanner: View {
     var body: some View {
-        Text("当前为演示数据，截图与操作均不连接真实教务")
+        Label("当前为演示数据，不连接真实教务", systemImage: "info.circle.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
@@ -61,18 +137,47 @@ struct SessionBanner: View {
     @EnvironmentObject var app: AppState
     var body: some View {
         if app.showSessionBanner {
-            HStack {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(AppTheme.amber)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("登录状态已失效").font(.subheadline.weight(.semibold))
-                    Text("教务会话已超时，重新登录后将恢复在线同步").font(.caption).foregroundStyle(.secondary)
+                    Text("重新登录后恢复在线同步，离线缓存仍可查看").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("重新登录") { app.isLoggedIn = false }
-                Button("忽略") { app.showSessionBanner = false }
+                Button("重新登录") {
+                    app.isLoggedIn = false
+                    app.sessionExpired = true
+                    app.showSessionBanner = false
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                Button {
+                    app.showSessionBanner = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
             }
             .padding(12)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .padding(.horizontal)
         }
     }
+}
+
+extension String {
+    var trimmedNonEmpty: String? {
+        let s = trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+}
+
+func formatCleanNumber(_ value: Double) -> String {
+    if value.rounded() == value {
+        return String(Int(value))
+    }
+    return String(format: "%.1f", value)
 }
