@@ -25,7 +25,13 @@ npm run preview   # 预览构建结果
 
 ## 截图采集工具链（可复用）
 
-`landing/public/screenshots/` 下的 Android 与 TUI 素材均使用完全虚构且脱敏的示例数据（如学号 `2401234567`、`林同学`、虚拟课程与考场）自动采集，严禁混入个人真实教务数据。
+`landing/public/screenshots/` 下的 Android、TUI 与 iOS 素材均使用完全虚构且脱敏的示例数据（如学号 `2401234567`、`林同学` / `张演示`、虚拟课程与考场）采集，严禁混入个人真实教务数据。
+
+iOS 素材命名约定：
+
+- 手机标准视图：`ios-{screen}-{light|dark}.png`，覆盖登录、概览、课表、学业、我的。
+- 平板与折叠屏展示：`ios-ipad-*`、`ios-duo-open-*`、`ios-duo-closed-*`。
+- 这些图片目前作为备用素材入库，页面尚未引用；素材库只收录 PNG 截图，不收录录屏视频。
 
 ### 1. 采集 TUI 终端截图（无需真实终端窗口）
 
