@@ -5,10 +5,11 @@ import ScenicPosterShell from '../components/ScenicPosterShell.vue'
 import androidQr220 from '../assets/android-qr-2.2.0.png'
 
 const asset = (name: string) => `${import.meta.env.BASE_URL}${name}`
-const iosDashboardShot = asset('ios-dashboard-light.png')
+const iosAcademicShot = asset('ios-academic-light.png')
 const iosTimetableShot = asset('ios-timetable-light.png')
 const ipadTimetableShot = asset('ios-ipad-landscape-timetable-light.png')
 const iosDuoClosedShot = asset('ios-duo-closed-dashboard-light.png')
+const appleLogo = asset('Apple_logo.svg')
 
 const atrustSteps = [
   {
@@ -71,10 +72,13 @@ const platforms = ['iOS', 'iPadOS', 'macOS', 'Windows', 'Linux', 'Android', 'Web
   >
     <template #header-right>
       <div
-        class="rounded-[16px] border border-white/25 bg-[#0c182b]/45 px-4 py-2.5 text-right text-white backdrop-blur-sm"
+        class="flex items-center gap-3 rounded-[16px] border border-white/25 bg-[#0c182b]/45 px-4 py-2.5 text-right text-white backdrop-blur-sm"
       >
-        <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-white/75">Release 2.2.0</div>
-        <div class="mt-0.5 text-[14px] font-extrabold">苹果生态 · 校外直连</div>
+        <img :src="appleLogo" alt="Apple" class="h-7 w-7 brightness-0 invert" />
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-white/75">Release 2.2.0</div>
+          <div class="mt-0.5 text-[14px] font-extrabold">苹果生态 · 校外直连</div>
+        </div>
       </div>
     </template>
 
@@ -187,9 +191,9 @@ const platforms = ['iOS', 'iPadOS', 'macOS', 'Windows', 'Linux', 'Android', 'Web
           </div>
         </div>
         <div class="flex flex-[0.46] flex-col overflow-hidden rounded-[14px] border border-slate-900/[0.08] bg-[#f8fafc]">
-          <img :src="iosDashboardShot" alt="iOS 概览" class="min-h-0 w-full flex-1 bg-white object-cover object-top" />
+          <img :src="iosAcademicShot" alt="iOS 学业" class="min-h-0 w-full flex-1 bg-white object-cover object-top" />
           <div class="shrink-0 border-t border-slate-900/[0.06] bg-white px-2 py-1.5 text-center text-[11.5px] font-extrabold text-[#0f172a]">
-            iOS · 概览
+            iOS · 学业
           </div>
         </div>
         <div class="flex flex-[0.46] flex-col overflow-hidden rounded-[14px] border border-slate-900/[0.08] bg-[#f8fafc]">
