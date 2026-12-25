@@ -207,6 +207,17 @@ func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 		}
 	}
 
+	// 4. Actions 直传回调端点未携带合法 HMAC 签名应拒绝（401）
+	cbBody := []byte(`{"tagName":"v2.5.0","assetName":"BetterHRBUST-2.5.0-android.apk","sha256":"abc","size":100}`)
+	reqCB := httptest.NewRequest(http.MethodPost, "/api/hooks/release-mirrored", bytes.NewReader(cbBody))
+	reqCB.Header.Set("Content-Type", "application/json")
+	reqCB.Header.Set("X-Hub-Signature-256", "sha256=bad")
+	wCB := httptest.NewRecorder()
+	engine.ServeHTTP(wCB, reqCB)
+	if wCB.Code != http.StatusUnauthorized {
+		t.Fatalf("伪造签名回调应返回 401，实际 %d", wCB.Code)
+	}
+
 	// 直接检查 Status 序列化不包含任何密钥
 	rawStatus, _ := json.Marshal(svc.Status(context.Background()))
 	if strings.Contains(string(rawStatus), whSecret) || strings.Contains(string(rawStatus), cosSecret) {

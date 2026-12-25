@@ -49,31 +49,47 @@ type ReleaseStore interface {
 
 // ReleaseServiceConfig 版本同步与 COS 转存运行参数。
 type ReleaseServiceConfig struct {
-	Repo           string
-	GitHubToken    string
-	WebhookSecret  string
-	PollInterval   time.Duration
-	KeepVersions   int
-	COSPrefix      string
-	GitHubAPIBase  string // 默认 https://api.github.com，测试可指向 httptest.Server
-	GitHubPageBase string // 默认 https://github.com/<repo>
+	Repo            string
+	GitHubToken     string
+	WebhookSecret   string
+	PollInterval    time.Duration
+	KeepVersions    int
+	COSPrefix       string
+	DownloadWorkers int    // 默认 4
+	UploadWorkers   int    // 默认 2
+	GitHubAPIBase   string // 默认 https://api.github.com，测试可指向 httptest.Server
+	GitHubPageBase  string // 默认 https://github.com/<repo>
 }
 
-type assetTask struct {
-	Tag   string
-	Name  string
-	Force bool
+const (
+	defaultDownloadWorkers  = 4
+	defaultUploadWorkers    = 2
+	maxLocalUploadRetries   = 3
+	maxCachedFileAttempts   = 5
+	minDownloadTimeout      = 2 * time.Minute
+	maxDownloadTimeout      = 15 * time.Minute
+	maxUploadAttemptTimeout = 15 * time.Minute
+	headCheckTimeout        = 30 * time.Second
+)
+
+type cachedAssetFile struct {
+	tmpDir     string
+	path       string
+	size       int64
+	sha256Hex  string
+	digest     string
+	downloadMs int64
 }
 
 // ReleaseService 实现「GitHub Release 中转 + 附件转存 COS」。
 //
 // 设计要点：
-//   - 元数据同步与附件传输解耦：webhook 到达即写库更新版本信息，附件由后台 worker 并发转存，
-//     每完成一个附件即可单独对外切换为 COS 直链，不必等全部附件完成；
+//   - 元数据同步与附件传输解耦：webhook 到达即写库更新版本信息，附件由「下载池 + 上传池」
+//     按优先级（P0..P3，小文件优先）流水线并发转存，每完成一个附件即可单独切换为 COS 直链；
 //   - 转存幂等键为 tag + 文件名 + digest + size：已 ready 且指纹未变的附件直接复用，不重复上传；
-//   - 下载到临时文件校验大小与 SHA-256，上传 COS 后 HEAD 核对大小与元数据哈希，全部通过才标记 ready；
-//     任一环节失败都清理临时文件并继续提供 GitHub 直链，并按指数退避自动重试；
-//   - DB 只持久化 pending / ready / failed，transferring 由内存 inflight 派生，重启不会留下卡死状态。
+//   - 下载到临时文件校验大小与 SHA-256；上传 COS 失败时保留临时文件（含分片 checkpoint）做局部重试，
+//     避免因跨境瞬断反复重下 GitHub；HEAD 核对通过才标记 ready；
+//   - DB 只持久化 pending / ready / failed，transferring 与细分 phase 由内存态派生，重启不会留下卡死状态。
 type ReleaseService struct {
 	cfg     ReleaseServiceConfig
 	store   ReleaseStore
@@ -83,15 +99,20 @@ type ReleaseService struct {
 
 	sem chan struct{} // 容量 1，串行化元数据对账任务
 
-	mu        sync.Mutex // 串行化 store 内的读-改-写以及 inflight / queued 访问
-	inflight  map[string]bool
-	queued    map[string]bool
-	queue     chan assetTask
-	startOnce sync.Once
-	ctx       context.Context
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
-	now       func() time.Time
+	mu          sync.Mutex // 串行化 store 内的读-改-写以及队列 / inflight / phase / 缓存访问
+	dlInflight  map[string]bool
+	ulInflight  map[string]bool
+	phases      map[string]string
+	cachedFiles map[string]cachedAssetFile
+	dlQueue     *priorityTaskQueue
+	ulQueue     *priorityTaskQueue
+	startOnce   sync.Once
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	now         func() time.Time
+	// uploadRetrySleep 供单元测试覆写局部重试等待，避免测试 sleep。
+	uploadRetrySleep func(ctx context.Context, d time.Duration) error
 }
 
 // NewReleaseService 构造版本中转服务；cosClient 为 nil 时不执行转存，仅提供版本中转与 GitHub 直链。
@@ -109,6 +130,12 @@ func NewReleaseService(cfg ReleaseServiceConfig, store ReleaseStore, cosClient R
 		cfg.COSPrefix = "releases/"
 	}
 	cfg.COSPrefix = strings.Trim(cfg.COSPrefix, "/") + "/"
+	if cfg.DownloadWorkers < 1 || cfg.DownloadWorkers > 8 {
+		cfg.DownloadWorkers = defaultDownloadWorkers
+	}
+	if cfg.UploadWorkers < 1 || cfg.UploadWorkers > 6 {
+		cfg.UploadWorkers = defaultUploadWorkers
+	}
 	if cfg.GitHubAPIBase == "" {
 		cfg.GitHubAPIBase = "https://api.github.com"
 	}
@@ -119,27 +146,43 @@ func NewReleaseService(cfg ReleaseServiceConfig, store ReleaseStore, cosClient R
 	cfg.GitHubPageBase = strings.TrimRight(cfg.GitHubPageBase, "/")
 
 	return &ReleaseService{
-		cfg:      cfg,
-		store:    store,
-		cos:      cosClient,
-		apiHTTP:  &http.Client{Timeout: 20 * time.Second},
-		dlHTTP:   &http.Client{Timeout: 0},
-		sem:      make(chan struct{}, 1),
-		inflight: make(map[string]bool),
-		queued:   make(map[string]bool),
-		queue:    make(chan assetTask, 1024),
-		now:      func() time.Time { return time.Now().UTC() },
+		cfg:         cfg,
+		store:       store,
+		cos:         cosClient,
+		apiHTTP:     &http.Client{Timeout: 20 * time.Second},
+		dlHTTP:      &http.Client{Timeout: 0},
+		sem:         make(chan struct{}, 1),
+		dlInflight:  make(map[string]bool),
+		ulInflight:  make(map[string]bool),
+		phases:      make(map[string]string),
+		cachedFiles: make(map[string]cachedAssetFile),
+		dlQueue:     newPriorityTaskQueue(1024),
+		ulQueue:     newPriorityTaskQueue(1024),
+		now:         func() time.Time { return time.Now().UTC() },
+		uploadRetrySleep: func(ctx context.Context, d time.Duration) error {
+			timer := time.NewTimer(d)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-timer.C:
+				return nil
+			}
+		},
 	}
 }
 
-// Start 启动后台 worker、启动即对账、定时轮询与失败退避补偿。
+// Start 启动下载池、上传池、启动即对账、定时轮询与失败退避补偿。
 func (s *ReleaseService) Start(parent context.Context) {
 	s.startOnce.Do(func() {
 		s.ctx, s.cancel = context.WithCancel(parent)
-		const workerCount = 3
-		for i := 0; i < workerCount; i++ {
+		for i := 0; i < s.cfg.DownloadWorkers; i++ {
 			s.wg.Add(1)
-			go s.workerLoop()
+			go s.downloadWorkerLoop()
+		}
+		for i := 0; i < s.cfg.UploadWorkers; i++ {
+			s.wg.Add(1)
+			go s.uploadWorkerLoop()
 		}
 		s.wg.Add(1)
 		go s.retrySweepLoop()
@@ -148,11 +191,23 @@ func (s *ReleaseService) Start(parent context.Context) {
 	})
 }
 
-// Close 停止后台任务并等待退出。
+// Close 停止后台任务并等待退出，同时清理残留的本地缓存临时目录。
 func (s *ReleaseService) Close() {
 	if s.cancel != nil {
 		s.cancel()
 		s.wg.Wait()
+	}
+	s.mu.Lock()
+	dirs := make([]string, 0, len(s.cachedFiles))
+	for k, f := range s.cachedFiles {
+		dirs = append(dirs, f.tmpDir)
+		delete(s.cachedFiles, k)
+	}
+	s.mu.Unlock()
+	for _, d := range dirs {
+		if d != "" {
+			_ = os.RemoveAll(d)
+		}
 	}
 }
 
@@ -652,7 +707,13 @@ func (s *ReleaseService) enqueueReleaseAssets(doc *model.Release, force bool) {
 		if !force && a.NextRetryAt != nil && a.NextRetryAt.After(now) {
 			continue
 		}
-		s.enqueueAsset(assetTask{Tag: doc.TagName, Name: a.Name, Force: force})
+		s.enqueueAsset(assetTask{
+			Tag:      doc.TagName,
+			Name:     a.Name,
+			Size:     a.Size,
+			Priority: assetPriority(a.Name),
+			Force:    force,
+		})
 	}
 }
 
@@ -663,14 +724,18 @@ func (s *ReleaseService) enqueueAsset(t assetTask) {
 	key := assetKey(t.Tag, t.Name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inflight[key] || s.queued[key] {
+	if s.dlInflight[key] || s.ulInflight[key] || s.dlQueue.contains(key) || s.ulQueue.contains(key) {
 		return
 	}
-	select {
-	case s.queue <- t:
-		s.queued[key] = true
-	default:
-		// 队列满时由下一轮轮询 / 补偿任务兜底
+	// 已有通过校验的本地缓存文件时直接进上传队列，跳过重复下载 GitHub。
+	if _, hasCache := s.cachedFiles[key]; hasCache {
+		if s.ulQueue.push(t) {
+			s.phases[key] = model.ReleasePhaseQueued
+		}
+		return
+	}
+	if s.dlQueue.push(t) {
+		s.phases[key] = model.ReleasePhaseQueued
 	}
 }
 
@@ -712,47 +777,96 @@ func (s *ReleaseService) retrySweepLoop() {
 	}
 }
 
-func (s *ReleaseService) workerLoop() {
+func (s *ReleaseService) downloadWorkerLoop() {
 	defer s.wg.Done()
 	for {
+		s.mu.Lock()
+		t, ok := s.dlQueue.pop()
+		s.mu.Unlock()
+		if ok {
+			s.processDownload(t)
+			continue
+		}
 		select {
 		case <-s.ctx.Done():
 			return
-		case t := <-s.queue:
-			s.processAsset(t)
+		case <-s.dlQueue.notify:
 		}
 	}
 }
 
-func (s *ReleaseService) processAsset(t assetTask) {
+func (s *ReleaseService) uploadWorkerLoop() {
+	defer s.wg.Done()
+	for {
+		s.mu.Lock()
+		t, ok := s.ulQueue.pop()
+		s.mu.Unlock()
+		if ok {
+			s.processUpload(t)
+			continue
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-s.ulQueue.notify:
+		}
+	}
+}
+
+func (s *ReleaseService) setPhase(key, phase string) {
+	s.mu.Lock()
+	if phase == "" {
+		delete(s.phases, key)
+	} else {
+		s.phases[key] = phase
+	}
+	s.mu.Unlock()
+}
+
+func (s *ReleaseService) dropCachedFile(key string) {
+	s.mu.Lock()
+	cf, ok := s.cachedFiles[key]
+	if ok {
+		delete(s.cachedFiles, key)
+	}
+	s.mu.Unlock()
+	if ok && cf.tmpDir != "" {
+		_ = os.RemoveAll(cf.tmpDir)
+	}
+}
+
+func (s *ReleaseService) processDownload(t assetTask) {
 	key := assetKey(t.Tag, t.Name)
 
 	s.mu.Lock()
-	delete(s.queued, key)
 	if s.ctx.Err() != nil {
+		delete(s.phases, key)
 		s.mu.Unlock()
 		return
 	}
-	s.inflight[key] = true
+	s.dlInflight[key] = true
+	s.phases[key] = model.ReleasePhaseDownloading
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		delete(s.inflight, key)
+		delete(s.dlInflight, key)
+		if !s.ulQueue.contains(key) && !s.ulInflight[key] {
+			delete(s.phases, key)
+		}
 		s.mu.Unlock()
 	}()
 
 	if s.cos == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, 20*time.Minute)
-	defer cancel()
 
-	doc, err := s.store.GetRelease(ctx, t.Tag)
+	doc, err := s.store.GetRelease(s.ctx, t.Tag)
 	if err != nil || doc == nil {
 		return
 	}
 	asset := findAsset(doc, t.Name)
 	if asset == nil || asset.Status == model.ReleaseAssetReady {
+		s.dropCachedFile(key)
 		return
 	}
 	if !t.Force && asset.NextRetryAt != nil && asset.NextRetryAt.After(s.now()) {
@@ -760,23 +874,47 @@ func (s *ReleaseService) processAsset(t assetTask) {
 	}
 	expectedDigest := asset.Digest
 	expectedSize := asset.Size
-	cosKey := asset.COSKey
-	if cosKey == "" {
-		cosKey = s.cfg.COSPrefix + safeKeySegment(doc.TagName) + "/" + safeFilename(asset.Name)
+
+	// 复用已校验且指纹未变的本地临时文件
+	s.mu.Lock()
+	existingCache, hasCache := s.cachedFiles[key]
+	s.mu.Unlock()
+	if hasCache {
+		if existingCache.digest == expectedDigest && (expectedSize <= 0 || existingCache.size == expectedSize) {
+			if _, statErr := os.Stat(existingCache.path); statErr == nil {
+				s.mu.Lock()
+				if s.ulQueue.push(t) {
+					s.phases[key] = model.ReleasePhaseQueued
+				}
+				s.mu.Unlock()
+				return
+			}
+		}
+		s.dropCachedFile(key)
 	}
+
+	dlStart := s.now()
+	ctx, cancel := context.WithTimeout(s.ctx, downloadTimeout(expectedSize))
+	defer cancel()
 
 	tmpDir, err := os.MkdirTemp("", "betterhrbust-release-*")
 	if err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("创建临时目录失败"))
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("创建临时目录失败"), 0, 0, 0)
 		return
 	}
-	defer os.RemoveAll(tmpDir)
-	tmpFile, err := os.Create(filepath.Join(tmpDir, "asset.bin"))
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.RemoveAll(tmpDir)
+		}
+	}()
+
+	tmpPath := filepath.Join(tmpDir, "asset.bin")
+	tmpFile, err := os.Create(tmpPath)
 	if err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("创建临时文件失败"))
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("创建临时文件失败"), 0, 0, 0)
 		return
 	}
-	defer tmpFile.Close()
 
 	downloadURL := asset.GitHubURL
 	if downloadURL == "" {
@@ -784,7 +922,8 @@ func (s *ReleaseService) processAsset(t assetTask) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("下载地址无效"))
+		_ = tmpFile.Close()
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("下载地址无效"), 0, 0, 0)
 		return
 	}
 	req.Header.Set("User-Agent", "BetterHRBUST-Release-Sync")
@@ -794,59 +933,185 @@ func (s *ReleaseService) processAsset(t assetTask) {
 
 	resp, err := s.dlHTTP.Do(req)
 	if err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("从 GitHub 下载附件失败（网络错误）"))
+		_ = tmpFile.Close()
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, classifyDownloadError(err), 0, 0, 0)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, fmt.Errorf("从 GitHub 下载附件失败（HTTP %d）", resp.StatusCode))
+		_ = tmpFile.Close()
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, fmt.Errorf("从 GitHub 下载附件失败（HTTP %d）", resp.StatusCode), 0, 0, 0)
 		return
 	}
 
 	hasher := sha256.New()
 	written, err := io.Copy(io.MultiWriter(tmpFile, hasher), io.LimitReader(resp.Body, maxAssetDownloadBytes))
-	if err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("下载附件中断，临时文件已清理"))
+	closeErr := tmpFile.Close()
+	if err != nil || closeErr != nil {
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("下载附件中断，临时文件已清理"), 0, 0, 0)
 		return
 	}
+
+	s.setPhase(key, model.ReleasePhaseVerifying)
 	if expectedSize > 0 && written != expectedSize {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, fmt.Errorf("附件大小不一致（期望 %d，实际 %d）", expectedSize, written))
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, fmt.Errorf("附件大小不一致（期望 %d，实际 %d）", expectedSize, written), 0, 0, 0)
 		return
 	}
 	shaHex := hex.EncodeToString(hasher.Sum(nil))
 	if expectedSHA := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(expectedDigest), "sha256:")); expectedSHA != "" && expectedSHA != shaHex {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("附件 SHA-256 校验不一致，已丢弃"))
+		s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("附件 SHA-256 校验不一致，已丢弃"), 0, 0, 0)
 		return
 	}
 
-	// 上传前再次确认期间没有发生 digest 变化，避免把旧内容覆盖到新版本键上
-	freshDoc, freshErr := s.store.GetRelease(ctx, t.Tag)
-	if freshErr != nil || freshDoc == nil {
+	downloadMs := s.now().Sub(dlStart).Milliseconds()
+	if downloadMs < 0 {
+		downloadMs = 0
+	}
+
+	cleanupTmp = false
+	s.mu.Lock()
+	if prev, ok := s.cachedFiles[key]; ok && prev.tmpDir != "" {
+		_ = os.RemoveAll(prev.tmpDir)
+	}
+	s.cachedFiles[key] = cachedAssetFile{
+		tmpDir:     tmpDir,
+		path:       tmpPath,
+		size:       written,
+		sha256Hex:  shaHex,
+		digest:     expectedDigest,
+		downloadMs: downloadMs,
+	}
+	t.Size = written
+	if s.ulQueue.push(t) {
+		s.phases[key] = model.ReleasePhaseQueued
+	}
+	s.mu.Unlock()
+}
+
+func (s *ReleaseService) processUpload(t assetTask) {
+	key := assetKey(t.Tag, t.Name)
+
+	s.mu.Lock()
+	if s.ctx.Err() != nil {
+		delete(s.phases, key)
+		s.mu.Unlock()
 		return
 	}
-	if freshAsset := findAsset(freshDoc, t.Name); freshAsset == nil || freshAsset.Digest != expectedDigest || freshAsset.Size != expectedSize {
-		s.enqueueAsset(assetTask{Tag: t.Tag, Name: t.Name})
+	cf, hasCache := s.cachedFiles[key]
+	if !hasCache {
+		delete(s.phases, key)
+		s.mu.Unlock()
+		return
+	}
+	s.ulInflight[key] = true
+	s.phases[key] = model.ReleasePhaseUploading
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.ulInflight, key)
+		delete(s.phases, key)
+		s.mu.Unlock()
+	}()
+
+	if s.cos == nil {
+		s.dropCachedFile(key)
 		return
 	}
 
-	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("读取临时文件失败"))
+	doc, err := s.store.GetRelease(s.ctx, t.Tag)
+	if err != nil || doc == nil {
+		s.dropCachedFile(key)
 		return
 	}
-	if err := s.cos.PutFile(ctx, cosKey, tmpFile, written, shaHex, asset.ContentType); err != nil {
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("上传腾讯云 COS 失败"))
+	asset := findAsset(doc, t.Name)
+	if asset == nil || asset.Status == model.ReleaseAssetReady {
+		s.dropCachedFile(key)
 		return
 	}
-	headSize, metaSHA, err := s.cos.HeadSize(ctx, cosKey)
-	if err != nil || headSize != written || (metaSHA != "" && !strings.EqualFold(metaSHA, shaHex)) {
-		_ = s.cos.Delete(ctx, cosKey) // 核对不通过时移除残缺对象，绝不对外暴露
-		s.markAssetFailed(ctx, t.Tag, t.Name, expectedDigest, errors.New("COS HEAD 核对未通过"))
+	// 上传前再次确认期间没有发生 digest/size 变化，避免把旧内容覆盖到新版本键上
+	if asset.Digest != cf.digest || (asset.Size > 0 && asset.Size != cf.size) {
+		s.dropCachedFile(key)
+		s.enqueueAsset(assetTask{
+			Tag:      t.Tag,
+			Name:     t.Name,
+			Size:     asset.Size,
+			Priority: assetPriority(asset.Name),
+		})
 		return
 	}
+
+	expectedDigest := asset.Digest
+	expectedSize := asset.Size
+	cosKey := asset.COSKey
+	if cosKey == "" {
+		cosKey = s.cfg.COSPrefix + safeKeySegment(doc.TagName) + "/" + safeFilename(asset.Name)
+	}
+
+	// 上传阶段局部重试 3 次（2s / 5s / 10s），复用本地临时文件与分片 checkpoint，不重新下载 GitHub。
+	ulStart := s.now()
+	var uploadErr error
+	for attempt := 0; attempt < maxLocalUploadRetries; attempt++ {
+		if attempt > 0 {
+			if sleepErr := s.uploadRetrySleep(s.ctx, uploadRetryDelay(attempt)); sleepErr != nil {
+				uploadErr = sleepErr
+				break
+			}
+		}
+		file, openErr := os.Open(cf.path)
+		if openErr != nil {
+			s.dropCachedFile(key)
+			s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New("读取本地缓存临时文件失败"), cf.downloadMs, 0, 0)
+			return
+		}
+		ulCtx, ulCancel := context.WithTimeout(s.ctx, maxUploadAttemptTimeout)
+		uploadErr = s.cos.PutFile(ulCtx, cosKey, file, cf.size, cf.sha256Hex, asset.ContentType)
+		ulCancel()
+		_ = file.Close()
+		if uploadErr == nil {
+			break
+		}
+		if s.ctx.Err() != nil {
+			return
+		}
+	}
+	uploadMs := s.now().Sub(ulStart).Milliseconds()
+	if uploadMs < 0 {
+		uploadMs = 0
+	}
+	if uploadErr != nil {
+		classified := classifyCOSError(uploadErr)
+		attemptsAfter := s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New(classified), cf.downloadMs, uploadMs, 0)
+		// 超过缓存复用次数上限时清理临时文件，防止磁盘占用无限增长
+		if attemptsAfter >= maxCachedFileAttempts {
+			s.dropCachedFile(key)
+		}
+		return
+	}
+
+	s.setPhase(key, model.ReleasePhaseChecking)
+	headCtx, headCancel := context.WithTimeout(s.ctx, headCheckTimeout)
+	headSize, metaSHA, headErr := s.cos.HeadSize(headCtx, cosKey)
+	headCancel()
+	if headErr != nil || headSize != cf.size || (metaSHA != "" && !strings.EqualFold(metaSHA, cf.sha256Hex)) {
+		_ = s.cos.Delete(s.ctx, cosKey) // 核对不通过时移除残缺对象，绝不对外暴露
+		reason := "COS HEAD 核对未通过"
+		if headErr != nil {
+			reason = "COS HEAD 核对失败: " + classifyCOSError(headErr)
+		} else if headSize != cf.size {
+			reason = fmt.Sprintf("COS HEAD 大小不一致（期望 %d，实际 %d）", cf.size, headSize)
+		}
+		attemptsAfter := s.markAssetFailed(s.ctx, t.Tag, t.Name, expectedDigest, errors.New(reason), cf.downloadMs, uploadMs, 0)
+		if attemptsAfter >= maxCachedFileAttempts {
+			s.dropCachedFile(key)
+		}
+		return
+	}
+
+	speedKBps := calcSpeedKBps(cf.size, uploadMs)
 
 	// 落库标记 ready 前最后核对一次指纹；一致才允许对外切换 COS 直链
 	s.mu.Lock()
-	finalDoc, getErr := s.store.GetRelease(ctx, t.Tag)
+	finalDoc, getErr := s.store.GetRelease(s.ctx, t.Tag)
 	updated := false
 	if getErr == nil && finalDoc != nil {
 		for i := range finalDoc.Assets {
@@ -858,68 +1123,237 @@ func (s *ReleaseService) processAsset(t assetTask) {
 				break // 期间附件已换代，不能标记为 ready
 			}
 			a.Status = model.ReleaseAssetReady
-			a.SHA256 = shaHex
+			a.SHA256 = cf.sha256Hex
 			a.COSKey = cosKey
 			a.LastError = ""
 			a.NextRetryAt = nil
+			a.DownloadMs = cf.downloadMs
+			a.UploadMs = uploadMs
+			a.UploadSpeedKBps = speedKBps
 			a.UpdatedAt = s.now()
 			finalDoc.UpdatedAt = s.now()
-			_ = s.store.UpsertRelease(ctx, finalDoc)
+			_ = s.store.UpsertRelease(s.ctx, finalDoc)
 			updated = true
 			break
 		}
 	}
 	s.mu.Unlock()
+	s.dropCachedFile(key)
 	if !updated {
-		s.enqueueAsset(assetTask{Tag: t.Tag, Name: t.Name, Force: true})
+		s.enqueueAsset(assetTask{
+			Tag:      t.Tag,
+			Name:     t.Name,
+			Size:     expectedSize,
+			Priority: assetPriority(t.Name),
+			Force:    true,
+		})
 	}
+}
+
+// MirroredAssetCallback 表示 GitHub Actions 直传 COS 完成后的回调参数。
+type MirroredAssetCallback struct {
+	TagName   string `json:"tagName"`
+	AssetName string `json:"assetName"`
+	SHA256    string `json:"sha256"`
+	Size      int64  `json:"size"`
+	UploadMs  int64  `json:"uploadMs,omitempty"`
+}
+
+// HandleMirroredCallback 校验 Actions 已上传到 COS 的对象（执行 HEAD 核对），通过后直接标记 ready。
+func (s *ReleaseService) HandleMirroredCallback(ctx context.Context, cb MirroredAssetCallback) error {
+	if s.cos == nil {
+		return errors.New("COS 未配置")
+	}
+	tag := strings.TrimSpace(cb.TagName)
+	name := safeFilename(cb.AssetName)
+	shaHex := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(cb.SHA256), "sha256:"))
+	if tag == "" || name == "" {
+		return errors.New("tagName 或 assetName 无效")
+	}
+
+	doc, err := s.store.GetRelease(ctx, tag)
+	if err != nil || doc == nil {
+		return ErrNoRelease
+	}
+	asset := findAsset(doc, name)
+	if asset == nil {
+		return errors.New("未找到对应附件")
+	}
+	if expectedSHA := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(asset.Digest), "sha256:")); expectedSHA != "" && shaHex != "" && expectedSHA != shaHex {
+		return errors.New("SHA-256 与 Release digest 不一致")
+	}
+	if asset.Size > 0 && cb.Size > 0 && asset.Size != cb.Size {
+		return errors.New("文件大小与 Release 元数据不一致")
+	}
+
+	cosKey := asset.COSKey
+	if cosKey == "" {
+		cosKey = s.cfg.COSPrefix + safeKeySegment(doc.TagName) + "/" + safeFilename(asset.Name)
+	}
+	headCtx, cancel := context.WithTimeout(ctx, headCheckTimeout)
+	headSize, metaSHA, headErr := s.cos.HeadSize(headCtx, cosKey)
+	cancel()
+	if headErr != nil {
+		return errors.New("COS HEAD 核对失败: " + classifyCOSError(headErr))
+	}
+	wantSize := asset.Size
+	if wantSize <= 0 {
+		wantSize = cb.Size
+	}
+	if wantSize > 0 && headSize != wantSize {
+		return fmt.Errorf("COS 对象大小不一致（期望 %d，实际 %d）", wantSize, headSize)
+	}
+	if metaSHA != "" && shaHex != "" && !strings.EqualFold(metaSHA, shaHex) {
+		return errors.New("COS 对象 x-cos-meta-sha256 不一致")
+	}
+	finalSHA := shaHex
+	if finalSHA == "" {
+		finalSHA = strings.ToLower(strings.TrimSpace(metaSHA))
+	}
+	speedKBps := calcSpeedKBps(headSize, cb.UploadMs)
+
+	s.mu.Lock()
+	finalDoc, getErr := s.store.GetRelease(ctx, tag)
+	if getErr == nil && finalDoc != nil {
+		for i := range finalDoc.Assets {
+			a := &finalDoc.Assets[i]
+			if a.Name != name {
+				continue
+			}
+			a.Status = model.ReleaseAssetReady
+			if finalSHA != "" {
+				a.SHA256 = finalSHA
+			}
+			a.COSKey = cosKey
+			a.LastError = ""
+			a.NextRetryAt = nil
+			if cb.UploadMs > 0 {
+				a.UploadMs = cb.UploadMs
+				a.UploadSpeedKBps = speedKBps
+			}
+			a.UpdatedAt = s.now()
+			finalDoc.UpdatedAt = s.now()
+			_ = s.store.UpsertRelease(ctx, finalDoc)
+			break
+		}
+	}
+	s.mu.Unlock()
+	s.dropCachedFile(assetKey(tag, name))
+	return nil
 }
 
 const maxAssetDownloadBytes = 4 << 30 // 单附件保护上限 4GB
 
-func (s *ReleaseService) markAssetFailed(ctx context.Context, tag, name, expectedDigest string, cause error) {
+func (s *ReleaseService) markAssetFailed(ctx context.Context, tag, name, expectedDigest string, cause error, downloadMs, uploadMs, speedKBps int64) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	doc, err := s.store.GetRelease(ctx, tag)
 	if err != nil || doc == nil {
-		return
+		return 0
 	}
 	now := s.now()
+	attempts := 0
 	for i := range doc.Assets {
 		a := &doc.Assets[i]
 		if a.Name != name {
 			continue
 		}
 		if a.Status == model.ReleaseAssetReady && a.Digest == expectedDigest {
-			return // 期间已被其他流程标记完成，不覆盖 ready
+			return a.Attempts // 期间已被其他流程标记完成，不覆盖 ready
 		}
 		if a.Digest != expectedDigest {
-			return // 附件已换代，交由新任务处理
+			return 0 // 附件已换代，交由新任务处理
 		}
 		a.Attempts++
+		attempts = a.Attempts
 		a.Status = model.ReleaseAssetFailed
 		a.LastError = cause.Error()
+		if downloadMs > 0 {
+			a.DownloadMs = downloadMs
+		}
+		if uploadMs > 0 {
+			a.UploadMs = uploadMs
+		}
+		if speedKBps > 0 {
+			a.UploadSpeedKBps = speedKBps
+		}
 		next := now.Add(backoffDelay(a.Attempts))
 		a.NextRetryAt = &next
 		a.UpdatedAt = now
 		break
 	}
 	_ = s.store.UpsertRelease(ctx, doc)
+	return attempts
 }
 
 func backoffDelay(attempts int) time.Duration {
+	schedule := []time.Duration{
+		15 * time.Second,
+		30 * time.Second,
+		1 * time.Minute,
+		2 * time.Minute,
+		5 * time.Minute,
+		15 * time.Minute,
+	}
 	if attempts < 1 {
 		attempts = 1
 	}
-	d := time.Minute
-	for i := 1; i < attempts && d < 30*time.Minute; i++ {
-		d *= 2
+	idx := attempts - 1
+	if idx >= len(schedule) {
+		return schedule[len(schedule)-1]
 	}
-	if d > 30*time.Minute {
-		return 30 * time.Minute
+	return schedule[idx]
+}
+
+func uploadRetryDelay(retryIndex int) time.Duration {
+	switch retryIndex {
+	case 1:
+		return 2 * time.Second
+	case 2:
+		return 5 * time.Second
+	default:
+		return 10 * time.Second
 	}
-	return d
+}
+
+func downloadTimeout(size int64) time.Duration {
+	if size <= 0 {
+		return minDownloadTimeout
+	}
+	// 按保守 512 KB/s 估算 + 1 分钟缓冲，区间 [2m, 15m]
+	est := time.Duration(size/(512*1024))*time.Second + time.Minute
+	if est < minDownloadTimeout {
+		return minDownloadTimeout
+	}
+	if est > maxDownloadTimeout {
+		return maxDownloadTimeout
+	}
+	return est
+}
+
+func calcSpeedKBps(bytes, durationMs int64) int64 {
+	if bytes <= 0 || durationMs <= 0 {
+		return 0
+	}
+	return (bytes * 1000) / (durationMs * 1024)
+}
+
+func classifyDownloadError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("从 GitHub 下载附件超时")
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "connection reset"):
+		return errors.New("从 GitHub 下载附件失败（TCP reset）")
+	case strings.Contains(msg, "eof"):
+		return errors.New("从 GitHub 下载附件失败（EOF）")
+	case strings.Contains(msg, "timeout"):
+		return errors.New("从 GitHub 下载附件失败（超时）")
+	default:
+		return errors.New("从 GitHub 下载附件失败（网络错误）")
+	}
 }
 
 func (s *ReleaseService) currentTag(ctx context.Context) string {
@@ -1020,19 +1454,23 @@ func (s *ReleaseService) PublicLatest(ctx context.Context) (*PublicRelease, erro
 
 // AdminAsset 是 admin 后台查看的附件转存状态。
 type AdminAsset struct {
-	Name        string `json:"name"`
-	Size        int64  `json:"size"`
-	Digest      string `json:"digest"`
-	SHA256      string `json:"sha256,omitempty"`
-	Status      string `json:"status"`
-	Mirrored    bool   `json:"mirrored"`
-	DownloadURL string `json:"downloadUrl"`
-	GitHubURL   string `json:"githubUrl"`
-	COSURL      string `json:"cosUrl,omitempty"`
-	Attempts    int    `json:"attempts"`
-	LastError   string `json:"lastError"`
-	NextRetryAt string `json:"nextRetryAt,omitempty"`
-	UpdatedAt   string `json:"updatedAt"`
+	Name            string `json:"name"`
+	Size            int64  `json:"size"`
+	Digest          string `json:"digest"`
+	SHA256          string `json:"sha256,omitempty"`
+	Status          string `json:"status"`
+	Phase           string `json:"phase,omitempty"`
+	Mirrored        bool   `json:"mirrored"`
+	DownloadURL     string `json:"downloadUrl"`
+	GitHubURL       string `json:"githubUrl"`
+	COSURL          string `json:"cosUrl,omitempty"`
+	Attempts        int    `json:"attempts"`
+	LastError       string `json:"lastError"`
+	DownloadMs      int64  `json:"downloadMs,omitempty"`
+	UploadMs        int64  `json:"uploadMs,omitempty"`
+	UploadSpeedKBps int64  `json:"uploadSpeedKBps,omitempty"`
+	NextRetryAt     string `json:"nextRetryAt,omitempty"`
+	UpdatedAt       string `json:"updatedAt"`
 }
 
 // AdminStatus 汇总 admin 后台所需的同步状态，绝不包含 COS 密钥或 webhook secret。
@@ -1079,10 +1517,21 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 	}
 
 	s.mu.Lock()
-	out.Syncing = len(s.inflight) > 0 || len(s.queued) > 0 || len(s.sem) > 0
-	inflightCopy := make(map[string]bool, len(s.inflight))
-	for k, v := range s.inflight {
-		inflightCopy[k] = v
+	out.Syncing = len(s.dlInflight) > 0 || len(s.ulInflight) > 0 || s.dlQueue.len() > 0 || s.ulQueue.len() > 0 || len(s.sem) > 0
+	inflightCopy := make(map[string]bool, len(s.dlInflight)+len(s.ulInflight))
+	for k, v := range s.dlInflight {
+		if v {
+			inflightCopy[k] = true
+		}
+	}
+	for k, v := range s.ulInflight {
+		if v {
+			inflightCopy[k] = true
+		}
+	}
+	phaseCopy := make(map[string]string, len(s.phases))
+	for k, v := range s.phases {
+		phaseCopy[k] = v
 	}
 	s.mu.Unlock()
 
@@ -1090,31 +1539,40 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 		pub, _ := s.PublicLatest(ctx)
 		out.Current = pub
 		for _, a := range doc.Assets {
+			key := assetKey(doc.TagName, a.Name)
 			item := AdminAsset{
-				Name:        a.Name,
-				Size:        a.Size,
-				Digest:      a.Digest,
-				SHA256:      a.SHA256,
-				Status:      a.Status,
-				Attempts:    a.Attempts,
-				LastError:   a.LastError,
-				GitHubURL:   a.GitHubURL,
-				DownloadURL: a.GitHubURL,
-				UpdatedAt:   a.UpdatedAt.UTC().Format(time.RFC3339),
+				Name:            a.Name,
+				Size:            a.Size,
+				Digest:          a.Digest,
+				SHA256:          a.SHA256,
+				Status:          a.Status,
+				Phase:           phaseCopy[key],
+				Attempts:        a.Attempts,
+				LastError:       a.LastError,
+				DownloadMs:      a.DownloadMs,
+				UploadMs:        a.UploadMs,
+				UploadSpeedKBps: a.UploadSpeedKBps,
+				GitHubURL:       a.GitHubURL,
+				DownloadURL:     a.GitHubURL,
+				UpdatedAt:       a.UpdatedAt.UTC().Format(time.RFC3339),
 			}
 			if a.NextRetryAt != nil {
 				item.NextRetryAt = a.NextRetryAt.UTC().Format(time.RFC3339)
 			}
-			if inflightCopy[assetKey(doc.TagName, a.Name)] {
+			if inflightCopy[key] {
 				item.Status = model.ReleaseAssetTransferring
 			}
 			if a.Status == model.ReleaseAssetReady && a.COSKey != "" && s.cos != nil {
 				item.COSURL = s.cos.PublicURL(a.COSKey)
 				item.DownloadURL = item.COSURL
 				item.Mirrored = true
+				item.Phase = model.ReleaseAssetReady
 			}
 			if item.Status == "" {
 				item.Status = model.ReleaseAssetPending
+			}
+			if item.Phase == "" && item.Status == model.ReleaseAssetFailed {
+				item.Phase = model.ReleaseAssetFailed
 			}
 			out.CurrentAssets = append(out.CurrentAssets, item)
 		}

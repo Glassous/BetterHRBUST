@@ -93,9 +93,13 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="text-sm font-mono text-zinc-900 dark:text-zinc-100 break-all">{{ asset.name }}</div>
-              <div class="text-xs text-zinc-500 mt-0.5">
-                {{ formatBytes(asset.size) }}
-                <span v-if="asset.digest" class="ml-2 font-mono">· {{ shortDigest(asset.digest) }}</span>
+              <div class="text-xs text-zinc-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span>{{ formatBytes(asset.size) }}</span>
+                <span v-if="asset.digest" class="font-mono">· {{ shortDigest(asset.digest) }}</span>
+                <span v-if="asset.downloadMs > 0">· 下载 {{ formatDuration(asset.downloadMs) }}</span>
+                <span v-if="asset.uploadMs > 0">· 上传 {{ formatDuration(asset.uploadMs) }}</span>
+                <span v-if="asset.uploadSpeedKBps > 0">({{ formatSpeed(asset.uploadSpeedKBps) }})</span>
+                <span v-if="asset.attempts > 0" class="text-amber-600 dark:text-amber-400">· 已重试 {{ asset.attempts }} 次</span>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -103,7 +107,7 @@
                 class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
                 :class="badgeClass(asset.status)"
               >
-                {{ statusLabel(asset.status) }}
+                {{ statusLabel(asset.status, asset.phase) }}
               </span>
               <a
                 :href="asset.downloadUrl"
@@ -165,7 +169,17 @@ function triggerLabel(value) {
   }[value] || '—';
 }
 
-function statusLabel(value) {
+function statusLabel(value, phase) {
+  if (value === 'transferring' || (value === 'pending' && phase)) {
+    const phaseText = {
+      queued: '排队中…',
+      downloading: '下载中…',
+      verifying: '校验中…',
+      uploading: '上传中…',
+      checking: '核对中…'
+    }[phase];
+    if (phaseText) return phaseText;
+  }
   return {
     ready: '已转存 COS',
     transferring: '转存中…',
@@ -195,6 +209,23 @@ function formatBytes(bytes) {
   return `${(n / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
 
+function formatDuration(ms) {
+  const n = Number(ms || 0);
+  if (n <= 0) return '0s';
+  if (n < 1000) return `${n}ms`;
+  const sec = n / 1000;
+  if (sec < 60) return `${sec.toFixed(1)}s`;
+  const min = Math.floor(sec / 60);
+  return `${min}m${Math.round(sec % 60)}s`;
+}
+
+function formatSpeed(kbps) {
+  const n = Number(kbps || 0);
+  if (n <= 0) return '';
+  if (n >= 1024) return `${(n / 1024).toFixed(2)} MB/s`;
+  return `${Math.round(n)} KB/s`;
+}
+
 function shortDigest(digest) {
   const text = String(digest).replace(/^sha256:/, '');
   return `sha256:${text.slice(0, 12)}…`;
@@ -211,7 +242,7 @@ async function loadStatus(silent = false) {
   }
 }
 
-function scheduleAutoRefresh(rounds = 15) {
+function scheduleAutoRefresh(rounds = 60) {
   if (pollTimer) clearInterval(pollTimer);
   pollTicks = 0;
   pollTimer = setInterval(async () => {

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"log"
 	"net/mail"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -119,6 +120,15 @@ type Config struct {
 	// COSPublicBaseURL 可选的公开访问域名（CDN 加速域名或自定义域名，如 https://dl.example.com）；
 	// 留空时按 <bucket>.cos.<region>.myqcloud.com 拼接直链。
 	COSPublicBaseURL string
+	// COSUploadEndpoint 可选的上传/管理端点（例如全球加速域名 https://<bucket>.cos.accelerate.myqcloud.com）；
+	// 仅允许 https://，留空或非法时回退默认 <bucket>.cos.<region>.myqcloud.com。
+	COSUploadEndpoint string
+	// COSUploadThreads 单个大文件分片上传并发路数（1..8），默认 4。
+	COSUploadThreads int
+	// ReleaseDLWorkers GitHub 附件下载并发 worker 数（1..8），默认 4。
+	ReleaseDLWorkers int
+	// ReleaseULWorkers COS 上传并发 worker 数（1..6），默认 2。
+	ReleaseULWorkers int
 
 	// ATrustProxyEnabled 控制是否开启自托管 Web 的按用户隔离 aTrust WebProxy 中继
 	// （默认关闭，确保官方反馈服务器不触碰教务流量；自托管场景设 ATRUST_PROXY_ENABLED=true 启用）。
@@ -178,6 +188,10 @@ func Load() Config {
 		COSSecretKey:            envString("COS_SECRET_KEY", ""),
 		COSPrefix:               normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
 		COSPublicBaseURL:        strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
+		COSUploadEndpoint:       envString("COS_UPLOAD_ENDPOINT", ""),
+		COSUploadThreads:        int(envInt("COS_UPLOAD_THREADS", 4)),
+		ReleaseDLWorkers:        int(envInt("RELEASE_DL_WORKERS", 4)),
+		ReleaseULWorkers:        int(envInt("RELEASE_UL_WORKERS", 2)),
 		ATrustProxyEnabled:      envBool("ATRUST_PROXY_ENABLED", false),
 		ATrustProxySecureCookie: envOptionalBool("ATRUST_PROXY_SECURE_COOKIE"),
 	}
@@ -187,6 +201,24 @@ func Load() Config {
 	}
 	if cfg.ReleaseKeepVersions < 1 {
 		cfg.ReleaseKeepVersions = 2
+	}
+	if cfg.COSUploadEndpoint != "" {
+		normalized, ok := NormalizeHTTPSURL(cfg.COSUploadEndpoint)
+		if !ok {
+			cfg.Warnings = append(cfg.Warnings, "COS_UPLOAD_ENDPOINT 非法或不是 https:// 地址，已回退默认 COS 上传域名")
+			cfg.COSUploadEndpoint = ""
+		} else {
+			cfg.COSUploadEndpoint = normalized
+		}
+	}
+	if cfg.COSUploadThreads < 1 || cfg.COSUploadThreads > 8 {
+		cfg.COSUploadThreads = 4
+	}
+	if cfg.ReleaseDLWorkers < 1 || cfg.ReleaseDLWorkers > 8 {
+		cfg.ReleaseDLWorkers = 4
+	}
+	if cfg.ReleaseULWorkers < 1 || cfg.ReleaseULWorkers > 6 {
+		cfg.ReleaseULWorkers = 2
 	}
 
 	if cfg.JWTSecret == "" {
@@ -221,6 +253,22 @@ func Load() Config {
 		cfg.Warnings = append(cfg.Warnings, "未配置 GITHUB_WEBHOOK_SECRET，release webhook 接口将拒绝请求（定时轮询与手动同步不受影响）")
 	}
 	return cfg
+}
+
+// NormalizeHTTPSURL 仅接受合法的 https:// 且不含路径/查询/凭据的基础域名。
+func NormalizeHTTPSURL(raw string) (string, bool) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return "", false
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
+		return "", false
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return "", false
+	}
+	return "https://" + parsed.Host, true
 }
 
 // COSConfigured 判断 COS 转存所需参数是否齐全。

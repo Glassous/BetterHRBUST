@@ -110,6 +110,7 @@ func New(deps Deps) *gin.Engine {
 		}
 		api.GET("/release/latest", releaseLimiter.Middleware("release-latest", nil), releaseHandler.Latest)
 		api.POST("/hooks/github-release", middleware.BodyLimit(handler.WebhookMaxBodyBytes), releaseHandler.GitHubWebhook)
+		api.POST("/hooks/release-mirrored", middleware.BodyLimit(64*1024), releaseHandler.MirroredCallback)
 	}
 
 	// ---------------- 管理端接口 ----------------

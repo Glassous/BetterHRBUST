@@ -86,19 +86,29 @@ func main() {
 	// 版本中转与 COS 转存：COS 未配置时仍提供版本中转（返回 GitHub 直链）
 	var releaseCOS service.ReleaseCOS
 	if cfg.COSConfigured() {
-		if c, err := service.NewTencentCOS(cfg.COSRegion, cfg.COSBucket, cfg.COSSecretID, cfg.COSSecretKey, cfg.COSPublicBaseURL); err != nil {
+		if c, err := service.NewTencentCOSWithOptions(service.TencentCOSOptions{
+			Region:         cfg.COSRegion,
+			Bucket:         cfg.COSBucket,
+			SecretID:       cfg.COSSecretID,
+			SecretKey:      cfg.COSSecretKey,
+			PublicBaseURL:  cfg.COSPublicBaseURL,
+			UploadEndpoint: cfg.COSUploadEndpoint,
+			UploadThreads:  cfg.COSUploadThreads,
+		}); err != nil {
 			log.Printf("初始化腾讯云 COS 客户端失败，附件转存降级为 GitHub 直链: %v", err)
 		} else {
 			releaseCOS = c
 		}
 	}
 	releaseService := service.NewReleaseService(service.ReleaseServiceConfig{
-		Repo:          cfg.ReleaseRepo,
-		GitHubToken:   cfg.ReleaseGitHubToken,
-		WebhookSecret: cfg.ReleaseWebhookSecret,
-		PollInterval:  time.Duration(cfg.ReleasePollMinutes) * time.Minute,
-		KeepVersions:  cfg.ReleaseKeepVersions,
-		COSPrefix:     cfg.COSPrefix,
+		Repo:            cfg.ReleaseRepo,
+		GitHubToken:     cfg.ReleaseGitHubToken,
+		WebhookSecret:   cfg.ReleaseWebhookSecret,
+		PollInterval:    time.Duration(cfg.ReleasePollMinutes) * time.Minute,
+		KeepVersions:    cfg.ReleaseKeepVersions,
+		COSPrefix:       cfg.COSPrefix,
+		DownloadWorkers: cfg.ReleaseDLWorkers,
+		UploadWorkers:   cfg.ReleaseULWorkers,
 	}, repository.NewReleaseRepository(db), releaseCOS)
 
 	limiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.FeedbackRules...)

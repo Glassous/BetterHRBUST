@@ -120,6 +120,41 @@ func (h *ReleaseHandler) GitHubWebhook(c *gin.Context) {
 	response.OK(c, gin.H{"received": true})
 }
 
+// MirroredCallback POST /api/hooks/release-mirrored
+// 供 GitHub Actions 直传 COS 完成后回调：沿用 GITHUB_WEBHOOK_SECRET 进行 HMAC-SHA256 校验，
+// 服务端仅做轻量 HEAD 核对（Size + x-cos-meta-sha256），通过后直接标记 ready。
+func (h *ReleaseHandler) MirroredCallback(c *gin.Context) {
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 64*1024))
+	if err != nil {
+		response.Fail(c, http.StatusRequestEntityTooLarge, response.CodeInvalidParam, "请求体过大")
+		return
+	}
+	if err := h.svc.VerifyWebhookSignature(body, c.GetHeader("X-Hub-Signature-256")); err != nil {
+		if errors.Is(err, service.ErrWebhookSecretMissing) {
+			response.Fail(c, http.StatusServiceUnavailable, response.CodeInternal, "服务端未配置 GITHUB_WEBHOOK_SECRET")
+		} else {
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "回调签名校验失败")
+		}
+		return
+	}
+
+	var cb service.MirroredAssetCallback
+	if err := json.Unmarshal(body, &cb); err != nil {
+		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "请求 JSON 无效")
+		return
+	}
+	if err := h.svc.HandleMirroredCallback(c.Request.Context(), cb); err != nil {
+		if errors.Is(err, service.ErrNoRelease) {
+			response.Fail(c, http.StatusNotFound, response.CodeNotFound, "未找到对应 Release")
+			return
+		}
+		log.Printf("[release] 处理 mirrored 回调失败: %v", err)
+		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"mirrored": true})
+}
+
 // AdminStatus GET /api/admin/release-sync
 func (h *ReleaseHandler) AdminStatus(c *gin.Context) {
 	response.OK(c, h.svc.Status(c.Request.Context()))

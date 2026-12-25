@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/server/internal/model"
 	"github.com/Glassous/BetterHRBUST/server/internal/repository"
@@ -105,12 +106,13 @@ type fakeCOSObject struct {
 }
 
 type fakeCOS struct {
-	mu        sync.Mutex
-	objects   map[string]fakeCOSObject
-	putCalls  []string
-	delCalls  []string
-	baseURL   string
-	headFault bool // 模拟 HEAD 核对时大小不符
+	mu                sync.Mutex
+	objects           map[string]fakeCOSObject
+	putCalls          []string
+	delCalls          []string
+	baseURL           string
+	headFault         bool // 模拟 HEAD 核对时大小不符
+	failPutsRemaining int  // 前 N 次 PutFile 返回错误（模拟跨境瞬断）
 }
 
 func newFakeCOS() *fakeCOS {
@@ -120,6 +122,10 @@ func newFakeCOS() *fakeCOS {
 func (f *fakeCOS) PutFile(_ context.Context, key string, file *os.File, size int64, sha256Hex, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failPutsRemaining > 0 {
+		f.failPutsRemaining--
+		return errors.New("read tcp: connection reset by peer")
+	}
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return err
@@ -168,18 +174,28 @@ func (f *fakeCOS) putCount() int {
 func newTestService(cfg ReleaseServiceConfig, store ReleaseStore, c ReleaseCOS) *ReleaseService {
 	s := NewReleaseService(cfg, store, c)
 	s.ctx = context.Background()
+	s.uploadRetrySleep = func(_ context.Context, _ time.Duration) error { return nil }
 	return s
 }
 
-// drainTransfers 同步排空转存队列，使测试无需 sleep 即可断言结果。
+// drainTransfers 同步排空下载与上传优先级队列，使测试无需 sleep 即可断言结果。
 func drainTransfers(s *ReleaseService) {
 	for {
-		select {
-		case t := <-s.queue:
-			s.processAsset(t)
-		default:
-			return
+		s.mu.Lock()
+		dt, hasDL := s.dlQueue.pop()
+		s.mu.Unlock()
+		if hasDL {
+			s.processDownload(dt)
+			continue
 		}
+		s.mu.Lock()
+		ut, hasUL := s.ulQueue.pop()
+		s.mu.Unlock()
+		if hasUL {
+			s.processUpload(ut)
+			continue
+		}
+		return
 	}
 }
 
@@ -639,4 +655,132 @@ func (f releaseFixture) firstContent() string {
 		return v
 	}
 	return ""
+}
+
+func TestPriorityQueueOrder(t *testing.T) {
+	q := newPriorityTaskQueue(32)
+	q.push(assetTask{Tag: "v2.2.0", Name: "BetterHRBUST-2.2.0-desktop-all.zip", Size: 200 << 20, Priority: assetPriority("BetterHRBUST-2.2.0-desktop-all.zip")})
+	q.push(assetTask{Tag: "v2.2.0", Name: "BetterHRBUST-2.2.0-linux-amd64.deb", Size: 30 << 20, Priority: assetPriority("BetterHRBUST-2.2.0-linux-amd64.deb")})
+	q.push(assetTask{Tag: "v2.2.0", Name: "BetterHRBUST-2.2.0-windows-setup.exe", Size: 40 << 20, Priority: assetPriority("BetterHRBUST-2.2.0-windows-setup.exe")})
+	q.push(assetTask{Tag: "v2.2.0", Name: "BetterHRBUST-2.2.0-android.apk", Size: 15 << 20, Priority: assetPriority("BetterHRBUST-2.2.0-android.apk")})
+	q.push(assetTask{Tag: "v2.2.0", Name: "BetterHRBUST-2.2.0-ios-unsigned.ipa", Size: 10 << 20, Priority: assetPriority("BetterHRBUST-2.2.0-ios-unsigned.ipa")})
+
+	var order []string
+	for {
+		item, ok := q.pop()
+		if !ok {
+			break
+		}
+		order = append(order, item.Name)
+	}
+	want := []string{
+		"BetterHRBUST-2.2.0-ios-unsigned.ipa",
+		"BetterHRBUST-2.2.0-android.apk",
+		"BetterHRBUST-2.2.0-windows-setup.exe",
+		"BetterHRBUST-2.2.0-linux-amd64.deb",
+		"BetterHRBUST-2.2.0-desktop-all.zip",
+	}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("优先级出队顺序错误:\n got=%v\nwant=%v", order, want)
+	}
+}
+
+func TestUploadLocalRetryReusesDownloadedFileAndRecordsMetrics(t *testing.T) {
+	var dlCount int
+	var mu sync.Mutex
+	payload := "apk-content-for-retry-test"
+	fileSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		dlCount++
+		mu.Unlock()
+		_, _ = io.WriteString(w, payload)
+	}))
+	defer fileSrv.Close()
+
+	cosStore := newFakeCOS()
+	cosStore.failPutsRemaining = 2 // 前 2 次上传失败，第 3 次成功
+	s := newTestService(ReleaseServiceConfig{COSPrefix: "releases/"}, newMemReleaseStore(), cosStore)
+	defer s.Close()
+
+	rel := makeReleaseJSON(releaseFixture{
+		tag:         "v2.2.0",
+		publishedAt: "2026-12-24T08:00:00Z",
+		files:       map[string]string{"BetterHRBUST-2.2.0-android.apk": payload},
+	}, fileSrv.URL)
+	doc, err := s.applyRelease(context.Background(), mustConvert(t, s, rel), TriggerManual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.enqueueReleaseAssets(doc, true)
+	drainTransfers(s)
+
+	mu.Lock()
+	gotDL := dlCount
+	mu.Unlock()
+	if gotDL != 1 {
+		t.Fatalf("上传局部重试应复用本地文件，期望 GitHub 下载 1 次，实际 %d 次", gotDL)
+	}
+	st := s.Status(context.Background())
+	if !st.CurrentAssets[0].Mirrored || st.CurrentAssets[0].Status != model.ReleaseAssetReady {
+		t.Fatalf("第 3 次重试成功后应标记 ready: %+v", st.CurrentAssets[0])
+	}
+}
+
+func TestBackoffDelayCurve(t *testing.T) {
+	wants := []time.Duration{
+		15 * time.Second,
+		30 * time.Second,
+		1 * time.Minute,
+		2 * time.Minute,
+		5 * time.Minute,
+		15 * time.Minute,
+		15 * time.Minute,
+	}
+	for i, want := range wants {
+		if got := backoffDelay(i + 1); got != want {
+			t.Fatalf("backoffDelay(%d) = %v，期望 %v", i+1, got, want)
+		}
+	}
+}
+
+func TestHandleMirroredCallbackVerifiesHeadAndMarksReady(t *testing.T) {
+	content := []byte("actions-uploaded-binary")
+	sum := sha256.Sum256(content)
+	shaHex := hex.EncodeToString(sum[:])
+
+	cosStore := newFakeCOS()
+	s := newTestService(ReleaseServiceConfig{COSPrefix: "releases/"}, newMemReleaseStore(), cosStore)
+	rel := makeReleaseJSON(releaseFixture{
+		tag:         "v2.3.0",
+		publishedAt: "2026-12-25T08:00:00Z",
+		files:       map[string]string{"BetterHRBUST-2.3.0-android.apk": string(content)},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.3.0")
+	if _, err := s.applyRelease(context.Background(), mustConvert(t, s, rel), TriggerWebhook); err != nil {
+		t.Fatal(err)
+	}
+
+	// 模拟 Actions 已上传至 COS
+	cosStore.objects["releases/v2.3.0/BetterHRBUST-2.3.0-android.apk"] = fakeCOSObject{
+		data: content,
+		meta: shaHex,
+	}
+
+	if err := s.HandleMirroredCallback(context.Background(), MirroredAssetCallback{
+		TagName:   "v2.3.0",
+		AssetName: "BetterHRBUST-2.3.0-android.apk",
+		SHA256:    shaHex,
+		Size:      int64(len(content)),
+		UploadMs:  2500,
+	}); err != nil {
+		t.Fatalf("HandleMirroredCallback 应成功: %v", err)
+	}
+
+	st := s.Status(context.Background())
+	if !st.CurrentAssets[0].Mirrored || st.CurrentAssets[0].UploadMs != 2500 {
+		t.Fatalf("回调核对后应标记 ready 并记录耗时: %+v", st.CurrentAssets[0])
+	}
+	pub, _ := s.PublicLatest(context.Background())
+	if !pub.Assets[0].Mirrored || !strings.HasPrefix(pub.Assets[0].DownloadURL, "https://cdn.example.com/") {
+		t.Fatalf("公开接口应切换为 CDN 直链: %+v", pub.Assets[0])
+	}
 }

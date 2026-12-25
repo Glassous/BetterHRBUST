@@ -61,3 +61,27 @@ func TestParseReplyTemplatesDerivesLabel(t *testing.T) {
 		t.Fatalf("正文不应被截断: %q", got[0].Content)
 	}
 }
+
+func TestNormalizeHTTPSURL(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"合法加速域名", "https://astrasrc-1350226447.cos.accelerate.myqcloud.com/", "https://astrasrc-1350226447.cos.accelerate.myqcloud.com", true},
+		{"拒绝明文 HTTP", "http://astrasrc-1350226447.cos.accelerate.myqcloud.com", "", false},
+		{"拒绝带路径", "https://example.com/sub", "", false},
+		{"拒绝带查询", "https://example.com?a=1", "", false},
+		{"拒绝带凭据", "https://user:pass@example.com", "", false},
+		{"拒绝空值", "   ", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := NormalizeHTTPSURL(tc.raw)
+			if ok != tc.ok || got != tc.want {
+				t.Fatalf("NormalizeHTTPSURL(%q) = (%q, %v)，期望 (%q, %v)", tc.raw, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
