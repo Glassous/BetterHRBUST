@@ -2,11 +2,14 @@ import SwiftUI
 
 struct TimetableView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
 
     @State private var showWeekPicker = false
     @State private var showOptions = false
     @State private var selectedCell: TimetableCell?
     @State private var selectedUnarranged: UnarrangedCourse?
+    @State private var selectedLessonIndex: Int = 0
     @State private var showAdd = false
     @State private var addPrefillName = ""
     @State private var addPrefillTeacher = ""
@@ -24,6 +27,17 @@ struct TimetableView: View {
         var presetSection: Int?
     }
 
+    private var isRegularWidth: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    private var hasBottomTabBar: Bool {
+        if let placement = tabBarPlacement {
+            return placement == .bottomBar
+        }
+        return !isRegularWidth
+    }
+
     private var weekCells: [TimetableCell] {
         app.effectiveCells(week: app.selectedWeek)
     }
@@ -37,6 +51,8 @@ struct TimetableView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            AppStatusBannerBar()
+
             if app.timetableViewMode != .lesson {
                 controlBar
             }
@@ -72,17 +88,23 @@ struct TimetableView: View {
         .navigationTitle(app.timetableViewMode == .lesson ? "课表" : "第 \(app.selectedWeek) 周")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .principal) {
                 Button {
                     showWeekPicker = true
                 } label: {
                     HStack(spacing: 4) {
                         Text("第 \(app.selectedWeek) 周")
                             .font(.headline)
+                            .foregroundStyle(.primary)
                         Image(systemName: "chevron.down")
                             .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(.tertiarySystemFill).opacity(0.7), in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !atNow {
@@ -126,13 +148,47 @@ struct TimetableView: View {
         .onChange(of: app.timetableViewMode) { _, _ in
             app.persistPreferences()
         }
+        .onChange(of: app.selectedWeek) { _, _ in
+            selectedLessonIndex = 0
+        }
         .sheet(isPresented: $showWeekPicker) {
             weekPickerSheet
         }
         .sheet(isPresented: $showOptions) {
             optionsSheet
         }
-        .sheet(item: $selectedCell) { cell in
+        .inspector(isPresented: Binding(
+            get: { isRegularWidth && app.timetableViewMode != .day && selectedCell != nil },
+            set: { if !$0 { selectedCell = nil } }
+        )) {
+            if let cell = selectedCell {
+                NavigationStack {
+                    CourseDetailContent(
+                        cell: cell,
+                        week: app.selectedWeek,
+                        onClose: { selectedCell = nil },
+                        onEditCustom: { entry in
+                            editingCustom = entry
+                        },
+                        onReschedule: { target in
+                            rescheduleRequest = RescheduleRequest(cell: target)
+                        }
+                    )
+                    .navigationTitle("课程详情")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("关闭") { selectedCell = nil }
+                        }
+                    }
+                }
+                .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
+            }
+        }
+        .sheet(item: Binding(
+            get: { isRegularWidth ? nil : selectedCell },
+            set: { selectedCell = $0 }
+        )) { cell in
             CourseDetailSheet(
                 cell: cell,
                 week: app.selectedWeek,
@@ -187,15 +243,18 @@ struct TimetableView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 150)
+                .frame(width: isRegularWidth ? 220 : 150)
             }
 
             if app.timetableViewMode == .day {
                 dayStrip
+                    .frame(maxWidth: isRegularWidth ? 680 : .infinity)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .frame(maxWidth: 1240)
+        .frame(maxWidth: .infinity)
         .background(Color(.secondarySystemGroupedBackground))
     }
 
@@ -250,51 +309,101 @@ struct TimetableView: View {
         let todayDay = TimetableLogic.todayDayOfWeek()
         let currentHighlight = app.selectedWeek == app.currentWeek ? TimetableLogic.currentSlotHighlight(mode: .combine) : nil
         let slots = app.sectionMode == .combine ? TimetableLogic.combineSlots : TimetableLogic.baseSlots
-        let rowHeight: CGFloat = app.sectionMode == .combine ? 104 : 52
-        let needsHorizontalScroll = days.count > 5
 
-        return ScrollView {
-            VStack(spacing: 12) {
-                if app.timetable.cells.isEmpty && app.overrides.customCourses.isEmpty {
-                    ContentUnavailableView("暂无课表数据", systemImage: "calendar", description: Text("下拉刷新同步教务课表，或点击右上角 + 添加课程"))
-                        .padding(.top, 60)
-                } else {
-                    Group {
-                        if needsHorizontalScroll {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                gridTable(days: days, slots: slots, todayDay: todayDay, currentHighlight: currentHighlight, rowHeight: rowHeight, fixedColWidth: 68)
-                            }
-                        } else {
-                            gridTable(days: days, slots: slots, todayDay: todayDay, currentHighlight: currentHighlight, rowHeight: rowHeight, fixedColWidth: nil)
-                        }
+        return GeometryReader { geo in
+            let isRegular = isRegularWidth
+            let timeAxisWidth: CGFloat = isRegular ? 46 : 32
+            let colSpacing: CGFloat = isRegular ? 5 : 3
+            let horizontalInset: CGFloat = isRegular ? 16 : 6
+            let cardInnerPad: CGFloat = isRegular ? 10 : 6
+            let availableForCols = geo.size.width - (horizontalInset + cardInnerPad) * 2 - timeAxisWidth - CGFloat(max(0, days.count)) * colSpacing
+            let estimatedColWidth = availableForCols / CGFloat(max(1, days.count))
+            let needsHorizontalScroll = estimatedColWidth < 62
+            let showTeacher = !needsHorizontalScroll && estimatedColWidth >= 100
+            let rowHeight: CGFloat = {
+                if app.sectionMode == .combine {
+                    if isRegular {
+                        return max(108, min(144, (geo.size.height - 104) / 6))
                     }
-                    .padding(6)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .padding(.horizontal, 6)
+                    return 104
                 }
+                return isRegular ? 58 : 52
+            }()
 
-                if !app.timetable.unarranged.isEmpty {
-                    unarrangedSection
-                        .padding(.horizontal, 12)
+            ScrollView {
+                VStack(spacing: 12) {
+                    if app.timetable.cells.isEmpty && app.overrides.customCourses.isEmpty {
+                        ContentUnavailableView("暂无课表数据", systemImage: "calendar", description: Text("下拉刷新同步教务课表，或点击右上角 + 添加课程"))
+                            .padding(.top, 60)
+                    } else {
+                        Group {
+                            if needsHorizontalScroll {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    gridTable(
+                                        days: days,
+                                        slots: slots,
+                                        todayDay: todayDay,
+                                        currentHighlight: currentHighlight,
+                                        rowHeight: rowHeight,
+                                        fixedColWidth: 68,
+                                        timeAxisWidth: timeAxisWidth,
+                                        colSpacing: colSpacing,
+                                        showTeacher: false
+                                    )
+                                }
+                            } else {
+                                gridTable(
+                                    days: days,
+                                    slots: slots,
+                                    todayDay: todayDay,
+                                    currentHighlight: currentHighlight,
+                                    rowHeight: rowHeight,
+                                    fixedColWidth: nil,
+                                    timeAxisWidth: timeAxisWidth,
+                                    colSpacing: colSpacing,
+                                    showTeacher: showTeacher
+                                )
+                            }
+                        }
+                        .padding(cardInnerPad)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .padding(.horizontal, horizontalInset)
+                    }
+
+                    if !app.timetable.unarranged.isEmpty {
+                        unarrangedSection
+                            .padding(.horizontal, isRegular ? 16 : 12)
+                    }
                 }
+                .adaptiveReadableWidth(1280)
+                .padding(.top, 10)
+                .adaptiveScrollBottomPadding(compact: 124, regular: 32)
             }
-            .padding(.top, 10)
-            .padding(.bottom, 124)
         }
     }
 
-    private func gridTable(days: [Int], slots: [TimeSlot], todayDay: Int, currentHighlight: CurrentSlotHighlight?, rowHeight: CGFloat, fixedColWidth: CGFloat?) -> some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 3) {
+    private func gridTable(
+        days: [Int],
+        slots: [TimeSlot],
+        todayDay: Int,
+        currentHighlight: CurrentSlotHighlight?,
+        rowHeight: CGFloat,
+        fixedColWidth: CGFloat?,
+        timeAxisWidth: CGFloat,
+        colSpacing: CGFloat,
+        showTeacher: Bool
+    ) -> some View {
+        VStack(spacing: isRegularWidth ? 6 : 5) {
+            HStack(spacing: colSpacing) {
                 Text(TimetableLogic.monthTitle(week: app.selectedWeek, currentWeek: app.currentWeek))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 32)
+                    .frame(width: timeAxisWidth)
                 ForEach(days, id: \.self) { day in
                     let isToday = app.selectedWeek == app.currentWeek && day == todayDay
                     VStack(spacing: 1) {
                         Text(TimetableLogic.dayNames[day - 1])
-                            .font(.caption2.weight(isToday ? .bold : .medium))
+                            .font(isRegularWidth ? .caption.weight(isToday ? .bold : .semibold) : .caption2.weight(isToday ? .bold : .medium))
                         Text(TimetableLogic.dayDateLabel(week: app.selectedWeek, day: day, currentWeek: app.currentWeek))
                             .font(.caption2)
                             .foregroundStyle(isToday ? .white.opacity(0.9) : .secondary)
@@ -302,7 +411,7 @@ struct TimetableView: View {
                     .foregroundStyle(isToday ? .white : .primary)
                     .frame(width: fixedColWidth)
                     .frame(maxWidth: fixedColWidth == nil ? .infinity : nil)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, isRegularWidth ? 7 : 5)
                     .background(isToday ? AppTheme.brand : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
@@ -310,36 +419,52 @@ struct TimetableView: View {
             ForEach(slots) { slot in
                 let combineSection = app.sectionMode == .combine ? slot.period : ((slot.period + 1) / 2)
                 let isCurrentPeriod = app.sectionMode == .combine && currentHighlight?.period == slot.period
-                HStack(alignment: .top, spacing: 3) {
+                HStack(alignment: .top, spacing: colSpacing) {
                     VStack(spacing: 1) {
                         Text("\(slot.period)")
-                            .font(.caption2.bold())
+                            .font((isRegularWidth ? Font.caption : Font.caption2).bold())
                             .foregroundStyle(isCurrentPeriod ? .white : .primary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(isCurrentPeriod ? AppTheme.brand : Color.clear, in: Capsule())
                         Text(slot.start)
-                            .font(.system(size: 8.5))
+                            .font(.system(size: isRegularWidth ? 10 : 8.5))
                             .foregroundStyle(.secondary)
                         if app.sectionMode == .combine {
                             Text(slot.end)
-                                .font(.system(size: 8.5))
+                                .font(.system(size: isRegularWidth ? 10 : 8.5))
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .frame(width: 32, height: rowHeight, alignment: .center)
+                    .frame(width: timeAxisWidth, height: rowHeight, alignment: .center)
 
                     ForEach(days, id: \.self) { day in
                         let isTodayCol = app.selectedWeek == app.currentWeek && day == todayDay
                         let matches = weekCells.filter { $0.day == day && $0.sectionIndex == combineSection }
-                        gridCell(matches: matches, day: day, section: combineSection, height: rowHeight, isTodayCol: isTodayCol, fixedColWidth: fixedColWidth)
+                        gridCell(
+                            matches: matches,
+                            day: day,
+                            section: combineSection,
+                            height: rowHeight,
+                            isTodayCol: isTodayCol,
+                            fixedColWidth: fixedColWidth,
+                            showTeacher: showTeacher
+                        )
                     }
                 }
             }
         }
     }
 
-    private func gridCell(matches: [TimetableCell], day: Int, section: Int, height: CGFloat, isTodayCol: Bool, fixedColWidth: CGFloat?) -> some View {
+    private func gridCell(
+        matches: [TimetableCell],
+        day: Int,
+        section: Int,
+        height: CGFloat,
+        isTodayCol: Bool,
+        fixedColWidth: CGFloat?,
+        showTeacher: Bool
+    ) -> some View {
         let activeMatches = matches.filter { !$0.isMovedOut }
         return ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -360,7 +485,11 @@ struct TimetableView: View {
             } else {
                 VStack(spacing: 2) {
                     ForEach(matches.prefix(2)) { cell in
-                        courseGridCard(cell, compact: matches.count > 1 || app.sectionMode == .base)
+                        courseGridCard(
+                            cell,
+                            compact: matches.count > 1 || app.sectionMode == .base,
+                            showTeacher: showTeacher
+                        )
                     }
                 }
                 .padding(1)
@@ -380,9 +509,10 @@ struct TimetableView: View {
         }
     }
 
-    private func courseGridCard(_ cell: TimetableCell, compact: Bool) -> some View {
+    private func courseGridCard(_ cell: TimetableCell, compact: Bool, showTeacher: Bool) -> some View {
         let isWeekActive = cell.isCustomCourse || cell.isRescheduled || TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: app.selectedWeek)
         let isSelectedForMove = pendingMove?.id == cell.id
+        let isInspectorSelected = isRegularWidth && selectedCell?.id == cell.id
         let baseColor = AppTheme.courseColor(cell.courseName)
 
         return Group {
@@ -392,7 +522,7 @@ struct TimetableView: View {
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(cell.courseName)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: showTeacher ? 11 : 10, weight: .medium))
                         .strikethrough()
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -403,7 +533,7 @@ struct TimetableView: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(5)
+                .padding(showTeacher ? 7 : 5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color(.tertiarySystemFill).opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(
@@ -414,32 +544,38 @@ struct TimetableView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !compact, let badge = cellBadge(cell, isWeekActive: isWeekActive) {
                         Text(badge)
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: showTeacher ? 9.5 : 8.5, weight: .bold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(.white.opacity(0.24), in: Capsule())
                     }
                     Text(cell.courseName)
-                        .font(.system(size: compact ? 9.5 : 11, weight: .bold))
+                        .font(.system(size: compact ? (showTeacher ? 10.5 : 9.5) : (showTeacher ? 12.5 : 11), weight: .bold))
                         .lineLimit(compact ? 2 : 3)
                         .minimumScaleFactor(0.86)
                     if !compact {
                         Spacer(minLength: 1)
                         Text(cell.location.ifEmpty("待定"))
-                            .font(.system(size: 9.5, weight: .medium))
+                            .font(.system(size: showTeacher ? 10.5 : 9.5, weight: .medium))
                             .opacity(0.94)
                             .lineLimit(2)
                             .minimumScaleFactor(0.85)
+                        if showTeacher && !cell.teacher.isEmpty {
+                            Text(cell.teacher)
+                                .font(.system(size: 9.5))
+                                .opacity(0.82)
+                                .lineLimit(1)
+                        }
                     }
                 }
-                .padding(5)
+                .padding(showTeacher ? 7 : 5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(baseColor.opacity((isWeekActive && !cell.isCancelled) ? 0.88 : 0.36), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .foregroundStyle((isWeekActive && !cell.isCancelled) ? .white : .primary)
                 .overlay {
-                    if isSelectedForMove {
+                    if isSelectedForMove || isInspectorSelected {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(AppTheme.brand, lineWidth: 2)
+                            .strokeBorder(isSelectedForMove ? AppTheme.brand : Color.white.opacity(0.85), lineWidth: 2)
                     }
                 }
             }
@@ -527,7 +663,48 @@ struct TimetableView: View {
         let date = TimetableLogic.dateFor(week: app.selectedWeek, day: app.selectedDay, currentWeek: app.currentWeek)
         let isToday = app.selectedWeek == app.currentWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
 
-        return ScrollView {
+        return GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (isRegularWidth && geo.size.width >= 720) || reserved.hasActiveDivision
+
+            if useSplit {
+                AdaptiveSplitArrangement(
+                    spacing: 16,
+                    preferSideBySide: true,
+                    hasActiveDivision: reserved.hasActiveDivision,
+                    secondaryFixedWidth: geo.size.width >= 980 ? 390 : 330
+                ) {
+                    dayTimelineScroll(
+                        dayCells: dayCells,
+                        activeCount: activeCount,
+                        date: date,
+                        isToday: isToday,
+                        includeUnarranged: false
+                    )
+                } secondary: {
+                    dayDetailCompanionPane(dayCells: dayCells, activeCount: activeCount)
+                }
+                .padding(.horizontal, 12)
+            } else {
+                dayTimelineScroll(
+                    dayCells: dayCells,
+                    activeCount: activeCount,
+                    date: date,
+                    isToday: isToday,
+                    includeUnarranged: true
+                )
+            }
+        }
+    }
+
+    private func dayTimelineScroll(
+        dayCells: [TimetableCell],
+        activeCount: Int,
+        date: Date,
+        isToday: Bool,
+        includeUnarranged: Bool
+    ) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -578,12 +755,53 @@ struct TimetableView: View {
                     }
                 }
 
-                if !app.timetable.unarranged.isEmpty {
+                if includeUnarranged && !app.timetable.unarranged.isEmpty {
                     unarrangedSection
                 }
             }
             .padding(16)
-            .padding(.bottom, 112)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 32)
+        }
+    }
+
+    @ViewBuilder
+    private func dayDetailCompanionPane(dayCells: [TimetableCell], activeCount: Int) -> some View {
+        let focusedCell = selectedCell.flatMap { sel in dayCells.first(where: { $0.id == sel.id }) } ?? dayCells.first
+        if let cell = focusedCell {
+            VStack(spacing: 0) {
+                CourseDetailContent(
+                    cell: cell,
+                    week: app.selectedWeek,
+                    onClose: { selectedCell = nil },
+                    onEditCustom: { entry in
+                        editingCustom = entry
+                    },
+                    onReschedule: { target in
+                        rescheduleRequest = RescheduleRequest(cell: target)
+                    }
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .padding(.vertical, 12)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    GlassCard(padding: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("当日安排概览", systemImage: "sparkles")
+                                .font(.headline)
+                            Text(activeCount == 0 ? "当日没有排课，点击任意课程卡片可在此查看详情与调课操作。" : "轻点左侧课程查看时间、教室与快捷调课选项。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if !app.timetable.unarranged.isEmpty {
+                        unarrangedSection
+                    }
+                }
+                .padding(.vertical, 16)
+                .adaptiveScrollBottomPadding(compact: 40, regular: 32)
+            }
         }
     }
 
@@ -668,40 +886,123 @@ struct TimetableView: View {
         }
     }
 
-    // MARK: - Lesson Deck View (Aligned with Android LessonCourseCard)
+    // MARK: - Lesson Deck View (Aligned with Android LessonCourseCard + Wide Split Queue)
 
     private var lessonDeckContent: some View {
         let cells = weekCells.filter { !$0.isMovedOut }.sorted { ($0.day, $0.sectionIndex) < ($1.day, $1.sectionIndex) }
         let month = Calendar.current.component(.month, from: Date())
         let holidayKind: VacationKind = (month >= 5 && month <= 9) ? .summer : .winter
 
-        return VStack(spacing: 8) {
-            Picker("视图", selection: $app.timetableViewMode) {
-                ForEach(TimetableViewMode.allCases) { mode in
-                    Text(mode.label).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+        return GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (isRegularWidth && geo.size.width >= 740) || reserved.hasActiveDivision
 
-            if cells.isEmpty {
-                ContentUnavailableView("本周暂无课程", systemImage: "sparkles", description: Text("好好休息，或切换其他教学周查看"))
-            } else {
-                TabView {
-                    ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                        lessonCard(cell, isNext: idx == 0)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 10)
-                            .padding(.bottom, 108)
+            VStack(spacing: 8) {
+                Picker("视图", selection: $app.timetableViewMode) {
+                    ForEach(TimetableViewMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
                     }
-                    lessonHolidayCard(kind: holidayKind)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                        .padding(.bottom, 108)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .pickerStyle(.segmented)
+                .frame(maxWidth: isRegularWidth ? 320 : .infinity)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
+                if cells.isEmpty {
+                    ContentUnavailableView("本周暂无课程", systemImage: "sparkles", description: Text("好好休息，或切换其他教学周查看"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if useSplit {
+                    AdaptiveSplitArrangement(
+                        spacing: 16,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1000 ? 340 : 290
+                    ) {
+                        lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
+                            .frame(maxWidth: 540)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } secondary: {
+                        lessonDeckQueuePane(cells: cells)
+                    }
+                    .padding(.horizontal, 16)
+                } else {
+                    lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
+                        .frame(maxWidth: 540)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+        }
+    }
+
+    private func lessonDeckPager(cells: [TimetableCell], holidayKind: VacationKind, bottomPadding: CGFloat) -> some View {
+        TabView(selection: $selectedLessonIndex) {
+            ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                lessonCard(cell, isNext: idx == 0)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, bottomPadding)
+                    .tag(idx)
+            }
+            lessonHolidayCard(kind: holidayKind)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, bottomPadding)
+                .tag(cells.count)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .automatic))
+    }
+
+    private func lessonDeckQueuePane(cells: [TimetableCell]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("本周课程队列")
+                        .font(.headline)
+                    Spacer()
+                    StatusPill(text: "\(cells.count) 节", color: AppTheme.brand)
+                }
+                .padding(.horizontal, 4)
+
+                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                    let range = TimetableLogic.slotTimeRange(for: cell)
+                    let isSelected = selectedLessonIndex == idx
+                    let color = AppTheme.courseColor(cell.courseName)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedLessonIndex = idx
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(color)
+                                .frame(width: 4, height: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(cell.courseName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text("\(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) · \(range.start)-\(range.end) · \(cell.location.ifEmpty("待定"))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(AppTheme.brand)
+                            }
+                        }
+                        .padding(12)
+                        .background(
+                            isSelected ? AppTheme.brand.opacity(0.14) : Color(.secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 10)
+            .adaptiveScrollBottomPadding(compact: 108, regular: 28)
         }
     }
 
@@ -928,7 +1229,7 @@ struct TimetableView: View {
                     Text("共 \(app.semesterTotalWeeks) 教学周 · 当前第 \(app.currentWeek) 周")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isRegularWidth ? 7 : 5), spacing: 10) {
                         ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { week in
                             let selected = week == app.selectedWeek
                             let current = week == app.currentWeek
@@ -972,6 +1273,7 @@ struct TimetableView: View {
             }
         }
         .presentationDetents([.medium])
+        .adaptiveSheetSizing(.form)
     }
 
     private var optionsSheet: some View {
@@ -989,7 +1291,7 @@ struct TimetableView: View {
                 Section("快捷工具") {
                     Button {
                         showOptions = false
-                        app.showAIAssistant = true
+                        app.requestAIAssistant()
                     } label: {
                         Label("打开 AI 教务助手", systemImage: "sparkles")
                     }
@@ -1040,6 +1342,7 @@ struct TimetableView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 
     private func openAddSheet(day: Int, section: Int, name: String = "", teacher: String = "") {

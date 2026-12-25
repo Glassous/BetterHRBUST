@@ -36,6 +36,7 @@
 		BD44DD3452F16CAE286D9B43 /* PortalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89D0507C0F68671CC2A87459 /* PortalViews.swift */; };
 		62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */; };
 		46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */; };
+		B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -69,6 +70,7 @@
 		89D0507C0F68671CC2A87459 /* PortalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalViews.swift; sourceTree = "<group>"; };
 		5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSheets.swift; sourceTree = "<group>"; };
 		69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenicLandscapeView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,6 +108,7 @@
 		207C5484941F9071467BD49B /* App */ = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */,
 				F2B1D633B6FD8827BC6D4D02 /* AppState.swift */,
 				5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */,
 				A2C5044C64558ED49C461D8B /* Theme.swift */,
@@ -249,6 +252,7 @@
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
 				F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */,
+				B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */,
 				409BC75E2B1749F11D9862A3 /* AIAssistantView.swift in Sources */,
 				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,
 				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
@@ -360,7 +364,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于设置概览封面或向 AI 助手发送图片";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于 AI 助手语音输入";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -392,7 +396,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于设置概览封面或向 AI 助手发送图片";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于 AI 助手语音输入";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

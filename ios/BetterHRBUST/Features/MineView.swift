@@ -16,7 +16,9 @@ struct MineView: View {
     private let currentVersion = "2.2.0"
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            AppStatusBannerBar()
+            List {
             if !app.syncBannerText.isEmpty {
                 Section {
                     Label(app.syncBannerText, systemImage: app.syncBannerIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
@@ -222,7 +224,10 @@ struct MineView: View {
                 }
             }
         }
-        .contentMargins(.bottom, 108, for: .scrollContent)
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
+        }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
@@ -386,6 +391,7 @@ struct ATrustSettingsSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .adaptiveSheetSizing(.form)
     }
 }
 
@@ -431,5 +437,6 @@ struct UpdateSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }

@@ -5,6 +5,7 @@ import UIKit
 struct AIAssistantView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     var showsCloseButton: Bool = true
 
     @State private var input = ""
@@ -12,6 +13,7 @@ struct AIAssistantView: View {
     @State private var activeTask: Task<Void, Never>?
     @State private var showSettings = false
     @State private var showHistory = false
+    @State private var showHistoryPane = true
     @State private var showPhotoPicker = false
     @State private var pickerItem: PhotosPickerItem?
     @State private var pendingImage: UIImage?
@@ -27,64 +29,74 @@ struct AIAssistantView: View {
         ("语音提问", "使用键盘听写或文字输入", "mic.fill", .pink, "", "voice")
     ]
 
+    private var isRegularWidth: Bool {
+        horizontalSizeClass == .regular
+    }
+
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if app.aiMessages.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(app.aiMessages) { msg in
-                            messageRow(msg)
-                                .id(msg.id)
-                        }
+        VStack(spacing: 0) {
+            AppStatusBannerBar()
+            GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let canShowInlineHistory = (isRegularWidth && geo.size.width >= 760) || reserved.hasActiveDivision
+
+            Group {
+                if canShowInlineHistory && showHistoryPane {
+                    AdaptiveSplitArrangement(
+                        spacing: 0,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1040 ? 300 : 260,
+                        secondaryLeadingWhenSideBySide: true
+                    ) {
+                        chatCanvas
+                    } secondary: {
+                        inlineHistoryPane
                     }
-                    Color.clear.frame(height: 8).id("bottom-anchor")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-            }
-            .onChange(of: app.aiMessages.count) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                } else {
+                    chatCanvas
                 }
             }
+            .toolbar {
+                if showsCloseButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { dismiss() }
+                    }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !app.aiMessages.isEmpty {
+                        Button {
+                            startNewChat()
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                        }
+                        .accessibilityLabel("新建对话")
+                    }
+                    Button {
+                        if canShowInlineHistory {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showHistoryPane.toggle()
+                            }
+                        } else {
+                            showHistory = true
+                        }
+                    } label: {
+                        Image(systemName: canShowInlineHistory ? "sidebar.left" : "clock.arrow.circlepath")
+                    }
+                    .accessibilityLabel(canShowInlineHistory ? "切换历史会话栏" : "历史记录")
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("AI 模型设置")
+                }
+            }
+        }
         }
         .background(Color(.systemGroupedBackground))
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            composerDock
-        }
         .navigationTitle("AI 教务助手")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if showsCloseButton {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !app.aiMessages.isEmpty {
-                    Button {
-                        startNewChat()
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
-                    .accessibilityLabel("新建对话")
-                }
-                Button {
-                    showHistory = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                }
-                .accessibilityLabel("历史记录")
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .accessibilityLabel("AI 模型设置")
-            }
-        }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, item in
             Task {
@@ -111,6 +123,122 @@ struct AIAssistantView: View {
             Button("知道了", role: .cancel) {}
         } message: {
             Text("可直接点击下方输入框右侧系统键盘的麦克风按钮进行语音听写。")
+        }
+    }
+
+    private var chatCanvas: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if app.aiMessages.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(app.aiMessages) { msg in
+                            messageRow(msg)
+                                .id(msg.id)
+                        }
+                    }
+                    Color.clear.frame(height: 8).id("bottom-anchor")
+                }
+                .adaptiveReadableWidth(780)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+            .onChange(of: app.aiMessages.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                }
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            composerDock
+        }
+    }
+
+    private var inlineHistoryPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("历史对话")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    startNewChat()
+                } label: {
+                    Label("新对话", systemImage: "plus")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Color(.secondarySystemGroupedBackground))
+
+            Divider()
+
+            if app.aiSessions.isEmpty {
+                ContentUnavailableView(
+                    "暂无历史记录",
+                    systemImage: "bubble.left.and.bubble.right",
+                    description: Text("已成功回复的对话会自动保存在本机")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(app.aiSessions) { session in
+                            let isCurrent = session.id == app.activeAISessionId
+                            Button {
+                                app.activeAISessionId = session.id
+                                app.aiMessages = session.messages
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(session.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        if isCurrent {
+                                            StatusPill(text: "当前", color: AppTheme.brand)
+                                        }
+                                    }
+                                    Text(session.preview)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(
+                                    isCurrent ? AppTheme.brand.opacity(0.14) : Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    app.aiSessions.removeAll { $0.id == session.id }
+                                    if app.activeAISessionId == session.id {
+                                        app.activeAISessionId = nil
+                                        app.aiMessages = []
+                                    }
+                                    app.persistAISessions()
+                                } label: {
+                                    Label("删除对话", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .overlay(alignment: .trailing) {
+            Divider()
         }
     }
 
@@ -159,7 +287,10 @@ struct AIAssistantView: View {
                 .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: isRegularWidth ? 3 : 2),
+                spacing: 12
+            ) {
                 ForEach(suggestions, id: \.title) { item in
                     Button {
                         handleSuggestion(item)
@@ -205,7 +336,7 @@ struct AIAssistantView: View {
     private func messageRow(_ msg: AIMessage) -> some View {
         if msg.role == "user" {
             HStack {
-                Spacer(minLength: 48)
+                Spacer(minLength: isRegularWidth ? 120 : 48)
                 VStack(alignment: .trailing, spacing: 8) {
                     if let img = messageImages[msg.id] {
                         Image(uiImage: img)
@@ -363,6 +494,7 @@ struct AIAssistantView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        .adaptiveReadableWidth(780)
         .background(.bar)
     }
 
@@ -622,6 +754,7 @@ struct AIHistorySheet: View {
                 Text("删除后无法恢复。")
             }
         }
+        .adaptiveSheetSizing(.form)
     }
 }
 
@@ -735,6 +868,7 @@ struct AISettingsSheet: View {
                 showCustomUrl = !app.aiSettings.isDeepSeekOfficial
             }
         }
+        .adaptiveSheetSizing(.form)
     }
 
     private func testConnection() async {

@@ -70,6 +70,8 @@ struct ProfileView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("学籍档案")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
@@ -80,6 +82,7 @@ struct ProfileView: View {
 
 struct ResourcesView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
     @State private var category = "全部"
 
@@ -134,27 +137,32 @@ struct ResourcesView: View {
                     ContentUnavailableView("未找到匹配资料", systemImage: "folder.badge.questionmark", description: Text("请尝试其他关键词或分类"))
                         .padding(.top, 24)
                 } else {
-                    ForEach(items) { item in
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(item.title).font(.subheadline.weight(.semibold))
-                                Text([item.category, item.date ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                HStack {
-                                    Button("查看学校原文") {
-                                        app.webTarget = WebContainerTarget(url: item.href, title: item.title)
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),
+                        spacing: 12
+                    ) {
+                        ForEach(items) { item in
+                            GlassCard(padding: 14, cornerRadius: 18) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(item.title).font(.subheadline.weight(.semibold))
+                                    Text([item.category, item.date ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    HStack {
+                                        Button("查看学校原文") {
+                                            app.webTarget = WebContainerTarget(url: item.href, title: item.title)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-                                if let attachments = item.attachments, !attachments.isEmpty {
-                                    ForEach(attachments, id: \.href) { file in
-                                        Button {
-                                            app.webTarget = WebContainerTarget(url: file.href, title: file.name)
-                                        } label: {
-                                            Label(file.name.ifEmpty("附件"), systemImage: "arrow.down.doc")
-                                                .font(.caption)
+                                    if let attachments = item.attachments, !attachments.isEmpty {
+                                        ForEach(attachments, id: \.href) { file in
+                                            Button {
+                                                app.webTarget = WebContainerTarget(url: file.href, title: file.name)
+                                            } label: {
+                                                Label(file.name.ifEmpty("附件"), systemImage: "arrow.down.doc")
+                                                    .font(.caption)
+                                            }
                                         }
                                     }
                                 }
@@ -174,7 +182,9 @@ struct ResourcesView: View {
                 }
                 .buttonStyle(.bordered)
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("资料查找")
@@ -195,6 +205,7 @@ struct ResourcesView: View {
 
 struct CampusServicesView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private let services: [(name: String, url: String, tag: String, desc: String, icon: String, tint: Color)] = [
         ("哈尔滨理工大学官网", "https://www.hrbust.edu.cn/", "学校官网", "学校门户、新闻动态与通知公告", "globe", .blue),
@@ -214,30 +225,37 @@ struct CampusServicesView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach(services, id: \.name) { site in
-                    Button {
-                        app.webTarget = WebContainerTarget(url: site.url, title: site.name)
-                    } label: {
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            HStack(spacing: 12) {
-                                IconTile(systemImage: site.icon, tint: site.tint, size: 42)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(site.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                        StatusPill(text: site.tag, color: site.tint)
+                LazyVGrid(
+                    columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),
+                    spacing: 12
+                ) {
+                    ForEach(services, id: \.name) { site in
+                        Button {
+                            app.webTarget = WebContainerTarget(url: site.url, title: site.name)
+                        } label: {
+                            GlassCard(padding: 14, cornerRadius: 18) {
+                                HStack(spacing: 12) {
+                                    IconTile(systemImage: site.icon, tint: site.tint, size: 42)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(site.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                            StatusPill(text: site.tag, color: site.tint)
+                                        }
+                                        Text(site.desc).font(.caption).foregroundStyle(.secondary)
+                                        Text(site.url).font(.caption2).foregroundStyle(site.tint).lineLimit(1)
                                     }
-                                    Text(site.desc).font(.caption).foregroundStyle(.secondary)
-                                    Text(site.url).font(.caption2).foregroundStyle(site.tint).lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
                                 }
-                                Spacer()
-                                Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("校园服务")
@@ -249,6 +267,7 @@ struct CampusServicesView: View {
 
 struct NativeEntriesView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         ScrollView {
@@ -279,30 +298,35 @@ struct NativeEntriesView: View {
                 }
                 .buttonStyle(.plain)
 
-                ForEach(PortalCatalog.nativeEntries) { entry in
-                    Button {
-                        app.webTarget = WebContainerTarget(
-                            url: app.resolvedBaseUrl() + PortalCatalog.nativeEntryPath(moduleId: entry.moduleId),
-                            title: entry.name
-                        )
-                    } label: {
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            HStack(spacing: 12) {
-                                IconTile(systemImage: entry.icon, tint: .indigo, size: 40)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                        StatusPill(text: "教务原站", color: .secondary)
+                LazyVGrid(
+                    columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),
+                    spacing: 12
+                ) {
+                    ForEach(PortalCatalog.nativeEntries) { entry in
+                        Button {
+                            app.webTarget = WebContainerTarget(
+                                url: app.resolvedBaseUrl() + PortalCatalog.nativeEntryPath(moduleId: entry.moduleId),
+                                title: entry.name
+                            )
+                        } label: {
+                            GlassCard(padding: 14, cornerRadius: 18) {
+                                HStack(spacing: 12) {
+                                    IconTile(systemImage: entry.icon, tint: .indigo, size: 40)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack {
+                                            Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                            StatusPill(text: "教务原站", color: .secondary)
+                                        }
+                                        Text(entry.description).font(.caption).foregroundStyle(.secondary)
+                                        Text(entry.note).font(.caption2).foregroundStyle(.tertiary)
                                     }
-                                    Text(entry.description).font(.caption).foregroundStyle(.secondary)
-                                    Text(entry.note).font(.caption2).foregroundStyle(.tertiary)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
                                 }
-                                Spacer()
-                                Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.tertiary)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
 
                 GlassCard(padding: 14) {
@@ -315,7 +339,9 @@ struct NativeEntriesView: View {
                     }
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教务原生功能")
@@ -444,6 +470,7 @@ struct FeedbackView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("意见反馈")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -534,6 +561,8 @@ struct LicensesView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("开源清单与许可声明")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -550,48 +579,73 @@ struct GuideOverlay: View {
         ("查看考试安排", "学业页顶部切换「考试日程」，查看倒计时与历史考试。", .academic),
         ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
         ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
-        ("AI 教务助手", "点击底栏最左侧「AI」即可随时打开助手查课、查成绩。", .dashboard),
+        ("AI 教务助手", "点击导航栏或侧边栏「AI」即可随时打开助手查课、查成绩。", .dashboard),
         ("数据与隐私", "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
     ]
 
     var body: some View {
         let index = min(max(0, app.guideStep), pages.count - 1)
         let current = pages[index]
-        VStack {
-            Spacer()
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(current.0).font(.title3.bold())
-                    Spacer()
-                    StatusPill(text: "\(index + 1)/\(pages.count)", color: AppTheme.brand)
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let leadingInset = max(geo.safeAreaInsets.leading, reserved.leadingOcclusionInset)
+            let trailingInset = max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset)
+            let bottomInset = max(geo.safeAreaInsets.bottom, reserved.bottomOcclusionInset)
+            let verticalFoldShift: CGFloat = {
+                if case .vertical(let rect) = reserved.division {
+                    return rect.maxX
                 }
-                Text(current.1)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                return 0
+            }()
+
+            VStack {
+                Spacer()
                 HStack {
-                    if index > 0 {
-                        Button("上一步") {
-                            app.guideStep = max(0, index - 1)
-                            app.selectedTab = pages[app.guideStep].2
+                    if verticalFoldShift > 0 {
+                        Spacer(minLength: verticalFoldShift + 12)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text(current.0).font(.title3.bold())
+                            Spacer()
+                            StatusPill(text: "\(index + 1)/\(pages.count)", color: AppTheme.brand)
+                        }
+                        Text(current.1)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            if index > 0 {
+                                Button("上一步") {
+                                    app.guideStep = max(0, index - 1)
+                                    app.selectedTab = pages[app.guideStep].2
+                                }
+                            }
+                            Spacer()
+                            Button(index >= pages.count - 1 ? "结束导览" : "下一步") {
+                                if index >= pages.count - 1 {
+                                    app.showGuide = false
+                                    PreferenceStore.set(true, key: "guide_done")
+                                } else {
+                                    app.guideStep = index + 1
+                                    app.selectedTab = pages[app.guideStep].2
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
                         }
                     }
-                    Spacer()
-                    Button(index >= pages.count - 1 ? "结束导览" : "下一步") {
-                        if index >= pages.count - 1 {
-                            app.showGuide = false
-                            PreferenceStore.set(true, key: "guide_done")
-                        } else {
-                            app.guideStep = index + 1
-                            app.selectedTab = pages[app.guideStep].2
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                    .padding(18)
+                    .frame(maxWidth: 460)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    Spacer(minLength: 0)
                 }
+                .padding(.leading, 16 + leadingInset)
+                .padding(.trailing, 16 + trailingInset)
+                .padding(.bottom, 16 + bottomInset)
             }
-            .padding(18)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.black.opacity(0.28).ignoresSafeArea())
         .onAppear {

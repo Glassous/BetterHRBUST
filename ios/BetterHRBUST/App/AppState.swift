@@ -14,6 +14,10 @@ final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .dashboard
     @Published var lastNonAITab: AppTab = .dashboard
     @Published var showAIAssistant = false
+    @Published var pendingOpenAI = false
+    @Published var tabBarPlacement: TabBarPlacement? = nil
+    @Published var isRegularWidth = false
+    @Published var tabPaths: [AppTab: [SecondaryPage]] = [:]
     @Published var academicSegment = 0
     @Published var academicInitializedForStudent = ""
     @Published var secondaryStack: [SecondaryPage] = []
@@ -417,7 +421,10 @@ final class AppState: ObservableObject {
         showSessionBanner = false
         selectedTab = .dashboard
         lastNonAITab = .dashboard
+        showAIAssistant = false
+        pendingOpenAI = false
         secondaryStack.removeAll()
+        tabPaths.removeAll()
         PreferenceStore.set(false, key: "logged_in")
         PreferenceStore.set(false, key: "demo_mode")
         persistPreferences()
@@ -661,6 +668,27 @@ final class AppState: ObservableObject {
         }
     }
 
+    var activeSidebarSecondaryPage: SecondaryPage? {
+        tabPaths[selectedTab]?.last
+    }
+
+    func selectTab(_ tab: AppTab) {
+        guard isLoggedIn else { return }
+        if tab == .ai {
+            requestAIAssistant()
+            return
+        }
+        selectedTab = tab
+        lastNonAITab = tab
+        tabPaths[tab] = []
+        showAIAssistant = false
+    }
+
+    func requestAIAssistant() {
+        guard isLoggedIn else { return }
+        pendingOpenAI = true
+    }
+
     func openTimetable(week: Int? = nil, day: Int? = nil, message: String = "") {
         if let week { selectedWeek = week }
         if let day { selectedDay = day }
@@ -669,12 +697,52 @@ final class AppState: ObservableObject {
         }
         selectedTab = .timetable
         lastNonAITab = .timetable
+        tabPaths[.timetable] = []
         showAIAssistant = false
+    }
+
+    func tabPathBinding(for tab: AppTab) -> Binding<[SecondaryPage]> {
+        Binding(
+            get: { self.tabPaths[tab] ?? [] },
+            set: { self.tabPaths[tab] = $0 }
+        )
+    }
+
+    func openSidebarSecondary(_ page: SecondaryPage) {
+        if page == .aiAssistant {
+            requestAIAssistant()
+            return
+        }
+        let target: AppTab = selectedTab == .ai
+            ? (lastNonAITab == .ai ? .dashboard : lastNonAITab)
+            : selectedTab
+        secondaryStack.removeAll()
+        selectedTab = target
+        lastNonAITab = target
+        tabPaths[target] = [page]
     }
 
     func openSecondary(_ page: SecondaryPage) {
         if page == .aiAssistant {
-            showAIAssistant = true
+            requestAIAssistant()
+            return
+        }
+        if isRegularWidth {
+            secondaryStack.removeAll()
+            let target: AppTab = selectedTab == .ai
+                ? (lastNonAITab == .ai ? .dashboard : lastNonAITab)
+                : selectedTab
+            selectedTab = target
+            lastNonAITab = target
+            if page.isSidebarPage {
+                tabPaths[target] = [page]
+            } else {
+                var path = tabPaths[target] ?? []
+                if path.last != page {
+                    path.append(page)
+                    tabPaths[target] = path
+                }
+            }
             return
         }
         secondaryStack = [page]
@@ -682,7 +750,13 @@ final class AppState: ObservableObject {
 
     func pushSecondary(_ page: SecondaryPage) {
         if page == .aiAssistant {
-            showAIAssistant = true
+            requestAIAssistant()
+            return
+        }
+        if isRegularWidth && secondaryStack.isEmpty {
+            var path = tabPaths[selectedTab] ?? []
+            path.append(page)
+            tabPaths[selectedTab] = path
             return
         }
         secondaryStack.append(page)

@@ -1,40 +1,99 @@
 import SwiftUI
+import UIKit
 
 struct MainShellView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isRegularWidth: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    private var isPadDevice: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
+
+    /// Selection binding that always keeps only the 5 core tabs in `TabView`.
+    /// Tapping an already-selected primary tab pops any secondary page back to that tab's root view.
+    private var tabSelectionBinding: Binding<AppTab> {
+        Binding(
+            get: { app.selectedTab },
+            set: { newTab in
+                if newTab == .ai && !isRegularWidth {
+                    app.showAIAssistant = true
+                    return
+                }
+                if newTab == app.selectedTab {
+                    app.tabPaths[newTab] = []
+                } else {
+                    app.selectedTab = newTab
+                    if newTab != .ai {
+                        app.lastNonAITab = newTab
+                    }
+                    app.tabPaths[newTab] = []
+                }
+            }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $app.selectedTab) {
-            Tab(AppTab.ai.title, systemImage: AppTab.ai.icon, value: AppTab.ai) {
-                Color.clear
-                    .accessibilityIdentifier("ai-entry")
-            }
-            Tab(AppTab.dashboard.title, systemImage: AppTab.dashboard.icon, value: AppTab.dashboard) {
-                NavigationStack { DashboardView() }
-            }
-            Tab(AppTab.timetable.title, systemImage: AppTab.timetable.icon, value: AppTab.timetable) {
-                NavigationStack { TimetableView() }
-            }
-            Tab(AppTab.academic.title, systemImage: AppTab.academic.icon, value: AppTab.academic) {
-                NavigationStack { AcademicHubView() }
-            }
-            Tab(AppTab.mine.title, systemImage: AppTab.mine.icon, value: AppTab.mine) {
-                NavigationStack { MineView() }
-            }
-        }
-        .onChange(of: app.selectedTab) { _, newValue in
-            if newValue == .ai {
-                let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-                app.selectedTab = target
-                app.showAIAssistant = true
+        Group {
+            if isPadDevice {
+                padTabView
             } else {
-                app.lastNonAITab = newValue
+                phoneTabView
             }
         }
-        .fullScreenCover(isPresented: $app.showAIAssistant) {
+        .onAppear {
+            app.isRegularWidth = isRegularWidth
+        }
+        .onChange(of: horizontalSizeClass) { _, newSizeClass in
+            app.isRegularWidth = (newSizeClass == .regular)
+            if newSizeClass == .regular {
+                if app.showAIAssistant {
+                    app.showAIAssistant = false
+                    app.selectedTab = .ai
+                }
+            } else {
+                if app.selectedTab == .ai {
+                    let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
+                    app.selectedTab = target
+                    app.showAIAssistant = true
+                } else if let pushed = app.tabPaths[app.selectedTab], !pushed.isEmpty {
+                    app.tabPaths[app.selectedTab] = []
+                    if app.secondaryStack.isEmpty {
+                        app.secondaryStack = pushed
+                    }
+                }
+            }
+        }
+        .onChange(of: app.pendingOpenAI) { _, pending in
+            guard pending else { return }
+            app.pendingOpenAI = false
+            if isRegularWidth {
+                app.showAIAssistant = false
+                app.selectedTab = .ai
+                app.tabPaths[.ai] = []
+            } else {
+                app.showAIAssistant = true
+            }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { !isRegularWidth && app.showAIAssistant },
+            set: { if !$0 { app.showAIAssistant = false } }
+        )) {
             NavigationStack {
                 AIAssistantView(showsCloseButton: true)
             }
+        }
+        .sheet(isPresented: Binding(
+            get: { isRegularWidth && app.showAIAssistant },
+            set: { if !$0 { app.showAIAssistant = false } }
+        )) {
+            NavigationStack {
+                AIAssistantView(showsCloseButton: true)
+            }
+            .adaptiveSheetSizing(.page)
         }
         .sheet(isPresented: Binding(
             get: { !app.secondaryStack.isEmpty },
@@ -57,6 +116,7 @@ struct MainShellView: View {
                             SecondaryHostView(page: nextPage)
                         }
                 }
+                .adaptiveSheetSizing(.page)
             }
         }
         .sheet(item: $app.webTarget) { target in
@@ -72,6 +132,153 @@ struct MainShellView: View {
                     }
                 }
             }
+            .adaptiveSheetSizing(.page)
+        }
+    }
+
+    private var phoneTabView: some View {
+        TabView(selection: tabSelectionBinding) {
+            aiTab
+            dashboardTab
+            timetableTab
+            academicTab
+            mineTab
+        }
+    }
+
+    /// Registers strictly the 5 primary tabs so iPadOS's collapsed floating top tab bar
+    /// can never promote a 6th tab button when the sidebar collapses.
+    /// Secondary destinations live exclusively inside `.tabViewSidebarFooter`, which only renders
+    /// when the iPad sidebar is expanded.
+    private var padTabView: some View {
+        TabView(selection: tabSelectionBinding) {
+            aiTab
+            dashboardTab
+            timetableTab
+            academicTab
+            mineTab
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarFooter {
+            sidebarSecondarySections
+        }
+    }
+
+    private var sidebarSecondarySections: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Divider()
+                .padding(.vertical, 2)
+
+            sidebarSection(title: "教务查询", pages: SecondaryPage.sidebarAcademicPages)
+            sidebarSection(title: "校园与服务", pages: SecondaryPage.sidebarCampusPages)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+    }
+
+    private func sidebarSection(title: String, pages: [SecondaryPage]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 4)
+
+            ForEach(pages) { page in
+                let isSelected = app.activeSidebarSecondaryPage == page
+                Button {
+                    app.openSidebarSecondary(page)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: page.sidebarIcon)
+                            .font(.subheadline.weight(.medium))
+                            .frame(width: 22, alignment: .center)
+                            .foregroundStyle(isSelected ? AppTheme.brand : .secondary)
+                        Text(page.sidebarTitle)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? AppTheme.brand : .primary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        isSelected ? AppTheme.brand.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(page.sidebarTitle)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+    }
+
+    @MainActor
+    private var aiTab: some TabContent<AppTab> {
+        Tab(AppTab.ai.title, systemImage: AppTab.ai.icon, value: AppTab.ai) {
+            NavigationStack(path: app.tabPathBinding(for: .ai)) {
+                AIAssistantView(showsCloseButton: false)
+                    .navigationDestination(for: SecondaryPage.self) { nextPage in
+                        SecondaryHostView(page: nextPage)
+                    }
+            }
+            .modifier(TabBarPlacementReporter())
+            .accessibilityIdentifier("ai-entry")
+        }
+    }
+
+    @MainActor
+    private var dashboardTab: some TabContent<AppTab> {
+        Tab(AppTab.dashboard.title, systemImage: AppTab.dashboard.icon, value: AppTab.dashboard) {
+            NavigationStack(path: app.tabPathBinding(for: .dashboard)) {
+                DashboardView()
+                    .navigationDestination(for: SecondaryPage.self) { nextPage in
+                        SecondaryHostView(page: nextPage)
+                    }
+            }
+            .modifier(TabBarPlacementReporter())
+        }
+    }
+
+    @MainActor
+    private var timetableTab: some TabContent<AppTab> {
+        Tab(AppTab.timetable.title, systemImage: AppTab.timetable.icon, value: AppTab.timetable) {
+            NavigationStack(path: app.tabPathBinding(for: .timetable)) {
+                TimetableView()
+                    .navigationDestination(for: SecondaryPage.self) { nextPage in
+                        SecondaryHostView(page: nextPage)
+                    }
+            }
+            .modifier(TabBarPlacementReporter())
+        }
+    }
+
+    @MainActor
+    private var academicTab: some TabContent<AppTab> {
+        Tab(AppTab.academic.title, systemImage: AppTab.academic.icon, value: AppTab.academic) {
+            NavigationStack(path: app.tabPathBinding(for: .academic)) {
+                AcademicHubView()
+                    .navigationDestination(for: SecondaryPage.self) { nextPage in
+                        SecondaryHostView(page: nextPage)
+                    }
+            }
+            .modifier(TabBarPlacementReporter())
+        }
+    }
+
+    @MainActor
+    private var mineTab: some TabContent<AppTab> {
+        Tab(AppTab.mine.title, systemImage: AppTab.mine.icon, value: AppTab.mine) {
+            NavigationStack(path: app.tabPathBinding(for: .mine)) {
+                MineView()
+                    .navigationDestination(for: SecondaryPage.self) { nextPage in
+                        SecondaryHostView(page: nextPage)
+                    }
+            }
+            .modifier(TabBarPlacementReporter())
         }
     }
 }

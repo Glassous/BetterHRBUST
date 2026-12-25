@@ -10,6 +10,7 @@ struct ScenicLandscapeView: View {
     var vacation: VacationKind? = nil
     var isDark: Bool = false
     var mascotBottomPadding: CGFloat = 152
+    var mascotTrailingPadding: CGFloat = 18
 
     private enum Season { case spring, summer, autumn, winter }
 
@@ -282,7 +283,7 @@ struct ScenicLandscapeView: View {
                     .scaledToFit()
                     .frame(height: 112)
                     .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
-                    .padding(.trailing, 18)
+                    .padding(.trailing, mascotTrailingPadding)
                     .padding(.bottom, mascotBottomPadding)
                     .allowsHitTesting(false)
             }

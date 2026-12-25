@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ProgramView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var expandedIds: Set<String> = []
 
     private var passedKeys: Set<String> {
@@ -47,32 +48,44 @@ struct ProgramView: View {
                         .font(.headline)
                         .padding(.horizontal, 4)
 
-                    ForEach(app.curriculum.groups) { group in
-                        groupCard(group)
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 340, spacing: 12),
+                        spacing: 12
+                    ) {
+                        ForEach(app.curriculum.groups) { group in
+                            groupCard(group)
+                        }
                     }
 
                     if !extraCategories.isEmpty {
                         Text("方案外学分")
                             .font(.headline)
                             .padding(.horizontal, 4)
-                        ForEach(extraCategories) { cat in
-                            GlassCard(padding: 14, cornerRadius: 18) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(cat.name).font(.subheadline.weight(.semibold))
-                                        Text(cat.property.ifEmpty("任选")).font(.caption).foregroundStyle(.secondary)
+                        LazyVGrid(
+                            columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 300, spacing: 12),
+                            spacing: 10
+                        ) {
+                            ForEach(extraCategories) { cat in
+                                GlassCard(padding: 14, cornerRadius: 18) {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(cat.name).font(.subheadline.weight(.semibold))
+                                            Text(cat.property.ifEmpty("任选")).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text("\(formatCleanNumber(cat.earned)) 学分")
+                                            .font(.headline)
+                                            .foregroundStyle(AppTheme.brand)
                                     }
-                                    Spacer()
-                                    Text("\(formatCleanNumber(cat.earned)) 学分")
-                                        .font(.headline)
-                                        .foregroundStyle(AppTheme.brand)
                                 }
                             }
                         }
                     }
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("培养方案")
@@ -198,6 +211,7 @@ struct ProgramView: View {
 
 struct ClassroomsView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var area = "1"
     @State private var building = "x5"
@@ -245,28 +259,49 @@ struct ClassroomsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                filterCard
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 820) || reserved.hasActiveDivision
 
-                if !app.classroomRooms.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            StatusPill(text: currentBuildingName, color: AppTheme.brand)
-                            StatusPill(text: "第 \(week) 周", color: .teal)
-                            StatusPill(text: TimetableLogic.dayNames[max(0, min(6, (Int(day) ?? 1) - 1))], color: .indigo)
-                            Text("共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 可自习 \(studyableCount)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+            Group {
+                if useSplit {
+                    AdaptiveSplitArrangement(
+                        spacing: 16,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1040 ? 400 : 350,
+                        secondaryLeadingWhenSideBySide: true
+                    ) {
+                        ScrollView {
+                            matrixCard(showPeriodNumbers: true)
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
+                        }
+                    } secondary: {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                filterCard
+                                summaryBar
+                                freeSlotsCard
+                            }
+                            .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
-                    .padding(.horizontal, 2)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            filterCard
+                            summaryBar
+                            matrixCard(showPeriodNumbers: horizontalSizeClass == .regular)
+                            freeSlotsCard
+                        }
+                        .adaptiveReadableWidth(960)
+                        .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
+                    }
                 }
-
-                matrixCard
-                freeSlotsCard
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("自习空教室")
@@ -277,6 +312,23 @@ struct ClassroomsView: View {
             week = "\(app.currentWeek)"
             day = "\(TimetableLogic.todayDayOfWeek())"
             await query()
+        }
+    }
+
+    @ViewBuilder
+    private var summaryBar: some View {
+        if !app.classroomRooms.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    StatusPill(text: currentBuildingName, color: AppTheme.brand)
+                    StatusPill(text: "第 \(week) 周", color: .teal)
+                    StatusPill(text: TimetableLogic.dayNames[max(0, min(6, (Int(day) ?? 1) - 1))], color: .indigo)
+                    Text("共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 可自习 \(studyableCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 2)
         }
     }
 
@@ -348,7 +400,7 @@ struct ClassroomsView: View {
         }
     }
 
-    private var matrixCard: some View {
+    private func matrixCard(showPeriodNumbers: Bool) -> some View {
         let d = Int(day) ?? 1
         return GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
@@ -392,17 +444,26 @@ struct ClassroomsView: View {
                                         default: return AppTheme.emerald.opacity(0.32)
                                         }
                                     }()
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(color)
-                                        .frame(height: 16)
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .fill(color)
+                                            .frame(height: showPeriodNumbers ? 22 : 16)
+                                        if showPeriodNumbers {
+                                            Text("\(period)")
+                                                .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                                                .foregroundStyle(kind == nil ? Color.primary.opacity(0.7) : Color.white)
+                                        }
+                                    }
                                 }
                             }
-                            HStack {
-                                Text("第1节").font(.system(size: 9)).foregroundStyle(.tertiary)
-                                Spacer()
-                                Text("第6节").font(.system(size: 9)).foregroundStyle(.tertiary)
-                                Spacer()
-                                Text("第12节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                            if !showPeriodNumbers {
+                                HStack {
+                                    Text("第1节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    Spacer()
+                                    Text("第6节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    Spacer()
+                                    Text("第12节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                }
                             }
                         }
                         .padding(10)
@@ -433,17 +494,16 @@ struct ClassroomsView: View {
                 .padding(.vertical, 8)
                 .background(Color(.tertiarySystemFill), in: Capsule())
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
-                        ForEach([1, 2, 3], id: \.self) { span in
-                            Button("连续≥\(span)节") { minSpan = span }
-                                .buttonStyle(.bordered)
-                                .tint(minSpan == span ? AppTheme.brand : .secondary)
-                                .controlSize(.mini)
+                        classroomSpanButtons
+                        classroomOnlyFreeToggle
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            classroomSpanButtons
                         }
-                        Toggle("只看有空档", isOn: $onlyFree)
-                            .toggleStyle(.button)
-                            .controlSize(.mini)
+                        classroomOnlyFreeToggle
                     }
                 }
 
@@ -485,6 +545,23 @@ struct ClassroomsView: View {
         }
     }
 
+    private var classroomSpanButtons: some View {
+        ForEach([1, 2, 3], id: \.self) { span in
+            Button("连续≥\(span)节") { minSpan = span }
+                .buttonStyle(.bordered)
+                .tint(minSpan == span ? AppTheme.brand : .secondary)
+                .controlSize(.mini)
+                .fixedSize()
+        }
+    }
+
+    private var classroomOnlyFreeToggle: some View {
+        Toggle("只看有空档", isOn: $onlyFree)
+            .toggleStyle(.button)
+            .controlSize(.mini)
+            .fixedSize()
+    }
+
     private func query() async {
         loading = true
         defer { loading = false }
@@ -496,6 +573,7 @@ struct ClassroomsView: View {
 
 struct CoursesView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
     @State private var filter = "全部"
 
@@ -602,43 +680,50 @@ struct CoursesView: View {
                     ContentUnavailableView("未找到匹配的课程", systemImage: "book.closed")
                         .padding(.top, 36)
                 } else {
-                    ForEach(items) { course in
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(course.code.ifEmpty("暂无课号"))
-                                        .font(.caption2.monospaced())
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),
+                        spacing: 12
+                    ) {
+                        ForEach(items) { course in
+                            GlassCard(padding: 14, cornerRadius: 18) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(course.code.ifEmpty("暂无课号"))
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        if course.isCurrent {
+                                            StatusPill(text: "本学期", color: AppTheme.brand)
+                                        } else if let passed = course.passed {
+                                            StatusPill(text: passed ? "已通过" : "未通过", color: passed ? AppTheme.emerald : .red)
+                                        }
+                                        StatusPill(text: course.property.ifEmpty("其他"), color: .secondary)
+                                    }
+                                    Text(course.name).font(.headline)
+                                    Text("\(course.semester) · \(formatCleanNumber(course.credit)) 学分")
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    Spacer()
-                                    if course.isCurrent {
-                                        StatusPill(text: "本学期", color: AppTheme.brand)
-                                    } else if let passed = course.passed {
-                                        StatusPill(text: passed ? "已通过" : "未通过", color: passed ? AppTheme.emerald : .red)
+                                    if course.isCurrent && (!course.teacher.isEmpty || !course.timeAndPlace.isEmpty) {
+                                        Divider()
+                                        if !course.teacher.isEmpty {
+                                            Text("任课教师：\(course.teacher)").font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        if !course.timeAndPlace.isEmpty {
+                                            Text(course.timeAndPlace).font(.caption2).foregroundStyle(.tertiary)
+                                        }
+                                    } else if !course.score.isEmpty {
+                                        Divider()
+                                        Text("总评：\(course.score)").font(.caption.weight(.semibold))
                                     }
-                                    StatusPill(text: course.property.ifEmpty("其他"), color: .secondary)
-                                }
-                                Text(course.name).font(.headline)
-                                Text("\(course.semester) · \(formatCleanNumber(course.credit)) 学分")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                if course.isCurrent && (!course.teacher.isEmpty || !course.timeAndPlace.isEmpty) {
-                                    Divider()
-                                    if !course.teacher.isEmpty {
-                                        Text("任课教师：\(course.teacher)").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    if !course.timeAndPlace.isEmpty {
-                                        Text(course.timeAndPlace).font(.caption2).foregroundStyle(.tertiary)
-                                    }
-                                } else if !course.score.isEmpty {
-                                    Divider()
-                                    Text("总评：\(course.score)").font(.caption.weight(.semibold))
                                 }
                             }
                         }
                     }
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("我的课程名录")
@@ -651,99 +736,50 @@ struct CoursesView: View {
 
 struct CourseLibraryView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
     @State private var fieldIndex = 0 // 0=name, 1=code
     @State private var loading = false
     @State private var selectedItem: CourseSearchItem?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                GlassCard(padding: 16) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("课程库检索").font(.headline)
-                        Text("查询全校开设课程：课程号、课程名、学分、学时与开课院系。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Picker("查询方式", selection: $fieldIndex) {
-                            Text("按课程名").tag(0)
-                            Text("按课程号").tag(1)
-                        }
-                        .pickerStyle(.segmented)
-                        TextField(fieldIndex == 1 ? "输入课程号，例如 A08" : "输入课程名，例如 高等数学", text: $query)
-                            .padding(10)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .submitLabel(.search)
-                            .onSubmit { Task { await doSearch() } }
-                        Button {
-                            Task { await doSearch() }
-                        } label: {
-                            HStack {
-                                if loading { ProgressView().tint(.white).controlSize(.small) }
-                                Text("查询").frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 820) || reserved.hasActiveDivision
 
-                        HStack {
-                            Text("结果来自教务课程库").font(.caption2).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("教务原站") {
-                                app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: "全校开课查询")
-                            }
-                            .font(.caption.weight(.semibold))
+            Group {
+                if useSplit {
+                    AdaptiveSplitArrangement(
+                        spacing: 16,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1040 ? 380 : 340,
+                        secondaryLeadingWhenSideBySide: true
+                    ) {
+                        ScrollView {
+                            libraryResultsCard
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
+                        }
+                    } secondary: {
+                        ScrollView {
+                            librarySearchCard
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
-                }
-
-                GlassCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("检索结果").font(.headline)
-                            Spacer()
-                            Text("共 \(app.courseLibrary.count) 门课程")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            librarySearchCard
+                            libraryResultsCard
                         }
-                        if app.courseLibrary.isEmpty {
-                            Text("没有匹配的课程，试试更短的关键词。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(app.courseLibrary) { item in
-                                Button {
-                                    selectedItem = item
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                Text(item.courseId)
-                                                    .font(.caption2.monospaced())
-                                                    .foregroundStyle(AppTheme.brand)
-                                                Text(item.courseName)
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(1)
-                                            }
-                                            Text([item.credit.isEmpty ? "" : "\(item.credit) 学分", item.hours.isEmpty ? "" : "\(item.hours) 学时", item.college].filter { !$0.isEmpty }.joined(separator: " · "))
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                                    }
-                                    .padding(.vertical, 4)
-                                }
-                                .buttonStyle(.plain)
-                                if item.id != app.courseLibrary.last?.id { Divider() }
-                            }
-                        }
+                        .adaptiveReadableWidth(920)
+                        .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                     }
                 }
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("课程库检索")
@@ -772,6 +808,95 @@ struct CourseLibraryView: View {
                 .navigationBarTitleDisplayMode(.inline)
             }
             .presentationDetents([.medium])
+            .adaptiveSheetSizing(.form)
+        }
+    }
+
+    private var librarySearchCard: some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("课程库检索").font(.headline)
+                Text("查询全校开设课程：课程号、课程名、学分、学时与开课院系。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Picker("查询方式", selection: $fieldIndex) {
+                    Text("按课程名").tag(0)
+                    Text("按课程号").tag(1)
+                }
+                .pickerStyle(.segmented)
+                TextField(fieldIndex == 1 ? "输入课程号，例如 A08" : "输入课程名，例如 高等数学", text: $query)
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .submitLabel(.search)
+                    .onSubmit { Task { await doSearch() } }
+                Button {
+                    Task { await doSearch() }
+                } label: {
+                    HStack {
+                        if loading { ProgressView().tint(.white).controlSize(.small) }
+                        Text("查询").frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+
+                HStack {
+                    Text("结果来自教务课程库").font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("教务原站") {
+                        app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: "全校开课查询")
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    private var libraryResultsCard: some View {
+        GlassCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("检索结果").font(.headline)
+                    Spacer()
+                    Text("共 \(app.courseLibrary.count) 门课程")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if app.courseLibrary.isEmpty {
+                    Text("没有匹配的课程，试试更短的关键词。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(app.courseLibrary) { item in
+                        Button {
+                            selectedItem = item
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(item.courseId)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(AppTheme.brand)
+                                        Text(item.courseName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                    }
+                                    Text([item.credit.isEmpty ? "" : "\(item.credit) 学分", item.hours.isEmpty ? "" : "\(item.hours) 学时", item.college].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                        if item.id != app.courseLibrary.last?.id { Divider() }
+                    }
+                }
+            }
         }
     }
 
@@ -786,6 +911,7 @@ struct CourseLibraryView: View {
 
 struct EvaluationView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedIds: Set<String> = []
     @State private var defaultLevel = "非常满意"
     @State private var commentText = "老师授课认真负责，课程内容充实。"
@@ -797,106 +923,47 @@ struct EvaluationView: View {
     private let levels = ["非常满意", "满意", "基本满意", "不满意"]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                GlassCard(padding: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("自动获取本学期评教任务，统一选择默认评价等级与评语后批量提交。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
-                            Button {
-                                Task {
-                                    loading = true
-                                    await app.loadEvaluations()
-                                    loading = false
-                                }
-                            } label: {
-                                Label("刷新列表", systemImage: "arrow.clockwise")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 820) || reserved.hasActiveDivision
 
-                            Button {
-                                let pending = app.evaluations.filter { !$0.completed }.map(\.id)
-                                selectedIds = Set(pending)
-                                statusMessage = "已全选 \(pending.count) 门待评课程"
-                            } label: {
-                                Text("全选待评")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+            Group {
+                if useSplit {
+                    AdaptiveSplitArrangement(
+                        spacing: 16,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1040 ? 390 : 340,
+                        secondaryLeadingWhenSideBySide: true
+                    ) {
+                        ScrollView {
+                            evaluationTasksColumn
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
-
-                        Button {
-                            confirm = true
-                        } label: {
-                            Text("一键评教（\(selectedIds.isEmpty ? app.evaluations.filter { !$0.completed }.count : selectedIds.count) 门）")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .disabled(app.evaluations.allSatisfy(\.completed))
-
-                        if loading { ProgressView() }
-                        if !statusMessage.isEmpty {
-                            Text(statusMessage).font(.caption).foregroundStyle(AppTheme.emerald)
+                    } secondary: {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                evaluationActionsCard
+                                evaluationConfigCard
+                            }
+                            .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
-                }
-
-                GlassCard(padding: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("统一评价配置").font(.headline)
-                        Picker("默认评分", selection: $defaultLevel) {
-                            ForEach(levels, id: \.self) { Text($0).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        TextField("评语内容", text: $commentText, axis: .vertical)
-                            .lineLimit(2...4)
-                            .padding(10)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                }
-
-                if app.evaluations.isEmpty {
-                    ContentUnavailableView("暂无评教任务", systemImage: "checklist", description: Text("学校当前未返回评价记录，请确认评价是否开放"))
-                        .padding(.top, 20)
                 } else {
-                    ForEach(app.evaluations) { task in
-                        let checked = selectedIds.contains(task.id)
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            HStack(spacing: 12) {
-                                Button {
-                                    if task.completed { return }
-                                    if checked { selectedIds.remove(task.id) }
-                                    else { selectedIds.insert(task.id) }
-                                } label: {
-                                    Image(systemName: task.completed ? "checkmark.circle.fill" : (checked ? "checkmark.square.fill" : "square"))
-                                        .font(.title3)
-                                        .foregroundStyle(task.completed ? AppTheme.emerald : (checked ? AppTheme.brand : .secondary))
-                                }
-                                .buttonStyle(.plain)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(task.courseName).font(.subheadline.weight(.semibold))
-                                    Text("\(task.teacher) · \(task.status)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if task.completed {
-                                    Button("查看结果") {
-                                        resultTask = task
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                }
-                            }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            evaluationActionsCard
+                            evaluationConfigCard
+                            evaluationTasksColumn
                         }
+                        .adaptiveReadableWidth(920)
+                        .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                     }
                 }
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教学评价助手")
@@ -929,6 +996,113 @@ struct EvaluationView: View {
                 .navigationBarTitleDisplayMode(.inline)
             }
             .presentationDetents([.medium])
+            .adaptiveSheetSizing(.form)
+        }
+    }
+
+    private var evaluationActionsCard: some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("自动获取本学期评教任务，统一选择默认评价等级与评语后批量提交。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button {
+                        Task {
+                            loading = true
+                            await app.loadEvaluations()
+                            loading = false
+                        }
+                    } label: {
+                        Label("刷新列表", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button {
+                        let pending = app.evaluations.filter { !$0.completed }.map(\.id)
+                        selectedIds = Set(pending)
+                        statusMessage = "已全选 \(pending.count) 门待评课程"
+                    } label: {
+                        Text("全选待评")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                Button {
+                    confirm = true
+                } label: {
+                    Text("一键评教（\(selectedIds.isEmpty ? app.evaluations.filter { !$0.completed }.count : selectedIds.count) 门）")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(app.evaluations.allSatisfy(\.completed))
+
+                if loading { ProgressView() }
+                if !statusMessage.isEmpty {
+                    Text(statusMessage).font(.caption).foregroundStyle(AppTheme.emerald)
+                }
+            }
+        }
+    }
+
+    private var evaluationConfigCard: some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("统一评价配置").font(.headline)
+                Picker("默认评分", selection: $defaultLevel) {
+                    ForEach(levels, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                TextField("评语内容", text: $commentText, axis: .vertical)
+                    .lineLimit(2...4)
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var evaluationTasksColumn: some View {
+        if app.evaluations.isEmpty {
+            ContentUnavailableView("暂无评教任务", systemImage: "checklist", description: Text("学校当前未返回评价记录，请确认评价是否开放"))
+                .padding(.top, 20)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(app.evaluations) { task in
+                    let checked = selectedIds.contains(task.id)
+                    GlassCard(padding: 14, cornerRadius: 18) {
+                        HStack(spacing: 12) {
+                            Button {
+                                if task.completed { return }
+                                if checked { selectedIds.remove(task.id) }
+                                else { selectedIds.insert(task.id) }
+                            } label: {
+                                Image(systemName: task.completed ? "checkmark.circle.fill" : (checked ? "checkmark.square.fill" : "square"))
+                                    .font(.title3)
+                                    .foregroundStyle(task.completed ? AppTheme.emerald : (checked ? AppTheme.brand : .secondary))
+                            }
+                            .buttonStyle(.plain)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.courseName).font(.subheadline.weight(.semibold))
+                                Text("\(task.teacher) · \(task.status)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if task.completed {
+                                Button("查看结果") {
+                                    resultTask = task
+                                }
+                                .font(.caption.weight(.semibold))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -937,6 +1111,7 @@ struct EvaluationView: View {
 
 struct TeachingProcessView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showPicker = false
     @State private var showAllClasses = false
     @State private var showLegend = false
@@ -964,121 +1139,58 @@ struct TeachingProcessView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 820) || reserved.hasActiveDivision
+
+            Group {
                 if let file = app.teachingProcess, let semester {
-                    // Semester header card
-                    GlassCard(padding: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("本科教学进程").font(.headline)
-                            Text("\(semester.label) · \(semester.weeks.count) 周 · \(semester.campuses.count) 校区 / \(allClasses.count) 个班")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("原站更新日期：\(file.sourceUpdatedAt)")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-
-                    // Hero stage card
-                    if let klass = resolvedClass {
-                        let cells = TeachingProcessDecoder.decodePattern(file.patterns[safe: klass.patternIndex] ?? "")
-                        let currentLabel = cells.indices.contains(app.currentWeek - 1) ? TeachingProcessDecoder.label(for: cells[app.currentWeek - 1]) : "常规教学"
-                        let currentWeekInfo = semester.weeks.first { $0.w == app.currentWeek }
-
-                        TintedCard(tint: AppTheme.brand, padding: 16) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(klass.name).font(.title3.bold())
-                                        Text("周学时 \(klass.hours)")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Button("换一个") { showPicker = true }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                }
-                                HStack(spacing: 8) {
-                                    StatusPill(text: "第 \(app.currentWeek) / \(semester.weeks.count) 周", color: AppTheme.brand)
-                                    if let currentWeekInfo {
-                                        Text("\(currentWeekInfo.mon) ~ \(currentWeekInfo.sun)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Text(currentLabel)
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.brand)
-
-                                Divider()
-                                Text("各周安排").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                ForEach(semester.weeks, id: \.w) { week in
-                                    let cell = cells.indices.contains(week.w - 1) ? cells[week.w - 1] : ""
-                                    let isCurrent = week.w == app.currentWeek
-                                    HStack {
-                                        Text("第 \(week.w) 周")
-                                            .font(.caption.weight(isCurrent ? .bold : .medium))
-                                            .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
-                                            .frame(width: 56, alignment: .leading)
-                                        Text(TeachingProcessDecoder.label(for: cell))
-                                            .font(.caption.weight(isCurrent ? .semibold : .regular))
-                                        Spacer()
-                                        Text("\(week.mon)~\(week.sun)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding(.vertical, 3)
-                                    .padding(.horizontal, 8)
-                                    .background(isCurrent ? AppTheme.brand.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    if useSplit {
+                        AdaptiveSplitArrangement(
+                            spacing: 16,
+                            preferSideBySide: true,
+                            hasActiveDivision: reserved.hasActiveDivision,
+                            secondaryFixedWidth: geo.size.width >= 1040 ? 380 : 340,
+                            secondaryLeadingWhenSideBySide: true
+                        ) {
+                            ScrollView {
+                                if let klass = resolvedClass {
+                                    classScheduleCard(file: file, semester: semester, klass: klass)
+                                        .padding(16)
+                                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                                 }
                             }
-                        }
-                    }
-
-                    // Expandable all classes
-                    GlassCard(padding: 14) {
-                        DisclosureGroup("全部班级的进程（\(allClasses.count)）", isExpanded: $showAllClasses) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                TextField("搜索班级，例如：软件、电气", text: $classSearch)
-                                    .padding(8)
-                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
-                                    .padding(.top, 6)
-                                ForEach(filteredClasses.prefix(30)) { klass in
-                                    Button {
-                                        app.selectedProcessClass = klass.name
-                                        app.persistPreferences()
-                                    } label: {
-                                        HStack {
-                                            Text(klass.name).font(.subheadline).foregroundStyle(.primary)
-                                            Spacer()
-                                            Text("\(klass.hours) 学时").font(.caption).foregroundStyle(.secondary)
-                                        }
-                                        .padding(.vertical, 4)
-                                    }
-                                    .buttonStyle(.plain)
+                        } secondary: {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    semesterHeaderCard(file: file, semester: semester)
+                                    allClassesCard
+                                    legendCard(semester: semester)
                                 }
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                             }
                         }
-                    }
-
-                    // Expandable legend
-                    GlassCard(padding: 14) {
-                        DisclosureGroup("符号与阶段说明", isExpanded: $showLegend) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(semester.legend, id: \.self) { line in
-                                    Text(line).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                semesterHeaderCard(file: file, semester: semester)
+                                if let klass = resolvedClass {
+                                    classScheduleCard(file: file, semester: semester, klass: klass)
                                 }
+                                allClassesCard
+                                legendCard(semester: semester)
                             }
-                            .padding(.top, 6)
+                            .adaptiveReadableWidth(920)
+                            .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
                 } else {
                     ContentUnavailableView("教学进程数据缺失", systemImage: "calendar.badge.exclamationmark")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教学进程")
@@ -1105,6 +1217,117 @@ struct TeachingProcessView: View {
                 .searchable(text: $classSearch, prompt: "搜索班级")
                 .navigationTitle("指定我的班级")
                 .navigationBarTitleDisplayMode(.inline)
+            }
+            .adaptiveSheetSizing(.form)
+        }
+    }
+
+    private func semesterHeaderCard(file: TeachingProcessFile, semester: ProcessSemester) -> some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("本科教学进程").font(.headline)
+                Text("\(semester.label) · \(semester.weeks.count) 周 · \(semester.campuses.count) 校区 / \(allClasses.count) 个班")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("原站更新日期：\(file.sourceUpdatedAt)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func classScheduleCard(file: TeachingProcessFile, semester: ProcessSemester, klass: ProcessClass) -> some View {
+        let cells = TeachingProcessDecoder.decodePattern(file.patterns[safe: klass.patternIndex] ?? "")
+        let currentLabel = cells.indices.contains(app.currentWeek - 1) ? TeachingProcessDecoder.label(for: cells[app.currentWeek - 1]) : "常规教学"
+        let currentWeekInfo = semester.weeks.first { $0.w == app.currentWeek }
+
+        return TintedCard(tint: AppTheme.brand, padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(klass.name).font(.title3.bold())
+                        Text("周学时 \(klass.hours)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("换一个") { showPicker = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                HStack(spacing: 8) {
+                    StatusPill(text: "第 \(app.currentWeek) / \(semester.weeks.count) 周", color: AppTheme.brand)
+                    if let currentWeekInfo {
+                        Text("\(currentWeekInfo.mon) ~ \(currentWeekInfo.sun)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(currentLabel)
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.brand)
+
+                Divider()
+                Text("各周安排").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(semester.weeks, id: \.w) { week in
+                    let cell = cells.indices.contains(week.w - 1) ? cells[week.w - 1] : ""
+                    let isCurrent = week.w == app.currentWeek
+                    HStack {
+                        Text("第 \(week.w) 周")
+                            .font(.caption.weight(isCurrent ? .bold : .medium))
+                            .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
+                            .frame(width: 56, alignment: .leading)
+                        Text(TeachingProcessDecoder.label(for: cell))
+                            .font(.caption.weight(isCurrent ? .semibold : .regular))
+                        Spacer()
+                        Text("\(week.mon)~\(week.sun)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 8)
+                    .background(isCurrent ? AppTheme.brand.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+    }
+
+    private var allClassesCard: some View {
+        GlassCard(padding: 14) {
+            DisclosureGroup("全部班级的进程（\(allClasses.count)）", isExpanded: $showAllClasses) {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("搜索班级，例如：软件、电气", text: $classSearch)
+                        .padding(8)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.top, 6)
+                    ForEach(filteredClasses.prefix(30)) { klass in
+                        Button {
+                            app.selectedProcessClass = klass.name
+                            app.persistPreferences()
+                        } label: {
+                            HStack {
+                                Text(klass.name).font(.subheadline).foregroundStyle(.primary)
+                                Spacer()
+                                Text("\(klass.hours) 学时").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func legendCard(semester: ProcessSemester) -> some View {
+        GlassCard(padding: 14) {
+            DisclosureGroup("符号与阶段说明", isExpanded: $showLegend) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(semester.legend, id: \.self) { line in
+                        Text(line).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 6)
             }
         }
     }

@@ -729,6 +729,74 @@ enum SecondaryPage: String, Identifiable, Hashable {
     case portalAllNotices, portalAllNews, courseLibrary, nativeEntries
     case nekoHub, feedback, licenses, campusServices, webContainer
     var id: String { rawValue }
+
+    var sidebarTitle: String {
+        switch self {
+        case .aiAssistant: return "AI 助手"
+        case .teachingProcess: return "教学进程"
+        case .examHistory: return "全部考试"
+        case .program: return "培养方案"
+        case .classrooms: return "自习空教室"
+        case .courses: return "课程名录"
+        case .profile: return "学籍档案"
+        case .evaluation: return "教学评价"
+        case .resources: return "资料查找"
+        case .portalNews: return "教务动态"
+        case .portalFiles: return "教务资料"
+        case .portalAllNotices: return "全部公告"
+        case .portalAllNews: return "全部新闻"
+        case .courseLibrary: return "课程库检索"
+        case .nativeEntries: return "教务原生功能"
+        case .nekoHub: return "NekoHub"
+        case .feedback: return "意见反馈"
+        case .licenses: return "开源清单"
+        case .campusServices: return "校园服务"
+        case .webContainer: return "教务原站"
+        }
+    }
+
+    var sidebarIcon: String {
+        switch self {
+        case .aiAssistant: return "sparkles"
+        case .teachingProcess: return "list.bullet.clipboard.fill"
+        case .examHistory: return "clock.arrow.circlepath"
+        case .program: return "bookmark.fill"
+        case .classrooms: return "door.left.hand.open"
+        case .courses: return "book.closed.fill"
+        case .profile: return "person.text.rectangle"
+        case .evaluation: return "star.bubble.fill"
+        case .resources: return "folder.fill"
+        case .portalNews: return "megaphone.fill"
+        case .portalFiles: return "books.vertical.fill"
+        case .portalAllNotices: return "megaphone"
+        case .portalAllNews: return "newspaper"
+        case .courseLibrary: return "magnifyingglass"
+        case .nativeEntries: return "arrow.up.right.square.fill"
+        case .nekoHub: return "pawprint.fill"
+        case .feedback: return "bubble.left.and.exclamationmark.bubble.right.fill"
+        case .licenses: return "doc.text.fill"
+        case .campusServices: return "globe"
+        case .webContainer: return "safari"
+        }
+    }
+
+    var isSidebarPage: Bool {
+        switch self {
+        case .program, .classrooms, .courses, .courseLibrary, .teachingProcess,
+             .portalNews, .portalFiles, .resources, .evaluation, .campusServices, .nekoHub:
+            return true
+        default:
+            return false
+        }
+    }
+
+    static let sidebarAcademicPages: [SecondaryPage] = [
+        .program, .classrooms, .courses, .courseLibrary, .teachingProcess
+    ]
+
+    static let sidebarCampusPages: [SecondaryPage] = [
+        .portalNews, .portalFiles, .resources, .evaluation, .campusServices, .nekoHub
+    ]
 }
 
 struct WebContainerTarget: Hashable, Identifiable {
