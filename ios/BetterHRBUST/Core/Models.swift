@@ -789,11 +789,14 @@ enum SecondaryPage: String, Identifiable, Hashable {
             return false
         }
     }
-}
 
-enum ShellDestination: Hashable {
-    case tab(AppTab)
-    case secondary(SecondaryPage)
+    static let sidebarAcademicPages: [SecondaryPage] = [
+        .program, .classrooms, .courses, .courseLibrary, .teachingProcess
+    ]
+
+    static let sidebarCampusPages: [SecondaryPage] = [
+        .portalNews, .portalFiles, .resources, .evaluation, .campusServices, .nekoHub
+    ]
 }
 
 struct WebContainerTarget: Hashable, Identifiable {

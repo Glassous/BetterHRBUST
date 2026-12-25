@@ -9,16 +9,31 @@ struct MainShellView: View {
         horizontalSizeClass == .regular
     }
 
-    /// Only iPadOS renders an expandable sidebar for `TabView(.sidebarAdaptable)`.
-    /// Keeping `padTabView` and `phoneTabView` separated at the stable device idiom boundary avoids
-    /// `TabContentBuilder` conditional type-inference issues, never tears down views during Duo fold/unfold
-    /// or iPad window resizing, and guarantees iPhone / iPhone Duo strictly retain only the 5 core tabs.
     private var isPadDevice: Bool {
         UIDevice.current.userInterfaceIdiom == .pad
     }
 
-    private var allowsSidebarSections: Bool {
-        isPadDevice && isRegularWidth
+    /// Selection binding that always keeps only the 5 core tabs in `TabView`.
+    /// Tapping an already-selected primary tab pops any secondary page back to that tab's root view.
+    private var tabSelectionBinding: Binding<AppTab> {
+        Binding(
+            get: { app.selectedTab },
+            set: { newTab in
+                if newTab == .ai && !isRegularWidth {
+                    app.showAIAssistant = true
+                    return
+                }
+                if newTab == app.selectedTab {
+                    app.tabPaths[newTab] = []
+                } else {
+                    app.selectedTab = newTab
+                    if newTab != .ai {
+                        app.lastNonAITab = newTab
+                    }
+                    app.tabPaths[newTab] = []
+                }
+            }
+        )
     }
 
     var body: some View {
@@ -32,67 +47,22 @@ struct MainShellView: View {
         .onAppear {
             app.isRegularWidth = isRegularWidth
         }
-        .onChange(of: app.shellDestination) { _, newValue in
-            app.secondaryTabPath.removeAll()
-            switch newValue {
-            case .tab(.ai):
-                if !isRegularWidth {
-                    let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-                    app.shellDestination = .tab(target)
-                    app.showAIAssistant = true
-                }
-            case .tab(let tab):
-                app.lastNonAITab = tab
-            case .secondary(let page):
-                // If somehow navigated to a sidebar-only page while the sidebar is collapsed,
-                // keep the collapsed top/bottom tab bar strictly at 5 core tabs and push inside NavigationStack.
-                if !allowsSidebarSections || (app.tabBarPlacement != nil && app.tabBarPlacement != .sidebar) {
-                    migrateSecondaryDestinationToTabStack(page)
-                }
-            }
-        }
-        .onChange(of: app.tabBarPlacement) { _, newPlacement in
-            guard let newPlacement else { return }
-            if newPlacement != .sidebar {
-                if case .secondary(let page) = app.shellDestination {
-                    migrateSecondaryDestinationToTabStack(page)
-                }
-            } else {
-                // When the user expands the iPad sidebar while viewing a pushed sidebar page,
-                // promote it into the sidebar destination so selection highlights in sync.
-                if case .tab(let tab) = app.shellDestination,
-                   let top = app.tabPaths[tab]?.last,
-                   top.isSidebarPage {
-                    app.tabPaths[tab]?.removeAll()
-                    app.shellDestination = .secondary(top)
-                }
-            }
-        }
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             app.isRegularWidth = (newSizeClass == .regular)
             if newSizeClass == .regular {
                 if app.showAIAssistant {
                     app.showAIAssistant = false
-                    app.shellDestination = .tab(.ai)
+                    app.selectedTab = .ai
                 }
             } else {
-                switch app.shellDestination {
-                case .tab(.ai):
+                if app.selectedTab == .ai {
                     let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-                    app.shellDestination = .tab(target)
+                    app.selectedTab = target
                     app.showAIAssistant = true
-                case .secondary(let page):
-                    let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-                    app.shellDestination = .tab(target)
+                } else if let pushed = app.tabPaths[app.selectedTab], !pushed.isEmpty {
+                    app.tabPaths[app.selectedTab] = []
                     if app.secondaryStack.isEmpty {
-                        app.secondaryStack = [page]
-                    }
-                case .tab(let tab):
-                    if let pushed = app.tabPaths[tab], !pushed.isEmpty {
-                        app.tabPaths[tab] = []
-                        if app.secondaryStack.isEmpty {
-                            app.secondaryStack = pushed
-                        }
+                        app.secondaryStack = pushed
                     }
                 }
             }
@@ -102,7 +72,8 @@ struct MainShellView: View {
             app.pendingOpenAI = false
             if isRegularWidth {
                 app.showAIAssistant = false
-                app.shellDestination = .tab(.ai)
+                app.selectedTab = .ai
+                app.tabPaths[.ai] = []
             } else {
                 app.showAIAssistant = true
             }
@@ -166,7 +137,7 @@ struct MainShellView: View {
     }
 
     private var phoneTabView: some View {
-        TabView(selection: $app.shellDestination) {
+        TabView(selection: tabSelectionBinding) {
             aiTab
             dashboardTab
             timetableTab
@@ -175,43 +146,79 @@ struct MainShellView: View {
         }
     }
 
+    /// Registers strictly the 5 primary tabs so iPadOS's collapsed floating top tab bar
+    /// can never promote a 6th tab button when the sidebar collapses.
+    /// Secondary destinations live exclusively inside `.tabViewSidebarFooter`, which only renders
+    /// when the iPad sidebar is expanded.
     private var padTabView: some View {
-        TabView(selection: $app.shellDestination) {
+        TabView(selection: tabSelectionBinding) {
             aiTab
             dashboardTab
             timetableTab
             academicTab
             mineTab
-
-            TabSection("教务查询") {
-                sidebarTab(for: .program)
-                sidebarTab(for: .classrooms)
-                sidebarTab(for: .courses)
-                sidebarTab(for: .courseLibrary)
-                sidebarTab(for: .teachingProcess)
-            }
-            .tabPlacement(.sidebarOnly)
-            .defaultVisibility(.hidden, for: .tabBar)
-            .customizationBehavior(.disabled, for: .tabBar)
-
-            TabSection("校园与服务") {
-                sidebarTab(for: .portalNews)
-                sidebarTab(for: .portalFiles)
-                sidebarTab(for: .resources)
-                sidebarTab(for: .evaluation)
-                sidebarTab(for: .campusServices)
-                sidebarTab(for: .nekoHub)
-            }
-            .tabPlacement(.sidebarOnly)
-            .defaultVisibility(.hidden, for: .tabBar)
-            .customizationBehavior(.disabled, for: .tabBar)
         }
         .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarFooter {
+            sidebarSecondarySections
+        }
+    }
+
+    private var sidebarSecondarySections: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Divider()
+                .padding(.vertical, 2)
+
+            sidebarSection(title: "教务查询", pages: SecondaryPage.sidebarAcademicPages)
+            sidebarSection(title: "校园与服务", pages: SecondaryPage.sidebarCampusPages)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+    }
+
+    private func sidebarSection(title: String, pages: [SecondaryPage]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 4)
+
+            ForEach(pages) { page in
+                let isSelected = app.activeSidebarSecondaryPage == page
+                Button {
+                    app.openSidebarSecondary(page)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: page.sidebarIcon)
+                            .font(.subheadline.weight(.medium))
+                            .frame(width: 22, alignment: .center)
+                            .foregroundStyle(isSelected ? AppTheme.brand : .secondary)
+                        Text(page.sidebarTitle)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? AppTheme.brand : .primary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        isSelected ? AppTheme.brand.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(page.sidebarTitle)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
     }
 
     @MainActor
-    private var aiTab: some TabContent<ShellDestination> {
-        Tab(AppTab.ai.title, systemImage: AppTab.ai.icon, value: ShellDestination.tab(.ai)) {
+    private var aiTab: some TabContent<AppTab> {
+        Tab(AppTab.ai.title, systemImage: AppTab.ai.icon, value: AppTab.ai) {
             NavigationStack(path: app.tabPathBinding(for: .ai)) {
                 AIAssistantView(showsCloseButton: false)
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -224,8 +231,8 @@ struct MainShellView: View {
     }
 
     @MainActor
-    private var dashboardTab: some TabContent<ShellDestination> {
-        Tab(AppTab.dashboard.title, systemImage: AppTab.dashboard.icon, value: ShellDestination.tab(.dashboard)) {
+    private var dashboardTab: some TabContent<AppTab> {
+        Tab(AppTab.dashboard.title, systemImage: AppTab.dashboard.icon, value: AppTab.dashboard) {
             NavigationStack(path: app.tabPathBinding(for: .dashboard)) {
                 DashboardView()
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -237,8 +244,8 @@ struct MainShellView: View {
     }
 
     @MainActor
-    private var timetableTab: some TabContent<ShellDestination> {
-        Tab(AppTab.timetable.title, systemImage: AppTab.timetable.icon, value: ShellDestination.tab(.timetable)) {
+    private var timetableTab: some TabContent<AppTab> {
+        Tab(AppTab.timetable.title, systemImage: AppTab.timetable.icon, value: AppTab.timetable) {
             NavigationStack(path: app.tabPathBinding(for: .timetable)) {
                 TimetableView()
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -250,8 +257,8 @@ struct MainShellView: View {
     }
 
     @MainActor
-    private var academicTab: some TabContent<ShellDestination> {
-        Tab(AppTab.academic.title, systemImage: AppTab.academic.icon, value: ShellDestination.tab(.academic)) {
+    private var academicTab: some TabContent<AppTab> {
+        Tab(AppTab.academic.title, systemImage: AppTab.academic.icon, value: AppTab.academic) {
             NavigationStack(path: app.tabPathBinding(for: .academic)) {
                 AcademicHubView()
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -263,8 +270,8 @@ struct MainShellView: View {
     }
 
     @MainActor
-    private var mineTab: some TabContent<ShellDestination> {
-        Tab(AppTab.mine.title, systemImage: AppTab.mine.icon, value: ShellDestination.tab(.mine)) {
+    private var mineTab: some TabContent<AppTab> {
+        Tab(AppTab.mine.title, systemImage: AppTab.mine.icon, value: AppTab.mine) {
             NavigationStack(path: app.tabPathBinding(for: .mine)) {
                 MineView()
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -273,45 +280,6 @@ struct MainShellView: View {
             }
             .modifier(TabBarPlacementReporter())
         }
-    }
-
-    private func migrateSecondaryDestinationToTabStack(_ page: SecondaryPage) {
-        let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-        var path = app.tabPaths[target] ?? []
-        if path.last != page {
-            path.append(page)
-            app.tabPaths[target] = path
-        }
-        app.shellDestination = .tab(target)
-    }
-
-    @MainActor
-    private func sidebarTab(for page: SecondaryPage) -> some TabContent<ShellDestination> {
-        Tab(page.sidebarTitle, systemImage: page.sidebarIcon, value: ShellDestination.secondary(page)) {
-            SecondaryTabContainer(page: page)
-        }
-        .tabPlacement(.sidebarOnly)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .customizationBehavior(.disabled, for: .tabBar)
-    }
-}
-
-private struct SecondaryTabContainer: View {
-    @EnvironmentObject var app: AppState
-    let page: SecondaryPage
-
-    var body: some View {
-        NavigationStack(path: $app.secondaryTabPath) {
-            VStack(spacing: 0) {
-                AppStatusBannerBar()
-                SecondaryHostView(page: page)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationDestination(for: SecondaryPage.self) { nextPage in
-                SecondaryHostView(page: nextPage)
-            }
-        }
-        .modifier(TabBarPlacementReporter())
     }
 }
 
