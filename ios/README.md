@@ -42,7 +42,7 @@ xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPhone
 - `-tab 0|1|2|3|4` 切换 AI、概览、课表、学业、我的
 - `-page program` 等打开二级页面
 
-三种形态的截图与录屏见 `ios/scripts/capture.py`。
+iPhone、iPad 竖屏/横屏与 iPhone Duo 的截图与录屏见 `ios/scripts/capture.py`。iPad 横屏通过 Device Hub 旋转模拟器后采集。
 
 ## 依赖
 
