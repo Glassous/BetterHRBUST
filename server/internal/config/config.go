@@ -120,6 +120,10 @@ type Config struct {
 	// 留空时按 <bucket>.cos.<region>.myqcloud.com 拼接直链。
 	COSPublicBaseURL string
 
+	// ATrustProxyEnabled 控制是否开启自托管 Web 的按用户隔离 aTrust WebProxy 中继
+	// （默认关闭，确保官方反馈服务器不触碰教务流量；自托管场景设 ATRUST_PROXY_ENABLED=true 启用）。
+	ATrustProxyEnabled bool
+
 	// Warnings 收集启动期的降级提示，由调用方决定是否输出（命令行工具可静默忽略）。
 	Warnings []string
 }
@@ -171,6 +175,7 @@ func Load() Config {
 		COSSecretKey:         envString("COS_SECRET_KEY", ""),
 		COSPrefix:            normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
 		COSPublicBaseURL:     strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
+		ATrustProxyEnabled:   envBool("ATRUST_PROXY_ENABLED", false),
 	}
 
 	if cfg.ReleasePollMinutes < 5 || cfg.ReleasePollMinutes > 60 {

@@ -1861,7 +1861,7 @@ internal fun MainPagerScreen(
         {
             latestOnOpenSecondary(
                 WebContainerRoute(
-                    url = com.glassous.betterhrbust.core.network.AcademicHttpClient.INDEX_URL,
+                    url = BetterHrbustApp.instance.httpClient.currentIndexUrl(),
                     title = "教务源站"
                 ),
                 AppSharedOrigin.MINE_SOURCE_SITE

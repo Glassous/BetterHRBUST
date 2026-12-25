@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/browser"
 	"github.com/egoist/mygo/ui"
@@ -37,12 +38,20 @@ func (s *State) initBrowser() {
 			}
 			return s.Campus.SessionCookies()
 		},
-		VerifySession:       s.Campus.VerifySession,
-		OnSessionExpired:    s.handleAcademicBrowserSessionExpired,
-		Dispatch:            s.Dispatch,
-		RunAsync:            s.runAsync,
-		Toast:               s.Toast,
-		OpenInSystemBrowser: s.OpenInSystemBrowser,
+		ATrustCookies: func() []atrust.StoredCookie {
+			if s.Campus == nil || s.Campus.ATrustSession() == nil {
+				return nil
+			}
+			s.Campus.ATrustSession().Refresh()
+			return s.Campus.ATrustSession().ExportCookies()
+		},
+		OnATrustCookiesCaptured: s.onBrowserATrustCookiesCaptured,
+		VerifySession:           s.Campus.VerifySession,
+		OnSessionExpired:        s.handleAcademicBrowserSessionExpired,
+		Dispatch:                s.Dispatch,
+		RunAsync:                s.runAsync,
+		Toast:                   s.Toast,
+		OpenInSystemBrowser:     s.OpenInSystemBrowser,
 	})
 }
 

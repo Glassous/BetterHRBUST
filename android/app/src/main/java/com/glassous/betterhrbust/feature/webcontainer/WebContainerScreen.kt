@@ -102,7 +102,10 @@ fun WebContainerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { CookieManager.getInstance().flush() }
+            runCatching {
+                CookieManager.getInstance().flush()
+                captureATrustCookiesFromWebView()
+            }
             webViewRef?.apply {
                 stopLoading()
                 destroy()
@@ -241,7 +244,12 @@ fun WebContainerScreen(
                                     if (!url.isNullOrBlank()) currentUrl = url
                                     canGoBack = view?.canGoBack() == true
                                     progress = 100
-                                    runCatching { CookieManager.getInstance().flush() }
+                                    runCatching {
+                                        CookieManager.getInstance().flush()
+                                        if (url != null && com.glassous.betterhrbust.core.network.ATrustClient.isATrustBaseUrl(url)) {
+                                            captureATrustCookiesFromWebView()
+                                        }
+                                    }
                                     if (view != null) {
                                         injectPageInsets(
                                             view,
@@ -282,6 +290,14 @@ fun WebContainerScreen(
     }
 }
 
+private fun activeAcademicBaseUrl(): String =
+    runCatching { BetterHrbustApp.instance.httpClient.currentBaseUrl() }
+        .getOrDefault(AcademicHttpClient.BASE_URL)
+
+private fun activeAcademicIndexUrl(): String =
+    runCatching { BetterHrbustApp.instance.httpClient.currentIndexUrl() }
+        .getOrDefault(AcademicHttpClient.INDEX_URL)
+
 internal data class PresetWebRoute(
     val id: String,
     val title: String,
@@ -294,8 +310,10 @@ internal fun matchPresetWebRoute(targetUrl: String): PresetWebRoute? {
     val host = parsed.host.lowercase()
     val path = parsed.encodedPath.lowercase()
 
-    // 统一身份认证属于登录鉴权链路，不视为独立预设站点，留在原容器完成登录后回跳
-    if (host == "auth.hrbust.edu.cn") return null
+    // 统一身份认证与 aTrust 零信任门户属于登录鉴权链路，不视为独立预设站点，留在原容器完成登录后回跳
+    if (host == "auth.hrbust.edu.cn" || host == com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_PORTAL_HOST) {
+        return null
+    }
 
     // 官网顶部的「网上办事大厅」中转页（meta refresh -> ehall.hrbust.edu.cn）
     if (host == "www.hrbust.edu.cn" && path == "/rd/ehall.htm") {
@@ -321,13 +339,23 @@ internal fun matchPresetWebRoute(targetUrl: String): PresetWebRoute? {
         }
     }
 
-    val academicHost = AcademicHttpClient.BASE_URL.toHttpUrlOrNull()?.host?.lowercase().orEmpty()
-    if (host == "jwzx.hrbust.edu.cn" || (academicHost.isNotEmpty() && host == academicHost)) {
+    val currentBase = activeAcademicBaseUrl()
+    val currentIndex = activeAcademicIndexUrl()
+    val academicHost = currentBase.toHttpUrlOrNull()?.host?.lowercase().orEmpty()
+    val isAcademicHost = host == "jwzx.hrbust.edu.cn" ||
+        host == com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_WEBPROXY_HOST ||
+        (academicHost.isNotEmpty() && host == academicHost)
+    if (isAcademicHost) {
         val isAcademicRoot = path == "/" || path == "/academic" || path == "/academic/"
+        val resolvedDefault = if (host == com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_WEBPROXY_HOST) {
+            "${AcademicHttpClient.ATRUST_BASE_URL}index_new.jsp"
+        } else {
+            currentIndex
+        }
         return PresetWebRoute(
             id = "academic",
             title = "教务源站",
-            defaultUrl = AcademicHttpClient.INDEX_URL,
+            defaultUrl = resolvedDefault,
             useDefaultUrl = isAcademicRoot
         )
     }
@@ -339,14 +367,60 @@ internal fun matchPresetWebRoute(targetUrl: String): PresetWebRoute? {
 private fun normalizeAcademicEntryUrl(url: String): String {
     val parsed = url.toHttpUrlOrNull() ?: return url
     val host = parsed.host.lowercase()
-    val academicHost = AcademicHttpClient.BASE_URL.toHttpUrlOrNull()?.host?.lowercase().orEmpty()
-    val isAcademicHost = host == "jwzx.hrbust.edu.cn" || (academicHost.isNotEmpty() && host == academicHost)
+    val academicHost = activeAcademicBaseUrl().toHttpUrlOrNull()?.host?.lowercase().orEmpty()
+    val isAcademicHost = host == "jwzx.hrbust.edu.cn" ||
+        host == com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_WEBPROXY_HOST ||
+        (academicHost.isNotEmpty() && host == academicHost)
     if (!isAcademicHost) return url
     val path = parsed.encodedPath.lowercase()
     return if (path == "/" || path == "/academic" || path == "/academic/") {
-        AcademicHttpClient.INDEX_URL
+        if (host == com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_WEBPROXY_HOST) {
+            "${AcademicHttpClient.ATRUST_BASE_URL}index_new.jsp"
+        } else {
+            activeAcademicIndexUrl()
+        }
     } else {
         url
+    }
+}
+
+/** 将 WebView 中登录或续签产生的 aTrust 网关 Cookie 回流到原生 [ATrustCookieJar]。 */
+internal fun captureATrustCookiesFromWebView(): Boolean {
+    val app = runCatching { BetterHrbustApp.instance }.getOrNull() ?: return false
+    val cookieManager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return false
+    val jar = app.atrustCookieJar
+    var imported = 0
+    val portalUrl = com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_PORTAL_BASE.toHttpUrlOrNull()
+    val proxyUrl = AcademicHttpClient.ATRUST_BASE_URL.toHttpUrlOrNull()
+    if (portalUrl != null) {
+        imported += jar.importFromCookieHeader(portalUrl, cookieManager.getCookie(portalUrl.toString()))
+    }
+    if (proxyUrl != null) {
+        val origin = "${proxyUrl.scheme}://${proxyUrl.host}:${proxyUrl.port}/"
+        imported += jar.importFromCookieHeader(proxyUrl, cookieManager.getCookie(origin))
+    }
+    if (imported > 0) {
+        app.atrustClient.refreshLocalStatus("已从内置浏览器同步 aTrust 会话")
+    }
+    return imported > 0
+}
+
+/** 将原生 [ATrustCookieJar] 中的网关 Cookie 写入 WebView CookieManager。 */
+internal fun pushATrustCookiesToWebView(webView: WebView) {
+    val app = runCatching { BetterHrbustApp.instance }.getOrNull() ?: return
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.setAcceptCookie(true)
+    cookieManager.setAcceptThirdPartyCookies(webView, true)
+    for (cookie in app.atrustCookieJar.exportCookies()) {
+        val scheme = if (cookie.secure) "https" else "http"
+        val originUrl = "$scheme://${cookie.domain}/"
+        val setCookieHeader = buildString {
+            append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
+            if (!cookie.hostOnly) append("; Domain=${cookie.domain}")
+            if (cookie.secure) append("; Secure")
+            if (cookie.httpOnly) append("; HttpOnly")
+        }
+        cookieManager.setCookie(originUrl, setCookieHeader)
     }
 }
 
@@ -355,10 +429,20 @@ private fun syncCookiesToWebView(webView: WebView, targetUrl: String) {
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-    val academicHost = AcademicHttpClient.BASE_URL.toHttpUrlOrNull()?.host.orEmpty()
+    val currentBase = activeAcademicBaseUrl()
+    val currentIndex = activeAcademicIndexUrl()
+    val academicHost = currentBase.toHttpUrlOrNull()?.host.orEmpty()
     val targetHost = targetUrl.toHttpUrlOrNull()?.host.orEmpty()
-    val isAcademicTarget = targetHost.isNotEmpty() &&
-        (targetHost.equals(academicHost, ignoreCase = true) || targetHost.equals("jwzx.hrbust.edu.cn", ignoreCase = true))
+
+    if (targetHost.isNotEmpty() && com.glassous.betterhrbust.core.network.ATrustClient.isATrustHost(targetHost)) {
+        pushATrustCookiesToWebView(webView)
+    }
+
+    val isAcademicTarget = targetHost.isNotEmpty() && (
+        targetHost.equals(academicHost, ignoreCase = true) ||
+            targetHost.equals("jwzx.hrbust.edu.cn", ignoreCase = true) ||
+            targetHost.equals(com.glassous.betterhrbust.core.network.ATrustClient.DEFAULT_WEBPROXY_HOST, ignoreCase = true)
+        )
     if (!isAcademicTarget) {
         // 非教务源站（如网上办事大厅 ehall 等）保留 WebView 自身持久化登录态，不做覆盖或清理
         cookieManager.flush()
@@ -367,14 +451,15 @@ private fun syncCookiesToWebView(webView: WebView, targetUrl: String) {
 
     val app = BetterHrbustApp.instance
     val cookieJar = app.httpClient.cookieJar
-    val canReuseSession = !app.authRepository.isSessionExpired.value && cookieJar.hasSession()
+    val canReuseSession = !app.authRepository.isSessionExpired.value && cookieJar.hasSession(targetHost)
     val clearHosts = listOfNotNull(
-        AcademicHttpClient.BASE_URL.toHttpUrlOrNull(),
+        currentBase.toHttpUrlOrNull(),
         targetUrl.toHttpUrlOrNull()
     ).distinctBy { it.host }
     // 先清理可能残留的旧路径 JSESSIONID，避免 WebView 携带重复 Cookie 被服务端踢回登录页
     for (u in clearHosts) {
-        val origin = "${u.scheme}://${u.host}/"
+        val isDefaultPort = (u.scheme == "http" && u.port == 80) || (u.scheme == "https" && u.port == 443)
+        val origin = if (isDefaultPort) "${u.scheme}://${u.host}/" else "${u.scheme}://${u.host}:${u.port}/"
         cookieManager.setCookie(origin, "JSESSIONID=; Path=/; Max-Age=0")
         cookieManager.setCookie(origin, "JSESSIONID=; Path=/academic; Max-Age=0")
         cookieManager.setCookie(origin, "JSESSIONID=; Path=/academic/; Max-Age=0")
@@ -386,8 +471,8 @@ private fun syncCookiesToWebView(webView: WebView, targetUrl: String) {
     }
 
     val urls = listOfNotNull(
-        AcademicHttpClient.INDEX_URL.toHttpUrlOrNull(),
-        AcademicHttpClient.BASE_URL.toHttpUrlOrNull(),
+        currentIndex.toHttpUrlOrNull(),
+        currentBase.toHttpUrlOrNull(),
         targetUrl.toHttpUrlOrNull()
     ).distinct()
 
@@ -395,7 +480,16 @@ private fun syncCookiesToWebView(webView: WebView, targetUrl: String) {
         .distinctBy { Triple(it.name, it.domain, it.path) }
 
     for (cookie in cookies) {
-        val originUrl = "${if (cookie.secure) "https" else "http"}://${cookie.domain}/"
+        val targetParsed = targetUrl.toHttpUrlOrNull()
+        val nonDefaultPort = targetParsed?.takeIf {
+            it.host.equals(cookie.domain, ignoreCase = true) &&
+                !((it.scheme == "http" && it.port == 80) || (it.scheme == "https" && it.port == 443))
+        }?.port
+        val originUrl = if (nonDefaultPort != null) {
+            "${if (cookie.secure) "https" else "http"}://${cookie.domain}:$nonDefaultPort/"
+        } else {
+            "${if (cookie.secure) "https" else "http"}://${cookie.domain}/"
+        }
         val setCookieHeader = buildString {
             append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
             if (!cookie.hostOnly) append("; Domain=${cookie.domain}")

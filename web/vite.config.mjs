@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
+import { createATrustMiddleware } from './scripts/atrust-middleware.mjs'
 
 // 教务在线地址（开发 / 自托管代理目标）：默认官方，可用 BETTER_HRBUST_ACADEMIC 覆盖。
 // 支持粘贴完整主页链接或裸域名，这里统一归一化为 origin。
@@ -38,6 +39,7 @@ function academicLocationPattern(authority) {
 
 // configure 时捕获代理实例，供运行时按请求改写上游（换地址无需重启 dev server）
 let academicProxyServer = null
+let homepageProxyServer = null
 
 const academicProxy = {
   target: academicOrigin,
@@ -78,6 +80,7 @@ const homepageProxy = {
     Referer: `${academicOrigin}/homepage/`
   },
   configure: (proxy, _options) => {
+    homepageProxyServer = proxy
     proxy.on('proxyRes', (proxyRes, req) => {
       const location = proxyRes.headers['location']
       if (!location) return
@@ -88,39 +91,44 @@ const homepageProxy = {
 }
 
 /**
- * 运行时上游中间件：网页版在设置页换教务地址后，前端会给 `/academic` 请求带上
- * `x-betterhrbust-academic-base`，这里按请求把同一个代理实例指向该 origin。
- *
- * 为什么需要它：教务站点普遍不返回 CORS 头，浏览器不允许页面直接读取跨域响应。
- * 直连被拦下时前端自动改走同源 `/academic/`，由这里转发——Cookie 与 302 都留在本地，
- * 登录流程与官方默认地址完全一致，也不需要为了换地址重启 dev server。
+ * 运行时上游中间件：网页版在设置页换教务地址（或启用校外 aTrust）后，前端会给
+ * `/academic` 与 `/homepage` 请求带上 `x-betterhrbust-academic-base`，这里按请求转发：
+ *   - `/__atrust/*` 以及指向 aTrust 泛域名的请求交给 atrustMiddleware（带独立 CookieJar 与续签）；
+ *   - 其他自定义教务地址交给同源代理实例，Cookie 与 302 均收敛在本地，无需重启 dev server。
  */
 function academicRuntimeProxy() {
+  const atrust = createATrustMiddleware()
   const handle = (req, res, next) => {
     const raw = req.headers[ACADEMIC_BASE_HEADER]
-    if (!raw || !req.url || !req.url.startsWith('/academic') || !academicProxyServer) {
+    const url = req.url || ''
+    if (!raw || (!url.startsWith('/academic') && !url.startsWith('/homepage'))) {
       return next()
     }
+    const isHomepage = url.startsWith('/homepage')
+    const proxy = isHomepage ? homepageProxyServer : academicProxyServer
+    if (!proxy) return next()
     const origin = resolveAcademicOrigin(raw)
     const authority = new URL(origin).host
     req.__academicAuthority = authority
-    academicProxyServer.web(req, res, {
+    proxy.web(req, res, {
       target: origin,
       changeOrigin: true,
       autoRewrite: true,
       cookieDomainRewrite: '',
       headers: {
         Host: authority,
-        Referer: `${origin}/academic/`
+        Referer: `${origin}${isHomepage ? '/homepage/' : '/academic/'}`
       }
     })
   }
   return {
     name: 'betterhrbust-academic-runtime-proxy',
     configureServer(server) {
+      server.middlewares.use(atrust)
       server.middlewares.use(handle)
     },
     configurePreviewServer(server) {
+      server.middlewares.use(atrust)
       server.middlewares.use(handle)
     }
   }

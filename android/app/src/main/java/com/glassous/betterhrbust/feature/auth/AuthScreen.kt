@@ -52,11 +52,14 @@ fun AuthScreen(
 ) {
     val authRepo = remember { BetterHrbustApp.instance.authRepository }
     val prefsManager = remember { BetterHrbustApp.instance.preferencesManager }
+    val atrustClient = remember { BetterHrbustApp.instance.atrustClient }
     val coroutineScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val focusManager = LocalFocusManager.current
     val isSessionExpired by authRepo.isSessionExpired.collectAsState()
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val atrustStatus by atrustClient.statusFlow.collectAsState()
+    val isATrustMode = prefs?.connectionMode == "atrust"
 
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -80,6 +83,12 @@ fun AuthScreen(
             autoFillHint = null
         }
         if (isCaptchaLoading || isLoading) return
+        if (BetterHrbustApp.instance.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
+            captchaBytes = null
+            captcha = ""
+            captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
+            return
+        }
         isCaptchaLoading = true
         captchaBytes = null
         captcha = ""
@@ -94,6 +103,8 @@ fun AuthScreen(
                 captchaErrorMessage = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust。"
             } catch (e: Exception) {
                 captchaErrorMessage = "暂时无法取得教务验证码，请稍后重试。"
             } finally {
@@ -103,6 +114,12 @@ fun AuthScreen(
     }
 
     LaunchedEffect(Unit) {
+        val snapshot = prefsManager.preferencesFlow.first()
+        BetterHrbustApp.instance.httpClient.setBaseUrl(snapshot.academicBaseUrl)
+        if (BetterHrbustApp.instance.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
+            captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
+            return@LaunchedEffect
+        }
         val aiSettings = runCatching { AiAssistantConfigStore(context).loadSettings() }.getOrNull()
         val canAutoFill = aiSettings != null &&
             aiSettings.autoFillCaptcha &&
@@ -113,28 +130,34 @@ fun AuthScreen(
         } else {
             isCaptchaLoading = true
             autoFillHint = "正在调用 AI 自动识别验证码…"
-            val outcome = CaptchaAiSolver.solveWithRetry(
-                context = context,
-                fetchCaptcha = { authRepo.getCaptcha() },
-                verifyCaptcha = { authRepo.checkCaptcha(it) },
-                shouldStop = { captcha.isNotEmpty() || userInteracted },
-                onImageReady = { bytes ->
-                    if (!userInteracted) {
-                        captchaBytes = bytes
-                        captchaErrorMessage = null
-                        isCaptchaLoading = false
+            try {
+                val outcome = CaptchaAiSolver.solveWithRetry(
+                    context = context,
+                    fetchCaptcha = { authRepo.getCaptcha() },
+                    verifyCaptcha = { authRepo.checkCaptcha(it) },
+                    shouldStop = { captcha.isNotEmpty() || userInteracted },
+                    onImageReady = { bytes ->
+                        if (!userInteracted) {
+                            captchaBytes = bytes
+                            captchaErrorMessage = null
+                            isCaptchaLoading = false
+                        }
                     }
+                )
+                isCaptchaLoading = false
+                if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
+                    captcha = outcome.code
+                    autoFillHint = "已通过 AI 自动填充验证码"
+                } else if (outcome.code == null && captcha.isEmpty() && !userInteracted) {
+                    autoFillHint = "AI 自动识别失败（已尝试 5 次），请手动输入"
+                    if (outcome.lastBytes == null) refreshCaptcha(fromUser = false)
+                } else {
+                    autoFillHint = null
                 }
-            )
-            isCaptchaLoading = false
-            if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
-                captcha = outcome.code
-                autoFillHint = "已通过 AI 自动填充验证码"
-            } else if (outcome.code == null && captcha.isEmpty() && !userInteracted) {
-                autoFillHint = "AI 自动识别失败（已尝试 5 次），请手动输入"
-                if (outcome.lastBytes == null) refreshCaptcha(fromUser = false)
-            } else {
+            } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                isCaptchaLoading = false
                 autoFillHint = null
+                captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust。"
             }
         }
     }
@@ -208,7 +231,7 @@ fun AuthScreen(
         ) {
             val screenHeight = maxHeight
             // 整体下移：使组件视觉重心更靠下，呈现更舒展优美的留白与黄金分割比例
-            val goldenTopOffset = (screenHeight * 0.25f).coerceAtLeast(88.dp)
+            val goldenTopOffset = (screenHeight * 0.16f).coerceAtLeast(48.dp)
 
             Column(
                 modifier = Modifier
@@ -257,10 +280,38 @@ fun AuthScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                    val showCampusHint = prefs?.studentId.isNullOrBlank() && !isSessionExpired
-                    val captchaUnavailable = captchaErrorMessage != null
+                    ConnectionModeSelector(
+                        onModeChanged = { mode ->
+                            errorMessage = null
+                            if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
+                                captchaBytes = null
+                                captcha = ""
+                                captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
+                            } else {
+                                captchaErrorMessage = null
+                                refreshCaptcha(fromUser = false)
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (isATrustMode) {
+                        ATrustConnectionCard(
+                            defaultUsername = username,
+                            onConnected = {
+                                captchaErrorMessage = null
+                                errorMessage = null
+                                refreshCaptcha(fromUser = false)
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    val showCampusHint = prefs?.studentId.isNullOrBlank() && !isSessionExpired && !isATrustMode
+                    val captchaUnavailable = captchaErrorMessage != null && (!isATrustMode || atrustStatus.connected)
                     if (isCaptchaLoading) {
                         Text("正在获取验证码…", style = MaterialTheme.typography.bodyMedium)
                         Spacer(modifier = Modifier.height(8.dp))
@@ -275,12 +326,12 @@ fun AuthScreen(
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    if (captchaUnavailable) "暂时无法取得教务验证码" else "首次登录需要校园网",
+                                    if (captchaUnavailable) "暂时无法取得教务验证码" else "首次登录需要校园网或校外 aTrust",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    if (captchaUnavailable) "教务服务可能暂时不可用，也可检查校园网或学校 VPN。"
-                                    else "请在能够访问教务系统的网络上登录。",
+                                    if (captchaUnavailable) captchaErrorMessage ?: "教务服务可能暂时不可用，可切换到上方「校外 aTrust」或检查校园网。"
+                                    else "校内可直接登录；校外请在上方切换到「校外 aTrust」。",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 if (captchaUnavailable) {

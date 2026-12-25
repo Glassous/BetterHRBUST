@@ -79,6 +79,16 @@ class SessionCookieJar(
         return false
     }
 
+    private fun shouldIgnoreCookie(cookie: Cookie): Boolean {
+        if (ATrustCookieJar.isGatewayCookieName(cookie.name)) return true
+        if (cookie.name.equals("JSESSIONID", ignoreCase = true) &&
+            cookie.path.startsWith("/homepage", ignoreCase = true)
+        ) {
+            return true
+        }
+        return false
+    }
+
     private fun loadFromDisk() {
         val file = storageFile ?: return
         synchronized(ioLock) {
@@ -100,6 +110,10 @@ class SessionCookieJar(
                     if (item.httpOnly) builder.httpOnly()
                     builder.build()
                 }.getOrNull() ?: continue
+                if (shouldIgnoreCookie(cookie)) {
+                    pruned = true
+                    continue
+                }
                 val entry = Entry(cookie = cookie, savedAt = item.savedAt)
                 if (isExpired(entry, now)) {
                     pruned = true
@@ -148,12 +162,18 @@ class SessionCookieJar(
         ensureLoaded()
         synchronized(ioLock) {
             val now = System.currentTimeMillis()
+            var changed = false
             for (cookie in cookies) {
+                if (shouldIgnoreCookie(cookie)) continue
                 val key = Key(cookie.name, cookie.domain, cookie.path)
-                if (cookie.expiresAt <= now) cookieStore.remove(key)
-                else cookieStore[key] = Entry(cookie = cookie, savedAt = now)
+                if (cookie.expiresAt <= now) {
+                    if (cookieStore.remove(key) != null) changed = true
+                } else {
+                    cookieStore[key] = Entry(cookie = cookie, savedAt = now)
+                    changed = true
+                }
             }
-            persistToDiskLocked()
+            if (changed) persistToDiskLocked()
         }
     }
 
@@ -191,12 +211,16 @@ class SessionCookieJar(
         }
     }
 
-    fun hasSession(): Boolean = getJSessionId() != null
+    fun hasSession(host: String? = null): Boolean = getJSessionId(host) != null
 
-    fun getJSessionId(): String? = validCookies()
-        .filter { it.name == "JSESSIONID" }
-        .sortedByDescending { it.path.length }
-        .firstOrNull()?.value
+    fun getJSessionId(host: String? = null): String? {
+        val targetHost = host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        return validCookies()
+            .filter { it.name == "JSESSIONID" && !it.path.startsWith("/homepage", ignoreCase = true) }
+            .filter { targetHost == null || it.domain.equals(targetHost, ignoreCase = true) }
+            .sortedByDescending { it.path.length }
+            .firstOrNull()?.value
+    }
 
     fun setJSessionId(host: String, value: String) {
         ensureLoaded()

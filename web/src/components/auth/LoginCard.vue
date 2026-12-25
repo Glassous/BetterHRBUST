@@ -46,6 +46,15 @@
       <span class="flex-1">{{ errorMessage }}</span>
     </div>
 
+    <!-- Web-only off-campus aTrust panel (excluded from userscript) -->
+    <div v-if="!isUserscript" class="mb-5">
+      <ATrustPanel
+        :default-username="form.username"
+        @connected="refreshCaptcha"
+        @mode-changed="refreshCaptcha"
+      />
+    </div>
+
     <!-- Form -->
     <form @submit.prevent="handleLoginSubmit" novalidate class="space-y-4.5">
       <!-- Username -->
@@ -209,7 +218,9 @@ import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
+import ATrustPanel from '@/components/auth/ATrustPanel.vue';
 import logoUrl from '@/assets/HRBUST.png';
+import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
 import { academicApi } from '@/services/academic/api.js';

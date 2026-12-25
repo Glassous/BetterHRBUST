@@ -139,6 +139,13 @@ func (s *Portal) loadTab() tea.Cmd {
 	}
 }
 
+func (s *Portal) portalCtx(ctx context.Context) context.Context {
+	if s.deps.Sync != nil {
+		return s.deps.Sync.PortalContext(ctx)
+	}
+	return ctx
+}
+
 func (s *Portal) fetchList() tea.Cmd {
 	s.loading = true
 	s.listErr = ""
@@ -149,7 +156,7 @@ func (s *Portal) fetchList() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		items, err := campus.FetchPortalColumn(ctx, base, colID, page)
+		items, err := campus.FetchPortalColumn(s.portalCtx(ctx), base, colID, page)
 		return portalListMsg{tabIdx: colIdx, page: page, items: items, err: err}
 	}
 }
@@ -162,7 +169,7 @@ func (s *Portal) fetchArticle(articleID string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		detail, err := campus.FetchPortalArticle(ctx, base, articleID)
+		detail, err := campus.FetchPortalArticle(s.portalCtx(ctx), base, articleID)
 		return portalArticleMsg{detail: detail, err: err}
 	}
 }
@@ -175,7 +182,7 @@ func (s *Portal) fetchColumnArticle(columnID string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		page, err := campus.FetchPortalColumnPage(ctx, base, columnID)
+		page, err := campus.FetchPortalColumnPage(s.portalCtx(ctx), base, columnID)
 		if err != nil {
 			return portalArticleMsg{err: err}
 		}
@@ -194,7 +201,7 @@ func (s *Portal) fetchColumnArticle(columnID string) tea.Cmd {
 }
 
 func (s *Portal) fetchArticleSync(ctx context.Context, base, articleID string) portalArticleMsg {
-	detail, err := campus.FetchPortalArticle(ctx, base, articleID)
+	detail, err := campus.FetchPortalArticle(s.portalCtx(ctx), base, articleID)
 	return portalArticleMsg{detail: detail, err: err}
 }
 
@@ -215,7 +222,7 @@ func (s *Portal) runPortalSearch(kw string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		items, err := campus.SearchPortal(ctx, base, text, colID)
+		items, err := campus.SearchPortal(s.portalCtx(ctx), base, text, colID)
 		return portalSearchMsg{keyword: text, items: items, err: err}
 	}
 }

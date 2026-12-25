@@ -107,8 +107,10 @@ object CaptchaAiSolver {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                throw e
             } catch (_: Exception) {
-                // 失败计入 3 次上限，继续下一次尝试
+                // 失败计入重试上限，继续下一次尝试
             }
         }
         return RetryOutcome(null, lastBytes)

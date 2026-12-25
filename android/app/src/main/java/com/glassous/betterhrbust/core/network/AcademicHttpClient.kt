@@ -2,12 +2,16 @@ package com.glassous.betterhrbust.core.network
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.URLEncoder
@@ -19,10 +23,15 @@ class AcademicAccessDeniedException(val endpoint: String) : IOException("教务�
 
 class AcademicHttpClient(
     val cookieJar: SessionCookieJar = SessionCookieJar(),
-    private val baseUrl: String = BASE_URL
+    baseUrl: String = BASE_URL,
+    val atrustCookieJar: ATrustCookieJar? = null,
+    private val portalBaseUrl: String = ATrustClient.DEFAULT_PORTAL_BASE,
+    private val casBaseUrl: String = ATrustClient.DEFAULT_CAS_BASE
 ) {
     companion object {
         const val BASE_URL = "http://jwzx.hrbust.edu.cn/academic/"
+        const val OFFICIAL_BASE_URL = BASE_URL
+        const val ATRUST_BASE_URL = ATrustClient.DEFAULT_WEBPROXY_BASE
 
         /** 教务在线登录后的门户入口页；直接请求 `/academic/` 会无条件 302 跳转至登录页。 */
         const val INDEX_URL = "${BASE_URL}index_new.jsp"
@@ -36,38 +45,172 @@ class AcademicHttpClient(
         const val PORTAL_PATH_PREFIX = "/homepage/"
 
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+        fun isATrustBase(raw: String): Boolean {
+            val normalized = raw.trim()
+            if (normalized.isEmpty()) return false
+            val withScheme = if (normalized.startsWith("http://", true) || normalized.startsWith("https://", true)) {
+                normalized
+            } else {
+                "http://$normalized"
+            }
+            val host = withScheme.toHttpUrlOrNull()?.host ?: return false
+            return ATrustClient.isATrustHost(host)
+        }
+
+        fun isOfficialBase(raw: String): Boolean {
+            val normalized = normalizeBaseUrl(raw)
+            return normalized.equals(OFFICIAL_BASE_URL, ignoreCase = true)
+        }
+
+        /**
+         * 规范化教务根地址：
+         * - 空串回退到校园网直连默认地址；
+         * - 裸写或 HTTPS 的 `jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn` 强制收敛为 `http://...:1080/academic/`；
+         * - 其余自定义地址保证以 `/academic/`（或非空末尾 `/`）收尾。
+         */
+        fun normalizeBaseUrl(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return OFFICIAL_BASE_URL
+            val candidate = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+                trimmed
+            } else {
+                "http://$trimmed"
+            }
+            val parsed = candidate.toHttpUrlOrNull() ?: return OFFICIAL_BASE_URL
+            if (parsed.host.equals(ATrustClient.DEFAULT_WEBPROXY_HOST, ignoreCase = true)) {
+                return ATRUST_BASE_URL
+            }
+            val path = parsed.encodedPath
+            val normalizedPath = when {
+                path.isEmpty() || path == "/" -> "/academic/"
+                path == "/academic" -> "/academic/"
+                path.endsWith("/") -> path
+                else -> "$path/"
+            }
+            return parsed.newBuilder()
+                .encodedPath(normalizedPath)
+                .query(null)
+                .fragment(null)
+                .build()
+                .toString()
+        }
+    }
+
+    @Volatile
+    private var activeBaseUrl: String = normalizeBaseUrl(baseUrl)
+
+    fun currentBaseUrl(): String = activeBaseUrl
+
+    fun currentOrigin(): String {
+        val u = activeBaseUrl.toHttpUrl()
+        val isDefaultPort = (u.scheme == "http" && u.port == 80) || (u.scheme == "https" && u.port == 443)
+        return if (isDefaultPort) "${u.scheme}://${u.host}/" else "${u.scheme}://${u.host}:${u.port}/"
+    }
+
+    fun currentIndexUrl(): String = "${activeBaseUrl}index_new.jsp"
+
+    fun currentHomepageBaseUrl(): String = "${currentOrigin()}homepage/"
+
+    fun currentHost(): String = activeBaseUrl.toHttpUrl().host
+
+    fun isUsingATrust(): Boolean = isATrustBase(activeBaseUrl)
+
+    fun setBaseUrl(raw: String) {
+        activeBaseUrl = normalizeBaseUrl(raw)
+    }
+
+    fun hasActiveSession(): Boolean = cookieJar.hasSession(currentHost())
+
+    private val gatewayAwareCookieJar: CookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            if (cookies.isEmpty()) return
+            val gwJar = atrustCookieJar
+            if (gwJar == null) {
+                cookieJar.saveFromResponse(url, cookies)
+                return
+            }
+            if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
+                gwJar.saveFromResponse(url, cookies)
+                return
+            }
+            val gatewayCookies = mutableListOf<Cookie>()
+            val academicCookies = mutableListOf<Cookie>()
+            for (c in cookies) {
+                if (ATrustCookieJar.isGatewayCookieName(c.name)) {
+                    gatewayCookies.add(c)
+                } else {
+                    academicCookies.add(c)
+                }
+            }
+            if (gatewayCookies.isNotEmpty()) gwJar.saveFromResponse(url, gatewayCookies)
+            if (academicCookies.isNotEmpty()) cookieJar.saveFromResponse(url, academicCookies)
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val gwJar = atrustCookieJar
+            if (gwJar != null && ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
+                return gwJar.loadForRequest(url)
+            }
+            val academic = cookieJar.loadForRequest(url)
+            val gateway = gwJar?.loadForRequest(url).orEmpty()
+            if (gateway.isEmpty()) return academic
+            val merged = LinkedHashMap<Triple<String, String, String>, Cookie>()
+            for (c in gateway) merged[Triple(c.name, c.domain, c.path)] = c
+            for (c in academic) merged[Triple(c.name, c.domain, c.path)] = c
+            return merged.values.toList()
+        }
     }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
-        .cookieJar(cookieJar)
+        .cookieJar(gatewayAwareCookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(Interceptor { chain ->
             val original = chain.request()
-            // 门户与教务同 host，Referer 必须跟着路径走，否则部分门户栏目会返回空列表
-            val defaultReferer = if (original.url.encodedPath.startsWith(PORTAL_PATH_PREFIX)) {
-                original.url.newBuilder().encodedPath(PORTAL_PATH_PREFIX).query(null).build().toString()
-            } else {
-                baseUrl
+            // 门户与教务同 host，Referer 必须跟着路径走，否则部分门户栏目会返回空列表；
+            // 跳转至 aTrust /verify 续签时不伪造教务 Referer。
+            val defaultReferer = when {
+                ATrustClient.isATrustPortalUrl(original.url, portalBaseUrl) -> null
+                original.url.encodedPath.startsWith(PORTAL_PATH_PREFIX) ->
+                    original.url.newBuilder().encodedPath(PORTAL_PATH_PREFIX).query(null).build().toString()
+                else -> activeBaseUrl
             }
             val requestBuilder = original.newBuilder()
                 .header("User-Agent", USER_AGENT)
-                .header("Referer", original.header("Referer") ?: defaultReferer)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 .header("Accept-Language", "zh-CN,zh;q=0.9")
                 .header("Cache-Control", "no-store")
+            val effectiveReferer = original.header("Referer") ?: defaultReferer
+            if (effectiveReferer != null) {
+                requestBuilder.header("Referer", effectiveReferer)
+            }
             chain.proceed(requestBuilder.build())
         })
         .build()
 
     private fun resolveUrl(path: String): String {
-        val base = baseUrl.toHttpUrl()
+        val base = activeBaseUrl.toHttpUrl()
         val url = when {
-            path.startsWith("http://") || path.startsWith("https://") -> path.toHttpUrl()
+            path.startsWith("http://") || path.startsWith("https://") -> {
+                val parsed = path.toHttpUrl()
+                // aTrust 模式下若教务页面内嵌了官方 `jwzx.hrbust.edu.cn` 绝对链接，改写为当前代理源站
+                if (isUsingATrust() && parsed.host.equals("jwzx.hrbust.edu.cn", ignoreCase = true) &&
+                    isAllowedPath(parsed.encodedPath, base)
+                ) {
+                    parsed.newBuilder()
+                        .scheme(base.scheme)
+                        .host(base.host)
+                        .port(base.port)
+                        .build()
+                } else {
+                    parsed
+                }
+            }
             // 门户相对路径按 origin 根解析：base 是 /academic/，直接 resolve 会拼成 /academic/homepage/…
             path.removePrefix("/").startsWith("homepage/") ->
                 base.newBuilder().encodedPath("/").build().resolve(path.removePrefix("/"))
@@ -75,14 +218,36 @@ class AcademicHttpClient(
             else -> base.resolve(path.removePrefix("/academic/")) ?: throw IOException("教务地址无效")
         }
         if (url.host != base.host || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-            !isAllowedPath(url.encodedPath)
+            !isAllowedPath(url.encodedPath, base)
         ) throw IOException("拒绝请求非同源教务地址")
         return url.newBuilder().scheme(base.scheme).port(base.port).build().toString()
     }
 
     /** 同源白名单：教务 `/academic/` 或教务处门户 `/homepage/`，其它路径一律拒绝。 */
-    private fun isAllowedPath(path: String): Boolean =
-        path.startsWith(baseUrl.toHttpUrl().encodedPath) || path.startsWith(PORTAL_PATH_PREFIX)
+    private fun isAllowedPath(path: String, base: HttpUrl = activeBaseUrl.toHttpUrl()): Boolean =
+        path.startsWith(base.encodedPath) || path.startsWith(PORTAL_PATH_PREFIX)
+
+    /**
+     * 解析重定向目标：除常规同源教务/门户路径外，在启用了 aTrust 网关容器时允许跟进
+     * `/controller/v1/public/verify` 票据续签及其携带 `sdpAppCode` 回跳，
+     * 若被重定向至 aTrust 门户登录页或统一身份认证页则立即抛出 [VpnExpiredException]。
+     */
+    private fun resolveRedirectTarget(target: HttpUrl): String {
+        val base = activeBaseUrl.toHttpUrl()
+        val aTrustContext = isUsingATrust() || atrustCookieJar != null
+        if (aTrustContext && ATrustClient.isATrustLoginRedirect(target, portalBaseUrl, casBaseUrl)) {
+            onVpnExpired?.invoke()
+            throw VpnExpiredException()
+        }
+        if (aTrustContext && ATrustClient.isATrustVerifyUrl(target, portalBaseUrl)) {
+            return target.toString()
+        }
+        // aTrust verify 换票后回跳 `http://<webproxy>:1080/...?...&sdpAppCode=...`
+        if (aTrustContext && target.host == base.host && target.queryParameter("sdpAppCode") != null) {
+            return target.newBuilder().scheme(base.scheme).port(base.port).build().toString()
+        }
+        return resolveUrl(target.toString())
+    }
 
     /** 原始响应：门户图片等二进制场景直接取字节，不做字符集解码。 */
     private class RawResponse(val bytes: ByteArray, val contentType: String?, val finalUrl: String)
@@ -98,20 +263,40 @@ class AcademicHttpClient(
         // 记录最初请求的地址：只有业务请求（非登录/登出/验证码流程）落到登录页才代表会话失效
         val originUrl = request.url.toString()
         var current = request
-        repeat(6) {
+        repeat(10) {
             val response = client.newCall(current).execute()
             try {
                 if (response.code in listOf(301, 302, 303, 307, 308)) {
+                    val location = response.header("Location")
+                    val target = location?.let { current.url.resolve(it) }
+                    val aTrustContext = isUsingATrust() || atrustCookieJar != null
+                    if (target != null && aTrustContext) {
+                        if (ATrustClient.isATrustLoginRedirect(target, portalBaseUrl, casBaseUrl)) {
+                            onVpnExpired?.invoke()
+                            throw VpnExpiredException()
+                        }
+                        if (current.method == "POST" && ATrustClient.isATrustVerifyUrl(target, portalBaseUrl)) {
+                            onVpnExpired?.invoke()
+                            throw VpnExpiredException("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                        }
+                    }
                     if (current.method == "POST" && response.code in listOf(307, 308)) {
                         throw IOException("教务要求重新提交表单，已停止以避免重复提交")
                     }
                     if (current.method == "POST" && current.url.encodedPath.startsWith("/academic/eva/")) {
                         return null // 评价提交后由调用方重新读取列表核对，302 不代表完成。
                     }
-                    val location = response.header("Location") ?: throw IOException("教务跳转缺少目标地址")
-                    val target = current.url.resolve(location) ?: throw IOException("教务跳转地址无效")
-                    current = current.newBuilder().url(resolveUrl(target.toString())).get().build()
+                    if (location == null) throw IOException("教务跳转缺少目标地址")
+                    if (target == null) throw IOException("教务跳转地址无效")
+                    val nextUrl = resolveRedirectTarget(target)
+                    current = current.newBuilder().url(nextUrl).get().build()
                 } else {
+                    if ((isUsingATrust() || atrustCookieJar != null) &&
+                        ATrustClient.isATrustPortalUrl(current.url, portalBaseUrl)
+                    ) {
+                        onVpnExpired?.invoke()
+                        throw VpnExpiredException()
+                    }
                     if (!response.isSuccessful) {
                         if (sessionSensitive && isSessionLostByCode(originUrl, response.code)) {
                             onSessionExpired?.invoke()
@@ -139,6 +324,10 @@ class AcademicHttpClient(
     ): String {
         val raw = executeRaw(request, sessionSensitive) ?: return ""
         val html = CharsetDecoderHelper.decode(raw.bytes, raw.contentType, preferredCharset)
+        if ((isUsingATrust() || atrustCookieJar != null) && ATrustClient.looksLikeATrustPortalHtml(html)) {
+            onVpnExpired?.invoke()
+            throw VpnExpiredException()
+        }
         if (sessionSensitive) checkSessionExpiration(request.url.toString(), raw.finalUrl, html)
         if (sessionSensitive && !isAuthEndpoint(request.url.toString()) && html.contains("您的权限不够")) {
             throw AcademicAccessDeniedException(raw.finalUrl.toHttpUrl().encodedPath)
@@ -147,6 +336,9 @@ class AcademicHttpClient(
     }
 
     var onSessionExpired: (() -> Unit)? = null
+
+    /** 当 aTrust 网关重定向至门户登录页或返回门户壳页时回调通知上层更新连接状态。 */
+    var onVpnExpired: (() -> Unit)? = null
 
     /** 登录 / 登出 / 验证码等认证流程端点：其中的登录页跳转属于流程内的预期行为 */
     private fun isAuthEndpoint(url: String): Boolean =
@@ -207,8 +399,15 @@ class AcademicHttpClient(
         val raw = executeRaw(requestBuilder.build(), sessionSensitive)
             ?: throw IOException("图片请求被重定向，未取得内容")
         if (raw.bytes.isEmpty()) throw IOException("图片返回为空")
+        val looksLikeHtml = raw.contentType.orEmpty().startsWith("text/html", ignoreCase = true)
+        if (looksLikeHtml && (isUsingATrust() || atrustCookieJar != null)) {
+            val decoded = CharsetDecoderHelper.decode(raw.bytes, raw.contentType)
+            if (ATrustClient.looksLikeATrustPortalHtml(decoded)) {
+                onVpnExpired?.invoke()
+                throw VpnExpiredException()
+            }
+        }
         if (sessionSensitive) {
-            val looksLikeHtml = raw.contentType.orEmpty().startsWith("text/html", ignoreCase = true)
             val loginPage = looksLikeHtml &&
                 com.glassous.betterhrbust.core.parser.AcademicParsers.isLoginPage(
                     CharsetDecoderHelper.decode(raw.bytes, raw.contentType)
@@ -268,21 +467,38 @@ class AcademicHttpClient(
             .url(resolveUrl("getCaptcha.do?_t=${System.currentTimeMillis()}"))
             .header("Referer", resolveUrl("common/security/login.jsp"))
             .build()
-        repeat(6) {
+        repeat(10) {
             client.newCall(request).execute().use { response ->
                 if (response.code in listOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location") ?: throw IOException("验证码跳转缺少目标地址")
                     val target = request.url.resolve(location) ?: throw IOException("验证码跳转地址无效")
-                    request = request.newBuilder().url(resolveUrl(target.toString())).get().build()
+                    val nextUrl = resolveRedirectTarget(target)
+                    request = request.newBuilder().url(nextUrl).get().build()
                 } else {
+                    if ((isUsingATrust() || atrustCookieJar != null) &&
+                        ATrustClient.isATrustPortalUrl(request.url, portalBaseUrl)
+                    ) {
+                        onVpnExpired?.invoke()
+                        throw VpnExpiredException()
+                    }
                     if (!response.isSuccessful) {
                         val hint = if (response.code in listOf(502, 503, 504))
                             "，教务服务或网络网关暂时不可用，请在手机浏览器检查 HTTP 教务网址，或切换网络后重试" else ""
                         throw IOException("获取验证码失败: HTTP ${response.code}$hint")
                     }
                     val body = response.body ?: throw IOException("验证码返回为空")
-                    if (body.contentType()?.type != "image") throw IOException("教务未返回验证码图片，请检查网络或重新获取")
                     val bytes = body.bytes()
+                    if (body.contentType()?.type != "image") {
+                        if ((isUsingATrust() || atrustCookieJar != null) &&
+                            ATrustClient.looksLikeATrustPortalHtml(
+                                CharsetDecoderHelper.decode(bytes, response.header("Content-Type"))
+                            )
+                        ) {
+                            onVpnExpired?.invoke()
+                            throw VpnExpiredException()
+                        }
+                        throw IOException("教务未返回验证码图片，请检查网络或重新获取")
+                    }
                     if (bytes.isEmpty()) throw IOException("验证码返回为空")
                     return@withContext bytes
                 }
@@ -327,6 +543,7 @@ class AcademicHttpClient(
         } catch (_: IOException) {
             // 网络失败时仍丢弃旧 Cookie；下一次验证码请求会建立独立会话。
         } finally {
+            // 仅清空教务会话 Cookie，保留独立管理的 aTrust 网关会话
             cookieJar.clear()
         }
     }

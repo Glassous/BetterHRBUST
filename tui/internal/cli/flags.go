@@ -39,6 +39,7 @@ type Options struct {
 	ShowVersion bool
 	DataDir     string
 	BaseURL     string
+	ATrust      bool
 	Theme       string
 	NoColor     bool
 	ASCII       bool
@@ -144,6 +145,11 @@ func ParseFlags(mode EntryMode, argv []string) (Options, error) {
 			opts.PathAction = PathUninstall
 		case "--print":
 			opts.PathAction = PathPrint
+		case "--atrust":
+			opts.ATrust = true
+			if strings.TrimSpace(opts.BaseURL) == "" {
+				opts.BaseURL = campus.ATrustBaseURL
+			}
 		case "--base-url":
 			value, next, err := optionValue(argv, index, inline, hasInline, name)
 			if err != nil {
@@ -406,6 +412,7 @@ func PrintHelp(out *Printer, mode EntryMode) {
 	out.Line("  --json                    机器可读输出（脚本 / AI 工具）")
 	out.Line(fmt.Sprintf("  --data-dir <路径>         指定数据目录（默认 %s）", defaultDir))
 	out.Line("  --base-url <地址>         临时指定教务在线地址（不落盘，留空恢复官方默认）")
+	out.Line("  --atrust                  临时使用校外 aTrust 免客户端通道访问教务")
 	out.Line("  --week <1..26>            课表 / 公告：指定教学周")
 	out.Line("  --day <1..7>              课表：指定星期（1 = 周一）")
 	out.Line("  --today                   课表：只看今天剩余的课程")

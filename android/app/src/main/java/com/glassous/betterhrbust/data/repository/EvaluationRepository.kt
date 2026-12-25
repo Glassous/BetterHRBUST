@@ -57,15 +57,25 @@ data class EvaluationForm(val url: String, val action: String, val questions: Li
 
 class EvaluationRepository(private val client: AcademicHttpClient) {
     companion object {
-        private const val BASE = "http://jwzx.hrbust.edu.cn/academic/"
-        fun evaluationUrl(value: String, page: String): String {
-            val url = URI(BASE).resolve(page).resolve(value)
-            require(url.host == "jwzx.hrbust.edu.cn" && url.userInfo == null &&
-                url.scheme in listOf("http", "https") && url.port in listOf(-1, 80, 443) &&
+        private const val BASE = AcademicHttpClient.BASE_URL
+        fun evaluationUrl(value: String, page: String, baseUrl: String = BASE): String {
+            val baseUri = URI(AcademicHttpClient.normalizeBaseUrl(baseUrl))
+            val url = baseUri.resolve(page).resolve(value)
+            val allowedPorts = buildSet {
+                add(-1)
+                add(80)
+                add(443)
+                if (baseUri.port > 0) add(baseUri.port)
+            }
+            val sameOrigin = url.host.equals(baseUri.host, ignoreCase = true) ||
+                (AcademicHttpClient.isATrustBase(baseUrl) && url.host.equals("jwzx.hrbust.edu.cn", ignoreCase = true))
+            require(sameOrigin && url.userInfo == null &&
+                url.scheme in listOf("http", "https") && url.port in allowedPorts &&
                 url.path.startsWith("/academic/eva/")) { "评价地址不属于学校教学评价模块" }
-            return "http://jwzx.hrbust.edu.cn${url.rawPath}${url.rawQuery?.let { "?$it" }.orEmpty()}"
+            val authority = baseUri.rawAuthority
+            return "${baseUri.scheme}://$authority${url.rawPath}${url.rawQuery?.let { "?$it" }.orEmpty()}"
         }
-        fun parseTasks(html: String): List<EvaluationTask> {
+        fun parseTasks(html: String, baseUrl: String = BASE): List<EvaluationTask> {
             val table = Jsoup.parse(html).selectFirst("table.infolist_tab") ?: error("学校未返回评价列表")
             val occurrences = mutableMapOf<String, Int>()
             return table.select("tr").mapNotNull { row ->
@@ -87,8 +97,8 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
                     status = status,
                     pending = pending,
                     completed = completed,
-                    url = if (pending && href.isNotBlank()) evaluationUrl(href, "eva/index/resultlist.jsdo") else "",
-                    resultUrl = if (resultAvailable) evaluationUrl(href, "eva/index/resultlist.jsdo") else ""
+                    url = if (pending && href.isNotBlank()) evaluationUrl(href, "eva/index/resultlist.jsdo", baseUrl) else "",
+                    resultUrl = if (resultAvailable) evaluationUrl(href, "eva/index/resultlist.jsdo", baseUrl) else ""
                 )
             }
         }
@@ -107,7 +117,7 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
                 .filter { cells -> cells.any { it.isNotEmpty() } }
             return EvaluationResultTable(headers = headers, rows = rows)
         }
-        fun parseForm(html: String, page: String): EvaluationForm {
+        fun parseForm(html: String, page: String, baseUrl: String = BASE): EvaluationForm {
             val document = Jsoup.parse(html)
             val form = document.select("form").firstOrNull { it.select("input[type=radio]").isNotEmpty() } ?: error("未取得评价问卷")
             require(form.attr("method").equals("post", true)) { "问卷提交方式不受支持" }
@@ -139,11 +149,24 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
                     options.map { element.attr("name") to it.attr("value") }
                 } else listOf(element.attr("name") to if (element.tagName() == "textarea") element.text() else element.attr("value"))
             }
-            return EvaluationForm(evaluationUrl(page, page), evaluationUrl(form.attr("action").ifBlank { page }, page), questions, comments, fields)
+            return EvaluationForm(
+                evaluationUrl(page, page, baseUrl),
+                evaluationUrl(form.attr("action").ifBlank { page }, page, baseUrl),
+                questions,
+                comments,
+                fields
+            )
         }
     }
-    suspend fun tasks(): List<EvaluationTask> = parseTasks(client.get("eva/index/resultlist.jsdo?_t=${System.currentTimeMillis()}", CharsetDecoderHelper.GBK))
-    suspend fun form(task: EvaluationTask): EvaluationForm = parseForm(client.get(task.url, CharsetDecoderHelper.GBK), task.url)
+    suspend fun tasks(): List<EvaluationTask> = parseTasks(
+        client.get("eva/index/resultlist.jsdo?_t=${System.currentTimeMillis()}", CharsetDecoderHelper.GBK),
+        client.currentBaseUrl()
+    )
+    suspend fun form(task: EvaluationTask): EvaluationForm = parseForm(
+        client.get(task.url, CharsetDecoderHelper.GBK),
+        task.url,
+        client.currentBaseUrl()
+    )
 
     /** 已评估课程的评教结果；参数由列表页给出，原样回传 */
     suspend fun result(task: EvaluationTask): EvaluationResultTable {

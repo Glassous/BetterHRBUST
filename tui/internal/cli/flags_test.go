@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Glassous/BetterHRBUST/core/campus"
+)
 
 func TestParseBaseURLFlag(t *testing.T) {
 	opts, err := ParseFlags(ModeTUI, []string{"--base-url", "jwzx.fiacloud.top", "--json", "summary"})
@@ -109,5 +113,15 @@ func TestParsePathScopeFlags(t *testing.T) {
 
 	if _, err := ParseFlags(ModeCLI, []string{"path", "--scope", "invalid"}); err == nil {
 		t.Fatal("非法 --scope 应报错")
+	}
+}
+
+func TestParseATrustFlag(t *testing.T) {
+	opts, err := ParseFlags(ModeTUI, []string{"--atrust", "sync"})
+	if err != nil {
+		t.Fatalf("--atrust 解析失败：%v", err)
+	}
+	if !opts.ATrust || opts.BaseURL != campus.ATrustBaseURL {
+		t.Fatalf("--atrust 应默认设置 BaseURL=%q，实际 %+v", campus.ATrustBaseURL, opts)
 	}
 }
