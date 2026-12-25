@@ -27,12 +27,20 @@ struct LoginView: View {
         NavigationStack {
             GeometryReader { geo in
                 let reserved = geo.adaptiveReservedMetrics()
-                let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 720)
-                    || reserved.hasActiveDivision
-                    || (verticalSizeClass == .compact && geo.size.width >= 640)
+                let isShortLandscape = geo.size.height < 540 && geo.size.width > geo.size.height
+                let useSplit = !isShortLandscape && (
+                    (horizontalSizeClass == .regular && geo.size.width >= 720 && geo.size.height >= 540)
+                        || reserved.hasActiveDivision
+                )
 
                 Group {
-                    if useSplit {
+                    if isShortLandscape {
+                        compactLandscapeLogin(
+                            containerSize: geo.size,
+                            leadingSafe: max(geo.safeAreaInsets.leading, reserved.leadingOcclusionInset),
+                            trailingSafe: max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset)
+                        )
+                    } else if useSplit {
                         AdaptiveSplitArrangement(
                             spacing: 0,
                             preferSideBySide: true,
@@ -55,6 +63,164 @@ struct LoginView: View {
         }
         .sheet(isPresented: $showBrowser) {
             ATrustBrowserView()
+        }
+    }
+
+    /// Keeps both primary actions ("登录" and "使用演示数据进入") comfortably above the fold
+    /// on short landscape displays such as iPhone Duo closed landscape (678x466) and iPhone landscape.
+    private func compactLandscapeLogin(containerSize: CGSize, leadingSafe: CGFloat, trailingSafe: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Image("Mascot")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("BetterHRBUST")
+                            .font(.headline.bold())
+                        Text("哈尔滨理工大学教务在线")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Picker("连接方式", selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
+                        ForEach(ConnectionMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 260)
+                    .accessibilityIdentifier("connection-mode")
+                }
+
+                if app.connectionMode == .custom { customCard }
+                if app.connectionMode == .atrust { atrustCard }
+                if app.sessionExpired { expiredCard }
+
+                HStack(alignment: .top, spacing: 12) {
+                    GlassCard(padding: 12, cornerRadius: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("学号（例如 2401234567）", text: $username)
+                                .keyboardType(.numberPad)
+                                .textContentType(.username)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
+                                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .accessibilityIdentifier("login-username")
+
+                            HStack {
+                                Group {
+                                    if showPassword {
+                                        TextField("密码", text: $password)
+                                    } else {
+                                        SecureField("密码", text: $password)
+                                    }
+                                }
+                                Button {
+                                    showPassword.toggle()
+                                } label: {
+                                    Image(systemName: showPassword ? "eye.slash" : "eye")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            HStack(spacing: 8) {
+                                TextField("4 位验证码", text: $captcha)
+                                    .keyboardType(.asciiCapable)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 9)
+                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .accessibilityIdentifier("login-captcha")
+                                Button {
+                                    Task { await app.refreshCaptcha() }
+                                } label: {
+                                    if let image = app.captchaImage {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 96, height: 36)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    } else {
+                                        Text(app.lastError.contains("验证码") ? "重试" : "获取中…")
+                                            .font(.caption2)
+                                            .frame(width: 96, height: 36)
+                                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    }
+                                }
+                                .accessibilityIdentifier("captcha-image")
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .onAppear {
+                        username = app.username
+                        if app.rememberPassword { password = app.savedPassword }
+                    }
+
+                    GlassCard(padding: 12, cornerRadius: 18) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Toggle("记住密码", isOn: $app.rememberPassword)
+                                .font(.caption.weight(.medium))
+
+                            if !error.isEmpty {
+                                Label(error, systemImage: "xmark.circle.fill")
+                                    .foregroundStyle(.red)
+                                    .font(.caption2)
+                                    .lineLimit(2)
+                            }
+                            if !app.lastError.isEmpty {
+                                Label(app.lastError, systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .font(.caption2)
+                                    .lineLimit(2)
+                            }
+
+                            Button {
+                                Task { await submit() }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if loading { ProgressView().tint(.white).controlSize(.small) }
+                                    Text(loading ? "登录中..." : "登录")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .disabled(loading)
+                            .accessibilityIdentifier("login-submit")
+
+                            Button {
+                                app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
+                            } label: {
+                                Text("使用演示数据进入")
+                                    .font(.subheadline.weight(.medium))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("demo-login")
+
+                            Text("演示模式使用本地样例数据，不登录真实教务。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .frame(width: min(240, max(196, containerSize.width * 0.36)))
+                }
+            }
+            .padding(.leading, 16 + leadingSafe)
+            .padding(.trailing, 16 + trailingSafe)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
     }
 

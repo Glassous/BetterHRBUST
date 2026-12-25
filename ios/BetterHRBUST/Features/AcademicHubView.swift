@@ -6,6 +6,8 @@ struct AcademicHubView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            AppStatusBannerBar()
+
             Picker("学业", selection: $app.academicSegment) {
                 Text("成绩单").tag(0)
                 Text("考试日程").tag(1)
@@ -744,7 +746,7 @@ struct ExamHistoryView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
-            .padding(.bottom, 40)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 40)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("全部考试")

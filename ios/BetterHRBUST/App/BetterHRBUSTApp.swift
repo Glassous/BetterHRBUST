@@ -76,17 +76,6 @@ struct RootView: View {
                     LoginView()
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 8) {
-                    if app.isDemoMode && app.isLoggedIn {
-                        DemoBanner()
-                    }
-                    SessionBanner()
-                        .frame(maxWidth: 680)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, app.isDemoMode && app.isLoggedIn || app.showSessionBanner ? 6 : 0)
-            }
             if app.showGuide && app.isLoggedIn {
                 GuideOverlay()
             }

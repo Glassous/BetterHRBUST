@@ -3,6 +3,7 @@ import SwiftUI
 struct TimetableView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
 
     @State private var showWeekPicker = false
     @State private var showOptions = false
@@ -30,6 +31,13 @@ struct TimetableView: View {
         horizontalSizeClass == .regular
     }
 
+    private var hasBottomTabBar: Bool {
+        if let placement = tabBarPlacement {
+            return placement == .bottomBar
+        }
+        return !isRegularWidth
+    }
+
     private var weekCells: [TimetableCell] {
         app.effectiveCells(week: app.selectedWeek)
     }
@@ -43,6 +51,8 @@ struct TimetableView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            AppStatusBannerBar()
+
             if app.timetableViewMode != .lesson {
                 controlBar
             }
@@ -908,7 +918,7 @@ struct TimetableView: View {
                         hasActiveDivision: reserved.hasActiveDivision,
                         secondaryFixedWidth: geo.size.width >= 1000 ? 340 : 290
                     ) {
-                        lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: 28)
+                        lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
                             .frame(maxWidth: 540)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } secondary: {
@@ -916,7 +926,7 @@ struct TimetableView: View {
                     }
                     .padding(.horizontal, 16)
                 } else {
-                    lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: isRegularWidth ? 28 : 108)
+                    lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
                         .frame(maxWidth: 540)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -992,7 +1002,7 @@ struct TimetableView: View {
                 }
             }
             .padding(.vertical, 10)
-            .padding(.bottom, 28)
+            .adaptiveScrollBottomPadding(compact: 108, regular: 28)
         }
     }
 

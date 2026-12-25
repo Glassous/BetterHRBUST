@@ -34,7 +34,9 @@ struct AIAssistantView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
+        VStack(spacing: 0) {
+            AppStatusBannerBar()
+            GeometryReader { geo in
             let reserved = geo.adaptiveReservedMetrics()
             let canShowInlineHistory = (isRegularWidth && geo.size.width >= 760) || reserved.hasActiveDivision
 
@@ -90,6 +92,7 @@ struct AIAssistantView: View {
                     .accessibilityLabel("AI 模型设置")
                 }
             }
+        }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("AI 教务助手")

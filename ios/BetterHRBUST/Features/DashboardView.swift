@@ -6,6 +6,7 @@ struct DashboardView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
     @Environment(\.colorScheme) private var colorScheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
@@ -34,17 +35,17 @@ struct DashboardView: View {
                 }
                 return max(460, geo.size.height * 0.60)
             }()
-            let topSafe = max(geo.safeAreaInsets.top, reserved.topOcclusionInset, isLandscapeCompact ? 16 : 44)
+            let topTabBarFloor: CGFloat = (tabBarPlacement == .topBar) ? 84 : (isLandscapeCompact ? 16 : 44)
+            let topSafe = max(geo.safeAreaInsets.top, reserved.topOcclusionInset, topTabBarFloor)
             let leadingSafe = max(geo.safeAreaInsets.leading, reserved.leadingOcclusionInset)
             let trailingSafe = max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset)
-            let bannerOffset: CGFloat = (app.isDemoMode ? 44 : 0) + (app.showSessionBanner ? 64 : 0)
 
             ScrollView {
                 VStack(spacing: isRegular ? 16 : 14) {
                     heroHeader(
                         containerWidth: geo.size.width,
                         targetHeight: targetHeaderHeight,
-                        topPadding: topSafe + (isLandscapeCompact ? 10 : 16) + bannerOffset,
+                        topPadding: topSafe + (isLandscapeCompact ? 10 : 14),
                         leadingPadding: (isRegular ? 28 : 20) + leadingSafe,
                         trailingPadding: (isRegular ? 28 : 20) + trailingSafe,
                         isWideHero: isWideHero,
@@ -131,12 +132,20 @@ struct DashboardView: View {
 
             Group {
                 if isWideHero {
-                    VStack(alignment: .leading, spacing: 18) {
-                        HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .center, spacing: 12) {
+                            if app.isDemoMode && app.isLoggedIn {
+                                DemoBanner()
+                            }
                             Spacer()
                             headerActions
                         }
                         .padding(.top, topPadding)
+
+                        if app.showSessionBanner {
+                            SessionBanner()
+                                .frame(maxWidth: 680)
+                        }
 
                         Spacer(minLength: 16)
 
@@ -163,7 +172,11 @@ struct DashboardView: View {
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if (app.isDemoMode && app.isLoggedIn) || app.showSessionBanner {
+                            AppStatusBannerBar(compactPadding: true)
+                        }
+
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(greetingSub)
@@ -183,12 +196,12 @@ struct DashboardView: View {
 
                             headerActions
                         }
-                        .padding(.top, topPadding)
 
                         Spacer(minLength: 88)
 
                         upcomingCoursePreview(plan: plan)
                     }
+                    .padding(.top, topPadding)
                 }
             }
             .padding(.leading, leadingPadding)

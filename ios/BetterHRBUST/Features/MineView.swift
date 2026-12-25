@@ -16,7 +16,9 @@ struct MineView: View {
     private let currentVersion = "2.2.0"
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            AppStatusBannerBar()
+            List {
             if !app.syncBannerText.isEmpty {
                 Section {
                     Label(app.syncBannerText, systemImage: app.syncBannerIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
@@ -224,6 +226,8 @@ struct MineView: View {
         }
         .listStyle(.insetGrouped)
         .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
+        }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {

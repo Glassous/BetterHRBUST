@@ -779,6 +779,16 @@ enum SecondaryPage: String, Identifiable, Hashable {
         case .webContainer: return "safari"
         }
     }
+
+    var isSidebarPage: Bool {
+        switch self {
+        case .program, .classrooms, .courses, .courseLibrary, .teachingProcess,
+             .portalNews, .portalFiles, .resources, .evaluation, .campusServices, .nekoHub:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 enum ShellDestination: Hashable {

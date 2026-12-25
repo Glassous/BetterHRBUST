@@ -85,6 +85,7 @@ struct ProgramView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("培养方案")
@@ -274,6 +275,7 @@ struct ClassroomsView: View {
                         ScrollView {
                             matrixCard(showPeriodNumbers: true)
                                 .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     } secondary: {
                         ScrollView {
@@ -283,6 +285,7 @@ struct ClassroomsView: View {
                                 freeSlotsCard
                             }
                             .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
                 } else {
@@ -295,6 +298,7 @@ struct ClassroomsView: View {
                         }
                         .adaptiveReadableWidth(960)
                         .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                     }
                 }
             }
@@ -490,17 +494,16 @@ struct ClassroomsView: View {
                 .padding(.vertical, 8)
                 .background(Color(.tertiarySystemFill), in: Capsule())
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
-                        ForEach([1, 2, 3], id: \.self) { span in
-                            Button("连续≥\(span)节") { minSpan = span }
-                                .buttonStyle(.bordered)
-                                .tint(minSpan == span ? AppTheme.brand : .secondary)
-                                .controlSize(.mini)
+                        classroomSpanButtons
+                        classroomOnlyFreeToggle
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            classroomSpanButtons
                         }
-                        Toggle("只看有空档", isOn: $onlyFree)
-                            .toggleStyle(.button)
-                            .controlSize(.mini)
+                        classroomOnlyFreeToggle
                     }
                 }
 
@@ -540,6 +543,23 @@ struct ClassroomsView: View {
                 }
             }
         }
+    }
+
+    private var classroomSpanButtons: some View {
+        ForEach([1, 2, 3], id: \.self) { span in
+            Button("连续≥\(span)节") { minSpan = span }
+                .buttonStyle(.bordered)
+                .tint(minSpan == span ? AppTheme.brand : .secondary)
+                .controlSize(.mini)
+                .fixedSize()
+        }
+    }
+
+    private var classroomOnlyFreeToggle: some View {
+        Toggle("只看有空档", isOn: $onlyFree)
+            .toggleStyle(.button)
+            .controlSize(.mini)
+            .fixedSize()
     }
 
     private func query() async {
@@ -703,6 +723,7 @@ struct CoursesView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("我的课程名录")
@@ -738,11 +759,13 @@ struct CourseLibraryView: View {
                         ScrollView {
                             libraryResultsCard
                                 .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     } secondary: {
                         ScrollView {
                             librarySearchCard
                                 .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
                 } else {
@@ -753,6 +776,7 @@ struct CourseLibraryView: View {
                         }
                         .adaptiveReadableWidth(920)
                         .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                     }
                 }
             }
@@ -915,6 +939,7 @@ struct EvaluationView: View {
                         ScrollView {
                             evaluationTasksColumn
                                 .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     } secondary: {
                         ScrollView {
@@ -923,6 +948,7 @@ struct EvaluationView: View {
                                 evaluationConfigCard
                             }
                             .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
                 } else {
@@ -934,6 +960,7 @@ struct EvaluationView: View {
                         }
                         .adaptiveReadableWidth(920)
                         .padding(16)
+                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                     }
                 }
             }
@@ -1130,6 +1157,7 @@ struct TeachingProcessView: View {
                                 if let klass = resolvedClass {
                                     classScheduleCard(file: file, semester: semester, klass: klass)
                                         .padding(16)
+                                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                                 }
                             }
                         } secondary: {
@@ -1140,6 +1168,7 @@ struct TeachingProcessView: View {
                                     legendCard(semester: semester)
                                 }
                                 .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                             }
                         }
                     } else {
@@ -1154,6 +1183,7 @@ struct TeachingProcessView: View {
                             }
                             .adaptiveReadableWidth(920)
                             .padding(16)
+                            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                         }
                     }
                 } else {

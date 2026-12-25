@@ -29,6 +29,10 @@ final class AppState: ObservableObject {
     @Published var lastNonAITab: AppTab = .dashboard
     @Published var showAIAssistant = false
     @Published var pendingOpenAI = false
+    @Published var tabBarPlacement: TabBarPlacement? = nil
+    @Published var isRegularWidth = false
+    @Published var tabPaths: [AppTab: [SecondaryPage]] = [:]
+    @Published var secondaryTabPath: [SecondaryPage] = []
     @Published var academicSegment = 0
     @Published var academicInitializedForStudent = ""
     @Published var secondaryStack: [SecondaryPage] = []
@@ -436,6 +440,8 @@ final class AppState: ObservableObject {
         showAIAssistant = false
         pendingOpenAI = false
         secondaryStack.removeAll()
+        tabPaths.removeAll()
+        secondaryTabPath.removeAll()
         PreferenceStore.set(false, key: "logged_in")
         PreferenceStore.set(false, key: "demo_mode")
         persistPreferences()
@@ -708,10 +714,44 @@ final class AppState: ObservableObject {
         showAIAssistant = false
     }
 
+    func tabPathBinding(for tab: AppTab) -> Binding<[SecondaryPage]> {
+        Binding(
+            get: { self.tabPaths[tab] ?? [] },
+            set: { self.tabPaths[tab] = $0 }
+        )
+    }
+
     func openSecondary(_ page: SecondaryPage) {
         if page == .aiAssistant {
             requestAIAssistant()
             return
+        }
+        if isRegularWidth {
+            if tabBarPlacement == .sidebar && page.isSidebarPage {
+                secondaryStack.removeAll()
+                secondaryTabPath.removeAll()
+                shellDestination = .secondary(page)
+                return
+            }
+            switch shellDestination {
+            case .tab(let tab):
+                secondaryStack.removeAll()
+                var path = tabPaths[tab] ?? []
+                if path.last != page {
+                    path.append(page)
+                    tabPaths[tab] = path
+                }
+                return
+            case .secondary:
+                if tabBarPlacement == .sidebar && page.isSidebarPage {
+                    secondaryTabPath.removeAll()
+                    shellDestination = .secondary(page)
+                } else if secondaryTabPath.last != page {
+                    secondaryTabPath.append(page)
+                }
+                secondaryStack.removeAll()
+                return
+            }
         }
         secondaryStack = [page]
     }
@@ -720,6 +760,18 @@ final class AppState: ObservableObject {
         if page == .aiAssistant {
             requestAIAssistant()
             return
+        }
+        if isRegularWidth && secondaryStack.isEmpty {
+            switch shellDestination {
+            case .tab(let tab):
+                var path = tabPaths[tab] ?? []
+                path.append(page)
+                tabPaths[tab] = path
+                return
+            case .secondary:
+                secondaryTabPath.append(page)
+                return
+            }
         }
         secondaryStack.append(page)
     }

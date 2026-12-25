@@ -71,7 +71,7 @@ struct ProfileView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .adaptiveListReadableMargins(maxWidth: 820)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("学籍档案")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
@@ -184,6 +184,7 @@ struct ResourcesView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("资料查找")
@@ -254,6 +255,7 @@ struct CampusServicesView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("校园服务")
@@ -339,6 +341,7 @@ struct NativeEntriesView: View {
             }
             .adaptiveReadableWidth(1120)
             .padding(16)
+            .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教务原生功能")
@@ -467,7 +470,7 @@ struct FeedbackView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .adaptiveListReadableMargins(maxWidth: 820)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("意见反馈")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -559,7 +562,7 @@ struct LicensesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .adaptiveListReadableMargins(maxWidth: 820)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("开源清单与许可声明")
         .navigationBarTitleDisplayMode(.inline)
     }

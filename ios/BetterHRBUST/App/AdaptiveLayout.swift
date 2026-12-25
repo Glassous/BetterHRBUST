@@ -173,11 +173,19 @@ enum AdaptiveLayout {
 
 private struct AdaptiveScrollBottomPaddingModifier: ViewModifier {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
     var compact: CGFloat
     var regular: CGFloat
 
+    private var hasBottomTabBar: Bool {
+        if let placement = tabBarPlacement {
+            return placement == .bottomBar
+        }
+        return horizontalSizeClass != .regular
+    }
+
     func body(content: Content) -> some View {
-        content.padding(.bottom, horizontalSizeClass == .regular ? regular : compact)
+        content.padding(.bottom, hasBottomTabBar ? compact : regular)
     }
 }
 
@@ -193,21 +201,48 @@ private struct AdaptiveReadableWidthModifier: ViewModifier {
 
 private struct AdaptiveListReadableMarginsModifier: ViewModifier {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
     var maxWidth: CGFloat
     var compactBottom: CGFloat?
     var regularBottom: CGFloat?
+
+    private var hasBottomTabBar: Bool {
+        if let placement = tabBarPlacement {
+            return placement == .bottomBar
+        }
+        return horizontalSizeClass != .regular
+    }
 
     func body(content: Content) -> some View {
         GeometryReader { proxy in
             let horizontalMargin: CGFloat? = proxy.size.width > (maxWidth + 40)
                 ? (proxy.size.width - maxWidth) / 2
                 : nil
-            let bottomMargin: CGFloat? = horizontalSizeClass == .regular ? regularBottom : compactBottom
+            let bottomMargin: CGFloat? = hasBottomTabBar ? compactBottom : regularBottom
 
             content
                 .contentMargins(.horizontal, horizontalMargin, for: .scrollContent)
                 .contentMargins(.bottom, bottomMargin, for: .scrollContent)
         }
+    }
+}
+
+struct TabBarPlacementReporter: ViewModifier {
+    @EnvironmentObject var app: AppState
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                if app.tabBarPlacement != tabBarPlacement {
+                    app.tabBarPlacement = tabBarPlacement
+                }
+            }
+            .onChange(of: tabBarPlacement) { _, newValue in
+                if app.tabBarPlacement != newValue {
+                    app.tabBarPlacement = newValue
+                }
+            }
     }
 }
 

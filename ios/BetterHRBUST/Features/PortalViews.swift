@@ -108,6 +108,7 @@ struct PortalNewsView: View {
                 }
                 .adaptiveReadableWidth(1120)
                 .padding(16)
+                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
             }
         }
         .background(Color(.systemGroupedBackground))
@@ -326,6 +327,7 @@ struct PortalFilesView: View {
                 }
                 .adaptiveReadableWidth(1120)
                 .padding(16)
+                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
             }
         }
         .background(Color(.systemGroupedBackground))
@@ -477,7 +479,7 @@ struct PortalAllArticlesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .adaptiveListReadableMargins(maxWidth: 820)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedItem) { item in
