@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 )
 
 // PortalColumn 是教务处门户栏目定义。
@@ -342,6 +344,25 @@ func SearchPortal(ctx context.Context, academicBase, keyword, columnID string) (
 	return ParsePortalSearch(body, base), nil
 }
 
+type portalHTTPClientKey struct{}
+
+// WithPortalHTTPClient 向 ctx 注入带 aTrust 网关会话的 HTTP 客户端，
+// 使教务处公开门户（/homepage/*）在校外 aTrust WebProxy 模式下也可携带 sdp_user_token 访问。
+func WithPortalHTTPClient(ctx context.Context, client *http.Client) context.Context {
+	if client == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, portalHTTPClientKey{}, client)
+}
+
+func portalClientFromContext(ctx context.Context) *http.Client {
+	if ctx == nil {
+		return nil
+	}
+	client, _ := ctx.Value(portalHTTPClientKey{}).(*http.Client)
+	return client
+}
+
 func fetchPortalHTML(ctx context.Context, endpoint string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -361,12 +382,57 @@ func postPortalForm(ctx context.Context, endpoint string, form url.Values) (stri
 
 func doPortalRequest(req *http.Request) (string, error) {
 	req.Header.Set("User-Agent", "BetterHRBUST-TUI/1.6")
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := portalClientFromContext(req.Context())
+	portalHost := atrust.DefaultPortalHost
+	if client != nil {
+		if gw, ok := client.Jar.(*atrust.Session); ok && gw != nil {
+			portalHost = gw.PortalHost()
+		}
+	} else {
+		client = &http.Client{
+			Timeout: 15 * time.Second,
+			CheckRedirect: func(next *http.Request, via []*http.Request) error {
+				if atrust.IsPortalLoginURLForHost(next.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				if len(via) > 0 && via[0].Method == http.MethodPost &&
+					atrust.IsVerifyURLForHost(next.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				if len(via) >= 10 {
+					return http.ErrUseLastResponse
+				}
+				return nil
+			},
+		}
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("连接教务处门户失败：%w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		if loc := strings.TrimSpace(resp.Header.Get("Location")); loc != "" {
+			resolvedLoc := loc
+			if resp.Request != nil && resp.Request.URL != nil {
+				if rel, parseErr := url.Parse(loc); parseErr == nil {
+					resolvedLoc = resp.Request.URL.ResolveReference(rel).String()
+				}
+			}
+			if atrust.IsPortalLoginURLForHost(resolvedLoc, portalHost) ||
+				atrust.IsVerifyURLForHost(resolvedLoc, portalHost) {
+				return "", ErrVPNExpired
+			}
+		}
+		if resp.Request != nil && resp.Request.URL != nil &&
+			atrust.IsVerifyURLForHost(resp.Request.URL.String(), portalHost) {
+			return "", ErrVPNExpired
+		}
+	}
+	if resp.Request != nil && resp.Request.URL != nil &&
+		atrust.IsPortalLoginURLForHost(resp.Request.URL.String(), portalHost) {
+		return "", ErrVPNExpired
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("教务处门户返回 HTTP %d", resp.StatusCode)
 	}
@@ -374,7 +440,14 @@ func doPortalRequest(req *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return decodeBody(raw, resp.Header.Get("Content-Type")), nil
+	if gw, ok := client.Jar.(*atrust.Session); ok && gw != nil {
+		_ = gw.Save("")
+	}
+	decoded := decodeBody(raw, resp.Header.Get("Content-Type"))
+	if atrust.LooksLikePortalShell(decoded) {
+		return "", ErrVPNExpired
+	}
+	return decoded, nil
 }
 
 // ParsePortalList 解析门户列表页（含分页统计与翻页状态）。

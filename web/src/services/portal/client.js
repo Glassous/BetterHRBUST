@@ -8,8 +8,16 @@
  *   · 服务端 URL 重写会产生 `;jsessionid=`，请求前统一剥离。
  */
 
+import { getAcademicBase } from '../academic/client.js';
+
 const BASE_PREFIX = '/homepage/';
 const TIMEOUT_MS = 25000;
+const PROXY_BASE_HEADER = 'x-betterhrbust-academic-base';
+
+function looksLikeATrustPortalShell(html) {
+  const lower = String(html || '').toLowerCase();
+  return lower.includes('shortcut_main.js') || lower.includes('shortcut_api.js');
+}
 
 /**
  * 把栏目/文章路径归一化为同源代理路径。
@@ -57,6 +65,14 @@ export async function portalRequest(path, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
 
+  const headers = {
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+  };
+  const customBase = getAcademicBase();
+  if (customBase) {
+    headers[PROXY_BASE_HEADER] = customBase;
+  }
+
   let response;
   try {
     response = await fetch(url, {
@@ -66,15 +82,20 @@ export async function portalRequest(path, options = {}) {
       cache: 'no-store',
       redirect: 'follow',
       signal: controller.signal,
-      headers: {
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-      }
+      headers
     });
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('门户请求超时，请稍后重试', { cause: error });
     throw new Error('无法连接教务处门户，请检查网络后重试', { cause: error });
   } finally {
     clearTimeout(timer);
+  }
+
+  if (response.status === 511 || response.headers.get('x-betterhrbust-vpn-expired') === '1') {
+    const error = new Error('校园 VPN（aTrust）未连接或会话已过期，请先连接 aTrust');
+    error.isVpnExpired = true;
+    error.status = 511;
+    throw error;
   }
 
   if (!response.ok) {
@@ -84,5 +105,11 @@ export async function portalRequest(path, options = {}) {
   }
 
   const html = await decodePortalResponse(response);
+  if (looksLikeATrustPortalShell(html)) {
+    const error = new Error('校园 VPN（aTrust）未连接或会话已过期，请先连接 aTrust');
+    error.isVpnExpired = true;
+    error.status = 511;
+    throw error;
+  }
   return { status: response.status, html, url: response.url || url };
 }

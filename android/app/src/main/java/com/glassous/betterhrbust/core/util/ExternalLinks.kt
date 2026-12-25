@@ -20,10 +20,15 @@ object ExternalLinks {
     /** 学校主域：`jwzx` / `news` 等子域一并放行 */
     private const val ALLOWED_HOST_SUFFIX = "hrbust.edu.cn"
 
-    /** 教务站点 origin，例如 `http://jwzx.hrbust.edu.cn/` */
-    val academicOrigin: String = AcademicHttpClient.BASE_URL
-        .substringBefore("/academic/", missingDelimiterValue = AcademicHttpClient.BASE_URL)
-        .let { if (it.endsWith("/")) it else "$it/" }
+    /** 教务站点 origin，例如 `http://jwzx.hrbust.edu.cn/` 或 aTrust 代理源站 */
+    val academicOrigin: String
+        get() = runCatching {
+            com.glassous.betterhrbust.BetterHrbustApp.instance.httpClient.currentOrigin()
+        }.getOrElse {
+            AcademicHttpClient.BASE_URL
+                .substringBefore("/academic/", missingDelimiterValue = AcademicHttpClient.BASE_URL)
+                .let { if (it.endsWith("/")) it else "$it/" }
+        }
 
     /** 相对路径补全为绝对地址；已是绝对地址则原样返回 */
     fun absoluteUrl(path: String): String {

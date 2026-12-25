@@ -158,6 +158,7 @@ type DesktopAcademicBaseState struct {
 	Effective string `json:"effective"`
 	Default   string `json:"default"`
 	IsCustom  bool   `json:"is_custom"`
+	Mode      string `json:"mode"`
 }
 
 // DefaultDesktopAI 返回桌面 AI 配置的默认值（与 ai.rs AiConfig::default 一致）。
@@ -335,6 +336,7 @@ func ReadDesktopAcademicBase(dataDir string) (DesktopAcademicBaseState, error) {
 	state := DesktopAcademicBaseState{
 		Effective: campus.OfficialBaseURL,
 		Default:   campus.OfficialBaseURL,
+		Mode:      ConnectionModeDirect,
 	}
 	if dir == "" {
 		return state, errors.New("未指定数据目录")
@@ -353,6 +355,7 @@ func ReadDesktopAcademicBase(dataDir string) (DesktopAcademicBaseState, error) {
 	state.Custom = norm
 	state.Effective = norm
 	state.IsCustom = true
+	state.Mode = AcademicConnectionMode(norm)
 	return state, nil
 }
 
@@ -383,6 +386,7 @@ func WriteDesktopAcademicBase(dataDir, raw string) (DesktopAcademicBaseState, st
 		Effective: norm,
 		Default:   campus.OfficialBaseURL,
 		IsCustom:  true,
+		Mode:      AcademicConnectionMode(norm),
 	}, report, nil
 }
 
@@ -398,6 +402,7 @@ func ResetDesktopAcademicBase(dataDir string) (DesktopAcademicBaseState, store.W
 	return DesktopAcademicBaseState{
 		Effective: campus.OfficialBaseURL,
 		Default:   campus.OfficialBaseURL,
+		Mode:      ConnectionModeDirect,
 	}, report, err
 }
 

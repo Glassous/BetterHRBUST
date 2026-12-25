@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -190,6 +191,7 @@ type PortalUIState struct {
 // SettingsDraft 持有设置页可编辑表单草稿。
 type SettingsDraft struct {
 	AcademicBaseURL string
+	ShowCustomBase  bool
 	AIEnabled       bool
 	AIConsent       bool
 	AIBaseURL       string
@@ -309,6 +311,7 @@ type State struct {
 	CLI                  CLIInfo
 	OAuth                OAuthState
 	NekoHub              NekoHubState
+	ATrust               ATrustState
 	// 许可声明弹窗贡献者区块状态与可注入测试钩子。
 	Contributors          ContributorsState
 	ContributorsAPIURL    string
@@ -510,6 +513,7 @@ func New(opts Options) *State {
 	}
 	s.initAI()
 	s.initBrowser()
+	s.initATrust()
 	s.loadDashboardLayout()
 	s.RestoreGuide(false)
 	return s
@@ -1190,7 +1194,12 @@ func (s *State) RefreshCaptcha() {
 		s.Dispatch(func() {
 			s.Login.CaptchaLoading = false
 			if err != nil {
-				s.Login.CaptchaError = err.Error()
+				if errors.Is(err, campus.ErrVPNExpired) {
+					s.ATrust.Connected = false
+					s.Login.CaptchaError = "校园 VPN（aTrust）未连接或已过期，请先在上方完成 aTrust 认证"
+				} else {
+					s.Login.CaptchaError = err.Error()
+				}
 				return
 			}
 			if decodeErr != nil {
@@ -1241,6 +1250,11 @@ func (s *State) SubmitLogin() {
 			s.Dispatch(func() {
 				s.Login.Submitting = false
 				s.Login.StatusText = ""
+				if errors.Is(err, campus.ErrVPNExpired) {
+					s.ATrust.Connected = false
+					s.Login.Error = "校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust"
+					return
+				}
 				s.Login.Error = err.Error()
 				s.RefreshCaptcha()
 			})
@@ -1301,6 +1315,11 @@ func (s *State) TriggerSync() {
 			s.ReloadSnapshot()
 			if err != nil {
 				s.SyncError = err.Error()
+				if errors.Is(err, campus.ErrVPNExpired) {
+					s.ATrust.Connected = false
+					s.Toast("校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust")
+					return
+				}
 				if res.Expired {
 					if s.Config.LLM.SilentLogin && s.silentLoginReady() {
 						s.Toast("教务会话已过期，正在尝试静默登录…")
@@ -1402,7 +1421,7 @@ func (s *State) LoadPortalColumn(colIdx, page int) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		items, err := campus.FetchPortalColumn(ctx, base, col.ID, page)
+		items, err := campus.FetchPortalColumn(s.Campus.PortalContext(ctx), base, col.ID, page)
 		s.Dispatch(func() {
 			if s.Portal.LoadedKey != key {
 				return
@@ -1443,7 +1462,7 @@ func (s *State) OpenPortalArticle(item campus.PortalArticleItem) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		detail, err := campus.FetchPortalArticle(ctx, base, item.ID)
+		detail, err := campus.FetchPortalArticle(s.Campus.PortalContext(ctx), base, item.ID)
 		s.Dispatch(func() {
 			if s.Portal.ActiveURL != item.URL {
 				return
@@ -1499,7 +1518,8 @@ func (s *State) EnsurePortalImage(rawURL string) {
 		if base != "" {
 			req.Header.Set("Referer", strings.TrimRight(base, "/")+"/")
 		}
-		client := &http.Client{Timeout: 20 * time.Second}
+		client := s.Campus.PortalHTTPClient()
+		client.Timeout = 20 * time.Second
 		resp, err := client.Do(req)
 		if err != nil {
 			s.Dispatch(func() {
@@ -1557,7 +1577,7 @@ func (s *State) EnsureCalendarImages() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		detail, err := campus.FetchPortalArticle(ctx, base, "416")
+		detail, err := campus.FetchPortalArticle(s.Campus.PortalContext(ctx), base, "416")
 		s.Dispatch(func() {
 			s.Portal.CalendarLoading = false
 			if err != nil {

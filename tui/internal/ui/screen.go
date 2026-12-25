@@ -108,6 +108,12 @@ type KeyGuard interface {
 	ConsumesKey(name string) bool
 }
 
+// EscHandler 是页面在特定子模式下优先消费 esc 键的可选能力。
+// 外壳在关闭抽屉/浮层之后、执行返回栈导航之前调用。
+type EscHandler interface {
+	HandleEsc() (bool, tea.Cmd)
+}
+
 // Focusable 是"页面内有多个面板"的可选能力。
 //
 // 实现它的页面会收到 tab / shift+tab，自己决定焦点怎么走；

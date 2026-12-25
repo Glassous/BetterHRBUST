@@ -11,13 +11,18 @@
  */
 
 import { storageGetItem, storageRemoveItem, storageSetItem } from '../storage.js';
-import { OFFICIAL_BASE, normalizeAcademicBase, setAcademicBase } from './client.js';
+import { ATRUST_BASE, OFFICIAL_BASE, isATrustBase, normalizeAcademicBase, setAcademicBase } from './client.js';
 
 /** 与 Rust / TUI 共用的键名，改动需三端同步 */
 export const ACADEMIC_BASE_KEY = 'better_hrbust_academic_base';
 
 /** 官方默认地址（只用于展示，请求仍走同源 `/academic/`） */
 export const OFFICIAL_ACADEMIC_BASE = OFFICIAL_BASE;
+
+/** 校外 aTrust WebProxy 教务根地址 */
+export const ATRUST_ACADEMIC_BASE = ATRUST_BASE;
+
+export { isATrustBase };
 
 const listeners = new Set();
 

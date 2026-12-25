@@ -249,6 +249,35 @@ func (c Config) EffectiveAcademicBase() string {
 	return campus.OfficialBaseURL
 }
 
+// 教务连接模式取值：校园网直连 / 校外 aTrust / 自定义地址。
+const (
+	ConnectionModeDirect = "direct"
+	ConnectionModeATrust = "atrust"
+	ConnectionModeCustom = "custom"
+)
+
+// AcademicConnectionMode 根据生效教务地址判定当前连接模式。
+func AcademicConnectionMode(effectiveBase string) string {
+	trimmed := strings.TrimSpace(effectiveBase)
+	if trimmed == "" || trimmed == campus.OfficialBaseURL {
+		return ConnectionModeDirect
+	}
+	if campus.IsATrustBase(trimmed) {
+		return ConnectionModeATrust
+	}
+	return ConnectionModeCustom
+}
+
+// AcademicConnectionMode 返回当前生效教务地址对应的连接模式（direct / atrust / custom）。
+func (c Config) AcademicConnectionMode() string {
+	return AcademicConnectionMode(c.EffectiveAcademicBase())
+}
+
+// UsingATrust 判断当前配置是否指向校外 aTrust WebProxy。
+func (c Config) UsingATrust() bool {
+	return c.AcademicConnectionMode() == ConnectionModeATrust
+}
+
 // AcademicBaseIsCustom 表示当前是否指向非官方地址（设置页展示用）。
 func (c Config) AcademicBaseIsCustom() bool {
 	return strings.TrimSpace(c.Academic.BaseURLOverride) != "" || strings.TrimSpace(c.Academic.BaseURL) != ""

@@ -10,6 +10,23 @@ const OFFICIAL_HOST = 'jwzx.hrbust.edu.cn';
 /** 官方地址（设置页展示与三端共用口径，避免多份字面量漂移） */
 export const OFFICIAL_BASE = 'http://jwzx.hrbust.edu.cn/academic/';
 
+// 哈理工校外 aTrust 2.0 WebProxy 教务在线泛域名入口（仅开放 HTTP :1080）。
+const ATRUST_HOST = 'jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn';
+/** 校外 aTrust WebProxy 教务根地址 */
+export const ATRUST_BASE = 'http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/';
+
+/** 判断地址是否指向哈理工 aTrust WebProxy 教务入口 */
+export function isATrustBase(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text) return false;
+  try {
+    const parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
+    return parsed.hostname.toLowerCase() === ATRUST_HOST;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 当前生效的自定义教务地址（'' 表示官方默认）。
  *
@@ -42,10 +59,15 @@ export function normalizeAcademicBase(raw) {
   }
   if (parsed.username || parsed.password) throw new Error('教务地址不能包含用户名或密码');
   if (!parsed.hostname) throw new Error('教务地址缺少主机名');
-  // 未显式声明协议时：官方域名沿用 HTTP（官方无 443），其他部署默认 HTTPS
+  const hostLower = parsed.hostname.toLowerCase();
+  if (hostLower === ATRUST_HOST) {
+    const port = parsed.port || '1080';
+    return `http://${hostLower}:${port}/academic/`;
+  }
+  // 未显式声明协议时：官方域名沿用 HTTP（无 443），其他部署默认 HTTPS
   const scheme = hasScheme
     ? parsed.protocol.slice(0, -1).toLowerCase()
-    : (parsed.hostname.toLowerCase() === OFFICIAL_HOST ? 'http' : 'https');
+    : (hostLower === OFFICIAL_HOST ? 'http' : 'https');
   return `${scheme}://${parsed.host}/academic/`;
 }
 
@@ -191,6 +213,7 @@ function readResponse(response) {
     ok: response.ok,
     status: response.status,
     contentType: response.headers.get('content-type') || '',
+    vpnExpired: response.status === 511 || response.headers.get('x-betterhrbust-vpn-expired') === '1',
     buffer,
     finalUrl: response.url
   }));
@@ -209,9 +232,12 @@ function isNetworkFailure(err) {
  * 教务站点很少返回 CORS 头，浏览器会直接拦下跨域响应；此时把绝对地址折回同源的
  * `/academic/...` 并附上目标提示头，由本地代理（vite dev/preview 的 academic 中间件）
  * 转发。Cookie 与 302 都落在本地，登录流程照常可用。
+ * 校外 aTrust 泛域名始终通过同源代理转发（避免跨域与 HTTPS 混合内容拦截）。
  */
 function fetchDirectOrProxied(url, options) {
-  if (usesAcademicProxy() || DIRECT_BLOCKED) return fetchThroughProxy(url, options);
+  if (usesAcademicProxy() || DIRECT_BLOCKED || (isATrustBase(ACADEMIC_BASE) && canUseSameOriginProxy())) {
+    return fetchThroughProxy(url, options);
+  }
   const { method, headers, body, referrer } = options;
   return PAGE_FETCH(url, {
     method,
@@ -253,9 +279,16 @@ function fetchThroughProxy(url, { method, headers, body, referrer }) {
     credentials: 'include',
     cache: 'no-store',
     ...(referrer ? { referrer } : {}),
-    redirect: 'follow'
+    redirect: 'follow',
+    signal: AbortSignal.timeout(30000)
   }).then(async (response) => {
     const result = await readResponse(response);
+    if (result.vpnExpired) {
+      const err = new Error('校园 VPN（aTrust）未连接或会话已过期，请先连接 aTrust');
+      err.isVpnExpired = true;
+      err.status = 511;
+      throw err;
+    }
     // 静态部署没有 /academic 转发时，SPA 回退会把首页当成教务页面返回；
     // 直接解析会变成莫名其妙的"页面结构不符"，这里给出准确原因。
     if (proxied && looksLikeAppShell(result.contentType, result.buffer)) {
@@ -266,6 +299,7 @@ function fetchThroughProxy(url, { method, headers, body, referrer }) {
     }
     return result;
   }).catch((err) => {
+    if (err && err.isVpnExpired) throw err;
     if (!proxied || /教务请求未到达目标站点/.test(String(err && err.message))) throw err;
     throw new Error(
       '网络连接失败：目标教务地址不可达，或浏览器与本地代理都未能取到响应',
@@ -373,12 +407,19 @@ async function decodeResponse(buffer, contentType, preferredEncoding) {
 function stripKnownOrigin(path) {
   let clean = String(path);
   clean = clean.replace(/^https?:\/\/jwzx\.hrbust\.edu\.cn(?::\d+)?\/?/i, '');
+  clean = clean.replace(/^https?:\/\/jwzx-hrbust-edu-cn\.atrust\.hrbust\.edu\.cn(?::\d+)?\/?/i, '');
   if (ACADEMIC_BASE) {
     const origin = ACADEMIC_BASE.replace(/\/academic\/?$/i, '');
     const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     clean = clean.replace(new RegExp(`^${escaped}/?`, 'i'), '');
   }
   return clean;
+}
+
+function looksLikeATrustPortalShell(html) {
+  if (!html) return false;
+  const lower = String(html).toLowerCase();
+  return lower.includes('shortcut_main.js') || lower.includes('shortcut_api.js');
 }
 
 /**
@@ -435,10 +476,17 @@ export async function request(path, options = {}) {
   try {
     response = await executeRequest(url, { method, headers: requestHeaders, body: requestBody, referrer });
   } catch (err) {
+    if (err && err.isVpnExpired) throw err;
     throw new Error(`网络连接失败：${err.message || '无法连接到教务系统，请确认是否处于校园网或VPN环境'}`, { cause: err });
   }
 
   const html = await decodeResponse(response.buffer, response.contentType, encoding);
+  if (response.vpnExpired || looksLikeATrustPortalShell(html)) {
+    const error = new Error('校园 VPN（aTrust）未连接或会话已过期，请先连接 aTrust');
+    error.isVpnExpired = true;
+    error.status = 511;
+    throw error;
+  }
   // 会话过期判定
   if (checkAuth && (response.status === 401 || isLoginPage(html))) {
     const error = new Error('教务会话已失效或未登录');

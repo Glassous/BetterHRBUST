@@ -217,6 +217,8 @@ internal fun MineScreen(
     // AI 模型设置：与 AI 助手页顶栏设置复用同一套底部面板（同一份加密密钥存储）
     val aiConfigStore = remember { AiAssistantConfigStore(context) }
     var showAiSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    val atrustStatus by app.atrustClient.statusFlow.collectAsState()
+    var showATrustSheet by rememberSaveable { mutableStateOf(false) }
     val settingsList = rememberLazyListState()
     val evaluationRow = remember { BringIntoViewRequester() }
     val aiSettingsRow = remember { BringIntoViewRequester() }
@@ -443,6 +445,14 @@ internal fun MineScreen(
                 }
             }
         }
+    }
+
+    if (showATrustSheet) {
+        com.glassous.betterhrbust.feature.auth.ATrustSettingsBottomSheet(
+            defaultUsername = prefs?.username.orEmpty(),
+            onDismiss = { showATrustSheet = false },
+            onConnectedOrChanged = { loadNotices(force = true) }
+        )
     }
 
     fun openArticleById(articleId: String) {
@@ -1153,6 +1163,22 @@ internal fun MineScreen(
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
                                 onClick = onFeedback
+                            )
+                            MineActionRow(
+                                icon = Icons.Default.VpnLock,
+                                title = "校外访问（aTrust）",
+                                subtitle = when (prefs?.connectionMode) {
+                                    "atrust" -> if (atrustStatus.connected) {
+                                        "校外 aTrust · 已连接${atrustStatus.username.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}"
+                                    } else {
+                                        "校外 aTrust · 未连接，点击建立网关通道"
+                                    }
+                                    "custom" -> "自定义教务地址 · ${prefs?.academicBaseUrl.orEmpty()}"
+                                    else -> "校园网直连 · 校外可切换免客户端 aTrust"
+                                },
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = { showATrustSheet = true }
                             )
                             MineActionRow(
                                 icon = Icons.Default.Refresh,

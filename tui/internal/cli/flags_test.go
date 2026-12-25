@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Glassous/BetterHRBUST/core/campus"
+)
 
 func TestParseBaseURLFlag(t *testing.T) {
 	opts, err := ParseFlags(ModeTUI, []string{"--base-url", "jwzx.fiacloud.top", "--json", "summary"})
@@ -109,5 +113,33 @@ func TestParsePathScopeFlags(t *testing.T) {
 
 	if _, err := ParseFlags(ModeCLI, []string{"path", "--scope", "invalid"}); err == nil {
 		t.Fatal("非法 --scope 应报错")
+	}
+}
+
+func TestParseATrustFlag(t *testing.T) {
+	opts, err := ParseFlags(ModeTUI, []string{"--atrust", "sync"})
+	if err != nil {
+		t.Fatalf("--atrust 解析失败：%v", err)
+	}
+	if !opts.ATrust || opts.BaseURL != campus.ATrustBaseURL {
+		t.Fatalf("--atrust 应默认设置 BaseURL=%q，实际 %+v", campus.ATrustBaseURL, opts)
+	}
+
+	// --base-url 后跟 --atrust：后出现的 --atrust 生效，不能被静默忽略
+	opts, err = ParseFlags(ModeTUI, []string{"--base-url", "https://proxy.example.edu.cn", "--atrust", "sync"})
+	if err != nil {
+		t.Fatalf("--base-url + --atrust 解析失败：%v", err)
+	}
+	if !opts.ATrust || opts.BaseURL != campus.ATrustBaseURL {
+		t.Fatalf("后出现的 --atrust 应覆盖先前的 --base-url，实际 %+v", opts)
+	}
+
+	// --atrust 后跟 --base-url：后出现的自定义 --base-url 生效
+	opts, err = ParseFlags(ModeTUI, []string{"--atrust", "--base-url", "https://proxy.example.edu.cn", "sync"})
+	if err != nil {
+		t.Fatalf("--atrust + --base-url 解析失败：%v", err)
+	}
+	if opts.ATrust || opts.BaseURL != "https://proxy.example.edu.cn" {
+		t.Fatalf("后出现的 --base-url 应覆盖先前的 --atrust，实际 %+v", opts)
 	}
 }

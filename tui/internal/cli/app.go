@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/core/store"
@@ -57,7 +58,13 @@ func Run(mode EntryMode, argv []string) int {
 	dataDir, _ := store.ResolveDataDir(opts.DataDir, env)
 	configPath, _ := store.ResolveConfigPath(env)
 	settings := config.Load(configPath).Normalized()
-	settings.Academic.BaseURLOverride = opts.BaseURL
+	if opts.BaseURL != "" {
+		settings.Academic.BaseURLOverride = opts.BaseURL
+	} else if opts.ATrust {
+		settings.Academic.BaseURLOverride = campus.ATrustBaseURL
+	} else {
+		settings.Academic.BaseURLOverride = ""
+	}
 	settings, _ = config.OverlayDesktopAI(settings, dataDir)
 	settings, _ = config.OverlayDesktopAcademicBase(settings, dataDir)
 

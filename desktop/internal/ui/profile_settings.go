@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/shape"
@@ -297,11 +298,22 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
+				buildConnectionModeRow(c, s, "settings")
+				if s.Config.UsingATrust() && !s.Settings.ShowCustomBase {
+					buildATrustPanel(c, s, "settings")
+				}
+				customActive := s.Settings.ShowCustomBase || s.ConnectionMode() == config.ConnectionModeCustom
+				if customActive {
+					md3e.TextWith(c, "请在下方填写自定义教务地址（如内网镜像或反向代理），点击「应用自定义地址」或按回车保存。", md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: cs.Primary,
+					})
+				}
 				theme.TextInput(c, "settings-academic-base", &s.Settings.AcademicBaseURL, theme.TextInputOptions{
 					Label:          "教务在线地址",
 					Placeholder:    campus.OfficialBaseURL,
 					LeadingIcon:    symbols.Lan.Draw,
-					SupportingText: "留空自动使用官方默认地址；支持校外 VPN 或反向代理地址",
+					SupportingText: "留空自动使用官方默认地址；校外访问推荐切换到「校外 aTrust」或填写反向代理地址",
 					OnChanged: func(string) {
 						_ = s.SaveSettingsQuiet()
 					},
@@ -310,10 +322,19 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					},
 				})
 				ui.Row(c).Gap(8).Wrap().Children(func() {
+					if customActive {
+						if md3e.Button(c.Key("settings-base-apply"), "应用自定义地址", md3e.ButtonOptions{
+							Variant: md3e.ButtonTonal,
+							Size:    tokens.SizeXS,
+						}).Clicked() {
+							_ = s.SaveSettings()
+						}
+					}
 					if md3e.Button(c.Key("settings-base-reset"), "恢复官方默认", md3e.ButtonOptions{
 						Variant: md3e.ButtonOutlined,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
+						s.Settings.ShowCustomBase = false
 						if err := s.ApplyAcademicBase(campus.OfficialBaseURL, true); err != nil {
 							s.Settings.SaveMessage = "恢复官方地址失败：" + err.Error()
 						} else {

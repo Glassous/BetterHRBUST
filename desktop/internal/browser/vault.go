@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/egoist/mygo"
 )
@@ -255,6 +256,88 @@ func (v *CookieVault) DeleteAcademic(academicHost string) bool {
 	changed := false
 	for k := range v.cookies {
 		if normalizeCookieHost(k.Domain) == targetHost {
+			delete(v.cookies, k)
+			changed = true
+		}
+	}
+	return changed
+}
+
+// ReplaceATrust 同步 core/atrust 网关 Cookie（atrust.hrbust.edu.cn 与泛域名子域）进保险库。
+func (v *CookieVault) ReplaceATrust(list []atrust.StoredCookie) bool {
+	if v == nil {
+		return false
+	}
+	now := v.now()
+	nowUnix := now.Unix()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	changed := v.deleteATrustLocked()
+	for _, ck := range list {
+		if ck.Name == "" || ck.Value == "" || ck.Domain == "" {
+			continue
+		}
+		if !atrust.IsATrustHost(ck.Domain) {
+			continue
+		}
+		dom := strings.ToLower(strings.TrimSpace(ck.Domain))
+		if !ck.HostOnly && !strings.HasPrefix(dom, ".") {
+			dom = "." + dom
+		}
+		sc := StoredCookie{
+			Name:      ck.Name,
+			Value:     ck.Value,
+			Domain:    dom,
+			Path:      normalizeCookiePath(ck.Path),
+			Secure:    ck.Secure,
+			HTTPOnly:  ck.HTTPOnly,
+			UpdatedAt: nowUnix,
+		}
+		if ck.ExpiresAt > 0 {
+			exp := time.UnixMilli(ck.ExpiresAt)
+			if !exp.After(now) {
+				continue
+			}
+			sc.ExpiresAt = exp.Unix()
+		} else {
+			sc.Session = true
+		}
+		v.cookies[keyOf(sc)] = sc
+		changed = true
+	}
+	return changed
+}
+
+// SnapshotATrust 返回当前保险库中所有归属 aTrust 域名的 Cookie 键快照（用于清理 WebView）。
+func (v *CookieVault) SnapshotATrust() []StoredCookie {
+	if v == nil {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []StoredCookie
+	for _, ck := range v.cookies {
+		if atrust.IsATrustHost(ck.Domain) {
+			out = append(out, ck)
+		}
+	}
+	return out
+}
+
+// DeleteATrust 清理保险库中的 aTrust 网关 Cookie（保留非 aTrust 业务站点 Cookie）。
+func (v *CookieVault) DeleteATrust() bool {
+	if v == nil {
+		return false
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.deleteATrustLocked()
+}
+
+func (v *CookieVault) deleteATrustLocked() bool {
+	changed := false
+	for k := range v.cookies {
+		if atrust.IsATrustHost(k.Domain) {
 			delete(v.cookies, k)
 			changed = true
 		}

@@ -20,31 +20,44 @@ import (
 //
 // 固定文件名 + 覆盖写：避免每换一次验证码就在 temp 里堆一个文件；
 // 扩展名跟随真实格式，系统看图器才不会认错。
-func (s *Sync) saveCaptcha() (string, error) {
-	if len(s.captchaRaw) == 0 {
-		return "", errors.New("还没有取到验证码，按 c 重新获取")
+func saveImageBytes(raw []byte, format, fileStem, emptyErr string) (string, error) {
+	if len(raw) == 0 {
+		return "", errors.New(emptyErr)
 	}
 	ext := ".png"
-	switch strings.ToLower(s.captchaFormat) {
+	switch strings.ToLower(format) {
 	case "jpeg", "jpg":
 		ext = ".jpg"
 	case "gif":
 		ext = ".gif"
 	}
-	path := filepath.Join(os.TempDir(), "betterhrbust-captcha"+ext)
-	if err := os.WriteFile(path, s.captchaRaw, 0o600); err != nil {
+	path := filepath.Join(os.TempDir(), fileStem+ext)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		return "", err
 	}
 	return path, nil
 }
 
-// openCaptcha 保存验证码并用系统默认程序打开，返回文件路径。
-func (s *Sync) openCaptcha() (string, error) {
-	path, err := s.saveCaptcha()
+func openImageBytes(raw []byte, format, fileStem, emptyErr string) (string, error) {
+	path, err := saveImageBytes(raw, format, fileStem, emptyErr)
 	if err != nil {
 		return "", err
 	}
 	return path, openPath(path)
+}
+
+func (s *Sync) saveCaptcha() (string, error) {
+	return saveImageBytes(s.captchaRaw, s.captchaFormat, "betterhrbust-captcha", "还没有取到验证码，按 ctrl+n 重新获取")
+}
+
+// openCaptcha 保存验证码并用系统默认程序打开，返回文件路径。
+func (s *Sync) openCaptcha() (string, error) {
+	return openImageBytes(s.captchaRaw, s.captchaFormat, "betterhrbust-captcha", "还没有取到验证码，按 ctrl+n 重新获取")
+}
+
+// openATrustCaptcha 保存 CAS 图片验证码并用系统默认程序打开，返回文件路径。
+func (s *Sync) openATrustCaptcha() (string, error) {
+	return openImageBytes(s.atrustCaptchaRaw, s.atrustCaptchaFormat, "betterhrbust-atrust-captcha", "还没有取到认证图片验证码，按 ctrl+n 重新获取")
 }
 
 // openPath 用系统默认程序打开文件：只 Start 不等待，

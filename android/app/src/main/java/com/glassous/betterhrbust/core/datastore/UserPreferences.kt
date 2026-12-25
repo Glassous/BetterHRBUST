@@ -84,7 +84,18 @@ data class AppPreferences(
     val firstRunGuideStep: Int? = null,
     val firstRunSyncAccepted: Boolean = false,
     val firstRunSyncReport: String = "",
+    /** 教务接入根地址：空串表示校园网直连，支持校外 aTrust WebProxy 与自定义地址。 */
+    val academicBaseUrl: String = "",
 ) {
+    /** 当前接入模式标识：`"direct"` / `"atrust"` / `"custom"`。 */
+    val connectionMode: String
+        get() = when {
+            academicBaseUrl.isBlank() ||
+                com.glassous.betterhrbust.core.network.AcademicHttpClient.isOfficialBase(academicBaseUrl) -> "direct"
+            com.glassous.betterhrbust.core.network.AcademicHttpClient.isATrustBase(academicBaseUrl) -> "atrust"
+            else -> "custom"
+        }
+
     val currentSemesterId: String?
         get() = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(year, term)
 
@@ -169,6 +180,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_FIRST_RUN_SYNC_REPORT = stringPreferencesKey("first_run_sync_report")
         private val KEY_FIRST_RUN_SYNC_ACCEPTED = booleanPreferencesKey("first_run_sync_accepted")
         private val KEY_FIRST_RUN_GUIDE_STEP = intPreferencesKey("first_run_guide_step")
+        private val KEY_ACADEMIC_BASE_URL = stringPreferencesKey("academic_base_url")
 
         /**
          * 解析已保存凭证中属于 [username] 的密码。
@@ -246,7 +258,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             classroomDefaultBuildingName = prefs[KEY_CLASSROOM_DEFAULT_BUILDING_NAME] ?: "",
             firstRunGuideStep = prefs[KEY_FIRST_RUN_GUIDE_STEP],
             firstRunSyncAccepted = prefs[KEY_FIRST_RUN_SYNC_ACCEPTED] ?: false,
-            firstRunSyncReport = prefs[KEY_FIRST_RUN_SYNC_REPORT].orEmpty()
+            firstRunSyncReport = prefs[KEY_FIRST_RUN_SYNC_REPORT].orEmpty(),
+            academicBaseUrl = prefs[KEY_ACADEMIC_BASE_URL].orEmpty()
         ).also { latest = it }
     }
 
@@ -612,6 +625,24 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
                 it.remove(KEY_COVER_KIND)
                 it.remove(KEY_COVER_PLAYBACK)
                 it.remove(KEY_COVER_CROP)
+            }
+        }
+    }
+
+    /**
+     * 保存教务接入根地址（空串或官方默认地址均归一化清除，回退为校园网直连）。
+     * 属于网络接入偏好，退出教务登录时不清除。
+     */
+    suspend fun setAcademicBaseUrl(raw: String) {
+        val trimmed = raw.trim()
+        store.edit { prefs ->
+            if (trimmed.isEmpty() ||
+                com.glassous.betterhrbust.core.network.AcademicHttpClient.isOfficialBase(trimmed)
+            ) {
+                prefs.remove(KEY_ACADEMIC_BASE_URL)
+            } else {
+                prefs[KEY_ACADEMIC_BASE_URL] =
+                    com.glassous.betterhrbust.core.network.AcademicHttpClient.normalizeBaseUrl(trimmed)
             }
         }
     }

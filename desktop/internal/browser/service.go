@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -58,20 +59,23 @@ var CampusWebSites = []CampusSite{
 
 // Hooks 封装浏览器服务与主应用之间的松耦合回调。
 type Hooks struct {
-	DataDir             string
-	DisableIO           bool
-	Session             *mygo.Session
-	ViewBuilder         func(*ui.Context)
-	BackgroundHex       func() string
-	AcademicBase        func() string
-	AcademicLoggedIn    func() bool
-	AcademicCookies     func() []campus.StoredCookie
-	VerifySession       func(ctx context.Context) error
-	OnSessionExpired    func()
-	Dispatch            func(fn func())
-	RunAsync            func(fn func())
-	Toast               func(msg string)
-	OpenInSystemBrowser func(rawURL string)
+	DataDir                 string
+	DisableIO               bool
+	Session                 *mygo.Session
+	ViewBuilder             func(*ui.Context)
+	BackgroundHex           func() string
+	AcademicBase            func() string
+	AcademicLoggedIn        func() bool
+	AcademicCookies         func() []campus.StoredCookie
+	ATrustCookies           func() []atrust.StoredCookie
+	OnATrustCookiesCaptured func(cookies []atrust.StoredCookie)
+	VerifySession           func(ctx context.Context) error
+	OnSessionExpired        func()
+	OnVPNExpired            func()
+	Dispatch                func(fn func())
+	RunAsync                func(fn func())
+	Toast                   func(msg string)
+	OpenInSystemBrowser     func(rawURL string)
 }
 
 // Service 是桌面端独立的进程内内置浏览器服务。
@@ -193,6 +197,14 @@ func (s *Service) OpenCampusSite(site CampusSite) {
 	}
 }
 
+// OpenATrustPortal 在内置浏览器窗口打开哈理工 aTrust 门户（供非短信多因子等场景兜底登录）。
+func (s *Service) OpenATrustPortal() error {
+	if s == nil {
+		return fmt.Errorf("内置浏览器服务未初始化")
+	}
+	return s.OpenURL(atrust.DefaultPortalOrigin+"/", "aTrust 校园 VPN")
+}
+
 // OpenAcademicSource 在内置浏览器窗口打开完整教务源站（已登录且会话有效时先校验会话并带入 Cookie）。
 func (s *Service) OpenAcademicSource() {
 	if s == nil {
@@ -216,6 +228,14 @@ func (s *Service) OpenAcademicSource() {
 		err := s.hooks.VerifySession(ctx)
 		cancel()
 		s.dispatch(func() {
+			if errors.Is(err, campus.ErrVPNExpired) {
+				if s.hooks.OnVPNExpired != nil {
+					s.hooks.OnVPNExpired()
+				}
+				s.toast("校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust")
+				openTarget(false)
+				return
+			}
 			sessionValid := true
 			if errors.Is(err, campus.ErrSessionExpired) {
 				sessionValid = false
@@ -257,20 +277,112 @@ func (s *Service) OpenURL(rawURL, title string) error {
 		target = rewritten
 	}
 
-	// 窗口尚未创建时：先将 Vault 全部受管校内 Cookie + 当前教务会话 Cookie 预热写入 Session，
+	// 窗口尚未创建时：先将 Vault 全部受管校内 Cookie + aTrust 网关 Cookie + 当前教务会话 Cookie 预热写入 Session，
 	// 确保无论是先开网上办事大厅再跳教务，还是先开教务再跳办事大厅，双方 Cookie 均已就位。
 	if win == nil || win.IsDestroyed() || view == nil {
 		s.ensureVaultWarmed()
+		s.syncATrustToSession()
 		s.syncAcademicToSession(IsAcademicHostURL(target, academicBase))
 		return s.createWindow(target, title, builder)
 	}
 
-	// 已有窗口时：先捕获当前页面可能产生的新 Cookie，再按需同步教务 Cookie 并跳转。
+	// 已有窗口时：先捕获当前页面可能产生的新 Cookie，再按需同步网关与教务 Cookie 并跳转。
 	s.CaptureCookies()
+	if IsAcademicHostURL(target, academicBase) || atrust.IsATrustHost(URLHost(target)) {
+		s.syncATrustToSession()
+	}
 	if IsAcademicHostURL(target, academicBase) {
 		s.syncAcademicToSession(true)
 	}
 	return s.loadInExistingView(win, view, target, title)
+}
+
+// SyncATrustSession 将 core/atrust 最新网关 Cookie 同步到 Vault 与 WebView Session。
+func (s *Service) SyncATrustSession() {
+	if s == nil || s.hooks.DisableIO {
+		return
+	}
+	s.ensureVaultLoaded()
+	if s.hooks.ATrustCookies == nil {
+		return
+	}
+	cookies := s.hooks.ATrustCookies()
+	if len(cookies) == 0 {
+		s.ClearATrustSession()
+		return
+	}
+	if s.vault.ReplaceATrust(cookies) {
+		_ = s.vault.Save()
+	}
+	s.mu.Lock()
+	hasWindow := s.win != nil && !s.win.IsDestroyed() && s.view != nil
+	s.mu.Unlock()
+	if supportsInAppWebView() && (hasWindow || s.isVaultWarmed()) {
+		s.pushATrustCookiesToWebView()
+	}
+}
+
+// ClearATrustSession 清理 Vault 与 WebView 中的 aTrust 网关 Cookie。
+func (s *Service) ClearATrustSession() {
+	if s == nil {
+		return
+	}
+	s.ensureVaultLoaded()
+	tracked := s.vault.SnapshotATrust()
+	if s.vault.DeleteATrust() {
+		_ = s.vault.Save()
+	}
+	s.mu.Lock()
+	hasWindow := s.win != nil && !s.win.IsDestroyed() && s.view != nil
+	s.mu.Unlock()
+	if supportsInAppWebView() && !s.hooks.DisableIO && (hasWindow || s.isVaultWarmed()) {
+		mod := s.cookiesModule()
+		for _, ck := range tracked {
+			_ = mod.Delete(mygo.Cookie{Name: ck.Name, Domain: ck.Domain, Path: normalizeCookiePath(ck.Path)})
+		}
+		for _, name := range []string{
+			"sid", "sid.sig", "sid-legacy", "sid-legacy.sig",
+			"straceid", "straceid.sig", "sdp_limit_auth_tag", "sdp_limit_auth_tag.sig",
+		} {
+			_ = mod.Delete(mygo.Cookie{Name: name, Domain: atrust.DefaultPortalHost, Path: "/"})
+		}
+		_ = mod.Delete(mygo.Cookie{Name: "sdp_user_token", Domain: "." + atrust.DefaultPanDomain, Path: "/"})
+		_ = mod.Delete(mygo.Cookie{Name: "sdp_user_token", Domain: atrust.DefaultPanDomain, Path: "/"})
+		if list, err := mod.List(mygo.CookieFilter{}); err == nil {
+			for _, ck := range list {
+				if atrust.IsATrustHost(ck.Domain) {
+					_ = mod.Delete(mygo.Cookie{Name: ck.Name, Domain: ck.Domain, Path: normalizeCookiePath(ck.Path)})
+				}
+			}
+		}
+	}
+}
+
+func (s *Service) syncATrustToSession() {
+	if s.hooks.DisableIO || !supportsInAppWebView() || s.hooks.ATrustCookies == nil {
+		return
+	}
+	s.ensureVaultLoaded()
+	cookies := s.hooks.ATrustCookies()
+	if len(cookies) == 0 {
+		return
+	}
+	if s.vault.ReplaceATrust(cookies) {
+		_ = s.vault.Save()
+	}
+	s.pushATrustCookiesToWebView()
+}
+
+func (s *Service) pushATrustCookiesToWebView() {
+	mod := s.cookiesModule()
+	for _, host := range []string{atrust.DefaultPortalHost, atrust.DefaultAcademicHost} {
+		for _, ck := range s.vault.CookiesForHost(host) {
+			if atrust.IsATrustHost(ck.Domain) &&
+				(normalizeCookieHost(ck.Domain) == atrust.DefaultPortalHost || strings.EqualFold(ck.Name, "sdp_user_token")) {
+				_ = mod.Set(ck)
+			}
+		}
+	}
 }
 
 // SyncAcademicSession 将主应用最新的教务会话 Cookie 同步到 Vault 与 WebView Session。
@@ -329,7 +441,8 @@ func (s *Service) ClearAcademicSession() {
 	}
 }
 
-// CaptureCookies 从当前 WebView Session 抓取受管校内域 Cookie 并持久化到 CookieVault。
+// CaptureCookies 从当前 WebView Session 抓取受管校内域 Cookie 并持久化到 CookieVault，
+// 同时把 aTrust 网关 Cookie 回传给 core/atrust（供浏览器兜底登录使用）。
 func (s *Service) CaptureCookies() {
 	if s == nil || s.hooks.DisableIO || !supportsInAppWebView() {
 		return
@@ -346,14 +459,38 @@ func (s *Service) CaptureCookies() {
 	appLoggedIn := s.isAcademicLoggedIn()
 
 	filtered := make([]mygo.Cookie, 0, len(list))
+	var capturedATrust []atrust.StoredCookie
 	for _, ck := range list {
-		if appLoggedIn && normalizeCookieHost(ck.Domain) == academicHost {
+		host := normalizeCookieHost(ck.Domain)
+		if atrust.IsATrustHost(host) &&
+			(host == atrust.DefaultPortalHost || strings.EqualFold(ck.Name, "sdp_user_token")) {
+			if !strings.EqualFold(ck.Name, "JSESSIONID") && ck.Name != "" && ck.Value != "" {
+				var expMs int64
+				if !ck.Expires.IsZero() {
+					expMs = ck.Expires.UnixMilli()
+				}
+				capturedATrust = append(capturedATrust, atrust.StoredCookie{
+					Name:      ck.Name,
+					Value:     ck.Value,
+					Domain:    host,
+					HostOnly:  !strings.HasPrefix(strings.TrimSpace(ck.Domain), "."),
+					Path:      ck.Path,
+					Secure:    ck.Secure,
+					HTTPOnly:  ck.HTTPOnly,
+					ExpiresAt: expMs,
+				})
+			}
+		}
+		if appLoggedIn && host == academicHost && !strings.EqualFold(ck.Name, "sdp_user_token") {
 			continue
 		}
 		filtered = append(filtered, ck)
 	}
 	if s.vault.MergeFromWebView(filtered, academicBase) {
 		_ = s.vault.Save()
+	}
+	if len(capturedATrust) > 0 && s.hooks.OnATrustCookiesCaptured != nil {
+		s.hooks.OnATrustCookiesCaptured(capturedATrust)
 	}
 }
 

@@ -120,6 +120,13 @@ type Config struct {
 	// 留空时按 <bucket>.cos.<region>.myqcloud.com 拼接直链。
 	COSPublicBaseURL string
 
+	// ATrustProxyEnabled 控制是否开启自托管 Web 的按用户隔离 aTrust WebProxy 中继
+	// （默认关闭，确保官方反馈服务器不触碰教务流量；自托管场景设 ATRUST_PROXY_ENABLED=true 启用）。
+	ATrustProxyEnabled bool
+	// ATrustProxySecureCookie 控制 aTrust 代理会话 Cookie 的 Secure 标记：
+	// nil（默认/auto）按 TLS 或可信代理头自动判断；true 强制开启；false 强制关闭。
+	ATrustProxySecureCookie *bool
+
 	// Warnings 收集启动期的降级提示，由调用方决定是否输出（命令行工具可静默忽略）。
 	Warnings []string
 }
@@ -160,17 +167,19 @@ func Load() Config {
 		NotifyEmail:   normalizeMailbox(os.Getenv("FEEDBACK_NOTIFY_EMAIL")),
 		NotifyEnabled: envBool("FEEDBACK_NOTIFY_ENABLED", true),
 
-		ReleaseRepo:          envString("RELEASE_GITHUB_REPO", "Glassous/BetterHRBUST"),
-		ReleaseGitHubToken:   envString("RELEASE_GITHUB_TOKEN", envString("GITHUB_TOKEN", "")),
-		ReleaseWebhookSecret: envString("GITHUB_WEBHOOK_SECRET", ""),
-		ReleasePollMinutes:   int(envInt("RELEASE_POLL_INTERVAL_MINUTES", 12)),
-		ReleaseKeepVersions:  int(envInt("RELEASE_KEEP_VERSIONS", 2)),
-		COSRegion:            envString("COS_REGION", ""),
-		COSBucket:            envString("COS_BUCKET", ""),
-		COSSecretID:          envString("COS_SECRET_ID", ""),
-		COSSecretKey:         envString("COS_SECRET_KEY", ""),
-		COSPrefix:            normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
-		COSPublicBaseURL:     strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
+		ReleaseRepo:             envString("RELEASE_GITHUB_REPO", "Glassous/BetterHRBUST"),
+		ReleaseGitHubToken:      envString("RELEASE_GITHUB_TOKEN", envString("GITHUB_TOKEN", "")),
+		ReleaseWebhookSecret:    envString("GITHUB_WEBHOOK_SECRET", ""),
+		ReleasePollMinutes:      int(envInt("RELEASE_POLL_INTERVAL_MINUTES", 12)),
+		ReleaseKeepVersions:     int(envInt("RELEASE_KEEP_VERSIONS", 2)),
+		COSRegion:               envString("COS_REGION", ""),
+		COSBucket:               envString("COS_BUCKET", ""),
+		COSSecretID:             envString("COS_SECRET_ID", ""),
+		COSSecretKey:            envString("COS_SECRET_KEY", ""),
+		COSPrefix:               normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
+		COSPublicBaseURL:        strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
+		ATrustProxyEnabled:      envBool("ATRUST_PROXY_ENABLED", false),
+		ATrustProxySecureCookie: envOptionalBool("ATRUST_PROXY_SECURE_COOKIE"),
 	}
 
 	if cfg.ReleasePollMinutes < 5 || cfg.ReleasePollMinutes > 60 {
@@ -343,6 +352,21 @@ func envBool(key string, fallback bool) bool {
 		return fallback
 	}
 	return b
+}
+
+// envOptionalBool 解析可选布尔环境变量：留空或 "auto" 返回 nil；合法布尔值返回对应指针；
+// 非法值记录提示并回退为 nil（自动判断）。
+func envOptionalBool(key string) *bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" || strings.EqualFold(v, "auto") {
+		return nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		log.Printf("[config] %s 取值非法，回退为 auto", key)
+		return nil
+	}
+	return &b
 }
 
 func envList(key string, fallback []string) []string {

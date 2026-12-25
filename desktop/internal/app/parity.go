@@ -55,7 +55,10 @@ func load[T any](s *State, dst *LoadState[T], timeout time.Duration, work func(c
 			dst.Busy = false
 			if err != nil {
 				dst.Error = err.Error()
-				if errors.Is(err, campus.ErrSessionExpired) {
+				if errors.Is(err, campus.ErrVPNExpired) {
+					s.ATrust.Connected = false
+					dst.Error = "校园 VPN（aTrust）未连接或已过期，请先在登录页或设置页重新连接 aTrust"
+				} else if errors.Is(err, campus.ErrSessionExpired) {
 					dst.Error = "教务会话已过期，请重新登录"
 					switch s.NavID {
 					case "classrooms", "evaluation", "courses", "academic":
@@ -664,7 +667,7 @@ func (s *State) persistNoticesWeek(week int, list []campus.Notice) {
 // FetchPortalDownloads 拉取门户「资料下载」聚合栏目并按子栏目分组。
 func (s *State) FetchPortalDownloads() {
 	load(s, &s.Portal.Downloads, 30*time.Second, func(ctx context.Context) ([]campus.PortalDownloadGroup, error) {
-		return campus.FetchPortalDownloads(ctx, s.Config.EffectiveAcademicBase())
+		return campus.FetchPortalDownloads(s.Campus.PortalContext(ctx), s.Config.EffectiveAcademicBase())
 	}, func(groups []campus.PortalDownloadGroup) {
 		if s.portalCache == nil {
 			s.portalCache = &portalCache{}
@@ -784,7 +787,7 @@ func (s *State) SearchPortal() {
 	}
 	base := s.Config.EffectiveAcademicBase()
 	load(s, &s.Portal.Search, 30*time.Second, func(ctx context.Context) ([]campus.PortalArticleItem, error) {
-		return campus.SearchPortal(ctx, base, keyword, "")
+		return campus.SearchPortal(s.Campus.PortalContext(ctx), base, keyword, "")
 	}, nil)
 }
 
@@ -813,7 +816,7 @@ func (s *State) OpenPortalPage(page campus.PortalPage) {
 	s.runAsync(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		result, err := campus.FetchPortalColumnPage(ctx, base, strconv.Itoa(page.ColumnID))
+		result, err := campus.FetchPortalColumnPage(s.Campus.PortalContext(ctx), base, strconv.Itoa(page.ColumnID))
 		s.Dispatch(func() {
 			s.Portal.DetailLoading = false
 			if err != nil {

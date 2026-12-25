@@ -9,11 +9,14 @@
             : 'bg-[var(--app-color-success)]/12 text-[var(--app-color-success)]'
         "
       >
-        {{ isOfficial ? '官方默认' : '自定义' }}
+        {{ isOfficial ? '官方默认' : (isATrust ? '校外 aTrust' : '自定义') }}
       </span>
     </template>
 
     <div class="space-y-5">
+      <!-- 校外 aTrust 免客户端通道（仅网页版展示，油猴跳过） -->
+      <ATrustPanel v-if="!isUserscript" />
+
       <!-- 当前生效地址 -->
       <div class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-3.5">
         <div class="text-[12px] text-[var(--app-color-on-surface-muted)]">当前生效地址</div>
@@ -79,11 +82,12 @@ import { computed, reactive, ref, useId } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import ATrustPanel from '@/components/auth/ATrustPanel.vue';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
 import { isUserscript } from '@/utils/platform.js';
 
 const baseUrlId = useId();
-const { effective, isOfficial, invalidReason, hasInvalidStored, save, reset: resetBase } = useAcademicBase();
+const { effective, isOfficial, isATrust, invalidReason, hasInvalidStored, save, reset: resetBase } = useAcademicBase();
 
 const mode = computed(() => (isUserscript ? 'userscript' : 'web'));
 

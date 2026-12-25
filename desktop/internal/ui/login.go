@@ -19,7 +19,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.LoginScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-			ui.Column(c).MaxWidth(520).FillWidth().Gap(16).Children(func() {
+			ui.Column(c).MaxWidth(580).FillWidth().Gap(16).Children(func() {
 				// 品牌 Hero 卡片
 				theme.BentoAccentCard(c.Key("login-brand-hero"), func() {
 					ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
@@ -165,22 +165,26 @@ func buildLoginView(c *ui.Context, s *app.State) {
 							}
 						})
 
-						// 多教务地址配置折叠区
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-							advLabel := "教务地址与备用入口"
+						// 接入方式（校园网直连 / 校外 aTrust / 自定义地址）+ 高级教务地址折叠开关
+						ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+							renderConnectionModeButtons(c, s, "login")
+							ui.Box(c).Grow(1)
 							advIcon := symbols.ExpandMore.Draw
 							if s.Login.ShowAdvanced {
 								advIcon = symbols.ExpandLess.Draw
 							}
-							if md3e.Button(c.Key("login-advanced-toggle"), advLabel, md3e.ButtonOptions{
+							if md3e.Button(c.Key("login-advanced-toggle"), "教务地址与备用入口", md3e.ButtonOptions{
 								Variant:      md3e.ButtonText,
 								Size:         tokens.SizeXS,
-								LeadingIcon:  symbols.Lan.Draw,
 								TrailingIcon: advIcon,
 							}).Clicked() {
 								s.Login.ShowAdvanced = !s.Login.ShowAdvanced
 							}
 						})
+
+						if s.Config.UsingATrust() {
+							buildATrustPanel(c, s, "login")
+						}
 
 						if s.Login.ShowAdvanced {
 							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(12).Children(func() {

@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
+
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 )
 
 // 教务在线 HTTP 客户端。
@@ -32,12 +34,23 @@ const BaseURL = OfficialBaseURL
 // OfficialHost 是官方教务系统主机名，用于旧会话文件的 Cookie 归属判定。
 const OfficialHost = "jwzx.hrbust.edu.cn"
 
+// ATrustBaseURL 是校外经哈理工 aTrust 2.0 WebProxy 访问教务系统的 /academic 根地址。
+const ATrustBaseURL = atrust.DefaultAcademicBaseURL
+
+// ATrustHost 是教务在线对应的 aTrust WebProxy 泛域名主机名。
+const ATrustHost = atrust.DefaultAcademicHost
+
+// IsATrustBase 判断教务地址是否指向哈理工 aTrust WebProxy 教务入口。
+func IsATrustBase(raw string) bool {
+	return atrust.IsATrustAcademicURL(raw)
+}
+
 // NormalizeBase 归一化自定义教务地址：统一为 `协议://主机[:端口]/academic/`。
 //
 // 与前端 normalizeAcademicBase、桌面端 Upstream::from_base_url 等价：
 //   - 空串 → 官方默认；
 //   - 可粘贴主页链接或裸域名，路径 / 查询串一律丢弃；
-//   - 缺协议时官方域名用 http（官方无 443），其他部署默认 https；
+//   - 缺协议时官方域名与 aTrust WebProxy 域名用 http（均无 443），其他部署默认 https；
 //   - 非 http(s)、空主机、带用户名密码 → 返回中文错误。
 func NormalizeBase(raw string) (string, error) {
 	text := strings.TrimSpace(raw)
@@ -64,10 +77,27 @@ func NormalizeBase(raw string) (string, error) {
 		return "", errors.New("教务地址不能包含用户名或密码")
 	}
 	scheme := strings.ToLower(parsed.Scheme)
-	if !hasScheme && !strings.EqualFold(parsed.Hostname(), OfficialHost) {
-		scheme = "https"
+	host := strings.ToLower(parsed.Host)
+	if strings.EqualFold(parsed.Hostname(), ATrustHost) {
+		port := parsed.Port()
+		if hasScheme && scheme == "https" && port == "443" {
+			// 显式指定 https://...:443 时保持原协议与端口，避免改写为 http://...:443
+			host = strings.ToLower(parsed.Host)
+		} else {
+			scheme = "http"
+			if port == "" {
+				host = strings.ToLower(parsed.Hostname()) + ":1080"
+			}
+		}
+	} else if !hasScheme {
+		switch {
+		case strings.EqualFold(parsed.Hostname(), OfficialHost):
+			scheme = "http"
+		default:
+			scheme = "https"
+		}
 	}
-	return scheme + "://" + strings.ToLower(parsed.Host) + "/academic/", nil
+	return scheme + "://" + host + "/academic/", nil
 }
 
 // MaxBodyBytes 是单个响应的读取上限（教务页面最大约数百 KB）。
@@ -83,11 +113,31 @@ const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 
 // ErrSessionExpired 表示教务返回了登录页，需要重新登录。
 var ErrSessionExpired = errors.New("教务会话已失效或未登录")
 
-// Client 是一个绑定了共享会话的 HTTP 客户端。
+// ErrVPNExpired 表示 aTrust 校园 VPN 未连接或会话已过期（与教务会话失效区分，避免误触发静默重登）。
+var ErrVPNExpired = atrust.ErrVPNExpired
+
+// Client 是一个绑定了共享会话（以及可选 aTrust 网关会话）的 HTTP 客户端。
 type Client struct {
 	session *Session
+	gateway *atrust.Session
 	http    *http.Client
 	base    *url.URL
+}
+
+func gatewayPortalHost(gw *atrust.Session) string {
+	if gw != nil {
+		if h := gw.PortalHost(); h != "" {
+			return h
+		}
+	}
+	return atrust.DefaultPortalHost
+}
+
+func (c *Client) portalHost() string {
+	if c == nil {
+		return atrust.DefaultPortalHost
+	}
+	return gatewayPortalHost(c.gateway)
 }
 
 // NewClient 构造客户端。所有请求都会带上共享会话的 Cookie。
@@ -96,22 +146,42 @@ func NewClient(session *Session) *Client { return NewClientAt(session, BaseURL) 
 // NewClientAt 指定 base（以 /academic/ 结尾）构造客户端：
 // 测试指向本地假服务，运行时指向用户自定义的教务地址。
 func NewClientAt(session *Session, baseURL string) *Client {
+	return NewClientWithGateway(session, nil, baseURL)
+}
+
+// NewClientWithGateway 构造同时携带教务会话与 aTrust 网关会话的客户端。
+func NewClientWithGateway(session *Session, gateway *atrust.Session, baseURL string) *Client {
 	base, err := url.Parse(baseURL)
 	if err != nil || base.Host == "" {
 		base, _ = url.Parse(OfficialBaseURL)
 	}
+	var jar http.CookieJar = session
+	if gateway != nil {
+		jar = &academicGatewayJar{academic: session, gateway: gateway, academicHost: strings.ToLower(base.Hostname())}
+	}
 	return &Client{
 		session: session,
+		gateway: gateway,
 		http: &http.Client{
 			Timeout: RequestTimeout,
-			Jar:     session,
-			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+			Jar:     jar,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				// 登录响应可能跳向不可用的 HTTPS。保留响应和 Cookie，随后由 Login 验证会话。
 				original := via[0]
 				if original.Method == http.MethodPost && original.URL.Path == "/academic/"+loginFormPath {
 					return http.ErrUseLastResponse
 				}
-				if len(via) >= 8 {
+				portalHost := gatewayPortalHost(gateway)
+				// aTrust 网关要求重新登录时立刻停下，由上层返回 ErrVPNExpired
+				if atrust.IsPortalLoginURLForHost(req.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				// POST 被网关跳往 /verify 时立刻停下，避免 net/http 静默降级为 GET
+				if len(via) > 0 && via[0].Method == http.MethodPost &&
+					atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				if len(via) >= 10 {
 					return http.ErrUseLastResponse
 				}
 				return nil
@@ -241,8 +311,11 @@ func encodeGBKComponent(text string) (string, error) {
 func (c *Client) doWithHeader(
 	ctx context.Context, method, path string, body io.Reader, header http.Header,
 ) (*Response, error) {
-	// 图形界面可能刚刚登录：每次请求前检查会话文件有没有更新
+	// 图形界面可能刚刚登录：每次请求前检查会话文件与 aTrust 网关会话有没有更新
 	c.session.Refresh()
+	if c.gateway != nil {
+		c.gateway.Refresh()
+	}
 
 	target := c.resolve(path)
 	request, err := http.NewRequestWithContext(ctx, method, target.String(), body)
@@ -268,23 +341,136 @@ func (c *Client) doWithHeader(
 	}
 	defer func() { _ = response.Body.Close() }()
 
+	portalHost := c.portalHost()
+	// 检测被 aTrust 网关拦截重定向到门户登录页、POST 被重定向去换票、或 GET 换票触达重定向上限
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		if loc := strings.TrimSpace(response.Header.Get("Location")); loc != "" {
+			resolvedLoc := loc
+			if response.Request != nil && response.Request.URL != nil {
+				if rel, parseErr := url.Parse(loc); parseErr == nil {
+					resolvedLoc = response.Request.URL.ResolveReference(rel).String()
+				}
+			}
+			if atrust.IsPortalLoginURLForHost(resolvedLoc, portalHost) ||
+				atrust.IsVerifyURLForHost(resolvedLoc, portalHost) {
+				return nil, ErrVPNExpired
+			}
+		}
+		if response.Request != nil && response.Request.URL != nil &&
+			atrust.IsVerifyURLForHost(response.Request.URL.String(), portalHost) {
+			return nil, ErrVPNExpired
+		}
+	}
+	if response.Request != nil && response.Request.URL != nil &&
+		atrust.IsPortalLoginURLForHost(response.Request.URL.String(), portalHost) {
+		return nil, ErrVPNExpired
+	}
+
 	raw, err := io.ReadAll(io.LimitReader(response.Body, MaxBodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("读取教务响应失败：%w", err)
 	}
-	// 教务下发的 Cookie 已由 Jar 收集，落盘后图形界面可直接复用
+	// 教务下发的 Cookie 已由 Jar 收集，落盘后图形界面可直接复用；
+	// 若经过 /controller/v1/public/verify 静默续签了 sdp_user_token，同时落盘网关会话。
 	if err := c.session.Save(); err != nil {
 		return nil, fmt.Errorf("保存会话失败：%w", err)
 	}
+	if c.gateway != nil {
+		_ = c.gateway.Save("")
+	}
 
 	contentType := response.Header.Get("Content-Type")
+	decodedHTML := decodeBody(raw, contentType)
+	if atrust.LooksLikePortalShell(decodedHTML) {
+		return nil, ErrVPNExpired
+	}
 	return &Response{
 		Status:      response.StatusCode,
 		ContentType: contentType,
-		HTML:        decodeBody(raw, contentType),
+		HTML:        decodedHTML,
 		Body:        raw,
 		URL:         response.Request.URL.String(),
 	}, nil
+}
+
+// academicGatewayJar 把教务 Cookie 路由给 academic-session.json，把 aTrust 网关 Cookie 路由给 atrust-session.json。
+type academicGatewayJar struct {
+	academic     *Session
+	gateway      *atrust.Session
+	academicHost string
+}
+
+func (j *academicGatewayJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
+	if len(cookies) == 0 {
+		return
+	}
+	var acad, gw []*http.Cookie
+	reqHost := ""
+	if u != nil {
+		reqHost = strings.ToLower(u.Hostname())
+	}
+	portalHost := gatewayPortalHost(j.gateway)
+	for _, ck := range cookies {
+		if ck == nil || ck.Name == "" {
+			continue
+		}
+		if isGatewayOnlyCookieName(ck.Name) || (reqHost != "" && strings.EqualFold(reqHost, portalHost)) {
+			gw = append(gw, ck)
+		} else if reqHost == "" || reqHost == j.academicHost {
+			acad = append(acad, ck)
+		} else if atrust.IsATrustHost(reqHost) {
+			gw = append(gw, ck)
+		}
+	}
+	if len(gw) > 0 && j.gateway != nil {
+		j.gateway.SetCookies(u, gw)
+	}
+	if len(acad) > 0 && j.academic != nil {
+		j.academic.SetCookies(u, acad)
+	}
+}
+
+func (j *academicGatewayJar) Cookies(u *url.URL) []*http.Cookie {
+	var gw, acad []*http.Cookie
+	if j.gateway != nil {
+		gw = j.gateway.Cookies(u)
+	}
+	if j.academic != nil && (u == nil || strings.EqualFold(u.Hostname(), j.academicHost)) {
+		acad = j.academic.Cookies(u)
+	}
+	// 过滤掉学术 jar 中可能残留的旧版网关 Cookie，确保不会遮蔽新鲜的网关通票。
+	seen := make(map[string]bool, len(gw)+len(acad))
+	out := make([]*http.Cookie, 0, len(gw)+len(acad))
+	for _, ck := range gw {
+		if ck == nil {
+			continue
+		}
+		if isGatewayOnlyCookieName(ck.Name) {
+			seen[strings.ToLower(ck.Name)] = true
+			out = append(out, ck)
+		}
+	}
+	for _, ck := range acad {
+		if ck == nil || isGatewayOnlyCookieName(ck.Name) {
+			continue
+		}
+		key := strings.ToLower(ck.Name)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, ck)
+		}
+	}
+	for _, ck := range gw {
+		if ck == nil {
+			continue
+		}
+		key := strings.ToLower(ck.Name)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, ck)
+		}
+	}
+	return out
 }
 
 // resolve 把教务路径拼成绝对 URL。
@@ -293,13 +479,17 @@ func (c *Client) doWithHeader(
 // 一律剥掉域名后挂到教务 /academic/ 下，避免被浏览器/客户端升级到 HTTPS。
 func (c *Client) resolve(path string) *url.URL {
 	clean := strings.TrimSpace(path)
-	// 剥离当前教务地址与官方域名的 origin：教务常返回带域名的绝对地址，
+	// 剥离当前教务地址、官方域名与 aTrust 代理域名的 origin：教务常返回带域名的绝对地址，
 	// 而真正的目标 origin 由 c.base 决定，保留域名会把请求打到别的站点。
 	lower := strings.ToLower(clean)
 	prefixes := []string{
 		strings.ToLower(c.base.Scheme + "://" + c.base.Host),
 		"https://jwzx.hrbust.edu.cn",
 		"http://jwzx.hrbust.edu.cn",
+		"http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080",
+		"https://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080",
+		"http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn",
+		"https://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn",
 	}
 	for _, prefix := range prefixes {
 		if strings.HasPrefix(lower, prefix) {

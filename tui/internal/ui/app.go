@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -187,14 +188,17 @@ func (a *App) silentLoginCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
 
-		// 已处于有效登录状态（未过期）时跳过静默登录
-		if syncSvc.CheckSession(ctx) {
+		// 已处于有效登录状态或 aTrust VPN 未连接时跳过静默登录
+		if verifyErr := syncSvc.VerifySession(ctx); verifyErr == nil || errors.Is(verifyErr, campus.ErrVPNExpired) {
 			return nil
 		}
 
 		for attempt := 0; attempt < llm.MaxCaptchaAttempts; attempt++ {
 			imgBytes, err := syncSvc.Captcha(ctx)
 			if err != nil {
+				if errors.Is(err, campus.ErrVPNExpired) {
+					return nil
+				}
 				continue
 			}
 			code, err := llm.SolveCaptcha(ctx, llmClient, imgBytes)
@@ -210,6 +214,9 @@ func (a *App) silentLoginCmd() tea.Cmd {
 			if err == nil {
 				_, _ = syncSvc.Sync(ctx, campus.SyncOptions{})
 				return silentLoginDoneMsg{ok: true}
+			}
+			if errors.Is(err, campus.ErrVPNExpired) {
+				return nil
 			}
 			msg := err.Error()
 			if strings.Contains(msg, "学号") ||
@@ -329,6 +336,11 @@ func (a *App) handleGlobalKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		if a.overlay != overlayNone {
 			a.overlay = overlayNone
 			return true, nil
+		}
+		if handler, ok := a.current().(EscHandler); ok {
+			if handled, cmd := handler.HandleEsc(); handled {
+				return true, cmd
+			}
 		}
 		if len(a.history) > 0 {
 			return true, a.goBack()

@@ -7,8 +7,10 @@
 
 import { ref, computed } from 'vue';
 import {
+  ATRUST_ACADEMIC_BASE,
   OFFICIAL_ACADEMIC_BASE,
   academicBaseState,
+  isATrustBase,
   resetAcademicBase,
   saveAcademicBase,
   subscribeAcademicBase
@@ -33,6 +35,12 @@ export function useAcademicBase() {
   /** 当前生效地址（自定义优先，否则官方默认） */
   const effective = computed(() => base.value || OFFICIAL_ACADEMIC_BASE);
   const isOfficial = computed(() => !base.value);
+  const isATrust = computed(() => isATrustBase(base.value));
+  const connectionMode = computed(() => {
+    if (!base.value) return 'direct';
+    if (isATrustBase(base.value)) return 'atrust';
+    return 'custom';
+  });
   /** 地址是否被识别为非法而回退默认（只提示，不影响请求） */
   const hasInvalidStored = computed(() => !!invalidReason.value);
 
@@ -40,9 +48,12 @@ export function useAcademicBase() {
     base,
     effective,
     isOfficial,
+    isATrust,
+    connectionMode,
     invalidReason,
     hasInvalidStored,
     officialBase: OFFICIAL_ACADEMIC_BASE,
+    atrustBase: ATRUST_ACADEMIC_BASE,
     /** 保存并立即生效；非法输入抛错（中文），由调用方展示 */
     save: saveAcademicBase,
     /** 恢复官方默认（删除存储键） */

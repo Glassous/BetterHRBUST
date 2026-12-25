@@ -43,6 +43,12 @@ class BetterHrbustApp : Application() {
     lateinit var preferencesManager: UserPreferencesManager
         private set
 
+    lateinit var atrustCookieJar: com.glassous.betterhrbust.core.network.ATrustCookieJar
+        private set
+
+    lateinit var atrustClient: com.glassous.betterhrbust.core.network.ATrustClient
+        private set
+
     lateinit var httpClient: AcademicHttpClient
         private set
 
@@ -94,17 +100,39 @@ class BetterHrbustApp : Application() {
 
         database = AppDatabase.getInstance(this)
         preferencesManager = UserPreferencesManager(this)
+        atrustCookieJar = com.glassous.betterhrbust.core.network.ATrustCookieJar(
+            storageFile = File(filesDir, "datastore/atrust_cookies.json")
+        )
+        atrustClient = com.glassous.betterhrbust.core.network.ATrustClient(cookieJar = atrustCookieJar)
         httpClient = AcademicHttpClient(
-            cookieJar = SessionCookieJar(storageFile = File(filesDir, "datastore/session_cookies.json"))
+            cookieJar = SessionCookieJar(storageFile = File(filesDir, "datastore/session_cookies.json")),
+            atrustCookieJar = atrustCookieJar
         )
         authRepository = AuthRepository(httpClient, preferencesManager, database)
         httpClient.onSessionExpired = {
             authRepository.markSessionExpired(true)
         }
+        httpClient.onVpnExpired = {
+            atrustClient.markDisconnected("校外 aTrust 会话已过期，请重新连接")
+        }
         academicRepository = AcademicRepository(httpClient, database, preferencesManager)
         portalRepository = PortalRepository(httpClient)
         syncManager = AcademicSyncManager(academicRepository, preferencesManager, authRepository)
         authRepository.onLoginCommitted = { syncManager.startAfterLogin(it) }
+
+        // 保持网络客户端根地址与用户持久化接入模式同步（校园网直连 / 校外 aTrust / 自定义地址）
+        widgetScope.launch {
+            preferencesManager.preferencesFlow
+                .map { it.academicBaseUrl }
+                .distinctUntilChanged()
+                .collect { baseUrl ->
+                    val previous = httpClient.currentBaseUrl()
+                    httpClient.setBaseUrl(baseUrl)
+                    if (previous != httpClient.currentBaseUrl()) {
+                        portalRepository.clearCache()
+                    }
+                }
+        }
         // 登录、退出、同步和教学周变动都刷新桌面；仅观察本地存储，不额外联网。
         // 外层只取身份键（studentId + username）且去重：DataStore 任意键写入
         // （主题/导航坞/更新检查等）不再触发内层重订阅——内层 combine 收集时

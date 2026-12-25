@@ -253,11 +253,13 @@ class PortalRepository(private val client: AcademicHttpClient) {
         return value
     }
 
-    /** 网络抖动与 5xx 重试一次；4xx 说明请求本身有问题，重试无意义 */
+    /** 网络抖动与 5xx 重试一次；4xx 与 VPN 过期说明请求无法直接重试 */
     private suspend fun <T> withRetry(block: suspend () -> T): T = try {
         block()
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (vpn: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+        throw vpn
     } catch (first: IOException) {
         if (isClientError(first)) throw first
         block()

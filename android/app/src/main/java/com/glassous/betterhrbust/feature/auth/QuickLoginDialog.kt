@@ -48,7 +48,10 @@ import com.glassous.glescompose.dialog.LiquidGlassDialog
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.Resource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -64,7 +67,9 @@ fun QuickLoginDialog(
     val app = remember { BetterHrbustApp.instance }
     val authRepo = remember { app.authRepository }
     val prefsManager = remember { app.preferencesManager }
+    val atrustClient = remember { app.atrustClient }
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val isATrustMode = prefs?.connectionMode == "atrust"
     val coroutineScope = rememberCoroutineScope()
 
     var username by remember { mutableStateOf(prefs?.username.orEmpty()) }
@@ -73,16 +78,39 @@ fun QuickLoginDialog(
     var rememberPassword by remember { mutableStateOf(false) }
     var captchaBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
+    var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var captchaGeneration by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    fun refreshCaptcha() {
-        if (isCaptchaLoading || isLoading) return
+    fun cancelInFlightCaptcha() {
+        captchaGeneration += 1
+        captchaJob?.cancel()
+        captchaJob = null
+        isCaptchaLoading = false
+    }
+
+    fun refreshCaptcha(cancelInFlight: Boolean = false) {
+        if (isLoading) return
+        if (cancelInFlight) {
+            cancelInFlightCaptcha()
+        } else if (isCaptchaLoading) {
+            return
+        }
+        if (app.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
+            captchaBitmap = null
+            captcha = ""
+            errorMessage = "请先连接校外 aTrust，再获取教务验证码"
+            return
+        }
+        val requestGen = ++captchaGeneration
         isCaptchaLoading = true
+        captchaBitmap = null
         captcha = ""
-        coroutineScope.launch {
+        captchaJob = coroutineScope.launch {
             try {
                 val bytes = authRepo.getCaptcha()
+                if (requestGen != captchaGeneration) return@launch
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 if (bitmap == null) {
                     errorMessage = "验证码图片无效，请点击重试"
@@ -92,15 +120,28 @@ fun QuickLoginDialog(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                if (requestGen == captchaGeneration) {
+                    errorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                }
             } catch (e: Exception) {
-                errorMessage = e.message ?: "获取验证码失败，请检查网络"
+                if (requestGen == captchaGeneration) {
+                    errorMessage = e.message ?: "获取验证码失败，请检查网络"
+                }
             } finally {
-                isCaptchaLoading = false
+                if (requestGen == captchaGeneration) {
+                    isCaptchaLoading = false
+                    captchaJob = null
+                }
             }
         }
     }
 
-    LaunchedEffect(Unit) { refreshCaptcha() }
+    LaunchedEffect(Unit) {
+        val snapshot = prefsManager.preferencesFlow.first()
+        app.httpClient.setBaseUrl(snapshot.academicBaseUrl)
+        refreshCaptcha()
+    }
 
     // 回填「记住密码」凭证，仅在学号匹配时使用
     LaunchedEffect(prefs) {
@@ -160,6 +201,7 @@ fun QuickLoginDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -173,6 +215,29 @@ fun QuickLoginDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            ConnectionModeSelector(
+                onModeChanged = { mode ->
+                    errorMessage = null
+                    cancelInFlightCaptcha()
+                    if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
+                        captchaBitmap = null
+                        captcha = ""
+                    } else {
+                        refreshCaptcha(cancelInFlight = true)
+                    }
+                }
+            )
+
+            if (isATrustMode) {
+                ATrustConnectionCard(
+                    defaultUsername = username,
+                    onConnected = {
+                        errorMessage = null
+                        refreshCaptcha(cancelInFlight = true)
+                    }
+                )
+            }
 
             OutlinedTextField(
                 value = username,

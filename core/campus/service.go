@@ -3,9 +3,11 @@ package campus
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"sync"
 	"time"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/model"
 )
 
@@ -16,6 +18,7 @@ import (
 type Service struct {
 	dir     string
 	session *Session
+	atrust  *atrust.Session
 	// mu 保护 client / baseURL：设置页可以在运行中切换教务地址，
 	// 而同步与登录可能在另一个 goroutine 里取客户端。
 	mu      sync.RWMutex
@@ -44,10 +47,12 @@ func NewService(dataDir string, now func() time.Time) *Service {
 		now = time.Now
 	}
 	session := OpenSession(dataDir, now)
+	gw := atrust.OpenSession(dataDir, now)
 	return &Service{
 		dir:     dataDir,
 		session: session,
-		client:  NewClient(session),
+		atrust:  gw,
+		client:  NewClientWithGateway(session, gw, OfficialBaseURL),
 		baseURL: OfficialBaseURL,
 		now:     now,
 	}
@@ -85,7 +90,7 @@ func (s *Service) SetBaseURL(raw string) error {
 		return nil
 	}
 	s.baseURL = normalized
-	s.client = NewClientAt(s.session, normalized)
+	s.client = NewClientWithGateway(s.session, s.atrust, normalized)
 	return nil
 }
 
@@ -97,6 +102,70 @@ func (s *Service) DataDir() string { return s.dir }
 
 // SessionPath 返回共享会话文件路径。
 func (s *Service) SessionPath() string { return s.session.Path() }
+
+// ATrustSession 返回与当前数据目录绑定的跨端共享 aTrust 网关会话。
+func (s *Service) ATrustSession() *atrust.Session { return s.atrust }
+
+// ATrustClient 构造共享同一网关会话的 aTrust 协议客户端。
+func (s *Service) ATrustClient(source string) *atrust.Client {
+	return atrust.NewClient(s.atrust, source)
+}
+
+// ATrustStatus 返回最新刷新后的 aTrust 网关会话状态快照。
+func (s *Service) ATrustStatus() atrust.Status {
+	if s == nil || s.atrust == nil {
+		return atrust.Status{
+			GatewayBaseURL:  atrust.DefaultPortalOrigin,
+			AcademicBaseURL: atrust.DefaultAcademicBaseURL,
+		}
+	}
+	s.atrust.Refresh()
+	return s.atrust.Status()
+}
+
+// UsingATrust 判断当前生效的教务地址是否走 aTrust WebProxy。
+func (s *Service) UsingATrust() bool {
+	return IsATrustBase(s.BaseURL())
+}
+
+// PortalHTTPClient 返回挂载了 aTrust 网关 Cookie（不污染 academic-session.json）的门户请求客户端。
+func (s *Service) PortalHTTPClient() *http.Client {
+	var gw *atrust.Session
+	if s != nil {
+		gw = s.atrust
+	}
+	var jar http.CookieJar
+	if gw != nil {
+		gw.Refresh()
+		jar = gw
+	}
+	portalHost := gatewayPortalHost(gw)
+	return &http.Client{
+		Timeout: 15 * time.Second,
+		Jar:     jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if atrust.IsPortalLoginURLForHost(req.URL.String(), portalHost) {
+				return http.ErrUseLastResponse
+			}
+			if len(via) > 0 && via[0].Method == http.MethodPost &&
+				atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
+				return http.ErrUseLastResponse
+			}
+			if len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+}
+
+// PortalContext 把带网关会话的 HTTP 客户端注入 ctx，供 FetchPortal* / SearchPortal 透明复用。
+func (s *Service) PortalContext(ctx context.Context) context.Context {
+	if s == nil {
+		return ctx
+	}
+	return WithPortalHTTPClient(ctx, s.PortalHTTPClient())
+}
 
 // Status 是会话状态快照，供界面展示。
 type Status struct {

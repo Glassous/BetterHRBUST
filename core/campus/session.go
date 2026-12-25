@@ -150,7 +150,10 @@ func (s *Session) Snapshot() []StoredCookie {
 func (s *Session) ApplyCookies(cookies []StoredCookie) {
 	s.mu.Lock()
 	for _, cookie := range cookies {
-		if cookie.Name == "" {
+		if cookie.Name == "" || isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		s.jar[jarKey(cookie.Host, cookie.Name)] = cookie
@@ -214,19 +217,18 @@ func (s *Session) Save() error {
 		return nil
 	}
 	s.src = "tui"
-	s.stamp = s.now()
+	saveTime := s.now()
 	payload := sessionFile{
 		Version:       SessionVersion,
 		Origin:        SessionOrigin,
 		Source:        "tui",
-		UpdatedAt:     s.stamp.UnixMilli(),
+		UpdatedAt:     saveTime.UnixMilli(),
 		StudentNumber: s.num,
 		Cookies:       make([]StoredCookie, 0, len(s.jar)),
 	}
 	for _, cookie := range s.jar {
 		payload.Cookies = append(payload.Cookies, cookie)
 	}
-	s.dirty = false
 	s.mu.Unlock()
 
 	encoded, err := json.MarshalIndent(payload, "", "  ")
@@ -238,14 +240,42 @@ func (s *Session) Save() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(dir, ".academic-session-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		_ = os.Remove(tmp)
+	tmpPath := tmpFile.Name()
+	cleanupTmp := func() {
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
 		return err
 	}
+	if _, err := tmpFile.Write(encoded); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		cleanupTmp()
+		return err
+	}
+	if err := os.Rename(tmpPath, s.path); err != nil {
+		cleanupTmp()
+		return err
+	}
+	nextStamp := saveTime
+	if info, err := os.Stat(s.path); err == nil {
+		nextStamp = info.ModTime()
+	}
+	s.mu.Lock()
+	s.dirty = false
+	if !s.stamp.IsZero() || len(s.jar) > 0 || s.num != "" {
+		s.stamp = nextStamp
+	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -267,6 +297,10 @@ func (s *Session) reload() {
 
 	var payload sessionFile
 	if err := json.Unmarshal(raw, &payload); err != nil {
+		s.jar = map[string]StoredCookie{}
+		s.src = ""
+		s.num = ""
+		s.dirty = false
 		s.err = fmt.Sprintf("会话文件格式不正确（%v），已按未登录处理", err)
 		return
 	}
@@ -277,6 +311,12 @@ func (s *Session) reload() {
 	expired := s.now().UnixMilli()
 	for _, cookie := range payload.Cookies {
 		if cookie.Name == "" || cookie.Value == "" {
+			continue
+		}
+		if isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		if cookie.ExpiresAt > 0 && cookie.ExpiresAt <= expired {
@@ -301,13 +341,23 @@ func (s *Session) validLocked() bool {
 // ---------- http.CookieJar 实现（只服务单一 origin，不需要完整 RFC 6265） ----------
 
 // SetCookies 实现 http.CookieJar。
+//
+// 刻意隔离两种不应进入 academic-session.json 的 Cookie：
+//   - /homepage 路径下的 JSESSIONID（避免访问教务处门户时覆盖 /academic 登录态）；
+//   - aTrust 网关自身 Cookie（由 core/atrust 的 atrust-session.json 独立维护）。
 func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
+	if u != nil && strings.HasPrefix(strings.ToLower(u.Path), "/homepage") {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	host := jarHost(hostOf(u))
 	for _, cookie := range cookies {
-		if cookie.Name == "" {
+		if cookie.Name == "" || isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		key := jarKey(host, cookie.Name)
@@ -324,6 +374,33 @@ func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		s.jar[key] = stored
 		s.dirty = true
 	}
+}
+
+func isGatewayOnlyCookieName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "sdp_user_token", "sid", "sid.sig", "sid-legacy", "sid-legacy.sig",
+		"straceid", "straceid.sig", "sdp_limit_auth_tag", "sdp_limit_auth_tag.sig":
+		return true
+	default:
+		return false
+	}
+}
+
+// HasCookiesForHost 判断是否持有指定教务主机（空串按官方主机）的未过期 Cookie。
+func (s *Session) HasCookiesForHost(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	target := jarHost(host)
+	now := s.now().UnixMilli()
+	for _, cookie := range s.jar {
+		if cookie.ExpiresAt > 0 && cookie.ExpiresAt <= now {
+			continue
+		}
+		if jarHost(cookie.Host) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // Cookies 实现 http.CookieJar：只返回归属当前请求站点的 Cookie。
