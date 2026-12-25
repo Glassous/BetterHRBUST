@@ -1,0 +1,146 @@
+name: Build iOS (Unsigned IPA)
+
+# iOS 原生 SwiftUI 客户端未签名 Release IPA 打包（供 SideStore / AltStore 自签安装）：
+#   1. 从 ios/project.yml 读取版本号（或使用 workflow_dispatch 覆盖）
+#   2. 使用 xcodegen 重新生成 BetterHRBUST.xcodeproj
+#   3. 在 Release 配置下针对真机 SDK (-sdk iphoneos) 关闭签名编译
+#   4. 静态校验二进制中不包含任何模拟数据 / 演示入口关键词
+#   5. 打包为 Payload/BetterHRBUST.app -> BetterHRBUST-<版本>-ios-unsigned.ipa 并上传 Actions Artifact
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios-ipa.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios-ipa.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '可选覆盖版本号（如 2.2.0 或 v2.2.0，留空则读取 ios/project.yml）'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: 编译未签名 IPA（Release）
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 查看 Xcode 与系统环境
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          set -euo pipefail
+          raw="${{ inputs.tag }}"
+          if [ -z "$raw" ]; then
+            raw="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([^"]+)"?/\1/p' ios/project.yml | head -n1)"
+          fi
+          if [ -z "$raw" ]; then
+            raw="dev"
+          fi
+          app_ver="${raw#ios-v}"
+          app_ver="${app_ver#v}"
+          echo "app_version=${app_ver}" >> "$GITHUB_OUTPUT"
+          echo "版本解析：raw=${raw}, app_version=${app_ver}"
+
+      - name: 安装 xcodegen 并生成工程
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          cd ios
+          xcodegen generate
+
+      - name: 校验 AppIcon 无透明通道且尺寸为 1024x1024
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, struct
+          path = "ios/BetterHRBUST/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          with open(path, "rb") as f:
+              sig = f.read(8)
+              assert sig == b"\x89PNG\r\n\x1a\n", "AppIcon.png 不是有效的 PNG"
+              _len, ctype = struct.unpack(">I4s", f.read(8))
+              assert ctype == b"IHDR", "缺少 IHDR 块"
+              width, height, bit_depth, color_type = struct.unpack(">IIBB", f.read(10))
+          print(f"AppIcon: {width}x{height}, bit_depth={bit_depth}, color_type={color_type}")
+          assert (width, height) == (1024, 1024), f"AppIcon 尺寸必须为 1024x1024，当前 {width}x{height}"
+          assert color_type == 2, f"AppIcon 必须为无 Alpha 的 RGB (color_type=2)，当前 {color_type}"
+          PY
+
+      - name: 编译未签名 Release 真机包
+        run: |
+          set -euo pipefail
+          cd ios
+          rm -rf build Payload
+          xcodebuild \
+            -project BetterHRBUST.xcodeproj \
+            -scheme BetterHRBUST \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build" \
+            build
+
+      - name: 静态校验 Release 二进制不含模拟数据与演示入口
+        run: |
+          set -euo pipefail
+          BIN="ios/build/BetterHRBUST.app/BetterHRBUST"
+          test -f "$BIN"
+          FOUND=0
+          for kw in "张演示" "使用演示数据进入" "当前为演示数据" "MockData" "DemoCaptcha" "demo-password" "demo-login" "demo-banner"; do
+            if strings "$BIN" | grep -Fq "$kw"; then
+              echo "::error::Release 二进制中检测到模拟数据/演示关键词: $kw"
+              FOUND=1
+            fi
+          done
+          if [ "$FOUND" -ne 0 ]; then
+            exit 1
+          fi
+          echo "静态校验通过：Release 二进制不含模拟数据关键词"
+
+      - name: 打包未签名 IPA
+        id: pack
+        run: |
+          set -euo pipefail
+          cd ios
+          APP="build/BetterHRBUST.app"
+          test -f "$APP/Info.plist"
+          test -f "$APP/Assets.car"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          IPA_NAME="BetterHRBUST-${{ steps.ver.outputs.app_version }}-ios-unsigned.ipa"
+          zip -qr "../${IPA_NAME}" Payload
+          rm -rf Payload
+          ls -lh "../${IPA_NAME}"
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterHRBUST-${{ steps.ver.outputs.app_version }}-ios-unsigned
+          path: ${{ steps.pack.outputs.ipa_name }}
+          if-no-files-found: error
+          retention-days: 30

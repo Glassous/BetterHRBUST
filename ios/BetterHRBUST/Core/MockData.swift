@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 enum MockData {
@@ -193,3 +194,4 @@ enum MockData {
         return ScoreItem(year: year, term: term, courseId: id, courseName: name, courseSeq: "01", courseGroup: group, score: score, credit: credit, hours: Int(credit * 16), property: property, remark: examType == "重修" ? "重修" : "", examType: examType, passMark: isPassed ? "及格" : "不及格", passed: isPassed, pending: false)
     }
 }
+#endif

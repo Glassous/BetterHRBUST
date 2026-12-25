@@ -971,6 +971,7 @@ struct EvaluationView: View {
         .task { await app.loadEvaluations() }
         .alert("确认批量教学评价", isPresented: $confirm) {
             Button("确认使用以上配置提交") {
+                #if DEBUG
                 if app.isDemoMode {
                     app.submitDemoEvaluations(ids: selectedIds)
                     statusMessage = "演示模式已更新本地状态为「已评估」"
@@ -978,10 +979,17 @@ struct EvaluationView: View {
                 } else {
                     statusMessage = "正式环境请在内置教务原站确认问卷提交"
                 }
+                #else
+                statusMessage = "正式环境请在内置教务原站确认问卷提交"
+                #endif
             }
             Button("取消", role: .cancel) {}
         } message: {
+            #if DEBUG
             Text("评分：\(defaultLevel)\n评语：\(commentText)\n演示模式仅更新本地状态，不会向学校提交。")
+            #else
+            Text("评分：\(defaultLevel)\n评语：\(commentText)")
+            #endif
         }
         .sheet(item: $resultTask) { task in
             NavigationStack {

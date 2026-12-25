@@ -196,6 +196,7 @@ struct LoginView: View {
                             .disabled(loading)
                             .accessibilityIdentifier("login-submit")
 
+                            #if DEBUG
                             Button {
                                 app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
                             } label: {
@@ -211,6 +212,7 @@ struct LoginView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
+                            #endif
                         }
                     }
                     .frame(width: min(240, max(196, containerSize.width * 0.36)))
@@ -236,9 +238,15 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("登录教务在线")
                                 .font(.title2.bold())
+                            #if DEBUG
                             Text("支持校园网直连、校外 aTrust 通道及演示模式体验")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            #else
+                            Text("支持校园网直连与校外 aTrust 通道")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            #endif
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -247,6 +255,7 @@ struct LoginView: View {
                     if app.connectionMode == .atrust { atrustCard }
                     if app.sessionExpired { expiredCard }
                     formCard
+                    #if DEBUG
                     Button {
                         app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
                     } label: {
@@ -260,6 +269,7 @@ struct LoginView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    #endif
                     Spacer(minLength: 16)
                 }
                 .padding(20)
@@ -561,7 +571,9 @@ struct LoginView: View {
 
     private func startATrust() async {
         error = ""
+        #if DEBUG
         app.atrust.demoMode = app.isDemoMode
+        #endif
         do {
             let outcome = try await atrust.beginLogin(username: casUser, password: casPassword)
             switch outcome {

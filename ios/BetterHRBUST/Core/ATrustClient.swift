@@ -25,7 +25,9 @@ final class ATrustClient: ObservableObject {
 
     let cookies = CookieBox()
     @Published var status = ATrustStatus()
+    #if DEBUG
     var demoMode = false
+    #endif
 
     private var challengeSalt = ""
     private var challengeExecution = ""
@@ -63,9 +65,11 @@ final class ATrustClient: ObservableObject {
     func beginLogin(username: String, password: String) async throws -> ATrustLoginOutcome {
         pendingUsername = username
         pendingPassword = password
+        #if DEBUG
         if demoMode {
             return .needCaptcha(DemoCaptcha.image(code: "2468"))
         }
+        #endif
         try await loadCasChallenge()
         if let captcha = try await fetchCasCaptchaIfNeeded(username: username) {
             return .needCaptcha(captcha)
@@ -74,12 +78,14 @@ final class ATrustClient: ObservableObject {
     }
 
     func submitPassword(captcha: String) async throws -> ATrustLoginOutcome {
+        #if DEBUG
         if demoMode {
             if captcha != "2468" && !captcha.isEmpty && captcha != "2468" {
                 throw AcademicError.message("认证验证码错误")
             }
             return .needSms
         }
+        #endif
         let encrypted = try Self.encryptCasPassword(password: pendingPassword, salt: challengeSalt)
         var fields = [
             "username": pendingUsername,
@@ -98,18 +104,22 @@ final class ATrustClient: ObservableObject {
     }
 
     func sendSmsCode() async throws {
+        #if DEBUG
         if demoMode { return }
+        #endif
         let body = form(["userName": pendingUsername, "authCodeTypeName": "reAuthDynamicCodeType"])
         _ = try await follow(url: URL(string: "\(Self.casBase)/authserver/dynamicCode/getDynamicCodeByReauth.do")!, method: "POST", body: body, contentType: "application/x-www-form-urlencoded")
     }
 
     func submitSmsCode(_ code: String) async throws -> ATrustLoginOutcome {
+        #if DEBUG
         if demoMode {
             if code != "123456" { throw AcademicError.message("短信验证码错误") }
             cookies.importHeader("sid=demo-sid; sdp_user_token=demo-token", domain: "atrust.hrbust.edu.cn")
             snapshotLocalStatus()
             return .done
         }
+        #endif
         let service = "\(Self.portalBase)/passport/v1/auth/cas?sfDomain=\(Self.sfDomain)"
         let body = form([
             "service": service,
@@ -124,10 +134,12 @@ final class ATrustClient: ObservableObject {
     }
 
     func checkOnline() async -> Bool {
+        #if DEBUG
         if demoMode {
             snapshotLocalStatus()
             return status.connected
         }
+        #endif
         do {
             let url = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?mod=1&\(Self.clientQuery)")!
             let (data, _, _) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
@@ -145,7 +157,12 @@ final class ATrustClient: ObservableObject {
     }
 
     func logout() async {
-        if !demoMode {
+        #if DEBUG
+        let shouldRemoteLogout = !demoMode
+        #else
+        let shouldRemoteLogout = true
+        #endif
+        if shouldRemoteLogout {
             let url = URL(string: "\(Self.portalBase)/passport/v1/auth/logout?\(Self.clientQuery)")!
             _ = try? await follow(url: url, method: "POST", body: Data(), contentType: "application/x-www-form-urlencoded")
         }
@@ -311,6 +328,7 @@ final class ATrustClient: ObservableObject {
     }
 }
 
+#if DEBUG
 enum DemoCaptcha {
     static func image(code: String) -> Data {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 32))
@@ -326,3 +344,4 @@ enum DemoCaptcha {
         return image.jpegData(compressionQuality: 0.9) ?? Data()
     }
 }
+#endif

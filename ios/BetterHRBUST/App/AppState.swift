@@ -6,9 +6,13 @@ import UIKit
 @MainActor
 final class AppState: ObservableObject {
     @Published var isLoggedIn = false
+    #if DEBUG
     @Published var isDemoMode = false
     /// Capture-only flag from `-screenshot`. Demo data stays on, the marketing banner stays off.
     @Published var screenshotMode = false
+    #else
+    let isDemoMode = false
+    #endif
     @Published var sessionExpired = false
     @Published var showSessionBanner = false
     @Published var showGuide = false
@@ -47,7 +51,9 @@ final class AppState: ObservableObject {
     @Published var syncBannerText = ""
     @Published var syncBannerIsError = false
     @Published var captchaImage: UIImage?
+    #if DEBUG
     @Published var demoCaptchaCode = MockData.captcha
+    #endif
     @Published var atrustCaptchaImage: UIImage?
     @Published var profile = PersonalInfo()
     @Published var courses: [CurrentCourseItem] = []
@@ -106,7 +112,11 @@ final class AppState: ObservableObject {
         !aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     var showsDemoBanner: Bool {
+        #if DEBUG
         isDemoMode && isLoggedIn && !screenshotMode
+        #else
+        false
+        #endif
     }
 
     init() {
@@ -132,6 +142,7 @@ final class AppState: ObservableObject {
     }
 
     func applyLaunchArguments() {
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-screenshot") {
             screenshotMode = true
@@ -170,6 +181,7 @@ final class AppState: ObservableObject {
             showGuide = true
             guideStep = 0
         }
+        #endif
     }
 
     func loadPreferences() {
@@ -201,10 +213,14 @@ final class AppState: ObservableObject {
             coverImage = img
         }
         isLoggedIn = !username.isEmpty && !studentId.isEmpty && PreferenceStore.bool("logged_in")
+        #if DEBUG
         isDemoMode = PreferenceStore.bool("demo_mode")
+        #endif
         showGuide = isLoggedIn && !PreferenceStore.bool("guide_done")
         http.setBaseUrl(resolvedBaseUrl())
+        #if DEBUG
         atrust.demoMode = isDemoMode
+        #endif
     }
 
     func persistPreferences() {
@@ -225,7 +241,9 @@ final class AppState: ObservableObject {
         PreferenceStore.set(selectedProcessClass, key: "teaching_process_class")
         PreferenceStore.set(currentWeek, key: "current_week")
         PreferenceStore.set(isLoggedIn, key: "logged_in")
+        #if DEBUG
         PreferenceStore.set(isDemoMode, key: "demo_mode")
+        #endif
         PreferenceStore.set(resolvedBaseUrl(), key: "academic_base_url")
     }
 
@@ -311,6 +329,7 @@ final class AppState: ObservableObject {
         CacheStore.save(overrides, name: "overrides.json")
     }
 
+    #if DEBUG
     func enterDemo(skipGuide: Bool) {
         isDemoMode = true
         atrust.demoMode = true
@@ -352,14 +371,17 @@ final class AppState: ObservableObject {
         persistPreferences()
         persistCache()
     }
+    #endif
 
     func refreshCaptcha() async {
         lastError = ""
+        #if DEBUG
         if isDemoMode || ProcessInfo.processInfo.arguments.contains("-login") {
             demoCaptchaCode = MockData.captcha
             captchaImage = UIImage(data: DemoCaptcha.image(code: demoCaptchaCode))
             return
         }
+        #endif
         if connectionMode == .atrust && !atrust.status.connected {
             lastError = "请先连接校外 aTrust，再获取教务验证码。"
             captchaImage = nil
@@ -377,11 +399,13 @@ final class AppState: ObservableObject {
         if username.isEmpty || password.isEmpty { return "请输入学号和密码" }
         if captcha.count != 4 { return "请输入 4 位验证码" }
         if captchaImage == nil { return "请先获取验证码" }
+        #if DEBUG
         if isDemoMode || (captcha == MockData.captcha && password == MockData.password) {
             enterDemo(skipGuide: false)
             if rememberPassword { KeychainStore.set(password, account: "saved_password") }
             return nil
         }
+        #endif
         do {
             let html = try await http.login(username: username, password: password, captcha: captcha)
             if AcademicParsers.isLoginPage(html) {
@@ -403,7 +427,9 @@ final class AppState: ObservableObject {
             self.realName = info.realName
             self.courses = context.courses
             self.isLoggedIn = true
+            #if DEBUG
             self.isDemoMode = false
+            #endif
             self.sessionExpired = false
             self.showSessionBanner = false
             self.academicInitializedForStudent = ""
@@ -425,7 +451,9 @@ final class AppState: ObservableObject {
     func logout() async {
         if !isDemoMode { await http.logout() }
         isLoggedIn = false
+        #if DEBUG
         isDemoMode = false
+        #endif
         showSessionBanner = false
         selectedTab = .dashboard
         lastNonAITab = .dashboard
@@ -434,7 +462,9 @@ final class AppState: ObservableObject {
         secondaryStack.removeAll()
         tabPaths.removeAll()
         PreferenceStore.set(false, key: "logged_in")
+        #if DEBUG
         PreferenceStore.set(false, key: "demo_mode")
+        #endif
         persistPreferences()
     }
 
@@ -445,6 +475,7 @@ final class AppState: ObservableObject {
             isSyncing = false
             syncMessage = ""
         }
+        #if DEBUG
         if isDemoMode {
             exams = MockData.exams
             lastSyncAt = Date()
@@ -452,6 +483,7 @@ final class AppState: ObservableObject {
             persistCache()
             return
         }
+        #endif
         do {
             async let scoresHtml = http.post("manager/score/studentOwnScore.do", fields: ["para": "0"], preferred: .utf8)
             async let examHtml = http.get("manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100", preferred: .utf8)
@@ -507,6 +539,7 @@ final class AppState: ObservableObject {
         portalLoading = true
         portalError = ""
         defer { portalLoading = false }
+        #if DEBUG
         if isDemoMode {
             portalNotices = MockData.portalNotices
             portalNews = MockData.portalNews
@@ -521,6 +554,7 @@ final class AppState: ObservableObject {
             portalUpdatedAt = Date()
             return
         }
+        #endif
         do {
             async let noticesReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.notices.id)&pagingNumberPer=\(PortalCatalog.notices.per)", preferred: .utf8, sessionSensitive: false)
             async let newsReq = http.get("/homepage/infoArticleList.do?columnId=\(PortalCatalog.news.id)&pagingNumberPer=\(PortalCatalog.news.per)", preferred: .utf8, sessionSensitive: false)
@@ -543,6 +577,7 @@ final class AppState: ObservableObject {
     }
 
     func loadPortalDownloads() async {
+        #if DEBUG
         if isDemoMode {
             portalDownloadGroups = [
                 "教学大纲模板": MockData.portalFiles.filter { $0.column == "教学大纲模板" },
@@ -550,6 +585,7 @@ final class AppState: ObservableObject {
             ]
             return
         }
+        #endif
         var grouped: [String: [PortalListItem]] = [:]
         for group in PortalCatalog.downloadGroups.prefix(6) {
             if let html = try? await http.get("/homepage/infoArticleList.do?columnId=\(group.id)&pagingNumberPer=8", preferred: .utf8, sessionSensitive: false) {
@@ -561,9 +597,11 @@ final class AppState: ObservableObject {
     }
 
     func loadPortalArticle(for item: PortalListItem) async -> Result<PortalArticle, Error> {
+        #if DEBUG
         if isDemoMode {
             return .success(MockData.article(for: item))
         }
+        #endif
         let path: String
         if item.href.hasPrefix("http://") || item.href.hasPrefix("https://") {
             path = item.href
@@ -587,6 +625,7 @@ final class AppState: ObservableObject {
     }
 
     func searchCourses(keyword: String, byCourseCode: Bool = false) async {
+        #if DEBUG
         if isDemoMode {
             courseLibrary = MockData.courseLibrary.filter {
                 if keyword.isEmpty { return true }
@@ -596,6 +635,7 @@ final class AppState: ObservableObject {
             }
             return
         }
+        #endif
         do {
             let fieldKey = byCourseCode ? "kch" : "kcmc"
             let html = try await http.post("manager/querycourse/course_list.jsdo", fields: [fieldKey: keyword, "pageNo": "1"], preferred: CharsetDecoder.gbk, gbk: true)
@@ -606,11 +646,13 @@ final class AppState: ObservableObject {
     }
 
     func queryClassrooms(area: String, building: String, week: String, day: String) async {
+        #if DEBUG
         if isDemoMode {
             classroomRooms = MockData.classrooms
             classroomOptions = MockData.classroomOptions
             return
         }
+        #endif
         do {
             if classroomOptions.areas.isEmpty {
                 let html = try await http.get("teacher/teachresource/roomschedulequery.jsdo", preferred: CharsetDecoder.gbk)
@@ -626,10 +668,12 @@ final class AppState: ObservableObject {
     }
 
     func loadEvaluations() async {
+        #if DEBUG
         if isDemoMode {
             evaluations = MockData.evaluations
             return
         }
+        #endif
         do {
             let html = try await http.get("eva/index/resultlist.jsdo?_t=\(Int(Date().timeIntervalSince1970 * 1000))", preferred: CharsetDecoder.gbk)
             evaluations = AcademicParsers.parseEvaluationTasks(html)
@@ -638,6 +682,7 @@ final class AppState: ObservableObject {
         }
     }
 
+    #if DEBUG
     func submitDemoEvaluations(ids: Set<String>) {
         evaluations = evaluations.map { task in
             guard ids.isEmpty || ids.contains(task.id) else { return task }
@@ -647,6 +692,7 @@ final class AppState: ObservableObject {
             return copy
         }
     }
+    #endif
 
     func checkUpdate() async {
         do {

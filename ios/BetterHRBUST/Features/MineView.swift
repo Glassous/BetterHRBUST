@@ -256,7 +256,9 @@ struct MineView: View {
         .alert("清理离线缓存", isPresented: $showClearCache) {
             Button("清理", role: .destructive) {
                 CacheStore.clearAcademic()
+                #if DEBUG
                 if app.isDemoMode { app.enterDemo(skipGuide: true) }
+                #endif
             }
             Button("取消", role: .cancel) {}
         } message: {

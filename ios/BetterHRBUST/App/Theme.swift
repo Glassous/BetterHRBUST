@@ -121,6 +121,7 @@ struct IconTile: View {
     }
 }
 
+#if DEBUG
 struct DemoBanner: View {
     var body: some View {
         Label("当前为演示数据，不连接真实教务", systemImage: "info.circle.fill")
@@ -133,6 +134,7 @@ struct DemoBanner: View {
             .accessibilityIdentifier("demo-banner")
     }
 }
+#endif
 
 struct AppStatusBannerBar: View {
     @EnvironmentObject var app: AppState
@@ -145,9 +147,11 @@ struct AppStatusBannerBar: View {
     var body: some View {
         if hasAnyBanner {
             VStack(spacing: 6) {
+                #if DEBUG
                 if app.showsDemoBanner {
                     DemoBanner()
                 }
+                #endif
                 SessionBanner()
                     .frame(maxWidth: 680)
             }

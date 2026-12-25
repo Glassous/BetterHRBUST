@@ -400,9 +400,15 @@ struct FeedbackView: View {
                     VStack(spacing: 10) {
                         IconTile(systemImage: "checkmark.circle.fill", tint: AppTheme.emerald, size: 48)
                         Text("感谢你的反馈").font(.headline)
+                        #if DEBUG
                         Text(app.isDemoMode ? "演示模式未发送到服务器。" : "我们已收到你的建议。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        #else
+                        Text("我们已收到你的建议。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        #endif
                         HStack(spacing: 12) {
                             Button("再写一条") {
                                 content = ""
@@ -489,10 +495,12 @@ struct FeedbackView: View {
             errorMessage = "已开启实名发布，请先填写姓名或关闭该开关"
             return
         }
+        #if DEBUG
         if app.isDemoMode {
             submitted = true
             return
         }
+        #endif
         submitting = true
         defer { submitting = false }
         var req = URLRequest(url: URL(string: "https://bthadmin.vodyanitsa.top/api/feedback")!)
@@ -580,7 +588,11 @@ struct GuideOverlay: View {
         ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
         ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
         ("AI 教务助手", "点击导航栏或侧边栏「AI」即可随时打开助手查课、查成绩。", .dashboard),
+        #if DEBUG
         ("数据与隐私", "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+        #else
+        ("数据与隐私", "学籍数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+        #endif
     ]
 
     var body: some View {

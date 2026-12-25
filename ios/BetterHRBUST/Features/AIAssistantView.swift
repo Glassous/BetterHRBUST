@@ -253,10 +253,17 @@ struct AIAssistantView: View {
                     .frame(width: 64, height: 64)
                 Text("BetterHRBUST AI")
                     .font(.title2.bold())
+                #if DEBUG
                 Text(app.isDemoMode ? "演示模式下提供本地智能回复；配置 DeepSeek Key 后支持在线对话。" : "基于本地教务缓存回答课表、成绩、考试与学习规划问题。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                #else
+                Text("基于本地教务缓存回答课表、成绩、考试与学习规划问题。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                #endif
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 12)
@@ -562,7 +569,7 @@ struct AIAssistantView: View {
 
     private func buildLocalReply(for text: String, hasImage: Bool) -> String {
         if hasImage {
-            return "已收到图片（演示模式不会上传图片到外部模型）。\n\n如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。"
+            return "已收到图片。如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。"
         }
         if text.contains("成绩") || text.contains("GPA") || text.contains("绩点") || text.contains("学分") {
             let s = app.stats
@@ -583,9 +590,11 @@ struct AIAssistantView: View {
             let tomorrowText = tomorrowCells.isEmpty ? "明日无课" : tomorrowCells.map { "- 第\($0.sectionIndex)大节 **\($0.courseName)**（\($0.location)）" }.joined(separator: "\n")
             return "**第 \(app.currentWeek) 周课表摘要**\n\n**今天**\n\(todayText)\n\n**明天**\n\(tomorrowText)"
         }
+        #if DEBUG
         if app.isDemoMode {
             return "已收到你的问题。当前为演示模式，不会调用外部 AI 服务；在右上角「设置」填入 DeepSeek API Key 后，即可启用真实在线对话。"
         }
+        #endif
         return "尚未配置 API Key，请点击右上角「设置」填写 DeepSeek API Key。"
     }
 

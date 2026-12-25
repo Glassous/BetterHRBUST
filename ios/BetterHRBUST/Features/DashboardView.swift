@@ -134,9 +134,11 @@ struct DashboardView: View {
                 if isWideHero {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .center, spacing: 12) {
+                            #if DEBUG
                             if app.showsDemoBanner {
                                 DemoBanner()
                             }
+                            #endif
                             Spacer()
                             headerActions
                         }
