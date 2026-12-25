@@ -150,7 +150,10 @@ func (s *Session) Snapshot() []StoredCookie {
 func (s *Session) ApplyCookies(cookies []StoredCookie) {
 	s.mu.Lock()
 	for _, cookie := range cookies {
-		if cookie.Name == "" {
+		if cookie.Name == "" || isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		s.jar[jarKey(cookie.Host, cookie.Name)] = cookie
@@ -214,19 +217,18 @@ func (s *Session) Save() error {
 		return nil
 	}
 	s.src = "tui"
-	s.stamp = s.now()
+	saveTime := s.now()
 	payload := sessionFile{
 		Version:       SessionVersion,
 		Origin:        SessionOrigin,
 		Source:        "tui",
-		UpdatedAt:     s.stamp.UnixMilli(),
+		UpdatedAt:     saveTime.UnixMilli(),
 		StudentNumber: s.num,
 		Cookies:       make([]StoredCookie, 0, len(s.jar)),
 	}
 	for _, cookie := range s.jar {
 		payload.Cookies = append(payload.Cookies, cookie)
 	}
-	s.dirty = false
 	s.mu.Unlock()
 
 	encoded, err := json.MarshalIndent(payload, "", "  ")
@@ -238,14 +240,42 @@ func (s *Session) Save() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(dir, ".academic-session-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		_ = os.Remove(tmp)
+	tmpPath := tmpFile.Name()
+	cleanupTmp := func() {
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
 		return err
 	}
+	if _, err := tmpFile.Write(encoded); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		cleanupTmp()
+		return err
+	}
+	if err := os.Rename(tmpPath, s.path); err != nil {
+		cleanupTmp()
+		return err
+	}
+	nextStamp := saveTime
+	if info, err := os.Stat(s.path); err == nil {
+		nextStamp = info.ModTime()
+	}
+	s.mu.Lock()
+	s.dirty = false
+	if !s.stamp.IsZero() || len(s.jar) > 0 || s.num != "" {
+		s.stamp = nextStamp
+	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -267,6 +297,10 @@ func (s *Session) reload() {
 
 	var payload sessionFile
 	if err := json.Unmarshal(raw, &payload); err != nil {
+		s.jar = map[string]StoredCookie{}
+		s.src = ""
+		s.num = ""
+		s.dirty = false
 		s.err = fmt.Sprintf("会话文件格式不正确（%v），已按未登录处理", err)
 		return
 	}
@@ -277,6 +311,12 @@ func (s *Session) reload() {
 	expired := s.now().UnixMilli()
 	for _, cookie := range payload.Cookies {
 		if cookie.Name == "" || cookie.Value == "" {
+			continue
+		}
+		if isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		if cookie.ExpiresAt > 0 && cookie.ExpiresAt <= expired {

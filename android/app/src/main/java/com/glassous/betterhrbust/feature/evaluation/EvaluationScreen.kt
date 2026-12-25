@@ -72,6 +72,9 @@ fun EvaluationScreen(onBack: () -> Unit) {
         scope.launch {
             try { tasks = repository.tasks(); selected = tasks.filter { it.pending && it.url.isNotBlank() }.map { it.key }.toSet() }
             catch (failure: CancellationException) { throw failure }
+            catch (failure: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                error = failure.message ?: "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
+            }
             catch (_: SessionExpiredException) { authRepo.markSessionExpired(true); showLoginDialog = true }
             catch (failure: Exception) { error = failure.message ?: "评价列表读取失败" }
             finally { loading = false }
@@ -100,6 +103,8 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 }
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (failure: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                error = failure.message ?: "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
             } catch (_: SessionExpiredException) {
                 authRepo.markSessionExpired(true)
                 showLoginDialog = true
@@ -126,6 +131,8 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 resultTable = repository.result(task)
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (failure: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                resultError = failure.message ?: "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
             } catch (_: SessionExpiredException) {
                 resultTask = null
                 authRepo.markSessionExpired(true)
@@ -360,6 +367,9 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         val count = repository.submit(batch, form, choices, text, { stopped }, { message = it })
                         message = "已核对完成 $count 门课程。${if (stopped) "其余课程已停止。" else ""}"
                     } catch (failure: CancellationException) { throw failure }
+                    catch (failure: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                        error = failure.message ?: "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
+                    }
                     catch (_: SessionExpiredException) {
                         authRepo.markSessionExpired(true)
                         showLoginDialog = true

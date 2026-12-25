@@ -48,11 +48,17 @@ func (s *State) initBrowser() {
 		OnATrustCookiesCaptured: s.onBrowserATrustCookiesCaptured,
 		VerifySession:           s.Campus.VerifySession,
 		OnSessionExpired:        s.handleAcademicBrowserSessionExpired,
+		OnVPNExpired:            s.handleBrowserVPNExpired,
 		Dispatch:                s.Dispatch,
 		RunAsync:                s.runAsync,
 		Toast:                   s.Toast,
 		OpenInSystemBrowser:     s.OpenInSystemBrowser,
 	})
+}
+
+func (s *State) handleBrowserVPNExpired() {
+	s.ATrust.Connected = false
+	s.ATrust.HasWebProxy = false
 }
 
 func (s *State) handleAcademicBrowserSessionExpired() {

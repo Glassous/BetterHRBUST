@@ -71,6 +71,7 @@ type Hooks struct {
 	OnATrustCookiesCaptured func(cookies []atrust.StoredCookie)
 	VerifySession           func(ctx context.Context) error
 	OnSessionExpired        func()
+	OnVPNExpired            func()
 	Dispatch                func(fn func())
 	RunAsync                func(fn func())
 	Toast                   func(msg string)
@@ -228,6 +229,9 @@ func (s *Service) OpenAcademicSource() {
 		cancel()
 		s.dispatch(func() {
 			if errors.Is(err, campus.ErrVPNExpired) {
+				if s.hooks.OnVPNExpired != nil {
+					s.hooks.OnVPNExpired()
+				}
 				s.toast("校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust")
 				openTarget(false)
 				return
@@ -324,6 +328,7 @@ func (s *Service) ClearATrustSession() {
 		return
 	}
 	s.ensureVaultLoaded()
+	tracked := s.vault.SnapshotATrust()
 	if s.vault.DeleteATrust() {
 		_ = s.vault.Save()
 	}
@@ -332,11 +337,24 @@ func (s *Service) ClearATrustSession() {
 	s.mu.Unlock()
 	if supportsInAppWebView() && !s.hooks.DisableIO && (hasWindow || s.isVaultWarmed()) {
 		mod := s.cookiesModule()
-		for _, name := range []string{"sid", "sid.sig", "sid-legacy", "sid-legacy.sig", "straceid", "straceid.sig"} {
+		for _, ck := range tracked {
+			_ = mod.Delete(mygo.Cookie{Name: ck.Name, Domain: ck.Domain, Path: normalizeCookiePath(ck.Path)})
+		}
+		for _, name := range []string{
+			"sid", "sid.sig", "sid-legacy", "sid-legacy.sig",
+			"straceid", "straceid.sig", "sdp_limit_auth_tag", "sdp_limit_auth_tag.sig",
+		} {
 			_ = mod.Delete(mygo.Cookie{Name: name, Domain: atrust.DefaultPortalHost, Path: "/"})
 		}
 		_ = mod.Delete(mygo.Cookie{Name: "sdp_user_token", Domain: "." + atrust.DefaultPanDomain, Path: "/"})
 		_ = mod.Delete(mygo.Cookie{Name: "sdp_user_token", Domain: atrust.DefaultPanDomain, Path: "/"})
+		if list, err := mod.List(mygo.CookieFilter{}); err == nil {
+			for _, ck := range list {
+				if atrust.IsATrustHost(ck.Domain) {
+					_ = mod.Delete(mygo.Cookie{Name: ck.Name, Domain: ck.Domain, Path: normalizeCookiePath(ck.Path)})
+				}
+			}
+		}
 	}
 }
 
@@ -359,8 +377,8 @@ func (s *Service) pushATrustCookiesToWebView() {
 	mod := s.cookiesModule()
 	for _, host := range []string{atrust.DefaultPortalHost, atrust.DefaultAcademicHost} {
 		for _, ck := range s.vault.CookiesForHost(host) {
-			if normalizeCookieHost(ck.Domain) == atrust.DefaultPortalHost ||
-				strings.EqualFold(ck.Name, "sdp_user_token") {
+			if atrust.IsATrustHost(ck.Domain) &&
+				(normalizeCookieHost(ck.Domain) == atrust.DefaultPortalHost || strings.EqualFold(ck.Name, "sdp_user_token")) {
 				_ = mod.Set(ck)
 			}
 		}
@@ -444,7 +462,8 @@ func (s *Service) CaptureCookies() {
 	var capturedATrust []atrust.StoredCookie
 	for _, ck := range list {
 		host := normalizeCookieHost(ck.Domain)
-		if host == atrust.DefaultPortalHost || strings.EqualFold(ck.Name, "sdp_user_token") {
+		if atrust.IsATrustHost(host) &&
+			(host == atrust.DefaultPortalHost || strings.EqualFold(ck.Name, "sdp_user_token")) {
 			if !strings.EqualFold(ck.Name, "JSESSIONID") && ck.Name != "" && ck.Value != "" {
 				var expMs int64
 				if !ck.Expires.IsZero() {

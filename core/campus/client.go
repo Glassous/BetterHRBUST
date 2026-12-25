@@ -79,9 +79,15 @@ func NormalizeBase(raw string) (string, error) {
 	scheme := strings.ToLower(parsed.Scheme)
 	host := strings.ToLower(parsed.Host)
 	if strings.EqualFold(parsed.Hostname(), ATrustHost) {
-		scheme = "http"
-		if parsed.Port() == "" {
-			host = strings.ToLower(parsed.Hostname()) + ":1080"
+		port := parsed.Port()
+		if hasScheme && scheme == "https" && port == "443" {
+			// 显式指定 https://...:443 时保持原协议与端口，避免改写为 http://...:443
+			host = strings.ToLower(parsed.Host)
+		} else {
+			scheme = "http"
+			if port == "" {
+				host = strings.ToLower(parsed.Hostname()) + ":1080"
+			}
 		}
 	} else if !hasScheme {
 		switch {
@@ -118,6 +124,22 @@ type Client struct {
 	base    *url.URL
 }
 
+func gatewayPortalHost(gw *atrust.Session) string {
+	if gw != nil {
+		if h := gw.PortalHost(); h != "" {
+			return h
+		}
+	}
+	return atrust.DefaultPortalHost
+}
+
+func (c *Client) portalHost() string {
+	if c == nil {
+		return atrust.DefaultPortalHost
+	}
+	return gatewayPortalHost(c.gateway)
+}
+
 // NewClient 构造客户端。所有请求都会带上共享会话的 Cookie。
 func NewClient(session *Session) *Client { return NewClientAt(session, BaseURL) }
 
@@ -149,8 +171,14 @@ func NewClientWithGateway(session *Session, gateway *atrust.Session, baseURL str
 				if original.Method == http.MethodPost && original.URL.Path == "/academic/"+loginFormPath {
 					return http.ErrUseLastResponse
 				}
+				portalHost := gatewayPortalHost(gateway)
 				// aTrust 网关要求重新登录时立刻停下，由上层返回 ErrVPNExpired
-				if atrust.IsPortalLoginURL(req.URL.String()) {
+				if atrust.IsPortalLoginURLForHost(req.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				// POST 被网关跳往 /verify 时立刻停下，避免 net/http 静默降级为 GET
+				if len(via) > 0 && via[0].Method == http.MethodPost &&
+					atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
 					return http.ErrUseLastResponse
 				}
 				if len(via) >= 10 {
@@ -313,7 +341,8 @@ func (c *Client) doWithHeader(
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	// 检测被 aTrust 网关拦截重定向到门户登录页（或 POST 请求被重定向去换票）
+	portalHost := c.portalHost()
+	// 检测被 aTrust 网关拦截重定向到门户登录页、POST 被重定向去换票、或 GET 换票触达重定向上限
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
 		if loc := strings.TrimSpace(response.Header.Get("Location")); loc != "" {
 			resolvedLoc := loc
@@ -322,14 +351,18 @@ func (c *Client) doWithHeader(
 					resolvedLoc = response.Request.URL.ResolveReference(rel).String()
 				}
 			}
-			if atrust.IsPortalLoginURL(resolvedLoc) ||
-				(method == http.MethodPost && atrust.IsVerifyURL(resolvedLoc)) {
+			if atrust.IsPortalLoginURLForHost(resolvedLoc, portalHost) ||
+				atrust.IsVerifyURLForHost(resolvedLoc, portalHost) {
 				return nil, ErrVPNExpired
 			}
 		}
+		if response.Request != nil && response.Request.URL != nil &&
+			atrust.IsVerifyURLForHost(response.Request.URL.String(), portalHost) {
+			return nil, ErrVPNExpired
+		}
 	}
 	if response.Request != nil && response.Request.URL != nil &&
-		atrust.IsPortalLoginURL(response.Request.URL.String()) {
+		atrust.IsPortalLoginURLForHost(response.Request.URL.String(), portalHost) {
 		return nil, ErrVPNExpired
 	}
 
@@ -376,11 +409,12 @@ func (j *academicGatewayJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	if u != nil {
 		reqHost = strings.ToLower(u.Hostname())
 	}
+	portalHost := gatewayPortalHost(j.gateway)
 	for _, ck := range cookies {
 		if ck == nil || ck.Name == "" {
 			continue
 		}
-		if isGatewayOnlyCookieName(ck.Name) || (reqHost != "" && reqHost == atrust.DefaultPortalHost) {
+		if isGatewayOnlyCookieName(ck.Name) || (reqHost != "" && strings.EqualFold(reqHost, portalHost)) {
 			gw = append(gw, ck)
 		} else if reqHost == "" || reqHost == j.academicHost {
 			acad = append(acad, ck)
@@ -404,20 +438,35 @@ func (j *academicGatewayJar) Cookies(u *url.URL) []*http.Cookie {
 	if j.academic != nil && (u == nil || strings.EqualFold(u.Hostname(), j.academicHost)) {
 		acad = j.academic.Cookies(u)
 	}
-	if len(gw) == 0 {
-		return acad
+	// 过滤掉学术 jar 中可能残留的旧版网关 Cookie，确保不会遮蔽新鲜的网关通票。
+	seen := make(map[string]bool, len(gw)+len(acad))
+	out := make([]*http.Cookie, 0, len(gw)+len(acad))
+	for _, ck := range gw {
+		if ck == nil {
+			continue
+		}
+		if isGatewayOnlyCookieName(ck.Name) {
+			seen[strings.ToLower(ck.Name)] = true
+			out = append(out, ck)
+		}
 	}
-	if len(acad) == 0 {
-		return gw
-	}
-	seen := make(map[string]bool, len(acad))
-	out := make([]*http.Cookie, 0, len(acad)+len(gw))
 	for _, ck := range acad {
-		seen[ck.Name] = true
-		out = append(out, ck)
+		if ck == nil || isGatewayOnlyCookieName(ck.Name) {
+			continue
+		}
+		key := strings.ToLower(ck.Name)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, ck)
+		}
 	}
 	for _, ck := range gw {
-		if !seen[ck.Name] {
+		if ck == nil {
+			continue
+		}
+		key := strings.ToLower(ck.Name)
+		if !seen[key] {
+			seen[key] = true
 			out = append(out, ck)
 		}
 	}

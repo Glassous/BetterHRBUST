@@ -6,8 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 )
 
 func TestNormalizeBaseHandlesATrustHost(t *testing.T) {
@@ -135,5 +140,109 @@ func TestClientWithGatewayAndLogoutIsolation(t *testing.T) {
 	}
 	if !svc.ATrustSession().HasWebProxyToken() {
 		t.Fatal("aTrust gateway session must remain connected after academic Logout")
+	}
+}
+
+func TestPostAndGetVerifyLoopReturnErrVPNExpired(t *testing.T) {
+	var sawGetOnPostPath atomic.Bool
+	var portalOrigin string
+	portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/controller/v1/public/verify" {
+			http.Redirect(w, r, r.URL.Query().Get("back"), http.StatusFound)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer portalSrv.Close()
+	portalOrigin = portalSrv.URL
+
+	acadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/academic/submit.do" {
+			if r.Method == http.MethodGet {
+				sawGetOnPostPath.Store(true)
+			}
+			http.Redirect(w, r, portalOrigin+"/controller/v1/public/verify?back="+url.QueryEscape(r.URL.String()), http.StatusFound)
+			return
+		}
+		// GET 无限重定向回 /verify 直到触达重定向上限
+		http.Redirect(w, r, portalOrigin+"/controller/v1/public/verify?back="+url.QueryEscape("http://"+r.Host+r.URL.RequestURI()), http.StatusFound)
+	}))
+	defer acadSrv.Close()
+
+	svc := NewService(t.TempDir(), time.Now)
+	svc.ATrustSession().SetHosts("127.0.0.1", "127.0.0.1")
+	if err := svc.SetBaseURL(acadSrv.URL + "/academic/"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	if _, err := svc.clientFor().PostForm(ctx, "submit.do", url.Values{"k": {"v"}}); !errors.Is(err, ErrVPNExpired) {
+		t.Fatalf("POST -> /verify should return ErrVPNExpired, got %v", err)
+	}
+	if sawGetOnPostPath.Load() {
+		t.Fatal("POST -> /verify must not silently downgrade to GET")
+	}
+	if _, err := svc.clientFor().Get(ctx, "loop.do"); !errors.Is(err, ErrVPNExpired) {
+		t.Fatalf("GET /verify redirect loop should return ErrVPNExpired, got %v", err)
+	}
+}
+
+func TestLegacyGatewayCookieDoesNotShadowFreshToken(t *testing.T) {
+	dir := t.TempDir()
+	// 模拟旧版 academic-session.json 里残留过期 sdp_user_token 与 /homepage Cookie
+	acadPath := filepath.Join(dir, SessionFileName)
+	legacy := `{"version":1,"origin":"http://jwzx.hrbust.edu.cn","source":"tui","cookies":[
+		{"name":"sdp_user_token","value":"stale-legacy-tok","path":"/","host":"127.0.0.1"},
+		{"name":"JSESSIONID","value":"home-bad","path":"/homepage","host":"127.0.0.1"},
+		{"name":"JSESSIONID","value":"acad-good","path":"/academic","host":"127.0.0.1"}
+	]}`
+	if err := os.WriteFile(acadPath, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess := OpenSession(dir, time.Now)
+	u, _ := url.Parse("http://127.0.0.1/academic/ok.do")
+	for _, ck := range sess.Cookies(u) {
+		if ck.Name == "sdp_user_token" {
+			t.Fatalf("reload should strip gateway-only cookie from academic session, got %+v", ck)
+		}
+		if ck.Name == "JSESSIONID" && ck.Value == "home-bad" {
+			t.Fatalf("reload should strip /homepage cookie, got %+v", ck)
+		}
+	}
+
+	// 再验证 academicGatewayJar.Cookies 直接注入脏数据时也优先 gw
+	sess.mu.Lock()
+	sess.jar[jarKey("127.0.0.1", "sdp_user_token")] = StoredCookie{Name: "sdp_user_token", Value: "stale-direct", Path: "/", Host: "127.0.0.1"}
+	sess.mu.Unlock()
+	gw := atrust.OpenSession(dir, time.Now)
+	gw.SetHosts("127.0.0.1", "127.0.0.1")
+	gw.SetCookies(u, []*http.Cookie{{Name: "sdp_user_token", Value: "fresh-gw-tok", Path: "/"}})
+	jar := &academicGatewayJar{academic: sess, gateway: gw, academicHost: "127.0.0.1"}
+	var gotTok string
+	for _, ck := range jar.Cookies(u) {
+		if ck.Name == "sdp_user_token" {
+			gotTok = ck.Value
+		}
+	}
+	if gotTok != "fresh-gw-tok" {
+		t.Fatalf("expected fresh-gw-tok to win over legacy academic entry, got %q", gotTok)
+	}
+}
+
+func TestNormalizeBasePreservesExplicitHTTPS443(t *testing.T) {
+	got, err := NormalizeBase("https://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:443/academic/")
+	if err != nil {
+		t.Fatalf("NormalizeBase failed: %v", err)
+	}
+	want := "https://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:443/academic/"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestNilServicePortalHTTPClient(t *testing.T) {
+	var svc *Service
+	if cli := svc.PortalHTTPClient(); cli == nil {
+		t.Fatal("expected non-nil http.Client even when Service is nil")
 	}
 }

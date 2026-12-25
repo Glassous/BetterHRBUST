@@ -194,6 +194,7 @@ class ATrustClientTest {
             ex.responseBody.use { it.write(resp) }
         }
         portalServer.createContext("/controller/v1/public/verify") { ex ->
+            assertNull("跨源跳转到 /verify 不得携带教务 Referer", ex.requestHeaders.getFirst("Referer"))
             val cookie = ex.requestHeaders.getFirst("Cookie").orEmpty()
             if (!cookie.contains("sid=PORTAL_SID_1")) {
                 ex.responseHeaders.add("Location", "$portalBase/portal/#!/login")
@@ -335,7 +336,8 @@ class ATrustClientTest {
                 baseUrl = academicBase,
                 atrustCookieJar = atrustJar,
                 portalBaseUrl = portalBase,
-                casBaseUrl = casBase
+                casBaseUrl = casBase,
+                aTrustModeOverride = true
             )
             assertTrue(acadClient.get("showPersonalInfo.do").contains("个人资料页 OK"))
 
@@ -348,7 +350,7 @@ class ATrustClientTest {
             // 退出教务登录不会清空 ATrustCookieJar
             acadClient.cookieJar.setJSessionId("127.0.0.1", "JSESS_1")
             acadClient.logout()
-            assertFalse(acadClient.cookieJar.hasSession())
+            assertFalse(acadClient.cookieJar.hasSession("127.0.0.1"))
             assertEquals("TOKEN_2", atrustJar.cookieValue("sdp_user_token"))
         } finally {
             portalServer.stop(0)
@@ -396,7 +398,8 @@ class ATrustClientTest {
                 cookieJar = SessionCookieJar(),
                 baseUrl = academicBase,
                 atrustCookieJar = ATrustCookieJar(),
-                portalBaseUrl = portalBase
+                portalBaseUrl = portalBase,
+                aTrustModeOverride = true
             )
             client.onSessionExpired = { sessionExpiredCount.incrementAndGet() }
             client.onVpnExpired = { vpnExpiredCount.incrementAndGet() }
@@ -429,6 +432,377 @@ class ATrustClientTest {
             assertEquals(4, vpnExpiredCount.get())
         } finally {
             portalServer.stop(0)
+            academicServer.stop(0)
+        }
+    }
+
+    @Test
+    fun directModeIsolationWhenATrustCookieJarIsAttached() = runBlocking {
+        val academicServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val receivedCookies = StringBuilder()
+        val academicBase = "http://127.0.0.1:${academicServer.address.port}/academic/"
+
+        academicServer.createContext("/academic/notice.do") { ex ->
+            receivedCookies.append(ex.requestHeaders.getFirst("Cookie").orEmpty())
+            ex.responseHeaders.add("Set-Cookie", "sid=SHOULD_NOT_GO_TO_ATRUST; Path=/")
+            ex.responseHeaders.add("Set-Cookie", "JSESSIONID=DIRECT_JSESS; Path=/academic")
+            val body = "<html><body><h1>关于深信服 aTrust portal 升级维护的通知</h1></body></html>".toByteArray()
+            ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        academicServer.start()
+        try {
+            val atrustJar = ATrustCookieJar()
+            atrustJar.saveFromResponse(
+                "http://127.0.0.1:${academicServer.address.port}/".toHttpUrl(),
+                listOf(
+                    Cookie.Builder().name("sdp_user_token").value("LEAK_GUARD")
+                        .hostOnlyDomain("127.0.0.1").path("/").build()
+                )
+            )
+            val sessionJar = SessionCookieJar()
+            val directClient = AcademicHttpClient(
+                cookieJar = sessionJar,
+                baseUrl = academicBase,
+                atrustCookieJar = atrustJar
+            )
+            assertFalse("直连/自定义地址即使挂载了 atrustCookieJar 也不得进入 aTrust 上下文", directClient.isUsingATrust())
+
+            val html = directClient.get("notice.do", sessionSensitive = false)
+            assertTrue("包含 aTrust/深信服 字样的普通公告在直连模式下不得被误判为 VpnExpiredException", html.contains("升级维护的通知"))
+            assertFalse("直连模式不得发送 sdp_user_token", receivedCookies.toString().contains("sdp_user_token"))
+            assertNull("直连模式响应中的 sid 不得写入 atrustCookieJar", atrustJar.cookieValue("sid", "127.0.0.1"))
+            assertEquals("DIRECT_JSESS", sessionJar.getJSessionId("127.0.0.1"))
+        } finally {
+            academicServer.stop(0)
+        }
+    }
+
+    @Test
+    fun logoutClearsStateAndCookiesCleanly() = runBlocking {
+        val jar = ATrustCookieJar()
+        val portalUrl = "https://atrust.hrbust.edu.cn/".toHttpUrl()
+        jar.saveFromResponse(
+            portalUrl,
+            listOf(
+                Cookie.Builder().name("sid").value("SID_ACTIVE").hostOnlyDomain("atrust.hrbust.edu.cn").path("/").secure().build(),
+                Cookie.Builder().name("sdp_user_token").value("TOK_ACTIVE").domain("atrust.hrbust.edu.cn").path("/").build()
+            )
+        )
+        jar.setUsername("2024000001")
+        val client = ATrustClient(cookieJar = jar)
+        client.refreshLocalStatus("connected")
+        assertTrue(client.statusFlow.value.connected)
+        val epochBefore = client.disconnectEpoch()
+
+        client.logout()
+
+        assertFalse(client.statusFlow.value.connected)
+        assertFalse(jar.hasPortalSession())
+        assertFalse(jar.hasWebProxyToken())
+        assertEquals("", jar.username())
+        assertTrue("logout 应递增 disconnectEpoch 以防止 WebView onDispose 回写复活 Cookie", client.disconnectEpoch() > epochBefore)
+    }
+
+    @Test
+    fun emptySaltThrowsIllegalStateException() {
+        try {
+            ATrustClient.encryptCasPassword("SecretPass", "")
+            fail("空 salt 必须抛出 IllegalStateException，严禁明文回退")
+        } catch (_: IllegalStateException) {
+            // expected
+        }
+        try {
+            ATrustClient.encryptCasPassword("SecretPass", "   ")
+            fail("纯空白 salt 必须抛出 IllegalStateException，严禁明文回退")
+        } catch (_: IllegalStateException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun parseCasLoginPageRejectsCrossOriginFormActionAndMissingSaltAndDowngrade() {
+        val client = ATrustClient(
+            portalOrigin = "https://atrust.hrbust.edu.cn",
+            casOrigin = "https://auth.hrbust.edu.cn"
+        )
+        val loginUrl = "https://auth.hrbust.edu.cn/authserver/login?service=https%3A%2F%2Fatrust.hrbust.edu.cn"
+
+        // Cross-origin form action
+        val crossOriginHtml = """
+            <html><body>
+            <form id="pwdFromId" action="https://evil.example.com/steal" method="post">
+              <input id="pwdEncryptSalt" value="0123456789abcdef" />
+              <input name="execution" value="e1s1" />
+            </form></body></html>
+        """.trimIndent()
+        try {
+            client.parseCasLoginPage(crossOriginHtml, "https://atrust.hrbust.edu.cn/passport/v1/auth/cas", loginUrl)
+            fail("跨源 form action 必须被拒绝")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("非同源"))
+        }
+
+        // HTTPS-to-HTTP downgrade form action
+        val downgradeHtml = """
+            <html><body>
+            <form id="pwdFromId" action="http://auth.hrbust.edu.cn/authserver/login" method="post">
+              <input id="pwdEncryptSalt" value="0123456789abcdef" />
+              <input name="execution" value="e1s1" />
+            </form></body></html>
+        """.trimIndent()
+        try {
+            client.parseCasLoginPage(downgradeHtml, "https://atrust.hrbust.edu.cn/passport/v1/auth/cas", loginUrl)
+            fail("HTTPS 到 HTTP 的 form action 降级必须被拒绝")
+        } catch (_: java.io.IOException) {
+            // expected
+        }
+
+        // Missing salt
+        val missingSaltHtml = """
+            <html><body>
+            <form id="pwdFromId" action="/authserver/login" method="post">
+              <input name="execution" value="e1s1" />
+            </form></body></html>
+        """.trimIndent()
+        try {
+            client.parseCasLoginPage(missingSaltHtml, "https://atrust.hrbust.edu.cn/passport/v1/auth/cas", loginUrl)
+            fail("缺少 pwdEncryptSalt 必须被拒绝")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("pwdEncryptSalt"))
+        }
+    }
+
+    @Test
+    fun followCasRedirectRejectsHttpsDowngradeAndArbitrarySubdomain() {
+        val client = ATrustClient(
+            portalOrigin = "https://atrust.hrbust.edu.cn",
+            casOrigin = "https://auth.hrbust.edu.cn"
+        )
+        val loginUrl = "https://auth.hrbust.edu.cn/authserver/login"
+        val serviceUrl = "https://atrust.hrbust.edu.cn/passport/v1/auth/cas?sfDomain=cas98874"
+
+        // HTTPS -> HTTP downgrade
+        try {
+            client.followCasRedirect(loginUrl, "http://atrust.hrbust.edu.cn/passport/v1/auth/cas?ticket=ST-1", serviceUrl, "2024000001")
+            fail("HTTPS 到 HTTP 的认证重定向降级必须被拒绝")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("降级"))
+        }
+
+        // Arbitrary subdomain jump outside portalOrigin/casOrigin
+        val outcome = client.followCasRedirect(
+            loginUrl,
+            "https://sub.atrust.hrbust.edu.cn/some/other/page",
+            serviceUrl,
+            "2024000001"
+        )
+        assertTrue("portalOrigin/casOrigin 之外的子域名跳转必须拒绝自动跟进并回退浏览器", outcome is ATrustClient.LoginOutcome.FallbackBrowser)
+    }
+
+    @Test
+    fun evaluationUrlRejectsOpaqueUriWithIllegalArgumentException() {
+        for (opaque in listOf("javascript:alert(1)", "mailto:test@example.com", "data:text/html,<script>alert(1)</script>")) {
+            try {
+                EvaluationRepository.evaluationUrl(opaque, "eva/index/resultlist.jsdo")
+                fail("不透明 URI ($opaque) 必须抛出 IllegalArgumentException")
+            } catch (_: IllegalArgumentException) {
+                // expected (NOT NullPointerException)
+            }
+        }
+    }
+
+    @Test
+    fun cookieJarHardeningHostOnlyHttpOnlySidAndBoundaries() {
+        val jar = ATrustCookieJar()
+        val portalUrl = "https://atrust.hrbust.edu.cn/".toHttpUrl()
+
+        // hasPortalSession requires sid, not sid.sig alone
+        jar.saveFromResponse(
+            portalUrl,
+            listOf(Cookie.Builder().name("sid.sig").value("SIG_ONLY").hostOnlyDomain("atrust.hrbust.edu.cn").path("/").build())
+        )
+        assertFalse("仅有 sid.sig 不得视为有效门户会话", jar.hasPortalSession())
+
+        jar.saveFromResponse(
+            portalUrl,
+            listOf(Cookie.Builder().name("sid").value("SID_OK").hostOnlyDomain("atrust.hrbust.edu.cn").path("/").build())
+        )
+        assertTrue(jar.hasPortalSession())
+
+        // hostOnly included in Key: host-only and domain cookie coexist
+        jar.saveFromResponse(
+            portalUrl,
+            listOf(
+                Cookie.Builder().name("straceid").value("HOST_ONLY").hostOnlyDomain("atrust.hrbust.edu.cn").path("/").build(),
+                Cookie.Builder().name("straceid").value("DOMAIN_WIDE").domain("atrust.hrbust.edu.cn").path("/").build()
+            )
+        )
+        val both = jar.exportCookies().filter { it.name == "straceid" }
+        assertEquals("hostOnly 与非 hostOnly 的同名 Cookie 应作为独立键共存", 2, both.size)
+
+        // importFromCookieHeader preserves HttpOnly
+        val jar2 = ATrustCookieJar()
+        val imported = jar2.importFromCookieHeader(
+            portalUrl,
+            "sid=SID_HTTPONLY; Path=/; HttpOnly; Secure"
+        )
+        assertEquals(1, imported)
+        val sidCookie = jar2.exportCookies().first { it.name == "sid" }
+        assertTrue("importFromCookieHeader 必须保留 HttpOnly 属性", sidCookie.httpOnly)
+        assertTrue(sidCookie.secure)
+
+        // Domain boundary: evilatrust.hrbust.edu.cn must NOT match atrust.hrbust.edu.cn
+        val domainToken = Cookie.Builder().name("sdp_user_token").value("TOK_DOM")
+            .domain("atrust.hrbust.edu.cn").path("/").build()
+        jar2.saveFromResponse(portalUrl, listOf(domainToken))
+        assertTrue(jar2.loadForRequest("http://evilatrust.hrbust.edu.cn/academic/".toHttpUrl()).isEmpty())
+
+        // Path boundary: /academic2 must NOT match /academic
+        val acadPathCookie = Cookie.Builder().name("straceid").value("ACAD_PATH")
+            .hostOnlyDomain("jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn").path("/academic").build()
+        jar2.saveFromResponse("http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/".toHttpUrl(), listOf(acadPathCookie))
+        assertTrue(jar2.loadForRequest("http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic2/foo".toHttpUrl()).none { it.name == "straceid" })
+        assertTrue(jar2.loadForRequest("http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/foo".toHttpUrl()).any { it.name == "straceid" })
+    }
+
+    @Test
+    fun normalizeBaseUrlStripsUserinfoAndOrNullRejectsIt() {
+        val stripped = AcademicHttpClient.normalizeBaseUrl("https://user:pass@example.edu.cn/academic")
+        assertEquals("https://example.edu.cn/academic/", stripped)
+        assertNull(AcademicHttpClient.normalizeBaseUrlOrNull("https://user:pass@example.edu.cn/academic"))
+        assertNull(AcademicHttpClient.normalizeBaseUrlOrNull("ftp://example.edu.cn/academic"))
+        assertEquals(
+            "https://example.edu.cn/academic/",
+            AcademicHttpClient.normalizeBaseUrlOrNull("https://example.edu.cn/academic")
+        )
+    }
+
+    @Test
+    fun parseReAuthPageHandlesApostrophesInAttributeValues() {
+        val client = ATrustClient()
+        val html = """
+            <html><body>
+            <script>var reAuthParams = {service: "https://atrust.hrbust.edu.cn/passport/v1/auth/cas?note=student's", userName: 'O\'Brien', reAuthType: '3', isMultifactor: 'true'};</script>
+            <input name="dynamicCode" />
+            </body></html>
+        """.trimIndent()
+        val challenge = client.parseReAuthPage(html, "https://auth.hrbust.edu.cn/authserver/reAuthCheck/reAuthLoginView.do", "fallback", "defaultUser")
+        assertEquals("https://atrust.hrbust.edu.cn/passport/v1/auth/cas?note=student's", challenge.service)
+        assertEquals("O'Brien", challenge.username)
+        assertEquals("3", challenge.reAuthType)
+        assertTrue(challenge.supportedSms)
+    }
+
+    @Test
+    fun completeATrustCallbackRejectsBadReportEnvAndOfflineAuthCheck() {
+        val portalServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val portalBase = "http://127.0.0.1:${portalServer.address.port}"
+        val reportEnvMode = AtomicInteger(0) // 0 = bad json, 1 = ok
+        val authCheckOnline = AtomicBoolean(false)
+
+        portalServer.createContext("/passport/v1/auth/cas") { ex ->
+            ex.responseHeaders.add("Set-Cookie", "sid=SID_CB; Path=/")
+            val dataJson = java.net.URLEncoder.encode("""{"ticket":"T1"}""", "UTF-8")
+            ex.responseHeaders.add("Location", "/portal/shortcut.html?source=cas&data=$dataJson")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        portalServer.createContext("/passport/v1/public/authConfig") { ex ->
+            val resp = """{"code":0,"data":{"csrfToken":"CSRF"}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.createContext("/controller/v1/public/reportEnv") { ex ->
+            ex.requestBody.readBytes()
+            val resp = if (reportEnvMode.get() == 0) {
+                "not-json".toByteArray()
+            } else {
+                """{"code":0}""".toByteArray()
+            }
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.createContext("/passport/v1/auth/authCheck") { ex ->
+            val resp = """{"code":0,"data":{"onlineInfo":{"isOnline":${authCheckOnline.get()}}}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        portalServer.start()
+        try {
+            val client = ATrustClient(
+                cookieJar = ATrustCookieJar(),
+                portalOrigin = portalBase,
+                casOrigin = portalBase,
+                academicBaseUrl = "$portalBase/academic/"
+            )
+            // Unparseable reportEnv JSON must fail
+            try {
+                client.completeATrustCallback("$portalBase/passport/v1/auth/cas?ticket=ST", "2024000001")
+                fail("无法解析的 reportEnv 响应必须抛出 IOException")
+            } catch (_: java.io.IOException) {
+                // expected
+            }
+            // reportEnv ok, but authCheck isOnline == false must fail
+            reportEnvMode.set(1)
+            authCheckOnline.set(false)
+            try {
+                client.completeATrustCallback("$portalBase/passport/v1/auth/cas?ticket=ST", "2024000001")
+                fail("authCheck isOnline=false 必须抛出 IOException")
+            } catch (e: java.io.IOException) {
+                assertTrue(e.message.orEmpty().contains("在线"))
+            }
+        } finally {
+            portalServer.stop(0)
+        }
+    }
+
+    @Test
+    fun mergedCookieOrderFollowsRfc6265DescendingPathLength() = runBlocking {
+        val academicServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var capturedHeader = ""
+        val academicBase = "http://127.0.0.1:${academicServer.address.port}/academic/"
+
+        academicServer.createContext("/academic/sub/page.do") { ex ->
+            capturedHeader = ex.requestHeaders.getFirst("Cookie").orEmpty()
+            val body = "ok".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        academicServer.start()
+        try {
+            val gwJar = ATrustCookieJar()
+            val sessJar = SessionCookieJar()
+            val target = "http://127.0.0.1:${academicServer.address.port}/academic/sub/page.do".toHttpUrl()
+            gwJar.saveFromResponse(
+                target,
+                listOf(
+                    Cookie.Builder().name("sdp_user_token").value("ROOT").hostOnlyDomain("127.0.0.1").path("/").build(),
+                    Cookie.Builder().name("straceid").value("DEEP").hostOnlyDomain("127.0.0.1").path("/academic/sub").build()
+                )
+            )
+            sessJar.saveFromResponse(
+                target,
+                listOf(
+                    Cookie.Builder().name("JSESSIONID").value("MID").hostOnlyDomain("127.0.0.1").path("/academic").build()
+                )
+            )
+            val client = AcademicHttpClient(
+                cookieJar = sessJar,
+                baseUrl = academicBase,
+                atrustCookieJar = gwJar,
+                aTrustModeOverride = true
+            )
+            assertEquals("ok", client.get("sub/page.do", sessionSensitive = false))
+            val deepIdx = capturedHeader.indexOf("straceid=DEEP")
+            val midIdx = capturedHeader.indexOf("JSESSIONID=MID")
+            val rootIdx = capturedHeader.indexOf("sdp_user_token=ROOT")
+            assertTrue("期望 DEEP(/academic/sub) < MID(/academic) < ROOT(/)，实际: $capturedHeader", deepIdx in 0 until midIdx && midIdx < rootIdx)
+        } finally {
             academicServer.stop(0)
         }
     }

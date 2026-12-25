@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.core.network
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -28,7 +30,7 @@ class ATrustCookieJar(
         internal const val SESSION_COOKIE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         /** 属于 aTrust 网关层的核心 Cookie 名（大小写不敏感匹配） */
-        private val GATEWAY_COOKIE_NAMES = setOf(
+        internal val GATEWAY_COOKIE_NAMES = setOf(
             "sid",
             "sid.sig",
             "sid-legacy",
@@ -77,7 +79,7 @@ class ATrustCookieJar(
         }
     }
 
-    private data class Key(val name: String, val domain: String, val path: String)
+    private data class Key(val name: String, val domain: String, val path: String, val hostOnly: Boolean)
     private data class Entry(val cookie: Cookie, val savedAt: Long)
 
     @Serializable
@@ -130,6 +132,12 @@ class ATrustCookieJar(
         }
     }
 
+    fun isLoaded(): Boolean = loadLatch.count == 0L
+
+    fun awaitLoaded() {
+        loadLatch.await()
+    }
+
     private fun ensureLoaded() {
         loadLatch.await()
     }
@@ -175,7 +183,7 @@ class ATrustCookieJar(
                 if (isExpired(entry, now)) {
                     pruned = true
                 } else {
-                    cookieStore[Key(cookie.name, normalizeDomain(cookie.domain), cookie.path)] = entry
+                    cookieStore[Key(cookie.name, normalizeDomain(cookie.domain), cookie.path, cookie.hostOnly)] = entry
                 }
             }
             if (pruned) persistToDiskLocked()
@@ -259,7 +267,7 @@ class ATrustCookieJar(
             for (cookie in cookies) {
                 // 教务后端会话由 SessionCookieJar 独占管理，绝不混入网关容器
                 if (cookie.name.equals("JSESSIONID", ignoreCase = true)) continue
-                val key = Key(cookie.name, normalizeDomain(cookie.domain), cookie.path)
+                val key = Key(cookie.name, normalizeDomain(cookie.domain), cookie.path, cookie.hostOnly)
                 if (cookie.expiresAt <= now || cookie.value.isEmpty()) {
                     if (cookieStore.remove(key) != null) changed = true
                 } else {
@@ -317,7 +325,7 @@ class ATrustCookieJar(
     fun hasPortalSession(portalHost: String = ATrustClient.DEFAULT_PORTAL_HOST): Boolean {
         val host = normalizeDomain(portalHost)
         return validCookies().any { cookie ->
-            (cookie.name == "sid" || cookie.name == "sid.sig") &&
+            cookie.name == "sid" &&
                 cookie.value.isNotEmpty() &&
                 domainMatches(host, cookie.domain, cookie.hostOnly)
         }
@@ -340,9 +348,24 @@ class ATrustCookieJar(
     /** 导出全部有效网关 Cookie，供同步至内置 WebView CookieManager。 */
     fun exportCookies(): List<Cookie> = validCookies()
 
+    /** 在 IO 线程导出有效网关 Cookie，避免在 UI/WebView 回调中阻塞主线程。 */
+    suspend fun exportCookiesAsync(): List<Cookie> = withContext(Dispatchers.IO) {
+        exportCookies()
+    }
+
+    private class PendingCookie(
+        val name: String,
+        val value: String,
+        var path: String = "/",
+        var domain: String? = null,
+        var secure: Boolean = false,
+        var httpOnly: Boolean = false
+    )
+
     /**
-     * 从 Android `CookieManager.getCookie(url)` 返回的 `k1=v1; k2=v2` 串导入已知网关 Cookie。
-     * 跳过 `JSESSIONID`，并按 aTrust 实际作用域补齐父域与 Secure 属性。
+     * 从 Android `CookieManager.getCookie(url)` 返回的 `k1=v1; k2=v2` 串
+     * 或 `Set-Cookie` 风格头部导入已知网关 Cookie。
+     * 跳过 `JSESSIONID`，保留 `HttpOnly` / `Secure` / `Path` 等属性，并按 aTrust 实际作用域补齐父域与 Secure 属性。
      */
     fun importFromCookieHeader(
         sourceUrl: HttpUrl,
@@ -351,38 +374,87 @@ class ATrustCookieJar(
     ): Int {
         if (cookieHeader.isNullOrBlank()) return 0
         ensureLoaded()
-        val parsed = mutableListOf<Cookie>()
         val host = normalizeDomain(sourceUrl.host)
         val parent = normalizeDomain(parentDomain)
-        for (pair in cookieHeader.split(";")) {
-            val idx = pair.indexOf('=')
-            if (idx <= 0) continue
-            val name = pair.substring(0, idx).trim()
-            val value = pair.substring(idx + 1).trim()
-            if (name.isEmpty() || value.isEmpty()) continue
-            if (name.equals("JSESSIONID", ignoreCase = true)) continue
-            if (!isGatewayCookieName(name)) continue
+        val pendingList = mutableListOf<PendingCookie>()
+        var current: PendingCookie? = null
+
+        for (rawPart in cookieHeader.split(";")) {
+            val part = rawPart.trim()
+            if (part.isEmpty()) continue
+            val idx = part.indexOf('=')
+            if (idx < 0) {
+                when (part.lowercase()) {
+                    "httponly" -> current?.httpOnly = true
+                    "secure" -> current?.secure = true
+                }
+                continue
+            }
+            if (idx == 0) continue
+            val name = part.substring(0, idx).trim()
+            val value = part.substring(idx + 1).trim()
             val lower = name.lowercase()
-            val cookie = runCatching {
+            when (lower) {
+                "path" -> {
+                    if (value.startsWith("/")) current?.path = value
+                    continue
+                }
+                "domain" -> {
+                    val normAttr = normalizeDomain(value)
+                    if (normAttr.isNotEmpty() && domainMatches(host, normAttr, false)) {
+                        current?.domain = normAttr
+                    }
+                    continue
+                }
+                "expires", "max-age", "samesite", "priority", "partitioned" -> continue
+            }
+            if (name.isEmpty() || value.isEmpty() || name.equals("JSESSIONID", ignoreCase = true) || !isGatewayCookieName(name)) {
+                current = null
+                continue
+            }
+            val next = PendingCookie(name = name, value = value)
+            pendingList.add(next)
+            current = next
+        }
+
+        val parsed = pendingList.mapNotNull { item ->
+            val lower = item.name.lowercase()
+            runCatching {
                 val builder = Cookie.Builder()
-                    .name(name)
-                    .value(value)
-                    .path("/")
+                    .name(item.name)
+                    .value(item.value)
+                    .path(item.path.ifEmpty { "/" })
                 if (lower in PARENT_DOMAIN_COOKIE_NAMES && parent.isNotEmpty()) {
                     // sdp_user_token 必须在 HTTP :1080 教务泛域名上携带，不能标 Secure
-                    builder.domain(parent)
+                    val domain = item.domain?.takeIf { domainMatches(host, it, false) } ?: parent
+                    builder.domain(domain)
+                    if (item.secure && !domain.equals(parent, ignoreCase = true)) builder.secure()
                 } else {
-                    builder.hostOnlyDomain(host)
-                    if (sourceUrl.isHttps) builder.secure()
+                    val attrDomain = item.domain
+                    if (attrDomain != null && domainMatches(host, attrDomain, false)) {
+                        builder.domain(attrDomain)
+                    } else {
+                        builder.hostOnlyDomain(host)
+                    }
+                    if (item.secure || sourceUrl.isHttps) builder.secure()
                 }
+                if (item.httpOnly) builder.httpOnly()
                 builder.build()
-            }.getOrNull() ?: continue
-            parsed.add(cookie)
+            }.getOrNull()
         }
         if (parsed.isNotEmpty()) {
             saveFromResponse(sourceUrl, parsed)
         }
         return parsed.size
+    }
+
+    /** 在 IO 线程导入网关 Cookie 并落盘，避免在 UI/WebView 回调中阻塞主线程。 */
+    suspend fun importFromCookieHeaderAsync(
+        sourceUrl: HttpUrl,
+        cookieHeader: String?,
+        parentDomain: String = ATrustClient.DEFAULT_PORTAL_HOST
+    ): Int = withContext(Dispatchers.IO) {
+        importFromCookieHeader(sourceUrl, cookieHeader, parentDomain)
     }
 
     /** 清除全部网关 Cookie（保留持久化 deviceId 便于下一次复用可信设备）。 */

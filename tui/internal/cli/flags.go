@@ -147,9 +147,7 @@ func ParseFlags(mode EntryMode, argv []string) (Options, error) {
 			opts.PathAction = PathPrint
 		case "--atrust":
 			opts.ATrust = true
-			if strings.TrimSpace(opts.BaseURL) == "" {
-				opts.BaseURL = campus.ATrustBaseURL
-			}
+			opts.BaseURL = campus.ATrustBaseURL
 		case "--base-url":
 			value, next, err := optionValue(argv, index, inline, hasInline, name)
 			if err != nil {
@@ -159,6 +157,7 @@ func ParseFlags(mode EntryMode, argv []string) (Options, error) {
 				return opts, fmt.Errorf("--base-url %v", validErr)
 			}
 			opts.BaseURL = value
+			opts.ATrust = campus.IsATrustBase(value)
 			index = next
 		case "--data-dir":
 			value, next, err := optionValue(argv, index, inline, hasInline, name)

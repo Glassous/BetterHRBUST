@@ -21,9 +21,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,21 +54,28 @@ const (
 	DefaultUserAgent     = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 BetterHRBUST"
 	wiseduAESChars       = "ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678"
 	maxSessionsDefault   = 256
+	maxUnauthPerIPDef    = 8
 	sessionTTLDefault    = 2 * time.Hour
 	maxUpstreamBodyBytes = 12 << 20
+	maxAuthBodyBytes     = 4 << 20
+	maxPortalShellBytes  = 64 << 10
 )
 
 var ErrVPNExpired = errors.New("校园 VPN（aTrust）未连接或会话已过期，请先重新连接 aTrust")
 
-// Config 允许自定义端点与会话上限（主要用于单元测试）。
+// Config 允许自定义端点与会话上限（主要用于单元测试与自托管调优）。
 type Config struct {
-	PortalOrigin   string
-	CASOrigin      string
-	AcademicOrigin string
-	CASDomain      string
-	MaxSessions    int
-	SessionTTL     time.Duration
-	SecureCookie   bool
+	PortalOrigin        string
+	CASOrigin           string
+	AcademicOrigin      string
+	CASDomain           string
+	MaxSessions         int
+	MaxUnauthPerIP      int
+	MaxUnauthSessions   int
+	SessionTTL          time.Duration
+	SecureCookie        *bool // nil = 自动（TLS 或可信代理头）
+	TrustProxyHeaders   bool
+	RateLimitMiddleware gin.HandlerFunc
 }
 
 type storedCookie struct {
@@ -218,30 +228,99 @@ type mfaChallenge struct {
 }
 
 type userSession struct {
-	id         string
-	mu         sync.Mutex
-	lastActive time.Time
-	deviceID   string
-	username   string
-	gwJar      *scopedJar
-	casJar     *scopedJar
-	challenge  *loginChallenge
-	mfa        *mfaChallenge
+	id            string
+	clientIP      string
+	authenticated bool
+	mu            sync.Mutex
+	lastActive    time.Time
+	deviceID      string
+	username      string
+	gwJar         *scopedJar
+	casJar        *scopedJar
+	challenge     *loginChallenge
+	mfa           *mfaChallenge
+}
+
+func (s *userSession) isAuthenticated() bool {
+	if s == nil {
+		return false
+	}
+	return s.authenticated || s.gwJar.HasCookie("sid") || s.gwJar.HasCookie("sdp_user_token")
+}
+
+type ipWindow struct {
+	count   int
+	resetAt time.Time
+}
+
+type ipRateLimiter struct {
+	mu      sync.Mutex
+	windows map[string]ipWindow
+}
+
+func newIPRateLimiter() *ipRateLimiter {
+	return &ipRateLimiter{windows: map[string]ipWindow{}}
+}
+
+func (l *ipRateLimiter) allow(key string, limit int, window time.Duration) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.windows) > 2048 {
+		for k, w := range l.windows {
+			if now.After(w.resetAt) {
+				delete(l.windows, k)
+			}
+		}
+	}
+	w, ok := l.windows[key]
+	if !ok || now.After(w.resetAt) {
+		l.windows[key] = ipWindow{count: 1, resetAt: now.Add(window)}
+		return true
+	}
+	if w.count >= limit {
+		return false
+	}
+	w.count++
+	l.windows[key] = w
+	return true
+}
+
+func (l *ipRateLimiter) middleware(scope string, limit int, window time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !l.allow(scope+"|"+c.ClientIP(), limit, window) {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "请求过于频繁，请稍后再试"})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
 }
 
 // Handler 管理多用户隔离的 aTrust 代理与认证接口。
 type Handler struct {
 	portalOrigin      string
+	portalScheme      string
 	portalAuthority   string
 	casOrigin         string
+	casScheme         string
 	casAuthority      string
 	academicOrigin    string
+	academicScheme    string
 	academicAuthority string
 	academicHost      string
 	casDomain         string
 	maxSessions       int
+	maxUnauthPerIP    int
+	maxUnauthSessions int
 	sessionTTL        time.Duration
-	secureCookie      bool
+	secureCookie      *bool
+	trustProxyHeaders bool
+	rateLimitMW       gin.HandlerFunc
+	ipLimiter         *ipRateLimiter
+	transport         *http.Transport
+	authClient        *http.Client
+	proxyClient       *http.Client
 
 	mu       sync.Mutex
 	sessions map[string]*userSession
@@ -269,33 +348,87 @@ func New(cfg Config) *Handler {
 	if maxSess <= 0 {
 		maxSess = maxSessionsDefault
 	}
+	maxUnauthPerIP := cfg.MaxUnauthPerIP
+	if maxUnauthPerIP <= 0 {
+		maxUnauthPerIP = maxUnauthPerIPDef
+	}
+	maxUnauthSessions := cfg.MaxUnauthSessions
+	if maxUnauthSessions <= 0 {
+		maxUnauthSessions = maxSess / 2
+		if maxUnauthSessions < 1 {
+			maxUnauthSessions = 1
+		}
+	}
 	ttl := cfg.SessionTTL
 	if ttl <= 0 {
 		ttl = sessionTTLDefault
 	}
+	var secureCopy *bool
+	if cfg.SecureCookie != nil {
+		v := *cfg.SecureCookie
+		secureCopy = &v
+	}
+
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 100
+	transport.MaxIdleConnsPerHost = 20
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.ResponseHeaderTimeout = 25 * time.Second
+
+	noRedirect := func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
 	return &Handler{
 		portalOrigin:      portalOrigin,
+		portalScheme:      schemeFromRaw(portalOrigin),
 		portalAuthority:   effectiveAuthorityFromRaw(portalOrigin),
 		casOrigin:         casOrigin,
+		casScheme:         schemeFromRaw(casOrigin),
 		casAuthority:      effectiveAuthorityFromRaw(casOrigin),
 		academicOrigin:    academicOrigin,
+		academicScheme:    schemeFromRaw(academicOrigin),
 		academicAuthority: effectiveAuthorityFromRaw(academicOrigin),
 		academicHost:      hostFromRaw(academicOrigin),
 		casDomain:         casDomain,
 		maxSessions:       maxSess,
+		maxUnauthPerIP:    maxUnauthPerIP,
+		maxUnauthSessions: maxUnauthSessions,
 		sessionTTL:        ttl,
-		secureCookie:      cfg.SecureCookie,
-		sessions:          map[string]*userSession{},
+		secureCookie:      secureCopy,
+		trustProxyHeaders: cfg.TrustProxyHeaders,
+		rateLimitMW:       cfg.RateLimitMiddleware,
+		ipLimiter:         newIPRateLimiter(),
+		transport:         transport,
+		authClient: &http.Client{
+			Transport:     transport,
+			Timeout:       25 * time.Second,
+			CheckRedirect: noRedirect,
+		},
+		proxyClient: &http.Client{
+			Transport:     transport,
+			Timeout:       30 * time.Second,
+			CheckRedirect: noRedirect,
+		},
+		sessions: map[string]*userSession{},
 	}
+}
+
+func (h *Handler) authHandlers(scope string, limit int, window time.Duration, handler gin.HandlerFunc) []gin.HandlerFunc {
+	chain := make([]gin.HandlerFunc, 0, 3)
+	if h.rateLimitMW != nil {
+		chain = append(chain, h.rateLimitMW)
+	}
+	chain = append(chain, h.ipLimiter.middleware(scope, limit, window), handler)
+	return chain
 }
 
 // RegisterRoutes 在 Gin 引擎上注册 `/__atrust/*`、`/academic/*` 与 `/homepage/*` 路由。
 func (h *Handler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("/__atrust/status", h.HandleStatus)
-	r.GET("/__atrust/captcha", h.HandleCaptcha)
-	r.POST("/__atrust/login", h.HandleLogin)
-	r.POST("/__atrust/sms/send", h.HandleSendSMS)
-	r.POST("/__atrust/sms/verify", h.HandleVerifySMS)
+	r.GET("/__atrust/captcha", h.authHandlers("captcha", 30, time.Minute, h.HandleCaptcha)...)
+	r.POST("/__atrust/login", h.authHandlers("login", 20, time.Minute, h.HandleLogin)...)
+	r.POST("/__atrust/sms/send", h.authHandlers("sms-send", 10, time.Minute, h.HandleSendSMS)...)
+	r.POST("/__atrust/sms/verify", h.authHandlers("sms-verify", 20, time.Minute, h.HandleVerifySMS)...)
 	r.POST("/__atrust/check", h.HandleCheckOnline)
 	r.POST("/__atrust/logout", h.HandleLogout)
 
@@ -303,9 +436,10 @@ func (h *Handler) RegisterRoutes(r gin.IRoutes) {
 	r.Any("/homepage/*path", h.HandleProxy("/homepage"))
 }
 
-func (h *Handler) getOrCreateSession(c *gin.Context, create bool) *userSession {
+func (h *Handler) getOrCreateSession(c *gin.Context, create bool, protectAuthenticated bool) (*userSession, error) {
 	sid, _ := c.Cookie(SessionCookieName)
 	sid = strings.TrimSpace(sid)
+	clientIP := c.ClientIP()
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -319,66 +453,168 @@ func (h *Handler) getOrCreateSession(c *gin.Context, create bool) *userSession {
 	if sid != "" {
 		if s, ok := h.sessions[sid]; ok {
 			s.lastActive = now
-			return s
+			return s, nil
 		}
 	}
 	if !create {
-		return nil
+		return nil, nil
 	}
-	// 容量达到上限时淘汰最久未活跃会话（LRU）
-	if len(h.sessions) >= h.maxSessions {
+
+	// 先统计未认证会话（总量与当前 IP），防止未认证请求挤掉已认证用户
+	findOldestUnauth := func(matchIP string) string {
 		var oldestKey string
 		var oldestTime time.Time
 		for k, s := range h.sessions {
+			if s.isAuthenticated() {
+				continue
+			}
+			if matchIP != "" && s.clientIP != matchIP {
+				continue
+			}
 			if oldestKey == "" || s.lastActive.Before(oldestTime) {
 				oldestKey = k
 				oldestTime = s.lastActive
 			}
 		}
-		if oldestKey != "" {
-			delete(h.sessions, oldestKey)
+		return oldestKey
+	}
+
+	unauthTotal := 0
+	unauthIP := 0
+	for _, s := range h.sessions {
+		if !s.isAuthenticated() {
+			unauthTotal++
+			if s.clientIP == clientIP {
+				unauthIP++
+			}
 		}
 	}
-	newID := randomHex(32)
+	if unauthIP >= h.maxUnauthPerIP {
+		if k := findOldestUnauth(clientIP); k != "" {
+			delete(h.sessions, k)
+			unauthTotal--
+		}
+	}
+	if unauthTotal >= h.maxUnauthSessions {
+		if k := findOldestUnauth(""); k != "" {
+			delete(h.sessions, k)
+		}
+	}
+
+	// 容量达到上限时优先淘汰未认证会话，仅在非保护模式下才会淘汰最久未活跃的已认证会话
+	if len(h.sessions) >= h.maxSessions {
+		if k := findOldestUnauth(""); k != "" {
+			delete(h.sessions, k)
+		} else if protectAuthenticated {
+			return nil, errors.New("会话容量已满，请稍后再试")
+		} else {
+			var oldestKey string
+			var oldestTime time.Time
+			for k, s := range h.sessions {
+				if oldestKey == "" || s.lastActive.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = s.lastActive
+				}
+			}
+			if oldestKey != "" {
+				delete(h.sessions, oldestKey)
+			}
+		}
+	}
+	newID, err := randomHex(32)
+	if err != nil {
+		return nil, errors.New("生成会话标识失败")
+	}
+	devSuffix, err := randomHex(16)
+	if err != nil {
+		return nil, errors.New("生成设备标识失败")
+	}
 	s := &userSession{
 		id:         newID,
+		clientIP:   clientIP,
 		lastActive: now,
-		deviceID:   "00" + randomHex(16),
+		deviceID:   "00" + devSuffix,
 		gwJar:      newScopedJar(),
 		casJar:     newScopedJar(),
 	}
 	h.sessions[newID] = s
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(SessionCookieName, newID, int(h.sessionTTL.Seconds()), "/", "", h.isRequestHTTPS(c), true)
-	return s
+	return s, nil
 }
 
 func (h *Handler) isRequestHTTPS(c *gin.Context) bool {
-	return h.secureCookie ||
-		c.Request.TLS != nil ||
-		strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")), "https")
+	if h.secureCookie != nil {
+		return *h.secureCookie
+	}
+	if c.Request != nil && c.Request.TLS != nil {
+		return true
+	}
+	if h.trustProxyHeaders {
+		proto := strings.TrimSpace(strings.Split(c.GetHeader("X-Forwarded-Proto"), ",")[0])
+		if strings.EqualFold(proto, "https") {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Handler) requestScheme(c *gin.Context) string {
+	if h.isRequestHTTPS(c) {
+		return "https"
+	}
+	return "http"
+}
+
+func sameOriginURL(raw string, expectedScheme, expectedHost string) bool {
+	if strings.EqualFold(raw, "null") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	if scheme != expectedScheme {
+		return false
+	}
+	return strings.EqualFold(normalizedHostWithPort(u.Host, scheme), normalizedHostWithPort(expectedHost, expectedScheme))
+}
+
+func normalizedHostWithPort(host, scheme string) string {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" {
+		return ""
+	}
+	parsedHost, port, err := net.SplitHostPort(h)
+	if err != nil {
+		return strings.Trim(h, "[]")
+	}
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") || port == "" {
+		return parsedHost
+	}
+	if strings.Contains(parsedHost, ":") {
+		return "[" + parsedHost + "]:" + port
+	}
+	return parsedHost + ":" + port
 }
 
 func (h *Handler) checkSameOriginPost(c *gin.Context) bool {
+	expectedScheme := h.requestScheme(c)
 	if origin := strings.TrimSpace(c.GetHeader("Origin")); origin != "" {
-		u, err := url.Parse(origin)
-		if err != nil {
-			return false
-		}
-		return strings.EqualFold(u.Host, c.Request.Host)
+		return sameOriginURL(origin, expectedScheme, c.Request.Host)
 	}
 	if referer := strings.TrimSpace(c.GetHeader("Referer")); referer != "" {
-		u, err := url.Parse(referer)
-		if err != nil {
-			return false
-		}
-		return strings.EqualFold(u.Host, c.Request.Host)
+		return sameOriginURL(referer, expectedScheme, c.Request.Host)
 	}
-	return true
+	return strings.TrimSpace(c.GetHeader("X-Requested-With")) != ""
 }
 
 func (h *Handler) HandleStatus(c *gin.Context) {
-	s := h.getOrCreateSession(c, false)
+	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
 		c.JSON(http.StatusOK, gin.H{
 			"supported":   true,
@@ -404,7 +640,11 @@ func (h *Handler) HandleStatus(c *gin.Context) {
 }
 
 func (h *Handler) HandleCaptcha(c *gin.Context) {
-	s := h.getOrCreateSession(c, true)
+	s, err := h.getOrCreateSession(c, true, true)
+	if err != nil {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	img, ct, err := h.fetchCASCaptcha(c.Request.Context(), s)
@@ -436,9 +676,15 @@ func (h *Handler) HandleLogin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "请输入统一身份认证学工号和密码"})
 		return
 	}
-	s := h.getOrCreateSession(c, true)
+	s, err := h.getOrCreateSession(c, true, false)
+	if err != nil {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// 每次重新发起账号密码登录都清空上一轮 MFA 状态，防止跨账号残留
+	s.mfa = nil
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 35*time.Second)
 	defer cancel()
@@ -446,7 +692,8 @@ func (h *Handler) HandleLogin(c *gin.Context) {
 	if s.challenge == nil || s.challenge.Execution == "" {
 		ch, err := h.beginCASLogin(ctx, s)
 		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			log.Printf("[atrustproxy] beginCASLogin 失败: %v", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "无法连接统一身份认证中心"})
 			return
 		}
 		s.challenge = ch
@@ -454,7 +701,8 @@ func (h *Handler) HandleLogin(c *gin.Context) {
 
 	encPwd, err := encryptCASPassword(req.Password, s.challenge.Salt)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		s.challenge = nil
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
 	form := url.Values{}
@@ -474,7 +722,9 @@ func (h *Handler) HandleLogin(c *gin.Context) {
 	})
 	if err != nil {
 		s.challenge = nil
-		c.JSON(http.StatusBadGateway, gin.H{"error": "提交统一身份认证失败：" + err.Error()})
+		s.mfa = nil
+		log.Printf("[atrustproxy] 提交统一身份认证失败: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "提交统一身份认证失败"})
 		return
 	}
 	if isRedirect(resp.StatusCode) {
@@ -516,7 +766,7 @@ func (h *Handler) HandleSendSMS(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "拒绝跨站请求"})
 		return
 	}
-	s := h.getOrCreateSession(c, false)
+	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "请先提交统一身份认证学工号与密码"})
 		return
@@ -593,7 +843,7 @@ func (h *Handler) HandleVerifySMS(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "请输入短信验证码"})
 		return
 	}
-	s := h.getOrCreateSession(c, false)
+	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "请先提交统一身份认证学工号与密码"})
 		return
@@ -661,7 +911,7 @@ func (h *Handler) HandleCheckOnline(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "拒绝跨站请求"})
 		return
 	}
-	s := h.getOrCreateSession(c, false)
+	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
 		c.JSON(http.StatusOK, gin.H{"online": false, "hasWebProxy": false, "username": ""})
 		return
@@ -674,7 +924,7 @@ func (h *Handler) HandleCheckOnline(c *gin.Context) {
 	// 始终带 mod=1，避免重置网关会话
 	cfgURL := fmt.Sprintf("%s/passport/v1/public/authConfig?mod=1&clientType=%s&platform=Windows&lang=zh-CN", h.portalOrigin, BrowserClientType)
 	resp, body, err := h.doNoRedirect(ctx, s, http.MethodGet, cfgURL, nil, map[string]string{
-		"x-sdp-traceid": nonEmpty(s.gwJar.CookieValue("straceid"), randomHex(8)),
+		"x-sdp-traceid": nonEmpty(s.gwJar.CookieValue("straceid"), mustOrEmptyHex(8)),
 	})
 	online := false
 	if err == nil && resp.StatusCode == http.StatusOK {
@@ -711,7 +961,7 @@ func (h *Handler) HandleLogout(c *gin.Context) {
 		s.mu.Lock()
 		if s.gwJar.HasCookie("sid") || s.gwJar.HasCookie("sdp_user_token") {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-			traceID := nonEmpty(s.gwJar.CookieValue("straceid"), randomHex(8))
+			traceID := nonEmpty(s.gwJar.CookieValue("straceid"), mustOrEmptyHex(8))
 			cfgURL := fmt.Sprintf("%s/passport/v1/public/authConfig?mod=1&clientType=%s&platform=Windows&lang=zh-CN", h.portalOrigin, BrowserClientType)
 			csrf := ""
 			if cfgResp, cfgBody, err := h.doNoRedirect(ctx, s, http.MethodGet, cfgURL, nil, map[string]string{
@@ -736,6 +986,9 @@ func (h *Handler) HandleLogout(c *gin.Context) {
 			})
 			cancel()
 		}
+		s.authenticated = false
+		s.mfa = nil
+		s.challenge = nil
 		s.gwJar.Clear()
 		s.casJar.Clear()
 		s.mu.Unlock()
@@ -743,6 +996,20 @@ func (h *Handler) HandleLogout(c *gin.Context) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(SessionCookieName, "", -1, "/", "", h.isRequestHTTPS(c), true)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func readLimitedBody(r io.Reader, limit int64) ([]byte, bool, error) {
+	if r == nil {
+		return nil, false, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > limit {
+		return nil, true, nil
+	}
+	return data, false, nil
 }
 
 // HandleProxy 转发 `/academic/*` 与 `/homepage/*`，仅允许官方教务与哈理工 aTrust WebProxy 教务地址。
@@ -760,29 +1027,52 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 		}
 
 		var s *userSession
+		var prevToken string
 		if useATrust {
-			s = h.getOrCreateSession(c, false)
-			if s == nil || (!s.gwJar.HasCookie("sdp_user_token") && !s.gwJar.HasCookie("sid")) {
+			s, _ = h.getOrCreateSession(c, false, false)
+			if s == nil {
+				c.Header(VPNExpiredHeader, "1")
+				c.JSON(http.StatusNetworkAuthenticationRequired, gin.H{"error": ErrVPNExpired.Error()})
+				return
+			}
+			s.mu.Lock()
+			hasSession := s.gwJar.HasCookie("sdp_user_token") || s.gwJar.HasCookie("sid")
+			prevToken = s.gwJar.CookieValue("sdp_user_token")
+			s.mu.Unlock()
+			if !hasSession {
 				c.Header(VPNExpiredHeader, "1")
 				c.JSON(http.StatusNetworkAuthenticationRequired, gin.H{"error": ErrVPNExpired.Error()})
 				return
 			}
 		}
 
-		reqPath := prefix + c.Param("path")
+		rawSuffix := c.Param("path")
+		if rawSuffix == "" {
+			rawSuffix = "/"
+		}
+		hadTrailingSlash := strings.HasSuffix(rawSuffix, "/")
+		cleanedPath := path.Clean(prefix + rawSuffix)
+		if cleanedPath != prefix && !strings.HasPrefix(cleanedPath, prefix+"/") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "非法请求路径"})
+			return
+		}
+		if hadTrailingSlash && !strings.HasSuffix(cleanedPath, "/") {
+			cleanedPath += "/"
+		}
+		reqPath := cleanedPath
 		if c.Request.URL.RawQuery != "" {
 			reqPath += "?" + c.Request.URL.RawQuery
 		}
 		targetURL := targetOrigin + reqPath
 
-		var bodyBytes []byte
-		if c.Request.Body != nil {
-			var err error
-			bodyBytes, err = io.ReadAll(io.LimitReader(c.Request.Body, maxUpstreamBodyBytes))
-			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "读取请求体失败"})
-				return
-			}
+		bodyBytes, reqOverflow, err := readLimitedBody(c.Request.Body, maxUpstreamBodyBytes)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "读取请求体失败"})
+			return
+		}
+		if reqOverflow {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "请求体超过大小限制"})
+			return
 		}
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
@@ -790,7 +1080,8 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 
 		resp, err := h.forwardOnce(ctx, c, s, useATrust, targetURL, targetOrigin, prefix, bodyBytes)
 		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": "连接上游教务失败：" + err.Error()})
+			log.Printf("[atrustproxy] forwardOnce 失败: %v", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "连接上游教务失败"})
 			return
 		}
 
@@ -800,7 +1091,12 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 			if h.isVerifyURL(loc) {
 				_ = resp.Body.Close()
 				s.mu.Lock()
-				renewErr := h.ensureWebProxyToken(ctx, s)
+				curToken := s.gwJar.CookieValue("sdp_user_token")
+				var renewErr error
+				// 若并发请求已刷新出新通票，直接复用，避免重复触发上游续签
+				if curToken == "" || curToken == prevToken {
+					renewErr = h.ensureWebProxyToken(ctx, s)
+				}
 				s.mu.Unlock()
 				if renewErr != nil {
 					c.Header(VPNExpiredHeader, "1")
@@ -809,7 +1105,8 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 				}
 				resp, err = h.forwardOnce(ctx, c, s, useATrust, targetURL, targetOrigin, prefix, bodyBytes)
 				if err != nil {
-					c.JSON(http.StatusBadGateway, gin.H{"error": "重试上游教务失败：" + err.Error()})
+					log.Printf("[atrustproxy] 重试 forwardOnce 失败: %v", err)
+					c.JSON(http.StatusBadGateway, gin.H{"error": "重试上游教务失败"})
 					return
 				}
 			} else if h.isPortalLoginURL(loc) {
@@ -821,30 +1118,64 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 		}
 		defer func() { _ = resp.Body.Close() }()
 
-		rawResp, err := io.ReadAll(io.LimitReader(resp.Body, maxUpstreamBodyBytes))
+		rawResp, respOverflow, err := readLimitedBody(resp.Body, maxUpstreamBodyBytes)
 		if err != nil {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "读取教务响应失败"})
 			return
 		}
-		if useATrust && looksLikePortalShell(string(rawResp)) {
+		if respOverflow {
+			c.JSON(http.StatusBadGateway, gin.H{"error": "上游教务响应超过大小限制"})
+			return
+		}
+		ct := resp.Header.Get("Content-Type")
+		if useATrust && looksLikePortalShell(ct, rawResp) {
 			c.Header(VPNExpiredHeader, "1")
 			c.JSON(http.StatusNetworkAuthenticationRequired, gin.H{"error": ErrVPNExpired.Error()})
 			return
 		}
 
-		// 复制响应头：改写 Location 与 Set-Cookie，过滤 hop-by-hop 头
+		// 收集并剔除 hop-by-hop 头（包括 Connection 动态列出的头）与需重写的头
+		skipHeaders := map[string]bool{
+			"content-length":          true,
+			"content-encoding":        true,
+			"transfer-encoding":       true,
+			"connection":              true,
+			"keep-alive":              true,
+			"proxy-authenticate":      true,
+			"proxy-authorization":     true,
+			"te":                      true,
+			"trailer":                 true,
+			"upgrade":                 true,
+			"set-cookie":              true,
+			"location":                true,
+			"x-content-type-options":  true,
+			"content-security-policy": true,
+			"x-frame-options":         true,
+		}
+		for _, connVal := range resp.Header.Values("Connection") {
+			for _, token := range strings.Split(connVal, ",") {
+				if name := strings.ToLower(strings.TrimSpace(token)); name != "" {
+					skipHeaders[name] = true
+				}
+			}
+		}
+
 		targetParsed, _ := url.Parse(targetOrigin)
 		for k, vals := range resp.Header {
-			lk := strings.ToLower(k)
-			if lk == "content-length" || lk == "transfer-encoding" || lk == "connection" || lk == "set-cookie" || lk == "location" {
+			if skipHeaders[strings.ToLower(k)] {
 				continue
 			}
 			for _, v := range vals {
 				c.Writer.Header().Add(k, v)
 			}
 		}
+		c.Writer.Header().Set("X-Content-Type-Options", "nosniff")
+		if isActiveContentType(ct) {
+			c.Writer.Header().Set("Content-Security-Policy", "sandbox allow-forms")
+			c.Writer.Header().Set("X-Frame-Options", "DENY")
+		}
 		if loc := strings.TrimSpace(resp.Header.Get("Location")); loc != "" {
-			rewritten := rewriteUpstreamLocation(loc, targetParsed.Host, prefix)
+			rewritten := h.rewriteUpstreamLocation(loc, targetParsed, prefix)
 			c.Writer.Header().Set("Location", rewritten)
 		}
 		for _, ck := range resp.Cookies() {
@@ -869,7 +1200,6 @@ func (h *Handler) HandleProxy(prefix string) gin.HandlerFunc {
 			http.SetCookie(c.Writer, &outCk)
 		}
 
-		ct := resp.Header.Get("Content-Type")
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
@@ -904,11 +1234,12 @@ func (h *Handler) forwardOnce(
 	if xrw := c.GetHeader("X-Requested-With"); xrw != "" {
 		req.Header.Set("X-Requested-With", xrw)
 	}
+	// 不透传客户端 Accept-Encoding，由 Go Transport 自动管理压缩与解压
 
-	// 组装 Cookie：过滤掉本服务自己的 bh_atrust_sid，叠加当前用户的 sdp_user_token
+	// 仅透传教务会话 Cookie（白名单），绝不泄露同源应用/管理端 Cookie 或 bh_atrust_sid
 	var cookieParts []string
 	for _, ck := range c.Request.Cookies() {
-		if ck.Name == SessionCookieName || isGatewayCookieName(ck.Name) {
+		if !isAcademicCookieName(ck.Name) {
 			continue
 		}
 		cookieParts = append(cookieParts, ck.Name+"="+ck.Value)
@@ -925,13 +1256,7 @@ func (h *Handler) forwardOnce(
 		req.Header.Set("Cookie", strings.Join(cookieParts, "; "))
 	}
 
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	return client.Do(req)
+	return h.proxyClient.Do(req)
 }
 
 // ---------- aTrust 协议内部方法 ----------
@@ -952,7 +1277,7 @@ func (h *Handler) beginCASLogin(ctx context.Context, s *userSession) (*loginChal
 	s.casJar.Clear()
 	initURL := fmt.Sprintf("%s/passport/v1/public/authConfig?needTicket=1&clientType=%s&platform=Windows&lang=zh-CN", h.portalOrigin, BrowserClientType)
 	if _, _, err := h.doNoRedirect(ctx, s, http.MethodGet, initURL, nil, map[string]string{
-		"x-sdp-traceid": randomHex(8),
+		"x-sdp-traceid": mustOrEmptyHex(8),
 	}); err != nil {
 		return nil, fmt.Errorf("无法连接校园 VPN 门户：%w", err)
 	}
@@ -986,10 +1311,7 @@ func (h *Handler) fetchCASCaptcha(ctx context.Context, s *userSession) ([]byte, 
 	if err != nil || resp.StatusCode >= 400 || len(body) == 0 {
 		return nil, "", errors.New("获取统一身份认证图片验证码失败")
 	}
-	ct := strings.TrimSpace(resp.Header.Get("Content-Type"))
-	if ct == "" {
-		ct = http.DetectContentType(body)
-	}
+	ct := sanitizeCaptchaContentType(resp.Header.Get("Content-Type"), body)
 	return body, ct, nil
 }
 
@@ -1032,6 +1354,7 @@ func (h *Handler) respondCASRedirect(c *gin.Context, ctx context.Context, s *use
 				c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 				return
 			}
+			s.authenticated = true
 			s.challenge = nil
 			s.mfa = nil
 			c.JSON(http.StatusOK, gin.H{
@@ -1073,7 +1396,7 @@ func (h *Handler) completeATrustCallback(ctx context.Context, s *userSession, ca
 			}
 		}
 	}
-	traceID := nonEmpty(s.gwJar.CookieValue("straceid"), randomHex(8))
+	traceID := nonEmpty(s.gwJar.CookieValue("straceid"), mustOrEmptyHex(8))
 	// 必须带 mod=1，绝不重置刚刚建立的 sid 会话
 	cfgURL := fmt.Sprintf("%s/passport/v1/public/authConfig?mod=1&clientType=%s&platform=Windows&lang=zh-CN", h.portalOrigin, BrowserClientType)
 	cfgResp, cfgBody, err := h.doNoRedirect(ctx, s, http.MethodGet, cfgURL, nil, map[string]string{
@@ -1117,7 +1440,10 @@ func (h *Handler) completeATrustCallback(ctx context.Context, s *userSession, ca
 			Code    int    `json:"code"`
 			Message string `json:"message"`
 		}
-		if json.Unmarshal(repBody, &repPayload) == nil && repPayload.Code != 0 {
+		if err := json.Unmarshal(repBody, &repPayload); err != nil {
+			return errors.New("解析上报环境响应失败")
+		}
+		if repPayload.Code != 0 {
 			return fmt.Errorf("上报环境被拒绝：%s", repPayload.Message)
 		}
 	}
@@ -1134,9 +1460,24 @@ func (h *Handler) completeATrustCallback(ctx context.Context, s *userSession, ca
 	var chkPayload struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
+		Data    struct {
+			NextService string `json:"nextService"`
+			OnlineInfo  struct {
+				IsOnline bool `json:"isOnline"`
+			} `json:"onlineInfo"`
+		} `json:"data"`
 	}
-	if json.Unmarshal(chkBody, &chkPayload) == nil && chkPayload.Code != 0 {
+	if err := json.Unmarshal(chkBody, &chkPayload); err != nil {
+		return errors.New("解析 aTrust 认证确认响应失败")
+	}
+	if chkPayload.Code != 0 {
 		return fmt.Errorf("aTrust 认证确认失败：%s", chkPayload.Message)
+	}
+	if !chkPayload.Data.OnlineInfo.IsOnline {
+		if strings.TrimSpace(chkPayload.Data.NextService) != "" {
+			return fmt.Errorf("aTrust 仍需额外验证（%s），请通过原生客户端完成", chkPayload.Data.NextService)
+		}
+		return errors.New("aTrust 在线状态校验未通过，请重新登录")
 	}
 	s.username = username
 	return h.ensureWebProxyToken(ctx, s)
@@ -1163,7 +1504,7 @@ func (h *Handler) ensureWebProxyToken(ctx context.Context, s *userSession) error
 			continue
 		}
 		u, _ := url.Parse(cur)
-		if h.isPortalURL(u) || looksLikePortalShell(string(body)) {
+		if h.isPortalURL(u) || looksLikePortalShell(resp.Header.Get("Content-Type"), body) {
 			return ErrVPNExpired
 		}
 		if !s.gwJar.HasCookie("sdp_user_token") && !s.gwJar.HasCookie("sid") {
@@ -1187,20 +1528,23 @@ func (h *Handler) doNoRedirect(ctx context.Context, s *userSession, method, endp
 		}
 	}
 	jar := &dualJar{gw: s.gwJar, cas: s.casJar, portalAuth: h.portalAuthority}
-	cli := &http.Client{
-		Timeout: 25 * time.Second,
-		Jar:     jar,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+	for _, ck := range jar.Cookies(req.URL) {
+		req.AddCookie(ck)
 	}
-	resp, err := cli.Do(req)
+	resp, err := h.authClient.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	return resp, raw, err
+	jar.SetCookies(req.URL, resp.Cookies())
+	raw, overflow, err := readLimitedBody(resp.Body, maxAuthBodyBytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	if overflow {
+		return nil, nil, errors.New("上游认证响应超过大小限制")
+	}
+	return resp, raw, nil
 }
 
 type dualJar struct {
@@ -1255,35 +1599,50 @@ func (d *dualJar) Cookies(u *url.URL) []*http.Cookie {
 
 // ---------- 辅助函数 ----------
 
+func isDefaultHTTPSPort(u *url.URL) bool {
+	if u == nil || !strings.EqualFold(u.Scheme, "https") {
+		return false
+	}
+	port := u.Port()
+	return port == "" || port == "443"
+}
+
 func (h *Handler) isPortalURL(u *url.URL) bool {
 	if u == nil {
 		return false
 	}
-	if strings.EqualFold(u.Hostname(), DefaultPortalHost) {
+	if h.portalAuthority != "" && strings.EqualFold(u.Scheme, h.portalScheme) && strings.EqualFold(effectiveAuthority(u), h.portalAuthority) {
 		return true
 	}
-	return h.portalAuthority != "" && strings.EqualFold(effectiveAuthority(u), h.portalAuthority)
+	return strings.EqualFold(normalizeDomain(u.Hostname()), DefaultPortalHost) && isDefaultHTTPSPort(u)
 }
 
 func (h *Handler) isAllowedRedirectURL(u *url.URL) bool {
-	if u == nil {
+	if u == nil || u.User != nil {
 		return false
 	}
 	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
 		return false
 	}
-	if h.isPortalURL(u) {
+	auth := effectiveAuthority(u)
+	if h.portalAuthority != "" && strings.EqualFold(u.Scheme, h.portalScheme) && strings.EqualFold(auth, h.portalAuthority) {
 		return true
 	}
-	auth := effectiveAuthority(u)
-	if (h.casAuthority != "" && strings.EqualFold(auth, h.casAuthority)) ||
-		(h.academicAuthority != "" && strings.EqualFold(auth, h.academicAuthority)) {
+	if h.casAuthority != "" && strings.EqualFold(u.Scheme, h.casScheme) && strings.EqualFold(auth, h.casAuthority) {
+		return true
+	}
+	if h.academicAuthority != "" && strings.EqualFold(u.Scheme, h.academicScheme) && strings.EqualFold(auth, h.academicAuthority) {
 		return true
 	}
 	host := normalizeDomain(u.Hostname())
-	return host == DefaultPanDomain ||
-		strings.HasSuffix(host, "."+DefaultPanDomain) ||
-		host == "auth.hrbust.edu.cn"
+	// 生产域名强制 HTTPS 且默认端口（禁止 HTTP 降级与任意非预期端口）
+	if host == "auth.hrbust.edu.cn" || host == DefaultPortalHost {
+		return isDefaultHTTPSPort(u)
+	}
+	if strings.HasSuffix(host, "."+DefaultPanDomain) {
+		return isDefaultHTTPSPort(u)
+	}
+	return false
 }
 
 func (h *Handler) isVerifyURL(raw string) bool {
@@ -1323,9 +1682,47 @@ func (h *Handler) isOfficialBaseHeader(raw string) bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "jwzx.hrbust.edu.cn")
 }
 
-func rewriteUpstreamLocation(loc, authority, prefix string) string {
-	re := regexp.MustCompile(`(?i)^https?://` + regexp.QuoteMeta(authority) + regexp.QuoteMeta(prefix) + `/?`)
-	return re.ReplaceAllString(loc, prefix+"/")
+func (h *Handler) rewriteUpstreamLocation(loc string, targetParsed *url.URL, _ string) string {
+	u, err := url.Parse(strings.TrimSpace(loc))
+	if err != nil || (u.Scheme != "" && !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+		return loc
+	}
+	if u.Host == "" {
+		return loc
+	}
+	auth := effectiveAuthority(u)
+	host := normalizeDomain(u.Hostname())
+	matchesTarget := targetParsed != nil && strings.EqualFold(auth, effectiveAuthority(targetParsed))
+	matchesAcademic := h.academicAuthority != "" && strings.EqualFold(auth, h.academicAuthority)
+	matchesOfficial := host == "jwzx.hrbust.edu.cn"
+	if !matchesTarget && !matchesAcademic && !matchesOfficial {
+		return loc
+	}
+	lowerPath := strings.ToLower(u.Path)
+	var rewrittenPath string
+	switch {
+	case lowerPath == "/academic" || strings.HasPrefix(lowerPath, "/academic/"):
+		if lowerPath == "/academic" {
+			rewrittenPath = "/academic/"
+		} else {
+			rewrittenPath = "/academic" + u.Path[len("/academic"):]
+		}
+	case lowerPath == "/homepage" || strings.HasPrefix(lowerPath, "/homepage/"):
+		if lowerPath == "/homepage" {
+			rewrittenPath = "/homepage/"
+		} else {
+			rewrittenPath = "/homepage" + u.Path[len("/homepage"):]
+		}
+	default:
+		return loc
+	}
+	if u.RawQuery != "" {
+		rewrittenPath += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		rewrittenPath += "#" + u.Fragment
+	}
+	return rewrittenPath
 }
 
 func isGatewayCookieName(name string) bool {
@@ -1338,17 +1735,69 @@ func isGatewayCookieName(name string) bool {
 	}
 }
 
-func looksLikePortalShell(body string) bool {
-	lower := strings.ToLower(body)
+func isAcademicCookieName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" || lower == strings.ToLower(SessionCookieName) || isGatewayCookieName(lower) {
+		return false
+	}
+	return lower == "jsessionid" ||
+		strings.HasPrefix(lower, "bigipserver") ||
+		lower == "serverid" ||
+		lower == "route"
+}
+
+func mediaTypeOf(raw string) string {
+	mt := strings.ToLower(strings.TrimSpace(raw))
+	if idx := strings.IndexByte(mt, ';'); idx >= 0 {
+		mt = strings.TrimSpace(mt[:idx])
+	}
+	return mt
+}
+
+func isActiveContentType(raw string) bool {
+	switch mediaTypeOf(raw) {
+	case "text/html", "image/svg+xml", "application/xhtml+xml":
+		return true
+	default:
+		return false
+	}
+}
+
+func sanitizeCaptchaContentType(raw string, body []byte) string {
+	mt := mediaTypeOf(raw)
+	if mt == "" {
+		mt = mediaTypeOf(http.DetectContentType(body))
+	}
+	if mt == "image/jpg" {
+		mt = "image/jpeg"
+	}
+	switch mt {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
+		return mt
+	default:
+		return "image/png"
+	}
+}
+
+func looksLikePortalShell(contentType string, body []byte) bool {
+	mt := mediaTypeOf(contentType)
+	if mt != "" && mt != "text/html" && mt != "application/xhtml+xml" {
+		return false
+	}
+	if len(body) > maxPortalShellBytes {
+		body = body[:maxPortalShellBytes]
+	}
+	lower := strings.ToLower(string(body))
 	return strings.Contains(lower, "shortcut_main.js") ||
 		strings.Contains(lower, "shortcut_api.js") ||
-		(strings.Contains(lower, "<title>loading...</title>") && strings.Contains(lower, "shortcutprereloadtime"))
+		(strings.Contains(lower, "<title>loading...</title>") &&
+			(strings.Contains(lower, "shortcutprereloadtime") || strings.Contains(lower, `data-e2e="自动化工作台"`)))
 }
 
 func encryptCASPassword(password, salt string) (string, error) {
 	trimmed := strings.TrimSpace(salt)
 	if trimmed == "" {
-		return password, nil
+		return "", errors.New("统一身份认证页面缺少加密盐参数")
 	}
 	key := []byte(trimmed)
 	if l := len(key); l != 16 && l != 24 && l != 32 {
@@ -1542,7 +1991,23 @@ func resolveLocation(baseRaw, loc string) string {
 
 func normalizeDomain(raw string) string {
 	d := strings.ToLower(strings.TrimSpace(raw))
-	if i := strings.IndexByte(d, ':'); i >= 0 {
+	if d == "" {
+		return ""
+	}
+	if strings.HasPrefix(d, "[") {
+		if h, _, err := net.SplitHostPort(d); err == nil {
+			d = h
+		} else if strings.HasSuffix(d, "]") {
+			d = d[1 : len(d)-1]
+		}
+		return strings.TrimPrefix(d, ".")
+	}
+	if ip := net.ParseIP(d); ip != nil {
+		return d
+	}
+	if h, _, err := net.SplitHostPort(d); err == nil {
+		d = h
+	} else if i := strings.IndexByte(d, ':'); i >= 0 && strings.Count(d, ":") == 1 {
 		d = d[:i]
 	}
 	return strings.TrimPrefix(d, ".")
@@ -1574,6 +2039,14 @@ func pathMatches(reqPath, cookiePath string) bool {
 		return strings.HasSuffix(cookiePath, "/") || (len(reqPath) > len(cookiePath) && reqPath[len(cookiePath)] == '/')
 	}
 	return false
+}
+
+func schemeFromRaw(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Scheme)
 }
 
 func hostFromRaw(raw string) string {
@@ -1608,13 +2081,27 @@ func effectiveAuthority(u *url.URL) string {
 	if port == "" {
 		return host
 	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]:" + port
+	}
 	return host + ":" + port
 }
 
-func randomHex(nBytes int) string {
+func randomHex(nBytes int) (string, error) {
 	b := make([]byte, nBytes)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func mustOrEmptyHex(nBytes int) string {
+	s, err := randomHex(nBytes)
+	if err != nil {
+		log.Printf("[atrustproxy] 生成随机标识失败: %v", err)
+		return ""
+	}
+	return s
 }
 
 func nonEmpty(a, b string) string {

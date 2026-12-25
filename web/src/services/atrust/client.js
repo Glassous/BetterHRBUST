@@ -7,7 +7,7 @@
 
 const JSON_HEADERS = {
   'Content-Type': 'application/json',
-  'X-Requested-With': 'XMLHttpRequest'
+  'X-Requested-With': 'BetterHRBUST'
 };
 
 async function callATrust(path, options = {}) {
@@ -16,7 +16,7 @@ async function callATrust(path, options = {}) {
     cache: 'no-store',
     ...options,
     headers: {
-      'X-Requested-With': 'XMLHttpRequest',
+      'X-Requested-With': 'BetterHRBUST',
       ...(options.headers || {})
     }
   });

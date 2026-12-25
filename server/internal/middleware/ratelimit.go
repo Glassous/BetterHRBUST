@@ -39,6 +39,14 @@ func (r *RateLimiter) Enabled() bool {
 	return r != nil && r.client != nil && len(r.rules) > 0
 }
 
+// WithRules 复用底层 Redis 客户端与哈希盐值，创建使用独立规则集的限流器。
+func (r *RateLimiter) WithRules(rules ...RateLimitRule) *RateLimiter {
+	if r == nil {
+		return nil
+	}
+	return &RateLimiter{client: r.client, salt: r.salt, rules: rules}
+}
+
 // Middleware 返回 Gin 中间件；返回 429 时使用统一业务码 1002。
 func (r *RateLimiter) Middleware(scope string, extraKey func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {

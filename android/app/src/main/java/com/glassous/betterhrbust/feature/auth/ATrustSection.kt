@@ -2,9 +2,11 @@ package com.glassous.betterhrbust.feature.auth
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -69,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,16 +87,34 @@ import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.feature.webcontainer.captureATrustCookiesFromWebView
-import com.glassous.betterhrbust.feature.webcontainer.pushATrustCookiesToWebView
+import com.glassous.betterhrbust.core.util.ExternalLinks
+import com.glassous.betterhrbust.feature.webcontainer.captureATrustCookiesFromWebViewAsync
+import com.glassous.betterhrbust.feature.webcontainer.captureATrustCookiesFromWebViewSuspend
+import com.glassous.betterhrbust.feature.webcontainer.pushATrustCookiesToWebViewAsync
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 教务接入方式切换器（校园网直连 / 校外 aTrust / 自定义地址）。
  * 切换后立即更新 [AcademicHttpClient] 根地址并持久化到 DataStore。
  */
+private val CLEARTEXT_ALLOWED_HOSTS = setOf(
+    "jwzx.hrbust.edu.cn",
+    ATrustClient.DEFAULT_WEBPROXY_HOST,
+    "localhost",
+    "127.0.0.1"
+)
+
+private fun isCleartextBlockedCustomUrl(rawUrl: String): Boolean {
+    val parsed = rawUrl.trim().toHttpUrlOrNull() ?: return false
+    if (parsed.scheme != "http") return false
+    return parsed.host.lowercase() !in CLEARTEXT_ALLOWED_HOSTS
+}
+
 @Composable
 fun ConnectionModeSelector(
     modifier: Modifier = Modifier,
@@ -112,6 +133,13 @@ fun ConnectionModeSelector(
     }
     var customError by remember { mutableStateOf<String?>(null) }
 
+    val customNormalizedPreview = remember(customInput) {
+        AcademicHttpClient.normalizeBaseUrlOrNull(customInput)
+    }
+    val cleartextWarning = remember(customNormalizedPreview) {
+        customNormalizedPreview != null && isCleartextBlockedCustomUrl(customNormalizedPreview)
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -127,6 +155,7 @@ fun ConnectionModeSelector(
                     showCustomInput = false
                     customError = null
                     app.httpClient.setBaseUrl("")
+                    app.portalRepository.clearCache()
                     coroutineScope.launch {
                         app.preferencesManager.setAcademicBaseUrl("")
                         onModeChanged("direct")
@@ -141,6 +170,7 @@ fun ConnectionModeSelector(
                     showCustomInput = false
                     customError = null
                     app.httpClient.setBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
+                    app.portalRepository.clearCache()
                     coroutineScope.launch {
                         app.preferencesManager.setAcademicBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
                         onModeChanged("atrust")
@@ -177,8 +207,9 @@ fun ConnectionModeSelector(
                         customError = null
                     },
                     label = { Text("自定义教务根地址") },
-                    placeholder = { Text("http://jwzx.hrbust.edu.cn/academic/") },
+                    placeholder = { Text("https://example.edu.cn/academic/") },
                     singleLine = true,
+                    isError = customError != null,
                     modifier = Modifier
                         .weight(1f)
                         .registerInputField(),
@@ -191,8 +222,13 @@ fun ConnectionModeSelector(
                             customError = "请输入有效的教务根地址"
                             return@Button
                         }
-                        val normalized = AcademicHttpClient.normalizeBaseUrl(trimmed)
+                        val normalized = AcademicHttpClient.normalizeBaseUrlOrNull(trimmed)
+                        if (normalized == null) {
+                            customError = "地址格式无效（仅支持不含账号密码的 http/https 地址）"
+                            return@Button
+                        }
                         app.httpClient.setBaseUrl(normalized)
+                        app.portalRepository.clearCache()
                         coroutineScope.launch {
                             app.preferencesManager.setAcademicBaseUrl(normalized)
                             onModeChanged(
@@ -215,6 +251,12 @@ fun ConnectionModeSelector(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
+            } else if (cleartextWarning) {
+                Text(
+                    text = "提示：Android 默认禁止非学校域名的明文 HTTP 连接，自定义域名请使用 https://。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
             }
         }
     }
@@ -235,10 +277,15 @@ fun ATrustConnectionCard(
     val status by atrustClient.statusFlow.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    var casUsername by remember(defaultUsername, status.username) {
+    var casUsername by remember(defaultUsername) {
         mutableStateOf(
             status.username.ifBlank { defaultUsername }
         )
+    }
+    LaunchedEffect(status.username) {
+        if (casUsername.isBlank() && status.username.isNotBlank()) {
+            casUsername = status.username
+        }
     }
     var casPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -746,7 +793,14 @@ fun ATrustWebLoginDialog(
     onConnected: () -> Unit
 ) {
     val app = remember { BetterHrbustApp.instance }
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val startDisconnectEpoch = remember { app.atrustClient.disconnectEpoch() }
+    val portalOrigin = remember { app.atrustClient.portalOrigin().trimEnd('/') }
+    val proxyHost = remember {
+        app.atrustClient.academicBaseUrl().toHttpUrlOrNull()?.host?.lowercase()
+            ?: ATrustClient.DEFAULT_WEBPROXY_HOST
+    }
     var progress by remember { mutableIntStateOf(0) }
     var syncing by remember { mutableStateOf(false) }
     var syncHint by remember { mutableStateOf<String?>(null) }
@@ -754,12 +808,15 @@ fun ATrustWebLoginDialog(
 
     fun trySyncAndVerify(auto: Boolean) {
         if (syncing) return
+        if (!app.httpClient.isUsingATrust() || app.atrustClient.disconnectEpoch() != startDisconnectEpoch) {
+            if (!auto) syncHint = "当前已退出校外 aTrust 模式或已断开连接"
+            return
+        }
         syncing = true
         if (!auto) syncHint = "正在校验 aTrust 会话…"
         coroutineScope.launch {
             try {
-                runCatching { CookieManager.getInstance().flush() }
-                captureATrustCookiesFromWebView()
+                captureATrustCookiesFromWebViewSuspend(expectedDisconnectEpoch = startDisconnectEpoch)
                 val checked = app.atrustClient.checkOnline()
                 if (checked.connected) {
                     onConnected()
@@ -778,9 +835,10 @@ fun ATrustWebLoginDialog(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching {
-                CookieManager.getInstance().flush()
-                captureATrustCookiesFromWebView()
+            val shouldCapture = app.httpClient.isUsingATrust() &&
+                app.atrustClient.disconnectEpoch() == startDisconnectEpoch
+            if (shouldCapture) {
+                captureATrustCookiesFromWebViewAsync(expectedDisconnectEpoch = startDisconnectEpoch)
             }
             webViewRef?.apply {
                 stopLoading()
@@ -854,29 +912,63 @@ fun ATrustWebLoginDialog(
                             loadWithOverviewMode = true
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         }
-                        pushATrustCookiesToWebView(this)
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
                             }
                         }
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val target = request?.url?.toString().orEmpty()
+                                if (target.isEmpty()) return false
+                                val uri = runCatching { Uri.parse(target) }.getOrNull()
+                                val scheme = uri?.scheme?.lowercase().orEmpty()
+                                val host = uri?.host?.lowercase().orEmpty()
+                                if ((scheme == "http" || scheme == "https") &&
+                                    (host == "hrbust.edu.cn" || host.endsWith(".hrbust.edu.cn"))
+                                ) {
+                                    return false
+                                }
+                                if (scheme == "http" || scheme == "https") {
+                                    ExternalLinks.open(context, target)
+                                }
+                                return true
+                            }
+
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 progress = 100
-                                runCatching { CookieManager.getInstance().flush() }
+                                if (!app.httpClient.isUsingATrust() ||
+                                    app.atrustClient.disconnectEpoch() != startDisconnectEpoch
+                                ) {
+                                    return
+                                }
                                 if (url != null && ATrustClient.isATrustBaseUrl(url)) {
-                                    val captured = captureATrustCookiesFromWebView()
                                     val isPortalDone = url.contains("/portal/", ignoreCase = true) &&
                                         !url.contains("login", ignoreCase = true)
-                                    val isProxy = url.contains(ATrustClient.DEFAULT_WEBPROXY_HOST, ignoreCase = true)
-                                    if (captured && (isPortalDone || isProxy)) {
-                                        trySyncAndVerify(auto = true)
+                                    val isProxy = url.toHttpUrlOrNull()?.host?.equals(proxyHost, ignoreCase = true) == true
+                                    captureATrustCookiesFromWebViewAsync(
+                                        expectedDisconnectEpoch = startDisconnectEpoch
+                                    ) { captured ->
+                                        if (captured && (isPortalDone || isProxy)) {
+                                            trySyncAndVerify(auto = true)
+                                        }
+                                    }
+                                } else {
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        runCatching { CookieManager.getInstance().flush() }
                                     }
                                 }
                             }
                         }
                         webViewRef = this
-                        loadUrl(app.atrustClient.portalOrigin() + "/")
+                        pushATrustCookiesToWebViewAsync(this) {
+                            if (webViewRef === this) {
+                                loadUrl("$portalOrigin/")
+                            }
+                        }
                     }
                 }
             )

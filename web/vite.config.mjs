@@ -90,24 +90,55 @@ const homepageProxy = {
   }
 }
 
+// 允许运行时切换的教务上游白名单（防止任意内网/外部目标 SSRF）
+const ALLOWED_ACADEMIC_ORIGINS = new Set([
+  OFFICIAL_ACADEMIC_ORIGIN,
+  'http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080',
+  academicOrigin
+])
+
+function parseAllowedAcademicOrigin(raw) {
+  const text = String(raw || '').trim()
+  if (!text) return null
+  try {
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`
+    const url = new URL(withScheme)
+    if (!['http:', 'https:'].includes(url.protocol)) return null
+    if (url.username || url.password) return null
+    if (!ALLOWED_ACADEMIC_ORIGINS.has(url.origin)) return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+const PROXY_PATH_RE = /^\/(?:academic|homepage)(?:\/|$|\?)/
+const HOMEPAGE_PATH_RE = /^\/homepage(?:\/|$|\?)/
+
 /**
  * 运行时上游中间件：网页版在设置页换教务地址（或启用校外 aTrust）后，前端会给
  * `/academic` 与 `/homepage` 请求带上 `x-betterhrbust-academic-base`，这里按请求转发：
  *   - `/__atrust/*` 以及指向 aTrust 泛域名的请求交给 atrustMiddleware（带独立 CookieJar 与续签）；
- *   - 其他自定义教务地址交给同源代理实例，Cookie 与 302 均收敛在本地，无需重启 dev server。
+ *   - 其他白名单内的教务地址交给同源代理实例，Cookie 与 302 均收敛在本地，无需重启 dev server。
  */
 function academicRuntimeProxy() {
   const atrust = createATrustMiddleware()
   const handle = (req, res, next) => {
     const raw = req.headers[ACADEMIC_BASE_HEADER]
     const url = req.url || ''
-    if (!raw || (!url.startsWith('/academic') && !url.startsWith('/homepage'))) {
+    if (!raw || !PROXY_PATH_RE.test(url)) {
       return next()
     }
-    const isHomepage = url.startsWith('/homepage')
+    const origin = parseAllowedAcademicOrigin(raw)
+    if (!origin) {
+      res.statusCode = 403
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.end(JSON.stringify({ error: '仅允许代理官方教务在线或哈理工 aTrust 网关地址' }))
+      return
+    }
+    const isHomepage = HOMEPAGE_PATH_RE.test(url)
     const proxy = isHomepage ? homepageProxyServer : academicProxyServer
     if (!proxy) return next()
-    const origin = resolveAcademicOrigin(raw)
     const authority = new URL(origin).host
     req.__academicAuthority = authority
     proxy.web(req, res, {

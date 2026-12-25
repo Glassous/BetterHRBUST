@@ -78,22 +78,39 @@ fun QuickLoginDialog(
     var rememberPassword by remember { mutableStateOf(false) }
     var captchaBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
+    var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var captchaGeneration by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    fun refreshCaptcha() {
-        if (isCaptchaLoading || isLoading) return
+    fun cancelInFlightCaptcha() {
+        captchaGeneration += 1
+        captchaJob?.cancel()
+        captchaJob = null
+        isCaptchaLoading = false
+    }
+
+    fun refreshCaptcha(cancelInFlight: Boolean = false) {
+        if (isLoading) return
+        if (cancelInFlight) {
+            cancelInFlightCaptcha()
+        } else if (isCaptchaLoading) {
+            return
+        }
         if (app.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
             captchaBitmap = null
             captcha = ""
             errorMessage = "请先连接校外 aTrust，再获取教务验证码"
             return
         }
+        val requestGen = ++captchaGeneration
         isCaptchaLoading = true
+        captchaBitmap = null
         captcha = ""
-        coroutineScope.launch {
+        captchaJob = coroutineScope.launch {
             try {
                 val bytes = authRepo.getCaptcha()
+                if (requestGen != captchaGeneration) return@launch
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 if (bitmap == null) {
                     errorMessage = "验证码图片无效，请点击重试"
@@ -104,11 +121,18 @@ fun QuickLoginDialog(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
-                errorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                if (requestGen == captchaGeneration) {
+                    errorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                }
             } catch (e: Exception) {
-                errorMessage = e.message ?: "获取验证码失败，请检查网络"
+                if (requestGen == captchaGeneration) {
+                    errorMessage = e.message ?: "获取验证码失败，请检查网络"
+                }
             } finally {
-                isCaptchaLoading = false
+                if (requestGen == captchaGeneration) {
+                    isCaptchaLoading = false
+                    captchaJob = null
+                }
             }
         }
     }
@@ -195,11 +219,12 @@ fun QuickLoginDialog(
             ConnectionModeSelector(
                 onModeChanged = { mode ->
                     errorMessage = null
+                    cancelInFlightCaptcha()
                     if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
                         captchaBitmap = null
                         captcha = ""
                     } else {
-                        refreshCaptcha()
+                        refreshCaptcha(cancelInFlight = true)
                     }
                 }
             )
@@ -209,7 +234,7 @@ fun QuickLoginDialog(
                     defaultUsername = username,
                     onConnected = {
                         errorMessage = null
-                        refreshCaptcha()
+                        refreshCaptcha(cancelInFlight = true)
                     }
                 )
             }

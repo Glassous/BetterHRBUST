@@ -24,6 +24,16 @@
       </div>
     </div>
 
+    <!-- 静态部署缺少 /__atrust 代理提示（切换前探测失败时不写入 localStorage） -->
+    <div
+      v-if="unsupportedNotice && !isATrust"
+      class="rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-warning-border)] bg-[var(--app-color-warning-container)] p-2.5 text-[12px] text-[var(--md-sys-color-on-surface)] leading-relaxed"
+    >
+      当前静态部署未启用 <code class="text-[11px]">/__atrust</code> 代理接口，已保持校园网直连模式。本地请使用
+      <code class="text-[11px]">npm run dev</code> / <code class="text-[11px]">npm run preview</code>，
+      或自托管部署服务端并设置 <code class="text-[11px]">ATRUST_PROXY_ENABLED=true</code>。
+    </div>
+
     <!-- 校外 aTrust 免客户端认证区 -->
     <div v-if="isATrust" class="pt-2.5 border-t border-[var(--app-color-outline-hairline)] space-y-3">
       <div class="flex items-center justify-between gap-2">
@@ -175,6 +185,8 @@ const emit = defineEmits(['connected', 'mode-changed']);
 const { isATrust, connectionMode, atrustBase, save, reset } = useAcademicBase();
 
 const statusLoaded = ref(false);
+const probing = ref(false);
+const unsupportedNotice = ref(false);
 const status = reactive({
   supported: false,
   connected: false,
@@ -239,28 +251,42 @@ watch(
 );
 
 async function loadStatus() {
-  if (isUserscript) return;
+  if (isUserscript) return false;
   try {
     const res = await getATrustStatus();
     Object.assign(status, res);
     if (res.username && !form.username) form.username = res.username;
+    return !!res.supported;
   } catch {
     status.supported = false;
+    return false;
   } finally {
     statusLoaded.value = true;
   }
 }
 
-function switchMode(mode) {
+async function switchMode(mode) {
   errorMsg.value = '';
   infoMsg.value = '';
   if (mode === 'direct') {
+    unsupportedNotice.value = false;
     reset();
     emit('mode-changed', 'direct');
   } else if (mode === 'atrust') {
-    save(atrustBase);
-    loadStatus();
-    emit('mode-changed', 'atrust');
+    if (probing.value) return;
+    probing.value = true;
+    try {
+      const supported = await loadStatus();
+      if (!supported) {
+        unsupportedNotice.value = true;
+        return;
+      }
+      unsupportedNotice.value = false;
+      save(atrustBase);
+      emit('mode-changed', 'atrust');
+    } finally {
+      probing.value = false;
+    }
   }
 }
 

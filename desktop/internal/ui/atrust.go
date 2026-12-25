@@ -11,11 +11,14 @@ import (
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
-// buildConnectionModeRow 渲染「校园网直连 / 校外 aTrust / 自定义地址」三态切换条。
-func buildConnectionModeRow(c *ui.Context, s *app.State, keyPrefix string) {
+// renderConnectionModeButtons 渲染「校园网直连 / 校外 aTrust / 自定义地址」三态切换按钮组。
+func renderConnectionModeButtons(c *ui.Context, s *app.State, keyPrefix string) {
 	mode := s.ConnectionMode()
-	if mode == config.ConnectionModeDirect && s.Login.ShowAdvanced && keyPrefix == "login" {
-		mode = config.ConnectionModeCustom
+	if mode != config.ConnectionModeCustom {
+		if (keyPrefix == "login" && mode == config.ConnectionModeDirect && s.Login.ShowAdvanced) ||
+			(keyPrefix == "settings" && s.Settings.ShowCustomBase) {
+			mode = config.ConnectionModeCustom
+		}
 	}
 	modes := []struct {
 		ID    string
@@ -26,21 +29,26 @@ func buildConnectionModeRow(c *ui.Context, s *app.State, keyPrefix string) {
 		{config.ConnectionModeATrust, "校外 aTrust", symbols.VpnKey.Draw},
 		{config.ConnectionModeCustom, "自定义地址", symbols.Tune.Draw},
 	}
-	ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		for _, item := range modes {
-			itemCopy := item
-			variant := md3e.ButtonOutlined
-			if mode == itemCopy.ID {
-				variant = md3e.ButtonTonal
-			}
-			if md3e.Button(c.Key(keyPrefix+"-mode-"+itemCopy.ID), itemCopy.Label, md3e.ButtonOptions{
-				Variant:     variant,
-				Size:        tokens.SizeXS,
-				LeadingIcon: itemCopy.Icon,
-			}).Clicked() {
-				s.SetConnectionMode(itemCopy.ID)
-			}
+	for _, item := range modes {
+		itemCopy := item
+		variant := md3e.ButtonOutlined
+		if mode == itemCopy.ID {
+			variant = md3e.ButtonTonal
 		}
+		if md3e.Button(c.Key(keyPrefix+"-mode-"+itemCopy.ID), itemCopy.Label, md3e.ButtonOptions{
+			Variant:     variant,
+			Size:        tokens.SizeXS,
+			LeadingIcon: itemCopy.Icon,
+		}).Clicked() {
+			s.SetConnectionMode(itemCopy.ID)
+		}
+	}
+}
+
+// buildConnectionModeRow 渲染「校园网直连 / 校外 aTrust / 自定义地址」三态切换条。
+func buildConnectionModeRow(c *ui.Context, s *app.State, keyPrefix string) {
+	ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		renderConnectionModeButtons(c, s, keyPrefix)
 	})
 }
 
@@ -277,6 +285,8 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 						s.ATrust.NeedMFA = false
 						s.ATrust.MFA = nil
 						s.ATrust.SMSCode = ""
+						s.ATrust.SMSSent = false
+						s.ATrust.SMSMessage = ""
 						s.ATrust.Error = ""
 					}
 				})

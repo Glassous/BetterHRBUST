@@ -130,14 +130,25 @@ func (s *Service) UsingATrust() bool {
 
 // PortalHTTPClient 返回挂载了 aTrust 网关 Cookie（不污染 academic-session.json）的门户请求客户端。
 func (s *Service) PortalHTTPClient() *http.Client {
-	if s != nil && s.atrust != nil {
-		s.atrust.Refresh()
+	var gw *atrust.Session
+	if s != nil {
+		gw = s.atrust
 	}
+	var jar http.CookieJar
+	if gw != nil {
+		gw.Refresh()
+		jar = gw
+	}
+	portalHost := gatewayPortalHost(gw)
 	return &http.Client{
 		Timeout: 15 * time.Second,
-		Jar:     s.atrust,
+		Jar:     jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if atrust.IsPortalLoginURL(req.URL.String()) {
+			if atrust.IsPortalLoginURLForHost(req.URL.String(), portalHost) {
+				return http.ErrUseLastResponse
+			}
+			if len(via) > 0 && via[0].Method == http.MethodPost &&
+				atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
 				return http.ErrUseLastResponse
 			}
 			if len(via) >= 10 {

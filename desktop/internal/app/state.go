@@ -191,6 +191,7 @@ type PortalUIState struct {
 // SettingsDraft 持有设置页可编辑表单草稿。
 type SettingsDraft struct {
 	AcademicBaseURL string
+	ShowCustomBase  bool
 	AIEnabled       bool
 	AIConsent       bool
 	AIBaseURL       string

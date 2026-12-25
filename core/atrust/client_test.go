@@ -421,3 +421,447 @@ func TestClientNonSMSMFAFallsBackToBrowser(t *testing.T) {
 		t.Fatalf("expected StatusFallbackBrowser, got %+v", out)
 	}
 }
+
+func TestEncryptCASPasswordRejectsEmptySalt(t *testing.T) {
+	for _, salt := range []string{"", "   ", "\t\n"} {
+		if _, err := EncryptCASPassword("secret", salt); err == nil {
+			t.Fatalf("expected error for empty salt %q", salt)
+		}
+	}
+}
+
+func TestIsATrustHostHandlesIPv6(t *testing.T) {
+	cases := map[string]bool{
+		"atrust.hrbust.edu.cn":                         true,
+		"atrust.hrbust.edu.cn:443":                     true,
+		".atrust.hrbust.edu.cn":                        true,
+		"jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn":      true,
+		"jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080": true,
+		"evil-atrust.hrbust.edu.cn":                    false,
+		"[::1]:8080":                                   false,
+		"::1":                                          false,
+		"[::1]":                                        false,
+		"":                                             false,
+	}
+	for host, want := range cases {
+		if got := IsATrustHost(host); got != want {
+			t.Fatalf("IsATrustHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+func TestParseCASLoginPageRequiresSalt(t *testing.T) {
+	_, err := parseCASLoginPage(`<form id="pwdFromId"><input name="execution" value="e1s1"></form>`, "https://svc", "https://cas/login")
+	if err == nil {
+		t.Fatal("expected error when pwdEncryptSalt is missing")
+	}
+}
+
+func TestEnsureWebProxyTokenErrorsAndRequiresToken(t *testing.T) {
+	ctx := context.Background()
+
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusOK} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte("<html><body>ok</body></html>"))
+		}))
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		// 仅持有门户 sid/sid.sig，缺少 sdp_user_token
+		portalURL, _ := url.Parse(srv.URL)
+		sess.SetCookies(portalURL, []*http.Cookie{
+			{Name: "sid", Value: "s1", Path: "/"},
+			{Name: "sid.sig", Value: "g1", Path: "/"},
+		})
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: srv.URL,
+			CASOrigin:    srv.URL,
+			AcademicBase: srv.URL + "/academic/",
+		})
+		err := cli.EnsureWebProxyToken(ctx)
+		srv.Close()
+
+		if status == http.StatusInternalServerError {
+			if err == nil || errors.Is(err, ErrVPNExpired) {
+				t.Fatalf("HTTP 500 should return non-ErrVPNExpired error, got %v", err)
+			}
+		} else {
+			if !errors.Is(err, ErrVPNExpired) {
+				t.Fatalf("HTTP %d without sdp_user_token should return ErrVPNExpired, got %v", status, err)
+			}
+		}
+	}
+}
+
+func TestCompleteATrustCallbackHardening(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("isOnline false with empty nextService returns fallback", func(t *testing.T) {
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/passport/v1/auth/cas":
+				http.SetCookie(w, &http.Cookie{Name: "sid", Value: "s1", Path: "/"})
+				http.SetCookie(w, &http.Cookie{Name: "sid.sig", Value: "g1", Path: "/"})
+				http.Redirect(w, r, "/portal/shortcut.html?nextService=auth/authCheck", http.StatusFound)
+			case "/passport/v1/public/authConfig":
+				_, _ = w.Write([]byte(`{"code":0,"data":{"csrfToken":"c1"}}`))
+			case "/passport/v1/auth/authCheck":
+				_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":"","onlineInfo":{"isOnline":false}}}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer portalSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: portalSrv.URL,
+			CASOrigin:    portalSrv.URL,
+			AcademicBase: portalSrv.URL + "/academic/",
+		})
+		out, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas?ticket=ST-1", "20240001")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if out.Status != StatusFallbackBrowser {
+			t.Fatalf("expected StatusFallbackBrowser when isOnline=false, got %+v", out)
+		}
+	})
+
+	t.Run("non-JSON authConfig fails closed", func(t *testing.T) {
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/passport/v1/auth/cas":
+				w.WriteHeader(http.StatusOK)
+			case "/passport/v1/public/authConfig":
+				_, _ = w.Write([]byte("<html>not json</html>"))
+			}
+		}))
+		defer portalSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: portalSrv.URL,
+			CASOrigin:    portalSrv.URL,
+			AcademicBase: portalSrv.URL + "/academic/",
+		})
+		if _, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas", "20240001"); err == nil {
+			t.Fatal("expected error on non-JSON authConfig")
+		}
+	})
+
+	t.Run("non-JSON reportEnv fails closed", func(t *testing.T) {
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/passport/v1/auth/cas":
+				scData := url.QueryEscape(`{"ticket":"env-tkt"}`)
+				http.Redirect(w, r, "/portal/shortcut.html?data="+scData+"&nextService=auth/authCheck", http.StatusFound)
+			case "/passport/v1/public/authConfig":
+				_, _ = w.Write([]byte(`{"code":0,"data":{"csrfToken":"c1"}}`))
+			case "/controller/v1/public/reportEnv":
+				_, _ = w.Write([]byte("<html>not json</html>"))
+			}
+		}))
+		defer portalSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: portalSrv.URL,
+			CASOrigin:    portalSrv.URL,
+			AcademicBase: portalSrv.URL + "/academic/",
+		})
+		if _, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas", "20240001"); err == nil {
+			t.Fatal("expected error on non-JSON reportEnv")
+		}
+	})
+
+	t.Run("callback redirect to portal login returns ErrVPNExpired", func(t *testing.T) {
+		portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/portal/shortcut.html?dest=login", http.StatusFound)
+		}))
+		defer portalSrv.Close()
+
+		sess := OpenSession(t.TempDir(), nil)
+		sess.SetHosts("127.0.0.1", "127.0.0.1")
+		cli := NewClientWithConfig(sess, ClientConfig{
+			PortalOrigin: portalSrv.URL,
+			CASOrigin:    portalSrv.URL,
+			AcademicBase: portalSrv.URL + "/academic/",
+		})
+		if _, err := cli.completeATrustCallback(ctx, portalSrv.URL+"/passport/v1/auth/cas", "20240001"); !errors.Is(err, ErrVPNExpired) {
+			t.Fatalf("expected ErrVPNExpired, got %v", err)
+		}
+	})
+}
+
+func TestSessionReloadCorruptedJSONClearsState(t *testing.T) {
+	dir := t.TempDir()
+	sess := OpenSession(dir, nil)
+	portalURL, _ := url.Parse("https://atrust.hrbust.edu.cn/")
+	sess.SetCookies(portalURL, []*http.Cookie{
+		{Name: "sid", Value: "s1", Path: "/", Secure: true},
+		{Name: "sid.sig", Value: "g1", Path: "/", Secure: true},
+	})
+	sess.SetUsername("20240001")
+	if err := sess.Save("test"); err != nil {
+		t.Fatal(err)
+	}
+	if !sess.HasPortalSession() {
+		t.Fatal("expected portal session before corruption")
+	}
+
+	// 写入损坏 JSON 并推进 mtime，触发 reload
+	path := filepath.Join(dir, SessionFileName)
+	if err := os.WriteFile(path, []byte("{corrupted"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(2 * time.Second)
+	_ = os.Chtimes(path, future, future)
+
+	sess.Refresh()
+	if sess.HasPortalSession() || sess.Username() != "" || sess.Status().Source != "" {
+		t.Fatalf("expected corrupted reload to clear session state, got %+v", sess.Status())
+	}
+	if sess.Status().LoadError == "" {
+		t.Fatal("expected LoadError to be populated")
+	}
+}
+
+func TestSessionImportCookiesFilteringAndUsernamePersist(t *testing.T) {
+	dir := t.TempDir()
+	sess := OpenSession(dir, nil)
+	err := sess.ImportCookies([]StoredCookie{
+		{Name: "JSESSIONID", Value: "acad-1", Domain: DefaultAcademicHost, Path: "/academic"},
+		{Name: "biz_cookie", Value: "biz-1", Domain: DefaultAcademicHost, Path: "/"},
+		{Name: "sid", Value: "spoofed-sid", Domain: DefaultAcademicHost, HostOnly: false, Path: "/", Secure: false},
+		{Name: "sid", Value: "sid-1", Domain: DefaultPortalHost, HostOnly: false, Path: "/", Secure: false},
+		{Name: "sid.sig", Value: "sig-1", Domain: DefaultPanDomain, HostOnly: false, Path: "/", Secure: false},
+		{Name: "sdp_user_token", Value: "tok-1", Domain: DefaultAcademicHost, HostOnly: true, Path: "/", Secure: true},
+	}, "20240009", "webview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cks := sess.ExportCookies()
+	byName := map[string]StoredCookie{}
+	for _, ck := range cks {
+		byName[ck.Name] = ck
+	}
+	if _, ok := byName["JSESSIONID"]; ok {
+		t.Fatal("JSESSIONID should be filtered out")
+	}
+	if _, ok := byName["biz_cookie"]; ok {
+		t.Fatal("subsite business cookie should be filtered out")
+	}
+	sid := byName["sid"]
+	if sid.Value != "sid-1" || sid.Domain != DefaultPortalHost || !sid.Secure || !sid.HostOnly {
+		t.Fatalf("sid should come only from portalHost with Secure=true HostOnly=true, got %+v", sid)
+	}
+	tok := byName["sdp_user_token"]
+	if tok.Domain != DefaultPanDomain || tok.Secure || tok.HostOnly {
+		t.Fatalf("sdp_user_token should be wildcard panDomain non-secure, got %+v", tok)
+	}
+
+	// imported == 0 且仅变更 username 时也应落盘
+	if err := sess.ImportCookies(nil, "20240010", "webview"); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := OpenSession(dir, nil)
+	if reloaded.Username() != "20240010" {
+		t.Fatalf("expected persisted username 20240010, got %q", reloaded.Username())
+	}
+}
+
+func TestMemoryJarDomainAndHostOnlyIsolation(t *testing.T) {
+	jar := newMemoryJar()
+	casURL, _ := url.Parse("https://auth.hrbust.edu.cn/authserver/login")
+	subURL, _ := url.Parse("https://sub.auth.hrbust.edu.cn/")
+	otherURL, _ := url.Parse("https://evil.example.com/")
+
+	jar.SetCookies(casURL, []*http.Cookie{
+		{Name: "hostonly", Value: "1", Path: "/"},
+		{Name: "parent", Value: "2", Domain: ".auth.hrbust.edu.cn", Path: "/"},
+		{Name: "spoof", Value: "3", Domain: "evil.example.com", Path: "/"},
+	})
+
+	if got := jar.Cookies(otherURL); len(got) != 0 {
+		t.Fatalf("cross-domain cookie should be rejected, got %+v", got)
+	}
+	subCks := jar.Cookies(subURL)
+	if len(subCks) != 1 || subCks[0].Name != "parent" {
+		t.Fatalf("subdomain should only receive non-HostOnly parent cookie, got %+v", subCks)
+	}
+	casCks := jar.Cookies(casURL)
+	if len(casCks) != 2 {
+		t.Fatalf("origin host should receive both HostOnly and parent cookies, got %+v", casCks)
+	}
+}
+
+func TestLogoutRefreshesSessionAndUsesHeaderCSRF(t *testing.T) {
+	var sawCSRF atomic.Value
+	portalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/passport/v1/public/authConfig":
+			w.Header().Set("x-csrf-token", "hdr-csrf-42")
+			_, _ = w.Write([]byte(`{"code":0,"data":{}}`))
+		case "/passport/v1/auth/logout":
+			sawCSRF.Store(r.Header.Get("x-csrf-token"))
+			_, _ = w.Write([]byte(`{"code":0}`))
+		}
+	}))
+	defer portalSrv.Close()
+
+	dir := t.TempDir()
+	// 另一进程写入会话文件，当前 client.session 启动时尚为空
+	staleSess := OpenSession(dir, nil)
+	staleSess.SetHosts("127.0.0.1", "127.0.0.1")
+
+	writerSess := OpenSession(dir, nil)
+	writerSess.SetHosts("127.0.0.1", "127.0.0.1")
+	u, _ := url.Parse(portalSrv.URL)
+	writerSess.SetCookies(u, []*http.Cookie{
+		{Name: "sid", Value: "sid-disk", Path: "/"},
+		{Name: "sid.sig", Value: "sig-disk", Path: "/"},
+	})
+	if err := writerSess.Save("other"); err != nil {
+		t.Fatal(err)
+	}
+
+	cli := NewClientWithConfig(staleSess, ClientConfig{
+		PortalOrigin: portalSrv.URL,
+		CASOrigin:    portalSrv.URL,
+		AcademicBase: portalSrv.URL + "/academic/",
+	})
+	if err := cli.Logout(context.Background()); err != nil {
+		t.Fatalf("Logout failed: %v", err)
+	}
+	if got, _ := sawCSRF.Load().(string); got != "hdr-csrf-42" {
+		t.Fatalf("expected Logout to refresh session and send header CSRF, got %q", got)
+	}
+}
+
+func TestSubmitPasswordReusesCheckNeedCaptcha(t *testing.T) {
+	var captchaHits atomic.Int32
+	casSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/authserver/login":
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`<form id="pwdFromId"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e1"></form>`))
+				return
+			}
+			// 返回无“验证码”字样的错误页，触发 CheckNeedCaptcha
+			_, _ = w.Write([]byte(`<span id="showErrorTip">用户名或密码错误</span><form id="pwdFromId"><input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="e2"></form>`))
+		case "/authserver/checkNeedCaptcha.htl":
+			_, _ = w.Write([]byte(`{"isNeed":true}`))
+		case "/authserver/getCaptcha.htl":
+			captchaHits.Add(1)
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte{0xFF, 0xD8, 0xFF, 0xE0})
+		}
+	}))
+	defer casSrv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: casSrv.URL,
+		CASOrigin:    casSrv.URL,
+		AcademicBase: casSrv.URL + "/academic/",
+	})
+	ch, err := cli.BeginLogin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cli.SubmitPassword(context.Background(), ch, "20240001", "wrong", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != StatusNeedCaptcha || len(out.CaptchaImage) == 0 {
+		t.Fatalf("expected StatusNeedCaptcha with image, got %+v", out)
+	}
+	if got := captchaHits.Load(); got != 1 {
+		t.Fatalf("expected getCaptcha.htl to be fetched exactly once, got %d", got)
+	}
+}
+
+func TestSubmitSMSCodeStrictCodeMatching(t *testing.T) {
+	casSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/authserver/reAuthCheck/reAuthSubmit.do" {
+			_, _ = w.Write([]byte(`{"code":"unsuccessful_check","msg":"校验未通过"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer casSrv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: casSrv.URL,
+		CASOrigin:    casSrv.URL,
+		AcademicBase: casSrv.URL + "/academic/",
+	})
+	_, err := cli.SubmitSMSCode(context.Background(), &MFAChallenge{Username: "u", ReAuthType: "3", SupportedSMS: true}, "123456", true)
+	if err == nil {
+		t.Fatal("expected code='unsuccessful_check' to be rejected")
+	}
+}
+
+func TestFollowCASRedirectRejectsSubdomainAndDowngrade(t *testing.T) {
+	sess := OpenSession(t.TempDir(), nil)
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: "https://atrust.hrbust.edu.cn",
+		CASOrigin:    "https://auth.hrbust.edu.cn",
+		AcademicBase: DefaultAcademicBaseURL,
+	})
+	for _, target := range []string{
+		"http://atrust.hrbust.edu.cn/passport/v1/auth/cas?ticket=ST-1",
+		"https://evil.atrust.hrbust.edu.cn/passport/v1/auth/cas?ticket=ST-1",
+		"http://auth.hrbust.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+	} {
+		out, err := cli.followCASRedirect(context.Background(), "https://auth.hrbust.edu.cn/authserver/login", target, "svc", "u")
+		if err != nil {
+			t.Fatalf("unexpected error for %s: %v", target, err)
+		}
+		if out.Status != StatusFallbackBrowser {
+			t.Fatalf("expected StatusFallbackBrowser for disallowed redirect %s, got %+v", target, out)
+		}
+	}
+}
+
+func TestCheckOnlineRequiresCodeZeroAndStatusReflectsConfiguredEndpoints(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"code":401,"data":{"isLogin":true}}`))
+	}))
+	defer srv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	sess.SetHosts("127.0.0.1", "127.0.0.1")
+	u, _ := url.Parse(srv.URL)
+	sess.SetCookies(u, []*http.Cookie{
+		{Name: "sid", Value: "s1", Path: "/"},
+		{Name: "sid.sig", Value: "g1", Path: "/"},
+	})
+	customAcad := srv.URL + "/academic/"
+	_ = NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: srv.URL,
+		CASOrigin:    srv.URL,
+		AcademicBase: customAcad,
+	})
+	st := sess.Status()
+	if st.GatewayBaseURL != srv.URL || st.AcademicBaseURL != customAcad {
+		t.Fatalf("expected configured origins in Status(), got %+v", st)
+	}
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: srv.URL,
+		CASOrigin:    srv.URL,
+		AcademicBase: customAcad,
+	})
+	info, err := cli.CheckOnline(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.IsOnline {
+		t.Fatalf("expected IsOnline=false when code != 0, got %+v", info)
+	}
+}

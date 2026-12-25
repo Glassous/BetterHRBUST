@@ -263,7 +263,7 @@ func (v *CookieVault) DeleteAcademic(academicHost string) bool {
 	return changed
 }
 
-// ReplaceATrust 同步 core/atrust 网关 Cookie（atrust.hrbust.edu.cn 与 .atrust.hrbust.edu.cn）进保险库。
+// ReplaceATrust 同步 core/atrust 网关 Cookie（atrust.hrbust.edu.cn 与泛域名子域）进保险库。
 func (v *CookieVault) ReplaceATrust(list []atrust.StoredCookie) bool {
 	if v == nil {
 		return false
@@ -275,6 +275,9 @@ func (v *CookieVault) ReplaceATrust(list []atrust.StoredCookie) bool {
 	changed := v.deleteATrustLocked()
 	for _, ck := range list {
 		if ck.Name == "" || ck.Value == "" || ck.Domain == "" {
+			continue
+		}
+		if !atrust.IsATrustHost(ck.Domain) {
 			continue
 		}
 		dom := strings.ToLower(strings.TrimSpace(ck.Domain))
@@ -305,7 +308,23 @@ func (v *CookieVault) ReplaceATrust(list []atrust.StoredCookie) bool {
 	return changed
 }
 
-// DeleteATrust 清理保险库中的 aTrust 网关 Cookie（保留业务站点 Cookie）。
+// SnapshotATrust 返回当前保险库中所有归属 aTrust 域名的 Cookie 键快照（用于清理 WebView）。
+func (v *CookieVault) SnapshotATrust() []StoredCookie {
+	if v == nil {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []StoredCookie
+	for _, ck := range v.cookies {
+		if atrust.IsATrustHost(ck.Domain) {
+			out = append(out, ck)
+		}
+	}
+	return out
+}
+
+// DeleteATrust 清理保险库中的 aTrust 网关 Cookie（保留非 aTrust 业务站点 Cookie）。
 func (v *CookieVault) DeleteATrust() bool {
 	if v == nil {
 		return false
@@ -318,8 +337,7 @@ func (v *CookieVault) DeleteATrust() bool {
 func (v *CookieVault) deleteATrustLocked() bool {
 	changed := false
 	for k := range v.cookies {
-		host := normalizeCookieHost(k.Domain)
-		if host == atrust.DefaultPortalHost || strings.EqualFold(k.Name, "sdp_user_token") {
+		if atrust.IsATrustHost(k.Domain) {
 			delete(v.cookies, k)
 			changed = true
 		}

@@ -279,7 +279,8 @@ function fetchThroughProxy(url, { method, headers, body, referrer }) {
     credentials: 'include',
     cache: 'no-store',
     ...(referrer ? { referrer } : {}),
-    redirect: 'follow'
+    redirect: 'follow',
+    signal: AbortSignal.timeout(30000)
   }).then(async (response) => {
     const result = await readResponse(response);
     if (result.vpnExpired) {

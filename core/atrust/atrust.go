@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -60,16 +61,29 @@ const (
 // ErrVPNExpired 表示 aTrust 网关会话已失效或尚未连接，与教务系统自身会话失效区分。
 var ErrVPNExpired = errors.New("校园 VPN（aTrust）未连接或会话已过期，请先重新连接 aTrust")
 
+func stripHostPort(raw string) string {
+	h := strings.ToLower(strings.TrimSpace(raw))
+	if h == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		h = host
+	} else if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	} else if strings.Count(h, ":") == 1 {
+		if idx := strings.IndexByte(h, ':'); idx >= 0 {
+			h = h[:idx]
+		}
+	}
+	return strings.TrimPrefix(h, ".")
+}
+
 // IsATrustHost 判断主机名是否属于哈理工 aTrust 门户或其 WebProxy 泛域名。
 func IsATrustHost(host string) bool {
-	h := strings.ToLower(strings.TrimSpace(host))
+	h := stripHostPort(host)
 	if h == "" {
 		return false
 	}
-	if idx := strings.IndexByte(h, ':'); idx >= 0 {
-		h = h[:idx]
-	}
-	h = strings.TrimPrefix(h, ".")
 	return h == DefaultPanDomain || strings.HasSuffix(h, "."+DefaultPanDomain)
 }
 
@@ -82,23 +96,41 @@ func IsATrustAcademicURL(raw string) bool {
 	return strings.EqualFold(u.Hostname(), DefaultAcademicHost)
 }
 
-// IsVerifyURL 判断 URL 是否是 aTrust WebProxy 的票据校验/续签跳转地址。
+// IsVerifyURL 判断 URL 是否是默认 aTrust 门户的票据校验/续签跳转地址。
 func IsVerifyURL(raw string) bool {
+	return IsVerifyURLForHost(raw, DefaultPortalHost)
+}
+
+// IsVerifyURLForHost 判断 URL 是否是指定门户主机的票据校验/续签跳转地址。
+func IsVerifyURLForHost(raw, portalHost string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return false
 	}
-	return strings.EqualFold(u.Hostname(), DefaultPortalHost) &&
+	target := stripHostPort(portalHost)
+	if target == "" {
+		target = DefaultPortalHost
+	}
+	return strings.EqualFold(stripHostPort(u.Hostname()), target) &&
 		strings.HasPrefix(strings.ToLower(u.Path), "/controller/v1/public/verify")
 }
 
-// IsPortalLoginURL 判断 URL 是否落到了 aTrust 门户登录引导页（说明 sid 已失效）。
+// IsPortalLoginURL 判断 URL 是否落到了默认 aTrust 门户登录引导页（说明 sid 已失效）。
 func IsPortalLoginURL(raw string) bool {
+	return IsPortalLoginURLForHost(raw, DefaultPortalHost)
+}
+
+// IsPortalLoginURLForHost 判断 URL 是否落到了指定门户主机的登录引导页（说明 sid 已失效）。
+func IsPortalLoginURLForHost(raw, portalHost string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return false
 	}
-	if !strings.EqualFold(u.Hostname(), DefaultPortalHost) {
+	target := stripHostPort(portalHost)
+	if target == "" {
+		target = DefaultPortalHost
+	}
+	if !strings.EqualFold(stripHostPort(u.Hostname()), target) {
 		return false
 	}
 	path := strings.ToLower(u.Path)
@@ -135,7 +167,7 @@ func LooksLikePortalShell(html string) bool {
 func EncryptCASPassword(password, salt string) (string, error) {
 	trimmedSalt := strings.TrimSpace(salt)
 	if trimmedSalt == "" {
-		return password, nil
+		return "", errors.New("统一身份认证加密盐为空，已拒绝明文提交密码")
 	}
 	key := []byte(trimmedSalt)
 	if l := len(key); l != 16 && l != 24 && l != 32 {

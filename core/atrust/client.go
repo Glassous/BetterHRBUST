@@ -101,9 +101,12 @@ type ClientConfig struct {
 type Client struct {
 	session         *Session
 	portalOrigin    string
+	portalScheme    string
 	portalHost      string
 	portalAuthority string
 	casOrigin       string
+	casScheme       string
+	casAuthority    string
 	academicBase    string
 	academicHost    string
 	casDomain       string
@@ -152,18 +155,27 @@ func NewClientWithConfig(session *Session, cfg ClientConfig) *Client {
 		timeout = RequestTimeout
 	}
 
+	portalScheme := schemeFromRawURL(portalOrigin)
 	portalHost := hostFromRawURL(portalOrigin)
 	portalAuthority := authorityFromRawURL(portalOrigin)
+	casScheme := schemeFromRawURL(casOrigin)
+	casAuthority := authorityFromRawURL(casOrigin)
 	academicHost := hostFromRawURL(academicBase)
+	if strings.TrimSpace(cfg.PortalOrigin) != "" || strings.TrimSpace(cfg.AcademicBase) != "" {
+		session.SetEndpoints(portalOrigin, academicBase)
+	}
 	casJar := newMemoryJar()
 	jar := &compositeJar{gateway: session, ephemeral: casJar}
 
 	return &Client{
 		session:         session,
 		portalOrigin:    portalOrigin,
+		portalScheme:    portalScheme,
 		portalHost:      portalHost,
 		portalAuthority: portalAuthority,
 		casOrigin:       casOrigin,
+		casScheme:       casScheme,
+		casAuthority:    casAuthority,
 		academicBase:    academicBase,
 		academicHost:    academicHost,
 		casDomain:       casDomain,
@@ -209,16 +221,23 @@ func (c *Client) isPortalURL(u *url.URL) bool {
 	if u == nil {
 		return false
 	}
-	if strings.EqualFold(u.Hostname(), DefaultPortalHost) {
-		return true
+	scheme := strings.ToLower(u.Scheme)
+	auth := effectiveAuthority(u)
+	if c.portalAuthority != "" && c.portalScheme != "" {
+		return scheme == c.portalScheme && strings.EqualFold(auth, c.portalAuthority)
 	}
-	return c.portalAuthority != "" && strings.EqualFold(effectiveAuthority(u), c.portalAuthority)
+	return scheme == "https" && strings.EqualFold(auth, DefaultPortalHost+":443")
+}
+
+func (c *Client) isCASURL(u *url.URL) bool {
+	if u == nil || c.casAuthority == "" || c.casScheme == "" {
+		return false
+	}
+	return strings.ToLower(u.Scheme) == c.casScheme &&
+		strings.EqualFold(effectiveAuthority(u), c.casAuthority)
 }
 
 func (c *Client) isPortalLoginRedirect(raw string) bool {
-	if IsPortalLoginURL(raw) {
-		return true
-	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !c.isPortalURL(u) {
 		return false
@@ -237,9 +256,6 @@ func (c *Client) isPortalLoginRedirect(raw string) bool {
 }
 
 func (c *Client) isVerifyRedirect(raw string) bool {
-	if IsVerifyURL(raw) {
-		return true
-	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !c.isPortalURL(u) {
 		return false
@@ -396,24 +412,33 @@ func (c *Client) SubmitPassword(
 	errTip := extractCASErrorTip(htmlText)
 
 	// 判断是否需要图片验证码
-	needCaptcha := strings.Contains(errTip, "验证码")
-	if !needCaptcha {
-		if need, _, _, checkErr := c.CheckNeedCaptcha(ctx, user); checkErr == nil && need {
-			needCaptcha = true
-		}
+	var (
+		needCaptcha bool
+		capImg      []byte
+		capCT       string
+		capErr      error
+	)
+	if strings.Contains(errTip, "验证码") {
+		needCaptcha = true
+		capImg, capCT, capErr = c.FetchCaptcha(ctx)
+	} else if need, img, ct, checkErr := c.CheckNeedCaptcha(ctx, user); need {
+		needCaptcha = true
+		capImg, capCT, capErr = img, ct, checkErr
 	}
 	if needCaptcha {
-		img, ct, _ := c.FetchCaptcha(ctx)
 		msg := errTip
 		if msg == "" {
 			msg = "统一身份认证需要输入图片验证码"
+		}
+		if capErr != nil && len(capImg) == 0 {
+			msg = msg + "（获取验证码图片失败：" + capErr.Error() + "）"
 		}
 		return &LoginOutcome{
 			Status:             StatusNeedCaptcha,
 			Message:            msg,
 			Challenge:          refreshed,
-			CaptchaImage:       img,
-			CaptchaContentType: ct,
+			CaptchaImage:       capImg,
+			CaptchaContentType: capCT,
 		}, nil
 	}
 
@@ -443,27 +468,28 @@ func (c *Client) followCASRedirect(
 			return nil, fmt.Errorf("解析认证跳转地址失败：%w", err)
 		}
 		lowerPath := strings.ToLower(parsed.Path)
+		isPortal := c.isPortalURL(parsed)
+		isCAS := c.isCASURL(parsed)
 
-		// 命中统一身份认证二次认证页面（reAuthCheck）
-		if strings.Contains(lowerPath, "/reauthcheck/") {
-			return c.loadMFAChallenge(ctx, resolved, serviceURL, username)
-		}
-		// 命中 aTrust CAS 回调（携带 ticket=ST-...）
-		if c.isPortalURL(parsed) && strings.HasPrefix(lowerPath, "/passport/v1/auth/cas") {
-			return c.completeATrustCallback(ctx, resolved, username)
-		}
-		// 安全约束：仅允许在 CAS 与 aTrust 门户域名之间跟进中间跳转，拒绝外域重定向
-		casAuth := authorityFromRawURL(c.casOrigin)
-		if !c.isPortalURL(parsed) &&
-			!strings.EqualFold(effectiveAuthority(parsed), casAuth) &&
-			!IsATrustHost(parsed.Hostname()) {
+		// 安全约束：仅允许在 CAS 与 aTrust 门户精确 origin（scheme+host+port）之间跟进跳转，
+		// 拒绝 HTTP 降级、外域及任意泛域名子站重定向。
+		if !isPortal && !isCAS {
 			return &LoginOutcome{
 				Status:    StatusFallbackBrowser,
-				Message:   fmt.Sprintf("统一身份认证跳转至非预期域名（%s），请改用内置浏览器完成登录", parsed.Hostname()),
+				Message:   fmt.Sprintf("统一身份认证跳转至非预期地址（%s），请改用内置浏览器完成登录", parsed.Hostname()),
 				PortalURL: c.portalOrigin,
 			}, nil
 		}
-		// 否则继续跟进同源 CAS 中间跳转
+
+		// 命中统一身份认证二次认证页面（reAuthCheck）
+		if isCAS && strings.Contains(lowerPath, "/reauthcheck/") {
+			return c.loadMFAChallenge(ctx, resolved, serviceURL, username)
+		}
+		// 命中 aTrust CAS 回调（携带 ticket=ST-...）
+		if isPortal && strings.HasPrefix(lowerPath, "/passport/v1/auth/cas") {
+			return c.completeATrustCallback(ctx, resolved, username)
+		}
+		// 否则继续跟进同源 CAS / 门户中间跳转
 		resp, _, err := c.doRaw(ctx, http.MethodGet, resolved, nil, map[string]string{
 			"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		})
@@ -633,8 +659,8 @@ func (c *Client) SubmitSMSCode(
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("解析短信验证响应失败：%w", err)
 	}
-	if !strings.EqualFold(strings.TrimSpace(payload.Code), "reAuth_success") &&
-		!strings.Contains(strings.ToLower(payload.Code), "success") {
+	codeVal := strings.ToLower(strings.TrimSpace(payload.Code))
+	if codeVal != "reauth_success" && codeVal != "0" && codeVal != "success" && codeVal != "ok" {
 		msg := strings.TrimSpace(payload.Msg)
 		if msg == "" {
 			msg = "短信验证码错误或已过期"
@@ -674,6 +700,9 @@ func (c *Client) completeATrustCallback(
 	var envTicket string
 	if loc := strings.TrimSpace(cbResp.Header.Get("Location")); loc != "" {
 		if resolved, err := resolveLocation(callbackURL, loc); err == nil {
+			if c.isPortalLoginRedirect(resolved) {
+				return nil, ErrVPNExpired
+			}
 			if u, err := url.Parse(resolved); err == nil {
 				if rawData := strings.TrimSpace(u.Query().Get("data")); rawData != "" {
 					var scData struct {
@@ -710,7 +739,12 @@ func (c *Client) completeATrustCallback(
 			CSRFToken string `json:"csrfToken"`
 		} `json:"data"`
 	}
-	_ = json.Unmarshal(cfgBody, &cfgPayload)
+	if err := json.Unmarshal(cfgBody, &cfgPayload); err != nil {
+		return nil, fmt.Errorf("解析 aTrust 会话配置响应失败：%w", err)
+	}
+	if cfgPayload.Code != 0 {
+		return nil, fmt.Errorf("读取 aTrust 会话配置失败（%d）", cfgPayload.Code)
+	}
 	csrfToken := strings.TrimSpace(cfgPayload.Data.CSRFToken)
 	if csrfToken == "" {
 		csrfToken = strings.TrimSpace(cfgResp.Header.Get("x-csrf-token"))
@@ -751,7 +785,10 @@ func (c *Client) completeATrustCallback(
 			Code    int    `json:"code"`
 			Message string `json:"message"`
 		}
-		if err := json.Unmarshal(repRaw, &repPayload); err == nil && repPayload.Code != 0 {
+		if err := json.Unmarshal(repRaw, &repPayload); err != nil {
+			return nil, fmt.Errorf("解析 aTrust 环境上报响应失败：%w", err)
+		}
+		if repPayload.Code != 0 {
 			return nil, fmt.Errorf("上报 aTrust 环境被拒绝（%d）：%s", repPayload.Code, repPayload.Message)
 		}
 	}
@@ -790,10 +827,18 @@ func (c *Client) completeATrustCallback(
 	if chkPayload.Code != 0 {
 		return nil, fmt.Errorf("aTrust 认证确认失败（%d）：%s", chkPayload.Code, nonEmptyStr(chkPayload.Message, "请重试"))
 	}
-	if !chkPayload.Data.OnlineInfo.IsOnline && strings.TrimSpace(chkPayload.Data.NextService) != "" {
+	if !chkPayload.Data.OnlineInfo.IsOnline {
+		nextSvc := strings.TrimSpace(chkPayload.Data.NextService)
+		if nextSvc != "" {
+			return &LoginOutcome{
+				Status:    StatusFallbackBrowser,
+				Message:   fmt.Sprintf("aTrust 网关要求额外认证步骤（%s），请改用内置浏览器完成登录", nextSvc),
+				PortalURL: c.portalOrigin,
+			}, nil
+		}
 		return &LoginOutcome{
 			Status:    StatusFallbackBrowser,
-			Message:   fmt.Sprintf("aTrust 网关要求额外认证步骤（%s），请改用内置浏览器完成登录", chkPayload.Data.NextService),
+			Message:   "aTrust 网关未确认在线状态，请改用内置浏览器完成登录",
 			PortalURL: c.portalOrigin,
 		}, nil
 	}
@@ -850,6 +895,9 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("解析代理跳转地址失败：%w", err)
 			}
+			if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
+				return fmt.Errorf("代理跳转到不支持的协议（%s）", parsed.Scheme)
+			}
 			host := normalizeCookieDomain(parsed.Hostname())
 			// 只允许在 aTrust 门户和教务泛域名之间跟进票据换取跳转
 			if !c.isPortalURL(parsed) && host != c.academicHost && !IsATrustHost(host) {
@@ -857,6 +905,12 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			}
 			current = resolved
 			continue
+		}
+		if resp.StatusCode >= 400 {
+			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+				return ErrVPNExpired
+			}
+			return fmt.Errorf("通过 aTrust 代理访问教务入口异常（HTTP %d）", resp.StatusCode)
 		}
 
 		// 非重定向响应：检查是否落到了门户壳页
@@ -870,7 +924,7 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 		if err := c.session.Save(c.source); err != nil {
 			return fmt.Errorf("保存 aTrust 通票失败：%w", err)
 		}
-		if !c.session.HasWebProxyToken() && !c.session.HasPortalSession() {
+		if !c.session.HasWebProxyToken() {
 			return ErrVPNExpired
 		}
 		return nil
@@ -904,7 +958,7 @@ func (c *Client) CheckOnline(ctx context.Context) (*OnlineInfo, error) {
 				IsLogin any `json:"isLogin"`
 			} `json:"data"`
 		}
-		if json.Unmarshal(body, &payload) == nil && isTruthyLogin(payload.Data.IsLogin) {
+		if json.Unmarshal(body, &payload) == nil && payload.Code == 0 && isTruthyLogin(payload.Data.IsLogin) {
 			if !c.session.HasWebProxyToken() {
 				if err := c.EnsureWebProxyToken(ctx); err != nil {
 					if errors.Is(err, ErrVPNExpired) {
@@ -936,6 +990,7 @@ func (c *Client) CheckOnline(ctx context.Context) (*OnlineInfo, error) {
 
 // Logout 注销 aTrust 门户会话并清空本地 atrust-session.json。
 func (c *Client) Logout(ctx context.Context) error {
+	c.session.Refresh()
 	if c.session.HasPortalSession() {
 		traceID := c.currentTraceID()
 		authCfgURL := fmt.Sprintf(
@@ -943,7 +998,7 @@ func (c *Client) Logout(ctx context.Context) error {
 			c.portalOrigin, BrowserClientType,
 		)
 		var csrfToken string
-		if _, body, err := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, map[string]string{
+		if cfgResp, body, err := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, map[string]string{
 			"x-sdp-traceid": traceID,
 			"Accept":        "application/json, text/plain, */*",
 		}); err == nil {
@@ -954,6 +1009,9 @@ func (c *Client) Logout(ctx context.Context) error {
 			}
 			if json.Unmarshal(body, &payload) == nil {
 				csrfToken = strings.TrimSpace(payload.Data.CSRFToken)
+			}
+			if csrfToken == "" && cfgResp != nil {
+				csrfToken = strings.TrimSpace(cfgResp.Header.Get("x-csrf-token"))
 			}
 		}
 		logoutURL := fmt.Sprintf(
@@ -1033,6 +1091,9 @@ func parseCASLoginPage(rawHTML, serviceURL, loginURL string) (*LoginChallenge, e
 	}
 	if ch.Execution == "" {
 		return nil, errors.New("统一身份认证页面缺少 execution 参数，页面结构可能已变化")
+	}
+	if strings.TrimSpace(ch.Salt) == "" {
+		return nil, errors.New("统一身份认证页面缺少 pwdEncryptSalt 加密盐，页面结构可能已变化")
 	}
 	return ch, nil
 }
@@ -1248,6 +1309,14 @@ func resolveLocation(baseRaw, loc string) (string, error) {
 	return base.ResolveReference(rel).String(), nil
 }
 
+func schemeFromRawURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Scheme)
+}
+
 func hostFromRawURL(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -1283,6 +1352,9 @@ func effectiveAuthority(u *url.URL) string {
 	if port == "" {
 		return host
 	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]:" + port
+	}
 	return host + ":" + port
 }
 
@@ -1315,18 +1387,23 @@ func isTruthyLogin(v any) bool {
 
 // ---------- 临时 CAS CookieJar 与复合 Jar ----------
 
+type memoryCookie struct {
+	cookie   *http.Cookie
+	hostOnly bool
+}
+
 type memoryJar struct {
 	mu      sync.Mutex
-	cookies map[string]*http.Cookie
+	cookies map[string]memoryCookie
 }
 
 func newMemoryJar() *memoryJar {
-	return &memoryJar{cookies: map[string]*http.Cookie{}}
+	return &memoryJar{cookies: map[string]memoryCookie{}}
 }
 
 func (m *memoryJar) Clear() {
 	m.mu.Lock()
-	m.cookies = map[string]*http.Cookie{}
+	m.cookies = map[string]memoryCookie{}
 	m.mu.Unlock()
 }
 
@@ -1342,12 +1419,18 @@ func (m *memoryJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		if c == nil || c.Name == "" {
 			continue
 		}
-		dom := normalizeCookieDomain(c.Domain)
+		rawDom := strings.TrimSpace(c.Domain)
+		hostOnly := rawDom == ""
+		dom := normalizeCookieDomain(rawDom)
 		if dom == "" {
 			dom = reqHost
 		}
+		// 校验域名归属（防止跨站写入无关域）
+		if reqHost != "" && dom != reqHost && !strings.HasSuffix(reqHost, "."+dom) {
+			continue
+		}
 		path := normalizeCookiePath(c.Path)
-		key := cookieMapKey(dom, path, c.Name)
+		key := cookieMapKey(dom, path, c.Name, hostOnly)
 		if c.MaxAge < 0 || (!c.Expires.IsZero() && c.Expires.Before(now)) || c.Value == "" {
 			delete(m.cookies, key)
 			continue
@@ -1355,7 +1438,7 @@ func (m *memoryJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		cp := *c
 		cp.Domain = dom
 		cp.Path = path
-		m.cookies[key] = &cp
+		m.cookies[key] = memoryCookie{cookie: &cp, hostOnly: hostOnly}
 	}
 }
 
@@ -1373,14 +1456,15 @@ func (m *memoryJar) Cookies(u *url.URL) []*http.Cookie {
 	isHTTPS := strings.EqualFold(u.Scheme, "https")
 	now := time.Now()
 	var out []*http.Cookie
-	for _, c := range m.cookies {
+	for _, entry := range m.cookies {
+		c := entry.cookie
 		if !c.Expires.IsZero() && c.Expires.Before(now) {
 			continue
 		}
 		if c.Secure && !isHTTPS {
 			continue
 		}
-		if host != c.Domain && !strings.HasSuffix(host, "."+c.Domain) {
+		if !domainMatches(host, c.Domain, entry.hostOnly) {
 			continue
 		}
 		if !pathMatches(reqPath, c.Path) {

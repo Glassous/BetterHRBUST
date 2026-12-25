@@ -245,7 +245,7 @@ try {
   // 退出登录应尽力通知上游门户并销毁本地代理会话
   const rLogout = await fetch(`${app.url}/__atrust/logout`, {
     method: 'POST',
-    headers: { Cookie: sidCookie, 'X-Requested-With': 'XMLHttpRequest' }
+    headers: { Cookie: sidCookie, 'X-Requested-With': 'BetterHRBUST' }
   });
   assert.equal(rLogout.status, 200);
   assert.equal(portalLogoutCalled, true, '退出登录应尽力调用上游门户 logout');
@@ -253,6 +253,287 @@ try {
     headers: { Cookie: sidCookie, 'x-betterhrbust-academic-base': `${acad.url}/academic/` }
   });
   assert.equal(rAfter.status, 511);
+
+  // 4. 空加密盐必须 fail-closed 抛错
+  assert.throws(() => encryptCASPassword('pw', ''), /加密盐/);
+  assert.throws(() => encryptCASPassword('pw', '   '), /加密盐/);
+
+  // 5. 缺少 Origin/Referer 且缺少 X-Requested-With 必须 403；Origin: null 必须 403
+  const rNoCsrf = await fetch(`${app.url}/__atrust/check`, { method: 'POST', body: '{}' });
+  assert.equal(rNoCsrf.status, 403, '缺少 Origin/Referer 且无 X-Requested-With 必须返回 403');
+  const rNullOrigin = await fetch(`${app.url}/__atrust/check`, {
+    method: 'POST',
+    headers: { Origin: 'null' },
+    body: '{}'
+  });
+  assert.equal(rNullOrigin.status, 403, 'Origin: null 必须返回 403');
+
+  // 6. 路径边界：/academic-foo 绝不能被代理中间件拦截
+  const rBoundary = await fetch(`${app.url}/academic-foo/bar`, {
+    headers: { 'x-betterhrbust-academic-base': `${acad.url}/academic/` }
+  });
+  assert.equal(rBoundary.status, 404);
+  assert.equal(await rBoundary.text(), 'NOT_HANDLED');
+
+  // 7. 专项回归：nosniff + CSP sandbox、hop-by-hop 剥离、Cookie 白名单、captcha MIME 清洗、
+  //    超限请求/响应体、HTTP 降级拦截、stale MFA 清理、authCheck isOnline=false、已认证会话保护
+  let seenUpstreamCookie = '';
+  let staleMfaMode = true;
+  let onlineFlag = false;
+  const hardAcad = await listen((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    seenUpstreamCookie = String(req.headers.cookie || '');
+    if (u.pathname === '/academic/svg.svg') {
+      res.writeHead(200, {
+        'Content-Type': 'image/svg+xml',
+        Connection: 'X-Hop-Secret',
+        'X-Hop-Secret': 'strip-me'
+      });
+      res.end('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+      return;
+    }
+    if (u.pathname === '/academic/huge') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('A'.repeat(2048));
+      return;
+    }
+    if (u.pathname === '/academic/redir') {
+      res.writeHead(302, { Location: 'http://jwzx.hrbust.edu.cn/homepage/index.do?k=1' });
+      res.end();
+      return;
+    }
+    if (u.pathname === '/academic/ok') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<html>ok</html>');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<html>default</html>');
+  });
+  const hardCas = await listen((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/authserver/getCaptcha.htl') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('not-really-html');
+      return;
+    }
+    if (u.pathname === '/authserver/login' && req.method === 'GET') {
+      const svc = u.searchParams.get('service');
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<form id="pwdFromId"><input id="pwdEncryptSalt" value="abcdef1234567890"><input name="execution" value="e1"></form>`);
+      return;
+    }
+    if (u.pathname === '/authserver/login' && req.method === 'POST') {
+      const svc = u.searchParams.get('service');
+      if (staleMfaMode) {
+        staleMfaMode = false;
+        res.writeHead(302, { Location: `/authserver/reAuthCheck/reAuthLoginView.do?service=${encodeURIComponent(svc)}` });
+        res.end();
+        return;
+      }
+      if (u.searchParams.get('downgrade') === '1') {
+        res.writeHead(302, { Location: 'http://auth.hrbust.edu.cn/authserver/login' });
+        res.end();
+        return;
+      }
+      res.writeHead(401, { 'Content-Type': 'text/html' });
+      res.end('<div id="showErrorTip">密码错误</div>');
+      return;
+    }
+    if (u.pathname === '/authserver/reAuthCheck/reAuthLoginView.do') {
+      const svc = u.searchParams.get('service');
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<script>var reAuthParams={"service":"${svc}","reAuthType":"3","isMultifactor":"true"};</script>`);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  const hardPortal = await listen((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/passport/v1/public/authConfig') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, data: { csrfToken: 'c1', isLogin: 1 } }));
+      return;
+    }
+    if (u.pathname === '/passport/v1/auth/cas') {
+      res.writeHead(302, {
+        'Set-Cookie': ['sdp_user_token=htok; Path=/', 'sid=hsid; Path=/'],
+        Location: '/portal/shortcut.html'
+      });
+      res.end();
+      return;
+    }
+    if (u.pathname === '/passport/v1/auth/authCheck') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, data: { onlineInfo: { isOnline: onlineFlag } } }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const hardMw = createATrustMiddleware({
+    portalOrigin: hardPortal.url,
+    casOrigin: hardCas.url,
+    academicOrigin: hardAcad.url,
+    maxSessions: 1,
+    maxUnauthPerIP: 1,
+    maxUnauthSessions: 1,
+    maxProxyBodyBytes: 1024
+  });
+  const hardApp = await listen((req, res) => hardMw(req, res, () => { res.writeHead(404); res.end(); }));
+  try {
+    // 7a. captcha 非图片 MIME 被清洗为 image/png
+    const rc = await fetch(`${hardApp.url}/__atrust/captcha`);
+    assert.equal(rc.status, 200);
+    const hardSid = (rc.headers.getSetCookie()[0] || '').split(';')[0];
+    const rcData = await rc.json();
+    assert.ok(rcData.captchaDataUrl.startsWith('data:image/png;base64,'));
+
+    // 7b. 第一轮登录触发 need_mfa，第二轮登录失败必须清空 stale s.mfa，随后 sms/send 必须返回 400
+    const rm1 = await fetch(`${hardApp.url}/__atrust/login`, {
+      method: 'POST',
+      headers: { Cookie: hardSid, 'Content-Type': 'application/json', 'X-Requested-With': 'BetterHRBUST' },
+      body: JSON.stringify({ username: 'userA', password: 'pw' })
+    });
+    assert.equal((await rm1.json()).status, 'need_mfa');
+    const rm2 = await fetch(`${hardApp.url}/__atrust/login`, {
+      method: 'POST',
+      headers: { Cookie: hardSid, 'Content-Type': 'application/json', 'X-Requested-With': 'BetterHRBUST' },
+      body: JSON.stringify({ username: 'userB', password: 'wrong' })
+    });
+    assert.equal(rm2.status, 401);
+    const rSmsAfter = await fetch(`${hardApp.url}/__atrust/sms/send`, {
+      method: 'POST',
+      headers: { Cookie: hardSid, 'X-Requested-With': 'BetterHRBUST' }
+    });
+    assert.equal(rSmsAfter.status, 400, '新一轮登录开始时必须清空上一轮 MFA 状态');
+
+    // 7c. 测试 HTTP 降级重定向被拒绝（用单独的 authCheck onlineFlag=false 也一并验证）
+    const hardCasDowngrade = await listen((req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      if (u.pathname === '/authserver/login' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<form id="pwdFromId"><input id="pwdEncryptSalt" value="abcdef1234567890"><input name="execution" value="e1"></form>');
+        return;
+      }
+      if (u.pathname === '/authserver/login' && req.method === 'POST') {
+        res.writeHead(302, { Location: 'http://auth.hrbust.edu.cn/authserver/login' });
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const downMw = createATrustMiddleware({ portalOrigin: hardPortal.url, casOrigin: hardCasDowngrade.url, academicOrigin: hardAcad.url });
+    const downApp = await listen((req, res) => downMw(req, res, () => { res.writeHead(404); res.end(); }));
+    try {
+      const rd = await fetch(`${downApp.url}/__atrust/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BetterHRBUST' },
+        body: JSON.stringify({ username: 'u', password: 'p' })
+      });
+      assert.equal((await rd.json()).status, 'fallback_browser', 'HTTP 降级重定向必须被阻断');
+    } finally {
+      downApp.srv.close();
+      hardCasDowngrade.srv.close();
+    }
+
+    // 7d. authCheck 返回 isOnline: false 必须失败 (502)
+    const offlineCas = await listen((req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      if (u.pathname === '/authserver/login' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<form id="pwdFromId"><input id="pwdEncryptSalt" value="abcdef1234567890"><input name="execution" value="e1"></form>');
+        return;
+      }
+      if (u.pathname === '/authserver/login' && req.method === 'POST') {
+        const svc = u.searchParams.get('service');
+        res.writeHead(302, { Location: `${svc}&ticket=ST-off` });
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const offMw = createATrustMiddleware({
+      portalOrigin: hardPortal.url,
+      casOrigin: offlineCas.url,
+      academicOrigin: hardAcad.url,
+      maxSessions: 1,
+      maxProxyBodyBytes: 1024
+    });
+    const offApp = await listen((req, res) => offMw(req, res, () => { res.writeHead(404); res.end(); }));
+    try {
+      const ro = await fetch(`${offApp.url}/__atrust/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BetterHRBUST' },
+        body: JSON.stringify({ username: 'u', password: 'p' })
+      });
+      assert.equal(ro.status, 502, 'authCheck isOnline=false 必须返回失败');
+
+      // 登录成功后测试安全响应头、hop-by-hop 剥离、Cookie 隔离、超限 413/502、已认证会话不被 captcha 驱逐
+      onlineFlag = true;
+      const rOkLogin = await fetch(`${offApp.url}/__atrust/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BetterHRBUST' },
+        body: JSON.stringify({ username: 'u', password: 'p' })
+      });
+      assert.equal(rOkLogin.status, 200);
+      const authSid = (rOkLogin.headers.getSetCookie()[0] || '').split(';')[0];
+
+      // 未认证 captcha 请求在容量满时不得驱逐已认证会话 -> 返回 429
+      const rCapFull = await fetch(`${offApp.url}/__atrust/captcha`);
+      assert.equal(rCapFull.status, 429);
+
+      // SVG 响应：nosniff + CSP sandbox + X-Frame-Options + 剥离 hop-by-hop + 不泄露无关 Cookie
+      const rSvg = await fetch(`${offApp.url}/academic/svg.svg`, {
+        headers: {
+          Cookie: `${authSid}; bh_admin_token=secret-jwt; JSESSIONID=acad-j1`,
+          'x-betterhrbust-academic-base': `${hardAcad.url}/academic/`
+        }
+      });
+      assert.equal(rSvg.status, 200);
+      assert.equal(rSvg.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(rSvg.headers.get('content-security-policy'), 'sandbox allow-forms');
+      assert.equal(rSvg.headers.get('x-frame-options'), 'DENY');
+      assert.equal(rSvg.headers.get('x-hop-secret'), null);
+      assert.ok(!seenUpstreamCookie.includes('bh_admin_token'));
+      assert.ok(!seenUpstreamCookie.includes('bh_atrust_sid'));
+      assert.ok(seenUpstreamCookie.includes('JSESSIONID=acad-j1'));
+      assert.ok(seenUpstreamCookie.includes('sdp_user_token=htok'));
+
+      // 跨前缀 Location 改写
+      const rRedir = await fetch(`${offApp.url}/academic/redir`, {
+        redirect: 'manual',
+        headers: { Cookie: authSid, 'x-betterhrbust-academic-base': `${hardAcad.url}/academic/` }
+      });
+      assert.equal(rRedir.headers.get('location'), '/homepage/index.do?k=1');
+
+      // 超限请求体 -> 413
+      const rReqBig = await fetch(`${offApp.url}/academic/ok`, {
+        method: 'POST',
+        headers: { Cookie: authSid, 'x-betterhrbust-academic-base': `${hardAcad.url}/academic/` },
+        body: 'X'.repeat(2048)
+      });
+      assert.equal(rReqBig.status, 413);
+
+      // 超限上游响应体 -> 502
+      const rResBig = await fetch(`${offApp.url}/academic/huge`, {
+        headers: { Cookie: authSid, 'x-betterhrbust-academic-base': `${hardAcad.url}/academic/` }
+      });
+      assert.equal(rResBig.status, 502);
+    } finally {
+      offApp.srv.close();
+      offlineCas.srv.close();
+    }
+  } finally {
+    hardApp.srv.close();
+    hardAcad.srv.close();
+    hardPortal.srv.close();
+    hardCas.srv.close();
+  }
 
   console.log('test-atrust-middleware: ALL PASSED');
 } finally {

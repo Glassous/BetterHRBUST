@@ -67,11 +67,13 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
                 add(443)
                 if (baseUri.port > 0) add(baseUri.port)
             }
-            val sameOrigin = url.host.equals(baseUri.host, ignoreCase = true) ||
-                (AcademicHttpClient.isATrustBase(baseUrl) && url.host.equals("jwzx.hrbust.edu.cn", ignoreCase = true))
+            val urlHost = url.host ?: throw IllegalArgumentException("评价地址不属于学校教学评价模块")
+            val urlPath = url.path ?: throw IllegalArgumentException("评价地址不属于学校教学评价模块")
+            val sameOrigin = urlHost.equals(baseUri.host, ignoreCase = true) ||
+                (AcademicHttpClient.isATrustBase(baseUrl) && urlHost.equals("jwzx.hrbust.edu.cn", ignoreCase = true))
             require(sameOrigin && url.userInfo == null &&
                 url.scheme in listOf("http", "https") && url.port in allowedPorts &&
-                url.path.startsWith("/academic/eva/")) { "评价地址不属于学校教学评价模块" }
+                urlPath.startsWith("/academic/eva/")) { "评价地址不属于学校教学评价模块" }
             val authority = baseUri.rawAuthority
             return "${baseUri.scheme}://$authority${url.rawPath}${url.rawQuery?.let { "?$it" }.orEmpty()}"
         }
@@ -199,6 +201,7 @@ class EvaluationRepository(private val client: AcademicHttpClient) {
             var failure: Exception? = null
             try { client.postEncoded(current.action, current.body(ratings, comments), current.url) }
             catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (error: com.glassous.betterhrbust.core.network.VpnExpiredException) { throw error }
             catch (error: Exception) { failure = error }
             require(unique(this.tasks())?.completed == true) { failure?.message ?: "学校未确认评价完成，已停止，勿重复提交" }
             count++; progress("${task.course}：已核对完成")

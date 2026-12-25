@@ -8,6 +8,8 @@
  *   - 支持图片验证码、短信二次验证（reAuthType=3）、authConfig?mod=1、reportEnv、authCheck 与 /verify 自动续签。
  */
 import crypto from 'node:crypto';
+import net from 'node:net';
+import path from 'node:path';
 
 export const ATRUST_PORTAL_ORIGIN = 'https://atrust.hrbust.edu.cn';
 export const ATRUST_PORTAL_HOST = 'atrust.hrbust.edu.cn';
@@ -25,7 +27,14 @@ const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 BetterHRBUST';
 const WISEDU_CHARS = 'ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678';
 const MAX_SESSIONS = 128;
+const MAX_UNAUTH_PER_IP = 8;
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_JSON_BODY_BYTES = 1024 * 1024;
+const MAX_PROXY_BODY_BYTES = 12 * 1024 * 1024;
+const MAX_AUTH_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_PORTAL_SHELL_BYTES = 64 * 1024;
+const PROXY_PATH_RE = /^\/(?:academic|homepage)(?:\/|$)/;
+const HOMEPAGE_PATH_RE = /^\/homepage(?:\/|$)/;
 
 const GATEWAY_COOKIES = new Set([
   'sdp_user_token',
@@ -39,9 +48,47 @@ const GATEWAY_COOKIES = new Set([
   'sdp_limit_auth_tag.sig'
 ]);
 
+function httpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function mediaTypeOf(raw) {
+  return String(raw || '').split(';')[0].trim().toLowerCase();
+}
+
+function isActiveContentType(raw) {
+  const mt = mediaTypeOf(raw);
+  return mt === 'text/html' || mt === 'image/svg+xml' || mt === 'application/xhtml+xml';
+}
+
+function sanitizeCaptchaContentType(raw, buf) {
+  let mt = mediaTypeOf(raw);
+  if (mt === 'image/jpg') mt = 'image/jpeg';
+  if (['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'].includes(mt)) {
+    return mt;
+  }
+  if (buf && buf.length >= 4) {
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
+    if (buf[0] === 0x42 && buf[1] === 0x4d) return 'image/bmp';
+  }
+  return 'image/png';
+}
+
+function isAcademicCookieName(name) {
+  const lower = String(name || '').trim().toLowerCase();
+  if (!lower || lower === SESSION_COOKIE || GATEWAY_COOKIES.has(lower)) return false;
+  return lower === 'jsessionid' || lower.startsWith('bigipserver') || lower === 'serverid' || lower === 'route';
+}
+
 export function encryptCASPassword(password, salt) {
   const trimmed = String(salt || '').trim();
-  if (!trimmed) return String(password || '');
+  if (!trimmed) {
+    throw new Error('统一身份认证页面缺少加密盐参数');
+  }
   const key = Buffer.from(trimmed, 'utf8');
   if (![16, 24, 32].includes(key.length)) {
     throw new Error(`统一身份认证加密盐长度异常（${key.length} 字节）`);
@@ -63,8 +110,19 @@ export function encryptCASPassword(password, salt) {
 
 function normalizeDomain(raw) {
   let d = String(raw || '').trim().toLowerCase();
-  const idx = d.indexOf(':');
-  if (idx >= 0) d = d.slice(0, idx);
+  if (!d) return '';
+  if (d.startsWith('[')) {
+    const closeIdx = d.indexOf(']');
+    if (closeIdx > 0) d = d.slice(1, closeIdx);
+    return d.replace(/^\.+/, '');
+  }
+  if (net.isIPv6(d)) {
+    return d;
+  }
+  const firstColon = d.indexOf(':');
+  if (firstColon >= 0 && firstColon === d.lastIndexOf(':')) {
+    d = d.slice(0, firstColon);
+  }
   return d.replace(/^\.+/, '');
 }
 
@@ -199,45 +257,85 @@ function parseCookiesFromRequest(req) {
   return out;
 }
 
-function readJsonBody(req) {
+function readBodyWithLimit(req, limit) {
+  const cl = Number(req.headers?.['content-length'] || '');
+  if (Number.isFinite(cl) && cl > limit) {
+    return Promise.reject(httpError('请求体超过大小限制', 413));
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      chunks.length = 0;
+      reject(err);
+    };
     req.on('data', (chunk) => {
+      if (settled) return;
       size += chunk.length;
-      if (size > 1024 * 1024) {
-        reject(new Error('请求体过大'));
+      if (size > limit) {
+        req.pause();
+        fail(httpError('请求体超过大小限制', 413));
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
-      try {
-        const text = Buffer.concat(chunks).toString('utf8').trim();
-        resolve(text ? JSON.parse(text) : {});
-      } catch {
-        reject(new Error('JSON 格式不正确'));
-      }
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
     });
-    req.on('error', reject);
+    req.on('error', (err) => fail(err));
   });
 }
 
+async function readJsonBody(req) {
+  const raw = await readBodyWithLimit(req, MAX_JSON_BODY_BYTES);
+  try {
+    const text = raw.toString('utf8').trim();
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw httpError('JSON 格式不正确', 400);
+  }
+}
+
 function readRawBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let size = 0;
-    req.on('data', (chunk) => {
-      size += chunk.length;
-      if (size > 12 * 1024 * 1024) {
-        reject(new Error('请求体过大'));
-        return;
+  return readBodyWithLimit(req, MAX_PROXY_BODY_BYTES);
+}
+
+async function readResponseWithLimit(res, limit) {
+  const cl = Number(res.headers.get('content-length') || '');
+  if (Number.isFinite(cl) && cl > limit) {
+    if (res.body && typeof res.body.cancel === 'function') {
+      await res.body.cancel().catch(() => {});
+    }
+    throw httpError('上游响应超过大小限制', 502);
+  }
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > limit) throw httpError('上游响应超过大小限制', 502);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        throw httpError('上游响应超过大小限制', 502);
       }
-      chunks.push(chunk);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  return Buffer.concat(chunks);
 }
 
 function sendJson(res, status, obj) {
@@ -245,6 +343,9 @@ function sendJson(res, status, obj) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  if (status === 413) {
+    res.setHeader('Connection', 'close');
+  }
   res.end(payload);
 }
 
@@ -317,17 +418,68 @@ function parseReAuthHtml(htmlText, viewUrl, fallbackService, username) {
   return mfa;
 }
 
-function looksLikePortalShell(text) {
-  const lower = String(text || '').toLowerCase();
+function looksLikePortalShell(bufOrText, contentType = '') {
+  const mt = mediaTypeOf(contentType);
+  if (mt && mt !== 'text/html' && mt !== 'application/xhtml+xml') {
+    return false;
+  }
+  const sample = Buffer.isBuffer(bufOrText)
+    ? bufOrText.subarray(0, MAX_PORTAL_SHELL_BYTES).toString('utf8')
+    : String(bufOrText || '').slice(0, MAX_PORTAL_SHELL_BYTES);
+  const lower = sample.toLowerCase();
   return (
     lower.includes('shortcut_main.js') ||
     lower.includes('shortcut_api.js') ||
-    (lower.includes('<title>loading...</title>') && lower.includes('shortcutprereloadtime'))
+    (lower.includes('<title>loading...</title>') &&
+      (lower.includes('shortcutprereloadtime') || lower.includes('data-e2e="自动化工作台"')))
   );
 }
 
 function isRedirectStatus(code) {
   return [301, 302, 303, 307, 308].includes(code);
+}
+
+function isDefaultHttpsPort(u) {
+  if (!u || u.protocol !== 'https:') return false;
+  return u.port === '' || u.port === '443';
+}
+
+function normalizedHostWithPort(host, scheme) {
+  const h = String(host || '').trim().toLowerCase();
+  if (!h) return '';
+  if (h.startsWith('[')) {
+    const end = h.indexOf(']');
+    if (end < 0) return h;
+    const ip = h.slice(1, end);
+    const rest = h.slice(end + 1);
+    const port = rest.startsWith(':') ? rest.slice(1) : '';
+    if (!port || (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80')) {
+      return ip;
+    }
+    return `[${ip}]:${port}`;
+  }
+  const idx = h.indexOf(':');
+  if (idx < 0 || idx !== h.lastIndexOf(':')) return h;
+  const hostPart = h.slice(0, idx);
+  const port = h.slice(idx + 1);
+  if (!port || (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80')) {
+    return hostPart;
+  }
+  return `${hostPart}:${port}`;
+}
+
+function sameOriginUrl(raw, expectedScheme, expectedHost) {
+  const text = String(raw || '').trim();
+  if (!text || text.toLowerCase() === 'null') return false;
+  try {
+    const u = new URL(text);
+    const scheme = u.protocol.slice(0, -1).toLowerCase();
+    if (scheme !== 'http' && scheme !== 'https') return false;
+    if (scheme !== expectedScheme) return false;
+    return normalizedHostWithPort(u.host, scheme) === normalizedHostWithPort(expectedHost, expectedScheme);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -338,13 +490,49 @@ export function createATrustMiddleware(options = {}) {
   const casOrigin = String(options.casOrigin || ATRUST_CAS_ORIGIN).replace(/\/+$/, '');
   const academicOrigin = String(options.academicOrigin || ATRUST_ACADEMIC_ORIGIN).replace(/\/+$/, '');
   const casDomain = String(options.casDomain || ATRUST_CAS_DOMAIN);
+  const maxSessions = Number(options.maxSessions) > 0 ? Number(options.maxSessions) : MAX_SESSIONS;
+  const maxUnauthPerIP = Number(options.maxUnauthPerIP) > 0 ? Number(options.maxUnauthPerIP) : MAX_UNAUTH_PER_IP;
+  const maxUnauthSessions =
+    Number(options.maxUnauthSessions) > 0
+      ? Number(options.maxUnauthSessions)
+      : Math.max(1, Math.floor(maxSessions / 2));
+  const maxProxyBodyBytes =
+    Number(options.maxProxyBodyBytes) > 0 ? Number(options.maxProxyBodyBytes) : MAX_PROXY_BODY_BYTES;
+  const secureCookieOpt = typeof options.secureCookie === 'boolean' ? options.secureCookie : null;
+  const trustProxyHeaders = Boolean(options.trustProxyHeaders);
 
   const portalParsed = new URL(portalOrigin);
   const casParsed = new URL(casOrigin);
   const academicParsed = new URL(academicOrigin);
   const sessions = new Map();
 
-  function getSession(req, res, create) {
+  function isRequestHttps(req) {
+    if (secureCookieOpt !== null) return secureCookieOpt;
+    if (req?.socket?.encrypted) return true;
+    if (trustProxyHeaders) {
+      const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+      if (proto === 'https') return true;
+    }
+    return false;
+  }
+
+  function formatSessionCookie(value, maxAge, req) {
+    const parts = [
+      `${SESSION_COOKIE}=${value}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${maxAge}`
+    ];
+    if (isRequestHttps(req)) parts.push('Secure');
+    return parts.join('; ');
+  }
+
+  function isSessionAuthenticated(s) {
+    return !!s && (s.authenticated || s.gwJar.has('sid') || s.gwJar.has('sdp_user_token'));
+  }
+
+  function getSession(req, res, create, protectAuthenticated = false) {
     const now = Date.now();
     for (const [k, v] of sessions.entries()) {
       if (now - v.lastActive > SESSION_TTL_MS) sessions.delete(k);
@@ -357,20 +545,65 @@ export function createATrustMiddleware(options = {}) {
       return s;
     }
     if (!create) return null;
-    if (sessions.size >= MAX_SESSIONS) {
+
+    const clientIP = String(req?.socket?.remoteAddress || '');
+    const findOldestUnauth = (matchIP = '') => {
       let oldestKey = '';
       let oldestAt = Infinity;
       for (const [k, v] of sessions.entries()) {
+        if (isSessionAuthenticated(v)) continue;
+        if (matchIP && v.clientIP !== matchIP) continue;
         if (v.lastActive < oldestAt) {
           oldestAt = v.lastActive;
           oldestKey = k;
         }
       }
-      if (oldestKey) sessions.delete(oldestKey);
+      return oldestKey;
+    };
+
+    let unauthTotal = 0;
+    let unauthIP = 0;
+    for (const v of sessions.values()) {
+      if (!isSessionAuthenticated(v)) {
+        unauthTotal += 1;
+        if (v.clientIP === clientIP) unauthIP += 1;
+      }
+    }
+    if (unauthIP >= maxUnauthPerIP) {
+      const k = findOldestUnauth(clientIP);
+      if (k) {
+        sessions.delete(k);
+        unauthTotal -= 1;
+      }
+    }
+    if (unauthTotal >= maxUnauthSessions) {
+      const k = findOldestUnauth('');
+      if (k) sessions.delete(k);
+    }
+
+    if (sessions.size >= maxSessions) {
+      const unauthKey = findOldestUnauth('');
+      if (unauthKey) {
+        sessions.delete(unauthKey);
+      } else if (protectAuthenticated) {
+        throw httpError('会话容量已满，请稍后再试', 429);
+      } else {
+        let oldestKey = '';
+        let oldestAt = Infinity;
+        for (const [k, v] of sessions.entries()) {
+          if (v.lastActive < oldestAt) {
+            oldestAt = v.lastActive;
+            oldestKey = k;
+          }
+        }
+        if (oldestKey) sessions.delete(oldestKey);
+      }
     }
     const newId = crypto.randomBytes(24).toString('hex');
     const session = {
       id: newId,
+      clientIP,
+      authenticated: false,
       lastActive: now,
       deviceId: '00' + crypto.randomBytes(16).toString('hex'),
       username: '',
@@ -382,7 +615,7 @@ export function createATrustMiddleware(options = {}) {
     sessions.set(newId, session);
     res.setHeader(
       'Set-Cookie',
-      `${SESSION_COOKIE}=${newId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+      formatSessionCookie(newId, Math.floor(SESSION_TTL_MS / 1000), req)
     );
     return session;
   }
@@ -396,24 +629,29 @@ export function createATrustMiddleware(options = {}) {
   }
 
   function isPortalUrl(u) {
-    return (
-      u.hostname.toLowerCase() === ATRUST_PORTAL_HOST ||
-      u.origin.toLowerCase() === portalParsed.origin.toLowerCase()
-    );
+    if (!u) return false;
+    if (u.origin.toLowerCase() === portalParsed.origin.toLowerCase()) return true;
+    return normalizeDomain(u.hostname) === ATRUST_PORTAL_HOST && isDefaultHttpsPort(u);
   }
 
   function isAllowedRedirectUrl(u) {
-    if (!u || !['http:', 'https:'].includes(u.protocol)) return false;
+    if (!u || !['http:', 'https:'].includes(u.protocol) || u.username || u.password) return false;
     const originLower = u.origin.toLowerCase();
-    const host = normalizeDomain(u.hostname);
-    return (
-      isPortalUrl(u) ||
+    if (
+      originLower === portalParsed.origin.toLowerCase() ||
       originLower === casParsed.origin.toLowerCase() ||
-      originLower === academicParsed.origin.toLowerCase() ||
-      host === ATRUST_PAN_DOMAIN ||
-      host.endsWith(`.${ATRUST_PAN_DOMAIN}`) ||
-      host === 'auth.hrbust.edu.cn'
-    );
+      originLower === academicParsed.origin.toLowerCase()
+    ) {
+      return true;
+    }
+    const host = normalizeDomain(u.hostname);
+    if (host === 'auth.hrbust.edu.cn' || host === ATRUST_PORTAL_HOST || host === ATRUST_PAN_DOMAIN) {
+      return isDefaultHttpsPort(u);
+    }
+    if (host.endsWith(`.${ATRUST_PAN_DOMAIN}`)) {
+      return isDefaultHttpsPort(u);
+    }
+    return false;
   }
 
   function isPortalLoginUrl(raw) {
@@ -437,6 +675,29 @@ export function createATrustMiddleware(options = {}) {
       return isPortalUrl(u) && u.pathname.toLowerCase().startsWith('/controller/v1/public/verify');
     } catch {
       return false;
+    }
+  }
+
+  function rewriteUpstreamLocation(rawLoc, prefix) {
+    try {
+      const u = new URL(rawLoc);
+      if (!['http:', 'https:'].includes(u.protocol)) return rawLoc;
+      const host = normalizeDomain(u.hostname);
+      const matchesAcademic = u.origin.toLowerCase() === academicParsed.origin.toLowerCase();
+      const matchesOfficial = host === 'jwzx.hrbust.edu.cn';
+      if (!matchesAcademic && !matchesOfficial) return rawLoc;
+      const lp = u.pathname.toLowerCase();
+      let rewritten = '';
+      if (lp === '/academic' || lp.startsWith('/academic/')) {
+        rewritten = lp === '/academic' ? '/academic/' : `/academic${u.pathname.slice('/academic'.length)}`;
+      } else if (lp === '/homepage' || lp.startsWith('/homepage/')) {
+        rewritten = lp === '/homepage' ? '/homepage/' : `/homepage${u.pathname.slice('/homepage'.length)}`;
+      } else {
+        return rawLoc;
+      }
+      return `${rewritten}${u.search}${u.hash}`;
+    } catch {
+      return rawLoc;
     }
   }
 
@@ -475,7 +736,7 @@ export function createATrustMiddleware(options = {}) {
       if (parsed.deleteNow) targetJar.map.delete(key);
       else targetJar.map.set(key, parsed.item);
     }
-    const buf = Buffer.from(await res.arrayBuffer());
+    const buf = await readResponseWithLimit(res, MAX_AUTH_BODY_BYTES);
     return { res, buf };
   }
 
@@ -500,14 +761,19 @@ export function createATrustMiddleware(options = {}) {
       if (isRedirectStatus(res.status)) {
         const loc = res.headers.get('location');
         if (!loc) break;
-        const nextUrl = new URL(loc, cur);
+        let nextUrl;
+        try {
+          nextUrl = new URL(loc, cur);
+        } catch {
+          throw new Error('VPN_EXPIRED');
+        }
         if (!isAllowedRedirectUrl(nextUrl)) throw new Error('VPN_EXPIRED');
         const next = nextUrl.href;
         if (isPortalLoginUrl(next)) throw new Error('VPN_EXPIRED');
         cur = next;
         continue;
       }
-      if (isPortalUrl(new URL(cur)) || looksLikePortalShell(buf.toString('utf8'))) {
+      if (isPortalUrl(new URL(cur)) || looksLikePortalShell(buf, res.headers.get('content-type') || '')) {
         throw new Error('VPN_EXPIRED');
       }
       if (!session.gwJar.has('sdp_user_token') && !session.gwJar.has('sid')) {
@@ -566,7 +832,12 @@ export function createATrustMiddleware(options = {}) {
         }
       );
       if (repRes.status >= 400) throw new Error(`上报浏览器环境失败（HTTP ${repRes.status}）`);
-      const repJson = JSON.parse(repBuf.toString('utf8'));
+      let repJson;
+      try {
+        repJson = JSON.parse(repBuf.toString('utf8'));
+      } catch {
+        throw new Error('解析上报环境响应失败');
+      }
       if (repJson.code !== 0) throw new Error(repJson.message || '上报浏览器环境被拒绝');
     }
     const { res: chkRes, buf: chkBuf } = await upstreamFetch(
@@ -581,8 +852,19 @@ export function createATrustMiddleware(options = {}) {
       }
     );
     if (chkRes.status >= 400) throw new Error(`确认 aTrust 在线失败（HTTP ${chkRes.status}）`);
-    const chkJson = JSON.parse(chkBuf.toString('utf8'));
+    let chkJson;
+    try {
+      chkJson = JSON.parse(chkBuf.toString('utf8'));
+    } catch {
+      throw new Error('解析 aTrust 认证确认响应失败');
+    }
     if (chkJson.code !== 0) throw new Error(chkJson.message || 'aTrust 认证确认失败');
+    if (chkJson.data?.onlineInfo?.isOnline !== true) {
+      const nextSvc = String(chkJson.data?.nextService || '').trim();
+      throw new Error(
+        nextSvc ? `aTrust 仍需额外验证（${nextSvc}），请通过原生客户端完成` : 'aTrust 在线状态校验未通过，请重新登录'
+      );
+    }
     session.username = username;
     await ensureWebProxyToken(session);
   }
@@ -591,7 +873,12 @@ export function createATrustMiddleware(options = {}) {
     let curBase = baseUrl;
     let nextLoc = String(location || '').trim();
     for (let hop = 0; hop < 6 && nextLoc; hop += 1) {
-      const parsed = new URL(nextLoc, curBase);
+      let parsed;
+      try {
+        parsed = new URL(nextLoc, curBase);
+      } catch {
+        break;
+      }
       if (!isAllowedRedirectUrl(parsed)) break;
       const resolved = parsed.href;
       const lp = parsed.pathname.toLowerCase();
@@ -617,6 +904,7 @@ export function createATrustMiddleware(options = {}) {
       }
       if (isPortalUrl(parsed) && lp.startsWith('/passport/v1/auth/cas')) {
         await completeATrustCallback(session, resolved, username);
+        session.authenticated = true;
         session.challenge = null;
         session.mfa = null;
         sendJson(res, 200, {
@@ -658,15 +946,31 @@ export function createATrustMiddleware(options = {}) {
       sendJson(res, 511, { error: '校园 VPN（aTrust）未连接或会话已过期，请先重新连接 aTrust' });
       return;
     }
-    const targetUrl = `${academicOrigin}${req.url}`;
+
+    const rawUrl = String(req.url || '/');
+    const qIdx = rawUrl.indexOf('?');
+    const rawPathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+    const rawSearch = qIdx >= 0 ? rawUrl.slice(qIdx) : '';
+    const hadTrailingSlash = rawPathname.endsWith('/');
+    let cleanedPath = path.posix.normalize(rawPathname || prefix);
+    if (cleanedPath !== prefix && !cleanedPath.startsWith(`${prefix}/`)) {
+      sendJson(res, 400, { error: '非法请求路径' });
+      return;
+    }
+    if (hadTrailingSlash && !cleanedPath.endsWith('/')) {
+      cleanedPath += '/';
+    }
+
+    const targetUrl = `${academicOrigin}${cleanedPath}${rawSearch}`;
     const bodyBuf = ['GET', 'HEAD'].includes(String(req.method || 'GET').toUpperCase())
       ? undefined
-      : await readRawBody(req);
+      : await readBodyWithLimit(req, maxProxyBodyBytes);
 
     const doForward = async () => {
       const target = new URL(targetUrl);
+      // 仅透传教务会话 Cookie（白名单），绝不泄露同源应用 Cookie 或 bh_atrust_sid
       const cookieParts = parseCookiesFromRequest(req)
-        .filter((c) => c.name !== SESSION_COOKIE && !GATEWAY_COOKIES.has(c.name.toLowerCase()))
+        .filter((c) => isAcademicCookieName(c.name))
         .map((c) => `${c.name}=${c.value}`);
       const gwHeader = session.gwJar.headerFor(target);
       if (gwHeader) cookieParts.push(gwHeader);
@@ -691,8 +995,13 @@ export function createATrustMiddleware(options = {}) {
 
     let upRes = await doForward();
     if (isRedirectStatus(upRes.status)) {
-      const loc = new URL(upRes.headers.get('location') || '', targetUrl).href;
-      if (isVerifyUrl(loc)) {
+      let loc = '';
+      try {
+        loc = new URL(upRes.headers.get('location') || '', targetUrl).href;
+      } catch {
+        loc = '';
+      }
+      if (loc && isVerifyUrl(loc)) {
         try {
           await ensureWebProxyToken(session);
         } catch {
@@ -701,36 +1010,63 @@ export function createATrustMiddleware(options = {}) {
           return;
         }
         upRes = await doForward();
-      } else if (isPortalLoginUrl(loc)) {
+      } else if (loc && isPortalLoginUrl(loc)) {
         res.setHeader(VPN_EXPIRED_HEADER, '1');
         sendJson(res, 511, { error: '校园 VPN（aTrust）未连接或会话已过期，请先重新连接' });
         return;
       }
     }
 
-    const outBuf = Buffer.from(await upRes.arrayBuffer());
-    if (looksLikePortalShell(outBuf.toString('utf8'))) {
+    const upContentType = upRes.headers.get('content-type') || '';
+    const outBuf = await readResponseWithLimit(upRes, maxProxyBodyBytes);
+    if (looksLikePortalShell(outBuf, upContentType)) {
       res.setHeader(VPN_EXPIRED_HEADER, '1');
       sendJson(res, 511, { error: '校园 VPN（aTrust）未连接或会话已过期，请先重新连接' });
       return;
     }
 
+    const skipHeaders = new Set([
+      'content-length',
+      'transfer-encoding',
+      'connection',
+      'keep-alive',
+      'proxy-authenticate',
+      'proxy-authorization',
+      'te',
+      'trailer',
+      'upgrade',
+      'set-cookie',
+      'location',
+      'content-encoding',
+      'x-content-type-options',
+      'content-security-policy',
+      'x-frame-options'
+    ]);
+    const connHeader = upRes.headers.get('connection');
+    if (connHeader) {
+      for (const token of connHeader.split(',')) {
+        const name = token.trim().toLowerCase();
+        if (name) skipHeaders.add(name);
+      }
+    }
+
     res.statusCode = upRes.status;
     for (const [k, v] of upRes.headers.entries()) {
-      const lk = k.toLowerCase();
-      if (['content-length', 'transfer-encoding', 'connection', 'set-cookie', 'location', 'content-encoding'].includes(lk)) {
-        continue;
-      }
+      if (skipHeaders.has(k.toLowerCase())) continue;
       res.setHeader(k, v);
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (isActiveContentType(upContentType)) {
+      res.setHeader('Content-Security-Policy', 'sandbox allow-forms');
+      res.setHeader('X-Frame-Options', 'DENY');
     }
     const rawLoc = upRes.headers.get('location');
     if (rawLoc) {
-      const escapedHost = academicParsed.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`^https?:\\/\\/${escapedHost}${prefix}\\/?`, 'i');
-      res.setHeader('Location', rawLoc.replace(re, `${prefix}/`));
+      res.setHeader('Location', rewriteUpstreamLocation(rawLoc, prefix));
     }
     const setCookies = typeof upRes.headers.getSetCookie === 'function' ? upRes.headers.getSetCookie() : [];
     const clientCookies = [];
+    const reqIsHttps = isRequestHttps(req);
     for (const raw of setCookies) {
       const parsed = parseSetCookieHeader(raw, new URL(targetUrl));
       if (!parsed) continue;
@@ -742,9 +1078,12 @@ export function createATrustMiddleware(options = {}) {
         continue;
       }
       if (prefix === '/homepage' && nameLower === 'jsessionid') continue;
-      const rewritten = raw
-        .replace(/;\s*domain=[^;]*/gi, '')
-        .replace(/;\s*secure\b/gi, '');
+      let rewritten = raw.replace(/;\s*domain=[^;]*/gi, '');
+      if (!reqIsHttps) {
+        rewritten = rewritten.replace(/;\s*secure\b/gi, '');
+      } else if (!/;\s*secure\b/i.test(rewritten)) {
+        rewritten += '; Secure';
+      }
       clientCookies.push(rewritten);
     }
     if (clientCookies.length) {
@@ -761,29 +1100,23 @@ export function createATrustMiddleware(options = {}) {
       try {
         const method = String(req.method || 'GET').toUpperCase();
         if (method === 'POST') {
-          const host = String(req.headers.host || '').toLowerCase();
+          const expectedScheme = isRequestHttps(req) ? 'https' : 'http';
+          const host = String(req.headers.host || '').trim();
           const origin = String(req.headers.origin || '').trim();
           const referer = String(req.headers.referer || '').trim();
           if (origin) {
-            try {
-              if (new URL(origin).host.toLowerCase() !== host) {
-                sendJson(res, 403, { error: '拒绝跨站请求' });
-                return;
-              }
-            } catch {
-              sendJson(res, 403, { error: '拒绝非法 Origin 请求' });
+            if (!sameOriginUrl(origin, expectedScheme, host)) {
+              sendJson(res, 403, { error: '拒绝跨站请求' });
               return;
             }
           } else if (referer) {
-            try {
-              if (new URL(referer).host.toLowerCase() !== host) {
-                sendJson(res, 403, { error: '拒绝跨站请求' });
-                return;
-              }
-            } catch {
-              sendJson(res, 403, { error: '拒绝非法 Referer 请求' });
+            if (!sameOriginUrl(referer, expectedScheme, host)) {
+              sendJson(res, 403, { error: '拒绝跨站请求' });
               return;
             }
+          } else if (!String(req.headers['x-requested-with'] || '').trim()) {
+            sendJson(res, 403, { error: '拒绝缺少来源校验头的跨站请求' });
+            return;
           }
         }
 
@@ -802,7 +1135,7 @@ export function createATrustMiddleware(options = {}) {
         }
 
         if (urlPath === '/__atrust/captcha' && method === 'GET') {
-          const s = getSession(req, res, true);
+          const s = getSession(req, res, true, true);
           const { res: cRes, buf } = await upstreamFetch(
             s,
             `${casOrigin}/authserver/getCaptcha.htl?_t=${Date.now()}`
@@ -811,7 +1144,7 @@ export function createATrustMiddleware(options = {}) {
             sendJson(res, 502, { error: '获取统一身份认证验证码失败' });
             return;
           }
-          const ct = cRes.headers.get('content-type') || 'image/jpeg';
+          const ct = sanitizeCaptchaContentType(cRes.headers.get('content-type') || '', buf);
           sendJson(res, 200, { captchaDataUrl: `data:${ct};base64,${buf.toString('base64')}` });
           return;
         }
@@ -825,13 +1158,23 @@ export function createATrustMiddleware(options = {}) {
             sendJson(res, 400, { error: '请输入统一身份认证学工号和密码' });
             return;
           }
-          const s = getSession(req, res, true);
+          const s = getSession(req, res, true, false);
+          // 每次重新发起账号密码登录都清空上一轮 MFA 状态，防止跨账号残留
+          s.mfa = null;
           if (!s.challenge || !s.challenge.execution) {
             s.challenge = await beginCASLogin(s);
           }
+          let encPwd;
+          try {
+            encPwd = encryptCASPassword(password, s.challenge.salt);
+          } catch (err) {
+            s.challenge = null;
+            sendJson(res, 502, { error: err?.message || '统一身份认证加密参数异常' });
+            return;
+          }
           const form = new URLSearchParams({
             username,
-            password: encryptCASPassword(password, s.challenge.salt),
+            password: encPwd,
             captcha,
             _eventId: 'submit',
             cllt: 'userNameLogin',
@@ -879,7 +1222,7 @@ export function createATrustMiddleware(options = {}) {
                 s,
                 `${casOrigin}/authserver/getCaptcha.htl?_t=${Date.now()}`
               );
-              const ct = cRes.headers.get('content-type') || 'image/jpeg';
+              const ct = sanitizeCaptchaContentType(cRes.headers.get('content-type') || '', cBuf);
               if (cBuf.length) captchaDataUrl = `data:${ct};base64,${cBuf.toString('base64')}`;
             } catch {
               // 忽略
@@ -1063,29 +1406,34 @@ export function createATrustMiddleware(options = {}) {
             } catch {
               // 尽力通知上游门户退出，失败不影响清理本地会话
             }
+            s.authenticated = false;
+            s.mfa = null;
+            s.challenge = null;
             s.gwJar.clear();
             s.casJar.clear();
           }
-          res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+          res.setHeader('Set-Cookie', formatSessionCookie('', 0, req));
           sendJson(res, 200, { ok: true });
           return;
         }
 
         sendJson(res, 404, { error: '未知的 aTrust 接口' });
       } catch (err) {
-        sendJson(res, 502, { error: err?.message || 'aTrust 代理请求失败' });
+        const status = Number(err?.statusCode) || 502;
+        sendJson(res, status, { error: err?.message || 'aTrust 代理请求失败' });
       }
       return;
     }
 
-    // 2. aTrust 目标下的 `/academic/*` 与 `/homepage/*` 转发
+    // 2. aTrust 目标下的 `/academic/*` 与 `/homepage/*` 转发（严格斜杠边界匹配）
     const rawBase = req.headers[ACADEMIC_BASE_HEADER];
-    if (isATrustTargetHeader(rawBase) && (urlPath.startsWith('/academic') || urlPath.startsWith('/homepage'))) {
-      const prefix = urlPath.startsWith('/homepage') ? '/homepage' : '/academic';
+    if (isATrustTargetHeader(rawBase) && PROXY_PATH_RE.test(urlPath)) {
+      const prefix = HOMEPAGE_PATH_RE.test(urlPath) ? '/homepage' : '/academic';
       try {
         await proxyATrustRequest(req, res, prefix);
       } catch (err) {
-        sendJson(res, 502, { error: `经 aTrust 访问上游失败：${err?.message || err}` });
+        const status = Number(err?.statusCode) || 502;
+        sendJson(res, status, { error: status === 413 ? err.message : `经 aTrust 访问上游失败：${err?.message || err}` });
       }
       return;
     }

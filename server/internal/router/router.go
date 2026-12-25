@@ -35,6 +35,10 @@ var (
 	ReleaseRules = []middleware.RateLimitRule{
 		{Limit: 120, Window: time.Minute},
 	}
+	// ATrustAuthRules aTrust 认证接口（验证码、登录、短信收发与校验）限流：每分钟 30 次。
+	ATrustAuthRules = []middleware.RateLimitRule{
+		{Limit: 30, Window: time.Minute},
+	}
 )
 
 // Deps 路由依赖集合。
@@ -69,7 +73,12 @@ func New(deps Deps) *gin.Engine {
 
 	engine.Use(middleware.Recovery())
 	engine.Use(middleware.PrivacyLogger())
-	engine.Use(middleware.BodyLimit(middleware.MaxRequestBodyBytes))
+	if deps.Config.ATrustProxyEnabled {
+		// 仅在启用 aTrust 代理时对 /academic 与 /homepage 放开 32KB 全局限制，由代理层执行 12MB 上限与 413。
+		engine.Use(middleware.BodyLimitWithBypass(middleware.MaxRequestBodyBytes, "/academic", "/homepage"))
+	} else {
+		engine.Use(middleware.BodyLimit(middleware.MaxRequestBodyBytes))
+	}
 	engine.Use(middleware.CORS(deps.Config.CORSOrigins))
 
 	publicHandler := handler.NewPublicHandler(deps.Feedback, deps.HealthCheck)
@@ -139,7 +148,15 @@ func New(deps Deps) *gin.Engine {
 
 	// 可选：自托管 Web 部署启用 ATRUST_PROXY_ENABLED=true 时，提供按浏览器隔离的 aTrust WebProxy 中继
 	if deps.Config.ATrustProxyEnabled {
-		atrustproxy.New(atrustproxy.Config{}).RegisterRoutes(engine)
+		var atrustRateLimit gin.HandlerFunc
+		if deps.Limiter != nil && deps.Limiter.Enabled() {
+			atrustRateLimit = deps.Limiter.WithRules(ATrustAuthRules...).Middleware("atrust-auth", nil)
+		}
+		atrustproxy.New(atrustproxy.Config{
+			SecureCookie:        deps.Config.ATrustProxySecureCookie,
+			TrustProxyHeaders:   len(deps.Config.TrustedProxies) > 0,
+			RateLimitMiddleware: atrustRateLimit,
+		}).RegisterRoutes(engine)
 	}
 
 	return engine

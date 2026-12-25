@@ -215,30 +215,47 @@ fun ReLoginOverlay(
 
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
+    var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var captchaGeneration by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var captchaErrorMessage by remember { mutableStateOf<String?>(null) }
     var autoFillHint by remember { mutableStateOf<String?>(null) }
     var userInteracted by remember { mutableStateOf(false) }
 
-    fun refreshCaptcha(fromUser: Boolean = true) {
+    fun cancelInFlightCaptcha() {
+        captchaGeneration += 1
+        captchaJob?.cancel()
+        captchaJob = null
+        isCaptchaLoading = false
+        autoFillHint = null
+    }
+
+    fun refreshCaptcha(fromUser: Boolean = true, cancelInFlight: Boolean = false) {
         if (fromUser) {
             userInteracted = true
             autoFillHint = null
         }
-        if (isCaptchaLoading || isLoading) return
+        if (isLoading) return
+        if (cancelInFlight) {
+            cancelInFlightCaptcha()
+        } else if (isCaptchaLoading) {
+            return
+        }
         if (BetterHrbustApp.instance.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
             captchaBytes = null
             captcha = ""
             captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码"
             return
         }
+        val requestGen = ++captchaGeneration
         isCaptchaLoading = true
         captchaBytes = null
         captcha = ""
-        coroutineScope.launch {
+        captchaJob = coroutineScope.launch {
             try {
                 val bytes = authRepo.getCaptcha()
+                if (requestGen != captchaGeneration) return@launch
                 if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
                     throw java.io.IOException("验证码图片无效，请重新获取")
                 }
@@ -249,13 +266,20 @@ fun ReLoginOverlay(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
-                captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
-                errorMessage = captchaErrorMessage
+                if (requestGen == captchaGeneration) {
+                    captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                    errorMessage = captchaErrorMessage
+                }
             } catch (e: Exception) {
-                captchaErrorMessage = e.message ?: "获取验证码失败，请切换网络后重试"
-                errorMessage = captchaErrorMessage
+                if (requestGen == captchaGeneration) {
+                    captchaErrorMessage = e.message ?: "获取验证码失败，请切换网络后重试"
+                    errorMessage = captchaErrorMessage
+                }
             } finally {
-                isCaptchaLoading = false
+                if (requestGen == captchaGeneration) {
+                    isCaptchaLoading = false
+                    captchaJob = null
+                }
             }
         }
     }
@@ -275,6 +299,7 @@ fun ReLoginOverlay(
         if (!canAutoFill) {
             refreshCaptcha()
         } else {
+            val aiGen = ++captchaGeneration
             isCaptchaLoading = true
             autoFillHint = "正在调用 AI 自动识别验证码…"
             try {
@@ -282,15 +307,16 @@ fun ReLoginOverlay(
                     context = context,
                     fetchCaptcha = { authRepo.getCaptcha() },
                     verifyCaptcha = { authRepo.checkCaptcha(it) },
-                    shouldStop = { captcha.isNotEmpty() || userInteracted },
+                    shouldStop = { aiGen != captchaGeneration || captcha.isNotEmpty() || userInteracted },
                     onImageReady = { bytes ->
-                        if (!userInteracted) {
+                        if (aiGen == captchaGeneration && !userInteracted) {
                             captchaBytes = bytes
                             captchaErrorMessage = null
                             isCaptchaLoading = false
                         }
                     }
                 )
+                if (aiGen != captchaGeneration) return@LaunchedEffect
                 isCaptchaLoading = false
                 if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
                     captcha = outcome.code
@@ -301,11 +327,15 @@ fun ReLoginOverlay(
                 } else {
                     autoFillHint = null
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
-                isCaptchaLoading = false
-                autoFillHint = null
-                captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
-                errorMessage = captchaErrorMessage
+                if (aiGen == captchaGeneration) {
+                    isCaptchaLoading = false
+                    autoFillHint = null
+                    captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                    errorMessage = captchaErrorMessage
+                }
             }
         }
     }
@@ -400,11 +430,12 @@ fun ReLoginOverlay(
             ConnectionModeSelector(
                 onModeChanged = { mode ->
                     errorMessage = null
+                    cancelInFlightCaptcha()
                     if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
                         captchaBytes = null
                         captcha = ""
                     } else {
-                        refreshCaptcha(fromUser = false)
+                        refreshCaptcha(fromUser = false, cancelInFlight = true)
                     }
                 }
             )
@@ -416,7 +447,7 @@ fun ReLoginOverlay(
                     defaultUsername = username,
                     onConnected = {
                         errorMessage = null
-                        refreshCaptcha(fromUser = false)
+                        refreshCaptcha(fromUser = false, cancelInFlight = true)
                     }
                 )
                 Spacer(modifier = Modifier.height(14.dp))

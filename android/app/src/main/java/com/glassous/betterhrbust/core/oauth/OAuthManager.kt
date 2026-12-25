@@ -94,7 +94,7 @@ class OAuthManager(
     suspend fun fetchLiveStudentIdentity(): Result<OAuthProtocol.StudentIdentity> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (!academicClient.cookieJar.hasSession()) {
+                if (!academicClient.hasActiveSession()) {
                     throw SessionExpiredException("尚未登录教务系统")
                 }
                 val html = academicClient.get(

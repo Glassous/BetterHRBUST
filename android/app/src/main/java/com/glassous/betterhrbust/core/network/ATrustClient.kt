@@ -1,9 +1,13 @@
 package com.glassous.betterhrbust.core.network
 
+import android.webkit.CookieManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -33,6 +37,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -149,7 +154,9 @@ class ATrustClient(
             random: SecureRandom = SecureRandom()
         ): String {
             val keyStr = salt.trim()
-            if (keyStr.isEmpty()) return password
+            if (keyStr.isEmpty()) {
+                throw IllegalStateException("统一身份认证加密盐为空，拒绝以明文提交密码")
+            }
             val keyBytes = keyStr.toByteArray(Charsets.UTF_8)
             require(keyBytes.size == 16 || keyBytes.size == 24 || keyBytes.size == 32) {
                 "统一身份认证加密盐长度异常（${keyBytes.size} 字节）"
@@ -311,8 +318,26 @@ class ATrustClient(
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    private val _statusFlow = MutableStateFlow(snapshotLocalStatus())
+    private val statusScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val disconnectCounter = AtomicLong(0L)
+
+    private val _statusFlow = MutableStateFlow(
+        if (cookieJar.isLoaded()) snapshotLocalStatus() else ATrustStatus()
+    )
     val statusFlow: StateFlow<ATrustStatus> = _statusFlow.asStateFlow()
+
+    init {
+        if (!cookieJar.isLoaded()) {
+            statusScope.launch {
+                cookieJar.awaitLoaded()
+                val loaded = snapshotLocalStatus()
+                // Only apply initial disk snapshot if status has not already been updated explicitly
+                _statusFlow.compareAndSet(ATrustStatus(), loaded)
+            }
+        }
+    }
+
+    fun disconnectEpoch(): Long = disconnectCounter.get()
 
     fun portalOrigin(): String = portalBase
     fun academicBaseUrl(): String = webProxyBase
@@ -336,6 +361,7 @@ class ATrustClient(
     }
 
     fun markDisconnected(reason: String = "校外 aTrust 会话已过期，请重新连接") {
+        disconnectCounter.incrementAndGet()
         _statusFlow.value = ATrustStatus(
             connected = false,
             hasPortalSession = false,
@@ -566,30 +592,34 @@ class ATrustClient(
         throw IOException(errTip.ifBlank { "统一身份认证登录失败（HTTP ${resp.code}），请检查学工号与密码" })
     }
 
-    private fun followCasRedirect(
+    internal fun followCasRedirect(
         baseUrl: String,
         location: String,
         serviceUrl: String,
         username: String
     ): LoginOutcome {
+        val portalParsed = portalBase.toHttpUrlOrNull()
+        val casParsed = casBase.toHttpUrlOrNull()
+        val requireHttps = portalParsed?.isHttps == true || casParsed?.isHttps == true
         var currentBase = baseUrl
         var nextLoc = location.trim()
         repeat(6) {
             if (nextLoc.isEmpty()) return@repeat
             val resolved = currentBase.toHttpUrl().resolve(nextLoc)
                 ?: throw IOException("解析认证跳转地址失败")
+            if (requireHttps && !resolved.isHttps) {
+                throw IOException("拒绝不安全的认证降级跳转（HTTP）")
+            }
             val lowerPath = resolved.encodedPath.lowercase()
-            if (lowerPath.contains("/reauthcheck/")) {
+            val isPortal = portalParsed != null && effectiveAuthority(resolved) == effectiveAuthority(portalParsed)
+            val isCas = casParsed != null && effectiveAuthority(resolved) == effectiveAuthority(casParsed)
+            if (isCas && lowerPath.contains("/reauthcheck/")) {
                 return loadMfaChallenge(resolved.toString(), serviceUrl, username)
             }
-            if (isATrustPortalUrl(resolved, portalBase) && lowerPath.startsWith("/passport/v1/auth/cas")) {
+            if (isPortal && lowerPath.startsWith("/passport/v1/auth/cas")) {
                 return completeATrustCallback(resolved.toString(), username)
             }
-            val casParsed = casBase.toHttpUrlOrNull()
-            val isAllowedHost = isATrustPortalUrl(resolved, portalBase) ||
-                (casParsed != null && effectiveAuthority(resolved) == effectiveAuthority(casParsed)) ||
-                isATrustHost(resolved.host)
-            if (!isAllowedHost) {
+            if (!isPortal && !isCas) {
                 return LoginOutcome.FallbackBrowser(
                     reason = "统一身份认证跳转至非预期域名（${resolved.host}），请改用内置浏览器完成登录",
                     portalUrl = portalBase
@@ -737,7 +767,7 @@ class ATrustClient(
         followCasRedirect(retryUrl, retryResp.location, service, challenge.username)
     }
 
-    private fun completeATrustCallback(callbackUrl: String, username: String): LoginOutcome {
+    internal fun completeATrustCallback(callbackUrl: String, username: String): LoginOutcome {
         val cbResp = execute(
             method = "GET",
             url = callbackUrl,
@@ -750,6 +780,10 @@ class ATrustClient(
         var envTicket = ""
         if (!cbResp.location.isNullOrBlank()) {
             val resolved = callbackUrl.toHttpUrl().resolve(cbResp.location)
+            if (resolved != null && isATrustLoginRedirect(resolved, portalBase, casBase)) {
+                markDisconnected("aTrust 回调未完成登录，已跳转回门户登录页")
+                throw VpnExpiredException("aTrust 登录回调失败，请重新登录")
+            }
             val rawData = resolved?.queryParameter("data").orEmpty().trim()
             if (rawData.isNotEmpty()) {
                 envTicket = runCatching {
@@ -808,10 +842,12 @@ class ATrustClient(
             }
             val repObj = runCatching {
                 json.parseToJsonElement(repResp.body.toString(Charsets.UTF_8)).jsonObject
-            }.getOrNull()
-            val repCode = repObj?.get("code")?.jsonPrimitive?.intOrNull ?: 0
+            }.getOrElse {
+                throw IOException("解析 aTrust 环境上报响应失败", it)
+            }
+            val repCode = repObj["code"]?.jsonPrimitive?.intOrNull ?: -1
             if (repCode != 0) {
-                val msg = repObj?.stringField("message").orEmpty().ifBlank { "请重试" }
+                val msg = repObj.stringField("message").ifBlank { "请重试" }
                 throw IOException("上报 aTrust 环境被拒绝（$repCode）：$msg")
             }
         }
@@ -842,11 +878,14 @@ class ATrustClient(
         val dataObj = chkObj["data"]?.jsonObject
         val nextService = dataObj?.stringField("nextService").orEmpty()
         val isOnline = dataObj?.get("onlineInfo")?.jsonObject?.get("isOnline")?.jsonPrimitive?.booleanOrNull == true
-        if (!isOnline && nextService.isNotEmpty()) {
-            return LoginOutcome.FallbackBrowser(
-                reason = "aTrust 网关要求额外认证步骤（$nextService），请改用内置浏览器完成登录",
-                portalUrl = portalBase
-            )
+        if (!isOnline) {
+            if (nextService.isNotEmpty()) {
+                return LoginOutcome.FallbackBrowser(
+                    reason = "aTrust 网关要求额外认证步骤（$nextService），请改用内置浏览器完成登录",
+                    portalUrl = portalBase
+                )
+            }
+            throw IOException("aTrust 认证未处于在线状态，请重新登录或改用内置浏览器")
         }
 
         if (username.isNotBlank()) {
@@ -968,54 +1007,127 @@ class ATrustClient(
         expired
     }
 
-    /** 注销 aTrust 门户会话并清空本地网关 Cookie（不影响教务会话 Cookie）。 */
+    /** 注销 aTrust 门户会话并清空本地网关 Cookie 与 WebView Cookie（不影响教务会话 Cookie）。 */
     suspend fun logout() = withContext(Dispatchers.IO) {
-        if (cookieJar.hasPortalSession(portalHost)) {
-            val traceId = currentTraceId()
-            val csrf = runCatching {
-                val cfgResp = execute(
-                    method = "GET",
-                    url = "$portalBase/passport/v1/public/authConfig?mod=1&$CLIENT_QUERY",
-                    headers = mapOf(
-                        "x-sdp-traceid" to traceId,
-                        "Accept" to "application/json, text/plain, */*"
+        disconnectCounter.incrementAndGet()
+        try {
+            if (cookieJar.hasPortalSession(portalHost)) {
+                val traceId = currentTraceId()
+                val csrf = runCatching {
+                    val cfgResp = execute(
+                        method = "GET",
+                        url = "$portalBase/passport/v1/public/authConfig?mod=1&$CLIENT_QUERY",
+                        headers = mapOf(
+                            "x-sdp-traceid" to traceId,
+                            "Accept" to "application/json, text/plain, */*"
+                        )
                     )
-                )
-                json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
-                    .jsonObject["data"]?.jsonObject?.stringField("csrfToken").orEmpty()
-                    .ifBlank { cfgResp.csrfHeader.orEmpty() }
-            }.getOrDefault("")
+                    json.parseToJsonElement(cfgResp.body.toString(Charsets.UTF_8))
+                        .jsonObject["data"]?.jsonObject?.stringField("csrfToken").orEmpty()
+                        .ifBlank { cfgResp.csrfHeader.orEmpty() }
+                }.getOrDefault("")
 
-            runCatching {
-                execute(
-                    method = "POST",
-                    url = "$portalBase/passport/v1/auth/logout?$CLIENT_QUERY",
-                    headers = mapOf(
-                        "x-csrf-token" to csrf,
-                        "x-sdp-traceid" to traceId,
-                        "Origin" to portalBase,
-                        "Referer" to "$portalBase/portal/",
-                        "Accept" to "application/json, text/plain, */*"
-                    ),
-                    jsonBody = "{}"
-                )
+                runCatching {
+                    execute(
+                        method = "POST",
+                        url = "$portalBase/passport/v1/auth/logout?$CLIENT_QUERY",
+                        headers = mapOf(
+                            "x-csrf-token" to csrf,
+                            "x-sdp-traceid" to traceId,
+                            "Origin" to portalBase,
+                            "Referer" to "$portalBase/portal/",
+                            "Accept" to "application/json, text/plain, */*"
+                        ),
+                        jsonBody = "{}"
+                    )
+                }
             }
+        } finally {
+            casJar.clear()
+            cookieJar.clear()
+            clearWebViewATrustCookies()
+            disconnectCounter.incrementAndGet()
+            _statusFlow.value = ATrustStatus(connected = false, detail = "已断开校外 aTrust")
         }
-        casJar.clear()
-        cookieJar.clear()
-        _statusFlow.value = ATrustStatus(connected = false, detail = "已断开校外 aTrust")
     }
 
-    private fun parseCasLoginPage(html: String, serviceUrl: String, loginUrl: String): LoginChallenge {
+    internal fun clearWebViewATrustCookies() {
+        val cookieNames = linkedSetOf(
+            "sdp_user_token",
+            "sid",
+            "sid.sig",
+            "sid-legacy",
+            "sid-legacy.sig",
+            "straceid",
+            "straceid.sig"
+        ).apply { addAll(ATrustCookieJar.GATEWAY_COOKIE_NAMES) }
+
+        val origins = buildSet {
+            add(portalBase.trimEnd('/') + "/")
+            add(webProxyBase)
+            webProxyBase.toHttpUrlOrNull()?.let { u ->
+                val isDefaultPort = (u.scheme == "http" && u.port == 80) || (u.scheme == "https" && u.port == 443)
+                add(if (isDefaultPort) "${u.scheme}://${u.host}/" else "${u.scheme}://${u.host}:${u.port}/")
+                add("https://${u.host}/")
+            }
+            portalBase.toHttpUrlOrNull()?.let { u ->
+                add("http://${u.host}/")
+                add("https://${u.host}/")
+            }
+        }
+
+        val domains = buildSet {
+            val pHost = ATrustCookieJar.normalizeDomain(portalHost)
+            val wHost = ATrustCookieJar.normalizeDomain(webProxyHost)
+            if (pHost.isNotEmpty()) {
+                add(pHost)
+                add(".$pHost")
+            }
+            if (wHost.isNotEmpty()) {
+                add(wHost)
+            }
+        }
+
+        runCatching {
+            val cookieManager = CookieManager.getInstance()
+            for (origin in origins) {
+                for (name in cookieNames) {
+                    cookieManager.setCookie(origin, "$name=; Path=/; Max-Age=0")
+                    cookieManager.setCookie(origin, "$name=; Path=/; Max-Age=0; Secure")
+                    for (domain in domains) {
+                        cookieManager.setCookie(origin, "$name=; Path=/; Domain=$domain; Max-Age=0")
+                        cookieManager.setCookie(origin, "$name=; Path=/; Domain=$domain; Max-Age=0; Secure")
+                    }
+                }
+            }
+            cookieManager.flush()
+        }
+    }
+
+    internal fun parseCasLoginPage(html: String, serviceUrl: String, loginUrl: String): LoginChallenge {
         val doc = Jsoup.parse(html, loginUrl)
         val form = doc.selectFirst("#pwdFromId")
             ?: doc.selectFirst("#casLoginForm")
             ?: doc.selectFirst("form[action*=login]")
             ?: doc.selectFirst("form")
 
+        val casParsed = casBase.toHttpUrlOrNull()
         val action = form?.attr("action").orEmpty().trim()
         val postUrl = if (action.isNotEmpty()) {
-            loginUrl.toHttpUrl().resolve(action)?.toString() ?: loginUrl
+            val resolved = loginUrl.toHttpUrl().resolve(action)
+                ?: throw IOException("统一身份认证表单提交地址无效")
+            if (resolved.username.isNotEmpty() || resolved.password.isNotEmpty()) {
+                throw IOException("统一身份认证表单提交地址包含非法用户信息")
+            }
+            if (casParsed != null) {
+                if (effectiveAuthority(resolved) != effectiveAuthority(casParsed)) {
+                    throw IOException("统一身份认证表单提交地址非同源（${resolved.host}），已拒绝提交")
+                }
+                if (casParsed.isHttps && !resolved.isHttps) {
+                    throw IOException("统一身份认证表单尝试降级为 HTTP，已拒绝提交")
+                }
+            }
+            resolved.toString()
         } else {
             loginUrl
         }
@@ -1027,6 +1139,9 @@ class ATrustClient(
         val lt = form?.selectFirst("input[name=lt]")?.attr("value").orEmpty().trim()
             .ifEmpty { doc.selectFirst("input[name=lt]")?.attr("value").orEmpty().trim() }
 
+        if (salt.isEmpty()) {
+            throw IOException("未能解析统一身份认证加密参数（pwdEncryptSalt），请稍后重试或改用浏览器登录")
+        }
         if (execution.isEmpty()) {
             throw IOException("未能解析统一身份认证表单参数（execution），请稍后重试或改用浏览器登录")
         }
@@ -1048,7 +1163,91 @@ class ATrustClient(
         return ""
     }
 
-    private fun parseReAuthPage(
+    internal fun normalizeJsObjectToJson(rawJsObj: String): String {
+        val sb = StringBuilder(rawJsObj.length + 16)
+        var i = 0
+        val n = rawJsObj.length
+        while (i < n) {
+            val ch = rawJsObj[i]
+            when (ch) {
+                '"' -> {
+                    sb.append('"')
+                    i++
+                    while (i < n) {
+                        val c = rawJsObj[i]
+                        sb.append(c)
+                        if (c == '\\' && i + 1 < n) {
+                            i++
+                            sb.append(rawJsObj[i])
+                        } else if (c == '"') {
+                            break
+                        }
+                        i++
+                    }
+                    i++
+                }
+                '\'' -> {
+                    sb.append('"')
+                    i++
+                    while (i < n) {
+                        val c = rawJsObj[i]
+                        if (c == '\\' && i + 1 < n) {
+                            val next = rawJsObj[i + 1]
+                            if (next == '\'') {
+                                sb.append('\'')
+                            } else {
+                                sb.append('\\').append(next)
+                            }
+                            i += 2
+                        } else if (c == '"') {
+                            sb.append("\\\"")
+                            i++
+                        } else if (c == '\'') {
+                            break
+                        } else {
+                            sb.append(c)
+                            i++
+                        }
+                    }
+                    sb.append('"')
+                    i++
+                }
+                '{', ',' -> {
+                    sb.append(ch)
+                    i++
+                    val wsStart = i
+                    while (i < n && rawJsObj[i].isWhitespace()) {
+                        sb.append(rawJsObj[i])
+                        i++
+                    }
+                    if (i < n && (rawJsObj[i].isLetter() || rawJsObj[i] == '_' || rawJsObj[i] == '$')) {
+                        val idStart = i
+                        while (i < n && (rawJsObj[i].isLetterOrDigit() || rawJsObj[i] == '_' || rawJsObj[i] == '$')) {
+                            i++
+                        }
+                        var j = i
+                        while (j < n && rawJsObj[j].isWhitespace()) j++
+                        if (j < n && rawJsObj[j] == ':') {
+                            sb.append('"').append(rawJsObj.substring(idStart, i)).append('"')
+                            sb.append(rawJsObj.substring(i, j + 1))
+                            i = j + 1
+                        } else {
+                            sb.append(rawJsObj.substring(idStart, i))
+                        }
+                    } else if (wsStart == i) {
+                        // no-op
+                    }
+                }
+                else -> {
+                    sb.append(ch)
+                    i++
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    internal fun parseReAuthPage(
         html: String,
         viewUrl: String,
         fallbackService: String,
@@ -1064,9 +1263,7 @@ class ATrustClient(
         val match = REAUTH_PARAMS_REGEX.find(html)
         if (match != null) {
             val rawJsObj = match.groupValues[1]
-            val normalizedJson = rawJsObj
-                .replace(Regex("""([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:"""), """$1"$2":""")
-                .replace("'", "\"")
+            val normalizedJson = normalizeJsObjectToJson(rawJsObj)
             runCatching {
                 val obj = json.parseToJsonElement(normalizedJson).jsonObject
                 obj.stringField("service").takeIf { it.isNotEmpty() }?.let { service = it }

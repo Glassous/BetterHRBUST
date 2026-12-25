@@ -383,11 +383,20 @@ func postPortalForm(ctx context.Context, endpoint string, form url.Values) (stri
 func doPortalRequest(req *http.Request) (string, error) {
 	req.Header.Set("User-Agent", "BetterHRBUST-TUI/1.6")
 	client := portalClientFromContext(req.Context())
-	if client == nil {
+	portalHost := atrust.DefaultPortalHost
+	if client != nil {
+		if gw, ok := client.Jar.(*atrust.Session); ok && gw != nil {
+			portalHost = gw.PortalHost()
+		}
+	} else {
 		client = &http.Client{
 			Timeout: 15 * time.Second,
 			CheckRedirect: func(next *http.Request, via []*http.Request) error {
-				if atrust.IsPortalLoginURL(next.URL.String()) {
+				if atrust.IsPortalLoginURLForHost(next.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				if len(via) > 0 && via[0].Method == http.MethodPost &&
+					atrust.IsVerifyURLForHost(next.URL.String(), portalHost) {
 					return http.ErrUseLastResponse
 				}
 				if len(via) >= 10 {
@@ -410,13 +419,18 @@ func doPortalRequest(req *http.Request) (string, error) {
 					resolvedLoc = resp.Request.URL.ResolveReference(rel).String()
 				}
 			}
-			if atrust.IsPortalLoginURL(resolvedLoc) || atrust.IsVerifyURL(resolvedLoc) {
+			if atrust.IsPortalLoginURLForHost(resolvedLoc, portalHost) ||
+				atrust.IsVerifyURLForHost(resolvedLoc, portalHost) {
 				return "", ErrVPNExpired
 			}
 		}
+		if resp.Request != nil && resp.Request.URL != nil &&
+			atrust.IsVerifyURLForHost(resp.Request.URL.String(), portalHost) {
+			return "", ErrVPNExpired
+		}
 	}
 	if resp.Request != nil && resp.Request.URL != nil &&
-		atrust.IsPortalLoginURL(resp.Request.URL.String()) {
+		atrust.IsPortalLoginURLForHost(resp.Request.URL.String(), portalHost) {
 		return "", ErrVPNExpired
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -41,7 +41,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.BetterHRBUST"
         android:enableOnBackInvokedCallback="true"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <!-- singleTop：小部件点击复用已有任务并走 onNewIntent，避免重建整个界面 -->
         <!-- adjustResize：配合 enableEdgeToEdge 与 Compose WindowInsets.ime，防止系统 adjustPan 把顶栏顶出屏幕或叠加双倍键盘留白 -->

@@ -347,6 +347,8 @@ class AcademicRepository(
             if (parsed.isNotEmpty()) return parsed
         } catch (e: SessionExpiredException) {
             throw e
+        } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+            throw e
         } catch (e: com.glassous.betterhrbust.core.network.AcademicAccessDeniedException) {
             throw e
         } catch (switched: AccountSwitchedException) {

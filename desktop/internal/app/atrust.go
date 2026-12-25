@@ -38,7 +38,8 @@ type ATrustState struct {
 	Error           string
 	Challenge       *atrust.LoginChallenge
 
-	client *atrust.Client
+	client     *atrust.Client
+	captchaSeq uint64
 }
 
 func (s *State) initATrust() {
@@ -54,6 +55,12 @@ func (s *State) atrustClient() *atrust.Client {
 		s.ATrust.client = s.Campus.ATrustClient("desktop")
 	}
 	return s.ATrust.client
+}
+
+func (s *State) shouldRefreshLoginCaptcha() bool {
+	onLoginContext := s.NavID == "login" || s.QuickLoginOpen
+	academicLoggedIn := s.Snapshot != nil && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired()
+	return onLoginContext && !academicLoggedIn
 }
 
 // ConnectionMode 返回当前教务连接模式：direct / atrust / custom。
@@ -80,16 +87,18 @@ func (s *State) SetConnectionMode(mode string) {
 	switch mode {
 	case config.ConnectionModeDirect:
 		s.Login.ShowAdvanced = false
+		s.Settings.ShowCustomBase = false
 		if err := s.ApplyAcademicBase(campus.OfficialBaseURL, true); err != nil {
 			s.Login.Error = err.Error()
 			return
 		}
 		s.Toast("已切换为校园网直连")
-		if s.NavID == "login" || s.QuickLoginOpen {
+		if s.shouldRefreshLoginCaptcha() {
 			s.RefreshCaptcha()
 		}
 	case config.ConnectionModeATrust:
 		s.Login.ShowAdvanced = false
+		s.Settings.ShowCustomBase = false
 		if err := s.ApplyAcademicBase(campus.ATrustBaseURL, true); err != nil {
 			s.Login.Error = err.Error()
 			return
@@ -100,7 +109,7 @@ func (s *State) SetConnectionMode(mode string) {
 		}
 		if s.ATrust.Connected {
 			s.Toast("已切换为校外 aTrust（网关已连接）")
-			if s.NavID == "login" || s.QuickLoginOpen {
+			if s.shouldRefreshLoginCaptcha() {
 				s.RefreshCaptcha()
 			}
 		} else {
@@ -108,6 +117,7 @@ func (s *State) SetConnectionMode(mode string) {
 		}
 	case config.ConnectionModeCustom:
 		s.Login.ShowAdvanced = true
+		s.Settings.ShowCustomBase = true
 	}
 }
 
@@ -130,6 +140,7 @@ func (s *State) SubmitATrustPassword() {
 	ch := s.ATrust.Challenge
 
 	s.ATrust.Busy = true
+	s.ATrust.captchaSeq++
 	s.ATrust.Error = ""
 	s.ATrust.FallbackBrowser = false
 	s.ATrust.StatusText = "正在连接统一身份认证并校验 aTrust…"
@@ -160,9 +171,11 @@ func (s *State) SubmitATrustPassword() {
 
 // RefreshATrustCaptcha 刷新统一身份认证图片验证码。
 func (s *State) RefreshATrustCaptcha() {
-	if s.ATrust.Busy {
+	if s.ATrust.Busy || !s.ATrust.NeedCaptcha || s.ATrust.Connected || s.ATrust.NeedMFA {
 		return
 	}
+	s.ATrust.captchaSeq++
+	seq := s.ATrust.captchaSeq
 	client := s.atrustClient()
 	s.runAsync(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -173,6 +186,10 @@ func (s *State) RefreshATrustCaptcha() {
 			bmp, _ = ui.DecodeBitmap(raw)
 		}
 		s.Dispatch(func() {
+			// 若请求期间状态已切换（例如登录完成、进入 MFA、已断开或发起了更新请求），丢弃过期结果。
+			if s.ATrust.captchaSeq != seq || !s.ATrust.NeedCaptcha || s.ATrust.Connected || s.ATrust.NeedMFA || s.ATrust.Busy {
+				return
+			}
 			if err != nil {
 				s.ATrust.Error = err.Error()
 				return
@@ -186,7 +203,7 @@ func (s *State) RefreshATrustCaptcha() {
 
 // SendATrustSMSCode 触发统一身份认证短信验证码下发。
 func (s *State) SendATrustSMSCode() {
-	if s.ATrust.SendingSMS || s.ATrust.MFA == nil {
+	if s.ATrust.Busy || s.ATrust.SendingSMS || s.ATrust.MFA == nil {
 		return
 	}
 	mfa := s.ATrust.MFA
@@ -219,7 +236,7 @@ func (s *State) SendATrustSMSCode() {
 
 // SubmitATrustSMSCode 提交短信验证码并完成 aTrust 网关接入。
 func (s *State) SubmitATrustSMSCode() {
-	if s.ATrust.Busy || s.ATrust.MFA == nil {
+	if s.ATrust.Busy || s.ATrust.SendingSMS || s.ATrust.MFA == nil {
 		return
 	}
 	code := strings.TrimSpace(s.ATrust.SMSCode)
@@ -250,24 +267,31 @@ func (s *State) SubmitATrustSMSCode() {
 	})
 }
 
+func (s *State) clearATrustTransientForm(clearPassword bool) {
+	if clearPassword {
+		s.ATrust.Password = ""
+	}
+	s.ATrust.Captcha = ""
+	s.ATrust.CaptchaBytes = nil
+	s.ATrust.CaptchaBitmap = nil
+	s.ATrust.NeedCaptcha = false
+	s.ATrust.NeedMFA = false
+	s.ATrust.MFA = nil
+	s.ATrust.SMSCode = ""
+	s.ATrust.SMSSent = false
+	s.ATrust.SMSMessage = ""
+	s.ATrust.Challenge = nil
+	s.ATrust.FallbackBrowser = false
+	s.ATrust.captchaSeq++
+}
+
 func (s *State) applyATrustOutcome(out *atrust.LoginOutcome, capBmp *ui.Bitmap) {
 	if out == nil {
 		return
 	}
 	switch out.Status {
 	case atrust.StatusDone:
-		s.ATrust.Password = ""
-		s.ATrust.Captcha = ""
-		s.ATrust.CaptchaBytes = nil
-		s.ATrust.CaptchaBitmap = nil
-		s.ATrust.NeedCaptcha = false
-		s.ATrust.NeedMFA = false
-		s.ATrust.MFA = nil
-		s.ATrust.SMSCode = ""
-		s.ATrust.SMSSent = false
-		s.ATrust.SMSMessage = ""
-		s.ATrust.Challenge = nil
-		s.ATrust.FallbackBrowser = false
+		s.clearATrustTransientForm(true)
 		s.ATrust.Error = ""
 		s.RefreshATrustStatus()
 		if s.Login.Username == "" && s.ATrust.Username != "" {
@@ -279,8 +303,12 @@ func (s *State) applyATrustOutcome(out *atrust.LoginOutcome, capBmp *ui.Bitmap) 
 		if s.Browser != nil {
 			s.Browser.SyncATrustSession()
 		}
-		s.Toast("校园 VPN（aTrust）已连接，正在获取教务验证码…")
-		s.RefreshCaptcha()
+		if s.shouldRefreshLoginCaptcha() {
+			s.Toast("校园 VPN（aTrust）已连接，正在获取教务验证码…")
+			s.RefreshCaptcha()
+		} else {
+			s.Toast("校园 VPN（aTrust）已连接")
+		}
 
 	case atrust.StatusNeedCaptcha:
 		s.ATrust.Challenge = out.Challenge
@@ -288,10 +316,15 @@ func (s *State) applyATrustOutcome(out *atrust.LoginOutcome, capBmp *ui.Bitmap) 
 		s.ATrust.CaptchaBytes = out.CaptchaImage
 		s.ATrust.CaptchaBitmap = capBmp
 		s.ATrust.Captcha = ""
+		s.ATrust.captchaSeq++
 		s.ATrust.Error = out.Message
 
 	case atrust.StatusNeedMFA:
 		s.ATrust.NeedCaptcha = false
+		s.ATrust.Captcha = ""
+		s.ATrust.CaptchaBytes = nil
+		s.ATrust.CaptchaBitmap = nil
+		s.ATrust.captchaSeq++
 		s.ATrust.NeedMFA = true
 		s.ATrust.MFA = out.MFA
 		s.ATrust.SMSCode = ""
@@ -321,6 +354,9 @@ func (s *State) CheckATrustOnline() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		info, err := client.CheckOnline(ctx)
+		if err == nil && (info == nil || !info.IsOnline) {
+			_ = client.Logout(ctx)
+		}
 		s.Dispatch(func() {
 			s.ATrust.Checking = false
 			if err != nil {
@@ -328,8 +364,8 @@ func (s *State) CheckATrustOnline() {
 				s.Toast("检查 aTrust 状态失败：" + err.Error())
 				return
 			}
-			s.RefreshATrustStatus()
 			if info != nil && info.IsOnline {
+				s.RefreshATrustStatus()
 				s.ATrust.Connected = true
 				s.ATrust.HasWebProxy = info.HasWebProxy
 				if s.Browser != nil {
@@ -338,6 +374,12 @@ func (s *State) CheckATrustOnline() {
 				s.Toast("aTrust 校园 VPN 当前在线")
 			} else {
 				s.ATrust.Connected = false
+				s.ATrust.HasPortal = false
+				s.ATrust.HasWebProxy = false
+				s.RefreshATrustStatus()
+				if s.Browser != nil {
+					s.Browser.ClearATrustSession()
+				}
 				s.Toast("aTrust 会话已过期，请重新连接")
 			}
 		})
@@ -355,18 +397,19 @@ func (s *State) DisconnectATrust() {
 	s.runAsync(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		_ = client.Logout(ctx)
+		err := client.Logout(ctx)
 		s.Dispatch(func() {
 			s.ATrust.Busy = false
+			if err != nil {
+				s.RefreshATrustStatus()
+				s.ATrust.Error = "断开 aTrust 失败：" + err.Error()
+				s.Toast(s.ATrust.Error)
+				return
+			}
 			s.ATrust.Connected = false
 			s.ATrust.HasPortal = false
 			s.ATrust.HasWebProxy = false
-			s.ATrust.NeedMFA = false
-			s.ATrust.MFA = nil
-			s.ATrust.Challenge = nil
-			s.ATrust.SMSCode = ""
-			s.ATrust.SMSSent = false
-			s.ATrust.SMSMessage = ""
+			s.clearATrustTransientForm(true)
 			if s.Browser != nil {
 				s.Browser.ClearATrustSession()
 			}
@@ -391,6 +434,9 @@ func (s *State) OpenATrustBrowserLogin() {
 
 // SyncATrustFromBrowser 从内置浏览器捕获 aTrust 网关 Cookie，并在必要时补换 sdp_user_token。
 func (s *State) SyncATrustFromBrowser() {
+	if s.ATrust.Busy {
+		return
+	}
 	if s.Browser != nil {
 		s.Browser.CaptureCookies()
 	}
@@ -403,8 +449,12 @@ func (s *State) SyncATrustFromBrowser() {
 		if !s.Config.UsingATrust() {
 			_ = s.ApplyAcademicBase(campus.ATrustBaseURL, true)
 		}
-		s.Toast("已从内置浏览器导入 aTrust 登录态")
-		s.RefreshCaptcha()
+		if s.shouldRefreshLoginCaptcha() {
+			s.Toast("已从内置浏览器导入 aTrust 登录态")
+			s.RefreshCaptcha()
+		} else {
+			s.Toast("已从内置浏览器导入 aTrust 登录态")
+		}
 		return
 	}
 	// 已捕获到门户 sid，但还没访问教务泛域名换取 sdp_user_token：自动换票
@@ -429,7 +479,9 @@ func (s *State) SyncATrustFromBrowser() {
 				_ = s.ApplyAcademicBase(campus.ATrustBaseURL, true)
 			}
 			s.Toast("已从内置浏览器接管 aTrust 通道")
-			s.RefreshCaptcha()
+			if s.shouldRefreshLoginCaptcha() {
+				s.RefreshCaptcha()
+			}
 		})
 	})
 }
@@ -442,9 +494,9 @@ func (s *State) onBrowserATrustCookiesCaptured(cookies []atrust.StoredCookie) {
 	if gw == nil {
 		return
 	}
-	wasConnected := s.ATrust.Connected && s.ATrust.HasWebProxy
-	_ = gw.ImportCookies(cookies, s.ATrust.Username, "desktop-webview")
 	s.Dispatch(func() {
+		wasConnected := s.ATrust.Connected && s.ATrust.HasWebProxy
+		_ = gw.ImportCookies(cookies, s.ATrust.Username, "desktop-webview")
 		s.RefreshATrustStatus()
 		if !wasConnected && s.ATrust.Connected && s.ATrust.HasWebProxy {
 			s.ATrust.FallbackBrowser = false

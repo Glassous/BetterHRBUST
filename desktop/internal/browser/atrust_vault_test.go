@@ -45,3 +45,44 @@ func TestCookieVaultReplaceAndDeleteATrust(t *testing.T) {
 		t.Fatal("expected all aTrust cookies removed after DeleteATrust")
 	}
 }
+
+func TestCookieVaultRejectsNonATrustTokenAndDeletesExtraSubdomainCookies(t *testing.T) {
+	dir := t.TempDir()
+	vault := NewCookieVault(filepath.Join(dir, "browser-cookies.json"))
+	vault.now = func() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC) }
+
+	// 预先写入非 aTrust 域名上的同名 sdp_user_token（不应被 ReplaceATrust/DeleteATrust 误删或接管）
+	vault.cookies[keyOf(StoredCookie{Name: "sdp_user_token", Value: "other-site", Domain: "example.edu.cn", Path: "/"})] = StoredCookie{
+		Name: "sdp_user_token", Value: "other-site", Domain: "example.edu.cn", Path: "/", Session: true,
+	}
+
+	vault.ReplaceATrust([]atrust.StoredCookie{
+		{Name: "sdp_user_token", Value: "evil-tok", Domain: "evil.example.com", HostOnly: true, Path: "/"},
+		{Name: "extra_gw", Value: "gw-1", Domain: "sub." + atrust.DefaultPanDomain, HostOnly: true, Path: "/"},
+		{Name: "sdp_user_token", Value: "good-tok", Domain: atrust.DefaultPanDomain, HostOnly: false, Path: "/"},
+	})
+
+	if got := vault.CookiesForHost("evil.example.com"); len(got) != 0 {
+		t.Fatalf("ReplaceATrust must reject non-aTrust host cookie, got %+v", got)
+	}
+	if got := vault.CookiesForHost("sub." + atrust.DefaultPanDomain); len(got) != 2 {
+		t.Fatalf("expected extra_gw and sdp_user_token on subdomain, got %+v", got)
+	}
+	if got := vault.CookiesForHost("example.edu.cn"); len(got) != 1 || got[0].Value != "other-site" {
+		t.Fatalf("ReplaceATrust must preserve non-aTrust cookie, got %+v", got)
+	}
+
+	snap := vault.SnapshotATrust()
+	if len(snap) != 2 {
+		t.Fatalf("SnapshotATrust should return 2 aTrust cookies, got %+v", snap)
+	}
+	if !vault.DeleteATrust() {
+		t.Fatal("expected DeleteATrust to report changed")
+	}
+	if got := vault.CookiesForHost("sub." + atrust.DefaultPanDomain); len(got) != 0 {
+		t.Fatalf("expected extra *.atrust.hrbust.edu.cn cookie deleted, got %+v", got)
+	}
+	if got := vault.CookiesForHost("example.edu.cn"); len(got) != 1 || got[0].Value != "other-site" {
+		t.Fatalf("DeleteATrust must preserve non-aTrust cookie, got %+v", got)
+	}
+}

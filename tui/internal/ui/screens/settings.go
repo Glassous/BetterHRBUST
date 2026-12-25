@@ -76,6 +76,7 @@ type Settings struct {
 	contribLoading   bool
 	contribReqID     int
 	contribCursor    int
+	savedCustomBase  string
 }
 
 // NewSettings 构造设置页。
@@ -244,28 +245,44 @@ func (s *Settings) buildRows() []settingRow {
 		{
 			label: "接入方式", kind: settingCycle,
 			value: func(c config.Config) string {
+				suffix := ""
+				if strings.TrimSpace(c.Academic.BaseURLOverride) != "" {
+					suffix = "（--base-url 临时覆盖）"
+				}
 				switch c.AcademicConnectionMode() {
 				case config.ConnectionModeATrust:
 					if s.deps.Sync != nil && s.deps.Sync.ATrustStatus().Connected {
-						return "校外 aTrust（已连接）"
+						return "校外 aTrust（已连接）" + suffix
 					}
-					return "校外 aTrust（未连接，按 9 登录）"
+					return "校外 aTrust（未连接，按 9 登录）" + suffix
 				case config.ConnectionModeCustom:
-					return "自定义地址"
+					return "自定义地址" + suffix
 				default:
-					return "校园网直连"
+					return "校园网直连" + suffix
 				}
 			},
 			apply: func(c config.Config) config.Config {
-				c.Academic.BaseURLOverride = ""
-				if c.UsingATrust() {
+				// 存在 --base-url 临时覆盖时不静默清除它，仅修改持久配置。
+				if config.AcademicConnectionMode(c.Academic.BaseURL) == config.ConnectionModeCustom {
+					s.savedCustomBase = strings.TrimSpace(c.Academic.BaseURL)
+				}
+				switch config.AcademicConnectionMode(c.Academic.BaseURL) {
+				case config.ConnectionModeDirect:
+					c.Academic.BaseURL = campus.ATrustBaseURL
+				case config.ConnectionModeATrust:
+					if s.savedCustomBase != "" {
+						c.Academic.BaseURL = s.savedCustomBase
+					} else {
+						c.Academic.BaseURL = ""
+					}
+				case config.ConnectionModeCustom:
 					c.Academic.BaseURL = ""
-				} else {
+				default:
 					c.Academic.BaseURL = campus.ATrustBaseURL
 				}
 				return c
 			},
-			hint: "一键在「校园网直连」与「校外 aTrust 免客户端通道」之间切换；在登录页（按 9）按 ctrl+v 可连接或断开 aTrust",
+			hint: "在「校园网直连 / 校外 aTrust / 自定义地址」之间切换（不破坏 --base-url 临时覆盖）；在登录页（按 9）按 f2 可连接或断开 aTrust",
 		},
 		{
 			label: "许可声明", kind: settingInfo,

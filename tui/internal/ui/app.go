@@ -337,6 +337,11 @@ func (a *App) handleGlobalKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			a.overlay = overlayNone
 			return true, nil
 		}
+		if handler, ok := a.current().(EscHandler); ok {
+			if handled, cmd := handler.HandleEsc(); handled {
+				return true, cmd
+			}
+		}
 		if len(a.history) > 0 {
 			return true, a.goBack()
 		}

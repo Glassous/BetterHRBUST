@@ -19,7 +19,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.LoginScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-			ui.Column(c).MaxWidth(520).FillWidth().Gap(16).Children(func() {
+			ui.Column(c).MaxWidth(580).FillWidth().Gap(16).Children(func() {
 				// 品牌 Hero 卡片
 				theme.BentoAccentCard(c.Key("login-brand-hero"), func() {
 					ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
@@ -165,31 +165,9 @@ func buildLoginView(c *ui.Context, s *app.State) {
 							}
 						})
 
-						// 接入方式（校园网直连 / 校外 aTrust）+ 高级教务地址折叠开关（同行排布，保持登录卡紧凑）
+						// 接入方式（校园网直连 / 校外 aTrust / 自定义地址）+ 高级教务地址折叠开关
 						ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-							mode := s.ConnectionMode()
-							directVariant := md3e.ButtonOutlined
-							if mode == "direct" {
-								directVariant = md3e.ButtonTonal
-							}
-							if md3e.Button(c.Key("login-mode-direct"), "校园网直连", md3e.ButtonOptions{
-								Variant:     directVariant,
-								Size:        tokens.SizeXS,
-								LeadingIcon: symbols.Lan.Draw,
-							}).Clicked() {
-								s.SetConnectionMode("direct")
-							}
-							atrustVariant := md3e.ButtonOutlined
-							if mode == "atrust" {
-								atrustVariant = md3e.ButtonTonal
-							}
-							if md3e.Button(c.Key("login-mode-atrust"), "校外 aTrust", md3e.ButtonOptions{
-								Variant:     atrustVariant,
-								Size:        tokens.SizeXS,
-								LeadingIcon: symbols.VpnKey.Draw,
-							}).Clicked() {
-								s.SetConnectionMode("atrust")
-							}
+							renderConnectionModeButtons(c, s, "login")
 							ui.Box(c).Grow(1)
 							advIcon := symbols.ExpandMore.Draw
 							if s.Login.ShowAdvanced {

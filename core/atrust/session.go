@@ -57,18 +57,21 @@ type Status struct {
 //   - 支持父域通配（如 .atrust.hrbust.edu.cn 的 sdp_user_token）与按路径隔离；
 //   - 仅接管 aTrust 门户与泛域名网关 Cookie，绝不吸收 jwzx 的 JSESSIONID。
 type Session struct {
-	path       string
-	now        func() time.Time
-	portalHost string
-	panDomain  string
-	mu         sync.Mutex
-	cookies    map[string]StoredCookie
-	source     string
-	username   string
-	deviceID   string
-	stamp      time.Time
-	dirty      bool
-	loadErr    string
+	path            string
+	now             func() time.Time
+	portalOrigin    string
+	academicBaseURL string
+	portalHost      string
+	panDomain       string
+	mu              sync.Mutex
+	cookies         map[string]StoredCookie
+	source          string
+	username        string
+	deviceID        string
+	stamp           time.Time
+	dirty           bool
+	gen             uint64
+	loadErr         string
 }
 
 // OpenSession 从数据目录加载 atrust-session.json；文件缺失时返回空会话且不报错。
@@ -81,11 +84,13 @@ func OpenSession(dataDir string, now func() time.Time) *Session {
 		path = filepath.Join(dataDir, SessionFileName)
 	}
 	s := &Session{
-		path:       path,
-		now:        now,
-		portalHost: DefaultPortalHost,
-		panDomain:  DefaultPanDomain,
-		cookies:    map[string]StoredCookie{},
+		path:            path,
+		now:             now,
+		portalOrigin:    DefaultPortalOrigin,
+		academicBaseURL: DefaultAcademicBaseURL,
+		portalHost:      DefaultPortalHost,
+		panDomain:       DefaultPanDomain,
+		cookies:         map[string]StoredCookie{},
 	}
 	s.reload()
 	return s
@@ -101,6 +106,34 @@ func (s *Session) SetHosts(portalHost, panDomain string) {
 	if d := normalizeCookieDomain(panDomain); d != "" {
 		s.panDomain = d
 	}
+}
+
+// SetEndpoints 设置当前会话对应的门户与教务根地址（供 Status / Save 返回动态地址）。
+func (s *Session) SetEndpoints(portalOrigin, academicBaseURL string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if po := strings.TrimRight(strings.TrimSpace(portalOrigin), "/"); po != "" {
+		s.portalOrigin = po
+	}
+	if ab := strings.TrimSpace(academicBaseURL); ab != "" {
+		if !strings.HasSuffix(ab, "/") {
+			ab += "/"
+		}
+		s.academicBaseURL = ab
+	}
+}
+
+// PortalHost 返回当前会话绑定的 aTrust 门户主机名。
+func (s *Session) PortalHost() string {
+	if s == nil {
+		return DefaultPortalHost
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.portalHost != "" {
+		return s.portalHost
+	}
+	return DefaultPortalHost
 }
 
 func (s *Session) isATrustHostLocked(host string) bool {
@@ -119,18 +152,18 @@ func (s *Session) isATrustHostLocked(host string) bool {
 	return h == portal || h == pan || strings.HasSuffix(h, "."+pan)
 }
 
-func cookieMapKey(domain, path, name string) string {
+func cookieMapKey(domain, path, name string, hostOnly bool) string {
 	d := normalizeCookieDomain(domain)
 	p := normalizeCookiePath(path)
-	return d + "\x1f" + p + "\x1f" + name
+	ho := "0"
+	if hostOnly {
+		ho = "1"
+	}
+	return d + "\x1f" + p + "\x1f" + name + "\x1f" + ho
 }
 
 func normalizeCookieDomain(raw string) string {
-	d := strings.ToLower(strings.TrimSpace(raw))
-	if idx := strings.IndexByte(d, ':'); idx >= 0 {
-		d = d[:idx]
-	}
-	return strings.TrimPrefix(d, ".")
+	return stripHostPort(raw)
 }
 
 func normalizeCookiePath(raw string) string {
@@ -185,6 +218,7 @@ func (s *Session) DeviceID() string {
 	if s.deviceID == "" {
 		s.deviceID = GenerateDeviceID()
 		s.dirty = true
+		s.gen++
 	}
 	return s.deviceID
 }
@@ -203,6 +237,7 @@ func (s *Session) SetUsername(username string) {
 	if s.username != trimmed {
 		s.username = trimmed
 		s.dirty = true
+		s.gen++
 	}
 	s.mu.Unlock()
 }
@@ -273,6 +308,14 @@ func (s *Session) Status() Status {
 		}
 	}
 	hasPortal := hasSid && hasSig
+	portalOrigin := s.portalOrigin
+	if portalOrigin == "" {
+		portalOrigin = DefaultPortalOrigin
+	}
+	academicBase := s.academicBaseURL
+	if academicBase == "" {
+		academicBase = DefaultAcademicBaseURL
+	}
 	return Status{
 		Connected:       hasToken || hasPortal,
 		HasPortal:       hasPortal,
@@ -282,8 +325,8 @@ func (s *Session) Status() Status {
 		UpdatedAt:       s.stamp,
 		Path:            s.path,
 		LoadError:       s.loadErr,
-		GatewayBaseURL:  DefaultPortalOrigin,
-		AcademicBaseURL: DefaultAcademicBaseURL,
+		GatewayBaseURL:  portalOrigin,
+		AcademicBaseURL: academicBase,
 	}
 }
 
@@ -316,6 +359,14 @@ func (s *Session) ImportCookies(cookies []StoredCookie, username, source string)
 	s.mu.Lock()
 	now := s.now().UnixMilli()
 	imported := 0
+	portal := s.portalHost
+	if portal == "" {
+		portal = DefaultPortalHost
+	}
+	pan := s.panDomain
+	if pan == "" {
+		pan = DefaultPanDomain
+	}
 	for _, raw := range cookies {
 		if strings.TrimSpace(raw.Name) == "" || strings.TrimSpace(raw.Value) == "" {
 			continue
@@ -327,19 +378,36 @@ func (s *Session) ImportCookies(cookies []StoredCookie, username, source string)
 		if !s.isATrustHostLocked(dom) {
 			continue
 		}
-		if strings.EqualFold(raw.Name, "JSESSIONID") {
+		// 复用 isGatewayCookieLocked 过滤掉业务 Cookie（如子站 JSESSIONID 或业务自定义 Cookie）
+		var syntheticURL *url.URL
+		if dom != "" {
+			syntheticURL = &url.URL{Scheme: "https", Host: dom, Path: normalizeCookiePath(raw.Path)}
+		}
+		syntheticCookie := &http.Cookie{
+			Name:     raw.Name,
+			Value:    raw.Value,
+			Domain:   dom,
+			Path:     normalizeCookiePath(raw.Path),
+			Secure:   raw.Secure,
+			HttpOnly: raw.HTTPOnly,
+		}
+		if !s.isGatewayCookieLocked(syntheticURL, syntheticCookie) {
 			continue
 		}
-		// sdp_user_token 归属泛域名父域通配且可用于 HTTP :1080
+
 		hostOnly := raw.HostOnly
-		if strings.EqualFold(raw.Name, "sdp_user_token") {
-			if s.panDomain != "" {
-				dom = s.panDomain
-			} else {
-				dom = DefaultPanDomain
-			}
+		secure := raw.Secure
+		switch {
+		case strings.EqualFold(raw.Name, "sdp_user_token"):
+			// sdp_user_token 归属泛域名父域通配且可用于 HTTP :1080
+			dom = pan
 			hostOnly = false
-			raw.Secure = false
+			secure = false
+		case raw.Name == "sid" || raw.Name == "sid.sig":
+			// 门户会话 Cookie 仅限门户主机且强制 Secure
+			dom = portal
+			hostOnly = true
+			secure = true
 		}
 		stored := StoredCookie{
 			Name:      raw.Name,
@@ -347,20 +415,24 @@ func (s *Session) ImportCookies(cookies []StoredCookie, username, source string)
 			Domain:    dom,
 			HostOnly:  hostOnly,
 			Path:      normalizeCookiePath(raw.Path),
-			Secure:    raw.Secure,
+			Secure:    secure,
 			HTTPOnly:  raw.HTTPOnly,
 			ExpiresAt: raw.ExpiresAt,
 		}
-		s.cookies[cookieMapKey(stored.Domain, stored.Path, stored.Name)] = stored
+		s.cookies[cookieMapKey(stored.Domain, stored.Path, stored.Name, stored.HostOnly)] = stored
 		s.dirty = true
+		s.gen++
 		imported++
 	}
-	if strings.TrimSpace(username) != "" {
-		s.username = strings.TrimSpace(username)
+	userChanged := false
+	if trimmed := strings.TrimSpace(username); trimmed != "" && s.username != trimmed {
+		s.username = trimmed
 		s.dirty = true
+		s.gen++
+		userChanged = true
 	}
 	s.mu.Unlock()
-	if imported == 0 {
+	if imported == 0 && !userChanged {
 		return nil
 	}
 	return s.Save(source)
@@ -381,6 +453,7 @@ func (s *Session) Refresh() {
 				s.source = ""
 				s.stamp = time.Time{}
 				s.dirty = false
+				s.gen++
 			}
 			s.mu.Unlock()
 		}
@@ -413,12 +486,17 @@ func (s *Session) Save(source string) error {
 	if s.deviceID == "" {
 		s.deviceID = GenerateDeviceID()
 	}
-	s.stamp = s.now()
+	portalOrigin := s.portalOrigin
+	if portalOrigin == "" {
+		portalOrigin = DefaultPortalOrigin
+	}
+	saveTime := s.now()
+	saveGen := s.gen
 	payload := sessionFile{
 		Version:   SessionVersion,
-		Portal:    DefaultPortalOrigin,
+		Portal:    portalOrigin,
 		Source:    s.source,
-		UpdatedAt: s.stamp.UnixMilli(),
+		UpdatedAt: saveTime.UnixMilli(),
 		Username:  s.username,
 		DeviceID:  s.deviceID,
 		Cookies:   make([]StoredCookie, 0, len(s.cookies)),
@@ -432,7 +510,6 @@ func (s *Session) Save(source string) error {
 		}
 		return payload.Cookies[i].Name < payload.Cookies[j].Name
 	})
-	s.dirty = false
 	s.mu.Unlock()
 
 	encoded, err := json.MarshalIndent(payload, "", "  ")
@@ -444,19 +521,43 @@ func (s *Session) Save(source string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(dir, ".atrust-session-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		_ = os.Remove(tmp)
+	tmpPath := tmpFile.Name()
+	cleanupTmp := func() {
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
 		return err
 	}
+	if _, err := tmpFile.Write(encoded); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		cleanupTmp()
+		return err
+	}
+	if err := os.Rename(tmpPath, s.path); err != nil {
+		cleanupTmp()
+		return err
+	}
+
+	nextStamp := saveTime
 	if info, err := os.Stat(s.path); err == nil {
-		s.mu.Lock()
-		s.stamp = info.ModTime()
-		s.mu.Unlock()
+		nextStamp = info.ModTime()
 	}
+	s.mu.Lock()
+	if s.gen == saveGen {
+		s.dirty = false
+		s.stamp = nextStamp
+	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -469,6 +570,7 @@ func (s *Session) Clear() error {
 	s.stamp = time.Time{}
 	s.dirty = false
 	s.loadErr = ""
+	s.gen++
 	path := s.path
 	s.mu.Unlock()
 	if path == "" {
@@ -501,6 +603,11 @@ func (s *Session) reload() {
 
 	var payload sessionFile
 	if err := json.Unmarshal(raw, &payload); err != nil {
+		s.cookies = map[string]StoredCookie{}
+		s.username = ""
+		s.source = ""
+		s.dirty = false
+		s.gen++
 		s.loadErr = fmt.Sprintf("aTrust 会话文件格式错误（%v），已按未连接处理", err)
 		return
 	}
@@ -519,10 +626,11 @@ func (s *Session) reload() {
 		}
 		c.Domain = normalizeCookieDomain(c.Domain)
 		c.Path = normalizeCookiePath(c.Path)
-		next[cookieMapKey(c.Domain, c.Path, c.Name)] = c
+		next[cookieMapKey(c.Domain, c.Path, c.Name, c.HostOnly)] = c
 	}
 	s.cookies = next
 	s.dirty = false
+	s.gen++
 }
 
 // ---------- http.CookieJar 实现（RFC 6265 父域 + Path + Secure 匹配） ----------
@@ -554,11 +662,12 @@ func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
 			continue
 		}
 		path := normalizeCookiePath(c.Path)
-		key := cookieMapKey(dom, path, c.Name)
+		key := cookieMapKey(dom, path, c.Name, hostOnly)
 		if c.MaxAge < 0 || (!c.Expires.IsZero() && c.Expires.Before(now)) || c.Value == "" {
 			if _, ok := s.cookies[key]; ok {
 				delete(s.cookies, key)
 				s.dirty = true
+				s.gen++
 			}
 			continue
 		}
@@ -578,6 +687,7 @@ func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		}
 		s.cookies[key] = stored
 		s.dirty = true
+		s.gen++
 	}
 }
 

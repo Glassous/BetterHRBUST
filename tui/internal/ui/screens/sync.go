@@ -55,14 +55,19 @@ type Sync struct {
 	autoFillActive   bool
 	autoFillAttempts int
 
-	// 校外 aTrust 免客户端认证面板状态（ctrl+v 切换）。
-	atrustMode    bool
-	atrustFields  []syncField
-	atrustFocus   int
-	atrustCh      *atrust.LoginChallenge
-	atrustMFA     *atrust.MFAChallenge
-	atrustNeedCap bool
-	atrustCli     *atrust.Client
+	// 校外 aTrust 免客户端认证面板状态（f2 切换）。
+	atrustMode          bool
+	atrustFields        []syncField
+	atrustFocus         int
+	atrustCh            *atrust.LoginChallenge
+	atrustMFA           *atrust.MFAChallenge
+	atrustNeedCap       bool
+	atrustCapLoading    bool
+	atrustCaptcha       image.Image
+	atrustCaptchaRaw    []byte
+	atrustCaptchaFormat string
+	atrustCaptchaHint   string
+	atrustCli           *atrust.Client
 
 	notice      string
 	noticeLevel string
@@ -281,7 +286,7 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	}
 
 	switch name := keyMsg.String(); name {
-	case "ctrl+v":
+	case "f2":
 		return s.toggleATrustPanel()
 	case "ctrl+l":
 		return s.startLogin()
@@ -486,10 +491,10 @@ func (s *Sync) finishSync(event syncEventMsg, okText string) (ui.Screen, tea.Cmd
 	case errors.Is(event.err, campus.ErrNoSession):
 		s.setNotice("尚未登录：先在左侧输入学号、密码与验证码", "fail")
 	case errors.Is(event.err, campus.ErrVPNExpired):
-		s.setNotice("校园 VPN（aTrust）未连接或已过期：请按 ctrl+v 先完成 aTrust 认证", "fail")
+		s.setNotice("校园 VPN（aTrust）未连接或已过期：请按 f2 先完成 aTrust 认证", "fail")
 		s.appendLog("aTrust 通道失效")
 		return s, func() tea.Msg {
-			return ui.ToastMsg{Text: "aTrust 未连接或已过期，按 ctrl+v 重连", Level: "fail"}
+			return ui.ToastMsg{Text: "aTrust 未连接或已过期，按 f2 重连", Level: "fail"}
 		}
 	case event.result.Expired || errors.Is(event.err, campus.ErrSessionExpired):
 		s.setNotice("教务会话已失效，请重新登录", "fail")
@@ -560,15 +565,16 @@ func (s *Sync) Keys() []key.Binding {
 		return []key.Binding{
 			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/认证")),
 			key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "发短信码")),
+			key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "原图")),
 			key.NewBinding(key.WithKeys("ctrl+k"), key.WithHelp("ctrl+k", "断开VPN")),
-			key.NewBinding(key.WithKeys("ctrl+v"), key.WithHelp("ctrl+v", "回教务登录")),
+			key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", "回教务登录")),
 		}
 	}
 	return []key.Binding{
 		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/登录")),
 		key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "登录并同步")),
 		key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "同步")),
-		key.NewBinding(key.WithKeys("ctrl+v"), key.WithHelp("ctrl+v", "校外aTrust")),
+		key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", "校外aTrust")),
 		key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "换验证码")),
 		key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "原图")),
 		key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "放大")),
@@ -593,14 +599,18 @@ func (s *Sync) View() string {
 
 	// 卡片按内容高度收敛，把剩下的垂直空间全部让给验证码：
 	// 40 行终端里，表单只需十来行，多出来的空白不如换成更大的图。
+	activeCap := s.captcha
+	if s.atrustMode {
+		activeCap = s.atrustCaptcha
+	}
 	cardHeight := s.Height
 	var captcha []string
-	if s.captcha != nil && !th.Plain {
+	if activeCap != nil && !th.Plain {
 		if natural := minInt(s.Height, 14); natural >= 12 {
 			cardHeight = natural
 		}
 		if room := s.Height - cardHeight - 1; room >= 6 {
-			captcha = s.captchaLines(th, s.Width, room)
+			captcha = s.captchaLinesFor(activeCap, th, s.Width, room)
 			if len(captcha) == 0 {
 				cardHeight = s.Height
 			}
@@ -641,13 +651,17 @@ func (s *Sync) flatLines(th theme.Theme) []string {
 // zoom 放大倍数超过可用空间时自动退回小倍率：宁可小一点，也不要让
 // 验证码把整页挤爆。
 func (s *Sync) captchaLines(th theme.Theme, width, maxHeight int) []string {
-	if s.captcha == nil || th.Plain || width <= 0 {
+	return s.captchaLinesFor(s.captcha, th, width, maxHeight)
+}
+
+func (s *Sync) captchaLinesFor(img image.Image, th theme.Theme, width, maxHeight int) []string {
+	if img == nil || th.Plain || width <= 0 {
 		return nil
 	}
 	for zoom := s.zoom; zoom >= 1; zoom-- {
-		source := s.captcha
+		source := img
 		if zoom > 1 {
-			source = upscale(s.captcha, zoom)
+			source = upscale(img, zoom)
 		}
 		lines := renderImage(source, width)
 		if len(lines) == 0 {
@@ -677,7 +691,7 @@ func centerLines(lines []string, width int) []string {
 func (s *Sync) captchaText(th theme.Theme) string {
 	switch {
 	case s.captcha != nil && th.Plain:
-		return "当前主题已去掉颜色，验证码无法在终端里显示：按 o 用系统看图器打开，或换一个彩色主题"
+		return "当前主题已去掉颜色，验证码无法在终端里显示：按 ctrl+o 用系统看图器打开，或换一个彩色主题"
 	case s.captchaHint != "":
 		return s.captchaHint
 	default:
@@ -697,9 +711,9 @@ func (s *Sync) renderForm(th theme.Theme, width, height int) string {
 		}
 	}
 
-	footer := "enter 下一项 · ctrl+v 校外 aTrust · ctrl+n 换图 · ctrl+g 放大"
+	footer := "enter 下一项 · f2 校外 aTrust · ctrl+n 换图 · ctrl+g 放大"
 	if s.status.HasSession {
-		footer = "enter 登录 · ctrl+s 同步 · ctrl+v 校外 aTrust · ctrl+x 退出"
+		footer = "enter 登录 · ctrl+s 同步 · f2 校外 aTrust · ctrl+x 退出"
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Profile,

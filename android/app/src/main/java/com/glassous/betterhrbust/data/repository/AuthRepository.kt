@@ -111,10 +111,14 @@ class AuthRepository(
             prefs.purgeLegacySavedPassword()
             val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
             if (initGeneration != sessionGeneration.get()) return@launch
+            val targetHost = AcademicHttpClient.normalizeBaseUrl(snapshot.academicBaseUrl)
+                .let { runCatching { java.net.URI(it).host }.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+                ?: client.currentHost()
             val missingCookie = snapshot.username.isNotEmpty() &&
                 snapshot.studentId.isNotEmpty() &&
                 !snapshot.sessionExpired &&
-                !client.cookieJar.hasSession()
+                !client.cookieJar.hasSession(targetHost)
             if (initGeneration != sessionGeneration.get()) return@launch
             if (missingCookie) {
                 _isSessionExpired.value = true
@@ -302,7 +306,7 @@ class AuthRepository(
         emit(Resource.Loading)
         try {
             val previous = prefs.preferencesFlow.firstOrNull()
-            if (needsAccountPreparation(previous?.username, preparedLoginAccount, username, client.cookieJar.hasSession())) {
+            if (needsAccountPreparation(previous?.username, preparedLoginAccount, username, client.hasActiveSession())) {
                 client.logout()
                 preparedLoginAccount = username
                 _isSessionExpired.value = true
