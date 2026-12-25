@@ -65,6 +65,16 @@ func runSyncCommand(
 			errOut.Line("同步失败：" + msg)
 		}
 		return store.ExitNeedLogin
+	case errors.Is(err, campus.ErrVPNExpired):
+		msg := "校园 VPN（aTrust）未连接或已过期：请运行 `BetterHRBUSTTUI` 按 9 进入「登录与同步」后按 ctrl+v 连接 aTrust，或在桌面端连接后重试"
+		if jsonMode {
+			payload["ok"] = false
+			payload["error"] = map[string]string{"code": "VPN_EXPIRED", "message": msg}
+			printJSON(out, payload)
+		} else {
+			errOut.Line("同步失败：" + msg)
+		}
+		return store.ExitNeedLogin
 	case errors.Is(err, campus.ErrSessionExpired):
 		msg := "教务会话已失效：请重新登录后再同步（在交互界面按 9）"
 		if jsonMode {

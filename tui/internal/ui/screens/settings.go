@@ -242,6 +242,32 @@ func (s *Settings) buildRows() []settingRow {
 			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示",
 		},
 		{
+			label: "接入方式", kind: settingCycle,
+			value: func(c config.Config) string {
+				switch c.AcademicConnectionMode() {
+				case config.ConnectionModeATrust:
+					if s.deps.Sync != nil && s.deps.Sync.ATrustStatus().Connected {
+						return "校外 aTrust（已连接）"
+					}
+					return "校外 aTrust（未连接，按 9 登录）"
+				case config.ConnectionModeCustom:
+					return "自定义地址"
+				default:
+					return "校园网直连"
+				}
+			},
+			apply: func(c config.Config) config.Config {
+				c.Academic.BaseURLOverride = ""
+				if c.UsingATrust() {
+					c.Academic.BaseURL = ""
+				} else {
+					c.Academic.BaseURL = campus.ATrustBaseURL
+				}
+				return c
+			},
+			hint: "一键在「校园网直连」与「校外 aTrust 免客户端通道」之间切换；在登录页（按 9）按 ctrl+v 可连接或断开 aTrust",
+		},
+		{
 			label: "许可声明", kind: settingInfo,
 			value: func(config.Config) string { return about.ProjectLicense + " · " + about.ProjectCopyright },
 			apply: func(c config.Config) config.Config { return c },

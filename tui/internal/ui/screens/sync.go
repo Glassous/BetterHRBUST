@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
@@ -53,6 +54,15 @@ type Sync struct {
 
 	autoFillActive   bool
 	autoFillAttempts int
+
+	// 校外 aTrust 免客户端认证面板状态（ctrl+v 切换）。
+	atrustMode    bool
+	atrustFields  []syncField
+	atrustFocus   int
+	atrustCh      *atrust.LoginChallenge
+	atrustMFA     *atrust.MFAChallenge
+	atrustNeedCap bool
+	atrustCli     *atrust.Client
 
 	notice      string
 	noticeLevel string
@@ -245,6 +255,9 @@ func (s *Sync) logoutCmd() tea.Cmd {
 // 进入"编辑模式"。这样用户打开页面直接敲学号就行，第一个数字不会被
 // 外壳当成"跳到第 N 页"。页面级动作因此全部改用 ctrl 组合键。
 func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
+	if event, ok := msg.(atrustEventMsg); ok {
+		return s.handleATrustEvent(event)
+	}
 	if event, ok := msg.(syncEventMsg); ok {
 		return s.handleEvent(event)
 	}
@@ -263,7 +276,13 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	// 用户不必退出重进就能看到"会话可用"。
 	s.refreshStatus()
 
+	if s.atrustMode {
+		return s.handleATrustKey(keyMsg)
+	}
+
 	switch name := keyMsg.String(); name {
+	case "ctrl+v":
+		return s.toggleATrustPanel()
 	case "ctrl+l":
 		return s.startLogin()
 	case "ctrl+s":
@@ -466,6 +485,12 @@ func (s *Sync) finishSync(event syncEventMsg, okText string) (ui.Screen, tea.Cmd
 	switch {
 	case errors.Is(event.err, campus.ErrNoSession):
 		s.setNotice("尚未登录：先在左侧输入学号、密码与验证码", "fail")
+	case errors.Is(event.err, campus.ErrVPNExpired):
+		s.setNotice("校园 VPN（aTrust）未连接或已过期：请按 ctrl+v 先完成 aTrust 认证", "fail")
+		s.appendLog("aTrust 通道失效")
+		return s, func() tea.Msg {
+			return ui.ToastMsg{Text: "aTrust 未连接或已过期，按 ctrl+v 重连", Level: "fail"}
+		}
 	case event.result.Expired || errors.Is(event.err, campus.ErrSessionExpired):
 		s.setNotice("教务会话已失效，请重新登录", "fail")
 		s.appendLog("会话已失效")
@@ -531,10 +556,19 @@ func (s *Sync) appendLog(line string) {
 // 页面常驻输入态，所以动作键全部用 ctrl 组合：`l`/`s`/`c` 这些字母
 // 必须留给输入框（密码里完全可能出现）。
 func (s *Sync) Keys() []key.Binding {
+	if s.atrustMode {
+		return []key.Binding{
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/认证")),
+			key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "发短信码")),
+			key.NewBinding(key.WithKeys("ctrl+k"), key.WithHelp("ctrl+k", "断开VPN")),
+			key.NewBinding(key.WithKeys("ctrl+v"), key.WithHelp("ctrl+v", "回教务登录")),
+		}
+	}
 	return []key.Binding{
 		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/登录")),
 		key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "登录并同步")),
 		key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "同步")),
+		key.NewBinding(key.WithKeys("ctrl+v"), key.WithHelp("ctrl+v", "校外aTrust")),
 		key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "换验证码")),
 		key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "原图")),
 		key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "放大")),
@@ -574,8 +608,12 @@ func (s *Sync) View() string {
 	}
 
 	widths := components.ColumnWidths(s.Width-1, []int{3, 2})
+	leftCard := s.renderForm(th, widths[0], cardHeight)
+	if s.atrustMode {
+		leftCard = s.renderATrustForm(th, widths[0], cardHeight)
+	}
 	body := components.SplitHGap(cardHeight, 1,
-		components.Part{Width: widths[0], Content: s.renderForm(th, widths[0], cardHeight)},
+		components.Part{Width: widths[0], Content: leftCard},
 		components.Part{Width: widths[1], Content: s.renderStatus(th, widths[1], cardHeight)},
 	)
 	if len(captcha) == 0 {
@@ -659,9 +697,9 @@ func (s *Sync) renderForm(th theme.Theme, width, height int) string {
 		}
 	}
 
-	footer := "enter 下一项 · tab 换行 · ctrl+n 换图 · ctrl+g 放大"
+	footer := "enter 下一项 · ctrl+v 校外 aTrust · ctrl+n 换图 · ctrl+g 放大"
 	if s.status.HasSession {
-		footer = "enter 登录 · ctrl+s 同步 · ctrl+x 退出 · ctrl+g 放大"
+		footer = "enter 登录 · ctrl+s 同步 · ctrl+v 校外 aTrust · ctrl+x 退出"
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Profile,
@@ -710,6 +748,8 @@ func (s *Sync) renderStatus(th theme.Theme, width, height int) string {
 	lines := []string{
 		th.SubtleStyle().Render("会话") + "  " +
 			th.LevelColorStyle(s.sessionLevel()).Render(s.sessionLabel()),
+		th.SubtleStyle().Render("通道") + "  " +
+			th.MutedStyle().Render(components.Truncate(s.atrustStatusText(), inner-8)),
 	}
 	if s.status.StudentNumber != "" {
 		lines = append(lines, th.SubtleStyle().Render("学号")+"  "+th.Body().Render(s.status.StudentNumber))
