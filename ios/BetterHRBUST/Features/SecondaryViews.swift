@@ -581,19 +581,22 @@ struct LicensesView: View {
 struct GuideOverlay: View {
     @EnvironmentObject var app: AppState
 
-    private let pages: [(String, String, AppTab)] = [
-        ("查看你的课表", "在课表页切换周 / 日 / 课视图，点击顶部周数选择教学周。", .timetable),
-        ("查询学期成绩", "学业页可查看 GPA、内联特色算法详情与成绩筛选。", .academic),
-        ("查看考试安排", "学业页顶部切换「考试日程」，查看倒计时与历史考试。", .academic),
-        ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
-        ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
-        ("AI 教务助手", "点击导航栏或侧边栏「AI」即可随时打开助手查课、查成绩。", .dashboard),
+    private var pages: [(String, String, AppTab)] {
         #if DEBUG
-        ("数据与隐私", "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+        let privacySubtitle = "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。"
         #else
-        ("数据与隐私", "学籍数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+        let privacySubtitle = "学籍数据仅保存在本机，密码与 API Key 保存在 Keychain。"
         #endif
-    ]
+        return [
+            ("查看你的课表", "在课表页切换周 / 日 / 课视图，点击顶部周数选择教学周。", .timetable),
+            ("查询学期成绩", "学业页可查看 GPA、内联特色算法详情与成绩筛选。", .academic),
+            ("查看考试安排", "学业页顶部切换「考试日程」，查看倒计时与历史考试。", .academic),
+            ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
+            ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
+            ("AI 教务助手", "点击导航栏或侧边栏「AI」即可随时打开助手查课、查成绩。", .dashboard),
+            ("数据与隐私", privacySubtitle, .mine)
+        ]
+    }
 
     var body: some View {
         let index = min(max(0, app.guideStep), pages.count - 1)
