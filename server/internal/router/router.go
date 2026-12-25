@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/atrustproxy"
 	"github.com/Glassous/BetterHRBUST/server/internal/config"
 	"github.com/Glassous/BetterHRBUST/server/internal/handler"
 	"github.com/Glassous/BetterHRBUST/server/internal/middleware"
@@ -135,6 +136,11 @@ func New(deps Deps) *gin.Engine {
 	superOnly.GET("/users", userHandler.List)
 	superOnly.POST("/users", userHandler.Create)
 	superOnly.PATCH("/users/:id/status", userHandler.SetStatus)
+
+	// 可选：自托管 Web 部署启用 ATRUST_PROXY_ENABLED=true 时，提供按浏览器隔离的 aTrust WebProxy 中继
+	if deps.Config.ATrustProxyEnabled {
+		atrustproxy.New(atrustproxy.Config{}).RegisterRoutes(engine)
+	}
 
 	return engine
 }
