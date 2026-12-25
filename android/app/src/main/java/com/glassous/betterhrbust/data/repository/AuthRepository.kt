@@ -229,17 +229,23 @@ class AuthRepository(
         if (apiKey.isBlank()) return false
 
         val snapshot = prefs.preferencesFlow.firstOrNull() ?: return false
+        client.setBaseUrl(snapshot.academicBaseUrl)
+        if (client.isUsingATrust() && client.atrustCookieJar?.hasAnyGatewaySession() != true) {
+            return false
+        }
         val username = snapshot.username.trim()
         val password = UserPreferencesManager.resolveSavedPassword(username, snapshot.savedCredential)
         if (username.isEmpty() || password.isNullOrEmpty()) return false
 
-        if (client.cookieJar.hasSession()) {
+        if (client.hasActiveSession()) {
             try {
                 if (fetchPersonalInfo().studentNumber != username) return false
                 markSessionExpired(false)
                 return true
             } catch (_: SessionExpiredException) {
                 // 教务确认会话已失效，继续尝试重登。
+            } catch (_: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                return false
             } catch (_: IOException) {
                 return false
             }
@@ -257,7 +263,9 @@ class AuthRepository(
                     when (resource) {
                         is Resource.Success -> success = true
                         is Resource.Error -> {
-                            if (nonRetryable.containsMatchIn(resource.message)) {
+                            if (resource.cause is com.glassous.betterhrbust.core.network.VpnExpiredException ||
+                                nonRetryable.containsMatchIn(resource.message)
+                            ) {
                                 fatalError = true
                             }
                         }
@@ -268,6 +276,9 @@ class AuthRepository(
                 if (fatalError) return false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (_: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+                // 校外 aTrust 未连通或已过期时立即停止，不消耗多余的 AI 视觉识别次数
+                return false
             } catch (_: Exception) {
                 // 网络或识别异常计入 3 次上限
             }

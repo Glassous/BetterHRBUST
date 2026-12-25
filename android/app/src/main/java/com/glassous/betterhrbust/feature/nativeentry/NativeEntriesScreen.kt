@@ -128,7 +128,7 @@ fun NativeEntriesScreen(
                         TonalSurfaceCard(
                             contentPadding = PaddingValues(16.dp),
                             onClick = {
-                                val sourceUrl = com.glassous.betterhrbust.core.network.AcademicHttpClient.INDEX_URL
+                                val sourceUrl = com.glassous.betterhrbust.BetterHrbustApp.instance.httpClient.currentIndexUrl()
                                 val navigator = secondaryNavigator
                                 if (navigator != null) {
                                     navigator.push(

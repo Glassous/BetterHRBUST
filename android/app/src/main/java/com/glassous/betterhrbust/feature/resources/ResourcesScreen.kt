@@ -135,7 +135,14 @@ fun ResourcesScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            item { TextButton(onClick = { open("http://jwzx.hrbust.edu.cn/homepage/info.do?columnId=344") }, shape = AppShapes.Pill) { Text("打开教务处资料下载原站") } }
+            item {
+                TextButton(
+                    onClick = {
+                        open("${com.glassous.betterhrbust.BetterHrbustApp.instance.httpClient.currentHomepageBaseUrl()}info.do?columnId=344")
+                    },
+                    shape = AppShapes.Pill
+                ) { Text("打开教务处资料下载原站") }
+            }
         }
     }
 }
