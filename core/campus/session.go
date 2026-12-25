@@ -301,13 +301,23 @@ func (s *Session) validLocked() bool {
 // ---------- http.CookieJar 实现（只服务单一 origin，不需要完整 RFC 6265） ----------
 
 // SetCookies 实现 http.CookieJar。
+//
+// 刻意隔离两种不应进入 academic-session.json 的 Cookie：
+//   - /homepage 路径下的 JSESSIONID（避免访问教务处门户时覆盖 /academic 登录态）；
+//   - aTrust 网关自身 Cookie（由 core/atrust 的 atrust-session.json 独立维护）。
 func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
+	if u != nil && strings.HasPrefix(strings.ToLower(u.Path), "/homepage") {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	host := jarHost(hostOf(u))
 	for _, cookie := range cookies {
-		if cookie.Name == "" {
+		if cookie.Name == "" || isGatewayOnlyCookieName(cookie.Name) {
+			continue
+		}
+		if p := strings.ToLower(strings.TrimSpace(cookie.Path)); strings.HasPrefix(p, "/homepage") {
 			continue
 		}
 		key := jarKey(host, cookie.Name)
@@ -324,6 +334,33 @@ func (s *Session) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		s.jar[key] = stored
 		s.dirty = true
 	}
+}
+
+func isGatewayOnlyCookieName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "sdp_user_token", "sid", "sid.sig", "sid-legacy", "sid-legacy.sig",
+		"straceid", "straceid.sig", "sdp_limit_auth_tag", "sdp_limit_auth_tag.sig":
+		return true
+	default:
+		return false
+	}
+}
+
+// HasCookiesForHost 判断是否持有指定教务主机（空串按官方主机）的未过期 Cookie。
+func (s *Session) HasCookiesForHost(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	target := jarHost(host)
+	now := s.now().UnixMilli()
+	for _, cookie := range s.jar {
+		if cookie.ExpiresAt > 0 && cookie.ExpiresAt <= now {
+			continue
+		}
+		if jarHost(cookie.Host) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // Cookies 实现 http.CookieJar：只返回归属当前请求站点的 Cookie。
