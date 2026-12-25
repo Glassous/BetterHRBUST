@@ -670,6 +670,10 @@ func (s *State) TrySilentLogin() {
 			if err == nil {
 				return
 			}
+			// aTrust VPN 未连接/已过期时绝不尝试静默重登教务（避免无意义消耗 AI 识码额度）
+			if errors.Is(err, campus.ErrVPNExpired) {
+				return
+			}
 			// 仅当纯网络超时/连接错误时暂不覆盖本地有效会话；其余会话异常均尝试静默重登。
 			if !errors.Is(err, campus.ErrSessionExpired) && errors.Is(err, context.DeadlineExceeded) {
 				return
@@ -682,6 +686,9 @@ func (s *State) TrySilentLogin() {
 			raw, err := s.Campus.Captcha(ctx)
 			if err != nil {
 				cancel()
+				if errors.Is(err, campus.ErrVPNExpired) {
+					return
+				}
 				continue
 			}
 			client := llm.NewClient(
@@ -709,7 +716,8 @@ func (s *State) TrySilentLogin() {
 			})
 			cancel()
 			if err != nil {
-				if strings.Contains(err.Error(), "学号") || strings.Contains(err.Error(), "密码") ||
+				if errors.Is(err, campus.ErrVPNExpired) ||
+					strings.Contains(err.Error(), "学号") || strings.Contains(err.Error(), "密码") ||
 					strings.Contains(err.Error(), "账号") || strings.Contains(err.Error(), "不存在") ||
 					strings.Contains(err.Error(), "锁定") || strings.Contains(err.Error(), "不一致") {
 					return

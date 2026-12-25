@@ -297,11 +297,15 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
+				buildConnectionModeRow(c, s, "settings")
+				if s.Config.UsingATrust() {
+					buildATrustPanel(c, s, "settings")
+				}
 				theme.TextInput(c, "settings-academic-base", &s.Settings.AcademicBaseURL, theme.TextInputOptions{
 					Label:          "教务在线地址",
 					Placeholder:    campus.OfficialBaseURL,
 					LeadingIcon:    symbols.Lan.Draw,
-					SupportingText: "留空自动使用官方默认地址；支持校外 VPN 或反向代理地址",
+					SupportingText: "留空自动使用官方默认地址；校外访问推荐切换到「校外 aTrust」或填写反向代理地址",
 					OnChanged: func(string) {
 						_ = s.SaveSettingsQuiet()
 					},

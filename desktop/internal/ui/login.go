@@ -165,22 +165,48 @@ func buildLoginView(c *ui.Context, s *app.State) {
 							}
 						})
 
-						// 多教务地址配置折叠区
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-							advLabel := "教务地址与备用入口"
+						// 接入方式（校园网直连 / 校外 aTrust）+ 高级教务地址折叠开关（同行排布，保持登录卡紧凑）
+						ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+							mode := s.ConnectionMode()
+							directVariant := md3e.ButtonOutlined
+							if mode == "direct" {
+								directVariant = md3e.ButtonTonal
+							}
+							if md3e.Button(c.Key("login-mode-direct"), "校园网直连", md3e.ButtonOptions{
+								Variant:     directVariant,
+								Size:        tokens.SizeXS,
+								LeadingIcon: symbols.Lan.Draw,
+							}).Clicked() {
+								s.SetConnectionMode("direct")
+							}
+							atrustVariant := md3e.ButtonOutlined
+							if mode == "atrust" {
+								atrustVariant = md3e.ButtonTonal
+							}
+							if md3e.Button(c.Key("login-mode-atrust"), "校外 aTrust", md3e.ButtonOptions{
+								Variant:     atrustVariant,
+								Size:        tokens.SizeXS,
+								LeadingIcon: symbols.VpnKey.Draw,
+							}).Clicked() {
+								s.SetConnectionMode("atrust")
+							}
+							ui.Box(c).Grow(1)
 							advIcon := symbols.ExpandMore.Draw
 							if s.Login.ShowAdvanced {
 								advIcon = symbols.ExpandLess.Draw
 							}
-							if md3e.Button(c.Key("login-advanced-toggle"), advLabel, md3e.ButtonOptions{
+							if md3e.Button(c.Key("login-advanced-toggle"), "教务地址与备用入口", md3e.ButtonOptions{
 								Variant:      md3e.ButtonText,
 								Size:         tokens.SizeXS,
-								LeadingIcon:  symbols.Lan.Draw,
 								TrailingIcon: advIcon,
 							}).Clicked() {
 								s.Login.ShowAdvanced = !s.Login.ShowAdvanced
 							}
 						})
+
+						if s.Config.UsingATrust() {
+							buildATrustPanel(c, s, "login")
+						}
 
 						if s.Login.ShowAdvanced {
 							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(12).Children(func() {
