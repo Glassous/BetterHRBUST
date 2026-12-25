@@ -25,6 +25,7 @@ import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
@@ -357,7 +358,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 form.questions.forEachIndexed { index, question -> Text("${question.title}：${question.options.getOrNull(ratings[index])?.label.orEmpty()}", style = MaterialTheme.typography.bodyMedium) }
                 form.comments.forEachIndexed { index, comment -> Text("${comment.title}：${comments[index]}", style = MaterialTheme.typography.bodyMedium) }
-            } }, dismissButton = { TextButton(onClick = { confirming = false }) { Text("返回修改") } },
+            } }, dismissButton = { TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("返回修改") } },
             confirmButton = { TextButton(enabled = !running && !loading, onClick = {
                 if (running || loading) return@TextButton
                 val batch = chosen.toList(); val choices = ratings.toList(); val text = comments.toList()
@@ -468,7 +469,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                     }
                 }
 
-                TextButton(onClick = { resultTask = null }) { Text("关闭") }
+                TextButton(onClick = { dismiss() }) { Text("关闭") }
             }
         }
     }

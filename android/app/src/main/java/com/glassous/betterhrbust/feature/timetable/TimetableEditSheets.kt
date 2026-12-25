@@ -25,6 +25,7 @@ import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.TimetableOverrides
@@ -386,7 +387,7 @@ internal fun CustomCourseEditorSheet(
                         Text("删除")
                     }
                 } else {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = { dismiss() }) { Text("取消") }
                 }
 
                 Button(
@@ -454,7 +455,7 @@ internal fun CustomCourseEditorSheet(
                 ) { Text("确定") }
             },
             dismissButton = {
-                TextButton(onClick = { editingTimeTarget = null }) { Text("取消") }
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("取消") }
             }
         )
     }
@@ -752,7 +753,7 @@ internal fun RescheduleCourseSheet(
                         Text("还原原排课")
                     }
                 } else {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = { dismiss() }) { Text("取消") }
                 }
 
                 Button(

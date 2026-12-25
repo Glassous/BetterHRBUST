@@ -91,6 +91,7 @@ import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
@@ -178,7 +179,7 @@ internal fun NoticeKeyDialog(onDismiss: () -> Unit) {
             ) { Text("保存") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("取消") }
         }
     )
 }

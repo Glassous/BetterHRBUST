@@ -77,6 +77,7 @@ import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
@@ -282,7 +283,7 @@ internal fun MineScreen(
                 }) { Text(if (miui) "查看权限" else "知道了") }
             },
             dismissButton = {
-                if (miui) TextButton(onClick = { showPinHelp = false }) { Text("暂不设置") }
+                if (miui) TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("暂不设置") }
             }
         )
     }
@@ -1432,7 +1433,7 @@ internal fun MineScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showFestivalMockDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("关闭")
                     }
                 }
@@ -1484,7 +1485,7 @@ internal fun MineScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showAppIconDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("关闭")
                     }
                 }
@@ -1519,7 +1520,7 @@ internal fun MineScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showClearCacheDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("取消")
                     }
                 }
@@ -1545,7 +1546,7 @@ internal fun MineScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showLogoutDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("取消")
                     }
                 }

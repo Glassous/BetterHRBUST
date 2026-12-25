@@ -45,6 +45,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.Resource
@@ -334,7 +335,7 @@ fun QuickLoginDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onDismiss, enabled = !isLoading) {
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current, enabled = !isLoading) {
                     Text("取消")
                 }
                 Spacer(modifier = Modifier.width(8.dp))

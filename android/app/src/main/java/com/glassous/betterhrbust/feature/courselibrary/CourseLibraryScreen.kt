@@ -463,7 +463,7 @@ private fun CourseInfoSheet(
                     )
                     Text(text = "在教务查看")
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                TextButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) {
                     Text(text = "关闭")
                 }
             }

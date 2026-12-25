@@ -1958,7 +1958,7 @@ internal fun AiSettingsForm(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSilentLoginConfirm = false }) {
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                     Text("取消")
                 }
             }

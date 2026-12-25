@@ -112,6 +112,7 @@ import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.ui.components.GpaCalculationHelp
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
@@ -1130,10 +1131,11 @@ fun DashboardScreen(
                     )
                 },
                 dismissButton = {
+                    val dialogDismiss = LocalLiquidGlassDialogDismiss.current
                     TextButton(
                         onClick = {
                             if (hasChanges) cancelCustomizeMode()
-                            else showExitCustomizeDialog = false
+                            else dialogDismiss()
                         }
                     ) {
                         Text(if (hasChanges) "不保存退出" else "继续编辑")

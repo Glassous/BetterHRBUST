@@ -52,6 +52,7 @@ import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
@@ -736,7 +737,7 @@ fun NoticesSettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showClearCacheDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("取消")
                     }
                 }
@@ -763,7 +764,7 @@ fun NoticesSettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showLogoutDialog = false }) {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                         Text("取消")
                     }
                 }

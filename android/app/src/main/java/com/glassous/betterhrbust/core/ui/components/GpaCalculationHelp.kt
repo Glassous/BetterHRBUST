@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 
 /**
  * GPA 计算说明入口 + 说明弹窗。
@@ -65,6 +66,6 @@ fun GpaCalculationHelp(
                 Text("低于70分标红提示，是否及格仍按教务结果。专业选修为X门候选选4门，所需学分读取学校方案。")
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("知道了") } }
+        confirmButton = { TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("知道了") } }
     )
 }

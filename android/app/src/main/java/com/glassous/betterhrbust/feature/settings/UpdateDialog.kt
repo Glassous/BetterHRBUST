@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
@@ -37,6 +38,7 @@ fun UpdateDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
+        val dialogDismiss = LocalLiquidGlassDialogDismiss.current
         Column(modifier = Modifier.fillMaxWidth()) {
             // 标题行：关闭按钮固定在右上角
             Row(
@@ -66,7 +68,7 @@ fun UpdateDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = dialogDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "关闭",
@@ -105,7 +107,7 @@ fun UpdateDialog(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = dialogDismiss) {
                     Text("稍后")
                 }
                 Spacer(modifier = Modifier.width(8.dp))

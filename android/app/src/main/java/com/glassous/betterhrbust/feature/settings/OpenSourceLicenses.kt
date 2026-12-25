@@ -59,6 +59,7 @@ import kotlinx.coroutines.CancellationException
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -408,7 +409,7 @@ fun OpenSourceLicensesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedLib = null }) {
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) {
                     Text("关闭")
                 }
             },

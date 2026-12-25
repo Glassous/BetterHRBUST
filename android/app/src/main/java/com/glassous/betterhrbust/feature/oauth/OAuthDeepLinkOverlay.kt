@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.oauth.OAuthManager
 import com.glassous.betterhrbust.core.oauth.OAuthProtocol
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.util.ExternalLinks
 
 sealed interface ExternalOAuthDialogState {
@@ -75,7 +76,7 @@ fun ExternalOAuthDialogHost(
                     )
                 },
                 confirmButton = {
-                    OutlinedButton(onClick = onDismiss) { Text("取消") }
+                    OutlinedButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("取消") }
                 }
             )
         }
@@ -129,7 +130,7 @@ fun ExternalOAuthDialogHost(
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(onClick = onDismiss) { Text("取消") }
+                    OutlinedButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("取消") }
                 },
                 confirmButton = {
                     Button(onClick = { onGoLogin(state.request) }) { Text("前往登录") }
@@ -253,7 +254,7 @@ fun ExternalOAuthDialogHost(
                 title = { Text("无法处理认证请求") },
                 text = { Text(state.message, style = MaterialTheme.typography.bodyMedium) },
                 confirmButton = {
-                    Button(onClick = onDismiss) { Text("确定") }
+                    Button(onClick = LocalLiquidGlassDialogDismiss.current) { Text("确定") }
                 }
             )
         }
