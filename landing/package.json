@@ -8,6 +8,8 @@
     "capture:desktop": "node scripts/capture-desktop.mjs",
     "capture:tui": "node scripts/capture-tui.mjs",
     "capture:android": "node scripts/capture-android.mjs",
+    "capture:ios": "python3 ../ios/scripts/capture.py screenshots --landing",
+    "capture:ios:videos": "python3 ../ios/scripts/capture.py videos",
     "capture:all": "npm run capture:desktop && npm run capture:tui && npm run capture:android",
     "test:browser": "node scripts/test-browser.cjs",
     "test:build": "node scripts/test-build.mjs",

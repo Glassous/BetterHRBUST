@@ -32,6 +32,7 @@ iOS 素材命名约定：
 - 手机标准视图：`ios-{screen}-{light|dark}.png`，覆盖登录、概览、课表、学业、我的。
 - 平板与折叠屏展示：`ios-ipad-*`、`ios-duo-open-*`、`ios-duo-closed-*`。
 - 这些图片目前作为备用素材入库，页面尚未引用；素材库只收录 PNG 截图，不收录录屏视频。
+- iOS 采集使用演示数据，并通过启动参数 `-screenshot` 隐藏「当前为演示数据」横幅。
 
 ### 1. 采集 TUI 终端截图（无需真实终端窗口）
 
@@ -62,7 +63,25 @@ npm run capture:android
 
 说明：`NativePreviewTest`、`MainActivity.kt` 与 `AiAssistantScreen.kt` 中的预览跳转逻辑均严格限定在 `packageName.endsWith(".widgetpreview")` 时才生效，不会对正式版（`release`）与常规调试版（`debug`）产生任何影响。
 
-### 3. 一键全量采集与回归验证
+### 3. 采集 iOS 模拟器截图与录屏
+
+依赖 macOS、Xcode Simulator、AXe 与 ffmpeg。脚本会启动 iPhone、iPad、iPhone Duo 展开/合上四种目标，注入演示数据并隐藏演示横幅：
+
+```bash
+# 编译安装后采集截图，并把精选 PNG 写入 landing/public/screenshots
+python3 ios/scripts/capture.py screenshots --build --landing
+
+# 只录走查视频，输出到 ios/capture-output/videos，不会写入 landing
+python3 ios/scripts/capture.py videos --build
+
+# 也可在 landing 目录复用同一套截图流程
+cd landing
+npm run capture:ios
+```
+
+常用参数：`--forms iphone,ipad,duo-open,duo-closed`、`--out`、`--videos-out`。完整截图在 `ios/capture-output/screenshots/`，录屏默认不入库。
+
+### 4. 一键全量采集与回归验证
 
 ```powershell
 cd landing

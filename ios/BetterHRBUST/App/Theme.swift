@@ -139,13 +139,13 @@ struct AppStatusBannerBar: View {
     var compactPadding: Bool = false
 
     private var hasAnyBanner: Bool {
-        (app.isDemoMode && app.isLoggedIn) || app.showSessionBanner
+        app.showsDemoBanner || app.showSessionBanner
     }
 
     var body: some View {
         if hasAnyBanner {
             VStack(spacing: 6) {
-                if app.isDemoMode && app.isLoggedIn {
+                if app.showsDemoBanner {
                     DemoBanner()
                 }
                 SessionBanner()

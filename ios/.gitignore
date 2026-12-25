@@ -20,3 +20,6 @@ Package.resolved
 
 # macOS
 .DS_Store
+
+# Local screenshot / recording output
+capture-output/
