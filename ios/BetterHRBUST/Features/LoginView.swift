@@ -4,6 +4,9 @@ import UIKit
 struct LoginView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var atrust: ATrustClient
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @State private var username = ""
     @State private var password = ""
     @State private var captcha = ""
@@ -22,32 +25,29 @@ struct LoginView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    Spacer(minLength: 24)
-                    header
-                    modePicker
-                    if app.connectionMode == .custom { customCard }
-                    if app.connectionMode == .atrust { atrustCard }
-                    if app.sessionExpired { expiredCard }
-                    formCard
-                    Button {
-                        app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
-                    } label: {
-                        Text("使用演示数据进入")
-                            .frame(maxWidth: .infinity)
+            GeometryReader { geo in
+                let reserved = geo.adaptiveReservedMetrics()
+                let useSplit = (horizontalSizeClass == .regular && geo.size.width >= 720)
+                    || reserved.hasActiveDivision
+                    || (verticalSizeClass == .compact && geo.size.width >= 640)
+
+                Group {
+                    if useSplit {
+                        AdaptiveSplitArrangement(
+                            spacing: 0,
+                            preferSideBySide: true,
+                            preferNativeArrangement: true,
+                            hasActiveDivision: reserved.hasActiveDivision,
+                            secondaryLeadingWhenSideBySide: true
+                        ) {
+                            loginFormScroll(includeCompactHeader: false, minHeight: geo.size.height)
+                        } secondary: {
+                            brandShowcasePane(isCompactHeight: verticalSizeClass == .compact)
+                        }
+                    } else {
+                        loginFormScroll(includeCompactHeader: true, minHeight: geo.size.height)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("demo-login")
-                    Text("演示模式使用本地样例数据，不会登录真实教务系统。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                 }
-                .padding(20)
-                .frame(maxWidth: 460)
-                .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
@@ -55,6 +55,105 @@ struct LoginView: View {
         }
         .sheet(isPresented: $showBrowser) {
             ATrustBrowserView()
+        }
+    }
+
+    private func loginFormScroll(includeCompactHeader: Bool, minHeight: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if includeCompactHeader {
+                    Spacer(minLength: 24)
+                    header
+                } else {
+                    Spacer(minLength: 16)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("登录教务在线")
+                            .font(.title2.bold())
+                        Text("支持校园网直连、校外 aTrust 通道及演示模式体验")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                modePicker
+                if app.connectionMode == .custom { customCard }
+                if app.connectionMode == .atrust { atrustCard }
+                if app.sessionExpired { expiredCard }
+                formCard
+                Button {
+                    app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
+                } label: {
+                    Text("使用演示数据进入")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("demo-login")
+                Text("演示模式使用本地样例数据，不会登录真实教务系统。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer(minLength: 16)
+            }
+            .padding(20)
+            .frame(maxWidth: 460)
+            .frame(maxWidth: .infinity, minHeight: max(0, minHeight - 12))
+        }
+    }
+
+    private func brandShowcasePane(isCompactHeight: Bool) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            ScenicLandscapeView(
+                date: Date(),
+                festival: FestivalTheme.current(date: Date()),
+                vacation: nil,
+                isDark: colorScheme == .dark,
+                mascotBottomPadding: isCompactHeight ? 20 : 120
+            )
+
+            VStack(alignment: .leading, spacing: isCompactHeight ? 10 : 16) {
+                Image("Mascot")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: isCompactHeight ? 52 : 72, height: isCompactHeight ? 52 : 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(color: .black.opacity(0.24), radius: 8, y: 4)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("BetterHRBUST")
+                        .font(.system(size: isCompactHeight ? 30 : 38, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("哈尔滨理工大学教务在线 · 原生 SwiftUI 客户端")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+
+                if !isCompactHeight {
+                    VStack(alignment: .leading, spacing: 8) {
+                        showcaseFeature(icon: "calendar", text: "周 / 日 / 课表多视图与临时调课")
+                        showcaseFeature(icon: "chart.bar.doc.horizontal.fill", text: "GPA、学位绩点与推免自检算法")
+                        showcaseFeature(icon: "sparkles", text: "aTrust 校外直连与本地教务 AI 助手")
+                    }
+                    .padding(14)
+                    .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+            .padding(isCompactHeight ? 20 : 32)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(16)
+    }
+
+    private func showcaseFeature(icon: String, text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22)
+            Text(text)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.92))
         }
     }
 
@@ -349,5 +448,6 @@ struct ATrustBrowserView: View {
                     }
                 }
         }
+        .adaptiveSheetSizing(.page)
     }
 }

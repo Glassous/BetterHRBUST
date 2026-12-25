@@ -222,7 +222,8 @@ struct MineView: View {
                 }
             }
         }
-        .contentMargins(.bottom, 108, for: .scrollContent)
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
@@ -386,6 +387,7 @@ struct ATrustSettingsSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .adaptiveSheetSizing(.form)
     }
 }
 
@@ -431,5 +433,6 @@ struct UpdateSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }

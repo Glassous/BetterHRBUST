@@ -1,11 +1,11 @@
 import SwiftUI
 
-struct CourseDetailSheet: View {
+struct CourseDetailContent: View {
     @EnvironmentObject var app: AppState
-    @Environment(\.dismiss) private var dismiss
 
     let cell: TimetableCell
     let week: Int
+    var onClose: (() -> Void)? = nil
     var onEditCustom: ((CustomCourseEntry) -> Void)? = nil
     var onReschedule: ((TimetableCell) -> Void)? = nil
 
@@ -16,133 +16,153 @@ struct CourseDetailSheet: View {
     var body: some View {
         let range = TimetableLogic.slotTimeRange(for: cell)
         let color = AppTheme.courseColor(cell.courseName)
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 6) {
-                            StatusPill(
-                                text: cell.isMovedOut ? "已调出" : (cell.isCancelled ? "已停课" : (weekActive ? "第 \(week) 周开设" : "非本周课程")),
-                                color: cell.isCancelled ? .red : (weekActive ? color : .secondary)
-                            )
-                            if cell.isExam {
-                                StatusPill(text: cell.examProperty.ifEmpty("考试"), color: .orange)
-                            } else if cell.isCustomCourse {
-                                StatusPill(text: cell.customCategory == "lab" ? "实验课" : "自定义", color: .teal)
-                            } else if cell.isRescheduled {
-                                StatusPill(text: "已调课", color: .purple)
-                            }
-                        }
-
-                        Text(cell.courseName)
-                            .font(.title2.bold())
-                            .strikethrough(cell.isMovedOut)
-
-                        HStack(spacing: 14) {
-                            Label(cell.location.ifEmpty("地点待定"), systemImage: "mappin.and.ellipse")
-                            Label(cell.teacher.ifEmpty("—"), systemImage: "person")
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                }
-
-                Section("课程安排") {
-                    LabeledContent("上课周次", value: cell.weeks.ifEmpty("全周"))
-                    LabeledContent("节次时间", value: "\(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) 第\(cell.sectionIndex)大节 · \(range.start)-\(range.end)")
-                    if let credit = cell.credit, !cell.isCustomCourse {
-                        LabeledContent("学分", value: formatCleanNumber(credit))
-                    }
-                    if cell.isMovedOut && !cell.movedToLabel.isEmpty {
-                        LabeledContent("已调至", value: cell.movedToLabel)
-                    }
-                    if cell.isRescheduled && !cell.originSummary.isEmpty {
-                        LabeledContent("原排课", value: cell.originSummary)
-                    }
-                    if !cell.hoursType.isEmpty {
-                        LabeledContent("课程类型", value: cell.hoursType)
-                    }
-                    if !cell.note.isEmpty {
-                        LabeledContent("备注", value: cell.note)
-                    }
-                }
-
-                if !cell.isExam {
-                    Section("快捷操作") {
-                        if cell.isCustomCourse,
-                           let entry = app.overrides.customCourses.first(where: { $0.id == cell.id }) {
-                            Button {
-                                dismiss()
-                                onEditCustom?(entry)
-                            } label: {
-                                Label("编辑课程", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) {
-                                app.overrides.customCourses.removeAll { $0.id == cell.id }
-                                app.saveOverrides()
-                                dismiss()
-                            } label: {
-                                Label("删除课程", systemImage: "trash")
-                            }
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        StatusPill(
+                            text: cell.isMovedOut ? "已调出" : (cell.isCancelled ? "已停课" : (weekActive ? "第 \(week) 周开设" : "非本周课程")),
+                            color: cell.isCancelled ? .red : (weekActive ? color : .secondary)
+                        )
+                        if cell.isExam {
+                            StatusPill(text: cell.examProperty.ifEmpty("考试"), color: .orange)
+                        } else if cell.isCustomCourse {
+                            StatusPill(text: cell.customCategory == "lab" ? "实验课" : "自定义", color: .teal)
                         } else if cell.isRescheduled {
-                            Button {
-                                dismiss()
-                                onReschedule?(cell)
-                            } label: {
-                                Label("修改调课", systemImage: "arrow.left.arrow.right")
-                            }
-                            Button(role: .destructive) {
-                                app.overrides.reschedules.removeAll { $0.id == cell.rescheduleId }
-                                app.saveOverrides()
-                                dismiss()
-                            } label: {
-                                Label("还原原排课", systemImage: "arrow.counterclockwise")
-                            }
-                        } else if cell.isMovedOut {
-                            Button(role: .destructive) {
-                                app.overrides.reschedules.removeAll { $0.cellId == cell.id && $0.week == week }
-                                app.saveOverrides()
-                                dismiss()
-                            } label: {
-                                Label("取消本次调课并还原", systemImage: "arrow.counterclockwise")
-                            }
-                        } else if cell.isCancelled {
-                            Button {
-                                app.overrides.cancelledCourses.removeAll { $0.id == cell.cancelledId }
-                                app.saveOverrides()
-                                dismiss()
-                            } label: {
-                                Label("恢复本周上课", systemImage: "arrow.counterclockwise")
-                            }
-                        } else if weekActive {
-                            Button {
-                                dismiss()
-                                onReschedule?(cell)
-                            } label: {
-                                Label("本周调课", systemImage: "arrow.left.arrow.right")
-                            }
-                            Button(role: .destructive) {
-                                app.overrides.cancelledCourses.append(
-                                    CancelledCourseEntry(
-                                        id: UUID().uuidString,
-                                        cellId: cell.id,
-                                        courseName: cell.courseName,
-                                        week: week,
-                                        originDay: cell.day,
-                                        originSection: cell.sectionIndex,
-                                        reason: "本周停课"
-                                    )
+                            StatusPill(text: "已调课", color: .purple)
+                        }
+                    }
+
+                    Text(cell.courseName)
+                        .font(.title2.bold())
+                        .strikethrough(cell.isMovedOut)
+
+                    HStack(spacing: 14) {
+                        Label(cell.location.ifEmpty("地点待定"), systemImage: "mappin.and.ellipse")
+                        Label(cell.teacher.ifEmpty("—"), systemImage: "person")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section("课程安排") {
+                LabeledContent("上课周次", value: cell.weeks.ifEmpty("全周"))
+                LabeledContent("节次时间", value: "\(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) 第\(cell.sectionIndex)大节 · \(range.start)-\(range.end)")
+                if let credit = cell.credit, !cell.isCustomCourse {
+                    LabeledContent("学分", value: formatCleanNumber(credit))
+                }
+                if cell.isMovedOut && !cell.movedToLabel.isEmpty {
+                    LabeledContent("已调至", value: cell.movedToLabel)
+                }
+                if cell.isRescheduled && !cell.originSummary.isEmpty {
+                    LabeledContent("原排课", value: cell.originSummary)
+                }
+                if !cell.hoursType.isEmpty {
+                    LabeledContent("课程类型", value: cell.hoursType)
+                }
+                if !cell.note.isEmpty {
+                    LabeledContent("备注", value: cell.note)
+                }
+            }
+
+            if !cell.isExam {
+                Section("快捷操作") {
+                    if cell.isCustomCourse,
+                       let entry = app.overrides.customCourses.first(where: { $0.id == cell.id }) {
+                        Button {
+                            onClose?()
+                            onEditCustom?(entry)
+                        } label: {
+                            Label("编辑课程", systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            app.overrides.customCourses.removeAll { $0.id == cell.id }
+                            app.saveOverrides()
+                            onClose?()
+                        } label: {
+                            Label("删除课程", systemImage: "trash")
+                        }
+                    } else if cell.isRescheduled {
+                        Button {
+                            onClose?()
+                            onReschedule?(cell)
+                        } label: {
+                            Label("修改调课", systemImage: "arrow.left.arrow.right")
+                        }
+                        Button(role: .destructive) {
+                            app.overrides.reschedules.removeAll { $0.id == cell.rescheduleId }
+                            app.saveOverrides()
+                            onClose?()
+                        } label: {
+                            Label("还原原排课", systemImage: "arrow.counterclockwise")
+                        }
+                    } else if cell.isMovedOut {
+                        Button(role: .destructive) {
+                            app.overrides.reschedules.removeAll { $0.cellId == cell.id && $0.week == week }
+                            app.saveOverrides()
+                            onClose?()
+                        } label: {
+                            Label("取消本次调课并还原", systemImage: "arrow.counterclockwise")
+                        }
+                    } else if cell.isCancelled {
+                        Button {
+                            app.overrides.cancelledCourses.removeAll { $0.id == cell.cancelledId }
+                            app.saveOverrides()
+                            onClose?()
+                        } label: {
+                            Label("恢复本周上课", systemImage: "arrow.counterclockwise")
+                        }
+                    } else if weekActive {
+                        Button {
+                            onClose?()
+                            onReschedule?(cell)
+                        } label: {
+                            Label("本周调课", systemImage: "arrow.left.arrow.right")
+                        }
+                        Button(role: .destructive) {
+                            app.overrides.cancelledCourses.append(
+                                CancelledCourseEntry(
+                                    id: UUID().uuidString,
+                                    cellId: cell.id,
+                                    courseName: cell.courseName,
+                                    week: week,
+                                    originDay: cell.day,
+                                    originSection: cell.sectionIndex,
+                                    reason: "本周停课"
                                 )
-                                app.saveOverrides()
-                                dismiss()
-                            } label: {
-                                Label("本周停课", systemImage: "eye.slash")
-                            }
+                            )
+                            app.saveOverrides()
+                            onClose?()
+                        } label: {
+                            Label("本周停课", systemImage: "eye.slash")
                         }
                     }
                 }
             }
+        }
+        .listStyle(.insetGrouped)
+    }
+}
+
+struct CourseDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let cell: TimetableCell
+    let week: Int
+    var onEditCustom: ((CustomCourseEntry) -> Void)? = nil
+    var onReschedule: ((TimetableCell) -> Void)? = nil
+
+    var body: some View {
+        NavigationStack {
+            CourseDetailContent(
+                cell: cell,
+                week: week,
+                onClose: { dismiss() },
+                onEditCustom: onEditCustom,
+                onReschedule: onReschedule
+            )
             .navigationTitle("课程详情")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -152,6 +172,7 @@ struct CourseDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }
 
@@ -210,6 +231,7 @@ struct UnarrangedDetailSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .adaptiveSheetSizing(.form)
     }
 }
 
@@ -359,6 +381,7 @@ struct CustomCourseEditorSheet: View {
             }
             .onAppear { setupInitialValues() }
         }
+        .adaptiveSheetSizing(.form)
     }
 
     private func setupInitialValues() {
@@ -552,6 +575,7 @@ struct RescheduleCourseSheet: View {
                 }
             }
         }
+        .adaptiveSheetSizing(.form)
     }
 
     private func save() {

@@ -26,50 +26,89 @@ struct PortalNewsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                heroCard
+        GeometryReader { geo in
+            let isTwoColumn = geo.size.width >= 760
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    heroCard
 
-                if !searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    sectionCard(title: "搜索结果", items: searchResults, emptyText: "未找到匹配的公告，试试更短的关键词。")
+                    if !searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        sectionCard(title: "搜索结果", items: searchResults, emptyText: "未找到匹配的公告，试试更短的关键词。")
+                    }
+
+                    if isTwoColumn {
+                        HStack(alignment: .top, spacing: 14) {
+                            VStack(spacing: 14) {
+                                sectionCard(
+                                    title: "教务公告",
+                                    items: Array(app.portalNotices.prefix(6)),
+                                    emptyText: "暂无教务公告",
+                                    seeAll: { app.pushSecondary(.portalAllNotices) }
+                                )
+                                sectionCard(
+                                    title: "教学新闻",
+                                    items: Array(app.portalNews.prefix(5)),
+                                    emptyText: "暂无教学新闻",
+                                    seeAll: { app.pushSecondary(.portalAllNews) }
+                                )
+                                if !app.portalAchievements.isEmpty {
+                                    sectionCard(title: "教学成果", items: app.portalAchievements, emptyText: "暂无内容")
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+
+                            VStack(spacing: 14) {
+                                usefulCard
+                                if !app.portalInnovation.isEmpty {
+                                    sectionCard(title: "创新创业", items: app.portalInnovation, emptyText: "暂无内容")
+                                }
+                                if !app.portalHot.isEmpty {
+                                    sectionCard(title: "关于教务处", items: app.portalHot, emptyText: "暂无内容")
+                                }
+                                mailboxCard
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        usefulCard
+
+                        sectionCard(
+                            title: "教务公告",
+                            items: Array(app.portalNotices.prefix(6)),
+                            emptyText: "暂无教务公告",
+                            seeAll: { app.pushSecondary(.portalAllNotices) }
+                        )
+
+                        sectionCard(
+                            title: "教学新闻",
+                            items: Array(app.portalNews.prefix(5)),
+                            emptyText: "暂无教学新闻",
+                            seeAll: { app.pushSecondary(.portalAllNews) }
+                        )
+
+                        if !app.portalAchievements.isEmpty {
+                            sectionCard(title: "教学成果", items: app.portalAchievements, emptyText: "暂无内容")
+                        }
+
+                        if !app.portalInnovation.isEmpty {
+                            sectionCard(title: "创新创业", items: app.portalInnovation, emptyText: "暂无内容")
+                        }
+
+                        if !app.portalHot.isEmpty {
+                            sectionCard(title: "关于教务处", items: app.portalHot, emptyText: "暂无内容")
+                        }
+
+                        mailboxCard
+                    }
+
+                    Text("以上信息均来自哈尔滨理工大学教务处门户公开栏目。")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
-
-                usefulCard
-
-                sectionCard(
-                    title: "教务公告",
-                    items: Array(app.portalNotices.prefix(6)),
-                    emptyText: "暂无教务公告",
-                    seeAll: { app.pushSecondary(.portalAllNotices) }
-                )
-
-                sectionCard(
-                    title: "教学新闻",
-                    items: Array(app.portalNews.prefix(5)),
-                    emptyText: "暂无教学新闻",
-                    seeAll: { app.pushSecondary(.portalAllNews) }
-                )
-
-                if !app.portalAchievements.isEmpty {
-                    sectionCard(title: "教学成果", items: app.portalAchievements, emptyText: "暂无内容")
-                }
-
-                if !app.portalInnovation.isEmpty {
-                    sectionCard(title: "创新创业", items: app.portalInnovation, emptyText: "暂无内容")
-                }
-
-                if !app.portalHot.isEmpty {
-                    sectionCard(title: "关于教务处", items: app.portalHot, emptyText: "暂无内容")
-                }
-
-                mailboxCard
-
-                Text("以上信息均来自哈尔滨理工大学教务处门户公开栏目。")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                .adaptiveReadableWidth(1120)
+                .padding(16)
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教务动态")
@@ -255,82 +294,39 @@ struct PortalFilesView: View {
     @State private var selectedItem: PortalListItem?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                TintedCard(tint: .indigo, padding: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("教务资料").font(.title3.bold())
-                        Text("资料下载、常用资料与机构制度").font(.caption).foregroundStyle(.secondary)
-                        Button {
-                            app.pushSecondary(.portalNews)
-                        } label: {
-                            Label("切换到教务动态", systemImage: "megaphone.fill")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                }
-
-                // Downloads
-                GlassCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("资料下载").font(.headline)
-                        if app.portalDownloadGroups.isEmpty {
-                            ForEach(app.portalFiles) { item in
-                                fileRow(item)
-                            }
-                            if app.portalFiles.isEmpty {
-                                Text("暂无可展示资料，下拉刷新重试。").font(.caption).foregroundStyle(.secondary)
-                            }
-                        } else {
-                            ForEach(app.portalDownloadGroups.keys.sorted(), id: \.self) { groupName in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(groupName).font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.brand)
-                                    ForEach(app.portalDownloadGroups[groupName] ?? []) { item in
-                                        fileRow(item)
-                                    }
-                                }
-                                .padding(10)
-                                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                        }
-                    }
-                }
-
-                // Static Pages
-                GlassCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("机构与制度").font(.headline)
-                        ForEach(PortalCatalog.staticPages) { page in
+        GeometryReader { geo in
+            let isTwoColumn = geo.size.width >= 760
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    TintedCard(tint: .indigo, padding: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("教务资料").font(.title3.bold())
+                            Text("资料下载、常用资料与机构制度").font(.caption).foregroundStyle(.secondary)
                             Button {
-                                selectedItem = PortalListItem(
-                                    articleId: "",
-                                    columnId: "\(page.columnId)",
-                                    title: page.name,
-                                    date: "",
-                                    href: "info.do?columnId=\(page.columnId)",
-                                    external: false,
-                                    column: page.name
-                                )
+                                app.pushSecondary(.portalNews)
                             } label: {
-                                HStack(spacing: 12) {
-                                    IconTile(systemImage: "doc.text.fill", tint: .indigo, size: 36)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(page.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                        Text(page.summary).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                                }
-                                .padding(.vertical, 3)
+                                Label("切换到教务动态", systemImage: "megaphone.fill")
                             }
-                            .buttonStyle(.plain)
-                            if page.id != PortalCatalog.staticPages.last?.id { Divider() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                     }
+
+                    if isTwoColumn {
+                        HStack(alignment: .top, spacing: 14) {
+                            downloadsCard
+                                .frame(maxWidth: .infinity)
+                            staticPagesCard
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        downloadsCard
+                        staticPagesCard
+                    }
                 }
+                .adaptiveReadableWidth(1120)
+                .padding(16)
             }
-            .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("教务资料")
@@ -339,6 +335,67 @@ struct PortalFilesView: View {
         .task { await app.loadPortalDownloads() }
         .sheet(item: $selectedItem) { item in
             PortalArticleSheet(item: item)
+        }
+    }
+
+    private var downloadsCard: some View {
+        GlassCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("资料下载").font(.headline)
+                if app.portalDownloadGroups.isEmpty {
+                    ForEach(app.portalFiles) { item in
+                        fileRow(item)
+                    }
+                    if app.portalFiles.isEmpty {
+                        Text("暂无可展示资料，下拉刷新重试。").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(app.portalDownloadGroups.keys.sorted(), id: \.self) { groupName in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(groupName).font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.brand)
+                            ForEach(app.portalDownloadGroups[groupName] ?? []) { item in
+                                fileRow(item)
+                            }
+                        }
+                        .padding(10)
+                        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private var staticPagesCard: some View {
+        GlassCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("机构与制度").font(.headline)
+                ForEach(PortalCatalog.staticPages) { page in
+                    Button {
+                        selectedItem = PortalListItem(
+                            articleId: "",
+                            columnId: "\(page.columnId)",
+                            title: page.name,
+                            date: "",
+                            href: "info.do?columnId=\(page.columnId)",
+                            external: false,
+                            column: page.name
+                        )
+                    } label: {
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "doc.text.fill", tint: .indigo, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(page.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                Text(page.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                    if page.id != PortalCatalog.staticPages.last?.id { Divider() }
+                }
+            }
         }
     }
 
@@ -419,6 +476,8 @@ struct PortalAllArticlesView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedItem) { item in
@@ -520,6 +579,7 @@ struct PortalArticleSheet: View {
             .task { await load() }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.page)
     }
 
     private func load() async {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AcademicHubView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         VStack(spacing: 0) {
@@ -10,8 +11,10 @@ struct AcademicHubView: View {
                 Text("考试日程").tag(1)
             }
             .pickerStyle(.segmented)
+            .frame(maxWidth: horizontalSizeClass == .regular ? 360 : .infinity)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
             .background(Color(.secondarySystemGroupedBackground))
 
             if app.academicSegment == 0 {
@@ -40,12 +43,14 @@ struct AcademicHubView: View {
 
 struct ScoresView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var query = ""
     @State private var semester = "全部学期"
     @State private var propertyFilter = "全部"
     @State private var passFilter = "全部"
     @State private var showAlgo = false
+    @State private var initializedAlgoExpansion = false
     @State private var showFilterSheet = false
     @State private var selectedScore: DedupedScore?
 
@@ -105,9 +110,79 @@ struct ScoresView: View {
     }
 
     var body: some View {
-        ScrollView {
+        let isRegular = horizontalSizeClass == .regular
+        GeometryReader { geo in
+            let reserved = geo.adaptiveReservedMetrics()
+            let useSplit = (isRegular && geo.size.width >= 820) || reserved.hasActiveDivision
+
+            Group {
+                if useSplit {
+                    AdaptiveSplitArrangement(
+                        spacing: 16,
+                        preferSideBySide: true,
+                        hasActiveDivision: reserved.hasActiveDivision,
+                        secondaryFixedWidth: geo.size.width >= 1040 ? 380 : 340,
+                        secondaryLeadingWhenSideBySide: true
+                    ) {
+                        scoresListScroll(gridMinWidth: 280, includeOverview: false, overviewColumns: 2)
+                    } secondary: {
+                        ScrollView {
+                            overviewCard(columns: 2)
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 36, regular: 32)
+                        }
+                    }
+                } else {
+                    scoresListScroll(
+                        gridMinWidth: 300,
+                        includeOverview: true,
+                        overviewColumns: isRegular ? 4 : 2
+                    )
+                }
+            }
+        }
+        .onAppear {
+            if !initializedAlgoExpansion {
+                initializedAlgoExpansion = true
+                if horizontalSizeClass == .regular {
+                    showAlgo = true
+                }
+            }
+        }
+        .inspector(isPresented: Binding(
+            get: { isRegular && selectedScore != nil },
+            set: { if !$0 { selectedScore = nil } }
+        )) {
+            if let entry = selectedScore {
+                NavigationStack {
+                    ScoreDetailContent(item: entry.item)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("关闭") { selectedScore = nil }
+                            }
+                        }
+                }
+                .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
+            }
+        }
+        .sheet(isPresented: $showFilterSheet) {
+            scoreFilterSheet
+        }
+        .sheet(item: Binding(
+            get: { isRegular ? nil : selectedScore },
+            set: { selectedScore = $0 }
+        )) { entry in
+            ScoreDetailSheet(item: entry.item)
+        }
+    }
+
+    private func scoresListScroll(gridMinWidth: CGFloat, includeOverview: Bool, overviewColumns: Int) -> some View {
+        let isRegular = horizontalSizeClass == .regular
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                overviewCard
+                if includeOverview {
+                    overviewCard(columns: overviewColumns)
+                }
                 searchAndFilterBar
                 Text("\(filtered.count) 门课程")
                     .font(.caption.weight(.semibold))
@@ -118,26 +193,25 @@ struct ScoresView: View {
                     ContentUnavailableView("未找到成绩记录", systemImage: "doc.text.magnifyingglass", description: Text("尝试调整搜索词或重置筛选条件"))
                         .padding(.top, 24)
                 } else {
-                    LazyVStack(spacing: 10) {
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: isRegular, minWidth: gridMinWidth, spacing: 10),
+                        spacing: 10
+                    ) {
                         ForEach(filtered) { entry in
                             scoreRow(entry)
                         }
                     }
                 }
             }
+            .adaptiveReadableWidth(includeOverview ? 960 : 1200)
             .padding(16)
-            .padding(.bottom, 116)
-        }
-        .sheet(isPresented: $showFilterSheet) {
-            scoreFilterSheet
-        }
-        .sheet(item: $selectedScore) { entry in
-            ScoreDetailSheet(item: entry.item)
+            .adaptiveScrollBottomPadding(compact: 116, regular: 32)
         }
     }
 
-    private var overviewCard: some View {
+    private func overviewCard(columns: Int) -> some View {
         let s = app.stats
+        let gridCols = Array(repeating: GridItem(.flexible(), spacing: 12), count: columns)
         return TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -147,7 +221,7 @@ struct ScoresView: View {
                     StatusPill(text: s.risk.label, color: s.risk.level == "none" ? AppTheme.emerald : .red)
                 }
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                LazyVGrid(columns: gridCols, spacing: 12) {
                     statTile(title: "GPA", value: s.courseCount > 0 ? String(format: "%.2f", s.gpa) : "--", tint: AppTheme.brand)
                     statTile(title: "均分", value: s.courseCount > 0 ? String(format: "%.1f", s.weightedAvg) : "--", tint: .primary)
                     statTile(title: "学分", value: "\(formatCleanNumber(s.earnedCredits))/\(formatCleanNumber(s.totalCredits))", tint: .primary)
@@ -383,56 +457,48 @@ struct ScoresView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }
 
-struct ScoreDetailSheet: View {
-    @Environment(\.dismiss) private var dismiss
+struct ScoreDetailContent: View {
     let item: ScoreItem
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(item.courseName)
-                            .font(.title3.bold())
-                        Text("\(item.courseId)\(item.courseSeq.isEmpty ? "" : " · \(item.courseSeq)")")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-
-                    HStack(spacing: 10) {
-                        detailMetric("总评分数", value: item.score, color: item.passed ? AppTheme.brand : .red)
-                        detailMetric("学分", value: formatCleanNumber(item.credit), color: .primary)
-                        detailMetric("学时", value: "\(item.hours)", color: .primary)
-                    }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.courseName)
+                        .font(.title3.bold())
+                    Text("\(item.courseId)\(item.courseSeq.isEmpty ? "" : " · \(item.courseSeq)")")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 4)
 
-                Section("修读信息") {
-                    LabeledContent("修读学年学期", value: "\(item.year) 学年 第 \(item.term) 学期")
-                    LabeledContent("选课属性", value: item.property)
-                    LabeledContent("所属课组", value: item.courseGroup.ifEmpty("无"))
-                    LabeledContent("考试性质", value: item.examType)
+                HStack(spacing: 10) {
+                    detailMetric("总评分数", value: item.score, color: item.passed ? AppTheme.brand : .red)
+                    detailMetric("学分", value: formatCleanNumber(item.credit), color: .primary)
+                    detailMetric("学时", value: "\(item.hours)", color: .primary)
                 }
-
-                Section("成绩信息") {
-                    LabeledContent("及格状态", value: item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")")
-                        .foregroundStyle(item.passed ? Color.primary : Color.red)
-                    LabeledContent("备注", value: item.remark.ifEmpty("无"))
-                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
-            .navigationTitle("课程成绩明细")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
-                }
+
+            Section("修读信息") {
+                LabeledContent("修读学年学期", value: "\(item.year) 学年 第 \(item.term) 学期")
+                LabeledContent("选课属性", value: item.property)
+                LabeledContent("所属课组", value: item.courseGroup.ifEmpty("无"))
+                LabeledContent("考试性质", value: item.examType)
+            }
+
+            Section("成绩信息") {
+                LabeledContent("及格状态", value: item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")")
+                    .foregroundStyle(item.passed ? Color.primary : Color.red)
+                LabeledContent("备注", value: item.remark.ifEmpty("无"))
             }
         }
-        .presentationDetents([.medium, .large])
+        .navigationTitle("课程成绩明细")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func detailMetric(_ title: String, value: String, color: Color) -> some View {
@@ -446,10 +512,30 @@ struct ScoreDetailSheet: View {
     }
 }
 
-struct ExamsView: View {
-    @EnvironmentObject var app: AppState
+struct ScoreDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: ScoreItem
 
     var body: some View {
+        NavigationStack {
+            ScoreDetailContent(item: item)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("关闭") { dismiss() }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
+    }
+}
+
+struct ExamsView: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    var body: some View {
+        let isRegular = horizontalSizeClass == .regular
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("近期考试（\(app.upcomingExams.count) 门）")
@@ -467,8 +553,13 @@ struct ExamsView: View {
                         }
                     }
                 } else {
-                    ForEach(app.upcomingExams) { exam in
-                        examCard(exam)
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: isRegular, minWidth: 320, spacing: 12),
+                        spacing: 12
+                    ) {
+                        ForEach(app.upcomingExams) { exam in
+                            examCard(exam)
+                        }
                     }
                 }
 
@@ -497,8 +588,9 @@ struct ExamsView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
-            .padding(.bottom, 116)
+            .adaptiveScrollBottomPadding(compact: 116, regular: 32)
         }
     }
 
@@ -546,6 +638,7 @@ struct ExamsView: View {
 
 struct ExamHistoryView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var filter = 0
     @State private var property = "全部"
     @State private var query = ""
@@ -614,36 +707,42 @@ struct ExamHistoryView: View {
                     ContentUnavailableView("暂无考试记录", systemImage: "calendar.badge.exclamationmark")
                         .padding(.top, 36)
                 } else {
-                    ForEach(items) { exam in
-                        let badge: (String, Color) = {
-                            if exam.isFinished { return ("已结束", .secondary) }
-                            if exam.countdownDays <= 0 { return ("今日开考", .red) }
-                            if exam.countdownDays <= 3 { return ("还有 \(exam.countdownDays) 天", .red) }
-                            return ("还有 \(exam.countdownDays) 天", AppTheme.brand)
-                        }()
-                        GlassCard(padding: 14, cornerRadius: 18) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack(alignment: .top) {
-                                    Text(exam.courseName)
-                                        .font(.headline)
-                                        .foregroundStyle(exam.isFinished ? .secondary : .primary)
-                                    Spacer()
-                                    StatusPill(text: badge.0, color: badge.1)
+                    LazyVGrid(
+                        columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),
+                        spacing: 12
+                    ) {
+                        ForEach(items) { exam in
+                            let badge: (String, Color) = {
+                                if exam.isFinished { return ("已结束", .secondary) }
+                                if exam.countdownDays <= 0 { return ("今日开考", .red) }
+                                if exam.countdownDays <= 3 { return ("还有 \(exam.countdownDays) 天", .red) }
+                                return ("还有 \(exam.countdownDays) 天", AppTheme.brand)
+                            }()
+                            GlassCard(padding: 14, cornerRadius: 18) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack(alignment: .top) {
+                                        Text(exam.courseName)
+                                            .font(.headline)
+                                            .foregroundStyle(exam.isFinished ? .secondary : .primary)
+                                        Spacer()
+                                        StatusPill(text: badge.0, color: badge.1)
+                                    }
+                                    Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
                                 }
-                                Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
                             }
                         }
                     }
                 }
             }
+            .adaptiveReadableWidth(1120)
             .padding(16)
             .padding(.bottom, 40)
         }

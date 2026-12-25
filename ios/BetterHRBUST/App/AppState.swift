@@ -11,9 +11,24 @@ final class AppState: ObservableObject {
     @Published var showSessionBanner = false
     @Published var showGuide = false
     @Published var guideStep = 0
-    @Published var selectedTab: AppTab = .dashboard
+    @Published var selectedTab: AppTab = .dashboard {
+        didSet {
+            let target = ShellDestination.tab(selectedTab)
+            if shellDestination != target {
+                shellDestination = target
+            }
+        }
+    }
+    @Published var shellDestination: ShellDestination = .tab(.dashboard) {
+        didSet {
+            if case .tab(let tab) = shellDestination, selectedTab != tab {
+                selectedTab = tab
+            }
+        }
+    }
     @Published var lastNonAITab: AppTab = .dashboard
     @Published var showAIAssistant = false
+    @Published var pendingOpenAI = false
     @Published var academicSegment = 0
     @Published var academicInitializedForStudent = ""
     @Published var secondaryStack: [SecondaryPage] = []
@@ -416,7 +431,10 @@ final class AppState: ObservableObject {
         isDemoMode = false
         showSessionBanner = false
         selectedTab = .dashboard
+        shellDestination = .tab(.dashboard)
         lastNonAITab = .dashboard
+        showAIAssistant = false
+        pendingOpenAI = false
         secondaryStack.removeAll()
         PreferenceStore.set(false, key: "logged_in")
         PreferenceStore.set(false, key: "demo_mode")
@@ -661,6 +679,23 @@ final class AppState: ObservableObject {
         }
     }
 
+    func selectTab(_ tab: AppTab) {
+        guard isLoggedIn else { return }
+        if tab == .ai {
+            requestAIAssistant()
+            return
+        }
+        selectedTab = tab
+        lastNonAITab = tab
+        shellDestination = .tab(tab)
+        showAIAssistant = false
+    }
+
+    func requestAIAssistant() {
+        guard isLoggedIn else { return }
+        pendingOpenAI = true
+    }
+
     func openTimetable(week: Int? = nil, day: Int? = nil, message: String = "") {
         if let week { selectedWeek = week }
         if let day { selectedDay = day }
@@ -669,12 +704,13 @@ final class AppState: ObservableObject {
         }
         selectedTab = .timetable
         lastNonAITab = .timetable
+        shellDestination = .tab(.timetable)
         showAIAssistant = false
     }
 
     func openSecondary(_ page: SecondaryPage) {
         if page == .aiAssistant {
-            showAIAssistant = true
+            requestAIAssistant()
             return
         }
         secondaryStack = [page]
@@ -682,7 +718,7 @@ final class AppState: ObservableObject {
 
     func pushSecondary(_ page: SecondaryPage) {
         if page == .aiAssistant {
-            showAIAssistant = true
+            requestAIAssistant()
             return
         }
         secondaryStack.append(page)

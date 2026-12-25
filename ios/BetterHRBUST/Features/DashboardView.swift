@@ -5,6 +5,7 @@ import UIKit
 struct DashboardView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
@@ -20,17 +21,40 @@ struct DashboardView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let targetHeaderHeight = max(460, geo.size.height * 0.60)
-            let topSafe = max(geo.safeAreaInsets.top, 44)
+            let reserved = geo.adaptiveReservedMetrics()
+            let isRegular = horizontalSizeClass == .regular
+            let isLandscapeCompact = verticalSizeClass == .compact
+            let isWideHero = geo.size.width >= 640 || isLandscapeCompact || reserved.hasActiveDivision
+            let targetHeaderHeight: CGFloat = {
+                if isLandscapeCompact {
+                    return max(240, min(300, geo.size.height * 0.68))
+                }
+                if isRegular {
+                    return max(300, min(380, geo.size.height * 0.36))
+                }
+                return max(460, geo.size.height * 0.60)
+            }()
+            let topSafe = max(geo.safeAreaInsets.top, reserved.topOcclusionInset, isLandscapeCompact ? 16 : 44)
+            let leadingSafe = max(geo.safeAreaInsets.leading, reserved.leadingOcclusionInset)
+            let trailingSafe = max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset)
             let bannerOffset: CGFloat = (app.isDemoMode ? 44 : 0) + (app.showSessionBanner ? 64 : 0)
 
             ScrollView {
-                VStack(spacing: 14) {
-                    heroHeader(targetHeight: targetHeaderHeight, topPadding: topSafe + 16 + bannerOffset)
-                    waterfallGrid
-                        .padding(.horizontal, 12)
+                VStack(spacing: isRegular ? 16 : 14) {
+                    heroHeader(
+                        containerWidth: geo.size.width,
+                        targetHeight: targetHeaderHeight,
+                        topPadding: topSafe + (isLandscapeCompact ? 10 : 16) + bannerOffset,
+                        leadingPadding: (isRegular ? 28 : 20) + leadingSafe,
+                        trailingPadding: (isRegular ? 28 : 20) + trailingSafe,
+                        isWideHero: isWideHero,
+                        division: reserved.division
+                    )
+                    waterfallGrid(availableWidth: geo.size.width)
+                        .padding(.leading, (isRegular ? 20 : 12) + leadingSafe)
+                        .padding(.trailing, (isRegular ? 20 : 12) + trailingSafe)
                 }
-                .padding(.bottom, 124)
+                .adaptiveScrollBottomPadding(compact: 124, regular: 36)
             }
             .background(Color(.systemGroupedBackground))
             .ignoresSafeArea(edges: .top)
@@ -59,9 +83,17 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Large Top Header (60% Screen Height + Scenic Landscape + Holiday Mascots)
+    // MARK: - Adaptive Top Header (Scenic Landscape + Holiday Mascots + Fold/Occlusion Awareness)
 
-    private func heroHeader(targetHeight: CGFloat, topPadding: CGFloat) -> some View {
+    private func heroHeader(
+        containerWidth: CGFloat,
+        targetHeight: CGFloat,
+        topPadding: CGFloat,
+        leadingPadding: CGFloat,
+        trailingPadding: CGFloat,
+        isWideHero: Bool,
+        division: AdaptiveDivisionState
+    ) -> some View {
         let now = Date()
         let festival = FestivalTheme.current(date: now)
         let vacation = festival == nil ? FestivalTheme.vacation(date: now, currentWeek: app.currentWeek, totalWeeks: app.semesterTotalWeeks) : nil
@@ -73,43 +105,94 @@ struct DashboardView: View {
             now: now
         )
         let mascotClearance: CGFloat = {
+            if isWideHero { return 22 }
             guard let plan else { return 118 }
             if plan.entries.count > 2 { return 212 }
             if plan.entries.count > 1 { return 188 }
             return 146
         }()
+        let mascotTrailing: CGFloat = isWideHero ? min(containerWidth * 0.44, 448) : 18
         let greetingSub = festival?.subtitle.replacingOccurrences(of: "，祝你", with: "，\n祝你") ?? TimetableLogic.greeting(for: now)
+        let foldGap: CGFloat = {
+            if case .vertical(let rect) = division {
+                return max(24, rect.width + 16)
+            }
+            return 24
+        }()
 
         return ZStack(alignment: .top) {
-            headerBackground(now: now, festival: festival, vacation: vacation, mascotClearance: mascotClearance)
+            headerBackground(
+                now: now,
+                festival: festival,
+                vacation: vacation,
+                mascotClearance: mascotClearance,
+                mascotTrailing: mascotTrailing
+            )
 
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(greetingSub)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.88))
-                            .lineLimit(2)
-                        Text(festival?.label ?? "概览")
-                            .font(.system(size: 38, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text(Self.headerDateFormatter.string(from: now))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.86))
+            Group {
+                if isWideHero {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(alignment: .top) {
+                            Spacer()
+                            headerActions
+                        }
+                        .padding(.top, topPadding)
+
+                        Spacer(minLength: 16)
+
+                        HStack(alignment: .bottom, spacing: foldGap) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(greetingSub)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .lineLimit(2)
+                                Text(festival?.label ?? "概览")
+                                    .font(.system(size: 40, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Text(Self.headerDateFormatter.string(from: now))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.86))
+                            }
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            upcomingCoursePreview(plan: plan)
+                                .frame(maxWidth: min(420, containerWidth * 0.48))
+                        }
                     }
-                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                    .frame(maxWidth: 1240)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(greetingSub)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .lineLimit(2)
+                                Text(festival?.label ?? "概览")
+                                    .font(.system(size: 38, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Text(Self.headerDateFormatter.string(from: now))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.86))
+                            }
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
 
-                    Spacer()
+                            Spacer()
 
-                    headerActions
+                            headerActions
+                        }
+                        .padding(.top, topPadding)
+
+                        Spacer(minLength: 88)
+
+                        upcomingCoursePreview(plan: plan)
+                    }
                 }
-                .padding(.top, topPadding)
-
-                Spacer(minLength: 88)
-
-                upcomingCoursePreview(plan: plan)
             }
-            .padding(.horizontal, 20)
+            .padding(.leading, leadingPadding)
+            .padding(.trailing, trailingPadding)
             .padding(.bottom, 24)
         }
         .frame(minHeight: targetHeight)
@@ -125,7 +208,13 @@ struct DashboardView: View {
     }
 
     @ViewBuilder
-    private func headerBackground(now: Date, festival: FestivalInfo?, vacation: VacationKind?, mascotClearance: CGFloat) -> some View {
+    private func headerBackground(
+        now: Date,
+        festival: FestivalInfo?,
+        vacation: VacationKind?,
+        mascotClearance: CGFloat,
+        mascotTrailing: CGFloat
+    ) -> some View {
         if let cover = app.coverImage {
             ZStack {
                 Image(uiImage: cover)
@@ -143,7 +232,8 @@ struct DashboardView: View {
                 festival: festival,
                 vacation: vacation,
                 isDark: colorScheme == .dark,
-                mascotBottomPadding: mascotClearance
+                mascotBottomPadding: mascotClearance,
+                mascotTrailingPadding: mascotTrailing
             )
         }
     }
@@ -323,29 +413,43 @@ struct DashboardView: View {
             .background(.white.opacity(0.24), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
-    // MARK: - 2-Column Waterfall Bento Grid
+    // MARK: - Adaptive Multi-Column Waterfall Bento Grid
 
-    private var waterfallGrid: some View {
-        let isWide = horizontalSizeClass == .regular
+    private func waterfallGrid(availableWidth: CGFloat) -> some View {
+        let isThreeColumn = availableWidth >= 960
+        let spacing: CGFloat = horizontalSizeClass == .regular ? 14 : 12
+
         return Group {
-            if isWide {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
-                    gpaCard
-                    weekCard
-                    examCard
-                    portalCard
-                    classroomCard
-                    creditsCard
-                    teachingProcessCard
-                    moreToolsCard
-                    scoresCard
-                    nekoHubCard
-                    if let notice = app.notices.first { noticeCard(notice) }
-                    campusServicesCard
+            if isThreeColumn {
+                HStack(alignment: .top, spacing: spacing) {
+                    VStack(spacing: spacing) {
+                        gpaCard
+                        classroomCard
+                        scoresCard
+                        if let notice = app.notices.first { noticeCard(notice) }
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    VStack(spacing: spacing) {
+                        weekCard
+                        creditsCard
+                        moreToolsCard
+                        nekoHubCard
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    VStack(spacing: spacing) {
+                        examCard
+                        portalCard
+                        teachingProcessCard
+                        campusServicesCard
+                    }
+                    .frame(maxWidth: .infinity)
                 }
+                .adaptiveReadableWidth(1240)
             } else {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(spacing: 12) {
+                HStack(alignment: .top, spacing: spacing) {
+                    VStack(spacing: spacing) {
                         gpaCard
                         examCard
                         classroomCard
@@ -355,7 +459,7 @@ struct DashboardView: View {
                     }
                     .frame(maxWidth: .infinity)
 
-                    VStack(spacing: 12) {
+                    VStack(spacing: spacing) {
                         weekCard
                         portalCard
                         creditsCard
@@ -365,6 +469,7 @@ struct DashboardView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+                .adaptiveReadableWidth(960)
             }
         }
     }
@@ -761,5 +866,6 @@ struct NoticeDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }

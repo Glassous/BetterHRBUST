@@ -12,6 +12,47 @@ struct BetterHRBUSTApp: App {
                 .preferredColorScheme(colorScheme)
                 .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
         }
+        .commands {
+            CommandMenu("导航") {
+                Button("概览") {
+                    app.selectTab(.dashboard)
+                }
+                .keyboardShortcut("1", modifiers: .command)
+
+                Button("课表") {
+                    app.selectTab(.timetable)
+                }
+                .keyboardShortcut("2", modifiers: .command)
+
+                Button("学业") {
+                    app.selectTab(.academic)
+                }
+                .keyboardShortcut("3", modifiers: .command)
+
+                Button("我的") {
+                    app.selectTab(.mine)
+                }
+                .keyboardShortcut("4", modifiers: .command)
+
+                Divider()
+
+                Button("AI 教务助手") {
+                    app.requestAIAssistant()
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("同步教务数据") {
+                    guard app.isLoggedIn else { return }
+                    Task { @MainActor in
+                        await app.syncAll(manual: true)
+                        await app.loadPortal()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+            }
+        }
     }
 
     private var colorScheme: ColorScheme? {
@@ -41,7 +82,9 @@ struct RootView: View {
                         DemoBanner()
                     }
                     SessionBanner()
+                        .frame(maxWidth: 680)
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.top, app.isDemoMode && app.isLoggedIn || app.showSessionBanner ? 6 : 0)
             }
             if app.showGuide && app.isLoggedIn {

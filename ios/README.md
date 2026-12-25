@@ -13,8 +13,20 @@
 ```bash
 cd ios
 xcodegen generate
+# iPhone
 xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPhone 27.2' -configuration Debug build
+# iPad
+xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -configuration Debug build
+# iPhone Duo（折叠屏外屏 / 内屏 / 半折姿态请在 Xcode Device Hub 切换验证）
+xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPhone Duo' -configuration Debug build
 ```
+
+## iPad 与 iPhone Duo 适配说明
+
+- 导航壳层基于 `TabView` + `.tabViewStyle(.sidebarAdaptable)`，在大屏与展开态提供顶部标签栏/侧边栏切换与「教务查询 / 校园与服务」侧边栏快捷入口；折叠/窄屏自动无缝保留状态并回落至底栏与弹层。
+- 全面以 `horizontalSizeClass`、`verticalSizeClass` 与 `GeometryReader` 实时窗口尺寸驱动布局，不使用 `UIDevice.current.userInterfaceIdiom` 或 `UIScreen.main`。
+- 在 iOS 27.1+ 设备（iPhone Duo）上通过 `#available(iOS 27.1, *)` 接入 `ArrangementView(.split)` 与 `GeometryProxy.reservedRegions(kind:)` 适配物理折痕与摄像头保留区，同时向下兼容 iOS 26.0 运行时。
+- 支持 iPad 外接键盘快捷键：`⌘1`–`⌘4` 切换主页面、`⇧⌘A` 打开 AI 助手、`⌘R` 同步教务数据。
 
 ## 演示数据
 
