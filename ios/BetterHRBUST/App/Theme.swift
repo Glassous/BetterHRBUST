@@ -121,39 +121,17 @@ struct IconTile: View {
     }
 }
 
-struct DemoBanner: View {
-    var body: some View {
-        Label("当前为演示数据，不连接真实教务", systemImage: "info.circle.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(AppTheme.amber, in: Capsule())
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("demo-banner")
-    }
-}
-
 struct AppStatusBannerBar: View {
     @EnvironmentObject var app: AppState
     var compactPadding: Bool = false
 
-    private var hasAnyBanner: Bool {
-        (app.isDemoMode && app.isLoggedIn) || app.showSessionBanner
-    }
-
     var body: some View {
-        if hasAnyBanner {
-            VStack(spacing: 6) {
-                if app.isDemoMode && app.isLoggedIn {
-                    DemoBanner()
-                }
-                SessionBanner()
-                    .frame(maxWidth: 680)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, compactPadding ? 0 : 8)
-            .padding(.bottom, compactPadding ? 0 : 4)
+        if app.showSessionBanner {
+            SessionBanner()
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+                .padding(.top, compactPadding ? 0 : 8)
+                .padding(.bottom, compactPadding ? 0 : 4)
         }
     }
 }

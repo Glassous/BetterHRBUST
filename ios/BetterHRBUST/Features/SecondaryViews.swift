@@ -580,7 +580,7 @@ struct GuideOverlay: View {
         ("教学评价", "在「我的」打开教学评价助手快速完成评价。", .mine),
         ("探索概览与校园社区", "概览大顶部展示下一节课，瀑布流卡片直达常用工具与 NekoHub。", .dashboard),
         ("AI 教务助手", "点击导航栏或侧边栏「AI」即可随时打开助手查课、查成绩。", .dashboard),
-        ("数据与隐私", "演示数据仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
+        ("数据与隐私", "课表与成绩缓存仅保存在本机，密码与 API Key 保存在 Keychain。", .mine)
     ]
 
     var body: some View {

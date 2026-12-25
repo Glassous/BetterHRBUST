@@ -981,7 +981,9 @@ struct EvaluationView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("评分：\(defaultLevel)\n评语：\(commentText)\n演示模式仅更新本地状态，不会向学校提交。")
+            Text(app.isDemoMode
+                 ? "评分：\(defaultLevel)\n评语：\(commentText)\n演示模式仅更新本地状态，不会向学校提交。"
+                 : "评分：\(defaultLevel)\n评语：\(commentText)")
         }
         .sheet(item: $resultTask) { task in
             NavigationStack {

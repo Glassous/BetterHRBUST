@@ -110,7 +110,9 @@ final class AppState: ObservableObject {
         loadAISessions()
         resources = BundleJSON.load("resources")
         teachingProcess = BundleJSON.load("teaching-process")
+        #if DEBUG
         applyLaunchArguments()
+        #endif
         http.onSessionExpired = { [weak self] in
             Task { @MainActor in
                 self?.sessionExpired = true
@@ -126,6 +128,7 @@ final class AppState: ObservableObject {
         http.atrustCookies = atrust.cookies
     }
 
+    #if DEBUG
     func applyLaunchArguments() {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") || args.contains("-uiTesting") {
@@ -163,6 +166,7 @@ final class AppState: ObservableObject {
             guideStep = 0
         }
     }
+    #endif
 
     func loadPreferences() {
         username = PreferenceStore.string("username")
@@ -193,7 +197,16 @@ final class AppState: ObservableObject {
             coverImage = img
         }
         isLoggedIn = !username.isEmpty && !studentId.isEmpty && PreferenceStore.bool("logged_in")
+        #if DEBUG
         isDemoMode = PreferenceStore.bool("demo_mode")
+        #else
+        if PreferenceStore.bool("demo_mode") {
+            PreferenceStore.set(false, key: "demo_mode")
+            PreferenceStore.set(false, key: "logged_in")
+            isLoggedIn = false
+        }
+        isDemoMode = false
+        #endif
         showGuide = isLoggedIn && !PreferenceStore.bool("guide_done")
         http.setBaseUrl(resolvedBaseUrl())
         atrust.demoMode = isDemoMode
@@ -304,6 +317,7 @@ final class AppState: ObservableObject {
     }
 
     func enterDemo(skipGuide: Bool) {
+        #if DEBUG
         isDemoMode = true
         atrust.demoMode = true
         isLoggedIn = true
@@ -343,15 +357,18 @@ final class AppState: ObservableObject {
         loadAISessions()
         persistPreferences()
         persistCache()
+        #endif
     }
 
     func refreshCaptcha() async {
         lastError = ""
+        #if DEBUG
         if isDemoMode || ProcessInfo.processInfo.arguments.contains("-login") {
             demoCaptchaCode = MockData.captcha
             captchaImage = UIImage(data: DemoCaptcha.image(code: demoCaptchaCode))
             return
         }
+        #endif
         if connectionMode == .atrust && !atrust.status.connected {
             lastError = "请先连接校外 aTrust，再获取教务验证码。"
             captchaImage = nil
@@ -369,11 +386,13 @@ final class AppState: ObservableObject {
         if username.isEmpty || password.isEmpty { return "请输入学号和密码" }
         if captcha.count != 4 { return "请输入 4 位验证码" }
         if captchaImage == nil { return "请先获取验证码" }
+        #if DEBUG
         if isDemoMode || (captcha == MockData.captcha && password == MockData.password) {
             enterDemo(skipGuide: false)
             if rememberPassword { KeychainStore.set(password, account: "saved_password") }
             return nil
         }
+        #endif
         do {
             let html = try await http.login(username: username, password: password, captcha: captcha)
             if AcademicParsers.isLoginPage(html) {
