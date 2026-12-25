@@ -66,8 +66,8 @@ const iosGallery = computed(() => {
   const mode = dark.value ? 'dark' : 'light'
   return {
     duoOpen: `screenshots/ios-duo-open-dashboard-${mode}.png`,
-    duoClosed: `screenshots/ios-duo-closed-timetable-${mode}.png`,
-    iphone: `screenshots/ios-academic-${mode}.png`,
+    duoClosed: `screenshots/ios-duo-closed-dashboard-${mode}.png`,
+    iphone: `screenshots/ios-dashboard-${mode}.png`,
     ipad: `screenshots/ios-ipad-landscape-dashboard-${mode}.png`
   }
 })
@@ -1045,13 +1045,13 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="shot-trigger ios-duo-closed-slot"
-                aria-label="放大查看 iPhone Duo 折叠态课程表"
-                @click="openLightbox('iPhone Duo 折叠态 · 课程表', iosGallery.duoClosed, 'iPhone Duo 折叠态课程表示例截图', $event)"
+                aria-label="放大查看 iPhone Duo 折叠态概览"
+                @click="openLightbox('iPhone Duo 折叠态 · 概览', iosGallery.duoClosed, 'iPhone Duo 折叠态概览示例截图', $event)"
               >
                 <div class="shot-media ios-duo-closed-media">
-                  <img :src="asset(iosGallery.duoClosed)" alt="iPhone Duo 折叠态课程表，使用虚构示例数据" loading="lazy" />
+                  <img :src="asset(iosGallery.duoClosed)" alt="iPhone Duo 折叠态概览，使用虚构示例数据" loading="lazy" />
                 </div>
-                <span class="ios-pair-caption">折叠态 · 课程表</span>
+                <span class="ios-pair-caption">折叠态 · 概览</span>
               </button>
             </div>
           </div>
@@ -1060,17 +1060,17 @@ onUnmounted(() => {
           <div class="ios-row-2">
             <div class="shot-card">
               <div class="frame-label">
-                <span>iPhone · 学业</span>
+                <span>iPhone · 概览</span>
                 <span class="frame-badge">iPhone</span>
               </div>
               <button
                 type="button"
                 class="shot-trigger"
-                aria-label="放大查看 iPhone 学业"
-                @click="openLightbox('iPhone · 学业', iosGallery.iphone, 'iPhone 学业示例截图', $event)"
+                aria-label="放大查看 iPhone 概览"
+                @click="openLightbox('iPhone · 概览', iosGallery.iphone, 'iPhone 概览示例截图', $event)"
               >
                 <div class="shot-media ios-portrait-media">
-                  <img :src="asset(iosGallery.iphone)" alt="iPhone 学业，使用虚构示例数据" loading="lazy" />
+                  <img :src="asset(iosGallery.iphone)" alt="iPhone 概览，使用虚构示例数据" loading="lazy" />
                 </div>
               </button>
             </div>

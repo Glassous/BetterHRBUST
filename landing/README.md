@@ -21,6 +21,7 @@ npm run preview   # 预览构建结果
 - **Web / 桌面端实时视图**：`ClientDemo.vue` 缩放独立预览框（`1440×900` PC 宽度），在 `ActualClientPreview.vue` 中直接复用 `web/` 的 `AppLayout`、`DashboardView`、`TimetableView`、`ScoreView`、`ProgramView`、`ResourcesView` 与 `AiChatDrawer` 等真实组件；示例数据与时间仅在 `?client-preview=` 路由内注入，所有教务请求均在本地拦截。
 - **CLI 模拟输出**：「06 / 终端工作台与命令行」的上方窗口采用纯前端绘制的 `BetterHRBUSTCLI` 终端输出模拟（含 `summary` 与 `exams --json`）。
 - **Android / TUI 双主题截图**：每个功能均同步展示 Android 原生端与 TUI 终端界面截图，点击可打开原生 `<dialog>` 放大预览，且随页面浅色/深色主题自动切换。
+- **iOS 多形态截图**：「07 / iOS 原生多形态」展示 iPhone、iPhone Duo 展开/折叠与 iPad 横屏的概览页，浅色/深色随页面主题切换。
 - **响应式目录**：宽屏（`> 1460px`）在右侧固定显示目录；窄屏（`<= 1460px`）在右下角显示悬浮「目录」按钮，点击后以平滑过渡展开全屏覆盖式目录。首屏 Hero 区域自动隐藏目录。
 
 ## 截图采集工具链（可复用）
@@ -29,9 +30,8 @@ npm run preview   # 预览构建结果
 
 iOS 素材命名约定：
 
-- 手机标准视图：`ios-{screen}-{light|dark}.png`，覆盖登录、概览、课表、学业、我的。
-- 平板与折叠屏展示：`ios-ipad-*`（竖屏）、`ios-ipad-landscape-*`（横屏）、`ios-duo-open-*`、`ios-duo-closed-*`。
-- 这些图片目前作为备用素材入库，页面尚未引用；素材库只收录 PNG 截图，不收录录屏视频。
+- 页面引用：`ios-dashboard-*`、`ios-duo-open-dashboard-*`、`ios-duo-closed-dashboard-*`、`ios-ipad-landscape-dashboard-*`。
+- 素材库只收录 PNG 截图，不收录录屏视频。
 - iOS 采集使用演示数据，并通过启动参数 `-screenshot` 隐藏「当前为演示数据」横幅。
 
 ### 1. 采集 TUI 终端截图（无需真实终端窗口）

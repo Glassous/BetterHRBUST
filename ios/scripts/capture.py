@@ -38,22 +38,10 @@ SCREENS = (
 THEMES = ("light", "dark")
 
 LANDING_MAP = {
-    ("iphone", "login"): "ios-login",
     ("iphone", "dashboard"): "ios-dashboard",
-    ("iphone", "timetable"): "ios-timetable",
-    ("iphone", "academic"): "ios-academic",
-    ("iphone", "mine"): "ios-mine",
-    ("ipad", "login"): "ios-ipad-login",
-    ("ipad", "dashboard"): "ios-ipad-dashboard",
-    ("ipad", "timetable"): "ios-ipad-timetable",
-    ("ipad-landscape", "login"): "ios-ipad-landscape-login",
     ("ipad-landscape", "dashboard"): "ios-ipad-landscape-dashboard",
-    ("ipad-landscape", "timetable"): "ios-ipad-landscape-timetable",
-    ("duo-open", "login"): "ios-duo-open-login",
     ("duo-open", "dashboard"): "ios-duo-open-dashboard",
-    ("duo-open", "timetable"): "ios-duo-open-timetable",
     ("duo-closed", "dashboard"): "ios-duo-closed-dashboard",
-    ("duo-closed", "timetable"): "ios-duo-closed-timetable",
 }
 
 
@@ -295,11 +283,16 @@ def set_appearance(udid: str, theme: str) -> None:
     simctl("ui", udid, "appearance", theme)
 
 
-def wait_for_ui(udid: str, needles: tuple[str, ...], timeout: float = 12.0) -> None:
+def wait_for_ui(udid: str, needles: tuple[str, ...], timeout: float = 20.0) -> None:
     deadline = time.time() + timeout
     last = ""
     while time.time() < deadline:
-        last = describe_ui(udid)
+        try:
+            last = describe_ui(udid)
+        except subprocess.CalledProcessError as exc:
+            last = exc.stderr or str(exc)
+            time.sleep(0.6)
+            continue
         if any(needle in last for needle in needles):
             time.sleep(0.8)
             return
@@ -336,6 +329,8 @@ def assert_no_banner(target: DeviceTarget, context: str) -> None:
     ui = describe_ui(target.udid)
     if BANNER_TEXT in ui or "demo-banner" in ui:
         raise SystemExit(f"{target.form} {context} 仍显示演示数据横幅")
+    if "圣诞" in ui:
+        raise SystemExit(f"{target.form} {context} 仍显示圣诞节内容")
 
 
 def walk_frames(node, label: str, hits: list[dict]) -> None:
