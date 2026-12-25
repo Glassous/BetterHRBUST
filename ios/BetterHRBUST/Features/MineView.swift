@@ -73,8 +73,10 @@ struct MineView: View {
                 Button("功能导览") { app.showGuide = true; app.guideStep = 0 }
                 Button("开源清单与许可声明") { app.openSecondary(.licenses) }
             }
+            Color.clear.frame(height: 88).listRowBackground(Color.clear)
         }
         .navigationTitle("我的")
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 96) }
         .refreshable { await app.syncAll(manual: true) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

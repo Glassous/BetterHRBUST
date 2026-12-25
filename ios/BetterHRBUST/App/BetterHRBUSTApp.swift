@@ -27,16 +27,22 @@ struct RootView: View {
     @EnvironmentObject var app: AppState
 
     var body: some View {
-        ZStack(alignment: .top) {
-            if app.isLoggedIn {
-                MainShellView()
-            } else {
-                LoginView()
+        ZStack {
+            Group {
+                if app.isLoggedIn {
+                    MainShellView()
+                } else {
+                    LoginView()
+                }
             }
-            VStack {
-                if app.isDemoMode && app.isLoggedIn { DemoBanner().padding(.top, 52) }
-                SessionBanner()
-                Spacer()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 8) {
+                    if app.isDemoMode && app.isLoggedIn {
+                        DemoBanner()
+                    }
+                    SessionBanner()
+                }
+                .padding(.top, app.isDemoMode && app.isLoggedIn || app.showSessionBanner ? 6 : 0)
             }
             if app.showGuide && app.isLoggedIn {
                 GuideOverlay()

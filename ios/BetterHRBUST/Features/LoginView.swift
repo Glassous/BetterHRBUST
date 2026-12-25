@@ -107,7 +107,7 @@ struct LoginView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接").font(.headline)
-                Text(atrust.status.message).font(.caption).foregroundStyle(.secondary)
+                Text(atrustStatusDetail).font(.caption).foregroundStyle(.secondary)
                 TextField("统一身份认证学工号", text: $casUser).textInputAutocapitalization(.never)
                 SecureField("统一身份认证密码", text: $casPassword)
                 if atrustStep == .captcha {
@@ -136,6 +136,14 @@ struct LoginView: View {
             }
         }
         .accessibilityIdentifier("atrust-card")
+    }
+
+    private var atrustStatusDetail: String {
+        let fallback = atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接"
+        if atrust.status.message == fallback {
+            return atrust.status.connected ? "教务请求将通过校外通道访问。" : "连接成功后，教务请求将通过校外通道访问。"
+        }
+        return atrust.status.message
     }
 
     private var expiredCard: some View {

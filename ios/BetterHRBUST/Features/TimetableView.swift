@@ -28,6 +28,7 @@ struct TimetableView: View {
             }
         }
         .navigationTitle("第 \(app.selectedWeek) 周")
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 96) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showOptions = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -95,6 +96,7 @@ struct TimetableView: View {
                 }
             }
             .padding()
+            .padding(.bottom, 28)
         }
     }
 

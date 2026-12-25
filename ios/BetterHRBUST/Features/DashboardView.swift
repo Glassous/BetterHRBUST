@@ -31,9 +31,10 @@ struct DashboardView: View {
                 }
             }
             .padding()
-            .padding(.top, app.isDemoMode ? 28 : 0)
+            .padding(.bottom, 140)
         }
         .refreshable { await app.syncAll(manual: true) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 96) }
         .navigationTitle("概览")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -88,6 +89,13 @@ struct DashboardView: View {
         app.dashboardOrder.filter { !app.hiddenCards.contains($0) && ($0 != "notice_bento" || !app.notices.isEmpty) }
     }
 
+    private static let headerDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年M月d日 a h:mm"
+        return formatter
+    }()
+
     private var header: some View {
         ZStack(alignment: .bottomLeading) {
             Group {
@@ -104,7 +112,7 @@ struct DashboardView: View {
                 Text("\(TimetableLogic.greeting())，\(app.realName.isEmpty ? "同学" : app.realName)")
                     .font(.title.bold())
                     .foregroundStyle(.white)
-                Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().hour().minute())).foregroundStyle(.white.opacity(0.85))
+                Text(Self.headerDate.string(from: Date())).foregroundStyle(.white.opacity(0.85))
                 if let festival = FestivalTheme.current() {
                     Text(festival.subtitle).foregroundStyle(.white)
                 }

@@ -13,6 +13,7 @@ struct AcademicHubView: View {
             if app.academicSegment == 0 { ScoresView() } else { ExamsView() }
         }
         .navigationTitle("学业")
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 96) }
         .onAppear {
             if !app.upcomingExams.isEmpty { app.academicSegment = 1 }
         }
@@ -72,6 +73,7 @@ struct ScoresView: View {
                     }
                 }
             }
+            Color.clear.frame(height: 88).listRowBackground(Color.clear)
         }
         .sheet(isPresented: $showAlgo) { AlgorithmSheet() }
         .sheet(item: $selected) { item in
@@ -133,6 +135,7 @@ struct ExamsView: View {
                 }
             }
             Button("全部考试 (\(app.exams.count) 门)") { app.openSecondary(.examHistory) }
+            Color.clear.frame(height: 88).listRowBackground(Color.clear)
         }
     }
 
