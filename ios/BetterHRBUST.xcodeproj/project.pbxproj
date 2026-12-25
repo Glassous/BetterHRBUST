@@ -1,0 +1,490 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
+		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
+		220278CECF33E2EBAC553998 /* resources.json in Resources */ = {isa = PBXBuildFile; fileRef = 8AEE3986740C6BD66C9F581F /* resources.json */; };
+		3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = D62A9999CF14111100BC1089 /* TimetableLogic.swift */; };
+		459B1CEED97F852927817504 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA8136EDAE300049D8247283 /* Assets.xcassets */; };
+		46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */ = {isa = PBXBuildFile; fileRef = 3F411411AFF81EAB0582B0F3 /* teaching-process.json */; };
+		6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */; };
+		70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337022EE34C137FFE0F786A2 /* GpaCalculator.swift */; };
+		7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2B1D633B6FD8827BC6D4D02 /* AppState.swift */; };
+		76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6024312260281BFC1EA77608 /* SecondaryViews.swift */; };
+		78703151221DF5557A883835 /* ATrustClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F45EF7293350349DE737A0B /* ATrustClient.swift */; };
+		A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */; };
+		A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02D80F29E229A46290C8C490 /* AcademicParsers.swift */; };
+		AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */; };
+		B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063D4556EB77B0BC730D333D /* MainShellView.swift */; };
+		B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0246391E68C5C430C9400AE3 /* TimetableView.swift */; };
+		BC730158C75041F72D49142F /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */; };
+		C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5320D1326509FA7B2853FAD /* Charset.swift */; };
+		E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */; };
+		E590B933C95273602607BACB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C5044C64558ED49C461D8B /* Theme.swift */; };
+		EE399B6C833D7FE773120B96 /* school-calendar.json in Resources */ = {isa = PBXBuildFile; fileRef = 22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */; };
+		F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */; };
+		F87372C7B664C8720BEA376F /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2CCD70B01B11E5D14B9540 /* MockData.swift */; };
+		FED48D18BFC175E45F24ADFC /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = 0903A194191E08E37DBC2CF5 /* SwiftSoup */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		0246391E68C5C430C9400AE3 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
+		02D80F29E229A46290C8C490 /* AcademicParsers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicParsers.swift; sourceTree = "<group>"; };
+		063D4556EB77B0BC730D333D /* MainShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
+		1F45EF7293350349DE737A0B /* ATrustClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATrustClient.swift; sourceTree = "<group>"; };
+		22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "school-calendar.json"; sourceTree = "<group>"; };
+		337022EE34C137FFE0F786A2 /* GpaCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpaCalculator.swift; sourceTree = "<group>"; };
+		3F411411AFF81EAB0582B0F3 /* teaching-process.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "teaching-process.json"; sourceTree = "<group>"; };
+		4E2CCD70B01B11E5D14B9540 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
+		4EA617C629DA45D3E0022E09 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
+		5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetterHRBUSTApp.swift; sourceTree = "<group>"; };
+		6024312260281BFC1EA77608 /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
+		6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		8AEE3986740C6BD66C9F581F /* resources.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = resources.json; sourceTree = "<group>"; };
+		A2C5044C64558ED49C461D8B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		AA8136EDAE300049D8247283 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B93265DE06F1A2F1566138A4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		C5320D1326509FA7B2853FAD /* Charset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Charset.swift; sourceTree = "<group>"; };
+		D62A9999CF14111100BC1089 /* TimetableLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableLogic.swift; sourceTree = "<group>"; };
+		D76C099DEEAA38468156AF5B /* BetterHRBUST.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BetterHRBUST.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHttpClient.swift; sourceTree = "<group>"; };
+		F2B1D633B6FD8827BC6D4D02 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHubView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A32608A7F19F28DED8487478 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FED48D18BFC175E45F24ADFC /* SwiftSoup in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		06A06F5E52455BFDC82DE6D9 = {
+			isa = PBXGroup;
+			children = (
+				1CAA5CE02C10619A30F56474 /* BetterHRBUST */,
+				8A5D1F0CBFB354FDF132A1D8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1CAA5CE02C10619A30F56474 /* BetterHRBUST */ = {
+			isa = PBXGroup;
+			children = (
+				B93265DE06F1A2F1566138A4 /* Info.plist */,
+				207C5484941F9071467BD49B /* App */,
+				82AF4FA11FA112BC04D437B0 /* Core */,
+				63A913A2BD969E958F6CBC59 /* Features */,
+				681C504F477596DEAD1A3E47 /* Resources */,
+			);
+			path = BetterHRBUST;
+			sourceTree = "<group>";
+		};
+		207C5484941F9071467BD49B /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F2B1D633B6FD8827BC6D4D02 /* AppState.swift */,
+				5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */,
+				A2C5044C64558ED49C461D8B /* Theme.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		63A913A2BD969E958F6CBC59 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */,
+				A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */,
+				6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */,
+				063D4556EB77B0BC730D333D /* MainShellView.swift */,
+				4EA617C629DA45D3E0022E09 /* MineView.swift */,
+				6024312260281BFC1EA77608 /* SecondaryViews.swift */,
+				0246391E68C5C430C9400AE3 /* TimetableView.swift */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		681C504F477596DEAD1A3E47 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				AA8136EDAE300049D8247283 /* Assets.xcassets */,
+				8AEE3986740C6BD66C9F581F /* resources.json */,
+				22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */,
+				3F411411AFF81EAB0582B0F3 /* teaching-process.json */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		82AF4FA11FA112BC04D437B0 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */,
+				02D80F29E229A46290C8C490 /* AcademicParsers.swift */,
+				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
+				C5320D1326509FA7B2853FAD /* Charset.swift */,
+				337022EE34C137FFE0F786A2 /* GpaCalculator.swift */,
+				6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */,
+				4E2CCD70B01B11E5D14B9540 /* MockData.swift */,
+				012C29EB3BC69C1D6C00B0D0 /* Models.swift */,
+				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		8A5D1F0CBFB354FDF132A1D8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D76C099DEEAA38468156AF5B /* BetterHRBUST.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6BEAEE954245B1ECC80FDF0B /* BetterHRBUST */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F9A6D8D6ECF2F3C74E42132F /* Build configuration list for PBXNativeTarget "BetterHRBUST" */;
+			buildPhases = (
+				B04C120F1EFAA97825CE2F58 /* Sources */,
+				07DA3CCC919A2AD2BA14934A /* Resources */,
+				A32608A7F19F28DED8487478 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BetterHRBUST;
+			packageProductDependencies = (
+				0903A194191E08E37DBC2CF5 /* SwiftSoup */,
+			);
+			productName = BetterHRBUST;
+			productReference = D76C099DEEAA38468156AF5B /* BetterHRBUST.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1C7156CDED756BE6BE750E73 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					6BEAEE954245B1ECC80FDF0B = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = A221571BFBBF9ECD7C2F2058 /* Build configuration list for PBXProject "BetterHRBUST" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 06A06F5E52455BFDC82DE6D9;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1C1D42050F2300A344904C55 /* XCRemoteSwiftPackageReference "SwiftSoup" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 8A5D1F0CBFB354FDF132A1D8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6BEAEE954245B1ECC80FDF0B /* BetterHRBUST */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		07DA3CCC919A2AD2BA14934A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				459B1CEED97F852927817504 /* Assets.xcassets in Resources */,
+				220278CECF33E2EBAC553998 /* resources.json in Resources */,
+				EE399B6C833D7FE773120B96 /* school-calendar.json in Resources */,
+				46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B04C120F1EFAA97825CE2F58 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
+				E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */,
+				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
+				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
+				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,
+				6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */,
+				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,
+				BC730158C75041F72D49142F /* DashboardView.swift in Sources */,
+				70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */,
+				F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */,
+				A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */,
+				B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */,
+				06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */,
+				F87372C7B664C8720BEA376F /* MockData.swift in Sources */,
+				1286BA981F95C8E9359177D1 /* Models.swift in Sources */,
+				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
+				E590B933C95273602607BACB /* Theme.swift in Sources */,
+				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
+				B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4532B71962B2BA76AE43EB34 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 16;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.2.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5CBC0273263199048BBD6D52 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BetterHRBUST/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BetterHRBUST;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于拍摄课表通知或向 AI 助手发送图片";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于 AI 助手语音输入";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于设置概览封面或向 AI 助手发送图片";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于 AI 助手语音输入";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.glassous.betterhrbust.ios;
+				PRODUCT_NAME = BetterHRBUST;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		6FA4D022F3298D313A367197 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BetterHRBUST/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BetterHRBUST;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于拍摄课表通知或向 AI 助手发送图片";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于 AI 助手语音输入";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于设置概览封面或向 AI 助手发送图片";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于 AI 助手语音输入";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.glassous.betterhrbust.ios;
+				PRODUCT_NAME = BetterHRBUST;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F259B0C2972F9CD3BDC85CDC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 16;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.2.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A221571BFBBF9ECD7C2F2058 /* Build configuration list for PBXProject "BetterHRBUST" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4532B71962B2BA76AE43EB34 /* Debug */,
+				F259B0C2972F9CD3BDC85CDC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F9A6D8D6ECF2F3C74E42132F /* Build configuration list for PBXNativeTarget "BetterHRBUST" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5CBC0273263199048BBD6D52 /* Debug */,
+				6FA4D022F3298D313A367197 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1C1D42050F2300A344904C55 /* XCRemoteSwiftPackageReference "SwiftSoup" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/scinfu/SwiftSoup.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.15.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0903A194191E08E37DBC2CF5 /* SwiftSoup */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1C1D42050F2300A344904C55 /* XCRemoteSwiftPackageReference "SwiftSoup" */;
+			productName = SwiftSoup;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 1C7156CDED756BE6BE750E73 /* Project object */;
+}
