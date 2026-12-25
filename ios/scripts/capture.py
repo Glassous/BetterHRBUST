@@ -26,7 +26,8 @@ BUNDLE_ID = "com.glassous.betterhrbust.ios"
 APP_NAME = "BetterHRBUST.app"
 BANNER_TEXT = "当前为演示数据"
 
-FORMS = ("iphone", "ipad", "duo-open", "duo-closed")
+FORMS = ("iphone", "ipad", "ipad-landscape", "duo-open", "duo-closed")
+DEVICE_HUB_APP = Path("/Applications/Xcode-27.2.app/Contents/Applications/DeviceHub.app")
 SCREENS = (
     ("login", None),
     ("dashboard", 1),
@@ -45,6 +46,9 @@ LANDING_MAP = {
     ("ipad", "login"): "ios-ipad-login",
     ("ipad", "dashboard"): "ios-ipad-dashboard",
     ("ipad", "timetable"): "ios-ipad-timetable",
+    ("ipad-landscape", "login"): "ios-ipad-landscape-login",
+    ("ipad-landscape", "dashboard"): "ios-ipad-landscape-dashboard",
+    ("ipad-landscape", "timetable"): "ios-ipad-landscape-timetable",
     ("duo-open", "login"): "ios-duo-open-login",
     ("duo-open", "dashboard"): "ios-duo-open-dashboard",
     ("duo-open", "timetable"): "ios-duo-open-timetable",
@@ -122,6 +126,83 @@ def duo_displays(udid: str) -> str:
     return axe("displays", "--udid", udid).stdout
 
 
+def display_is_landscape(udid: str) -> bool:
+    info = axe("displays", "--udid", udid).stdout
+    active_line = next((line for line in info.splitlines() if line.strip().startswith("Active")), "")
+    if "×" not in active_line:
+        return False
+    size = active_line.split("Active", 1)[1]
+    dims = size.split("pt", 1)[0]
+    parts = [p.strip() for p in dims.replace("inner", "").replace("outer", "").split("×")]
+    try:
+        width, height = float(parts[0].split()[-1]), float(parts[1].split()[0])
+        return width > height
+    except (IndexError, ValueError):
+        return False
+
+
+def open_device_hub() -> None:
+    app = DEVICE_HUB_APP if DEVICE_HUB_APP.exists() else None
+    if app is None:
+        matches = sorted(Path("/Applications").glob("Xcode-*.app/Contents/Applications/DeviceHub.app"))
+        if matches:
+            app = matches[-1]
+    if app is None:
+        raise SystemExit("找不到 Device Hub，无法旋转 iPad 模拟器")
+    subprocess.run(["open", str(app)], check=False)
+    time.sleep(1.2)
+
+
+def click_device_hub_rotate_left(device_name: str) -> None:
+    escaped = device_name.replace("\\", "\\\\").replace('"', '\\"')
+    script = f"""
+tell application "DeviceHub" to activate
+delay 0.3
+tell application "System Events"
+  tell process "DeviceHub"
+    set frontmost to true
+    set targetName to "{escaped}"
+    try
+      repeat with mi in menu items of menu 1 of menu bar item "Window" of menu bar 1
+        try
+          if name of mi starts with targetName then
+            click mi
+            exit repeat
+          end if
+        end try
+      end repeat
+    end try
+    delay 0.4
+    set elems to entire contents of window 1
+    repeat with e in elems
+      try
+        if help of e is "Rotate Left" then
+          click e
+          return "ok"
+        end if
+      end try
+    end repeat
+    return "missing"
+  end tell
+end tell
+"""
+    proc = subprocess.run(["osascript", "-e", script], check=False, text=True, capture_output=True)
+    if proc.returncode != 0 or "ok" not in (proc.stdout or ""):
+        raise SystemExit(f"无法点击 Device Hub 的旋转按钮: {(proc.stderr or proc.stdout).strip()}")
+
+
+def set_ipad_orientation(udid: str, landscape: bool, device_name: str) -> None:
+    if display_is_landscape(udid) == landscape:
+        return
+    open_device_hub()
+    for _ in range(4):
+        click_device_hub_rotate_left(device_name)
+        time.sleep(1.2)
+        if display_is_landscape(udid) == landscape:
+            return
+    raise SystemExit(f"无法把 iPad 调整到{'横屏' if landscape else '竖屏'}")
+
+
 def set_duo_posture(udid: str, opened: bool) -> None:
     axe("hinge", "set", "open" if opened else "closed", "--udid", udid)
     time.sleep(1.2)
@@ -155,6 +236,7 @@ def resolve_targets(forms: list[str]) -> list[DeviceTarget]:
     catalog = {
         "iphone": DeviceTarget("iphone", iphone["name"], iphone["udid"]),
         "ipad": DeviceTarget("ipad", ipad["name"], ipad["udid"]),
+        "ipad-landscape": DeviceTarget("ipad-landscape", ipad["name"], ipad["udid"]),
         "duo-open": DeviceTarget("duo-open", duo["name"], duo["udid"], display="3"),
         "duo-closed": DeviceTarget("duo-closed", duo["name"], duo["udid"], display="1", mask_ignored=True),
     }
@@ -163,7 +245,11 @@ def resolve_targets(forms: list[str]) -> list[DeviceTarget]:
 
 def prepare_target(target: DeviceTarget) -> None:
     boot(target.udid)
-    if target.form == "duo-open":
+    if target.form == "ipad":
+        set_ipad_orientation(target.udid, landscape=False, device_name=target.name)
+    elif target.form == "ipad-landscape":
+        set_ipad_orientation(target.udid, landscape=True, device_name=target.name)
+    elif target.form == "duo-open":
         set_duo_posture(target.udid, opened=True)
     elif target.form == "duo-closed":
         set_duo_posture(target.udid, opened=False)
@@ -402,7 +488,7 @@ def parse_forms(value: str) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="采集 iPhone / iPad / iPhone Duo 的截图和录屏")
     parser.add_argument("mode", choices=("screenshots", "videos", "all"))
-    parser.add_argument("--forms", type=parse_forms, default=list(FORMS), help="iphone,ipad,duo-open,duo-closed 或 all")
+    parser.add_argument("--forms", type=parse_forms, default=list(FORMS), help="iphone,ipad,ipad-landscape,duo-open,duo-closed 或 all")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="本地输出目录，默认 ios/capture-output")
     parser.add_argument("--videos-out", type=Path, help="录屏输出目录，默认 <out>/videos")
     parser.add_argument("--landing", action="store_true", help="把精选截图复制到 landing/public/screenshots")
