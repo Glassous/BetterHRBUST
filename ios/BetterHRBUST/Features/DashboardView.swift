@@ -134,7 +134,7 @@ struct DashboardView: View {
                 if isWideHero {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .center, spacing: 12) {
-                            if app.isDemoMode && app.isLoggedIn {
+                            if app.showsDemoBanner {
                                 DemoBanner()
                             }
                             Spacer()
@@ -173,7 +173,7 @@ struct DashboardView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
-                        if (app.isDemoMode && app.isLoggedIn) || app.showSessionBanner {
+                        if app.showsDemoBanner || app.showSessionBanner {
                             AppStatusBannerBar(compactPadding: true)
                         }
 

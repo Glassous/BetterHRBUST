@@ -7,6 +7,8 @@ import UIKit
 final class AppState: ObservableObject {
     @Published var isLoggedIn = false
     @Published var isDemoMode = false
+    /// Capture-only flag from `-screenshot`. Demo data stays on, the marketing banner stays off.
+    @Published var screenshotMode = false
     @Published var sessionExpired = false
     @Published var showSessionBanner = false
     @Published var showGuide = false
@@ -103,6 +105,9 @@ final class AppState: ObservableObject {
     var aiKeyConfigured: Bool {
         !aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+    var showsDemoBanner: Bool {
+        isDemoMode && isLoggedIn && !screenshotMode
+    }
 
     init() {
         loadPreferences()
@@ -128,8 +133,11 @@ final class AppState: ObservableObject {
 
     func applyLaunchArguments() {
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-demo") || args.contains("-uiTesting") {
-            enterDemo(skipGuide: args.contains("-skipGuide") || args.contains("-demo"))
+        if args.contains("-screenshot") {
+            screenshotMode = true
+        }
+        if args.contains("-demo") || args.contains("-uiTesting") || args.contains("-screenshot") {
+            enterDemo(skipGuide: args.contains("-skipGuide") || args.contains("-demo") || args.contains("-screenshot"))
         }
         if let idx = args.firstIndex(of: "-tab"), args.indices.contains(idx + 1), let tab = Int(args[idx + 1]), let value = AppTab(rawValue: tab) {
             if value == .ai {

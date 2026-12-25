@@ -30,16 +30,19 @@ xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPhone
 
 ## 演示数据
 
-登录页提供「使用演示数据进入」。演示模式使用本地样例课表、成绩、考试与门户内容，不登录真实教务系统。截图与录屏均应标明演示数据。
+登录页提供「使用演示数据进入」。演示模式使用本地样例课表、成绩、考试与门户内容，不登录真实教务系统。日常演示模式会显示「当前为演示数据」横幅。发布页截图与录屏使用 `-screenshot` 隐藏该横幅，数据仍为脱敏演示数据。
 
 启动参数：
 
 - `-demo` 直接进入演示模式
+- `-screenshot` 进入演示模式并隐藏演示横幅，供截图与录屏使用
 - `-skipGuide` 跳过首次导览
 - `-login` 停留在登录页
 - `-atrust` 打开登录页并选中校外 aTrust
-- `-tab 0|1|2|3` 切换四个主标签
+- `-tab 0|1|2|3|4` 切换 AI、概览、课表、学业、我的
 - `-page program` 等打开二级页面
+
+三种形态的截图与录屏见 `ios/scripts/capture.py`。
 
 ## 依赖
 
