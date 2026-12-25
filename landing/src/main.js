@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
 import './release.css'
-import ReleasePage from './ReleasePage.vue'
+import RouterShell from './RouterShell.vue'
 
-createApp(ReleasePage).mount('#app')
+createApp(RouterShell).mount('#app')

@@ -7,6 +7,7 @@ import {
   ANDROID_APK,
   DESKTOP_ALL,
   GITHUB_REPO,
+  IOS_DOCS_HASH,
   LINUX_ARM64_DEB,
   LINUX_ARM64_RPM,
   LINUX_DEB,
@@ -21,9 +22,20 @@ import {
   WINDOWS_PORTABLE,
   WINDOWS_SETUP
 } from './links.js'
-import { fetchLatestReleaseInfo } from './release-service.js'
 
 gsap.registerPlugin(ScrollTrigger, Flip)
+
+const props = defineProps({
+  dark: { type: Boolean, default: false },
+  release: { type: Object, default: null },
+  releaseSource: { type: String, default: 'fallback' }
+})
+
+const emit = defineEmits(['toggle-theme'])
+
+const dark = computed(() => props.dark)
+const release = computed(() => props.release)
+const releaseSource = computed(() => props.releaseSource)
 
 const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
 const asset = (name) => `${import.meta.env.BASE_URL}${name}`
@@ -43,15 +55,22 @@ let activeSourceImg = null
 let lightboxFlipTween = null
 let isClosingLightbox = false
 
-const dark = ref(false)
-const release = ref(null)
-const releaseSource = ref('fallback')
 const activeSection = ref('overview')
 const showToc = ref(false)
 const tocOpen = ref(false)
 const taglineRevealed = ref(false)
 
-const version = computed(() => release.value?.tag_name || 'GitHub 最新发行版')
+const version = computed(() => release.value?.tag_name || 'v2.2.0（即将发布）')
+
+const iosGallery = computed(() => {
+  const mode = dark.value ? 'dark' : 'light'
+  return {
+    duoOpen: `screenshots/ios-duo-open-dashboard-${mode}.png`,
+    duoClosed: `screenshots/ios-duo-closed-timetable-${mode}.png`,
+    iphone: `screenshots/ios-academic-${mode}.png`,
+    ipad: `screenshots/ios-ipad-landscape-dashboard-${mode}.png`
+  }
+})
 
 const tocItems = [
   { id: 'overview', label: '概览工作台' },
@@ -61,6 +80,7 @@ const tocItems = [
   { id: 'feat-resources', label: '04 资料与公告' },
   { id: 'feat-ai', label: '05 AI 教务助手' },
   { id: 'feat-tui', label: '06 TUI 与命令行' },
+  { id: 'feat-ios', label: '07 iOS' },
   { id: 'downloads', label: '下载客户端' },
   { id: 'faq', label: '常见问题' },
   { id: 'guide', label: '使用指南' }
@@ -221,17 +241,15 @@ const platforms = [
     subLinks: []
   },
   {
-    name: '终端界面 (TUI)',
-    key: 'tui',
-    logo: 'Terminal_logo.svg',
-    description: '11 页卡片栅格全屏终端与 --json CLI，随 Windows / Linux 桌面包附带或从源码构建。',
-    requirement: '支持 24 位真彩色的现代终端',
-    primaryLabel: '查看 TUI 构建与用法',
-    isRepoDoc: true,
-    fallbackHref: `${GITHUB_REPO}/tree/main/tui#readme`,
-    subLinks: [
-      { label: '含 TUI 桌面整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
-    ]
+    name: 'iOS 客户端',
+    key: 'ios',
+    logo: 'App_Store_logo.svg',
+    description: 'SwiftUI 原生实现，适配 iPhone、iPhone Duo 折叠屏与 iPad；通过 SideStore 自签安装。',
+    requirement: 'iOS 26.0 及以上 · 需自签安装',
+    primaryLabel: '查看 iOS 安装文档',
+    isInternalDoc: true,
+    href: IOS_DOCS_HASH,
+    subLinks: []
   },
   {
     name: '油猴脚本',
@@ -282,6 +300,7 @@ function resolveAssetUrl(pattern, fallback) {
 
 function downloadPrimary(platform) {
   if (platform.key === 'userscript') return USERSCRIPT
+  if (platform.isInternalDoc) return platform.href
   if (platform.isRepoDoc) return platform.fallbackHref
   return resolveAssetUrl(platform.pattern, platform.fallbackHref || `${RELEASES}/latest`)
 }
@@ -291,11 +310,7 @@ function downloadSub(link) {
 }
 
 function toggleTheme() {
-  dark.value = !dark.value
-  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
-  try {
-    localStorage.setItem('betterhrbust-site-theme', dark.value ? 'dark' : 'light')
-  } catch {}
+  emit('toggle-theme')
 }
 
 function resetLightboxState() {
@@ -316,6 +331,24 @@ function resetLightboxState() {
   }
 }
 
+function getRenderedImageRect(img) {
+  const box = img.getBoundingClientRect()
+  const nw = img.naturalWidth
+  const nh = img.naturalHeight
+  if (!nw || !nh || !box.width || !box.height) return box
+  const fit = window.getComputedStyle(img).objectFit
+  if (fit !== 'contain') return box
+  const scale = Math.min(box.width / nw, box.height / nh)
+  const w = nw * scale
+  const h = nh * scale
+  return {
+    left: box.left + (box.width - w) / 2,
+    top: box.top + (box.height - h) / 2,
+    width: w,
+    height: h
+  }
+}
+
 async function openLightbox(title, src, alt, event) {
   const dialog = lightboxRef.value
   if (!dialog) return
@@ -326,11 +359,10 @@ async function openLightbox(title, src, alt, event) {
   const sourceImg = triggerEl?.querySelector('img') ?? null
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 
-  let state = null
+  let fromRect = null
   if (sourceImg && !reduceMotion) {
     activeSourceImg = sourceImg
-    sourceImg.dataset.flipId = 'lightbox-shot'
-    state = Flip.getState(sourceImg)
+    fromRect = getRenderedImageRect(sourceImg)
   }
 
   lightboxData.value = { title, src: asset(src), alt }
@@ -341,31 +373,46 @@ async function openLightbox(title, src, alt, event) {
   }
 
   const targetImg = lightboxImgRef.value
-  if (!state || !targetImg) return
+  if (!fromRect || !targetImg) return
 
   if (!targetImg.complete) {
     await targetImg.decode().catch(() => {})
   }
   if (!dialog.open || !activeSourceImg) return
 
+  const toRect = getRenderedImageRect(targetImg)
+  if (!toRect.width || !toRect.height) return
+
+  // 使用单一等比缩放系数，避免 source/target DOM 盒比例不一致导致末尾拉伸跳变
+  const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2)
+  const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2)
+  const uniformScale = fromRect.width / toRect.width
+
   activeSourceImg.style.visibility = 'hidden'
   dialog.classList.add('is-flipping')
 
   const head = dialog.querySelector('.lightbox-head')
   if (head) {
-    gsap.fromTo(head, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out', clearProps: 'transform,opacity' })
+    gsap.fromTo(head, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' })
   }
 
-  lightboxFlipTween = Flip.from(state, {
-    targets: targetImg,
-    duration: 0.45,
-    ease: 'power3.out',
-    scale: true,
-    onComplete: () => {
-      dialog.classList.remove('is-flipping')
-      lightboxFlipTween = null
+  lightboxFlipTween = gsap.fromTo(
+    targetImg,
+    { x: dx, y: dy, scale: uniformScale, transformOrigin: 'center center' },
+    {
+      x: 0,
+      y: 0,
+      scale: 1,
+      duration: 0.42,
+      ease: 'power3.out',
+      force3D: true,
+      clearProps: 'transform,transformOrigin',
+      onComplete: () => {
+        dialog.classList.remove('is-flipping')
+        lightboxFlipTween = null
+      }
     }
-  })
+  )
 }
 
 function finishCloseLightbox() {
@@ -389,14 +436,29 @@ function closeLightbox() {
     return
   }
 
+  const fromRect = getRenderedImageRect(targetImg)
+  const toRect = getRenderedImageRect(activeSourceImg)
+  if (!fromRect.width || !toRect.width) {
+    finishCloseLightbox()
+    return
+  }
+
+  const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2)
+  const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2)
+  const uniformScale = toRect.width / fromRect.width
+
   isClosingLightbox = true
   lightboxFlipTween?.kill()
   dialog.classList.add('is-flipping', 'is-closing')
 
-  lightboxFlipTween = Flip.fit(targetImg, activeSourceImg, {
-    duration: 0.35,
+  lightboxFlipTween = gsap.to(targetImg, {
+    x: dx,
+    y: dy,
+    scale: uniformScale,
+    transformOrigin: 'center center',
+    duration: 0.32,
     ease: 'power3.inOut',
-    scale: true,
+    force3D: true,
     onComplete: finishCloseLightbox
   })
 }
@@ -450,22 +512,6 @@ function scrollToTop() {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
 }
-
-onMounted(async () => {
-  try {
-    dark.value = localStorage.getItem('betterhrbust-site-theme') === 'dark'
-    document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
-  } catch {}
-  try {
-    const result = await fetchLatestReleaseInfo()
-    if (result?.release) {
-      release.value = result.release
-      releaseSource.value = result.source
-    }
-  } catch {
-    /* 中转与 GitHub API 均不可用时保留基于真实 tag 的兜底下载链接，页面不白屏。 */
-  }
-})
 
 onMounted(() => {
   window.addEventListener('keydown', onTocKeydown)
@@ -739,7 +785,7 @@ onUnmounted(() => {
         <p class="hero-tagline">教务日常，清晰有序。</p>
         <p class="hero-description">
           课表、成绩 GPA、考试日程与 AI 教务助手，都在你熟悉的地方。<br />
-          覆盖 Windows 与 Linux 桌面端、Android、终端界面及油猴脚本。
+          覆盖 Windows / macOS / Linux 桌面端、Android / iOS 原生端、终端界面及油猴脚本。
         </p>
         <div class="hero-actions">
           <a class="button primary" href="#downloads">立即下载 ↗</a>
@@ -748,7 +794,7 @@ onUnmounted(() => {
         </div>
         <div class="hero-meta">
           <span>开源 · MIT</span>
-          <span>Windows · Linux / Android / TUI / 油猴</span>
+          <span>Windows · macOS · Linux / Android · iOS / TUI / 油猴</span>
           <a
             class="hero-badge"
             href="https://awesomemygo.dev/apps/betterhrbust"
@@ -958,6 +1004,95 @@ onUnmounted(() => {
           </div>
         </div>
       </article>
+
+      <!-- 07 iOS 原生多形态介绍区（iPhone / iPhone Duo / iPad） -->
+      <article id="feat-ios" class="feature-row ios-feature-row ios-showcase-full">
+        <div class="feature-copy ios-showcase-head">
+          <span class="feature-number">07 / iOS 原生多形态</span>
+          <h3>从口袋到桌面，一脉相承的原生体验。</h3>
+          <p>
+            基于 SwiftUI 与 iOS 26 / 27 自适应布局构建，同时适配 iPhone、iPhone Duo 折叠屏（展开 / 折叠双态）与 iPad 横屏分栏。
+            Release 包物理剔除全部演示数据，支持通过 SideStore 自签安装。
+          </p>
+          <div class="tags">
+            <span>iPhone</span>
+            <span>iPhone Duo 折叠屏</span>
+            <span>iPad 横屏适配</span>
+            <span>SideStore 自签</span>
+          </div>
+          <a class="text-link ios-doc-link" :href="IOS_DOCS_HASH">查看 iOS 自签安装文档 →</a>
+        </div>
+
+        <div class="ios-gallery-stack">
+          <!-- 第一行：iPhone Duo 展开态 & 折叠态并排 -->
+          <div class="platform-frame app-preview">
+            <div class="frame-label">
+              <span>iPhone Duo · 展开态 &amp; 折叠态</span>
+              <span class="frame-badge">Foldable</span>
+            </div>
+            <div class="ios-duo-pair">
+              <button
+                type="button"
+                class="shot-trigger ios-duo-open-slot"
+                aria-label="放大查看 iPhone Duo 展开态概览"
+                @click="openLightbox('iPhone Duo 展开态 · 概览', iosGallery.duoOpen, 'iPhone Duo 展开态概览示例截图', $event)"
+              >
+                <div class="shot-media ios-duo-media">
+                  <img :src="asset(iosGallery.duoOpen)" alt="iPhone Duo 展开态概览，使用虚构示例数据" loading="lazy" />
+                </div>
+                <span class="ios-pair-caption">展开态 · 概览</span>
+              </button>
+              <button
+                type="button"
+                class="shot-trigger ios-duo-closed-slot"
+                aria-label="放大查看 iPhone Duo 折叠态课程表"
+                @click="openLightbox('iPhone Duo 折叠态 · 课程表', iosGallery.duoClosed, 'iPhone Duo 折叠态课程表示例截图', $event)"
+              >
+                <div class="shot-media ios-duo-closed-media">
+                  <img :src="asset(iosGallery.duoClosed)" alt="iPhone Duo 折叠态课程表，使用虚构示例数据" loading="lazy" />
+                </div>
+                <span class="ios-pair-caption">折叠态 · 课程表</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 第二行：iPhone + iPad 横屏 -->
+          <div class="ios-row-2">
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>iPhone · 学业</span>
+                <span class="frame-badge">iPhone</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                aria-label="放大查看 iPhone 学业"
+                @click="openLightbox('iPhone · 学业', iosGallery.iphone, 'iPhone 学业示例截图', $event)"
+              >
+                <div class="shot-media ios-portrait-media">
+                  <img :src="asset(iosGallery.iphone)" alt="iPhone 学业，使用虚构示例数据" loading="lazy" />
+                </div>
+              </button>
+            </div>
+            <div class="shot-card">
+              <div class="frame-label">
+                <span>iPad 横屏 · 概览</span>
+                <span class="frame-badge">iPad Landscape</span>
+              </div>
+              <button
+                type="button"
+                class="shot-trigger"
+                aria-label="放大查看 iPad 横屏概览"
+                @click="openLightbox('iPad 横屏 · 概览', iosGallery.ipad, 'iPad 横屏概览示例截图', $event)"
+              >
+                <div class="shot-media ios-ipad-media">
+                  <img :src="asset(iosGallery.ipad)" alt="iPad 横屏概览，使用虚构示例数据" loading="lazy" />
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
     </section>
 
     <!-- B11 强制核心主张逐词揭示区 -->
@@ -978,11 +1113,11 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- 下载区（覆盖 Windows / Linux / Android / TUI / 油猴） -->
+    <!-- 下载区（覆盖 Windows / Linux / macOS / Android / iOS / 油猴） -->
     <section id="downloads" class="download-section section-container">
       <span class="eyebrow">从这里开始</span>
       <h2>选一个你习惯的方式。</h2>
-      <p class="section-subtitle">{{ version }} · {{ releaseSource === 'mirror' ? '经国内加速通道分发，源站为 GitHub Release' : '下载来自原仓库的正式发行版' }}</p>
+      <p class="section-subtitle">{{ version }} · {{ releaseSource === 'mirror' ? '经国内加速通道分发，源站为 GitHub Release' : 'macOS 与 iOS 将随 v2.2.0 Release 同步发布' }}</p>
 
       <div class="download-grid">
         <article v-for="platform in platforms" :key="platform.key" class="download-card">
@@ -1002,6 +1137,13 @@ onUnmounted(() => {
             <span v-if="platform.soon" class="button soon-badge" aria-disabled="true">
               {{ platform.primaryLabel }}
             </span>
+            <a
+              v-else-if="platform.isInternalDoc"
+              class="button secondary"
+              :href="platform.href"
+            >
+              {{ platform.primaryLabel }} →
+            </a>
             <a
               v-else
               class="button secondary"
@@ -1028,7 +1170,9 @@ onUnmounted(() => {
       </div>
 
       <p class="download-note">
-        便携版、历史版本和更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版</a>
+        终端界面（TUI）与命令行工具已随 Windows / macOS / Linux 桌面包附带，源码构建见
+        <a :href="`${GITHUB_REPO}/tree/main/tui#readme`" target="_blank" rel="noopener">GitHub tui/ 目录</a>
+        ；更多历史版本与更新内容：<a :href="RELEASES" target="_blank" rel="noopener">查看全部发行版</a>
       </p>
     </section>
 
@@ -1053,7 +1197,7 @@ onUnmounted(() => {
           <span>01</span>
           <div>
             <h3>选择客户端</h3>
-            <p>下载 Windows、Linux（deb / rpm）或 Android 版本；终端用户可直接使用随桌面包附带的 TUI，浏览器用户安装油猴脚本。</p>
+            <p>下载 Windows、macOS、Linux（deb / rpm）或 Android 版本；iOS 用户请前往 <a :href="IOS_DOCS_HASH" class="inline-doc-link">iOS 安装文档</a> 使用 SideStore 自签安装；终端用户可使用随桌面包附带的 TUI。</p>
           </div>
         </li>
         <li>

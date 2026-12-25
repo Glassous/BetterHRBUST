@@ -1632,3 +1632,300 @@ dialog.lightbox::backdrop {
     transition: none;
   }
 }
+
+
+/* ==================== 07 iOS 多形态展示区 ==================== */
+.feature-row.ios-showcase-full {
+  grid-template-columns: 1fr;
+  gap: 28px;
+}
+
+.ios-showcase-head {
+  max-width: 720px;
+}
+
+.ios-doc-link {
+  display: inline-flex;
+  margin-top: 18px;
+}
+
+.inline-doc-link {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ios-gallery-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ios-duo-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 0.69fr);
+  gap: 14px;
+  padding: 14px;
+  background: var(--wash);
+  align-items: center;
+}
+
+.ios-duo-open-slot,
+.ios-duo-closed-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ios-pair-caption {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+}
+
+.shot-media.ios-duo-media,
+.shot-media.ios-duo-closed-media {
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shot-media.ios-duo-media img,
+.shot-media.ios-duo-closed-media img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 10px;
+}
+
+.ios-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.shot-media.ios-portrait-media,
+.shot-media.ios-ipad-media {
+  background: var(--wash);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.shot-media.ios-portrait-media img,
+.shot-media.ios-ipad-media img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 400px;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .ios-duo-pair,
+  .ios-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== iOS 安装文档页 (#/docs/ios) ==================== */
+.docs-page {
+  padding-top: 56px;
+  padding-bottom: 88px;
+  min-height: calc(100svh - 140px);
+}
+
+.docs-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+  gap: 36px;
+  align-items: start;
+  margin-bottom: 72px;
+}
+
+.docs-hero-copy h1 {
+  margin: 14px 0 18px;
+  font-size: clamp(32px, 4.4vw, 52px);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.docs-lead {
+  margin: 0;
+  max-width: 620px;
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.docs-lead strong {
+  color: var(--ink);
+}
+
+.docs-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.docs-meta-pills span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.docs-download-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px;
+  box-shadow: 0 20px 50px -36px rgba(15, 23, 42, 0.25);
+}
+
+.docs-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.docs-card-head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.docs-card-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.docs-card-note {
+  margin: 16px 0 20px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.docs-card-note code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.docs-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.docs-card-actions .button {
+  width: 100%;
+  justify-content: center;
+}
+
+.docs-card-links {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.docs-card-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.docs-section {
+  margin-bottom: 68px;
+}
+
+.docs-section h2 {
+  margin: 10px 0 26px;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.02em;
+}
+
+.docs-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.docs-steps li {
+  display: flex;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.docs-step-num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.docs-steps h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.docs-steps p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.docs-bottom-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .docs-hero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    margin-bottom: 52px;
+  }
+
+  .docs-page {
+    padding-top: 32px;
+    padding-bottom: 64px;
+  }
+}

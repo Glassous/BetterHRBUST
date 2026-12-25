@@ -36,6 +36,9 @@ export const MACOS_PKG = fallbackAsset('macos-arm64.pkg')
 export const MACOS_DMG = fallbackAsset('macos-arm64.dmg')
 export const MACOS_APP_ZIP = fallbackAsset('macos-arm64.app.zip')
 export const ANDROID_APK = fallbackAsset('android.apk')
+export const IOS_IPA = fallbackAsset('ios-unsigned.ipa')
+export const FALLBACK_RELEASE_PAGE = `${RELEASES}/tag/${FALLBACK_RELEASE_TAG}`
+export const IOS_DOCS_HASH = '#/docs/ios'
 
 export const USERSCRIPT =
   'https://raw.githubusercontent.com/Glassous/BetterHRBUST/dist/better-hrbust.user.js'
