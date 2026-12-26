@@ -198,9 +198,10 @@ internal fun DashboardCoverActions(
 
     val menuItems = buildList {
         add(
-            LiquidGlassActionMenuItem.Action(if (hasCover) "调整封面" else "设置封面") {
-                pickOrEditCover()
-            }
+            LiquidGlassActionMenuItem.Action(
+                label = if (hasCover) "调整封面" else "设置封面",
+                onClick = { pickOrEditCover() }
+            )
         )
         if (hasCover) {
             add(
@@ -216,7 +217,7 @@ internal fun DashboardCoverActions(
                 )
             )
         }
-        add(LiquidGlassActionMenuItem.Action("自定义主页") { onEnterCustomize() })
+        add(LiquidGlassActionMenuItem.Action(label = "自定义主页", onClick = { onEnterCustomize() }))
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // 正常态右上角胶囊（刷新 + 更多菜单）：锚点跟随顶部概览区，随页面滚动一起移动
