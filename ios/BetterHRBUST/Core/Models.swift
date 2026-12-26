@@ -725,7 +725,7 @@ struct AIChatSession: Codable, Equatable, Identifiable {
 
 enum SecondaryPage: String, Identifiable, Hashable {
     case aiAssistant, teachingProcess, examHistory, program, classrooms
-    case courses, profile, evaluation, resources, portalNews, portalFiles
+    case courses, profile, evaluation, elective, resources, portalNews, portalFiles
     case portalAllNotices, portalAllNews, courseLibrary, nativeEntries
     case nekoHub, feedback, licenses, campusServices, webContainer
     var id: String { rawValue }
@@ -740,6 +740,7 @@ enum SecondaryPage: String, Identifiable, Hashable {
         case .courses: return "课程名录"
         case .profile: return "学籍档案"
         case .evaluation: return "教学评价"
+        case .elective: return "选课中心"
         case .resources: return "资料查找"
         case .portalNews: return "教务动态"
         case .portalFiles: return "教务资料"
@@ -765,6 +766,7 @@ enum SecondaryPage: String, Identifiable, Hashable {
         case .courses: return "book.closed.fill"
         case .profile: return "person.text.rectangle"
         case .evaluation: return "star.bubble.fill"
+        case .elective: return "checklist.checked"
         case .resources: return "folder.fill"
         case .portalNews: return "megaphone.fill"
         case .portalFiles: return "books.vertical.fill"

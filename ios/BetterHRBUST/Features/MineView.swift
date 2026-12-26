@@ -110,6 +110,9 @@ struct MineView: View {
                 toolRow("教学评价助手", subtitle: "一键完成期末教学质量评价", icon: "star.bubble.fill", tint: .orange) {
                     app.openSecondary(.evaluation)
                 }
+                toolRow("选课中心", subtitle: "选课查询、余量刷新与状态提醒", icon: "checklist.checked", tint: AppTheme.brand) {
+                    app.openSecondary(.elective)
+                }
                 toolRow("资料查找", subtitle: "检索历年试卷与课程学习资料", icon: "folder.fill", tint: .teal) {
                     app.openSecondary(.resources)
                 }

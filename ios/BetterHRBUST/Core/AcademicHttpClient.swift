@@ -240,6 +240,53 @@ final class AcademicHttpClient {
         return CharsetDecoder.decode(data, contentType: response.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
     }
 
+    func postEncoded(_ path: String, encodedBody: String, referer: String? = nil, preferred: String.Encoding = .utf8, sessionSensitive: Bool = true) async throws -> String {
+        let baseSnapshot = baseUrl
+        let url = try resolveRequestUrl(path, baseSnapshot: baseSnapshot)
+        let (data, response) = try await request(
+            url: url,
+            method: "POST",
+            body: Data(encodedBody.utf8),
+            contentType: "application/x-www-form-urlencoded; charset=UTF-8",
+            referer: referer ?? baseSnapshot,
+            sessionSensitive: sessionSensitive,
+            preferred: preferred,
+            baseSnapshot: baseSnapshot
+        )
+        return CharsetDecoder.decode(data, contentType: response.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
+    }
+
+    func cookiesForWebView(url: URL) -> [HTTPCookie] {
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return [] }
+        let isOfficialAcademic = host == "jwzx.hrbust.edu.cn" ||
+            host == "jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn" ||
+            host == (URL(string: baseUrl)?.host?.lowercased() ?? "")
+        guard isOfficialAcademic else { return [] }
+        let acad = academicCookiesWithOfficialPair(for: url).map { cookie -> HTTPCookie in
+            guard cookie.domain.lowercased() != host,
+                  var props = cookie.properties else { return cookie }
+            props[.domain] = host
+            props.removeValue(forKey: .secure)
+            return HTTPCookie(properties: props) ?? cookie
+        }
+        guard let gwJar = atrustCookies, isUsingATrust() else {
+            return acad
+        }
+        let gw = gwJar.matchingCookies(for: url)
+        var merged: [HTTPCookie] = []
+        var indexByKey: [String: Int] = [:]
+        for cookie in gw + acad {
+            let key = "\(cookie.name)|\(cookie.domain.lowercased())|\(cookie.path)"
+            if let existing = indexByKey[key] {
+                merged[existing] = cookie
+            } else {
+                indexByKey[key] = merged.count
+                merged.append(cookie)
+            }
+        }
+        return merged
+    }
+
     func getBytes(_ path: String) async throws -> Data {
         let baseSnapshot = baseUrl
         let url = try resolveRequestUrl(path, baseSnapshot: baseSnapshot)

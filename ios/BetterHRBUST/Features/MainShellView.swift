@@ -305,6 +305,8 @@ struct SecondaryHostView: View {
             ProfileView()
         case .evaluation:
             EvaluationView()
+        case .elective:
+            ElectiveView()
         case .resources:
             ResourcesView()
         case .portalNews:

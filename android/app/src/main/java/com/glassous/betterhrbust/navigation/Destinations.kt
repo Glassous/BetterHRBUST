@@ -52,6 +52,9 @@ data object SettingsRoute
 data object EvaluationRoute
 
 @Serializable
+data object ElectiveRoute
+
+@Serializable
 data object ResourcesRoute
 
 /** 教务动态（免登录：公告 / 新闻 / 成果 / 双创 / 关于教务处） */

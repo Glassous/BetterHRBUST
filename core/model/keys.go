@@ -60,6 +60,7 @@ const (
 	KeyCacheSkillTests         = "cache_skill_tests"
 	KeyCacheCourseSearch       = "cache_course_search"
 	KeyCachePortal             = "cache_portal"
+	KeyCacheElectiveSnapshot   = "cache_elective_snapshot"
 )
 
 // DesktopCacheKeys 返回全部桌面现拉数据缓存键。
@@ -67,6 +68,7 @@ func DesktopCacheKeys() []string {
 	return []string{
 		KeyCacheClassroomOptions, KeyCacheClassroomBuildings, KeyCacheClassroomSchedule,
 		KeyCacheEvaluationTasks, KeyCacheSkillTests, KeyCacheCourseSearch, KeyCachePortal,
+		KeyCacheElectiveSnapshot,
 	}
 }
 

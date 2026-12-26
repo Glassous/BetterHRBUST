@@ -33,6 +33,7 @@ enum class AppSharedOrigin(
     DASHBOARD_CAMPUS_SERVICES("card_dash_campus_services", "title_dash_campus_services", 24.dp),
     MINE_PROFILE("card_mine_profile", null, 32.dp),
     MINE_EVALUATION("card_mine_evaluation", "title_mine_evaluation", 16.dp),
+    MINE_ELECTIVE("card_mine_elective", "title_mine_elective", 16.dp),
     MINE_RESOURCES("card_mine_resources", "title_mine_resources", 16.dp),
     MINE_PORTAL_FILES("card_mine_portal_files", "title_mine_portal_files", 16.dp),
 

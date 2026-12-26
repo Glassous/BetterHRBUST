@@ -474,7 +474,8 @@ const navGroups = [
     items: [
       { id: 'dashboard', label: '概览', icon: 'dashboard' },
       { id: 'timetable', label: '智能课程表', icon: 'timetable' },
-      { id: 'exam', label: '考试日程与倒计时', icon: 'exam' }
+      { id: 'exam', label: '考试日程与倒计时', icon: 'exam' },
+      { id: 'elective', label: '选课中心', icon: 'elective' }
     ]
   },
   {

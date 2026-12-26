@@ -68,7 +68,8 @@ object AcademicParsers {
         if (html.isNullOrEmpty()) return false
         val doc = Jsoup.parse(html)
         return doc.selectFirst("form[action*=j_acegi_security_check], input[name=j_captcha]") != null ||
-            parseUrupErrorMessage(html)?.trimEnd('！', '!') == "请重新登录"
+            parseUrupErrorMessage(html)?.trimEnd('！', '!') == "请重新登录" ||
+            html.contains("登录信息失效")
     }
 
     fun parseLoginFailureReason(html: String?): String {

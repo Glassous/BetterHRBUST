@@ -397,6 +397,7 @@ func PrintHelp(out *Printer, mode EntryMode) {
 	out.Line("  notices                   教学公告")
 	out.Line("  profile                   学籍档案（证件号 / 手机号默认打码）")
 	out.Line("  courses                   本学期课程名录")
+	out.Line("  elective <子命令>         选课中心（status/list/show/selected/stats/catalog/check/add/drop）")
 	out.Line("  sync                      用已保存的教务会话立即同步一次（写回共享缓存）")
 	out.Line("  tui / login               启动终端界面 / 打开终端登录与同步页（需 TTY）")
 	out.Line("  doctor                    数据文件、校历与路径诊断")

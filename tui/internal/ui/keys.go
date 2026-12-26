@@ -23,6 +23,7 @@ type KeyMap struct {
 	SkillTest key.Binding
 	Process   key.Binding
 	Resources key.Binding
+	Elective  key.Binding
 
 	Palette key.Binding
 	AI      key.Binding
@@ -52,6 +53,7 @@ func DefaultKeyMap() KeyMap {
 		SkillTest: key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "等级考试")),
 		Process:   key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "教学进程")),
 		Resources: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "资料查找")),
+		Elective:  key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "选课")),
 
 		Palette: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", "命令面板")),
 		AI:      key.NewBinding(key.WithKeys("ctrl+j"), key.WithHelp("ctrl+j", "AI 对话")),
@@ -75,7 +77,7 @@ func (k KeyMap) NavBindings() []key.Binding {
 	return []key.Binding{
 		k.Dashboard, k.Timetable, k.Scores, k.Exams, k.Plan,
 		k.Notices, k.Profile, k.Courses, k.Sync, k.Doctor, k.Settings, k.Portal,
-		k.Classroom, k.SkillTest, k.Process, k.Resources,
+		k.Classroom, k.SkillTest, k.Process, k.Resources, k.Elective,
 	}
 }
 

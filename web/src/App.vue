@@ -36,6 +36,7 @@ import CourseView from '@/views/CourseView.vue';
 import SettingsView from '@/views/SettingsView.vue';
 import LoginView from '@/views/LoginView.vue';
 import EvaluationView from '@/views/EvaluationView.vue';
+import ElectiveView from '@/views/ElectiveView.vue';
 import ResourcesView from '@/views/ResourcesView.vue';
 import FeedbackView from '@/views/FeedbackView.vue';
 
@@ -90,6 +91,7 @@ const views = {
   native: NativeEntriesView,
   resources: ResourcesView,
   evaluation: EvaluationView,
+  elective: ElectiveView,
   dashboard: DashboardView,
   timetable: TimetableView,
   score: ScoreView,

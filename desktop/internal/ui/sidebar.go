@@ -42,6 +42,7 @@ var sidebarNavGroups = []sidebarNavGroup{
 		{id: "exams", label: "考试日程", icon: symbols.Schedule.Draw},
 	}},
 	{label: "教务", items: []sidebarNavItem{
+		{id: "elective", label: "选课中心", icon: symbols.Checklist.Draw},
 		{id: "plan", label: "培养方案", icon: symbols.Checklist.Draw},
 		{id: "courses", label: "我的课程", icon: symbols.Bookmark.Draw},
 		{id: "portal", label: "教务门户", icon: symbols.Public.Draw},
@@ -106,7 +107,7 @@ type sidebarDragState struct {
 	curT             float32
 	curActive        int
 	numItems         int
-	tops             [17]float32
+	tops             [18]float32
 	pendingNav       string
 	hasPendingNav    bool
 	pendingExpand    bool
@@ -194,7 +195,7 @@ func clamp01F(v float32) float32 {
 
 // 每个导航项在导航内容列中的 y (相对底部的距离)，t 为侧栏展开进度
 func navItemTops(t float32) []float32 {
-	tops := make([]float32, 0, 17)
+	tops := make([]float32, 0, 18)
 	y := float32(0)
 	for gi, g := range sidebarNavGroups {
 		if gi > 0 {

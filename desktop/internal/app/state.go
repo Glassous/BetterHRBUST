@@ -64,6 +64,7 @@ const (
 	RouteLogin       = "/login"
 	RouteClassrooms  = "/classrooms"
 	RouteEvaluation  = "/evaluation"
+	RouteElective    = "/elective"
 	RouteProcess     = "/process"
 	RouteResources   = "/resources"
 	RouteCampusSites = "/campus-sites"
@@ -299,6 +300,7 @@ type State struct {
 	AI                   AIState
 	Classroom            ClassroomState
 	Evaluation           EvaluationState
+	Elective             ElectiveUIState
 	Process              ProcessState
 	Resources            ResourceState
 	CourseSearch         CatalogSearchState
@@ -331,6 +333,7 @@ type State struct {
 	// 页面级滚动状态（跨帧稳定保留）
 	ClassroomScroll  ui.ScrollState
 	EvaluationScroll ui.ScrollState
+	ElectiveScroll   ui.ScrollState
 	ProcessScroll    ui.ScrollState
 	ResourcesScroll  ui.ScrollState
 	DashboardScroll  ui.ScrollState
@@ -941,6 +944,11 @@ func (s *State) Navigate(navID string) {
 			s.FetchEvaluations()
 		}
 	}
+	if navID == "elective" && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.DisableIO {
+		if s.Elective.Overview == nil && !s.Elective.Loading {
+			s.FetchElectiveAll()
+		}
+	}
 	if navID == "nekohub" {
 		s.EnsureNekoHubWebView()
 		s.injectNekoHubBridge()
@@ -957,6 +965,8 @@ func RouteForNav(navID string) string {
 		return RouteClassrooms
 	case "evaluation":
 		return RouteEvaluation
+	case "elective":
+		return RouteElective
 	case "process":
 		return RouteProcess
 	case "resources":
@@ -997,6 +1007,8 @@ func NavTitle(navID string) string {
 		return "空教室查询"
 	case "evaluation":
 		return "教学评教"
+	case "elective":
+		return "选课中心"
 	case "process":
 		return "本科教学进程"
 	case "resources":

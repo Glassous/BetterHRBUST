@@ -107,5 +107,11 @@ func Registry() []ui.Entry {
 			Hint:    "离线教务处公开资料索引 · 分类与关键字检索",
 			New:     NewResources,
 		},
+		{
+			ID: ui.ScreenElective, Title: "选课中心", Key: "x",
+			Aliases: []string{"elective", "xuanke", "选课"},
+			Hint:    "选课状态 · 冲突热力预览 · 暂存单提交 · 全校开课",
+			New:     NewElective,
+		},
 	}
 }

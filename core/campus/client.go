@@ -677,7 +677,8 @@ func isLoginPage(source string) bool {
 		return true
 	}
 	prompt := ParseUrupError(content)
-	return prompt != nil && strings.TrimRight(prompt.Code, "！!") == "请重新登录"
+	return (prompt != nil && strings.TrimRight(prompt.Code, "！!") == "请重新登录") ||
+		strings.Contains(content, "登录信息失效")
 }
 
 // loginFailureMarkers 是登录失败页面的特征串。

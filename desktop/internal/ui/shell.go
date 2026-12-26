@@ -415,6 +415,9 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			case r.Match(app.RouteEvaluation):
 				r.Title("教学评教")
 				buildEvaluationView(c, s)
+			case r.Match(app.RouteElective):
+				r.Title("选课中心")
+				buildElectiveView(c, s)
 			case r.Match(app.RouteProcess):
 				r.Title("本科教学进程")
 				buildProcessView(c, s)

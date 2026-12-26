@@ -265,9 +265,11 @@ class AcademicHttpClient(
             }
             val requestBuilder = original.newBuilder()
                 .header("User-Agent", USER_AGENT)
-                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 .header("Accept-Language", "zh-CN,zh;q=0.9")
                 .header("Cache-Control", "no-store")
+            if (original.header("Accept") == null) {
+                requestBuilder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
+            }
             if (isPortalTarget) {
                 requestBuilder.removeHeader("Referer")
             } else {

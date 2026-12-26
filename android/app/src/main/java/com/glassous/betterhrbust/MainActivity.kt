@@ -130,6 +130,7 @@ import com.glassous.betterhrbust.feature.courses.CoursesScreen
 import com.glassous.betterhrbust.feature.dashboard.DashboardScreen
 import com.glassous.betterhrbust.feature.dashboard.LocalScenicStatusBar
 import com.glassous.betterhrbust.feature.evaluation.EvaluationScreen
+import com.glassous.betterhrbust.feature.elective.ElectiveScreen
 import com.glassous.betterhrbust.feature.feedback.FeedbackScreen
 import com.glassous.betterhrbust.feature.nativeentry.NativeEntriesScreen
 import com.glassous.betterhrbust.feature.nekohub.NekoHubScreen
@@ -850,6 +851,7 @@ private enum class SecondaryPageId {
     COURSES,
     PROFILE,
     EVALUATION,
+    ELECTIVE,
     RESOURCES,
     PORTAL_NEWS,
     PORTAL_FILES,
@@ -934,6 +936,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is CoursesRoute, CoursesRoute -> SecondaryPageId.COURSES
     is ProfileRoute, ProfileRoute -> SecondaryPageId.PROFILE
     is EvaluationRoute, EvaluationRoute -> SecondaryPageId.EVALUATION
+    is ElectiveRoute, ElectiveRoute -> SecondaryPageId.ELECTIVE
     is ResourcesRoute, ResourcesRoute -> SecondaryPageId.RESOURCES
     is PortalNewsRoute, PortalNewsRoute -> SecondaryPageId.PORTAL_NEWS
     is PortalFilesRoute, PortalFilesRoute -> SecondaryPageId.PORTAL_FILES
@@ -1423,6 +1426,12 @@ private fun MainPagerWithSecondaryHost(
                         ) {
                             EvaluationScreen(onBack = { closeSecondary() })
                         }
+                        SecondaryPageId.ELECTIVE -> ElectiveScreen(
+                            onBack = { closeSecondary() },
+                            onOpenWeb = { url, title ->
+                                openSecondary(SecondaryPageId.WEB_CONTAINER, null, webUrl = url, webTitle = title)
+                            }
+                        )
                         SecondaryPageId.RESOURCES -> ResourcesScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1854,6 +1863,7 @@ internal fun MainPagerScreen(
     }
     val onMineProfile = remember { { latestOnOpenSecondary(ProfileRoute, AppSharedOrigin.MINE_PROFILE) } }
     val onMineEvaluation = remember { { latestOnOpenSecondary(EvaluationRoute, AppSharedOrigin.MINE_EVALUATION) } }
+    val onMineElective = remember { { latestOnOpenSecondary(ElectiveRoute, AppSharedOrigin.MINE_ELECTIVE) } }
     val onMineResources = remember { { latestOnOpenSecondary(ResourcesRoute, AppSharedOrigin.MINE_RESOURCES) } }
     val onMinePortalFiles = remember { { latestOnOpenSecondary(PortalFilesRoute, AppSharedOrigin.MINE_PORTAL_FILES) } }
     val onMinePortalNotices = remember { { latestOnOpenSecondary(PortalAllNoticesRoute, AppSharedOrigin.MINE_NOTICES) } }
@@ -1965,6 +1975,7 @@ internal fun MainPagerScreen(
                         onOpenFirstRunGuide = onOpenFirstRunGuide,
                         onProfile = onMineProfile,
                         onEvaluation = onMineEvaluation,
+                        onElective = onMineElective,
                         onResources = onMineResources,
                         onPortalFiles = onMinePortalFiles,
                         onPortalNotices = onMinePortalNotices,

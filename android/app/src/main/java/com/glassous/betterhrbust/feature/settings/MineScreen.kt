@@ -120,6 +120,7 @@ internal fun MineScreen(
     guidePage: com.glassous.betterhrbust.feature.onboarding.GuidePage? = null,
     onProfile: () -> Unit = {},
     onEvaluation: () -> Unit = {},
+    onElective: () -> Unit = {},
     onResources: () -> Unit = {},
     onPortalFiles: () -> Unit = {},
     onPortalNotices: () -> Unit = {},
@@ -811,6 +812,15 @@ internal fun MineScreen(
                             modifier = Modifier.bringIntoViewRequester(evaluationRow)
                                 .guideHighlight(GuidePage.EVALUATION),
                             onClick = onEvaluation
+                        )
+                        MineActionRow(
+                            icon = Icons.Outlined.LibraryAddCheck,
+                            title = "选课中心",
+                            subtitle = "选课查询、余量刷新与状态提醒",
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            sharedOrigin = AppSharedOrigin.MINE_ELECTIVE,
+                            onClick = onElective
                         )
                         MineActionRow(
                             icon = Icons.Outlined.FolderOpen,

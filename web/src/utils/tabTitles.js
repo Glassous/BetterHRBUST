@@ -7,6 +7,7 @@ export const TAB_TITLES = {
   timetable: '智能课程表',
   score: '成绩与GPA分析',
   evaluation: '教学评价助手',
+  elective: '选课中心',
   exam: '考试日程与倒计时',
   program: '培养方案与学分',
   process: '教学进程与阶段',

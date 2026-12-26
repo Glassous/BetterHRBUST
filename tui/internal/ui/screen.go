@@ -31,6 +31,7 @@ const (
 	ScreenSkillTest ID = "skilltest"
 	ScreenProcess   ID = "process"
 	ScreenResources ID = "resources"
+	ScreenElective  ID = "elective"
 	ScreenHelp      ID = "help"
 )
 

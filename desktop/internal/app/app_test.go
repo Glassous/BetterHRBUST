@@ -23,8 +23,8 @@ func TestChatToolProposalRequiresConfirmation(t *testing.T) {
 	dir := t.TempDir()
 	state := New(Options{DataDir: dir, ConfigPath: filepath.Join(dir, "config.json")})
 	tools := query.NewToolset(state.Query)
-	if got := len(chatToolDefinitions(tools)); got != 12 {
-		t.Fatalf("expected nine queries and three proposal tools, got %d", got)
+	if got := len(chatToolDefinitions(tools)); got != 14 {
+		t.Fatalf("expected eleven queries and three proposal tools, got %d", got)
 	}
 	for _, name := range []string{"query_summary", "propose_add_course", "propose_move_course", "propose_delete_or_restore_course"} {
 		found := false

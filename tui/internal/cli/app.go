@@ -21,6 +21,11 @@ func Run(mode EntryMode, argv []string) int {
 	out := StdoutPrinter()
 	errOut := StderrPrinter()
 
+	// 选课子命令树单独解析，支持多个位置参数（如 elective check 101 102）。
+	if len(argv) > 0 && (argv[0] == "elective" || argv[0] == "选课") {
+		return runElectiveCommand(mode, argv[1:], out, errOut)
+	}
+
 	opts, err := ParseFlags(mode, argv)
 	if err != nil {
 		errOut.Line("参数错误：" + err.Error())

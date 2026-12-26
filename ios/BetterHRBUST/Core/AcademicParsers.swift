@@ -7,7 +7,7 @@ enum AcademicParsers {
         if html.contains("j_acegi_security_check") || html.contains("name=\"j_captcha\"") || html.contains("name='j_captcha'") {
             return true
         }
-        return html.contains("请重新登录")
+        return html.contains("请重新登录") || html.contains("登录信息失效")
     }
 
     static func parseLoginFailureReason(_ html: String?) -> String {

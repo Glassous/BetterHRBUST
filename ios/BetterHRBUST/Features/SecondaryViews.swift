@@ -672,10 +672,16 @@ struct GuideOverlay: View {
 // MARK: - WebContainerView (内置浏览器)
 
 struct WebContainerView: View {
+    @EnvironmentObject var app: AppState
     let url: String
     let title: String
     var restrictCampusHosts: Bool
     @State private var isLoading = true
+
+    private var cookiesToInject: [HTTPCookie] {
+        guard let parsed = URL(string: url) else { return [] }
+        return app.http.cookiesForWebView(url: parsed)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -683,7 +689,12 @@ struct WebContainerView: View {
                 ProgressView()
                     .progressViewStyle(.linear)
             }
-            WebViewRepresentable(urlString: url, restrictCampusHosts: restrictCampusHosts, isLoading: $isLoading)
+            WebViewRepresentable(
+                urlString: url,
+                restrictCampusHosts: restrictCampusHosts,
+                cookies: cookiesToInject,
+                isLoading: $isLoading
+            )
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -703,6 +714,7 @@ struct WebContainerView: View {
 struct WebViewRepresentable: UIViewRepresentable {
     let urlString: String
     var restrictCampusHosts: Bool
+    var cookies: [HTTPCookie] = []
     @Binding var isLoading: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -710,9 +722,22 @@ struct WebViewRepresentable: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
-        if let url = URL(string: urlString) {
+        guard let url = URL(string: urlString) else { return view }
+        if cookies.isEmpty {
+            view.load(URLRequest(url: url))
+            return view
+        }
+        let store = config.websiteDataStore.httpCookieStore
+        let group = DispatchGroup()
+        for cookie in cookies {
+            group.enter()
+            store.setCookie(cookie) { group.leave() }
+        }
+        group.notify(queue: .main) {
             view.load(URLRequest(url: url))
         }
         return view

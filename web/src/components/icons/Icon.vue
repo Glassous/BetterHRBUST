@@ -71,6 +71,12 @@
       <path d="m9 14 2 2 4-4" />
     </g>
 
+    <g v-else-if="name === 'elective'">
+      <rect x="3" y="4" width="13" height="16" rx="2.5" />
+      <path d="M7 9h5M7 13h5M7 17h3" />
+      <path d="M19 8v6M16 11h6" />
+    </g>
+
     <g v-else-if="name === 'resources'">
       <path d="M4.5 20h15a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3h-7.6a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.76 3H4.5a2.5 2.5 0 0 0-2.5 2.5V17.5A2.5 2.5 0 0 0 4.5 20Z" />
       <path d="M8.5 13h7" />

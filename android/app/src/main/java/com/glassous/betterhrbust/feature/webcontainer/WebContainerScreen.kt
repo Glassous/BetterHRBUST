@@ -614,6 +614,28 @@ internal fun pushATrustCookiesToWebViewAsync(
     }
 }
 
+private fun applyCookiesSequentially(
+    cookieManager: CookieManager,
+    items: List<Pair<String, String>>,
+    onComplete: () -> Unit
+) {
+    if (items.isEmpty()) {
+        onComplete()
+        return
+    }
+    var remaining = items.size
+    val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    val callback = android.webkit.ValueCallback<Boolean> {
+        remaining -= 1
+        if (remaining <= 0 && done.compareAndSet(false, true)) {
+            onComplete()
+        }
+    }
+    for ((url, header) in items) {
+        cookieManager.setCookie(url, header, callback)
+    }
+}
+
 private fun syncCookiesToWebViewAsync(
     webView: WebView,
     targetUrl: String,
@@ -642,85 +664,104 @@ private fun syncCookiesToWebViewAsync(
             !app.authRepository.isSessionExpired.value &&
             app.httpClient.hasActiveSession(targetHost)
         val academicCookies = if (canReuseSession) {
-            val pairedUrl = AcademicHttpClient.pairedOfficialAcademicHost(targetHost)?.let { paired ->
-                targetUrl.toHttpUrlOrNull()?.newBuilder()?.host(paired)?.build()
-            }
-            val urls = listOfNotNull(
+            val directUrls = listOfNotNull(
                 currentIndex.toHttpUrlOrNull(),
                 currentBase.toHttpUrlOrNull(),
-                targetUrl.toHttpUrlOrNull(),
-                pairedUrl
-            ).distinct()
-            urls.flatMap { app.httpClient.cookieJar.loadForRequest(it) }
+                targetUrl.toHttpUrlOrNull()
+            ).filter { it.host.equals(targetHost, ignoreCase = true) }.distinct()
+            val direct = directUrls.flatMap { app.httpClient.cookieJar.loadForRequest(it) }
                 .distinctBy { Triple(it.name, it.domain, it.path) }
+            // 与 AcademicHttpClient.loadAcademicCookiesWithOfficialPair 一致：
+            // 当前主机已有 JSESSIONID 时绝不用配对主机（如旧 aTrust 代理会话）覆盖，仅在缺失时回退。
+            if (direct.any { it.name.equals("JSESSIONID", ignoreCase = true) }) {
+                direct
+            } else {
+                val pairedUrl = AcademicHttpClient.pairedOfficialAcademicHost(targetHost)?.let { paired ->
+                    targetUrl.toHttpUrlOrNull()?.newBuilder()?.host(paired)?.build()
+                }
+                val paired = pairedUrl?.let { app.httpClient.cookieJar.loadForRequest(it) }.orEmpty()
+                (paired + direct).distinctBy { Triple(it.name, it.domain, it.path) }
+            }
         } else {
             emptyList()
         }
 
-        withContext(Dispatchers.Main) {
-            runCatching {
-                val cookieManager = CookieManager.getInstance()
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setAcceptThirdPartyCookies(webView, true)
+        val deletions = mutableListOf<Pair<String, String>>()
+        if (isAcademicTarget) {
+            val clearHosts = listOfNotNull(
+                currentBase.toHttpUrlOrNull(),
+                targetUrl.toHttpUrlOrNull()
+            ).distinctBy { it.host }
+            // 先清理可能残留的旧路径 JSESSIONID，避免 WebView 携带重复 Cookie 被服务端踢回登录页
+            for (u in clearHosts) {
+                val origin = u.originUrl()
+                deletions.add(origin to "JSESSIONID=; Path=/; Max-Age=0")
+                deletions.add(origin to "JSESSIONID=; Path=/academic; Max-Age=0")
+                deletions.add(origin to "JSESSIONID=; Path=/academic/; Max-Age=0")
+            }
+        }
 
-                for (cookie in atrustCookies) {
-                    val scheme = if (cookie.secure) "https" else "http"
-                    val originUrl = "$scheme://${cookie.domain}/"
-                    val setCookieHeader = buildString {
-                        append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
-                        if (!cookie.hostOnly) append("; Domain=${cookie.domain}")
-                        if (cookie.secure) append("; Secure")
-                        if (cookie.httpOnly) append("; HttpOnly")
+        val insertions = mutableListOf<Pair<String, String>>()
+        for (cookie in atrustCookies) {
+            val scheme = if (cookie.secure) "https" else "http"
+            val originUrl = "$scheme://${cookie.domain}/"
+            val setCookieHeader = buildString {
+                append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
+                if (!cookie.hostOnly) append("; Domain=${cookie.domain}")
+                if (cookie.secure) append("; Secure")
+                if (cookie.httpOnly) append("; HttpOnly")
+            }
+            insertions.add(originUrl to setCookieHeader)
+        }
+        if (isAcademicTarget && canReuseSession) {
+            val targetParsed = targetUrl.toHttpUrlOrNull()
+            for (cookie in academicCookies) {
+                val isPairedCookie = targetParsed != null &&
+                    !targetParsed.host.equals(cookie.domain, ignoreCase = true) &&
+                    AcademicHttpClient.pairedOfficialAcademicHost(targetParsed.host)
+                        ?.equals(cookie.domain, ignoreCase = true) == true
+                val originUrl = if (isPairedCookie && targetParsed != null) {
+                    targetParsed.originUrl()
+                } else {
+                    val nonDefaultPort = targetParsed?.takeIf {
+                        it.host.equals(cookie.domain, ignoreCase = true) &&
+                            !((it.scheme == "http" && it.port == 80) || (it.scheme == "https" && it.port == 443))
+                    }?.port
+                    if (nonDefaultPort != null) {
+                        "${if (cookie.secure) "https" else "http"}://${cookie.domain}:$nonDefaultPort/"
+                    } else {
+                        "${if (cookie.secure) "https" else "http"}://${cookie.domain}/"
                     }
-                    cookieManager.setCookie(originUrl, setCookieHeader)
                 }
+                val setCookieHeader = buildString {
+                    append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
+                    if (!cookie.hostOnly && !isPairedCookie) append("; Domain=${cookie.domain}")
+                    if (cookie.secure && !isPairedCookie) append("; Secure")
+                    if (cookie.httpOnly) append("; HttpOnly")
+                }
+                insertions.add(originUrl to setCookieHeader)
+            }
+        }
 
-                if (isAcademicTarget) {
-                    val clearHosts = listOfNotNull(
-                        currentBase.toHttpUrlOrNull(),
-                        targetUrl.toHttpUrlOrNull()
-                    ).distinctBy { it.host }
-                    // 先清理可能残留的旧路径 JSESSIONID，避免 WebView 携带重复 Cookie 被服务端踢回登录页
-                    for (u in clearHosts) {
-                        val origin = u.originUrl()
-                        cookieManager.setCookie(origin, "JSESSIONID=; Path=/; Max-Age=0")
-                        cookieManager.setCookie(origin, "JSESSIONID=; Path=/academic; Max-Age=0")
-                        cookieManager.setCookie(origin, "JSESSIONID=; Path=/academic/; Max-Age=0")
-                    }
-                    if (canReuseSession) {
-                        val targetParsed = targetUrl.toHttpUrlOrNull()
-                        for (cookie in academicCookies) {
-                            val isPairedCookie = targetParsed != null &&
-                                !targetParsed.host.equals(cookie.domain, ignoreCase = true) &&
-                                AcademicHttpClient.pairedOfficialAcademicHost(targetParsed.host)
-                                    ?.equals(cookie.domain, ignoreCase = true) == true
-                            val originUrl = if (isPairedCookie && targetParsed != null) {
-                                targetParsed.originUrl()
-                            } else {
-                                val nonDefaultPort = targetParsed?.takeIf {
-                                    it.host.equals(cookie.domain, ignoreCase = true) &&
-                                        !((it.scheme == "http" && it.port == 80) || (it.scheme == "https" && it.port == 443))
-                                }?.port
-                                if (nonDefaultPort != null) {
-                                    "${if (cookie.secure) "https" else "http"}://${cookie.domain}:$nonDefaultPort/"
-                                } else {
-                                    "${if (cookie.secure) "https" else "http"}://${cookie.domain}/"
-                                }
-                            }
-                            val setCookieHeader = buildString {
-                                append("${cookie.name}=${cookie.value}; Path=${cookie.path}")
-                                if (!cookie.hostOnly && !isPairedCookie) append("; Domain=${cookie.domain}")
-                                if (cookie.secure && !isPairedCookie) append("; Secure")
-                                if (cookie.httpOnly) append("; HttpOnly")
-                            }
-                            cookieManager.setCookie(originUrl, setCookieHeader)
-                        }
-                    }
+        withContext(Dispatchers.Main) {
+            val finish = {
+                runCatching { CookieManager.getInstance().flush() }
+                onDone()
+            }
+            val cm = runCatching { CookieManager.getInstance() }.getOrNull()
+            if (cm == null) {
+                finish()
+                return@withContext
+            }
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(webView, true)
+            // 严格串行：等待所有旧 JSESSIONID 删除完成后再写入新 Cookie 并 flush，避免异步竞态导致未带入登录态
+            applyCookiesSequentially(cm, deletions) {
+                applyCookiesSequentially(cm, insertions) {
+                    finish()
                 }
             }
-            onDone()
         }
-        runCatching { CookieManager.getInstance().flush() }
     }
 }
 

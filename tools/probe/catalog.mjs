@@ -919,8 +919,159 @@ export const CATALOG = [
     markers: ['选课'],
     note:
       '**这是选课功能的真实入口**（之前猜的 manager/elective/courseList.do 是 404）。\n' +
-      '⚠️ 2026-11-30 复测：HTTP 200，269 字节，标题「错误提示」，正文 **现在不能选课！**\n' +
-      '说明功能存在但受选课窗口控制；非选课期只能做入口跳转或提示，不能构建选课 UI。'
+      '⚠️ 2026-11-30 闭窗复测：HTTP 200，269 字节，标题「错误提示」，正文 **现在不能选课！**\n' +
+      '✅ 2026-12-26 开窗复测：HTTP 200，UTF-8，含内联变量（year/term/student/batchMaxnum/filterFreeGroupList/captchaCode/selectCourseTime）与动态 #navbar 开放标签页。'
+  },
+  {
+    key: 'elective.status',
+    name: '选课实时开关状态',
+    module: 'elective',
+    path: 'manager/electcourse/electiveStatus.do',
+    method: 'GET',
+    confidence: 'verified',
+    markers: ['status', 'canAdd'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON。status=0 开放 / -1 超时或并发上限（须先经 accessModule.do?moduleId=2050 初始化，否则返回「选课超时或者达到最大在线人数！」）；canAdd=0 可选、isdel=0 可退。'
+  },
+  {
+    key: 'elective.messages',
+    name: '选课时间窗与规则提示',
+    module: 'elective',
+    path: 'manager/electcourse/electiveMgs.do',
+    method: 'GET',
+    confidence: 'verified',
+    markers: ['stime', 'etime', 'limit'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON。数组 limit/selectcoursecontrol 末尾含空 {} 哨兵。'
+  },
+  {
+    key: 'elective.finished',
+    name: '已选课程列表',
+    module: 'elective',
+    path: 'manager/electcourse/findElectiveFinshCourse.do',
+    method: 'GET',
+    confidence: 'verified',
+    markers: ['scheduleScoreList', 'visibleMap'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON。退课权限同时受 isdel/adm_isdel/visibleMap/epdel 控制。'
+  },
+  {
+    key: 'elective.selectedCids',
+    name: '已修课程 CID CSV',
+    module: 'elective',
+    path: 'manager/electcourse/findSelectedCidList.do',
+    method: 'GET',
+    params: { prop: '2' },
+    confidence: 'verified',
+    markers: [','],
+    note: '2026-12-26 实测：HTTP 200，逗号分隔的 cid 文本（首尾带逗号）。'
+  },
+  {
+    key: 'elective.groupStat',
+    name: '课组学分门数统计',
+    module: 'elective',
+    path: 'manager/electcourse/findScheduleGroupStat.do',
+    method: 'GET',
+    params: { propSc: '2' },
+    confidence: 'verified',
+    markers: ['stuCourseGroupStatList'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON。'
+  },
+  {
+    key: 'elective.propMessages',
+    name: '当前属性选课规则上限',
+    module: 'elective',
+    path: 'manager/electcourse/findPropCourseMgs.do',
+    method: 'GET',
+    params: { propSc: '2' },
+    confidence: 'verified',
+    markers: ['currulecredit'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON。数组末尾含 {} 哨兵。'
+  },
+  {
+    key: 'elective.courseStats',
+    name: '通识任选修读统计',
+    module: 'elective',
+    path: 'manager/electcourse/findCourseStatistics.do',
+    method: 'GET',
+    params: { userid: '{studentId}' },
+    need: ['studentId'],
+    confidence: 'verified',
+    markers: ['courseGroupName'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8 JSON，返回 A-E 类要求与已过学分/门数。'
+  },
+  {
+    key: 'elective.capacity',
+    name: '批量查询实时课容量与余量',
+    module: 'elective',
+    path: 'manager/electcourse/findCoursecapabilityAmount.do',
+    method: 'POST',
+    confidence: 'verified',
+    skipInBatch: true,
+    note: '2026-12-26 实测：重复 epid 参数 POST，186 条 284ms 返回 107 条（未排课课程班被静默省略）。'
+  },
+  {
+    key: 'elective.preCatalog',
+    name: '全校开课查询入口',
+    module: 'elective',
+    path: 'manager/electcourse/prefindcc.do',
+    method: 'GET',
+    confidence: 'verified',
+    markers: ['开课列表', 'depid'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8，含院系下拉与 findcc.do 查询表单。'
+  },
+  {
+    key: 'elective.catalog',
+    name: '全校开课检索列表',
+    module: 'elective',
+    path: 'manager/electcourse/findcc.do',
+    method: 'POST',
+    params: { depid: '1', cname: '', pagingNumberPer: '20', pagingPage: '1' },
+    confidence: 'verified',
+    skipInBatch: true,
+    markers: ['datalist'],
+    note: '2026-12-26 实测：HTTP 200，UTF-8，classicLook0/1 分页表格。'
+  },
+  {
+    key: 'elective.captcha',
+    name: '选课提交图形验证码',
+    module: 'elective',
+    path: 'manager/electcourse/getCaptcha.do',
+    method: 'GET',
+    confidence: 'verified',
+    binary: true,
+    note: '2026-12-26 实测：HTTP 200，image/jpeg，约 1.1KB。'
+  },
+  {
+    key: 'elective.checkCaptcha',
+    name: '校验选课验证码',
+    module: 'elective',
+    path: 'manager/electcourse/checkCaptcha.do',
+    method: 'POST',
+    params: { captchaCode: '0000' },
+    confidence: 'likely',
+    mutating: true,
+    skipInBatch: true,
+    note: '仅由源码确认，未实测调用；返回纯文本 true/false。'
+  },
+  {
+    key: 'elective.add',
+    name: '提交选课（写操作）',
+    module: 'elective',
+    path: 'manager/electcourse/electiveSelectCourseAdd.do',
+    method: 'GET',
+    confidence: 'likely',
+    mutating: true,
+    skipInBatch: true,
+    note: '2026-12-26 真机已验证：高影响写操作（探测工具绝不自动调用）。外层 status 为字符串 "0"，但单门失败（如课容量已满）时内层 result.status="1"/type="2"，必须以内层 result/resultList 为准。'
+  },
+  {
+    key: 'elective.remove',
+    name: '提交退课（写操作）',
+    module: 'elective',
+    path: 'manager/electcourse/electiveRemovestusc.do',
+    method: 'GET',
+    confidence: 'likely',
+    mutating: true,
+    skipInBatch: true,
+    note: '高影响写操作（参数 epid + rollId），仅由 elective.js 源码确认（2026-12-26 轮次 isdel=1 服务端禁退），探测工具绝不自动调用。'
   },
   {
     key: 'elective.group',

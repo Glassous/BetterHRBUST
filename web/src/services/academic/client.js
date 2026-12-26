@@ -344,6 +344,7 @@ export function isLoginPage(html) {
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   return /<form\b[^>]*\baction\s*=\s*["'][^"']*j_acegi_security_check/i.test(content)
     || /<input\b[^>]*\bname\s*=\s*["']j_captcha["']/i.test(content)
+    || /登录信息失效/.test(content)
     || (/<title>\s*提示信息\s*<\/title>/i.test(content)
       && /\bid=["']content_margin["'][^>]*>\s*请重新登录[！!]?\s*</i.test(content));
 }

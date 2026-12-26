@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/model"
 )
 
 // Tool 是 OpenAI 兼容协议里的函数定义。
@@ -85,6 +86,12 @@ func (t *Toolset) Definitions() []Tool {
 			"检查本地缓存是否完整可用：文件可读性、会话状态、数据量、同步报错、缓存新鲜度。"+
 				"当用户怀疑「数据不准 / 查不到数据」时先用它排查。",
 			`{"type":"object","properties":{"strict":{"type":"boolean","description":"严格模式：注意项也计为问题"}},"additionalProperties":false}`),
+		functionTool("query_elective_status",
+			"只读查询本地缓存的选课系统状态（开放/闭窗「现在不能选课！」、时间窗、学分与门数上限、已选汇总）。不执行任何选退课操作。",
+			`{"type":"object","properties":{},"additionalProperties":false}`),
+		functionTool("query_elective_courses",
+			"只读查询本地缓存的选课候选课程快照（按课程名/课组/余量过滤）。不执行任何选退课操作。",
+			`{"type":"object","properties":{"query":{"type":"string","description":"课程名或课程号关键字"},"group":{"type":"string","description":"课组简称如 A/B/C/D/E 或关键字"},"open_only":{"type":"boolean","description":"仅看有余量"},"limit":{"type":"integer","description":"最多返回条数，默认 20"}},"additionalProperties":false}`),
 		functionTool("propose_add_course",
 			"在对话中生成「新增课程 / 补课 / 实验课」确认卡片，由用户确认后写入本地课表。",
 			`{"type":"object","required":["course_name"],"properties":{"course_name":{"type":"string","description":"课程名称（必填）"},"date":{"type":"string","description":"上课日期 YYYY-MM-DD"},"week":{"type":"integer","description":"教学周 1..26"},"weeks":{"type":"array","items":{"type":"integer"},"description":"多周批量添加"},"day":{"type":"integer","description":"星期 1..7"},"combine_section":{"type":"integer","description":"第几大节 1..6"},"base_section":{"type":"integer","description":"起始小节 1..12"},"base_span":{"type":"integer","description":"连续小节数 1..4"},"start_time":{"type":"string","description":"开始时间 HH:mm"},"end_time":{"type":"string","description":"结束时间 HH:mm"},"location":{"type":"string","description":"教室"},"teacher":{"type":"string","description":"教师"},"category":{"type":"string","description":"custom 或 lab"},"note":{"type":"string","description":"备注"}},"additionalProperties":false}`),
@@ -175,6 +182,16 @@ func (t *Toolset) Invoke(ctx context.Context, name string, args json.RawMessage)
 	case "query_check":
 		data := service.Check(options)
 		return service.wrap(data, len(data.Checks), false), nil
+	case "query_elective_status":
+		return service.wrap(service.cachedElectiveStatus(), 0, false), nil
+	case "query_elective_courses":
+		openOnly, _ := parsed["open_only"].(bool)
+		limit := 20
+		if options.Limit != nil {
+			limit = *options.Limit
+		}
+		items, total := service.cachedElectiveCourses(options.Query, options.Group, openOnly, limit)
+		return service.wrap(items, total, len(items) < total), nil
 	case "propose_add_course":
 		return service.proposeAddCourse(parsed)
 	case "propose_move_course":
@@ -297,4 +314,66 @@ func optionsFromArgs(name string, args map[string]any) (Options, *academic.Date,
 		options.Limit = &limit
 	}
 	return options, date, nil
+}
+
+// cachedElectiveStatus 从本地缓存读取选课状态快照（只读，不触网）。
+func (s *Service) cachedElectiveStatus() map[string]any {
+	raw, ok := s.Snapshot.Get(model.KeyCacheElectiveSnapshot)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return map[string]any{
+			"available": false,
+			"message":   "本地暂无选课缓存，请先在选课中心页面或执行 `BetterHRBUSTCLI elective status` 拉取",
+		}
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return map[string]any{"available": false, "message": "选课缓存解析失败"}
+	}
+	delete(payload, "courses")
+	payload["available"] = true
+	return payload
+}
+
+// cachedElectiveCourses 从本地缓存读取并筛选选课候选课程（只读，不触网）。
+func (s *Service) cachedElectiveCourses(keyword, group string, openOnly bool, limit int) ([]map[string]any, int) {
+	raw, ok := s.Snapshot.Get(model.KeyCacheElectiveSnapshot)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return []map[string]any{}, 0
+	}
+	var payload struct {
+		Courses []map[string]any `json:"courses"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return []map[string]any{}, 0
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	gp := strings.ToLower(strings.TrimSpace(group))
+	var matched []map[string]any
+	for _, c := range payload.Courses {
+		name, _ := c["coursename"].(string)
+		code, _ := c["pcourseid"].(string)
+		grp, _ := c["schedulegroupname"].(string)
+		if kw != "" && !strings.Contains(strings.ToLower(name), kw) && !strings.Contains(strings.ToLower(code), kw) {
+			continue
+		}
+		if gp != "" && !strings.Contains(strings.ToLower(grp), gp) {
+			continue
+		}
+		if openOnly {
+			hasCap, _ := c["hasCapacity"].(bool)
+			rem, _ := c["remainCapability"].(float64)
+			if !hasCap || rem <= 0 {
+				continue
+			}
+		}
+		matched = append(matched, c)
+	}
+	total := len(matched)
+	if limit > 0 && len(matched) > limit {
+		matched = matched[:limit]
+	}
+	if matched == nil {
+		matched = []map[string]any{}
+	}
+	return matched, total
 }
