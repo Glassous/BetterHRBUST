@@ -13,7 +13,7 @@ struct MineView: View {
     @State private var updateStatus = ""
     @State private var selectedNotice: NoticeItem?
 
-    private let currentVersion = "2.2.0"
+    private let currentVersion = "2.3.0"
 
     var body: some View {
         VStack(spacing: 0) {

@@ -8,8 +8,8 @@ plugins {
 // ---------- 版本信息（唯一来源） ----------
 // 升级版本号 / 版本名只需改这两行：versionName 同时用于 defaultConfig 与 APK 产物命名
 // （BetterHRBUST-x.y.z-android.apk），避免两者各写一份导致不一致。
-val appVersionCode = 16
-val appVersionName = "2.2.0"
+val appVersionCode = 17
+val appVersionName = "2.3.0"
 
 // ---------- 正式签名配置 ----------
 // 正式密钥经环境变量注入（本地构建同样生效）；

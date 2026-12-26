@@ -2,7 +2,7 @@
 //
 // 版本号在链接期通过 -ldflags 注入（见 Makefile 与原生桌面构建工作流）：
 //
-//	go build -ldflags "-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.2.0"
+//	go build -ldflags "-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.3.0"
 //
 // 未注入时回退为 "dev"；若通过 `go tool mygo build` 打包且 mygo 元信息提供了版本号，
 // app 层会自动衔接读取 mygo.App.Version()。

@@ -42,7 +42,7 @@ make demo
 
 ```bash
 cd desktop
-make release-bundle VERSION=2.2.0
+make release-bundle VERSION=2.3.0
 # 产物在 release-out/：
 #   BetterHRBUST-<ver>-macos-arm64.app.zip
 #   BetterHRBUST-<ver>-macos-arm64.dmg
@@ -52,18 +52,18 @@ make release-bundle VERSION=2.2.0
 等价手工步骤：
 
 ```bash
-export MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.2.0"
-go tool mygo build -platform darwin/arm64 -sign "-" -skip-notarize -skip-dmg -version 2.2.0
+export MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.3.0"
+go tool mygo build -platform darwin/arm64 -sign "-" -skip-notarize -skip-dmg -version 2.3.0
 
 # 构建同架构 CLI / TUI
-(cd ../tui && GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=2.2.0" -o ../desktop/dist/darwin-arm64/BetterHRBUSTCLI ./cmd/betterhrbust-cli)
-(cd ../tui && GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=2.2.0" -o ../desktop/dist/darwin-arm64/BetterHRBUSTTUI ./cmd/betterhrbust-tui)
+(cd ../tui && GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=2.3.0" -o ../desktop/dist/darwin-arm64/BetterHRBUSTCLI ./cmd/betterhrbust-cli)
+(cd ../tui && GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X github.com/Glassous/BetterHRBUST/tui/internal/version.Version=2.3.0" -o ../desktop/dist/darwin-arm64/BetterHRBUSTTUI ./cmd/betterhrbust-tui)
 
 ./packaging/macos/build-pkg.sh \
   dist/darwin-arm64/BetterHRBUST.app \
   dist/darwin-arm64/BetterHRBUSTCLI \
   dist/darwin-arm64/BetterHRBUSTTUI \
-  2.2.0 2.2.0 arm64 release-out
+  2.3.0 2.3.0 arm64 release-out
 ```
 
 `.pkg` 支持「仅为我安装 / 为全部用户安装」，并可勾选把 CLI、TUI 链入 PATH。
@@ -86,13 +86,13 @@ xattr -dr com.apple.quarantine /Applications/BetterHRBUST.app
 ```powershell
 # Windows 安装包 + 便携包
 powershell -File .\packaging\windows\build-installer.ps1 `
-  -AppVersion 2.2.0 -PackageVersion 2.2.0 -Arch amd64
+  -AppVersion 2.3.0 -PackageVersion 2.3.0 -Arch amd64
 ```
 
 ```bash
 # Linux deb / rpm（也可 make release-bundle）
-MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.2.0" \
-  go tool mygo build -platform linux/amd64 -version 2.2.0
+MYGO_LDFLAGS="-X github.com/Glassous/BetterHRBUST/desktop/internal/version.Version=2.3.0" \
+  go tool mygo build -platform linux/amd64 -version 2.3.0
 ```
 
 Linux 保持 `linux.webview: false`，外链走系统浏览器；Windows / macOS 优先应用内 WebView。
