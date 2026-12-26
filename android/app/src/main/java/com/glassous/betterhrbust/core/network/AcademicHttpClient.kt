@@ -348,6 +348,12 @@ class AcademicHttpClient(
                     }
                     if (location == null) throw IOException("教务跳转缺少目标地址")
                     if (target == null) throw IOException("教务跳转地址无效")
+                    // 校外登录的 302 可能指向代理之外的门户。Cookie 已由 OkHttp 接收，
+                    // 只跟进教务登录页以读取失败原因，其余落地页交给 AuthRepository 用个人资料核验。
+                    if (aTrustContext && current.method == "POST" &&
+                        current.url.encodedPath == "/academic/j_acegi_security_check" &&
+                        !target.encodedPath.endsWith("/login.jsp", ignoreCase = true)
+                    ) return null
                     val nextUrl = resolveRedirectTarget(target, baseUrlSnapshot)
                     val nextParsed = nextUrl.toHttpUrlOrNull()
                     val nextBuilder = current.newBuilder().url(nextUrl).get()
@@ -427,14 +433,8 @@ class AcademicHttpClient(
      */
     private fun checkSessionExpiration(originUrl: String, finalUrl: String, html: String) {
         if (isAuthEndpoint(originUrl)) return
-        if (isUsingATrust() && (
-                finalUrl.contains("atrust.hrbust.edu.cn", ignoreCase = true) ||
-                    ATrustClient.looksLikeATrustPortalHtml(html)
-                )
-        ) {
-            onVpnExpired?.invoke()
-            throw VpnExpiredException()
-        }
+        // 网关跳转、门户地址和壳页已在 executeRaw / executeAcademic 中判定。
+        // 正常教务代理也是 aTrust 子域，这里只判断教务会话。
         if (finalUrl.contains("login") ||
             com.glassous.betterhrbust.core.parser.AcademicParsers.isLoginPage(html)
         ) {
