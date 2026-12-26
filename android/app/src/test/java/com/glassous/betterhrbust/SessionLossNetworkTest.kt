@@ -296,4 +296,196 @@ class SessionLossNetworkTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun officialAndATrustHostsShareSessionWhileMirrorsStayIsolated() {
+        val jar = com.glassous.betterhrbust.core.network.SessionCookieJar()
+        jar.setJSessionId("jwzx.hrbust.edu.cn", "OFFICIAL_SID")
+        val client = AcademicHttpClient(cookieJar = jar, baseUrl = AcademicHttpClient.ATRUST_BASE_URL)
+        assertTrue("切换到官方 aTrust 代理时应识别校园网直连会话", client.hasActiveSession())
+        assertTrue(client.hasActiveSession(ATrustClient.DEFAULT_WEBPROXY_HOST))
+        assertTrue(client.hasActiveSession("jwzx.hrbust.edu.cn"))
+        assertFalse("自定义第三方镜像绝不能复用官方 JSESSIONID", client.hasActiveSession("mirror.example.edu.cn"))
+    }
+
+    @Test
+    fun proxyLoginFollowsLoginJspWithJSessionIdMatrixParam() = withProxyServer { server, client ->
+        val loginHits = AtomicInteger()
+        server.createContext("/academic/j_acegi_security_check") { exchange ->
+            exchange.requestBody.readBytes()
+            exchange.responseHeaders.add("Location", "/academic/common/security/login.jsp;jsessionid=ABC123")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/academic/common/security/login.jsp") { exchange ->
+            loginHits.incrementAndGet()
+            val bytes = loginPageHtml.toByteArray()
+            exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+
+        val html = client.login("test", "wrong", "1234")
+        assertTrue("带 ;jsessionid 的 login.jsp 跳转仍应读取失败原因页", AcademicParsers.isLoginPage(html))
+        assertEquals(1, loginHits.get())
+    }
+
+    @Test
+    fun aTrustCallbackPersistsVerifyTokenIssuedOnPortalHostAndAllowsOffDomainPostTokenRedirect() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${server.address.port}"
+        server.createContext("/passport/v1/auth/cas") { ex ->
+            ex.responseHeaders.add("Set-Cookie", "sid=SID_OK; Path=/")
+            ex.responseHeaders.add("Location", "$base/portal/shortcut.html")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/passport/v1/public/authConfig") { ex ->
+            val body = """{"code":0,"data":{"isLogin":true,"security":{"csrfToken":"CSRF_OK"}}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/passport/v1/auth/authCheck") { ex ->
+            val body = """{"code":0,"data":{"nextService":""}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/passport/v1/user/onlineInfo") { ex ->
+            val body = """{"code":0,"data":{"isOnline":true}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/academic/") { ex ->
+            val cookie = ex.requestHeaders.getFirst("Cookie").orEmpty()
+            if (cookie.contains("sdp_user_token=TOK_PERSISTED")) {
+                // 通票已签发后若后端 302 跳往原始校内域名，必须视为通票就绪而非报错断开
+                ex.responseHeaders.add("Location", "http://jwzx.hrbust.edu.cn/academic/common/security/login.jsp")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            } else {
+                ex.responseHeaders.add("Location", "$base/controller/v1/public/verify?app=jwzx")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            }
+        }
+        server.createContext("/controller/v1/public/verify") { ex ->
+            // /verify 在门户域直接签发 sdp_user_token，portalStaging 必须已关闭以免截留到临时 casJar
+            ex.responseHeaders.add("Set-Cookie", "sdp_user_token=TOK_PERSISTED; Path=/")
+            ex.responseHeaders.add("Location", "$base/academic/?sdpAppCode=CODE1")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.start()
+        try {
+            val jar = com.glassous.betterhrbust.core.network.ATrustCookieJar()
+            val client = ATrustClient(
+                cookieJar = jar,
+                portalOrigin = base,
+                casOrigin = base,
+                academicBaseUrl = "$base/academic/"
+            )
+            val outcome = client.completeATrustCallback("$base/passport/v1/auth/cas?ticket=ST-1", "20240001")
+            assertTrue("应完成连接并返回 Done", outcome is ATrustClient.LoginOutcome.Done)
+            assertTrue("门户 /verify 签发的 sdp_user_token 必须落盘到持久化 ATrustCookieJar", jar.hasWebProxyToken("127.0.0.1"))
+            assertTrue(client.statusFlow.value.connected)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aTrustReAuthNullMultifactorTraceIdAndJsVerifyRedirectWorkEndToEnd() = runBlocking {
+        val portalServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val acadServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val portalBase = "http://127.0.0.1:${portalServer.address.port}"
+        val acadBase = "http://127.0.0.1:${acadServer.address.port}"
+        portalServer.createContext("/authserver/reAuthCheck/reAuthSubmit.do") { ex ->
+            val body = ex.requestBody.bufferedReader().readText()
+            val ok = body.contains("isMultifactor=&") && !body.contains("skipTmpReAuth=")
+            val resp = if (ok) """{"code":"reAuth_success","msg":"认证成功"}""" else """{"code":"reAuth_failed","msg":"认证失败"}"""
+            val bytes = resp.toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        portalServer.createContext("/authserver/login") { ex ->
+            ex.responseHeaders.add("Location", "$portalBase/passport/v1/auth/cas?sfDomain=cas98874&ticket=ST-999")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        portalServer.createContext("/passport/v1/auth/cas") { ex ->
+            ex.responseHeaders.add("Set-Cookie", "sid=SID_LIVE; Path=/")
+            ex.responseHeaders.add("Set-Cookie", "straceid=41d841ab-6e1e-4e22-8ab2-074e1688e549_4453aa0a-ff71-4ba8-963c-92a442d61234; Path=/")
+            ex.responseHeaders.add("Location", "$portalBase/portal/shortcut.html?source=auth_cas")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        portalServer.createContext("/passport/v1/public/authConfig") { ex ->
+            val tid = ex.requestHeaders.getFirst("x-sdp-traceid").orEmpty()
+            if (!tid.matches(Regex("[0-9a-f]{16}"))) {
+                ex.sendResponseHeaders(401, -1)
+                ex.close()
+                return@createContext
+            }
+            val bytes = """{"code":0,"data":{"isLogin":1,"security":{"csrfToken":"CSRF_LIVE"}}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        portalServer.createContext("/passport/v1/auth/authCheck") { ex ->
+            val bytes = """{"code":0,"data":{"nextService":""}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        portalServer.createContext("/passport/v1/user/onlineInfo") { ex ->
+            val bytes = """{"code":0,"data":{"isOnline":true}}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        portalServer.createContext("/controller/v1/public/verify") { ex ->
+            ex.responseHeaders.add("Set-Cookie", "sdp_user_token=TOK_JS; Path=/")
+            ex.responseHeaders.add("Location", "$acadBase/academic/?sdpAppCode=CODE_JS")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        acadServer.createContext("/academic/") { ex ->
+            val cookie = ex.requestHeaders.getFirst("Cookie").orEmpty()
+            val bytes = if (cookie.contains("sdp_user_token=TOK_JS")) {
+                """<html><body><form action="j_acegi_security_check"></form></body></html>""".toByteArray()
+            } else {
+                """<html><head><script>var sfDomainParam = ""; var locationUrl = "$portalBase/controller/v1/public/verify?t=JWT_1"; location.replace(locationUrl + sfDomainParam);</script></head></html>""".toByteArray()
+            }
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        portalServer.start()
+        acadServer.start()
+        try {
+            val jar = com.glassous.betterhrbust.core.network.ATrustCookieJar()
+            val client = ATrustClient(
+                cookieJar = jar,
+                portalOrigin = portalBase,
+                casOrigin = portalBase,
+                academicBaseUrl = "$acadBase/academic/"
+            )
+            val reAuthHtml = """<html><script>var reAuthParams = {"reAuthType":"3","isMultifactor":null,"isSleepAccount":"1","reAuthUserId":"20240001","service":"$portalBase/passport/v1/auth/cas?sfDomain=cas98874"};</script><input name="dynamicCode"/></html>"""
+            val mfa = client.parseReAuthPage(reAuthHtml, "$portalBase/authserver/reAuthCheck/reAuthLoginView.do", "fallback", "")
+            assertEquals("", mfa.isMultifactor)
+            assertEquals("1", mfa.isSleepAccount)
+            assertEquals("20240001", mfa.username)
+
+            val outcome = client.submitSmsCode(mfa, "123456", skipTmpReAuth = true)
+            assertTrue("完整原生链路（空 isMultifactor + 16位 traceid + HTTP 200 JS verify 跳转）应返回 Done", outcome is ATrustClient.LoginOutcome.Done)
+            assertTrue("sdp_user_token 必须落盘", jar.hasWebProxyToken("127.0.0.1"))
+            assertTrue(client.statusFlow.value.connected)
+        } finally {
+            portalServer.stop(0)
+            acadServer.stop(0)
+        }
+    }
 }

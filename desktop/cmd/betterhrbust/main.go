@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
@@ -18,6 +19,10 @@ func main() {
 	mygo.App.SetName("BetterHRBUST")
 	mygo.App.SetVersion(app.AppVersion)
 	mygo.App.SetLanguages("zh-CN", "zh")
+	mygo.App.SetLocale("zh-CN")
+	if runtime.GOOS == "windows" {
+		ensureWebView2ChineseArgs()
+	}
 
 	// 单实例锁：重复启动时唤醒并聚焦已有主窗口。
 	if !mygo.App.RequestSingleInstanceLock() {
@@ -116,4 +121,26 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// ensureWebView2ChineseArgs 确保 Windows WebView2 进程默认以简体中文运行并发送 zh-CN Accept-Language。
+func ensureWebView2ChineseArgs() {
+	const key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+	existing := strings.TrimSpace(os.Getenv(key))
+	lower := strings.ToLower(existing)
+	var extra []string
+	if !strings.Contains(lower, "--lang=") {
+		extra = append(extra, "--lang=zh-CN")
+	}
+	if !strings.Contains(lower, "--accept-lang=") {
+		extra = append(extra, "--accept-lang=zh-CN,zh")
+	}
+	if len(extra) == 0 {
+		return
+	}
+	joined := strings.Join(extra, " ")
+	if existing != "" {
+		joined = existing + " " + joined
+	}
+	_ = os.Setenv(key, joined)
 }

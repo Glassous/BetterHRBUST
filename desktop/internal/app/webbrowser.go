@@ -45,8 +45,9 @@ func (s *State) initBrowser() {
 			s.Campus.ATrustSession().Refresh()
 			return s.Campus.ATrustSession().ExportCookies()
 		},
-		OnATrustCookiesCaptured: s.onBrowserATrustCookiesCaptured,
-		VerifySession:           s.Campus.VerifySession,
+		OnATrustCookiesCaptured:   s.onBrowserATrustCookiesCaptured,
+		OnAcademicCookiesCaptured: s.onBrowserAcademicCookiesCaptured,
+		VerifySession:             s.Campus.VerifySession,
 		OnSessionExpired:        s.handleAcademicBrowserSessionExpired,
 		OnVPNExpired:            s.handleBrowserVPNExpired,
 		Dispatch:                s.Dispatch,
@@ -59,6 +60,13 @@ func (s *State) initBrowser() {
 func (s *State) handleBrowserVPNExpired() {
 	s.ATrust.Connected = false
 	s.ATrust.HasWebProxy = false
+}
+
+func (s *State) onBrowserAcademicCookiesCaptured(cookies []campus.StoredCookie) {
+	if s == nil || s.Campus == nil || len(cookies) == 0 {
+		return
+	}
+	s.Campus.ApplySessionCookies(cookies)
 }
 
 func (s *State) handleAcademicBrowserSessionExpired() {

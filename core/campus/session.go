@@ -403,7 +403,23 @@ func (s *Session) HasCookiesForHost(host string) bool {
 	return false
 }
 
-// Cookies 实现 http.CookieJar：只返回归属当前请求站点的 Cookie。
+// pairedOfficialAcademicHost 返回与当前官方教务入口成对的另一入口主机名：
+// 校园网直连（jwzx.hrbust.edu.cn）与校外 aTrust 代理（jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn）
+// 背后是同一台教务服务器，允许在无目标主机 Cookie 时复用对方的有效 JSESSIONID；
+// 第三方自定义镜像域名绝不参与共享。
+func pairedOfficialAcademicHost(host string) string {
+	switch jarHost(host) {
+	case OfficialHost:
+		return ATrustHost
+	case ATrustHost:
+		return OfficialHost
+	default:
+		return ""
+	}
+}
+
+// Cookies 实现 http.CookieJar：优先返回当前请求站点的 Cookie；
+// 若当前为官方教务入口或官方 aTrust 代理且尚无本主机 Cookie，则复用成对官方入口的有效会话 Cookie。
 func (s *Session) Cookies(u *url.URL) []*http.Cookie {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -422,6 +438,23 @@ func (s *Session) Cookies(u *url.URL) []*http.Cookie {
 			item.Expires = time.UnixMilli(cookie.ExpiresAt)
 		}
 		out = append(out, item)
+	}
+	if len(out) == 0 {
+		if paired := pairedOfficialAcademicHost(host); paired != "" {
+			for _, cookie := range s.jar {
+				if cookie.ExpiresAt > 0 && cookie.ExpiresAt <= now {
+					continue
+				}
+				if jarHost(cookie.Host) != paired {
+					continue
+				}
+				item := &http.Cookie{Name: cookie.Name, Value: cookie.Value, Path: cookie.Path}
+				if cookie.ExpiresAt > 0 {
+					item.Expires = time.UnixMilli(cookie.ExpiresAt)
+				}
+				out = append(out, item)
+			}
+		}
 	}
 	return out
 }

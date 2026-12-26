@@ -241,6 +241,15 @@ func (s *Service) SessionCookies() []StoredCookie {
 	return s.session.Snapshot()
 }
 
+// ApplySessionCookies 将从内置浏览器捕获的有效教务会话 Cookie 合并写入共享会话文件。
+func (s *Service) ApplySessionCookies(cookies []StoredCookie) {
+	if s == nil || s.session == nil || len(cookies) == 0 {
+		return
+	}
+	s.session.ApplyCookies(cookies)
+	_ = s.session.Save()
+}
+
 // write 把改动写回共享缓存。
 func (s *Service) write(patch Patch) error {
 	if patch.Empty() || s.writer == nil {

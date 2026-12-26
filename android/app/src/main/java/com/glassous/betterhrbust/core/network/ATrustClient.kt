@@ -82,6 +82,27 @@ class ATrustClient(
             """(?:pwdDefaultEncryptSalt|pwdEncryptSalt)\s*=\s*["']([^"']+)["']"""
         )
         private val MASKED_PHONE_REGEX = Regex("""1\d{2}\*{3,5}\d{3,4}""")
+        private val VERIFY_JS_LOCATION_REGEX = Regex(
+            """\bvar\s+locationUrl\s*=\s*["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE
+        )
+
+        /**
+         * 深信服 WebProxy 在收到浏览器 User-Agent 访问泛域名入口时，会返回 HTTP 200 + JS 跳转页
+         * （`var locationUrl = "https://atrust.../controller/v1/public/verify?t=..."; location.replace(...)`），
+         * 而非 HTTP 302。仅当解析出的目标严格匹配当前门户的 `/controller/v1/public/verify` 时才允许跟进。
+         */
+        fun extractVerifyJsRedirect(
+            html: String,
+            currentUrl: HttpUrl,
+            portalBase: String = DEFAULT_PORTAL_BASE
+        ): HttpUrl? {
+            if (html.length > 32_768 || !html.contains("locationUrl", ignoreCase = true)) return null
+            val raw = VERIFY_JS_LOCATION_REGEX.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            if (raw.isEmpty()) return null
+            val resolved = currentUrl.resolve(raw) ?: return null
+            return resolved.takeIf { isATrustVerifyUrl(it, portalBase) }
+        }
 
         fun isATrustHost(host: String): Boolean {
             val h = host.trim().lowercase()
@@ -184,7 +205,9 @@ class ATrustClient(
         }
 
         private fun randomTraceId(): String {
-            val bytes = ByteArray(16)
+            // 与官方 common.js SFSDP.createTraceID(8) 对齐：16 位十六进制随机串。
+            // 严禁把网关下发的 73 位 straceid Cookie 填入 x-sdp-traceid 请求头，否则网关会直接返回 HTTP 401。
+            val bytes = ByteArray(8)
             SecureRandom().nextBytes(bytes)
             return bytes.joinToString("") { "%02x".format(it) }
         }
@@ -215,7 +238,8 @@ class ATrustClient(
         val authCodeTypeName: String = "reAuthDynamicCodeType",
         val viewUrl: String = "",
         val execution: String = "",
-        val lt: String = ""
+        val lt: String = "",
+        val isSleepAccount: String = ""
     )
 
     data class SmsResult(
@@ -483,10 +507,7 @@ class ATrustClient(
         return null
     }
 
-    private fun currentTraceId(): String =
-        casJar.cookieValue("straceid", portalHost)?.takeIf { it.isNotBlank() }
-            ?: cookieJar.cookieValue("straceid", portalHost)?.takeIf { it.isNotBlank() }
-            ?: randomTraceId()
+    private fun currentTraceId(): String = randomTraceId()
 
     private data class HttpResult(
         val code: Int,
@@ -912,7 +933,27 @@ class ATrustClient(
 
         val service = challenge.service.ifBlank { buildServiceUrl() }
         val submitUrl = "$casBase/authserver/reAuthCheck/reAuthSubmit.do"
-        fun submitOnce(skip: Boolean): Triple<Boolean, String, HttpResult?> {
+        val normalizedIsMultifactor = challenge.isMultifactor.trim().let {
+            if (it.equals("null", ignoreCase = true)) "" else it
+        }
+        fun submitOnce(skipParam: Boolean?): Triple<Boolean, String, HttpResult?> {
+            val formMap = linkedMapOf(
+                "service" to service,
+                "reAuthType" to challenge.reAuthType.ifBlank { "3" },
+                "isMultifactor" to normalizedIsMultifactor,
+                "password" to "",
+                "dynamicCode" to trimmedCode,
+                "uuid" to "",
+                "answer1" to "",
+                "answer2" to "",
+                "otpCode" to ""
+            ).apply {
+                if (challenge.execution.isNotBlank()) put("execution", challenge.execution.trim())
+                if (challenge.lt.isNotBlank()) put("lt", challenge.lt.trim())
+                if (skipParam != null) {
+                    put("skipTmpReAuth", if (skipParam) "true" else "false")
+                }
+            }
             val resp = execute(
                 method = "POST",
                 url = submitUrl,
@@ -922,21 +963,7 @@ class ATrustClient(
                     "Referer" to challenge.viewUrl.ifBlank { "$casBase/authserver/reAuthCheck/reAuthLoginView.do" },
                     "Accept" to "application/json, text/javascript, */*; q=0.01"
                 ),
-                form = linkedMapOf(
-                    "service" to service,
-                    "reAuthType" to challenge.reAuthType.ifBlank { "3" },
-                    "isMultifactor" to challenge.isMultifactor.ifBlank { "true" },
-                    "password" to "",
-                    "dynamicCode" to trimmedCode,
-                    "uuid" to "",
-                    "answer1" to "",
-                    "answer2" to "",
-                    "otpCode" to ""
-                ).apply {
-                    if (challenge.execution.isNotBlank()) put("execution", challenge.execution.trim())
-                    if (challenge.lt.isNotBlank()) put("lt", challenge.lt.trim())
-                    put("skipTmpReAuth", if (skip) "true" else "false")
-                }
+                form = formMap
             )
             if (isRedirect(resp.code)) {
                 // 部分部署校验通过后直接 302 回 CAS 登录页换取票据，而非返回 JSON。
@@ -952,14 +979,18 @@ class ATrustClient(
             }
             val resultCode = obj.stringField("code").lowercase()
             val msg = obj.stringField("msg").ifBlank { obj.stringField("message") }
-            val success = resultCode == "reauth_success" || resultCode == "success" ||
-                resultCode == "0" || resultCode == "200" || resultCode == "ok"
+            val success = resultCode == "reauth_success" || resultCode == "reauth_passed" ||
+                resultCode == "success" || resultCode == "0" || resultCode == "1" ||
+                resultCode == "200" || resultCode == "ok"
             if (success) return Triple(true, "", resp)
             return Triple(false, msg.ifBlank { "短信验证码错误或已过期" }, resp)
         }
 
-        var (ok, detail, resp) = submitOnce(skipTmpReAuth)
-        if (!ok && skipTmpReAuth) {
+        // 与官方 reAuth.js 对齐：isSleepAccount === "1" 时不发送 skipTmpReAuth 字段；
+        // 其余情况（含 isSleepAccount === "0" 或未返回该字段）先按用户选择提交，失败则降级重试。
+        val initialSkip: Boolean? = if (challenge.isSleepAccount == "1") null else skipTmpReAuth
+        var (ok, detail, resp) = submitOnce(initialSkip)
+        if (!ok && initialSkip == true) {
             // 兼容部分部署不接受 skipTmpReAuth=true 的情况：用同一验证码以 false 重试一次。
             val retry = submitOnce(false)
             if (retry.first) {
@@ -968,6 +999,16 @@ class ATrustClient(
                 resp = retry.third
             } else if (retry.second.isNotBlank()) {
                 detail = retry.second
+            }
+        }
+        if (!ok && initialSkip != null) {
+            val retryNoSkip = submitOnce(null)
+            if (retryNoSkip.first) {
+                ok = true
+                detail = retryNoSkip.second
+                resp = retryNoSkip.third
+            } else if (retryNoSkip.second.isNotBlank()) {
+                detail = retryNoSkip.second
             }
         }
         if (!ok) {
@@ -1172,15 +1213,24 @@ class ATrustClient(
 
         // onlineInfo 已确认在线，此时才将暂存的网关 Cookie 写入持久化容器
         promotePortalCookiesToPersistentJar()
+        casJar.clear()
         if (username.isNotBlank()) {
             cookieJar.setUsername(username)
         }
-        try {
+        // 结束门户暂存态，避免 ensureWebProxyToken 经 /verify 返回的 sdp_user_token 被截留到临时 casJar
+        portalStaging.set(false)
+        val hasWebProxyToken = try {
             ensureWebProxyTokenBlocking()
         } catch (e: Exception) {
             cookieJar.clearCookies()
             markDisconnected(e.message ?: "aTrust WebProxy 通票获取失败，请重新连接")
             throw e
+        }
+        if (!hasWebProxyToken) {
+            cookieJar.clearCookies()
+            val msg = "aTrust 网关未签发 WebProxy 访问通票，请重试或改用内置浏览器"
+            markDisconnected(msg)
+            throw IOException(msg)
         }
         val status = refreshLocalStatus("校园 VPN（aTrust）已连接")
         LoginOutcome.Done(status = status)
@@ -1282,6 +1332,12 @@ class ATrustClient(
                     !host.equals(webProxyHost, ignoreCase = true) &&
                     !isATrustHost(host)
                 ) {
+                    // 部分部署在签发 sdp_user_token 后会 302 指向原始校内域名（如 jwzx.hrbust.edu.cn）；
+                    // 此时 WebProxy 通票已落盘，直接视为就绪即可，无需再外跳。
+                    if (cookieJar.hasWebProxyToken(webProxyHost)) {
+                        refreshLocalStatus()
+                        return true
+                    }
                     throw IOException("代理跳转到未知域名（$host）")
                 }
                 current = resolved.toString()
@@ -1291,7 +1347,13 @@ class ATrustClient(
                     markDisconnected()
                     throw VpnExpiredException()
                 }
-                if (looksLikeATrustPortalHtml(resp.body.toString(Charsets.UTF_8))) {
+                val bodyText = resp.body.toString(Charsets.UTF_8)
+                val jsVerifyTarget = parsedCurrent?.let { extractVerifyJsRedirect(bodyText, it, portalBase) }
+                if (jsVerifyTarget != null) {
+                    current = jsVerifyTarget.toString()
+                    return@repeat
+                }
+                if (looksLikeATrustPortalHtml(bodyText)) {
                     markDisconnected()
                     throw VpnExpiredException()
                 }
@@ -1652,7 +1714,8 @@ class ATrustClient(
         val doc = Jsoup.parse(html, viewUrl)
         var service = fallbackService
         var reAuthType = ""
-        var isMultifactor = "true"
+        var isMultifactor = ""
+        var isSleepAccount = ""
         var parsedUser = username
         var authCodeType = "reAuthDynamicCodeType"
         var execution = ""
@@ -1666,8 +1729,14 @@ class ATrustClient(
                 val obj = json.parseToJsonElement(normalizedJson).jsonObject
                 obj.stringField("service").takeIf { it.isNotEmpty() }?.let { service = it }
                 obj.stringField("reAuthType").takeIf { it.isNotEmpty() }?.let { reAuthType = it }
-                obj.stringField("isMultifactor").takeIf { it.isNotEmpty() }?.let { isMultifactor = it }
-                obj.stringField("userName").takeIf { it.isNotEmpty() }?.let { parsedUser = it }
+                obj.stringField("isMultifactor")
+                    .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                    ?.let { isMultifactor = it }
+                obj.stringField("isSleepAccount")
+                    .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                    ?.let { isSleepAccount = it }
+                obj.stringField("reAuthUserId").ifEmpty { obj.stringField("userName") }
+                    .takeIf { it.isNotEmpty() }?.let { parsedUser = it }
                 obj.stringField("authCodeTypeName").takeIf { it.isNotEmpty() }?.let { authCodeType = it }
                 obj.stringField("execution").takeIf { it.isNotEmpty() }?.let { execution = it }
                 obj.stringField("lt").takeIf { it.isNotEmpty() }?.let { lt = it }
@@ -1699,7 +1768,8 @@ class ATrustClient(
             authCodeTypeName = authCodeType,
             viewUrl = viewUrl,
             execution = execution,
-            lt = lt
+            lt = lt,
+            isSleepAccount = isSleepAccount
         )
     }
 

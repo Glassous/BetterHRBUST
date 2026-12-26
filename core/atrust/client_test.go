@@ -1137,3 +1137,92 @@ func TestSubmitSMSCodeSendsExecutionAndRetriesWithoutSkipTmpReAuth(t *testing.T)
 		t.Fatalf("parseReAuthPage lost execution/lt: %+v", parsed)
 	}
 }
+
+func TestHRBUSTRealReAuthNullMultifactorAndSleepAccountAndJSVerifyRedirect(t *testing.T) {
+	// 1. 复现哈理工线上 reAuthLoginView.do：isMultifactor=null、isSleepAccount="1"，
+	//    必须发送 isMultifactor=（空串）且不发送 skipTmpReAuth。
+	reAuthHTML := `<html><script>var reAuthParams = {"reAuthType":"3","isMultifactor":null,"isSleepAccount":"1","reAuthUserId":"20240001","service":"https://atrust.hrbust.edu.cn:443/passport/v1/auth/cas?sfDomain=cas98874"};</script><input name="dynamicCode"/></html>`
+	parsed := parseReAuthPage(reAuthHTML, "https://auth.hrbust.edu.cn/authserver/reAuthCheck/reAuthLoginView.do", "fallback", "")
+	if parsed.IsMultifactor != "" {
+		t.Fatalf("expected empty IsMultifactor for null, got %q", parsed.IsMultifactor)
+	}
+	if parsed.IsSleepAccount != "1" {
+		t.Fatalf("expected IsSleepAccount=1, got %q", parsed.IsSleepAccount)
+	}
+	if parsed.Username != "20240001" {
+		t.Fatalf("expected reAuthUserId parsed as username, got %q", parsed.Username)
+	}
+
+	var portalSrv, acadSrv *httptest.Server
+	portalSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/authserver/reAuthCheck/reAuthSubmit.do":
+			_ = r.ParseForm()
+			if r.Form.Get("isMultifactor") != "" {
+				_, _ = w.Write([]byte(`{"code":"reAuth_failed","msg":"认证失败"}`))
+				return
+			}
+			if _, hasSkip := r.Form["skipTmpReAuth"]; hasSkip {
+				_, _ = w.Write([]byte(`{"code":"reAuth_failed","msg":"unexpected skipTmpReAuth"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"code":"reAuth_success","msg":"认证成功"}`))
+		case "/authserver/login":
+			http.Redirect(w, r, portalSrv.URL+"/passport/v1/auth/cas?sfDomain=cas98874&ticket=ST-999", http.StatusFound)
+		case "/passport/v1/auth/cas":
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "SID_LIVE", Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "straceid", Value: "41d841ab-6e1e-4e22-8ab2-074e1688e549_4453aa0a-ff71-4ba8-963c-92a442d61234", Path: "/"})
+			http.Redirect(w, r, portalSrv.URL+"/portal/shortcut.html?source=auth_cas", http.StatusFound)
+		case "/passport/v1/public/authConfig":
+			// 复现线上行为：x-sdp-traceid 带了 73 位 straceid Cookie 必返 401
+			tid := r.Header.Get("x-sdp-traceid")
+			if len(tid) != 16 || strings.Contains(tid, "-") {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"isLogin":1,"security":{"csrfToken":"CSRF_LIVE"}}}`))
+		case "/passport/v1/auth/authCheck":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"nextService":""}}`))
+		case "/passport/v1/user/onlineInfo":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"isOnline":true}}`))
+		case "/controller/v1/public/verify":
+			http.SetCookie(w, &http.Cookie{Name: "sdp_user_token", Value: "TOK_JS_VERIFY", Path: "/"})
+			http.Redirect(w, r, acadSrv.URL+"/academic/?sdpAppCode=CODE_JS", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer portalSrv.Close()
+
+	acadSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 复现线上 WebProxy 返回 HTTP 200 + JS var locationUrl = .../controller/v1/public/verify?t=...
+		if strings.Contains(r.Header.Get("Cookie"), "sdp_user_token=TOK_JS_VERIFY") {
+			_, _ = w.Write([]byte(`<html><body><form action="j_acegi_security_check"></form></body></html>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<html><head><script>var sfDomainParam = ""; var locationUrl = "` + portalSrv.URL + `/controller/v1/public/verify?t=JWT_1"; location.replace(locationUrl + sfDomainParam);</script></head></html>`))
+	}))
+	defer acadSrv.Close()
+
+	sess := OpenSession(t.TempDir(), nil)
+	sess.SetHosts("127.0.0.1", "127.0.0.1")
+	cli := NewClientWithConfig(sess, ClientConfig{
+		PortalOrigin: portalSrv.URL,
+		CASOrigin:    portalSrv.URL,
+		AcademicBase: acadSrv.URL + "/academic/",
+	})
+	parsed.Service = portalSrv.URL + "/passport/v1/auth/cas?sfDomain=cas98874"
+	out, err := cli.SubmitSMSCode(context.Background(), parsed, "123456", true)
+	if err != nil {
+		t.Fatalf("SubmitSMSCode end-to-end failed: %v", err)
+	}
+	if out == nil || out.Status != StatusDone {
+		t.Fatalf("expected StatusDone, got %+v", out)
+	}
+	if !sess.HasWebProxyToken() {
+		t.Fatalf("expected sdp_user_token persisted after HTTP 200 JS /verify redirect")
+	}
+}

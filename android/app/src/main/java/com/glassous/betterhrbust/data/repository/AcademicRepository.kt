@@ -284,9 +284,9 @@ class AcademicRepository(
         }
 
         try {
-            val html = client.post(
-                "manager/score/studentOwnScore.do",
-                formBody = mapOf("para" to "0"),
+            // 与桌面端对齐使用 GET，便于校外 aTrust 通票在 /verify 时透明续签，不触发 POST 续签拦截。
+            val html = client.get(
+                "manager/score/studentOwnScore.do?year=&term=&prop=&groupName=&para=0&sortColumn=",
                 preferredCharset = CharsetDecoderHelper.UTF_8
             )
             AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }

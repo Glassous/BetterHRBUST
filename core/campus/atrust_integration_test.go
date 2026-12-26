@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -244,5 +245,202 @@ func TestNilServicePortalHTTPClient(t *testing.T) {
 	var svc *Service
 	if cli := svc.PortalHTTPClient(); cli == nil {
 		t.Fatal("expected non-nil http.Client even when Service is nil")
+	}
+}
+
+func TestProxyDomainInAcademicURLDoesNotExpireVPN(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/academic/showPersonalInfo.do" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte("<p>profile</p>"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	svc := NewService(t.TempDir(), time.Now)
+	svc.ATrustSession().SetHosts(atrust.DefaultPortalHost, "127.0.0.1")
+	if err := svc.SetBaseURL(srv.URL + "/academic/"); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := svc.clientFor().Get(context.Background(), "showPersonalInfo.do?from="+atrust.DefaultAcademicHost)
+	if err != nil {
+		t.Fatalf("unexpected error for proxy domain in academic URL: %v", err)
+	}
+	if resp.HTML != "<p>profile</p>" {
+		t.Fatalf("got HTML %q, want %q", resp.HTML, "<p>profile</p>")
+	}
+	if atrust.IsPortalLoginURL(atrust.DefaultAcademicBaseURL + "showPersonalInfo.do") {
+		t.Fatal("normal academic webproxy URL must not be classified as portal login URL")
+	}
+}
+
+func TestProxyLoginKeepsCookieWithoutVisitingUntrustedLandingPage(t *testing.T) {
+	var posts atomic.Int32
+	var landingHits atomic.Int32
+	landingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		landingHits.Add(1)
+		http.Error(w, "should not visit", http.StatusInternalServerError)
+	}))
+	defer landingSrv.Close()
+
+	acadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/academic/j_acegi_security_check":
+			posts.Add(1)
+			http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "fresh", Path: "/academic"})
+			http.Redirect(w, r, landingSrv.URL+"/landing", http.StatusFound)
+		case "/academic/showPersonalInfo.do":
+			ck, _ := r.Cookie("JSESSIONID")
+			val := ""
+			if ck != nil {
+				val = ck.Name + "=" + ck.Value
+			}
+			_, _ = w.Write([]byte(val))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer acadSrv.Close()
+
+	svc := NewService(t.TempDir(), time.Now)
+	if err := svc.SetBaseURL(acadSrv.URL + "/academic/"); err != nil {
+		t.Fatal(err)
+	}
+	client := svc.clientFor()
+	if _, err := client.PostForm(context.Background(), loginFormPath, url.Values{
+		"j_username": {"test"},
+		"j_password": {"test"},
+		"j_captcha":  {"1234"},
+	}); err != nil {
+		t.Fatalf("login POST failed: %v", err)
+	}
+	resp, err := client.Get(context.Background(), "showPersonalInfo.do")
+	if err != nil {
+		t.Fatalf("showPersonalInfo.do failed: %v", err)
+	}
+	if resp.HTML != "JSESSIONID=fresh" {
+		t.Fatalf("got cookie %q, want JSESSIONID=fresh", resp.HTML)
+	}
+	if posts.Load() != 1 {
+		t.Fatalf("posts = %d, want 1", posts.Load())
+	}
+	if landingHits.Load() != 0 {
+		t.Fatalf("landingHits = %d, want 0", landingHits.Load())
+	}
+}
+
+func TestProxyLoginStillReadsLoginErrorsFromLoginJsp(t *testing.T) {
+	var loginHits atomic.Int32
+	acadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/academic/j_acegi_security_check":
+			http.Redirect(w, r, "/academic/common/security/login.jsp;jsessionid=ABC?login_error=1", http.StatusFound)
+		case "/academic/common/security/login.jsp;jsessionid=ABC":
+			loginHits.Add(1)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><body><form action="j_acegi_security_check"><input name="j_captcha"></form><div>密码错误</div></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer acadSrv.Close()
+
+	svc := NewService(t.TempDir(), time.Now)
+	if err := svc.SetBaseURL(acadSrv.URL + "/academic/"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.Login(context.Background(), LoginRequest{
+		Username: "2023000001",
+		Password: "wrong",
+		Captcha:  "1234",
+	})
+	if err == nil || !strings.Contains(err.Error(), "学号或密码错误") {
+		t.Fatalf("expected password error from login.jsp, got %v", err)
+	}
+	if loginHits.Load() != 1 {
+		t.Fatalf("loginHits = %d, want 1", loginHits.Load())
+	}
+}
+
+func TestProxyLoginDoesNotHideGatewayExpiryOrReplayCredentials(t *testing.T) {
+	type redirectCase struct {
+		code     int
+		location string
+		wantVPN  bool
+	}
+	cases := []redirectCase{
+		{http.StatusFound, atrust.DefaultPortalOrigin + "/portal/#!/login", true},
+		{http.StatusFound, atrust.DefaultCASOrigin + "/authserver/login", true},
+		{http.StatusFound, atrust.DefaultPortalOrigin + "/controller/v1/public/verify", true},
+		{http.StatusTemporaryRedirect, "/academic/index_new.jsp", false},
+		{http.StatusPermanentRedirect, "/academic/index_new.jsp", false},
+	}
+
+	var posts atomic.Int32
+	acadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		idx := int(posts.Add(1)) - 1
+		tc := cases[idx]
+		w.Header().Set("Location", tc.location)
+		w.WriteHeader(tc.code)
+	}))
+	defer acadSrv.Close()
+
+	svc := NewService(t.TempDir(), time.Now)
+	svc.ATrustSession().SetHosts(atrust.DefaultPortalHost, "127.0.0.1")
+	if err := svc.SetBaseURL(acadSrv.URL + "/academic/"); err != nil {
+		t.Fatal(err)
+	}
+
+	client := svc.clientFor()
+	for _, tc := range cases {
+		_, err := client.PostForm(context.Background(), loginFormPath, url.Values{
+			"j_username": {"test"},
+			"j_password": {"test"},
+			"j_captcha":  {"1234"},
+		})
+		if tc.wantVPN {
+			if !errors.Is(err, ErrVPNExpired) {
+				t.Fatalf("location %q: got err %v, want ErrVPNExpired", tc.location, err)
+			}
+		} else {
+			if err == nil || !strings.Contains(err.Error(), "避免重复提交") {
+				t.Fatalf("HTTP %d: got err %v, want 避免重复提交", tc.code, err)
+			}
+		}
+	}
+	if int(posts.Load()) != len(cases) {
+		t.Fatalf("posts = %d, want %d", posts.Load(), len(cases))
+	}
+}
+
+func TestSessionSharesJSessionIDBetweenOfficialAndATrustOnly(t *testing.T) {
+	sess := OpenSession(t.TempDir(), time.Now)
+	officialURL, _ := url.Parse(OfficialBaseURL + "showPersonalInfo.do")
+	atrustURL, _ := url.Parse(ATrustBaseURL + "showPersonalInfo.do")
+	mirrorURL, _ := url.Parse("https://mirror.example.edu.cn/academic/showPersonalInfo.do")
+
+	sess.SetCookies(officialURL, []*http.Cookie{
+		{Name: "JSESSIONID", Value: "campus-live-1", Path: "/academic"},
+	})
+
+	// 官方直连登录的 JSESSIONID 可在切到官方 aTrust 代理时复用
+	gotATrust := sess.Cookies(atrustURL)
+	if len(gotATrust) != 1 || gotATrust[0].Value != "campus-live-1" {
+		t.Fatalf("expected official JSESSIONID reused on aTrust host, got %+v", gotATrust)
+	}
+	// 第三方自定义镜像绝不能拿到官方 JSESSIONID
+	if gotMirror := sess.Cookies(mirrorURL); len(gotMirror) != 0 {
+		t.Fatalf("custom mirror must NOT receive official JSESSIONID, got %+v", gotMirror)
+	}
+	// 一旦 aTrust 代理产生自己的新 JSESSIONID，优先使用本主机 Cookie
+	sess.SetCookies(atrustURL, []*http.Cookie{
+		{Name: "JSESSIONID", Value: "atrust-fresh-2", Path: "/academic"},
+	})
+	gotATrust2 := sess.Cookies(atrustURL)
+	if len(gotATrust2) != 1 || gotATrust2[0].Value != "atrust-fresh-2" {
+		t.Fatalf("expected own host JSESSIONID to win, got %+v", gotATrust2)
 	}
 }

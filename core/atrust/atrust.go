@@ -23,6 +23,7 @@ import (
 	"math/big"
 	"net"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -115,34 +116,75 @@ func IsVerifyURLForHost(raw, portalHost string) bool {
 		strings.HasPrefix(strings.ToLower(u.Path), "/controller/v1/public/verify")
 }
 
+var verifyJSLocationRe = regexp.MustCompile(`(?i)\bvar\s+locationUrl\s*=\s*["']([^"']+)["']`)
+
+// ExtractVerifyJSRedirect 从深信服 WebProxy 的 HTTP 200 JS 跳转壳页中提取 /controller/v1/public/verify 地址。
+// 仅当解析结果严格命中指定门户的 /controller/v1/public/verify 时返回非空地址。
+func ExtractVerifyJSRedirect(htmlBody, currentURL, portalHost string) string {
+	if len(htmlBody) == 0 || len(htmlBody) > 32768 || !strings.Contains(strings.ToLower(htmlBody), "locationurl") {
+		return ""
+	}
+	m := verifyJSLocationRe.FindStringSubmatch(htmlBody)
+	if len(m) != 2 {
+		return ""
+	}
+	raw := strings.TrimSpace(m[1])
+	if raw == "" {
+		return ""
+	}
+	resolved, err := resolveLocation(currentURL, raw)
+	if err != nil {
+		return ""
+	}
+	if !IsVerifyURLForHost(resolved, portalHost) {
+		return ""
+	}
+	return resolved
+}
+
 // IsPortalLoginURL 判断 URL 是否落到了默认 aTrust 门户登录引导页（说明 sid 已失效）。
 func IsPortalLoginURL(raw string) bool {
 	return IsPortalLoginURLForHost(raw, DefaultPortalHost)
 }
 
-// IsPortalLoginURLForHost 判断 URL 是否落到了指定门户主机的登录引导页（说明 sid 已失效）。
+// IsPortalLoginURLForHost 判断 URL 是否落到了指定门户主机的登录引导页或统一身份认证页（说明 sid 已失效）。
 func IsPortalLoginURLForHost(raw, portalHost string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return false
 	}
+	host := stripHostPort(u.Hostname())
+	path := strings.ToLower(u.Path)
+	if strings.EqualFold(host, "auth.hrbust.edu.cn") && strings.Contains(path, "/authserver/") {
+		return true
+	}
 	target := stripHostPort(portalHost)
 	if target == "" {
 		target = DefaultPortalHost
 	}
-	if !strings.EqualFold(stripHostPort(u.Hostname()), target) {
+	if !strings.EqualFold(host, target) {
 		return false
 	}
-	return isPortalLoginPath(u)
+	return isPortalLoginPath(u) || strings.HasPrefix(path, "/passport/v1/auth/cas")
 }
 
-// LooksLikePortalShell 判断 HTML 正文是否是 aTrust 门户的 shortcut/login 加载壳页。
+// LooksLikePortalShell 判断 HTML 正文是否是 aTrust 门户的 shortcut/login 加载壳页或统一身份认证登录页。
 func LooksLikePortalShell(html string) bool {
 	if html == "" {
 		return false
 	}
 	lower := strings.ToLower(html)
-	if strings.Contains(lower, "shortcut_main.js") || strings.Contains(lower, "shortcut_api.js") {
+	// 教务原生登录页不属于 aTrust 门户壳
+	if strings.Contains(lower, "j_acegi_security_check") {
+		return false
+	}
+	if strings.Contains(lower, "shortcut_main.js") || strings.Contains(lower, "shortcut_api.js") ||
+		strings.Contains(lower, "/portal/#!/login") ||
+		strings.Contains(lower, "sdpbrowserclient") ||
+		strings.Contains(lower, "passport/v1/public/authconfig") {
+		return true
+	}
+	if strings.Contains(lower, "pwdencryptsalt") && strings.Contains(lower, "authserver") {
 		return true
 	}
 	if strings.Contains(lower, "<title>loading...</title>") &&

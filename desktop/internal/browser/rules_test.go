@@ -157,3 +157,58 @@ func TestIsManagedCookieDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeBrowserInput(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{"ehall.hrbust.edu.cn", "https://ehall.hrbust.edu.cn", false},
+		{"jwzx.hrbust.edu.cn/academic/", "http://jwzx.hrbust.edu.cn/academic/", false},
+		{"jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/", "http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/", false},
+		{"https://lib.hrbust.edu.cn/", "https://lib.hrbust.edu.cn/", false},
+		{"ftp://example.com", "", true},
+		{"not a url", "", true},
+		{"", "", true},
+	}
+	for _, tc := range cases {
+		got, err := NormalizeBrowserInput(tc.in)
+		if tc.wantErr {
+			if err == nil {
+				t.Fatalf("NormalizeBrowserInput(%q) = %q, want error", tc.in, got)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Fatalf("NormalizeBrowserInput(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+}
+
+func TestRewriteInAppAuthURLPreservesReAuthAndDynamicCode(t *testing.T) {
+	if got := RewriteInAppAuthURL("https://atrust.hrbust.edu.cn/passport/v1/public/casLogin?sfDomain=cas98874"); got == "" {
+		t.Fatal("expected casLogin to be rewritten to direct HTTPS CAS")
+	}
+	for _, keep := range []string{
+		"http://auth-hrbust-edu-cn-s.atrust.hrbust.edu.cn:1080/authserver/reAuthCheck/reAuthLoginView.do",
+		"https://auth.hrbust.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+		"https://auth.hrbust.edu.cn/authserver/dynamicCode/getDynamicCodeByReauth.do",
+	} {
+		if got := RewriteInAppAuthURL(keep); got != "" {
+			t.Fatalf("RewriteInAppAuthURL(%q) = %q, must not hijack SMS/reAuth flow", keep, got)
+		}
+	}
+}
+
+func TestShouldAutoOpenATrustProxySkipsShortcutAndLogin(t *testing.T) {
+	if ShouldAutoOpenATrustProxy("https://atrust.hrbust.edu.cn/portal/shortcut.html?source=cas&data=%7B%7D") {
+		t.Fatal("must not hijack /portal/shortcut.html before JS handshake completes")
+	}
+	if ShouldAutoOpenATrustProxy("https://atrust.hrbust.edu.cn/portal/#!/login") {
+		t.Fatal("must not auto-open proxy on login page")
+	}
+	if !ShouldAutoOpenATrustProxy("https://atrust.hrbust.edu.cn/portal/#!/service_center") {
+		t.Fatal("expected portal workspace to trigger proxy token bridge")
+	}
+}

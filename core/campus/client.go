@@ -166,19 +166,42 @@ func NewClientWithGateway(session *Session, gateway *atrust.Session, baseURL str
 			Timeout: RequestTimeout,
 			Jar:     jar,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				// 登录响应可能跳向不可用的 HTTPS。保留响应和 Cookie，随后由 Login 验证会话。
-				original := via[0]
-				if original.Method == http.MethodPost && original.URL.Path == "/academic/"+loginFormPath {
-					return http.ErrUseLastResponse
-				}
 				portalHost := gatewayPortalHost(gateway)
-				// aTrust 网关要求重新登录时立刻停下，由上层返回 ErrVPNExpired
+				// aTrust 网关要求重新登录或统一身份认证时立刻停下，由上层返回 ErrVPNExpired
 				if atrust.IsPortalLoginURLForHost(req.URL.String(), portalHost) {
 					return http.ErrUseLastResponse
 				}
 				// POST 被网关跳往 /verify 时立刻停下，避免 net/http 静默降级为 GET
 				if len(via) > 0 && via[0].Method == http.MethodPost &&
 					atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
+					return http.ErrUseLastResponse
+				}
+				// POST 遇到 307/308 时立刻停下，避免自动重放凭据或表单
+				if len(via) > 0 && via[0].Method == http.MethodPost && req.Response != nil &&
+					(req.Response.StatusCode == http.StatusTemporaryRedirect ||
+						req.Response.StatusCode == http.StatusPermanentRedirect) {
+					return http.ErrUseLastResponse
+				}
+				// aTrust 代理模式下，若教务后端返回绝对官方域名重定向（jwzx.hrbust.edu.cn），
+				// 自动改写回当前 aTrust 代理源站，避免校外直连内网域名超时失败。
+				if IsATrustBase(base.String()) && strings.EqualFold(req.URL.Hostname(), OfficialHost) {
+					lowerPath := strings.ToLower(req.URL.Path)
+					if strings.HasPrefix(lowerPath, "/academic/") || strings.HasPrefix(lowerPath, "/homepage/") {
+						req.URL.Scheme = base.Scheme
+						req.URL.Host = base.Host
+					}
+				}
+				// 跨源跳转到 /controller/v1/public/verify 续签时清除教务 Referer
+				if atrust.IsVerifyURLForHost(req.URL.String(), portalHost) {
+					req.Header.Del("Referer")
+				}
+				// 登录 POST 跳转：仅跟进同源教务 login.jsp 以读取失败原因；
+				// 其余落地页（不可用 HTTPS 或代理外门户）直接停下并保留 Cookie，由 Login 用个人资料核验。
+				original := via[0]
+				if len(via) == 1 && original.Method == http.MethodPost && original.URL.Path == "/academic/"+loginFormPath {
+					if isSameOriginLoginPage(req.URL, base) {
+						return nil
+					}
 					return http.ErrUseLastResponse
 				}
 				if len(via) >= 10 {
@@ -360,6 +383,11 @@ func (c *Client) doWithHeader(
 			atrust.IsVerifyURLForHost(response.Request.URL.String(), portalHost) {
 			return nil, ErrVPNExpired
 		}
+		if method == http.MethodPost &&
+			(response.StatusCode == http.StatusTemporaryRedirect ||
+				response.StatusCode == http.StatusPermanentRedirect) {
+			return nil, errors.New("教务要求重新提交表单，已停止以避免重复提交")
+		}
 	}
 	if response.Request != nil && response.Request.URL != nil &&
 		atrust.IsPortalLoginURLForHost(response.Request.URL.String(), portalHost) {
@@ -381,6 +409,69 @@ func (c *Client) doWithHeader(
 
 	contentType := response.Header.Get("Content-Type")
 	decodedHTML := decodeBody(raw, contentType)
+	if c.gateway != nil && response.Request != nil && response.Request.URL != nil {
+		if jsVerify := atrust.ExtractVerifyJSRedirect(decodedHTML, response.Request.URL.String(), portalHost); jsVerify != "" {
+			if method != http.MethodGet {
+				return nil, ErrVPNExpired
+			}
+			// 跟进 WebProxy 返回的 HTTP 200 JS /verify 续签页以换取最新 sdp_user_token，再重试一次 GET。
+			if verifyReq, vErr := http.NewRequestWithContext(ctx, http.MethodGet, jsVerify, nil); vErr == nil {
+				verifyReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+				verifyReq.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
+				verifyReq.Header.Set("User-Agent", userAgent)
+				if verifyResp, vDoErr := c.http.Do(verifyReq); vDoErr == nil {
+					_, _ = io.Copy(io.Discard, io.LimitReader(verifyResp.Body, MaxBodyBytes))
+					_ = verifyResp.Body.Close()
+					_ = c.gateway.Save("")
+					if verifyResp.Request != nil && verifyResp.Request.URL != nil &&
+						atrust.IsPortalLoginURLForHost(verifyResp.Request.URL.String(), portalHost) {
+						return nil, ErrVPNExpired
+					}
+					if c.gateway.HasWebProxyToken() {
+						retryReq, rErr := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+						if rErr == nil {
+							retryReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
+							retryReq.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
+							retryReq.Header.Set("User-Agent", userAgent)
+							retryReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+							retryReq.Header.Set("Cache-Control", "no-cache")
+							retryReq.Header.Set("Referer", c.base.String())
+							for name, values := range header {
+								for _, value := range values {
+									retryReq.Header.Set(name, value)
+								}
+							}
+							if retryResp, rDoErr := c.http.Do(retryReq); rDoErr == nil {
+								defer func() { _ = retryResp.Body.Close() }()
+								if retryResp.Request != nil && retryResp.Request.URL != nil &&
+									atrust.IsPortalLoginURLForHost(retryResp.Request.URL.String(), portalHost) {
+									return nil, ErrVPNExpired
+								}
+								if retryRaw, readErr := io.ReadAll(io.LimitReader(retryResp.Body, MaxBodyBytes)); readErr == nil {
+									_ = c.session.Save()
+									_ = c.gateway.Save("")
+									retryCT := retryResp.Header.Get("Content-Type")
+									retryHTML := decodeBody(retryRaw, retryCT)
+									if atrust.LooksLikePortalShell(retryHTML) ||
+										atrust.ExtractVerifyJSRedirect(retryHTML, retryResp.Request.URL.String(), portalHost) != "" {
+										return nil, ErrVPNExpired
+									}
+									return &Response{
+										Status:      retryResp.StatusCode,
+										ContentType: retryCT,
+										HTML:        retryHTML,
+										Body:        retryRaw,
+										URL:         retryResp.Request.URL.String(),
+									}, nil
+								}
+							}
+						}
+					}
+				}
+			}
+			return nil, ErrVPNExpired
+		}
+	}
 	if atrust.LooksLikePortalShell(decodedHTML) {
 		return nil, ErrVPNExpired
 	}
@@ -562,6 +653,18 @@ var loginFormPattern = regexp.MustCompile(`(?i)<form\b[^>]*\baction\s*=\s*["'][^
 
 // captchaInputPattern 匹配验证码输入框。
 var captchaInputPattern = regexp.MustCompile(`(?i)<input\b[^>]*\bname\s*=\s*["']j_captcha["']`)
+
+// isSameOriginLoginPage 判断重定向目标是否为当前教务同源下的 login.jsp（兼容 ;jsessionid=）。
+func isSameOriginLoginPage(target, base *url.URL) bool {
+	if target == nil || base == nil {
+		return false
+	}
+	if !strings.EqualFold(target.Scheme, base.Scheme) || !strings.EqualFold(target.Host, base.Host) {
+		return false
+	}
+	cleanPath := strings.ToLower(strings.Split(target.Path, ";")[0])
+	return strings.HasPrefix(cleanPath, "/academic/") && strings.HasSuffix(cleanPath, "/login.jsp")
+}
 
 // isLoginPage 判断响应是否为登录页（与 client.js 的 isLoginPage 一致）。
 func isLoginPage(source string) bool {

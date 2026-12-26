@@ -70,6 +70,12 @@ class AcademicHttpClient(
         fun normalizeBaseUrlOrNull(raw: String): String? {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) return null
+            if (trimmed.contains("://") &&
+                !trimmed.startsWith("http://", true) &&
+                !trimmed.startsWith("https://", true)
+            ) {
+                return null
+            }
             val candidate = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
                 trimmed
             } else {
@@ -134,6 +140,12 @@ class AcademicHttpClient(
                 .build()
                 .toString()
         }
+        /** 校园网直连与官方 aTrust 代理指向同一台教务后端，互为配对官方主机；第三方自定义镜像返回 null。 */
+        internal fun pairedOfficialAcademicHost(host: String): String? = when {
+            host.equals(ATrustClient.DEFAULT_WEBPROXY_HOST, ignoreCase = true) -> "jwzx.hrbust.edu.cn"
+            host.equals("jwzx.hrbust.edu.cn", ignoreCase = true) -> ATrustClient.DEFAULT_WEBPROXY_HOST
+            else -> null
+        }
     }
 
     @Volatile
@@ -162,7 +174,11 @@ class AcademicHttpClient(
         activeBaseUrl = normalizeBaseUrl(raw)
     }
 
-    fun hasActiveSession(): Boolean = cookieJar.hasSession(currentHost())
+    fun hasActiveSession(host: String = currentHost()): Boolean {
+        if (cookieJar.hasSession(host)) return true
+        val paired = pairedOfficialAcademicHost(host) ?: return false
+        return cookieJar.hasSession(paired)
+    }
 
     private data class CookieKey(val name: String, val domain: String, val path: String, val hostOnly: Boolean)
 
@@ -192,16 +208,32 @@ class AcademicHttpClient(
             if (academicCookies.isNotEmpty()) cookieJar.saveFromResponse(url, academicCookies)
         }
 
+        private fun loadAcademicCookiesWithOfficialPair(url: HttpUrl): List<Cookie> {
+            val direct = cookieJar.loadForRequest(url)
+            if (direct.any { it.name.equals("JSESSIONID", ignoreCase = true) }) return direct
+            // 校园网直连（jwzx.hrbust.edu.cn）与官方 aTrust 代理（jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn）
+            // 指向同一台教务服务器，仅在两者之间复用有效 JSESSIONID；第三方自定义镜像绝不共享。
+            val pairedHost = pairedOfficialAcademicHost(url.host) ?: return direct
+            val pairedUrl = url.newBuilder().host(pairedHost).build()
+            val paired = cookieJar.loadForRequest(pairedUrl)
+            if (paired.isEmpty()) return direct
+            if (direct.isEmpty()) return paired
+            val merged = LinkedHashMap<CookieKey, Cookie>()
+            for (c in paired) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
+            for (c in direct) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
+            return merged.values.sortedByDescending { it.path.length }
+        }
+
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val gwJar = atrustCookieJar
             val inATrust = isUsingATrust()
             if (gwJar == null || !inATrust) {
-                return cookieJar.loadForRequest(url)
+                return loadAcademicCookiesWithOfficialPair(url)
             }
             if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
                 return gwJar.loadForRequest(url)
             }
-            val academic = cookieJar.loadForRequest(url)
+            val academic = loadAcademicCookiesWithOfficialPair(url)
             val gateway = gwJar.loadForRequest(url)
             if (gateway.isEmpty()) return academic
             val merged = LinkedHashMap<CookieKey, Cookie>()
@@ -350,9 +382,10 @@ class AcademicHttpClient(
                     if (target == null) throw IOException("教务跳转地址无效")
                     // 校外登录的 302 可能指向代理之外的门户。Cookie 已由 OkHttp 接收，
                     // 只跟进教务登录页以读取失败原因，其余落地页交给 AuthRepository 用个人资料核验。
+                    val targetPathNoMatrix = target.encodedPath.substringBefore(';')
                     if (aTrustContext && current.method == "POST" &&
                         current.url.encodedPath == "/academic/j_acegi_security_check" &&
-                        !target.encodedPath.endsWith("/login.jsp", ignoreCase = true)
+                        !targetPathNoMatrix.endsWith("/login.jsp", ignoreCase = true)
                     ) return null
                     val nextUrl = resolveRedirectTarget(target, baseUrlSnapshot)
                     val nextParsed = nextUrl.toHttpUrlOrNull()
@@ -381,6 +414,22 @@ class AcademicHttpClient(
                         throw IOException("HTTP ${response.code}: ${response.message}")
                     }
                     val bytes = response.body?.bytes() ?: throw IOException("教务响应为空")
+                    // 深信服 WebProxy 在通票需要续签时可能返回 HTTP 200 + JS locationUrl=/controller/v1/public/verify
+                    if (aTrustContext && bytes.size <= 32_768) {
+                        val jsVerify = ATrustClient.extractVerifyJsRedirect(
+                            bytes.toString(Charsets.UTF_8),
+                            current.url,
+                            portalBaseUrl
+                        )
+                        if (jsVerify != null) {
+                            if (current.method == "POST") {
+                                onVpnExpired?.invoke()
+                                throw VpnExpiredException("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                            }
+                            current = current.newBuilder().url(jsVerify).get().removeHeader("Referer").build()
+                            return@repeat
+                        }
+                    }
                     return RawResponse(bytes, response.header("Content-Type"), current.url.toString())
                 }
             } finally {

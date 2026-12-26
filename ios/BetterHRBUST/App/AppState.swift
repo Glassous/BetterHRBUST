@@ -432,7 +432,11 @@ final class AppState: ObservableObject {
             }
             let infoHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
             let info = AcademicParsers.parsePersonalInfo(infoHtml)
-            if !info.studentNumber.isEmpty && info.studentNumber != username {
+            let trimmedNumber = info.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedNumber.isEmpty {
+                return "教务个人资料页缺少账号字段，请重试登录"
+            }
+            if trimmedNumber != username.trimmingCharacters(in: .whitespacesAndNewlines) {
                 await http.logout()
                 return "登录账号与学籍信息不一致"
             }
@@ -503,42 +507,140 @@ final class AppState: ObservableObject {
             return
         }
         #endif
+        if connectionMode == .atrust && !atrust.hasWebProxyToken() {
+            let msg = "校外 aTrust 未连接，请先连接 aTrust 后再同步"
+            lastError = msg
+            if manual { showSyncBanner(msg, isError: true) }
+            return
+        }
         do {
-            async let scoresHtml = http.post("manager/score/studentOwnScore.do", fields: ["para": "0"], preferred: .utf8)
-            async let examHtml = http.get("manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100", preferred: .utf8)
-            async let courseHtml = http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk)
-            async let profileHtml = http.get("showPersonalInfo.do", preferred: .utf8)
-            async let noticeHtml = http.get("calendarinfo/viewCalendarInfo.do", preferred: .utf8)
-            let context = AcademicParsers.parseStudentContext(try await courseHtml)
-            if !context.studentId.isEmpty { studentId = context.studentId }
-            if !context.year.isEmpty { year = context.year }
-            if !context.term.isEmpty { term = context.term }
-            courses = context.courses
-            let timetableHtml = try await http.get("manager/coursearrange/showTimetable.do?id=\(studentId)&yearid=\(year)&termid=\(term)&timetableType=STUDENT&sectionType=COMBINE", preferred: CharsetDecoder.gbk)
-            timetable = AcademicParsers.parseTimetable(timetableHtml)
-            scores = AcademicParsers.parseScores(try await scoresHtml).scores
-            exams = AcademicParsers.parseExams(try await examHtml)
-            profile = AcademicParsers.parsePersonalInfo(try await profileHtml)
-            realName = profile.realName
-            let calendar = AcademicParsers.parseCalendarInfo(try await noticeHtml)
-            notices = calendar.notices
-            if let week = calendar.currentWeek, week > 0 { currentWeek = week }
-            if let jump = try? await http.get("manager/studyschedule/studentSelfSchedule.jsdo", preferred: CharsetDecoder.gbk) {
-                let planHtml = (try? await http.get("manager/studyschedule/studentScheduleShowByTerm.do?z=z", preferred: CharsetDecoder.gbk)) ?? jump
-                curriculum = AcademicParsers.parseCurriculumPlan(planHtml)
+            // 1. 先核验教务会话与档案，会话失效或 VPN 过期时立即给出准确提示
+            let profileHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
+            let parsedProfile = AcademicParsers.parsePersonalInfo(profileHtml)
+            if !parsedProfile.studentNumber.isEmpty {
+                profile = parsedProfile
+                realName = parsedProfile.realName
             }
+
+            // 2. 获取学生上下文（currcourse 不可用时回退学籍页与成绩页，避免拖垮课表同步）
+            var warnings: [String] = []
+            if let courseHtml = try? await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
+               !AcademicParsers.isLoginPage(courseHtml) {
+                let context = AcademicParsers.parseStudentContext(courseHtml)
+                if !context.studentId.isEmpty { studentId = context.studentId }
+                if !context.year.isEmpty { year = context.year }
+                if !context.term.isEmpty { term = context.term }
+                if !context.courses.isEmpty { courses = context.courses }
+            }
+            if studentId.isEmpty,
+               let modifyHtml = try? await http.get("student/studentinfo/studentInfoModifyIndex.do", preferred: CharsetDecoder.gbk, sessionSensitive: false),
+               let fallbackId = modifyHtml.firstMatch(#"name=["']stuUserId["'][^>]*value=["'](\d+)["']"#)
+                   ?? modifyHtml.firstMatch(#"value=["'](\d+)["'][^>]*name=["']stuUserId["']"#) {
+                studentId = fallbackId
+            }
+
+            // 3. 成绩改用 GET（与桌面端一致），支持 aTrust /verify 透明续签
+            let scoresUrl = "manager/score/studentOwnScore.do?year=&term=&prop=&groupName=&para=0&sortColumn="
+            do {
+                let scoresHtml = try await http.get(scoresUrl, preferred: .utf8)
+                let scoreResult = AcademicParsers.parseScores(scoresHtml)
+                if !scoreResult.scores.isEmpty { scores = scoreResult.scores }
+                if year.isEmpty, let y = scoresHtml.firstMatch(#"<select[^>]*name=["']year["'][\s\S]*?<option[^>]*selected[^>]*value=["'](\d+)["']"#) {
+                    year = y
+                }
+                if term.isEmpty, let t = scoresHtml.firstMatch(#"<select[^>]*name=["']term["'][\s\S]*?<option[^>]*selected[^>]*value=["']([12])["']"#) {
+                    term = t
+                }
+            } catch let e as AcademicError {
+                if case .sessionExpired = e { throw e }
+                if case .vpnExpired = e { throw e }
+                warnings.append("成绩")
+            } catch {
+                warnings.append("成绩")
+            }
+
+            if !studentId.isEmpty && !year.isEmpty && !term.isEmpty {
+                do {
+                    let timetableHtml = try await http.get("manager/coursearrange/showTimetable.do?id=\(studentId)&yearid=\(year)&termid=\(term)&timetableType=STUDENT&sectionType=COMBINE", preferred: CharsetDecoder.gbk)
+                    timetable = AcademicParsers.parseTimetable(timetableHtml)
+                } catch let e as AcademicError {
+                    if case .sessionExpired = e { throw e }
+                    if case .vpnExpired = e { throw e }
+                    warnings.append("课表")
+                } catch {
+                    warnings.append("课表")
+                }
+            } else {
+                warnings.append("课表")
+            }
+
+            do {
+                let examHtml = try await http.get("manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100", preferred: .utf8)
+                exams = AcademicParsers.parseExams(examHtml)
+            } catch let e as AcademicError {
+                if case .sessionExpired = e { throw e }
+                if case .vpnExpired = e { throw e }
+                warnings.append("考试")
+            } catch {
+                warnings.append("考试")
+            }
+
+            do {
+                let noticeHtml = try await http.get("calendarinfo/viewCalendarInfo.do", preferred: .utf8)
+                let calendar = AcademicParsers.parseCalendarInfo(noticeHtml)
+                notices = calendar.notices
+                if let week = calendar.currentWeek, week > 0 { currentWeek = week }
+            } catch let e as AcademicError {
+                if case .sessionExpired = e { throw e }
+                if case .vpnExpired = e { throw e }
+                warnings.append("公告")
+            } catch {
+                warnings.append("公告")
+            }
+
+            if let jump = try? await http.get("manager/studyschedule/studentSelfSchedule.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
+               !AcademicParsers.isLoginPage(jump) {
+                var planPath = "manager/studyschedule/studentScheduleShowByTerm.do?z=z"
+                if let rawEncId = jump.firstMatch(#"studentId=([^&"'<>]+)"#) {
+                    let encodedId = rawEncId
+                        .replacingOccurrences(of: "%2B", with: "+")
+                        .addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"))
+                        ?? rawEncId
+                    planPath += "&studentId=\(encodedId)"
+                }
+                if let planHtml = try? await http.get(planPath, preferred: CharsetDecoder.gbk, sessionSensitive: false),
+                   !AcademicParsers.isLoginPage(planHtml) {
+                    let parsedPlan = AcademicParsers.parseCurriculumPlan(planHtml)
+                    if !parsedPlan.groups.isEmpty { curriculum = parsedPlan }
+                }
+            }
+
+            sessionExpired = false
+            showSessionBanner = false
             lastSyncAt = Date()
             lastError = ""
-            if manual { showSyncBanner("同步完成", isError: false) }
+            if manual {
+                if warnings.isEmpty {
+                    showSyncBanner("同步完成", isError: false)
+                } else {
+                    showSyncBanner("同步完成（部分项未更新：\(warnings.joined(separator: "、"))）", isError: false)
+                }
+            }
             persistCache()
             persistPreferences()
         } catch {
-            let msg = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
-            lastError = msg
-            if manual { showSyncBanner("同步失败：\(msg)", isError: true) }
             if case AcademicError.sessionExpired = error as? AcademicError ?? .message("") {
+                let msg = (connectionMode == .atrust && atrust.status.connected)
+                    ? "aTrust 已连接，但教务登录已过期，请重新登录教务（输入验证码）"
+                    : "教务会话已过期，请重新登录"
+                lastError = msg
                 sessionExpired = true
-                showSessionBanner = manual
+                showSessionBanner = true
+                if manual { showSyncBanner(msg, isError: true) }
+            } else {
+                let msg = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+                lastError = msg
+                if manual { showSyncBanner("同步失败：\(msg)", isError: true) }
             }
         }
     }

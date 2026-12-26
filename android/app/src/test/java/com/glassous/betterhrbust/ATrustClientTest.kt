@@ -178,7 +178,9 @@ class ATrustClientTest {
         portalServer.createContext("/controller/v1/public/reportEnv") { ex ->
             val body = ex.requestBody.bufferedReader().readText()
             assertEquals("CSRF_TOK_1", ex.requestHeaders.getFirst("x-csrf-token"))
-            assertEquals("TRACE_1", ex.requestHeaders.getFirst("x-sdp-traceid"))
+            val traceHeader = ex.requestHeaders.getFirst("x-sdp-traceid").orEmpty()
+            assertTrue("x-sdp-traceid 应为 16 位十六进制随机串且不得复用 straceid Cookie，实际=$traceHeader",
+                traceHeader.matches(Regex("[0-9a-f]{16}")))
             assertTrue(body.contains("ENV_TICKET_1"))
             assertTrue(body.contains("\"browser\""))
             reportEnvVerified.set(true)

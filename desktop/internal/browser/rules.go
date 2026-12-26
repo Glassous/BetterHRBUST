@@ -2,9 +2,11 @@ package browser
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 
+	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 )
 
@@ -22,6 +24,117 @@ func NormalizeExternalURL(rawURL string) (string, error) {
 		return "", fmt.Errorf("仅可打开有效的 HTTP 或 HTTPS 链接")
 	}
 	return target, nil
+}
+
+// NormalizeBrowserInput 将浏览器地址栏用户输入规范化为合法 HTTP/HTTPS URL。
+// 支持直接输入裸域名（如 ehall.hrbust.edu.cn、jwzx.hrbust.edu.cn）或带协议的完整链接。
+func NormalizeBrowserInput(raw string) (string, error) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return "", fmt.Errorf("请输入网址")
+	}
+	lower := strings.ToLower(text)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		return NormalizeExternalURL(text)
+	}
+	if strings.Contains(text, "://") {
+		return "", fmt.Errorf("仅支持 http:// 或 https:// 协议网址")
+	}
+	if strings.ContainsAny(text, " \t\r\n") {
+		return "", fmt.Errorf("请输入有效的网址（不能包含空格）")
+	}
+	hostPart := text
+	if idx := strings.IndexAny(hostPart, "/?#"); idx >= 0 {
+		hostPart = hostPart[:idx]
+	}
+	bareHost := hostPart
+	if h, _, err := net.SplitHostPort(hostPart); err == nil {
+		bareHost = h
+	}
+	bareLower := strings.ToLower(strings.Trim(bareHost, "[]"))
+	scheme := "https://"
+	if bareLower == "localhost" || bareLower == campus.OfficialHost ||
+		bareLower == campus.ATrustHost || net.ParseIP(bareLower) != nil {
+		scheme = "http://"
+	}
+	return NormalizeExternalURL(scheme + text)
+}
+
+// RewriteInAppAuthURL 仅在需要绕过 aTrust 本地登录/明文 :1080 CAS 入口时改写为直连 HTTPS CAS 登录页。
+// 不改写已进入 /reAuthCheck/ 等二次认证流程的链接，避免打断短信验证码下发与表单会话。
+func RewriteInAppAuthURL(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	lowerPath := strings.ToLower(u.Path)
+	if strings.Contains(lowerPath, "/reauthcheck/") || strings.Contains(lowerPath, "/dynamiccode/") {
+		return ""
+	}
+	return atrust.RewriteWebViewAuthURL(rawURL)
+}
+
+// IsATrustAuthURL 判断 URL 是否处于 aTrust 门户或统一身份认证（CAS）页面。
+func IsATrustAuthURL(rawURL string) bool {
+	host := URLHost(rawURL)
+	return host == atrust.DefaultPortalHost || host == "auth.hrbust.edu.cn"
+}
+
+// ShouldAutoOpenATrustProxy 判断浏览器当前页面是否已真正进入 aTrust 门户工作台
+// （排除登录页与仍在执行 JS 握手的 shortcut.html），此时可自动打开教务代理以换取 sdp_user_token。
+func ShouldAutoOpenATrustProxy(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	if !strings.EqualFold(u.Hostname(), atrust.DefaultPortalHost) {
+		return false
+	}
+	lowerPath := strings.ToLower(u.Path)
+	lowerFull := strings.ToLower(rawURL)
+	if !strings.HasPrefix(lowerPath, "/portal") {
+		return false
+	}
+	if strings.Contains(lowerPath, "shortcut.html") {
+		return false
+	}
+	if strings.Contains(lowerFull, "login") || strings.Contains(lowerFull, "common_error") {
+		return false
+	}
+	return true
+}
+
+// ShortTabTitle 生成标签栏展示用的简短中文标题。
+func ShortTabTitle(title, rawURL string) string {
+	t := strings.TrimSpace(title)
+	if t == "" {
+		host := URLHost(rawURL)
+		switch {
+		case host == "www.hrbust.edu.cn":
+			t = "哈理工官网"
+		case host == "ehall.hrbust.edu.cn":
+			t = "网上办事大厅"
+		case host == "faculty.hrbust.edu.cn":
+			t = "教师个人主页"
+		case host == "lib.hrbust.edu.cn":
+			t = "图书馆"
+		case host == "auth.hrbust.edu.cn":
+			t = "统一身份认证"
+		case host == atrust.DefaultPortalHost:
+			t = "aTrust 门户"
+		case host == campus.OfficialHost || host == campus.ATrustHost:
+			t = "教务在线"
+		case host != "":
+			t = host
+		default:
+			t = "新标签页"
+		}
+	}
+	runes := []rune(t)
+	if len(runes) > 16 {
+		return string(runes[:15]) + "…"
+	}
+	return t
 }
 
 // AcademicHostFromBase 返回当前教务配置对应的主机名（小写、无端口）。

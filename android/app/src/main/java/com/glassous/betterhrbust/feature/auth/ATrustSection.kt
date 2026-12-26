@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.feature.auth
 
 import android.annotation.SuppressLint
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
@@ -11,7 +12,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +31,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -61,10 +73,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -80,6 +97,7 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.feature.webcontainer.captureATrustCookiesFromWebViewAsync
 import com.glassous.betterhrbust.feature.webcontainer.captureATrustCookiesFromWebViewSuspend
+import com.glassous.betterhrbust.feature.webcontainer.captureAcademicSessionFromWebViewAsync
 import com.glassous.betterhrbust.feature.webcontainer.pushATrustCookiesToWebViewAsync
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
@@ -90,6 +108,7 @@ import com.glassous.glescompose.sheet.FloatingSheetSubPageHost
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -277,11 +296,11 @@ private fun CustomAcademicUrlInput(
 
 /**
  * 校外 aTrust 零信任网关连接面板：
- * 统一通过内置浏览器完成认证并自动进入教务在线同步通票（`sdp_user_token`）。
+ * 支持原生统一身份认证（CAS 账号密码 + 图形验证码 + 短信二次验证），同时保留内置浏览器兜底。
  */
 @Composable
 fun ATrustConnectionCard(
-    @Suppress("UNUSED_PARAMETER") defaultUsername: String = "",
+    defaultUsername: String = "",
     modifier: Modifier = Modifier,
     onConnected: () -> Unit = {}
 ) {
@@ -290,10 +309,78 @@ fun ATrustConnectionCard(
     val status by atrustClient.statusFlow.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
+    var casUsername by remember(defaultUsername) {
+        mutableStateOf(status.username.ifBlank { defaultUsername })
+    }
+    LaunchedEffect(status.username) {
+        if (casUsername.isBlank() && status.username.isNotBlank()) {
+            casUsername = status.username
+        }
+    }
+    var casPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    var pendingChallenge by remember { mutableStateOf<ATrustClient.LoginChallenge?>(null) }
+    var needCasCaptcha by remember { mutableStateOf(false) }
+    var casCaptchaBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var casCaptchaInput by remember { mutableStateOf("") }
+
+    var mfaChallenge by remember { mutableStateOf<ATrustClient.MfaChallenge?>(null) }
+    var smsCode by remember { mutableStateOf("") }
+    var skipTmpReAuth by remember { mutableStateOf(true) }
+    var smsCooldown by remember { mutableIntStateOf(0) }
+
     var isBusy by remember { mutableStateOf(false) }
     var statusTip by remember { mutableStateOf<String?>(null) }
     var errorTip by remember { mutableStateOf<String?>(null) }
     var showWebLogin by remember { mutableStateOf(false) }
+
+    LaunchedEffect(smsCooldown) {
+        if (smsCooldown > 0) {
+            delay(1000L)
+            smsCooldown -= 1
+        }
+    }
+
+    fun resetInteractiveFlow() {
+        pendingChallenge = null
+        needCasCaptcha = false
+        casCaptchaBytes = null
+        casCaptchaInput = ""
+        mfaChallenge = null
+        smsCode = ""
+        smsCooldown = 0
+        errorTip = null
+    }
+
+    fun handleOutcome(outcome: ATrustClient.LoginOutcome) {
+        when (outcome) {
+            is ATrustClient.LoginOutcome.Done -> {
+                casPassword = ""
+                resetInteractiveFlow()
+                app.httpClient.setBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
+                statusTip = outcome.message
+                onConnected()
+            }
+            is ATrustClient.LoginOutcome.NeedCaptcha -> {
+                pendingChallenge = outcome.challenge
+                needCasCaptcha = true
+                casCaptchaBytes = outcome.captchaBytes.takeIf { it.isNotEmpty() }
+                casCaptchaInput = ""
+                errorTip = outcome.message
+            }
+            is ATrustClient.LoginOutcome.NeedMfa -> {
+                mfaChallenge = outcome.challenge
+                smsCode = ""
+                errorTip = null
+                statusTip = outcome.message
+            }
+            is ATrustClient.LoginOutcome.FallbackBrowser -> {
+                errorTip = outcome.reason
+                showWebLogin = true
+            }
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -383,6 +470,7 @@ fun ATrustConnectionCard(
                                 coroutineScope.launch {
                                     try {
                                         atrustClient.logout()
+                                        resetInteractiveFlow()
                                         statusTip = "已断开校外 aTrust"
                                     } finally {
                                         isBusy = false
@@ -410,7 +498,7 @@ fun ATrustConnectionCard(
                 )
             } else {
                 Text(
-                    text = "通过内置浏览器完成统一身份认证，登录成功后自动进入教务在线并同步访问通票。",
+                    text = "使用学校统一身份认证（CAS）建立校外 WebProxy 通道，认证密码仅单次提交不保存。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -435,19 +523,283 @@ fun ATrustConnectionCard(
                     )
                 }
 
-                Button(
-                    onClick = { showWebLogin = true },
-                    enabled = !isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = AppShapes.Pill
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                val currentMfa = mfaChallenge
+                if (currentMfa != null) {
+                    val phoneLabel = currentMfa.maskedPhone.ifBlank { "已绑定手机号" }
+                    Text(
+                        text = "短信二次认证（$phoneLabel）",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("连接 aTrust（内置浏览器）")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = smsCode,
+                            onValueChange = { if (it.length <= 8) smsCode = it },
+                            label = { Text("短信验证码") },
+                            singleLine = true,
+                            enabled = !isBusy,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .registerInputField(),
+                            shape = AppTextFieldShape
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (isBusy || smsCooldown > 0) return@OutlinedButton
+                                isBusy = true
+                                errorTip = null
+                                coroutineScope.launch {
+                                    try {
+                                        val res = atrustClient.sendSmsCode(currentMfa)
+                                        if (res.mobile.isNotBlank()) {
+                                            mfaChallenge = currentMfa.copy(maskedPhone = res.mobile)
+                                        }
+                                        smsCooldown = res.cooldownSeconds.coerceIn(30, 180)
+                                        statusTip = res.message
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        errorTip = e.message ?: "发送短信验证码失败"
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !isBusy && smsCooldown == 0,
+                            shape = AppShapes.Pill
+                        ) {
+                            Text(if (smsCooldown > 0) "${smsCooldown}s" else "发送短信")
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = skipTmpReAuth,
+                            onCheckedChange = { skipTmpReAuth = it },
+                            enabled = !isBusy
+                        )
+                        Text(
+                            text = "短期内免重复短信验证",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (isBusy) return@Button
+                                if (smsCode.isBlank()) {
+                                    errorTip = "请输入短信验证码"
+                                    return@Button
+                                }
+                                isBusy = true
+                                errorTip = null
+                                coroutineScope.launch {
+                                    try {
+                                        val outcome = atrustClient.submitSmsCode(
+                                            challenge = currentMfa,
+                                            code = smsCode.trim(),
+                                            skipTmpReAuth = skipTmpReAuth
+                                        )
+                                        handleOutcome(outcome)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        errorTip = e.message ?: "短信验证失败"
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !isBusy && smsCode.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            shape = AppShapes.Pill
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text("完成验证")
+                        }
+                        TextButton(
+                            onClick = { resetInteractiveFlow() },
+                            enabled = !isBusy
+                        ) {
+                            Text("返回")
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = casUsername,
+                        onValueChange = { casUsername = it },
+                        label = { Text("统一身份认证学工号") },
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                        singleLine = true,
+                        enabled = !isBusy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .registerInputField(),
+                        shape = AppTextFieldShape
+                    )
+                    OutlinedTextField(
+                        value = casPassword,
+                        onValueChange = { casPassword = it },
+                        label = { Text("统一身份认证密码") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = null
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        enabled = !isBusy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .registerInputField(),
+                        shape = AppTextFieldShape
+                    )
+
+                    if (pendingChallenge != null && (needCasCaptcha || casCaptchaBytes != null)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = casCaptchaInput,
+                                onValueChange = { casCaptchaInput = it },
+                                label = { Text("认证验证码") },
+                                singleLine = true,
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .registerInputField(),
+                                shape = AppTextFieldShape
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .height(52.dp)
+                                    .clip(AppShapes.InnerCard)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable {
+                                        if (isBusy) return@clickable
+                                        coroutineScope.launch {
+                                            runCatching { atrustClient.fetchCaptcha() }
+                                                .onSuccess { casCaptchaBytes = it }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val bmp = remember(casCaptchaBytes) {
+                                    casCaptchaBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                                }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "统一身份认证验证码",
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = "刷新验证码")
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (isBusy) return@Button
+                                if (casUsername.isBlank() || casPassword.isEmpty()) {
+                                    errorTip = "请输入统一身份认证学工号和密码"
+                                    return@Button
+                                }
+                                isBusy = true
+                                errorTip = null
+                                statusTip = null
+                                coroutineScope.launch {
+                                    try {
+                                        val outcome = atrustClient.submitPassword(
+                                            username = casUsername.trim(),
+                                            password = casPassword,
+                                            captcha = casCaptchaInput.trim(),
+                                            challenge = pendingChallenge
+                                        )
+                                        handleOutcome(outcome)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: ATrustClient.LoginFailedException) {
+                                        if (e.challenge != null) {
+                                            pendingChallenge = e.challenge
+                                        }
+                                        errorTip = e.message ?: "统一身份认证登录失败"
+                                    } catch (e: Exception) {
+                                        errorTip = e.message ?: "连接 aTrust 失败"
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f),
+                            shape = AppShapes.Pill
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text("连接 aTrust")
+                        }
+                        OutlinedButton(
+                            onClick = { showWebLogin = true },
+                            enabled = !isBusy,
+                            shape = AppShapes.Pill
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("浏览器")
+                        }
+                    }
                 }
             }
         }
@@ -458,7 +810,8 @@ fun ATrustConnectionCard(
             onDismiss = { showWebLogin = false },
             onConnected = {
                 showWebLogin = false
-                errorTip = null
+                casPassword = ""
+                resetInteractiveFlow()
                 statusTip = "已通过内置浏览器连接 aTrust"
                 onConnected()
             }
@@ -501,13 +854,16 @@ fun ATrustWebLoginDialog(
         coroutineScope.launch {
             try {
                 captureATrustCookiesFromWebViewSuspend(expectedDisconnectEpoch = startDisconnectEpoch)
+                captureAcademicSessionFromWebViewAsync()
                 val checked = app.atrustClient.checkOnline()
                 if (checked.connected) {
+                    app.httpClient.setBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
                     onConnected()
                 } else {
                     val currentUrl = webViewRef?.url.orEmpty()
                     val onPortalWorkbench = currentUrl.contains("/portal/", ignoreCase = true) &&
-                        !currentUrl.contains("login", ignoreCase = true)
+                        !currentUrl.contains("login", ignoreCase = true) &&
+                        !currentUrl.contains("shortcut.html", ignoreCase = true)
                     if (!auto && onPortalWorkbench && !autoOpenedProxy) {
                         autoOpenedProxy = true
                         syncHint = "正在自动进入教务在线获取访问通票…"
@@ -672,7 +1028,11 @@ fun ATrustWebLoginDialog(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 progress = 100
-                                if (!url.isNullOrEmpty() && url.contains("auth.hrbust.edu.cn/authserver/", ignoreCase = true)) {
+                                if (!url.isNullOrEmpty() &&
+                                    url.contains("auth.hrbust.edu.cn/authserver/login", ignoreCase = true) &&
+                                    !url.contains("/reAuthCheck/", ignoreCase = true) &&
+                                    !url.contains("/dynamicCode/", ignoreCase = true)
+                                ) {
                                     view?.evaluateJavascript(CAS_AUTOFILL_JS, null)
                                 }
                                 if (!app.httpClient.isUsingATrust() ||
@@ -681,9 +1041,14 @@ fun ATrustWebLoginDialog(
                                     return
                                 }
                                 if (url != null && ATrustClient.isATrustBaseUrl(url)) {
+                                    // shortcut.html 是 aTrust 执行 reportEnv / authCheck 握手的过渡页，绝不能提前打断跳转
                                     val isPortalDone = url.contains("/portal/", ignoreCase = true) &&
-                                        !url.contains("login", ignoreCase = true)
+                                        !url.contains("login", ignoreCase = true) &&
+                                        !url.contains("shortcut.html", ignoreCase = true)
                                     val isProxy = url.toHttpUrlOrNull()?.host?.equals(proxyHost, ignoreCase = true) == true
+                                    if (isProxy && !url.contains("login.jsp", ignoreCase = true)) {
+                                        captureAcademicSessionFromWebViewAsync(url)
+                                    }
                                     captureATrustCookiesFromWebViewAsync(
                                         expectedDisconnectEpoch = startDisconnectEpoch
                                     ) { captured ->
@@ -691,8 +1056,9 @@ fun ATrustWebLoginDialog(
                                         if (isProxy && app.atrustCookieJar.hasWebProxyToken(proxyHost)) {
                                             trySyncAndVerify(auto = true)
                                         } else if (isPortalDone && !autoOpenedProxy) {
-                                            val hasOnlineCookie = app.atrustCookieJar.cookieValue("online", app.atrustClient.portalOrigin().toHttpUrlOrNull()?.host) != null
-                                            if (hasOnlineCookie || url.contains("redirectid=", ignoreCase = true)) {
+                                            val portalHost = app.atrustClient.portalOrigin().toHttpUrlOrNull()?.host
+                                            val hasOnlineCookie = app.atrustCookieJar.cookieValue("online", portalHost) != null
+                                            if (hasOnlineCookie || app.atrustCookieJar.hasPortalSession()) {
                                                 autoOpenedProxy = true
                                                 syncHint = "正在自动进入教务在线获取访问通票…"
                                                 view?.loadUrl(app.atrustClient.academicBaseUrl())
@@ -740,20 +1106,19 @@ private const val CAS_AUTOFILL_JS = """(function(){
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  var root = document.querySelector('#pwdFromId, #casLoginForm');
+  if (!root) return;
   var userSel = '#username, input[name="username"], input[name="userName"]';
   var passSel = '#password, input[type="password"]';
-  var phoneSel = '#phone, #mobile, input[name="phone"], input[name="mobile"], input[type="tel"]';
   function fill(){
     var d = load();
-    setVal(document.querySelector(userSel), d.u);
-    setVal(document.querySelector(passSel), d.p);
-    setVal(document.querySelector(phoneSel), d.m);
+    setVal(root.querySelector(userSel), d.u);
+    setVal(root.querySelector(passSel), d.p);
   }
   function capture(){
-    var u = document.querySelector(userSel);
-    var p = document.querySelector(passSel);
-    var m = document.querySelector(phoneSel);
-    save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '', m: m && m.value ? m.value.trim() : '' });
+    var u = root.querySelector(userSel);
+    var p = root.querySelector(passSel);
+    save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '' });
   }
   fill();
   setTimeout(fill, 400);

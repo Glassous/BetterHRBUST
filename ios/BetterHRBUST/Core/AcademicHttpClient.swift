@@ -1,32 +1,76 @@
 import Foundation
 
+/// 禁用 URLSession 自动重定向，让客户端逐跳保存 Set-Cookie 并执行同源与网关校验。
+final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 final class CookieBox {
     private(set) var cookies: [HTTPCookie] = []
     private let lock = NSLock()
 
-    func store(from response: HTTPURLResponse, url: URL) {
+    func store(from response: HTTPURLResponse, url: URL, filter: ((HTTPCookie) -> Bool)? = nil) {
         let header = response.allHeaderFields.reduce(into: [String: String]()) { result, pair in
             if let key = pair.key as? String, let value = pair.value as? String {
                 result[key] = value
             }
         }
         let parsed = HTTPCookie.cookies(withResponseHeaderFields: header, for: url)
+        let now = Date()
         lock.lock()
         for cookie in parsed {
-            cookies.removeAll { $0.name == cookie.name && $0.domain == cookie.domain && $0.path == cookie.path }
-            cookies.append(cookie)
+            if let filter, !filter(cookie) { continue }
+            let isExpired = (cookie.expiresDate.map { $0 <= now } ?? false) || cookie.value.isEmpty
+            cookies.removeAll {
+                $0.name == cookie.name &&
+                    $0.domain.caseInsensitiveCompare(cookie.domain) == .orderedSame &&
+                    $0.path == cookie.path
+            }
+            if !isExpired {
+                cookies.append(cookie)
+            }
         }
         lock.unlock()
     }
 
-    func header(for url: URL) -> String {
+    func matchingCookies(for url: URL) -> [HTTPCookie] {
         lock.lock()
         defer { lock.unlock() }
-        let host = url.host ?? ""
-        let matched = cookies.filter { cookie in
-            host == cookie.domain || host.hasSuffix(cookie.domain.hasPrefix(".") ? cookie.domain : ".\(cookie.domain)") || cookie.domain.contains(host)
-        }
-        return matched.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        let now = Date()
+        let host = (url.host ?? "").lowercased()
+        let isHttps = url.scheme?.lowercased() == "https"
+        let reqPath = url.path.isEmpty ? "/" : url.path
+        return cookies.filter { cookie in
+            if let expires = cookie.expiresDate, expires <= now { return false }
+            if cookie.isSecure && !isHttps { return false }
+            let rawDomain = cookie.domain.lowercased()
+            let domainMatches: Bool
+            if rawDomain.hasPrefix(".") {
+                let base = String(rawDomain.dropFirst())
+                domainMatches = host == base || host.hasSuffix(rawDomain)
+            } else {
+                domainMatches = host == rawDomain
+            }
+            guard domainMatches else { return false }
+            let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
+            if reqPath == cookiePath { return true }
+            guard reqPath.hasPrefix(cookiePath) else { return false }
+            if cookiePath.hasSuffix("/") { return true }
+            let nextIdx = reqPath.index(reqPath.startIndex, offsetBy: cookiePath.count)
+            return nextIdx < reqPath.endIndex && reqPath[nextIdx] == "/"
+        }.sorted { $0.path.count > $1.path.count }
+    }
+
+    func header(for url: URL) -> String {
+        matchingCookies(for: url).map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 
     func clear(except names: Set<String> = []) {
@@ -72,6 +116,7 @@ final class AcademicHttpClient {
     var onSessionExpired: (() -> Void)?
     var onVpnExpired: (() -> Void)?
 
+    private let redirectDelegate = NoRedirectSessionDelegate()
     private let session: URLSession
 
     init(baseUrl: String = officialBase) {
@@ -81,7 +126,11 @@ final class AcademicHttpClient {
         config.httpCookieAcceptPolicy = .never
         config.timeoutIntervalForRequest = 12
         config.waitsForConnectivity = false
-        self.session = URLSession(configuration: config)
+        self.session = URLSession(configuration: config, delegate: redirectDelegate, delegateQueue: nil)
+    }
+
+    deinit {
+        session.invalidateAndCancel()
     }
 
     var isUsingATrust: Bool { AcademicHttpClient.isATrustBase(baseUrl) }
@@ -136,8 +185,10 @@ final class AcademicHttpClient {
     }
 
     func downloadCaptcha() async throws -> Data {
-        let url = resolve("getCaptcha.do?_t=\(Int(Date().timeIntervalSince1970 * 1000))")!
-        let (data, response) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: resolve("common/security/login.jsp")?.absoluteString, sessionSensitive: false, preferred: .utf8)
+        let baseSnapshot = baseUrl
+        let url = try resolveRequestUrl("getCaptcha.do?_t=\(Int(Date().timeIntervalSince1970 * 1000))", baseSnapshot: baseSnapshot)
+        let referer = try? resolveRequestUrl("common/security/login.jsp", baseSnapshot: baseSnapshot).absoluteString
+        let (data, response) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: referer, sessionSensitive: false, preferred: .utf8, baseSnapshot: baseSnapshot)
         let type = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         if !type.contains("image") && data.count < 20 {
             throw AcademicError.message("验证码图片无效，请重新获取")
@@ -147,8 +198,10 @@ final class AcademicHttpClient {
 
     func checkCaptcha(_ code: String) async -> Bool {
         do {
-            let url = resolve("checkCaptcha.do?captchaCode=\(code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? code)")!
-            let (data, _) = try await request(url: url, method: "POST", body: Data(), contentType: "application/x-www-form-urlencoded", referer: nil, sessionSensitive: false, preferred: .utf8)
+            let baseSnapshot = baseUrl
+            let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? code
+            let url = try resolveRequestUrl("checkCaptcha.do?captchaCode=\(encoded)", baseSnapshot: baseSnapshot)
+            let (data, _) = try await request(url: url, method: "POST", body: Data(), contentType: "application/x-www-form-urlencoded", referer: nil, sessionSensitive: false, preferred: .utf8, baseSnapshot: baseSnapshot)
             let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
             return text != "false"
         } catch {
@@ -157,34 +210,40 @@ final class AcademicHttpClient {
     }
 
     func login(username: String, password: String, captcha: String) async throws -> String {
+        let baseSnapshot = baseUrl
         let body = form(["j_username": username, "j_password": password, "j_captcha": captcha], gbk: false)
-        let url = resolve("j_acegi_security_check")!
-        let (data, _) = try await request(url: url, method: "POST", body: body, contentType: "application/x-www-form-urlencoded", referer: resolve("common/security/login.jsp")?.absoluteString, sessionSensitive: false, preferred: CharsetDecoder.gbk)
+        let url = try resolveRequestUrl("j_acegi_security_check", baseSnapshot: baseSnapshot)
+        let referer = try? resolveRequestUrl("common/security/login.jsp", baseSnapshot: baseSnapshot).absoluteString
+        let (data, _) = try await request(url: url, method: "POST", body: body, contentType: "application/x-www-form-urlencoded", referer: referer, sessionSensitive: false, preferred: CharsetDecoder.gbk, baseSnapshot: baseSnapshot)
         return CharsetDecoder.decode(data, contentType: nil, preferred: CharsetDecoder.gbk)
     }
 
     func logout() async {
-        if let url = resolve("logout_security_check") {
-            _ = try? await request(url: url, method: "GET", body: nil, contentType: nil, referer: nil, sessionSensitive: false, preferred: .utf8)
+        let baseSnapshot = baseUrl
+        if let url = try? resolveRequestUrl("logout_security_check", baseSnapshot: baseSnapshot) {
+            _ = try? await request(url: url, method: "GET", body: nil, contentType: nil, referer: nil, sessionSensitive: false, preferred: .utf8, baseSnapshot: baseSnapshot)
         }
         sessionCookies.clear()
     }
 
     func get(_ path: String, preferred: String.Encoding, sessionSensitive: Bool = true) async throws -> String {
-        guard let url = resolve(path) else { throw AcademicError.message("无效地址") }
-        let (data, response) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: baseUrl, sessionSensitive: sessionSensitive, preferred: preferred)
+        let baseSnapshot = baseUrl
+        let url = try resolveRequestUrl(path, baseSnapshot: baseSnapshot)
+        let (data, response) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: baseSnapshot, sessionSensitive: sessionSensitive, preferred: preferred, baseSnapshot: baseSnapshot)
         return CharsetDecoder.decode(data, contentType: response.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
     }
 
     func post(_ path: String, fields: [String: String], preferred: String.Encoding, gbk: Bool = false, sessionSensitive: Bool = true) async throws -> String {
-        guard let url = resolve(path) else { throw AcademicError.message("无效地址") }
-        let (data, response) = try await request(url: url, method: "POST", body: form(fields, gbk: gbk), contentType: "application/x-www-form-urlencoded", referer: baseUrl, sessionSensitive: sessionSensitive, preferred: preferred)
+        let baseSnapshot = baseUrl
+        let url = try resolveRequestUrl(path, baseSnapshot: baseSnapshot)
+        let (data, response) = try await request(url: url, method: "POST", body: form(fields, gbk: gbk), contentType: "application/x-www-form-urlencoded", referer: baseSnapshot, sessionSensitive: sessionSensitive, preferred: preferred, baseSnapshot: baseSnapshot)
         return CharsetDecoder.decode(data, contentType: response.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
     }
 
     func getBytes(_ path: String) async throws -> Data {
-        guard let url = resolve(path) else { throw AcademicError.message("无效地址") }
-        let (data, _) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: baseUrl, sessionSensitive: true, preferred: .utf8)
+        let baseSnapshot = baseUrl
+        let url = try resolveRequestUrl(path, baseSnapshot: baseSnapshot)
+        let (data, _) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: baseSnapshot, sessionSensitive: true, preferred: .utf8, baseSnapshot: baseSnapshot)
         return data
     }
 
@@ -201,46 +260,281 @@ final class AcademicHttpClient {
         return Data(encoded.utf8)
     }
 
-    private func request(url: URL, method: String, body: Data?, contentType: String?, referer: String?, sessionSensitive: Bool, preferred: String.Encoding) async throws -> (Data, HTTPURLResponse) {
+    private func isAuthEndpoint(_ url: URL) -> Bool {
+        let raw = url.absoluteString.lowercased()
+        return raw.contains("login") || raw.contains("logout") || raw.contains("getcaptcha") || raw.contains("j_acegi_security_check")
+    }
+
+    private func isAllowedPath(_ path: String, base: URL) -> Bool {
+        let basePath = base.path.isEmpty ? "/academic/" : (base.path.hasSuffix("/") ? base.path : base.path + "/")
+        return path.hasPrefix(basePath) || path.hasPrefix(AcademicHttpClient.portalPrefix)
+    }
+
+    private func rewriteOrigin(_ url: URL, to base: URL) -> URL? {
+        guard var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        comps.scheme = base.scheme
+        comps.host = base.host
+        comps.port = base.port
+        return comps.url
+    }
+
+    private func resolveRequestUrl(_ path: String, baseSnapshot: String) throws -> URL {
+        guard let base = URL(string: baseSnapshot) else {
+            throw AcademicError.message("教务地址无效")
+        }
+        let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
+        let resolved: URL
+        if path.hasPrefix("http://") || path.hasPrefix("https://") {
+            guard let parsed = URL(string: path) else { throw AcademicError.message("教务地址无效") }
+            if aTrustContext,
+               parsed.host?.lowercased() == "jwzx.hrbust.edu.cn",
+               isAllowedPath(parsed.path, base: base),
+               let rewritten = rewriteOrigin(parsed, to: base) {
+                resolved = rewritten
+            } else {
+                resolved = parsed
+            }
+        } else if path.hasPrefix("/homepage/") || path.hasPrefix("homepage/") {
+            let origin = URL(string: "\(base.scheme ?? "http")://\(base.host ?? "jwzx.hrbust.edu.cn")\(base.port.map { ":\($0)" } ?? "")/")
+            let cleaned = path.hasPrefix("/") ? path : "/\(path)"
+            guard let portalUrl = URL(string: cleaned, relativeTo: origin)?.absoluteURL else {
+                throw AcademicError.message("门户地址无效")
+            }
+            resolved = portalUrl
+        } else {
+            let trimmed = path.hasPrefix("/academic/") ? String(path.dropFirst("/academic/".count)) : path
+            guard let academicUrl = URL(string: trimmed, relativeTo: base)?.absoluteURL else {
+                throw AcademicError.message("教务地址无效")
+            }
+            resolved = academicUrl
+        }
+        guard resolved.host?.lowercased() == base.host?.lowercased(),
+              resolved.user == nil,
+              resolved.password == nil,
+              isAllowedPath(resolved.path, base: base),
+              let normalized = rewriteOrigin(resolved, to: base) else {
+            throw AcademicError.message("拒绝请求非同源教务地址")
+        }
+        return normalized
+    }
+
+    private func resolveRedirectTarget(_ target: URL, baseSnapshot: String) throws -> URL {
+        guard let base = URL(string: baseSnapshot) else {
+            throw AcademicError.message("教务地址无效")
+        }
+        let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
+        if aTrustContext && ATrustClient.isATrustLoginRedirect(target) {
+            onVpnExpired?()
+            throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        }
+        if aTrustContext && ATrustClient.isATrustVerifyUrl(target) {
+            return target
+        }
+        if aTrustContext,
+           target.host?.lowercased() == base.host?.lowercased(),
+           let items = URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems,
+           items.contains(where: { $0.name == "sdpAppCode" }),
+           let normalized = rewriteOrigin(target, to: base) {
+            return normalized
+        }
+        return try resolveRequestUrl(target.absoluteString, baseSnapshot: baseSnapshot)
+    }
+
+    private func isHomepagePath(_ path: String) -> Bool {
+        let lower = path.lowercased()
+        return lower == "/homepage" || lower.hasPrefix(AcademicHttpClient.portalPrefix)
+    }
+
+    private func storeCookies(from response: HTTPURLResponse, url: URL, aTrustContext: Bool) {
+        guard let gwJar = atrustCookies, aTrustContext else {
+            sessionCookies.store(from: response, url: url) { cookie in
+                !(cookie.name.caseInsensitiveCompare("JSESSIONID") == .orderedSame &&
+                    self.isHomepagePath(cookie.path))
+            }
+            return
+        }
+        if ATrustClient.isATrustPortalUrl(url) {
+            gwJar.store(from: response, url: url) { $0.name.lowercased() != "jsessionid" }
+            return
+        }
+        gwJar.store(from: response, url: url) { ATrustClient.isGatewayCookieName($0.name) }
+        sessionCookies.store(from: response, url: url) { cookie in
+            if ATrustClient.isGatewayCookieName(cookie.name) { return false }
+            if cookie.name.caseInsensitiveCompare("JSESSIONID") == .orderedSame &&
+                self.isHomepagePath(cookie.path) {
+                return false
+            }
+            return true
+        }
+    }
+
+    private func academicCookiesWithOfficialPair(for url: URL) -> [HTTPCookie] {
+        let direct = sessionCookies.matchingCookies(for: url)
+        if direct.contains(where: { $0.name.caseInsensitiveCompare("JSESSIONID") == .orderedSame }) {
+            return direct
+        }
+        // 校园网直连与官方 aTrust 代理指向同一台教务服务器，仅在两者之间复用有效 JSESSIONID；
+        // 第三方自定义镜像绝不共享。
+        let host = (url.host ?? "").lowercased()
+        let pairedHost: String?
+        if host == "jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn" {
+            pairedHost = "jwzx.hrbust.edu.cn"
+        } else if host == "jwzx.hrbust.edu.cn" {
+            pairedHost = "jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn"
+        } else {
+            pairedHost = nil
+        }
+        guard let pairedHost,
+              var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return direct
+        }
+        comps.host = pairedHost
+        guard let pairedUrl = comps.url else { return direct }
+        let paired = sessionCookies.matchingCookies(for: pairedUrl)
+        if paired.isEmpty { return direct }
+        if direct.isEmpty { return paired }
+        var merged = paired
+        for c in direct {
+            merged.removeAll { $0.name == c.name && $0.path == c.path }
+            merged.append(c)
+        }
+        return merged.sorted { $0.path.count > $1.path.count }
+    }
+
+    private func cookieHeader(for url: URL, aTrustContext: Bool) -> String {
+        guard let gwJar = atrustCookies, aTrustContext else {
+            return academicCookiesWithOfficialPair(for: url).map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        }
+        if ATrustClient.isATrustPortalUrl(url) {
+            return gwJar.header(for: url)
+        }
+        let gw = gwJar.matchingCookies(for: url)
+        let acad = academicCookiesWithOfficialPair(for: url)
+        if gw.isEmpty {
+            return acad.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        }
+        var merged: [HTTPCookie] = []
+        var indexByKey: [String: Int] = [:]
+        for cookie in gw + acad {
+            let key = "\(cookie.name)|\(cookie.domain.lowercased())|\(cookie.path)"
+            if let existing = indexByKey[key] {
+                merged[existing] = cookie
+            } else {
+                indexByKey[key] = merged.count
+                merged.append(cookie)
+            }
+        }
+        merged.sort { $0.path.count > $1.path.count }
+        return merged.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    private func request(
+        url: URL,
+        method: String,
+        body: Data?,
+        contentType: String?,
+        referer: String?,
+        sessionSensitive: Bool,
+        preferred: String.Encoding,
+        baseSnapshot: String
+    ) async throws -> (Data, HTTPURLResponse) {
+        let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
         var current = url
         var currentMethod = method
         var currentBody = body
+        var currentContentType = contentType
+        var currentReferer = referer
         for _ in 0..<10 {
             var req = URLRequest(url: current)
             req.httpMethod = currentMethod
             req.httpBody = currentBody
             req.setValue(AcademicHttpClient.userAgent, forHTTPHeaderField: "User-Agent")
-            if let contentType { req.setValue(contentType, forHTTPHeaderField: "Content-Type") }
-            if let referer { req.setValue(referer, forHTTPHeaderField: "Referer") }
-            var cookie = sessionCookies.header(for: current)
-            if let extra = atrustCookies?.header(for: current), !extra.isEmpty {
-                cookie = cookie.isEmpty ? extra : "\(cookie); \(extra)"
+            req.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            if let currentContentType { req.setValue(currentContentType, forHTTPHeaderField: "Content-Type") }
+            if !ATrustClient.isATrustPortalUrl(current), let currentReferer {
+                req.setValue(currentReferer, forHTTPHeaderField: "Referer")
             }
+            let cookie = cookieHeader(for: current, aTrustContext: aTrustContext)
             if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else { throw AcademicError.message("无效响应") }
-            sessionCookies.store(from: http, url: current)
-            atrustCookies?.store(from: http, url: current)
-            if (300...399).contains(http.statusCode), let location = http.value(forHTTPHeaderField: "Location"), let next = URL(string: location, relativeTo: current)?.absoluteURL {
-                if isUsingATrust && (next.absoluteString.contains("authserver/login") || next.host == "atrust.hrbust.edu.cn" && next.path.contains("login")) {
+            storeCookies(from: http, url: current, aTrustContext: aTrustContext)
+            if [301, 302, 303, 307, 308].contains(http.statusCode) {
+                let location = http.value(forHTTPHeaderField: "Location")
+                let target = location.flatMap { URL(string: $0, relativeTo: current)?.absoluteURL }
+                if aTrustContext, let target {
+                    if ATrustClient.isATrustLoginRedirect(target) {
+                        onVpnExpired?()
+                        throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+                    }
+                    if currentMethod == "POST" && ATrustClient.isATrustVerifyUrl(target) {
+                        onVpnExpired?()
+                        throw AcademicError.vpnExpired("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                    }
+                }
+                if currentMethod == "POST" && (http.statusCode == 307 || http.statusCode == 308) {
+                    throw AcademicError.message("教务要求重新提交表单，已停止以避免重复提交")
+                }
+                if currentMethod == "POST" && current.path.hasPrefix("/academic/eva/") {
+                    return (Data(), http)
+                }
+                guard location != nil else { throw AcademicError.message("教务跳转缺少目标地址") }
+                guard let target else { throw AcademicError.message("教务跳转地址无效") }
+                // 校外登录的 302 可能指向代理之外的门户。Cookie 已保存，
+                // 只跟进教务登录页以读取失败原因，其余落地页交给上层用个人资料接口核验。
+                let cleanTargetPath = target.path.split(separator: ";", maxSplits: 1).first.map(String.init) ?? target.path
+                if aTrustContext && currentMethod == "POST" &&
+                    current.path == "/academic/j_acegi_security_check" &&
+                    !cleanTargetPath.lowercased().hasSuffix("/login.jsp") {
+                    return (Data(), http)
+                }
+                let nextUrl = try resolveRedirectTarget(target, baseSnapshot: baseSnapshot)
+                if ATrustClient.effectiveAuthority(nextUrl) != ATrustClient.effectiveAuthority(current) ||
+                    ATrustClient.isATrustVerifyUrl(nextUrl) {
+                    currentReferer = nil
+                }
+                current = nextUrl
+                currentMethod = "GET"
+                currentBody = nil
+                currentContentType = nil
+                continue
+            }
+            if aTrustContext && ATrustClient.isATrustPortalUrl(current) {
+                onVpnExpired?()
+                throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+            }
+            let respContentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+            let isImageResponse = respContentType.hasPrefix("image/")
+            if !isImageResponse {
+                let html = CharsetDecoder.decode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
+                if aTrustContext, data.count <= 32768,
+                   let jsVerify = ATrustClient.extractVerifyJsRedirect(html: html, currentUrl: current) {
+                    if currentMethod == "POST" {
+                        onVpnExpired?()
+                        throw AcademicError.vpnExpired("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                    }
+                    current = jsVerify
+                    currentMethod = "GET"
+                    currentBody = nil
+                    currentContentType = nil
+                    currentReferer = nil
+                    continue
+                }
+                if aTrustContext && ATrustClient.looksLikeATrustPortalHtml(html) {
                     onVpnExpired?()
                     throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
                 }
-                current = next
-                currentMethod = "GET"
-                currentBody = nil
-                continue
-            }
-            if sessionSensitive {
-                let html = CharsetDecoder.decode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"), preferred: preferred)
-                let path = current.path.lowercased()
-                let authFlow = path.contains("login") || path.contains("getcaptcha") || path.contains("j_acegi") || path.contains("logout")
-                if !authFlow && (http.statusCode == 401 || AcademicParsers.isLoginPage(html) || current.absoluteString.lowercased().contains("login.jsp")) {
-                    if current.path.contains("/homepage/") {
+                // 网关跳转、门户地址和壳页已在上方判定；正常教务代理也是 aTrust 子域，这里只判断教务会话。
+                if sessionSensitive && !isAuthEndpoint(url) {
+                    if current.path.hasPrefix(AcademicHttpClient.portalPrefix) {
                         return (data, http)
                     }
-                    onSessionExpired?()
-                    throw AcademicError.sessionExpired
+                    if http.statusCode == 401 || AcademicParsers.isLoginPage(html) || current.absoluteString.lowercased().contains("login") {
+                        onSessionExpired?()
+                        throw AcademicError.sessionExpired
+                    }
                 }
             }
             return (data, http)

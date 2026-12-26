@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/html"
@@ -40,11 +41,12 @@ const (
 
 // LoginChallenge 保存 CAS 登录表单的动态参数（盐、execution、lt）。
 type LoginChallenge struct {
-	ServiceURL string `json:"serviceUrl"`
-	LoginURL   string `json:"loginUrl"`
-	Salt       string `json:"salt"`
-	Execution  string `json:"execution"`
-	LT         string `json:"lt,omitempty"`
+	ServiceURL                   string `json:"serviceUrl"`
+	LoginURL                     string `json:"loginUrl"`
+	Salt                         string `json:"salt"`
+	Execution                    string `json:"execution"`
+	LT                           string `json:"lt,omitempty"`
+	AlreadyRedirectedCallbackURL string `json:"alreadyRedirectedCallbackUrl,omitempty"`
 }
 
 // MFAChallenge 保存统一身份认证二次验证（reAuthCheck）上下文。
@@ -59,6 +61,7 @@ type MFAChallenge struct {
 	ViewURL          string `json:"viewUrl"`
 	Execution        string `json:"execution,omitempty"`
 	LT               string `json:"lt,omitempty"`
+	IsSleepAccount   string `json:"isSleepAccount,omitempty"`
 }
 
 // SMSResult 表示触发短信验证码下发的结果。
@@ -167,7 +170,7 @@ func NewClientWithConfig(session *Session, cfg ClientConfig) *Client {
 		session.SetEndpoints(portalOrigin, academicBase)
 	}
 	casJar := newMemoryJar()
-	jar := &compositeJar{gateway: session, ephemeral: casJar}
+	jar := &compositeJar{gateway: session, ephemeral: casJar, portalHost: portalHost}
 
 	return &Client{
 		session:         session,
@@ -397,8 +400,10 @@ func (c *Client) isVerifyRedirect(raw string) bool {
 // BeginLogin 初始化一次全新的 aTrust + CAS 登录流程，获取加密盐与表单 execution。
 func (c *Client) BeginLogin(ctx context.Context) (*LoginChallenge, error) {
 	c.casJar.Clear()
+	c.jar.setPortalStaging(true)
+	defer c.jar.setPortalStaging(false)
 
-	// 1. 预热门户 authConfig（初始化前置 trace / csrf）
+	// 1. 预热门户 authConfig（初始化前置 trace / csrf，暂存在内存 casJar 中，不污染持久化会话）
 	initURL := fmt.Sprintf(
 		"%s/passport/v1/public/authConfig?needTicket=1&clientType=%s&platform=Windows&lang=zh-CN",
 		c.portalOrigin, BrowserClientType,
@@ -418,6 +423,17 @@ func (c *Client) BeginLogin(ctx context.Context) (*LoginChallenge, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("无法连接统一身份认证中心（%s）：%w", hostFromRawURL(c.casOrigin), err)
+	}
+	if isRedirectStatus(resp.StatusCode) {
+		if loc := strings.TrimSpace(resp.Header.Get("Location")); loc != "" {
+			if resolved, rErr := resolveLocation(loginURL, loc); rErr == nil && resolved != "" {
+				return &LoginChallenge{
+					ServiceURL:                   svc,
+					LoginURL:                     loginURL,
+					AlreadyRedirectedCallbackURL: resolved,
+				}, nil
+			}
+		}
 	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("统一身份认证登录页返回异常（HTTP %d）", resp.StatusCode)
@@ -498,7 +514,7 @@ func (c *Client) SubmitPassword(
 	if password == "" {
 		return nil, errors.New("请输入统一身份认证密码")
 	}
-	if challenge == nil || challenge.Execution == "" {
+	if challenge == nil || (challenge.Execution == "" && challenge.AlreadyRedirectedCallbackURL == "") {
 		var err error
 		challenge, err = c.BeginLogin(ctx)
 		if err != nil {
@@ -509,6 +525,11 @@ func (c *Client) SubmitPassword(
 	chCopy.ServiceURL = nonEmptyStr(strings.TrimSpace(chCopy.ServiceURL), c.serviceURL())
 	chCopy.LoginURL = ensureServiceQuery(chCopy.LoginURL, chCopy.ServiceURL)
 	challenge = &chCopy
+	if strings.TrimSpace(challenge.AlreadyRedirectedCallbackURL) != "" {
+		c.jar.setPortalStaging(true)
+		defer c.jar.setPortalStaging(false)
+		return c.followCASRedirect(ctx, challenge.LoginURL, challenge.AlreadyRedirectedCallbackURL, challenge.ServiceURL, user)
+	}
 	trimmedCaptcha := strings.TrimSpace(captcha)
 
 	// 提交前先查询验证码要求，避免在需要验证码时先发一次空验证码请求，白白消耗 execution 与失败次数。
@@ -889,11 +910,14 @@ func (c *Client) SubmitSMSCode(
 		return nil, errors.New("请输入短信验证码")
 	}
 	service := nonEmptyStr(strings.TrimSpace(mfa.Service), c.serviceURL())
-	isMulti := nonEmptyStr(strings.TrimSpace(mfa.IsMultifactor), "true")
+	isMulti := strings.TrimSpace(mfa.IsMultifactor)
+	if strings.EqualFold(isMulti, "null") {
+		isMulti = ""
+	}
 	reAuthType := nonEmptyStr(strings.TrimSpace(mfa.ReAuthType), "3")
 
 	submitURL := c.casOrigin + "/authserver/reAuthCheck/reAuthSubmit.do"
-	submitOnce := func(skip bool) (bool, string, *http.Response, error) {
+	submitOnce := func(skipMode string) (bool, string, *http.Response, error) {
 		form := url.Values{}
 		form.Set("service", service)
 		form.Set("reAuthType", reAuthType)
@@ -910,10 +934,8 @@ func (c *Client) SubmitSMSCode(
 		if strings.TrimSpace(mfa.LT) != "" {
 			form.Set("lt", strings.TrimSpace(mfa.LT))
 		}
-		if skip {
-			form.Set("skipTmpReAuth", "true")
-		} else {
-			form.Set("skipTmpReAuth", "false")
+		if skipMode != "" {
+			form.Set("skipTmpReAuth", skipMode)
 		}
 		resp, body, err := c.doRaw(ctx, http.MethodPost, submitURL, strings.NewReader(form.Encode()), map[string]string{
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
@@ -949,7 +971,8 @@ func (c *Client) SubmitSMSCode(
 		if codeVal == "<nil>" {
 			codeVal = ""
 		}
-		success := codeVal == "reauth_success" || codeVal == "success" || codeVal == "0" || codeVal == "200" || codeVal == "ok"
+		success := codeVal == "reauth_success" || codeVal == "reauth_passed" ||
+			codeVal == "success" || codeVal == "0" || codeVal == "1" || codeVal == "200" || codeVal == "ok"
 		if success {
 			return true, "", resp, nil
 		}
@@ -959,16 +982,31 @@ func (c *Client) SubmitSMSCode(
 		return false, msg, resp, nil
 	}
 
-	ok, detail, resp, err := submitOnce(skipTmpReAuth)
+	initialSkip := ""
+	if strings.TrimSpace(mfa.IsSleepAccount) != "1" {
+		if skipTmpReAuth {
+			initialSkip = "true"
+		} else {
+			initialSkip = "false"
+		}
+	}
+	ok, detail, resp, err := submitOnce(initialSkip)
 	if err != nil {
 		return nil, err
 	}
-	if !ok && skipTmpReAuth {
+	if !ok && initialSkip == "true" {
 		// 兼容部分部署不接受 skipTmpReAuth=true 的情况：用同一验证码以 false 重试一次。
-		if ok2, detail2, resp2, err2 := submitOnce(false); err2 == nil && ok2 {
+		if ok2, detail2, resp2, err2 := submitOnce("false"); err2 == nil && ok2 {
 			ok, detail, resp = ok2, detail2, resp2
 		} else if err2 != nil {
 			return nil, err2
+		}
+	}
+	if !ok && initialSkip != "" {
+		if ok3, detail3, resp3, err3 := submitOnce(""); err3 == nil && ok3 {
+			ok, detail, resp = ok3, detail3, resp3
+		} else if err3 != nil {
+			return nil, err3
 		}
 	}
 	if !ok {
@@ -997,6 +1035,8 @@ func (c *Client) completeATrustCallback(
 	ctx context.Context,
 	callbackURL, username string,
 ) (*LoginOutcome, error) {
+	c.jar.setPortalStaging(true)
+	defer c.jar.setPortalStaging(false)
 	cbResp, cbBody, err := c.doRaw(ctx, http.MethodGet, callbackURL, nil, map[string]string{
 		"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 	})
@@ -1198,6 +1238,9 @@ authCheckDone:
 		}, nil
 	}
 
+	// onlineInfo 已确认在线，将暂存在 casJar 中的门户 Cookie 提升写入持久化 Session
+	c.promoteStagedPortalCookies()
+	c.casJar.Clear()
 	if strings.TrimSpace(username) != "" {
 		c.session.SetUsername(username)
 	}
@@ -1205,8 +1248,11 @@ authCheckDone:
 		return nil, fmt.Errorf("保存 aTrust 会话失败：%w", err)
 	}
 
+	// 结束门户暂存态，让后续 EnsureWebProxyToken 写入的 sdp_user_token 直接进入持久化 Session
+	c.jar.setPortalStaging(false)
 	// 立即访问教务泛域名触发 /controller/v1/public/verify 换取 sdp_user_token
 	if err := c.EnsureWebProxyToken(ctx); err != nil {
+		_ = c.session.Clear()
 		return nil, err
 	}
 
@@ -1280,7 +1326,7 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("解析代理跳转地址失败：%w", err)
 			}
-			if c.isPortalLoginRedirect(resolved) {
+			if c.isPortalLoginRedirect(resolved) || IsPortalLoginURLForHost(resolved, c.portalHost) {
 				return ErrVPNExpired
 			}
 			parsed, err := url.Parse(resolved)
@@ -1288,11 +1334,24 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 				return fmt.Errorf("解析代理跳转地址失败：%w", err)
 			}
 			if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
+				if c.session.HasWebProxyToken() {
+					if err := c.session.Save(c.source); err != nil {
+						return fmt.Errorf("保存 aTrust 通票失败：%w", err)
+					}
+					return nil
+				}
 				return fmt.Errorf("代理跳转到不支持的协议（%s）", parsed.Scheme)
 			}
 			host := normalizeCookieDomain(parsed.Hostname())
-			// 只允许在 aTrust 门户和教务泛域名之间跟进票据换取跳转
+			// 只允许在 aTrust 门户和教务泛域名之间跟进票据换取跳转；
+			// 若已拿到 sdp_user_token 但教务落地页跳转到外部/官方域名，直接保存通票并视为完成。
 			if !c.isPortalURL(parsed) && host != c.academicHost && !IsATrustHost(host) {
+				if c.session.HasWebProxyToken() {
+					if err := c.session.Save(c.source); err != nil {
+						return fmt.Errorf("保存 aTrust 通票失败：%w", err)
+					}
+					return nil
+				}
 				return fmt.Errorf("代理跳转到未知域名（%s）", host)
 			}
 			current = resolved
@@ -1305,10 +1364,14 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			return fmt.Errorf("通过 aTrust 代理访问教务入口异常（HTTP %d）", resp.StatusCode)
 		}
 
-		// 非重定向响应：检查是否落到了门户壳页
+		// 非重定向响应：检查是否落到了门户壳页或 WebProxy 的 HTTP 200 JS /verify 跳转页
 		parsedCur, _ := url.Parse(current)
 		if parsedCur != nil && c.isPortalURL(parsedCur) {
 			return ErrVPNExpired
+		}
+		if jsVerify := ExtractVerifyJSRedirect(string(body), current, c.portalHost); jsVerify != "" {
+			current = jsVerify
+			continue
 		}
 		if LooksLikePortalShell(string(body)) {
 			return ErrVPNExpired
@@ -1413,12 +1476,30 @@ func (c *Client) Logout(ctx context.Context) error {
 }
 
 func (c *Client) currentTraceID() string {
-	for _, ck := range c.session.ExportCookies() {
-		if ck.Name == "straceid" && ck.Value != "" {
-			return ck.Value
-		}
-	}
+	// 与官方 common.js SFSDP.createTraceID(8) 对齐：每次请求生成 16 位十六进制随机串。
+	// 严禁把服务端下发的 73 位 straceid Cookie 写入 x-sdp-traceid 请求头，否则网关会返回 HTTP 401。
 	return randomTraceID()
+}
+
+func (c *Client) promoteStagedPortalCookies() {
+	portalU, err := url.Parse(c.portalOrigin + "/")
+	if err != nil {
+		return
+	}
+	staged := c.casJar.CookiesForHost(c.portalHost)
+	if len(staged) == 0 {
+		return
+	}
+	var filtered []*http.Cookie
+	for _, ck := range staged {
+		if ck == nil || strings.EqualFold(ck.Name, "JSESSIONID") {
+			continue
+		}
+		filtered = append(filtered, ck)
+	}
+	if len(filtered) > 0 {
+		c.session.SetCookies(portalU, filtered)
+	}
 }
 
 func (c *Client) doRaw(
@@ -1543,7 +1624,7 @@ func extractCASErrorTip(rawHTML string) string {
 var (
 	reAuthParamsBlockRe = regexp.MustCompile(`(?s)\breAuthParams\s*=\s*(\{.*?\})\s*;`)
 	reJSFieldRe         = regexp.MustCompile(`["']?([A-Za-z0-9_]+)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_.-]+))`)
-	reMaskedPhoneRe     = regexp.MustCompile(`1\d{2}\*{4}\d{4}`)
+	reMaskedPhoneRe     = regexp.MustCompile(`1\d{2}\*{3,5}\d{3,4}`)
 )
 
 func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFAChallenge {
@@ -1562,8 +1643,14 @@ func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFACha
 		if v := strings.TrimSpace(fields["reAuthType"]); v != "" {
 			mfa.ReAuthType = v
 		}
-		if v := strings.TrimSpace(fields["isMultifactor"]); v != "" {
+		if v := strings.TrimSpace(fields["isMultifactor"]); v != "" && !strings.EqualFold(v, "null") {
 			mfa.IsMultifactor = v
+		}
+		if v := strings.TrimSpace(fields["isSleepAccount"]); v != "" && !strings.EqualFold(v, "null") {
+			mfa.IsSleepAccount = v
+		}
+		if v := strings.TrimSpace(fields["reAuthUserId"]); v != "" && mfa.Username == "" {
+			mfa.Username = v
 		}
 		if v := strings.TrimSpace(fields["userName"]); v != "" && mfa.Username == "" {
 			mfa.Username = v
@@ -1606,6 +1693,9 @@ func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFACha
 			if name == "lt" && mfa.LT == "" && val != "" {
 				mfa.LT = val
 			}
+			if name == "authCodeTypeName" && val != "" {
+				mfa.AuthCodeTypeName = val
+			}
 		})
 	}
 
@@ -1614,10 +1704,12 @@ func parseReAuthPage(rawHTML, viewURL, fallbackService, username string) *MFACha
 			mfa.MaskedPhone = m
 		}
 	}
-	if mfa.IsMultifactor == "" {
-		mfa.IsMultifactor = "true"
+	lowerHTML := strings.ToLower(rawHTML)
+	hasSmsForm := strings.Contains(lowerHTML, "getdynamiccodebyreauth") || strings.Contains(lowerHTML, `name="dynamiccode"`) || strings.Contains(lowerHTML, `name='dynamiccode'`)
+	mfa.SupportedSMS = mfa.ReAuthType == "3" || (mfa.ReAuthType == "" && hasSmsForm)
+	if mfa.SupportedSMS && mfa.ReAuthType == "" {
+		mfa.ReAuthType = "3"
 	}
-	mfa.SupportedSMS = mfa.ReAuthType == "3"
 	return mfa
 }
 
@@ -1891,21 +1983,56 @@ func (m *memoryJar) Cookies(u *url.URL) []*http.Cookie {
 	return out
 }
 
+func (m *memoryJar) CookiesForHost(host string) []*http.Cookie {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	normHost := normalizeCookieDomain(host)
+	now := time.Now()
+	var out []*http.Cookie
+	for _, entry := range m.cookies {
+		c := entry.cookie
+		if !c.Expires.IsZero() && c.Expires.Before(now) {
+			continue
+		}
+		if domainMatches(normHost, c.Domain, entry.hostOnly) {
+			cp := *c
+			out = append(out, &cp)
+		}
+	}
+	return out
+}
+
 // compositeJar 把 aTrust 网关 Cookie 路由给持久化 Session，把 CAS 登录临时 Cookie 路由给内存 jar。
+// 在登录握手尚未经 onlineInfo 确认在线前（portalStaging=true），门户 Cookie 也暂存在内存 jar 中。
 type compositeJar struct {
-	gateway   *Session
-	ephemeral *memoryJar
+	gateway       *Session
+	ephemeral     *memoryJar
+	portalHost    string
+	portalStaging atomic.Bool
+}
+
+func (j *compositeJar) setPortalStaging(on bool) {
+	j.portalStaging.Store(on)
 }
 
 func (j *compositeJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	if len(cookies) == 0 {
 		return
 	}
+	staging := j.portalStaging.Load()
+	reqHost := ""
+	if u != nil {
+		reqHost = normalizeCookieDomain(u.Hostname())
+	}
 	var gw, eph []*http.Cookie
 	j.gateway.mu.Lock()
 	for _, c := range cookies {
 		if j.gateway.isGatewayCookieLocked(u, c) {
-			gw = append(gw, c)
+			if staging && reqHost != "" && strings.EqualFold(reqHost, j.portalHost) {
+				eph = append(eph, c)
+			} else {
+				gw = append(gw, c)
+			}
 		} else {
 			eph = append(eph, c)
 		}
@@ -1928,13 +2055,14 @@ func (j *compositeJar) Cookies(u *url.URL) []*http.Cookie {
 	if len(eph) == 0 {
 		return gw
 	}
-	seen := make(map[string]bool, len(gw))
+	// ephemeral 中的暂存门户/CAS Cookie 优先覆盖持久化旧 Cookie，避免被残留 sid 干扰
+	seen := make(map[string]bool, len(eph))
 	out := make([]*http.Cookie, 0, len(gw)+len(eph))
-	for _, c := range gw {
+	for _, c := range eph {
 		seen[c.Name] = true
 		out = append(out, c)
 	}
-	for _, c := range eph {
+	for _, c := range gw {
 		if !seen[c.Name] {
 			out = append(out, c)
 		}

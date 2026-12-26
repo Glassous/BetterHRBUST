@@ -16,6 +16,19 @@ struct LoginView: View {
     @State private var error = ""
     @State private var customDraft = ""
     @State private var showBrowser = false
+    @State private var atrustUser = ""
+    @State private var atrustPass = ""
+    @State private var atrustShowPass = false
+    @State private var atrustCaptcha = ""
+    @State private var atrustCaptchaImage: UIImage?
+    @State private var atrustNeedCaptcha = false
+    @State private var atrustNeedSms = false
+    @State private var atrustMaskedPhone = ""
+    @State private var atrustSmsCode = ""
+    @State private var atrustSkipReAuth = true
+    @State private var atrustBusy = false
+    @State private var atrustTip = ""
+    @State private var atrustError = ""
 
     var body: some View {
         NavigationStack {
@@ -402,25 +415,227 @@ struct LoginView: View {
                     HStack(spacing: 8) {
                         Button("检测") { Task { _ = await atrust.checkOnline() } }
                             .buttonStyle(.bordered)
-                        Button("断开") { Task { await atrust.logout() } }
+                        Button("断开") {
+                            Task {
+                                await atrust.logout()
+                                resetATrustForm()
+                            }
+                        }
                             .buttonStyle(.bordered)
                             .foregroundStyle(.red)
                         Spacer()
                     }
                     .font(.caption.weight(.semibold))
-                } else {
-                    Button {
-                        showBrowser = true
-                    } label: {
-                        Label("连接 aTrust（内置浏览器）", systemImage: "safari")
-                            .frame(maxWidth: .infinity)
+                } else if atrustNeedSms {
+                    Text(atrustMaskedPhone.isEmpty ? "请获取并输入统一身份认证短信验证码" : "请向绑定手机 \(atrustMaskedPhone) 获取短信验证码")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        TextField("6 位短信验证码", text: $atrustSmsCode)
+                            .keyboardType(.numberPad)
+                            .padding(10)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Button("发送短信") {
+                            Task { await sendATrustSms() }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(atrustBusy)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                    Toggle("短期内免重复短信验证", isOn: $atrustSkipReAuth)
+                        .font(.caption)
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await verifyATrustSms() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if atrustBusy { ProgressView().tint(.white).controlSize(.small) }
+                                Text(atrustBusy ? "校验中…" : "完成验证")
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .disabled(atrustBusy || atrustSmsCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Button("返回") {
+                            atrustNeedSms = false
+                            atrustSmsCode = ""
+                            atrustError = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(atrustBusy)
+                    }
+                } else {
+                    TextField("统一身份认证学工号", text: $atrustUser)
+                        .keyboardType(.asciiCapable)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(10)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    HStack {
+                        Group {
+                            if atrustShowPass {
+                                TextField("统一身份认证密码", text: $atrustPass)
+                            } else {
+                                SecureField("统一身份认证密码", text: $atrustPass)
+                            }
+                        }
+                        Button { atrustShowPass.toggle() } label: {
+                            Image(systemName: atrustShowPass ? "eye.slash" : "eye")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    if atrustNeedCaptcha {
+                        HStack(spacing: 8) {
+                            TextField("认证验证码", text: $atrustCaptcha)
+                                .keyboardType(.asciiCapable)
+                                .padding(10)
+                                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Button {
+                                Task { await refreshATrustCaptcha() }
+                            } label: {
+                                if let img = atrustCaptchaImage {
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 96, height: 38)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                } else {
+                                    Text("刷新")
+                                        .font(.caption)
+                                        .frame(width: 96, height: 38)
+                                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                }
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await submitATrustLogin() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if atrustBusy { ProgressView().tint(.white).controlSize(.small) }
+                                Text(atrustBusy ? "连接中…" : "连接 aTrust")
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .disabled(atrustBusy)
+
+                        Button {
+                            showBrowser = true
+                        } label: {
+                            Label("浏览器", systemImage: "safari")
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .disabled(atrustBusy)
+                    }
+                }
+                if !atrustTip.isEmpty {
+                    Text(atrustTip)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.emerald)
+                }
+                if !atrustError.isEmpty {
+                    Text(atrustError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
             }
         }
+        .onAppear {
+            if atrustUser.isEmpty { atrustUser = username.isEmpty ? app.username : username }
+        }
         .accessibilityIdentifier("atrust-card")
+    }
+
+    private func resetATrustForm() {
+        atrustPass = ""
+        atrustCaptcha = ""
+        atrustCaptchaImage = nil
+        atrustNeedCaptcha = false
+        atrustNeedSms = false
+        atrustSmsCode = ""
+        atrustTip = ""
+        atrustError = ""
+    }
+
+    private func handleATrustOutcome(_ outcome: ATrustLoginOutcome) async {
+        switch outcome {
+        case .done:
+            resetATrustForm()
+            atrustTip = "校外 aTrust 已连接"
+            await app.refreshCaptcha()
+        case .needCaptcha(let data, let msg):
+            atrustNeedCaptcha = true
+            atrustCaptcha = ""
+            atrustCaptchaImage = data.flatMap { UIImage(data: $0) }
+            atrustError = msg
+        case .needSms(let phone, let msg):
+            atrustNeedCaptcha = false
+            atrustNeedSms = true
+            atrustMaskedPhone = phone
+            atrustSmsCode = ""
+            atrustTip = msg
+            atrustError = ""
+        case .fallbackBrowser(let reason):
+            atrustError = reason
+            showBrowser = true
+        }
+    }
+
+    private func submitATrustLogin() async {
+        atrustBusy = true
+        atrustError = ""
+        atrustTip = ""
+        defer { atrustBusy = false }
+        do {
+            let outcome = try await atrust.submitPassword(username: atrustUser, password: atrustPass, captcha: atrustCaptcha)
+            await handleATrustOutcome(outcome)
+        } catch {
+            atrustError = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func refreshATrustCaptcha() async {
+        do {
+            let data = try await atrust.fetchCasCaptcha()
+            atrustCaptchaImage = UIImage(data: data)
+            atrustCaptcha = ""
+        } catch {
+            atrustError = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func sendATrustSms() async {
+        atrustBusy = true
+        atrustError = ""
+        defer { atrustBusy = false }
+        do {
+            let res = try await atrust.sendSmsCode()
+            if !res.mobile.isEmpty { atrustMaskedPhone = res.mobile }
+            atrustTip = res.message
+        } catch {
+            atrustError = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func verifyATrustSms() async {
+        atrustBusy = true
+        atrustError = ""
+        defer { atrustBusy = false }
+        do {
+            let outcome = try await atrust.submitSmsCode(atrustSmsCode, skipTmpReAuth: atrustSkipReAuth)
+            await handleATrustOutcome(outcome)
+        } catch {
+            atrustError = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     private var atrustStatusDetail: String {
@@ -607,7 +822,7 @@ private struct ATrustWebView: UIViewRepresentable {
         let webView = WKWebView()
         webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
-        if let url = URL(string: "\(ATrustClient.portalBase)/") {
+        if let url = URL(string: ATrustClient.directCasLoginUrl()) {
             webView.load(URLRequest(url: url))
         }
         return webView
@@ -657,10 +872,15 @@ private struct ATrustWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             let current = webView.url?.absoluteString ?? ""
             let lower = current.lowercased()
-            if lower.contains("auth.hrbust.edu.cn/authserver/") {
+            if lower.contains("auth.hrbust.edu.cn/authserver/login") &&
+                !lower.contains("/reauthcheck/") &&
+                !lower.contains("/dynamiccode/") {
                 webView.evaluateJavaScript(Self.casAutoFillJS, completionHandler: nil)
             }
-            let isPortalWorkbench = lower.contains("/portal/") && !lower.contains("login")
+            // shortcut.html 是 aTrust 执行 reportEnv / authCheck 握手的过渡页，绝不能提前打断跳转
+            let isPortalWorkbench = lower.contains("/portal/") &&
+                !lower.contains("login") &&
+                !lower.contains("shortcut.html")
             let isProxy = webView.url?.host?.lowercased() == URL(string: ATrustClient.webProxyBase)?.host?.lowercased()
             if isProxy {
                 syncCookies(auto: true)
@@ -695,20 +915,19 @@ private struct ATrustWebView: UIViewRepresentable {
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
           }
+          var root = document.querySelector('#pwdFromId, #casLoginForm');
+          if (!root) return;
           var userSel = '#username, input[name="username"], input[name="userName"]';
           var passSel = '#password, input[type="password"]';
-          var phoneSel = '#phone, #mobile, input[name="phone"], input[name="mobile"], input[type="tel"]';
           function fill(){
             var d = load();
-            setVal(document.querySelector(userSel), d.u);
-            setVal(document.querySelector(passSel), d.p);
-            setVal(document.querySelector(phoneSel), d.m);
+            setVal(root.querySelector(userSel), d.u);
+            setVal(root.querySelector(passSel), d.p);
           }
           function capture(){
-            var u = document.querySelector(userSel);
-            var p = document.querySelector(passSel);
-            var m = document.querySelector(phoneSel);
-            save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '', m: m && m.value ? m.value.trim() : '' });
+            var u = root.querySelector(userSel);
+            var p = root.querySelector(passSel);
+            save({ u: u && u.value ? u.value.trim() : '', p: p && p.value ? p.value : '' });
           }
           fill();
           setTimeout(fill, 400);
@@ -741,7 +960,7 @@ private struct ATrustWebView: UIViewRepresentable {
                         }
                     }
                     let current = self.webView?.url?.absoluteString.lowercased() ?? ""
-                    let onWorkbench = current.contains("/portal/") && !current.contains("login")
+                    let onWorkbench = current.contains("/portal/") && !current.contains("login") && !current.contains("shortcut.html")
                     if !auto && onWorkbench && !self.autoOpenedProxy {
                         self.autoOpenedProxy = true
                         self.onHint("正在自动进入教务在线获取访问通票…")

@@ -118,7 +118,7 @@ class AuthRepository(
             val missingCookie = snapshot.username.isNotEmpty() &&
                 snapshot.studentId.isNotEmpty() &&
                 !snapshot.sessionExpired &&
-                !client.cookieJar.hasSession(targetHost)
+                !client.hasActiveSession(targetHost)
             if (initGeneration != sessionGeneration.get()) return@launch
             if (missingCookie) {
                 _isSessionExpired.value = true
@@ -188,7 +188,7 @@ class AuthRepository(
         return client.checkCaptcha(code)
     }
 
-    private suspend fun fetchPersonalInfo() =
+    internal suspend fun fetchPersonalInfo() =
         AcademicParsers.parsePersonalInfo(client.get("showPersonalInfo.do", CharsetDecoderHelper.UTF_8)).also {
             if (it.studentNumber.isBlank()) throw IOException("教务个人资料页缺少账号字段")
         }

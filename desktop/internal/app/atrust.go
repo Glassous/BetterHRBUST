@@ -26,6 +26,7 @@ type ATrustState struct {
 	SMSCode         string
 	SMSSent         bool
 	SMSMessage      string
+	SMSCooldown     int
 	SkipTmpReAuth   bool
 	FallbackBrowser bool
 	Busy            bool
@@ -38,8 +39,9 @@ type ATrustState struct {
 	Error           string
 	Challenge       *atrust.LoginChallenge
 
-	client     *atrust.Client
-	captchaSeq uint64
+	client         *atrust.Client
+	captchaSeq     uint64
+	smsCooldownSeq uint64
 }
 
 func (s *State) initATrust() {
@@ -270,7 +272,7 @@ func (s *State) RefreshATrustCaptcha() {
 
 // SendATrustSMSCode 触发统一身份认证短信验证码下发。
 func (s *State) SendATrustSMSCode() {
-	if s.ATrust.Busy || s.ATrust.SendingSMS || s.ATrust.MFA == nil {
+	if s.ATrust.Busy || s.ATrust.SendingSMS || s.ATrust.SMSCooldown > 0 || s.ATrust.MFA == nil {
 		return
 	}
 	mfa := s.ATrust.MFA
@@ -296,9 +298,60 @@ func (s *State) SendATrustSMSCode() {
 			} else {
 				s.ATrust.SMSMessage = res.Message
 			}
+			cooldown := res.CooldownSeconds
+			if cooldown <= 0 {
+				cooldown = 120
+			}
+			s.startATrustSMSCooldown(cooldown)
 			s.Toast(s.ATrust.SMSMessage)
 		})
 	})
+}
+
+func (s *State) startATrustSMSCooldown(seconds int) {
+	if seconds <= 0 {
+		s.ATrust.SMSCooldown = 0
+		return
+	}
+	s.ATrust.smsCooldownSeq++
+	seq := s.ATrust.smsCooldownSeq
+	s.ATrust.SMSCooldown = seconds
+	s.runAsync(func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			stop := false
+			done := make(chan struct{})
+			s.Dispatch(func() {
+				if s.ATrust.smsCooldownSeq != seq || s.ATrust.SMSCooldown <= 1 || !s.ATrust.NeedMFA || s.ATrust.Connected {
+					if s.ATrust.smsCooldownSeq == seq {
+						s.ATrust.SMSCooldown = 0
+					}
+					stop = true
+				} else {
+					s.ATrust.SMSCooldown--
+				}
+				close(done)
+			})
+			<-done
+			if stop {
+				return
+			}
+		}
+	})
+}
+
+// CancelATrustMFA 退出短信二次验证步骤，返回账号密码表单。
+func (s *State) CancelATrustMFA() {
+	s.ATrust.NeedMFA = false
+	s.ATrust.MFA = nil
+	s.ATrust.SMSCode = ""
+	s.ATrust.SMSSent = false
+	s.ATrust.SMSMessage = ""
+	s.ATrust.SMSCooldown = 0
+	s.ATrust.smsCooldownSeq++
+	s.ATrust.Challenge = nil
+	s.ATrust.Error = ""
 }
 
 // SubmitATrustSMSCode 提交短信验证码并完成 aTrust 网关接入。
@@ -347,6 +400,8 @@ func (s *State) clearATrustTransientForm(clearPassword bool) {
 	s.ATrust.SMSCode = ""
 	s.ATrust.SMSSent = false
 	s.ATrust.SMSMessage = ""
+	s.ATrust.SMSCooldown = 0
+	s.ATrust.smsCooldownSeq++
 	s.ATrust.Challenge = nil
 	s.ATrust.FallbackBrowser = false
 	s.ATrust.captchaSeq++

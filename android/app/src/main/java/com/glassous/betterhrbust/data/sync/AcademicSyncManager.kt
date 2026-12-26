@@ -7,6 +7,8 @@ import com.glassous.betterhrbust.data.repository.AuthRepository
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.network.AcademicAccessDeniedException
+import com.glassous.betterhrbust.core.network.SessionExpiredException
+import com.glassous.betterhrbust.core.network.VpnExpiredException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -220,6 +222,11 @@ class AcademicSyncManager(
                 running = true
             )
 
+            var sessionExpiredDuringRun = false
+            var vpnExpiredDuringRun = false
+            var vpnErrorMessage: String? = null
+            var sessionVerifiedAlive = false
+
             fun record(item: Item, result: Resource<*>) {
                 synchronized(_report) {
                     val current = checkNotNull(_report.value)
@@ -228,6 +235,14 @@ class AcademicSyncManager(
                         is Resource.Error -> result.cause
                         is Resource.Success -> result.refreshError
                         Resource.Loading -> null
+                    }
+                    if (cause is SessionExpiredException) {
+                        sessionExpiredDuringRun = true
+                    } else if (cause is VpnExpiredException) {
+                        vpnExpiredDuringRun = true
+                        if (vpnErrorMessage.isNullOrBlank()) {
+                            vpnErrorMessage = cause.message ?: "校外 aTrust 会话已过期，请重新连接"
+                        }
                     }
                     val failure = Failure(
                         (result as? Resource.Error)?.message ?: cause?.message ?: "未取得新数据，已保留本地缓存",
@@ -245,13 +260,50 @@ class AcademicSyncManager(
                 journalSnapshot?.let { prefs.saveFirstRunSyncReport(it, Json.encodeToString(checkNotNull(_report.value))) }
                 val studentId = snapshot.studentId
                 val finished = withTimeoutOrNull(90_000) {
+                    // 先通过 showPersonalInfo.do 核验 aTrust 与教务会话：
+                    // 1) 避免历史残留的 isSessionExpired=true 阻塞已恢复的同步；
+                    // 2) 若 aTrust 或教务会话确实已失效，立即快速中止并返回准确原因，不并发刷 8 条报错。
+                    try {
+                        val profile = authRepo.fetchPersonalInfo()
+                        if (snapshot.username.isNotBlank() &&
+                            profile.studentNumber.trim() != snapshot.username.trim()
+                        ) {
+                            sessionExpiredDuringRun = true
+                            authRepo.markSessionExpired(true)
+                            requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
+                            return@withTimeoutOrNull true
+                        }
+                        sessionVerifiedAlive = true
+                        if (authRepo.isSessionExpired.value) {
+                            authRepo.markSessionExpired(false)
+                        }
+                    } catch (vpn: VpnExpiredException) {
+                        vpnExpiredDuringRun = true
+                        vpnErrorMessage = vpn.message ?: "校外 aTrust 会话已过期，请重新连接"
+                        requested.forEach { record(it, Resource.Error(vpnErrorMessage!!, vpn)) }
+                        return@withTimeoutOrNull true
+                    } catch (expired: SessionExpiredException) {
+                        sessionExpiredDuringRun = true
+                        authRepo.markSessionExpired(true)
+                        requested.forEach { record(it, Resource.Error(expired.message ?: "登录状态已失效，请重新登录", expired)) }
+                        return@withTimeoutOrNull true
+                    } catch (_: IOException) {
+                        // 瞬时网络波动不直接短路，交由后续端点继续尝试
+                    }
+
                     // Verify before starting any cache-writing request, including single-item retries.
                     val context = try {
                         authRepo.fetchStudentContext()
+                    } catch (vpn: VpnExpiredException) {
+                        vpnExpiredDuringRun = true
+                        vpnErrorMessage = vpn.message ?: "校外 aTrust 会话已过期，请重新连接"
+                        requested.forEach { record(it, Resource.Error(vpnErrorMessage!!, vpn)) }
+                        return@withTimeoutOrNull true
                     } catch (_: IOException) {
                         null
                     }
                     if (!matchesSession(snapshot, prefs.preferencesFlow.firstOrNull(), context?.studentId)) {
+                        sessionExpiredDuringRun = true
                         authRepo.markSessionExpired(true)
                         requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
                         return@withTimeoutOrNull true
@@ -299,18 +351,29 @@ class AcademicSyncManager(
                 if (!sameLogin(snapshot, current)) {
                     return SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
                 }
-                if (authRepo.isSessionExpired.value) {
+                val report = checkNotNull(_report.value)
+                val failures = report.failures
+                val complete = failures.isEmpty()
+                if (complete && !sessionExpiredDuringRun) {
+                    if (authRepo.isSessionExpired.value) {
+                        authRepo.markSessionExpired(false)
+                    }
+                    prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
+                    val message = "数据已全部同步"
+                    _lastSyncMessage.value = message
+                    SyncOutcome(success = true, expired = false, message = message)
+                } else if (vpnExpiredDuringRun && !sessionExpiredDuringRun) {
+                    val message = vpnErrorMessage ?: "校外 aTrust 会话已过期，请重新连接"
+                    _lastSyncMessage.value = message
+                    SyncOutcome(success = false, expired = false, message = message)
+                } else if (sessionExpiredDuringRun || (!sessionVerifiedAlive && authRepo.isSessionExpired.value)) {
                     SyncOutcome(success = false, expired = true, message = "登录状态已失效，请重新登录后再刷新数据")
                 } else {
-                    val report = checkNotNull(_report.value)
-                    val failures = report.failures
-                    val complete = failures.isEmpty()
-                    if (complete) prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
-                    val message = if (complete) "数据已全部同步" else failures.entries.joinToString("；") { (item, failure) ->
+                    val message = failures.entries.joinToString("；") { (item, failure) ->
                         "${item.label}：${failure.reason}"
                     }
                     _lastSyncMessage.value = message
-                    SyncOutcome(success = complete, expired = false, message = message)
+                    SyncOutcome(success = false, expired = false, message = message)
                 }
             } catch (switched: AccountSwitchedException) {
                 // 账号切换不是异常场景：旧同步结果作废，静默返回（不再用

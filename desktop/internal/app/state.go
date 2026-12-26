@@ -1327,12 +1327,17 @@ func (s *State) TriggerSync() {
 					s.Toast("校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust")
 					return
 				}
-				if res.Expired {
+				if res.Expired || errors.Is(err, campus.ErrNoSession) {
 					if s.Config.LLM.SilentLogin && s.silentLoginReady() {
 						s.Toast("教务会话已过期，正在尝试静默登录…")
 						s.TrySilentLogin()
 					} else {
-						s.Toast("教务会话已过期，请重新登录")
+						if s.Config.UsingATrust() && s.ATrust.Connected {
+							s.Toast("aTrust 已连接，但教务登录已过期，请在弹窗中输入验证码重新登录教务")
+						} else {
+							s.Toast("教务会话已过期，请在弹窗中重新登录教务")
+						}
+						s.OpenQuickLogin()
 					}
 				} else {
 					s.Toast("同步失败：" + err.Error())

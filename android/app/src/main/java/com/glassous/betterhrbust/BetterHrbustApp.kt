@@ -142,15 +142,21 @@ class BetterHrbustApp : Application() {
             httpClient.setBaseUrl(initialPrefs.academicBaseUrl)
             if (initialPrefs.connectionMode == "atrust") {
                 atrustCookieJar.awaitLoaded()
+                val startEpoch = atrustClient.disconnectEpoch()
                 if (!atrustCookieJar.hasWebProxyToken()) {
-                    atrustCookieJar.clearCookies()
-                    atrustClient.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
-                    httpClient.setBaseUrl("")
-                    preferencesManager.setAcademicBaseUrl("")
-                    portalRepository.clearCache()
+                    if (atrustClient.disconnectEpoch() == startEpoch && !atrustClient.statusFlow.value.connected) {
+                        atrustCookieJar.clearCookies()
+                        atrustClient.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
+                        httpClient.setBaseUrl("")
+                        preferencesManager.setAcademicBaseUrl("")
+                        portalRepository.clearCache()
+                    }
                 } else {
                     val checked = runCatching { atrustClient.checkOnline() }.getOrNull()
-                    if (checked?.connected != true) {
+                    if (checked?.connected != true &&
+                        atrustClient.disconnectEpoch() == startEpoch &&
+                        !atrustClient.statusFlow.value.connected
+                    ) {
                         atrustCookieJar.clearCookies()
                         atrustClient.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
                         httpClient.setBaseUrl("")

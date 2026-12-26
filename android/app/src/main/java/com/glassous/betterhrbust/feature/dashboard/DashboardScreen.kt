@@ -226,6 +226,7 @@ fun DashboardScreen(
         }
     }
 
+    val toastContext = androidx.compose.ui.platform.LocalContext.current
     fun refreshAll(fromPullDown: Boolean = false) {
         coroutineScope.launch {
             if (fromPullDown) isRefreshing = true
@@ -235,6 +236,13 @@ fun DashboardScreen(
                     authRepo.markSessionExpired(true)
                 } else {
                     loadCache()
+                    if (!outcome.success && !outcome.skipped && outcome.message.isNotBlank()) {
+                        android.widget.Toast.makeText(
+                            toastContext,
+                            outcome.message,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             } finally {
                 if (fromPullDown) isRefreshing = false
