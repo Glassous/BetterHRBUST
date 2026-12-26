@@ -1,7 +1,9 @@
 package com.glassous.betterhrbust
 
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
+import com.glassous.betterhrbust.core.network.ATrustClient
 import com.glassous.betterhrbust.core.network.SessionExpiredException
+import com.glassous.betterhrbust.core.network.VpnExpiredException
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
@@ -39,6 +41,126 @@ class SessionLossNetworkTest {
             exchange.sendResponseHeaders(200, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
+    }
+
+    private fun withProxyServer(test: suspend (HttpServer, AcademicHttpClient) -> Unit) = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.start()
+        try {
+            val client = AcademicHttpClient(
+                baseUrl = "http://127.0.0.1:${server.address.port}/academic/",
+                aTrustModeOverride = true
+            )
+            test(server, client)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun proxyDomainInAcademicUrlDoesNotExpireVpn() = withProxyServer { server, client ->
+        server.createContext("/academic/showPersonalInfo.do") { exchange ->
+            val body = "<p>profile</p>".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        val expired = AtomicInteger()
+        client.onVpnExpired = { expired.incrementAndGet() }
+
+        // 回环服务器不能使用真实代理主机名，用查询参数复现旧版对整个 URL 的子串匹配。
+        val html = client.get("showPersonalInfo.do?from=${ATrustClient.DEFAULT_WEBPROXY_HOST}")
+        assertEquals("<p>profile</p>", html)
+        assertEquals(0, expired.get())
+    }
+
+    @Test
+    fun proxyLoginKeepsCookieWithoutVisitingUntrustedLandingPage() = withProxyServer { server, client ->
+        val landing = "http://localhost:${server.address.port}/landing"
+        val posts = AtomicInteger()
+        val landingHits = AtomicInteger()
+        server.createContext("/academic/j_acegi_security_check") { exchange ->
+            posts.incrementAndGet()
+            exchange.requestBody.readBytes()
+            exchange.responseHeaders.add("Set-Cookie", "JSESSIONID=fresh; Path=/academic")
+            exchange.responseHeaders.add("Location", landing)
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/landing") { exchange ->
+            landingHits.incrementAndGet()
+            exchange.sendResponseHeaders(500, -1)
+            exchange.close()
+        }
+        server.createContext("/academic/showPersonalInfo.do") { exchange ->
+            val body = exchange.requestHeaders.getFirst("Cookie").orEmpty().toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+
+        client.login("test", "test", "1234")
+        assertEquals("JSESSIONID=fresh", client.get("showPersonalInfo.do"))
+        assertEquals(1, posts.get())
+        val denied = runCatching { client.get(landing) }.exceptionOrNull()
+        assertEquals("拒绝请求非同源教务地址", denied?.message)
+        assertEquals(0, landingHits.get())
+    }
+
+    @Test
+    fun proxyLoginStillReadsLoginErrorsAndDetectsExpiredAcademicSession() = withProxyServer { server, client ->
+        val loginHits = AtomicInteger()
+        val expired = AtomicInteger()
+        val vpnExpired = AtomicInteger()
+        client.onSessionExpired = { expired.incrementAndGet() }
+        client.onVpnExpired = { vpnExpired.incrementAndGet() }
+        serveLoginPage(server, loginHits)
+        for (path in listOf("j_acegi_security_check", "showPersonalInfo.do")) {
+            server.createContext("/academic/$path") { exchange ->
+                exchange.requestBody.readBytes()
+                exchange.responseHeaders.add("Location", "/academic/common/security/login.jsp")
+                exchange.sendResponseHeaders(302, -1)
+                exchange.close()
+            }
+        }
+
+        assertTrue(AcademicParsers.isLoginPage(client.login("test", "wrong", "1234")))
+        assertEquals(0, expired.get())
+        val failure = runCatching { client.get("showPersonalInfo.do") }.exceptionOrNull()
+        assertTrue(failure is SessionExpiredException)
+        assertEquals(2, loginHits.get())
+        assertEquals(1, expired.get())
+        assertEquals(0, vpnExpired.get())
+    }
+
+    @Test
+    fun proxyLoginDoesNotHideGatewayExpiryOrReplayCredentials() = withProxyServer { server, client ->
+        val redirects = listOf(
+            302 to "${ATrustClient.DEFAULT_PORTAL_BASE}/portal/#!/login",
+            302 to "${ATrustClient.DEFAULT_CAS_BASE}/authserver/login",
+            302 to "${ATrustClient.DEFAULT_PORTAL_BASE}/controller/v1/public/verify",
+            307 to "/academic/index_new.jsp",
+            308 to "/academic/index_new.jsp"
+        )
+        val posts = AtomicInteger()
+        val expired = AtomicInteger()
+        client.onVpnExpired = { expired.incrementAndGet() }
+        server.createContext("/academic/j_acegi_security_check") { exchange ->
+            exchange.requestBody.readBytes()
+            val (code, location) = redirects[posts.getAndIncrement()]
+            exchange.responseHeaders.add("Location", location)
+            exchange.sendResponseHeaders(code, -1)
+            exchange.close()
+        }
+
+        for ((code, location) in redirects) {
+            val failure = runCatching { client.login("test", "test", "1234") }.exceptionOrNull()
+            if (code == 302) {
+                assertTrue(location, failure is VpnExpiredException)
+            } else {
+                assertTrue("HTTP $code", failure?.message.orEmpty().contains("避免重复提交"))
+            }
+        }
+        assertEquals(3, expired.get())
+        assertEquals(redirects.size, posts.get())
     }
 
     @Test
