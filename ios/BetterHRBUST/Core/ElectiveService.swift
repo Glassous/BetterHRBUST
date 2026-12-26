@@ -363,17 +363,17 @@ final class ElectiveService {
         var messages = ElectiveMessages()
         if let msgRaw = try? await client.get("manager/electcourse/electiveMgs.do", preferred: .utf8),
            let mObj = Self.parseJsonObject(msgRaw) {
-            messages.startTime = stringValue(mObj["stime"])
-            messages.endTime = stringValue(mObj["etime"])
-            messages.ruleMemo = stringValue(mObj["electiveCreditRuleMemo"])
+            messages.startTime = Self.stringValue(mObj["stime"])
+            messages.endTime = Self.stringValue(mObj["etime"])
+            messages.ruleMemo = Self.stringValue(mObj["electiveCreditRuleMemo"])
         }
 
         let statusRaw = try await client.get("manager/electcourse/electiveStatus.do", preferred: .utf8)
         guard let statusObj = Self.parseJsonObject(statusRaw) else {
             return ElectiveOverview(meta: meta, messages: messages)
         }
-        if (statusObj["status"] as? Int) == -1 || stringValue(statusObj["status"]) == "-1" {
-            let errMsg = stringValue(statusObj["message"]).isEmpty ? "当前选课通道未开放" : stringValue(statusObj["message"])
+        if (statusObj["status"] as? Int) == -1 || Self.stringValue(statusObj["status"]) == "-1" {
+            let errMsg = Self.stringValue(statusObj["message"]).isEmpty ? "当前选课通道未开放" : Self.stringValue(statusObj["message"])
             meta.state = (errMsg.contains("超时") || errMsg.contains("最大在线")) ? .timeout : .closed
             meta.message = errMsg
             return ElectiveOverview(meta: meta, messages: messages)
@@ -381,11 +381,11 @@ final class ElectiveService {
         let d = statusObj["datas"] as? [String: Any] ?? [:]
         let status = ElectiveStatus(
             status: 0,
-            isDel: stringValue(d["isdel"], fallback: "1"),
-            canAdd: stringValue(d["canAdd"], fallback: "1"),
-            admIsDel: stringValue(d["adm_isdel"], fallback: "0"),
-            area: stringValue(d["area"], fallback: "0"),
-            studentAreaId: stringValue(d["studentAreaId"])
+            isDel: Self.stringValue(d["isdel"], fallback: "1"),
+            canAdd: Self.stringValue(d["canAdd"], fallback: "1"),
+            admIsDel: Self.stringValue(d["adm_isdel"], fallback: "0"),
+            area: Self.stringValue(d["area"], fallback: "0"),
+            studentAreaId: Self.stringValue(d["studentAreaId"])
         )
         meta.canAdd = status.canAdd == "0"
         meta.canDropGlobal = status.isDel == "0"
@@ -396,23 +396,23 @@ final class ElectiveService {
         var finished: [ElectiveFinishedCourse] = []
         if let finRaw = try? await client.get("manager/electcourse/findElectiveFinshCourse.do", preferred: .utf8),
            let fObj = Self.parseJsonObject(finRaw),
-           stringValue(fObj["status"]) != "-1",
+           Self.stringValue(fObj["status"]) != "-1",
            let fData = fObj["datas"] as? [String: Any] {
             let vis = fData["visibleMap"] as? [String: Any]
             for item in (fData["scheduleScoreList"] as? [[String: Any]]) ?? [] {
-                let epid = stringValue(item["epid"])
-                let name = stringValue(item["coursename"])
+                let epid = Self.stringValue(item["epid"])
+                let name = Self.stringValue(item["coursename"])
                 if epid.isEmpty && name.isEmpty { continue }
-                let prop = Int(stringValue(item["prop"])) ?? 2
-                let (canDrop, reason) = Self.checkCanDrop(status: status, visibleMap: vis, prop: prop, commitor: stringValue(item["commitor"]), epdel: stringValue(item["epdel"]))
+                let prop = Int(Self.stringValue(item["prop"])) ?? 2
+                let (canDrop, reason) = Self.checkCanDrop(status: status, visibleMap: vis, prop: prop, commitor: Self.stringValue(item["commitor"]), epdel: Self.stringValue(item["epdel"]))
                 finished.append(ElectiveFinishedCourse(
-                    scoreId: stringValue(item["scoreid"]),
+                    scoreId: Self.stringValue(item["scoreid"]),
                     epid: epid,
-                    pcourseId: stringValue(item["pcourseid"]),
+                    pcourseId: Self.stringValue(item["pcourseid"]),
                     courseName: name,
-                    credit: stringValue(item["credit"]),
+                    credit: Self.stringValue(item["credit"]),
                     prop: prop,
-                    courseProp: stringValue(item["courseprop"]),
+                    courseProp: Self.stringValue(item["courseprop"]),
                     canDrop: canDrop,
                     dropLockReason: reason
                 ))
@@ -431,12 +431,12 @@ final class ElectiveService {
            let arr = Self.parseJsonArray(csRaw) {
             courseStats = arr.compactMap { o in
                 ElectiveCourseStat(
-                    groupId: Int64(stringValue(o["courseGroupId"])) ?? 0,
-                    groupName: stringValue(o["courseGroupName"]),
-                    reqCredit: Double(stringValue(o["reqCredit"])) ?? 0,
-                    reqAmount: Int(stringValue(o["reqAmount"])) ?? 0,
-                    passedCredit: Double(stringValue(o["passedCredit"])) ?? 0,
-                    passedAmount: Int(stringValue(o["passedAmount"])) ?? 0
+                    groupId: Int64(Self.stringValue(o["courseGroupId"])) ?? 0,
+                    groupName: Self.stringValue(o["courseGroupName"]),
+                    reqCredit: Double(Self.stringValue(o["reqCredit"])) ?? 0,
+                    reqAmount: Int(Self.stringValue(o["reqAmount"])) ?? 0,
+                    passedCredit: Double(Self.stringValue(o["passedCredit"])) ?? 0,
+                    passedAmount: Int(Self.stringValue(o["passedAmount"])) ?? 0
                 )
             }
         }
@@ -462,19 +462,19 @@ final class ElectiveService {
         )
         for o in await arrs {
             let a = ElectiveArrangement(
-                epid: stringValue(o["epid"]),
-                crGroupId: stringValue(o["crgroupid"]),
-                sectionName: stringValue(o["sectionname"]),
-                hourDist: stringValue(o["hname"]),
-                roomName: stringValue(o["rname"]),
-                weeks: stringValue(o["weeks"])
+                epid: Self.stringValue(o["epid"]),
+                crGroupId: Self.stringValue(o["crgroupid"]),
+                sectionName: Self.stringValue(o["sectionname"]),
+                hourDist: Self.stringValue(o["hname"]),
+                roomName: Self.stringValue(o["rname"]),
+                weeks: Self.stringValue(o["weeks"])
             )
             if !a.epid.isEmpty { ds.arrByEpid[a.epid, default: []].append(a) }
             if !a.crGroupId.isEmpty { ds.arrByCrGroup[a.crGroupId, default: []].append(a) }
         }
         for o in await teachers {
-            let epid = stringValue(o["epid"])
-            let name = stringValue(o["realname"])
+            let epid = Self.stringValue(o["epid"])
+            let name = Self.stringValue(o["realname"])
             if !epid.isEmpty && !name.isEmpty && !(ds.teachersByEpid[epid]?.contains(name) ?? false) {
                 ds.teachersByEpid[epid, default: []].append(name)
             }
@@ -499,13 +499,13 @@ final class ElectiveService {
             )
             if let arr = Self.parseJsonArray(raw) {
                 for o in arr {
-                    let id = stringValue(o["epid"])
+                    let id = Self.stringValue(o["epid"])
                     if !id.isEmpty {
                         map[id] = ElectiveCapacity(
                             epid: id,
-                            courseCapability: Int(stringValue(o["courseCapability"])) ?? 0,
-                            amount: Int(stringValue(o["amount"])) ?? 0,
-                            remainCapability: Int(stringValue(o["remainCapability"])) ?? 0
+                            courseCapability: Int(Self.stringValue(o["courseCapability"])) ?? 0,
+                            amount: Int(Self.stringValue(o["amount"])) ?? 0,
+                            remainCapability: Int(Self.stringValue(o["remainCapability"])) ?? 0
                         )
                     }
                 }
@@ -530,18 +530,18 @@ final class ElectiveService {
         let joined = epids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let raw = try await client.get("manager/electcourse/electiveSelectCourseAdd.do?epid=\(joined)", preferred: .utf8)
         let obj = Self.parseJsonObject(raw) ?? [:]
-        let outerStatus = Int(stringValue(obj["status"], fallback: "-1")) ?? -1
+        let outerStatus = Int(Self.stringValue(obj["status"], fallback: "-1")) ?? -1
         if let res = obj["result"] as? [String: Any] {
-            let innerStatus = Int(stringValue(res["status"], fallback: "\(outerStatus)")) ?? outerStatus
-            return (outerStatus == 0 ? innerStatus : outerStatus, stringValue(res["message"]))
+            let innerStatus = Int(Self.stringValue(res["status"], fallback: "\(outerStatus)")) ?? outerStatus
+            return (outerStatus == 0 ? innerStatus : outerStatus, Self.stringValue(res["message"]))
         }
         if let list = obj["resultList"] as? [[String: Any]] {
-            let joinedMsg = list.map { "\(stringValue($0["coursename"])): \(stringValue($0["message"]))" }.joined(separator: "；")
-            let failed = list.compactMap { Int(stringValue($0["status"], fallback: "0")) }.first { $0 != 0 }
+            let joinedMsg = list.map { "\(Self.stringValue($0["coursename"])): \(Self.stringValue($0["message"]))" }.joined(separator: "；")
+            let failed = list.compactMap { Int(Self.stringValue($0["status"], fallback: "0")) }.first { $0 != 0 }
             let eff = outerStatus == 0 ? (failed ?? 0) : outerStatus
             return (eff, joinedMsg)
         }
-        return (outerStatus, stringValue(obj["message"]))
+        return (outerStatus, Self.stringValue(obj["message"]))
     }
 
     func submitDrop(epid: String, rollId: String) async throws -> (Int, String) {
@@ -549,7 +549,7 @@ final class ElectiveService {
         let r = rollId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? rollId
         let raw = try await client.get("manager/electcourse/electiveRemovestusc.do?epid=\(e)&rollId=\(r)", preferred: .utf8)
         let obj = Self.parseJsonObject(raw) ?? [:]
-        return (Int(stringValue(obj["status"], fallback: "-1")) ?? -1, stringValue(obj["message"]))
+        return (Int(Self.stringValue(obj["status"], fallback: "-1")) ?? -1, Self.stringValue(obj["message"]))
     }
 
     private static func parseJsonObject(_ raw: String) -> [String: Any]? {
