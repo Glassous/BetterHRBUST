@@ -269,7 +269,7 @@ final class AcademicHttpClient {
             props.removeValue(forKey: .secure)
             return HTTPCookie(properties: props) ?? cookie
         }
-        guard let gwJar = atrustCookies, isUsingATrust() else {
+        guard let gwJar = atrustCookies, isUsingATrust else {
             return acad
         }
         let gw = gwJar.matchingCookies(for: url)
