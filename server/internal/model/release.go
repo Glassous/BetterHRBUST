@@ -2,16 +2,26 @@ package model
 
 import "time"
 
-// 集合名与固定文档 ID：仅保存公开 Release 元数据与 COS 转存状态，不含任何学生信息。
+// 集合名与固定文档 ID：仅保存公开 Release 元数据、COS 转存状态与匿名下载计数，不含任何学生信息。
 const (
-	ReleaseCollection      = "release_releases"
-	ReleaseStateCollection = "release_sync_state"
-	ReleaseStateDocumentID = "singleton"
+	ReleaseCollection             = "release_releases"
+	ReleaseStateCollection        = "release_sync_state"
+	ReleaseDownloadStatCollection = "release_download_stats"
+	ReleaseStateDocumentID        = "singleton"
 
 	ReleaseAssetPending      = "pending"
 	ReleaseAssetReady        = "ready"
 	ReleaseAssetFailed       = "failed"
 	ReleaseAssetTransferring = "transferring" // 仅用于接口展示（运行期内存态），不落库
+
+	// 下载统计平台归类常量。
+	PlatformAndroid = "android"
+	PlatformIOS     = "ios"
+	PlatformWindows = "windows"
+	PlatformMacOS   = "macos"
+	PlatformLinux   = "linux"
+	PlatformBundle  = "bundle" // 整合包（如 desktop-all.zip）
+	PlatformOther   = "other"
 
 	// 附件转存细分阶段：仅存于运行期内存并在管理端接口返回，不落库（避免重启残留卡死态）。
 	ReleasePhaseQueued      = "queued"
@@ -66,4 +76,16 @@ type ReleaseSyncState struct {
 	LastError     string     `bson:"lastError"`
 	Stale         bool       `bson:"stale"`
 	UpdatedAt     time.Time  `bson:"updatedAt"`
+}
+
+// ReleaseDownloadStat 持久化单个版本单个附件的累计下载次数（不记录 IP/Cookie/用户标识）。
+// 独立集合保存，确保旧版本被保留策略清理或删除后，历史下载统计依然永久保留。
+type ReleaseDownloadStat struct {
+	ID               string    `bson:"_id"` // "<tag>\x00<assetName>"
+	TagName          string    `bson:"tagName"`
+	AssetName        string    `bson:"assetName"`
+	Platform         string    `bson:"platform"`
+	Count            int64     `bson:"count"`
+	LastDownloadedAt time.Time `bson:"lastDownloadedAt"`
+	UpdatedAt        time.Time `bson:"updatedAt"`
 }

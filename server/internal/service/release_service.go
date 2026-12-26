@@ -11,10 +11,13 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +38,10 @@ var (
 	ErrInvalidSignature     = errors.New("webhook 签名校验失败")
 	ErrRepoMismatch         = errors.New("非本仓库的 webhook 事件")
 	ErrNoRelease            = errors.New("暂无已同步的 Release")
+	ErrAssetNotFound        = errors.New("未找到对应附件")
 )
 
-// ReleaseStore 抽象版本元数据与同步游标的持久化，生产为 MongoDB，测试为内存实现。
+// ReleaseStore 抽象版本元数据、同步游标与持久下载统计的持久化，生产为 MongoDB，测试为内存实现。
 type ReleaseStore interface {
 	UpsertRelease(ctx context.Context, doc *model.Release) error
 	GetRelease(ctx context.Context, tag string) (*model.Release, error)
@@ -45,6 +49,8 @@ type ReleaseStore interface {
 	DeleteRelease(ctx context.Context, tag string) error
 	GetSyncState(ctx context.Context) (*model.ReleaseSyncState, error)
 	SaveSyncState(ctx context.Context, doc *model.ReleaseSyncState) error
+	IncrementDownload(ctx context.Context, tag, assetName, platform string, now time.Time) error
+	ListDownloadStats(ctx context.Context) ([]model.ReleaseDownloadStat, error)
 }
 
 // ReleaseServiceConfig 版本同步与 COS 转存运行参数。
@@ -57,6 +63,7 @@ type ReleaseServiceConfig struct {
 	COSPrefix       string
 	DownloadWorkers int    // 默认 4
 	UploadWorkers   int    // 默认 2
+	DownloadBaseURL string // 可选，非空时 PublicAsset.DownloadURL 走 /api/release/download/<tag>/<name> 统计并 302 跳转
 	GitHubAPIBase   string // 默认 https://api.github.com，测试可指向 httptest.Server
 	GitHubPageBase  string // 默认 https://github.com/<repo>
 }
@@ -1150,96 +1157,201 @@ func (s *ReleaseService) processUpload(t assetTask) {
 	}
 }
 
-// MirroredAssetCallback 表示 GitHub Actions 直传 COS 完成后的回调参数。
-type MirroredAssetCallback struct {
-	TagName   string `json:"tagName"`
-	AssetName string `json:"assetName"`
-	SHA256    string `json:"sha256"`
-	Size      int64  `json:"size"`
-	UploadMs  int64  `json:"uploadMs,omitempty"`
-}
-
-// HandleMirroredCallback 校验 Actions 已上传到 COS 的对象（执行 HEAD 核对），通过后直接标记 ready。
-func (s *ReleaseService) HandleMirroredCallback(ctx context.Context, cb MirroredAssetCallback) error {
-	if s.cos == nil {
-		return errors.New("COS 未配置")
+// ResolveDownloadRedirect 根据 tag 与附件名解析最优下载目标（COS 优先，GitHub 兜底）；
+// shouldCount 为 true 时原子累加持久化下载统计（写入失败仅打日志，不阻塞用户下载）。
+func (s *ReleaseService) ResolveDownloadRedirect(ctx context.Context, tag, assetName string, shouldCount bool) (string, error) {
+	cleanTag := strings.TrimSpace(tag)
+	cleanName := safeFilename(assetName)
+	if cleanTag == "" || cleanName == "" {
+		return "", ErrAssetNotFound
 	}
-	tag := strings.TrimSpace(cb.TagName)
-	name := safeFilename(cb.AssetName)
-	shaHex := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(cb.SHA256), "sha256:"))
-	if tag == "" || name == "" {
-		return errors.New("tagName 或 assetName 无效")
-	}
-
-	doc, err := s.store.GetRelease(ctx, tag)
+	doc, err := s.store.GetRelease(ctx, cleanTag)
 	if err != nil || doc == nil {
-		return ErrNoRelease
+		return "", ErrNoRelease
 	}
-	asset := findAsset(doc, name)
+	asset := findAsset(doc, cleanName)
 	if asset == nil {
-		return errors.New("未找到对应附件")
-	}
-	if expectedSHA := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(asset.Digest), "sha256:")); expectedSHA != "" && shaHex != "" && expectedSHA != shaHex {
-		return errors.New("SHA-256 与 Release digest 不一致")
-	}
-	if asset.Size > 0 && cb.Size > 0 && asset.Size != cb.Size {
-		return errors.New("文件大小与 Release 元数据不一致")
+		return "", ErrAssetNotFound
 	}
 
-	cosKey := asset.COSKey
-	if cosKey == "" {
-		cosKey = s.cfg.COSPrefix + safeKeySegment(doc.TagName) + "/" + safeFilename(asset.Name)
+	target := asset.GitHubURL
+	if target == "" {
+		target = asset.APIURL
 	}
-	headCtx, cancel := context.WithTimeout(ctx, headCheckTimeout)
-	headSize, metaSHA, headErr := s.cos.HeadSize(headCtx, cosKey)
-	cancel()
-	if headErr != nil {
-		return errors.New("COS HEAD 核对失败: " + classifyCOSError(headErr))
+	if asset.Status == model.ReleaseAssetReady && asset.COSKey != "" && s.cos != nil {
+		target = s.cos.PublicURL(asset.COSKey)
 	}
-	wantSize := asset.Size
-	if wantSize <= 0 {
-		wantSize = cb.Size
+	if !isSafeHTTPURL(target) {
+		return "", ErrAssetNotFound
 	}
-	if wantSize > 0 && headSize != wantSize {
-		return fmt.Errorf("COS 对象大小不一致（期望 %d，实际 %d）", wantSize, headSize)
-	}
-	if metaSHA != "" && shaHex != "" && !strings.EqualFold(metaSHA, shaHex) {
-		return errors.New("COS 对象 x-cos-meta-sha256 不一致")
-	}
-	finalSHA := shaHex
-	if finalSHA == "" {
-		finalSHA = strings.ToLower(strings.TrimSpace(metaSHA))
-	}
-	speedKBps := calcSpeedKBps(headSize, cb.UploadMs)
 
-	s.mu.Lock()
-	finalDoc, getErr := s.store.GetRelease(ctx, tag)
-	if getErr == nil && finalDoc != nil {
-		for i := range finalDoc.Assets {
-			a := &finalDoc.Assets[i]
-			if a.Name != name {
-				continue
-			}
-			a.Status = model.ReleaseAssetReady
-			if finalSHA != "" {
-				a.SHA256 = finalSHA
-			}
-			a.COSKey = cosKey
-			a.LastError = ""
-			a.NextRetryAt = nil
-			if cb.UploadMs > 0 {
-				a.UploadMs = cb.UploadMs
-				a.UploadSpeedKBps = speedKBps
-			}
-			a.UpdatedAt = s.now()
-			finalDoc.UpdatedAt = s.now()
-			_ = s.store.UpsertRelease(ctx, finalDoc)
-			break
+	if shouldCount {
+		platform := ClassifyAssetPlatform(asset.Name)
+		if incErr := s.store.IncrementDownload(ctx, doc.TagName, asset.Name, platform, s.now()); incErr != nil {
+			log.Printf("[release] 累加下载计数失败 (%s/%s): %v", doc.TagName, asset.Name, incErr)
 		}
 	}
-	s.mu.Unlock()
-	s.dropCachedFile(assetKey(tag, name))
-	return nil
+	return target, nil
+}
+
+// ClassifyAssetPlatform 根据附件文件名归类平台（整合包 desktop-all 单独归类为 bundle）。
+func ClassifyAssetPlatform(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case strings.Contains(lower, "desktop-all"):
+		return model.PlatformBundle
+	case strings.HasSuffix(lower, ".apk") || strings.Contains(lower, "android"):
+		return model.PlatformAndroid
+	case strings.HasSuffix(lower, ".ipa") || strings.Contains(lower, "ios"):
+		return model.PlatformIOS
+	case strings.Contains(lower, "windows") || strings.HasSuffix(lower, ".exe") || strings.HasSuffix(lower, ".msi"):
+		return model.PlatformWindows
+	case strings.Contains(lower, "macos") || strings.Contains(lower, "darwin") || strings.HasSuffix(lower, ".dmg") || strings.HasSuffix(lower, ".pkg"):
+		return model.PlatformMacOS
+	case strings.Contains(lower, "linux") || strings.HasSuffix(lower, ".deb") || strings.HasSuffix(lower, ".rpm") || strings.HasSuffix(lower, ".appimage"):
+		return model.PlatformLinux
+	default:
+		return model.PlatformOther
+	}
+}
+
+func (s *ReleaseService) trackedDownloadURL(tag, name string) string {
+	base := strings.TrimRight(strings.TrimSpace(s.cfg.DownloadBaseURL), "/")
+	if base == "" {
+		return ""
+	}
+	return base + "/api/release/download/" + url.PathEscape(tag) + "/" + url.PathEscape(name)
+}
+
+// DownloadStatAsset 单个版本单个附件的持久下载统计。
+type DownloadStatAsset struct {
+	TagName          string `json:"tagName"`
+	AssetName        string `json:"assetName"`
+	Platform         string `json:"platform"`
+	Count            int64  `json:"count"`
+	LastDownloadedAt string `json:"lastDownloadedAt,omitempty"`
+}
+
+// DownloadStatGroup 按平台或按版本聚合的下载总量。
+type DownloadStatGroup struct {
+	Key   string `json:"key"`
+	Count int64  `json:"count"`
+}
+
+// DownloadStatsSummary 汇总全部持久下载统计：总计、分系统、分版本、分文件。
+type DownloadStatsSummary struct {
+	TotalDownloads int64               `json:"totalDownloads"`
+	ByPlatform     []DownloadStatGroup `json:"byPlatform"`
+	ByVersion      []DownloadStatGroup `json:"byVersion"`
+	Assets         []DownloadStatAsset `json:"assets"`
+}
+
+var knownPlatformOrder = []string{
+	model.PlatformAndroid,
+	model.PlatformIOS,
+	model.PlatformWindows,
+	model.PlatformMacOS,
+	model.PlatformLinux,
+	model.PlatformBundle,
+}
+
+// DownloadStats 汇总全部历史（含已清理旧版本）的持久下载统计。
+func (s *ReleaseService) DownloadStats(ctx context.Context) (*DownloadStatsSummary, error) {
+	rows, err := s.store.ListDownloadStats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	platformTotals := make(map[string]int64, len(knownPlatformOrder)+1)
+	for _, p := range knownPlatformOrder {
+		platformTotals[p] = 0
+	}
+	versionTotals := make(map[string]int64)
+	assets := make([]DownloadStatAsset, 0, len(rows))
+	var total int64
+
+	for _, row := range rows {
+		platform := row.Platform
+		if platform == "" {
+			platform = ClassifyAssetPlatform(row.AssetName)
+		}
+		total += row.Count
+		platformTotals[platform] += row.Count
+		versionTotals[row.TagName] += row.Count
+		item := DownloadStatAsset{
+			TagName:   row.TagName,
+			AssetName: row.AssetName,
+			Platform:  platform,
+			Count:     row.Count,
+		}
+		if !row.LastDownloadedAt.IsZero() {
+			item.LastDownloadedAt = row.LastDownloadedAt.UTC().Format(time.RFC3339)
+		}
+		assets = append(assets, item)
+	}
+
+	byPlatform := make([]DownloadStatGroup, 0, len(knownPlatformOrder)+1)
+	for _, p := range knownPlatformOrder {
+		byPlatform = append(byPlatform, DownloadStatGroup{Key: p, Count: platformTotals[p]})
+	}
+	if platformTotals[model.PlatformOther] > 0 {
+		byPlatform = append(byPlatform, DownloadStatGroup{Key: model.PlatformOther, Count: platformTotals[model.PlatformOther]})
+	}
+
+	byVersion := make([]DownloadStatGroup, 0, len(versionTotals))
+	for tag, count := range versionTotals {
+		byVersion = append(byVersion, DownloadStatGroup{Key: tag, Count: count})
+	}
+	sort.Slice(byVersion, func(i, j int) bool {
+		return compareTagDesc(byVersion[i].Key, byVersion[j].Key)
+	})
+
+	sort.Slice(assets, func(i, j int) bool {
+		if assets[i].TagName != assets[j].TagName {
+			return compareTagDesc(assets[i].TagName, assets[j].TagName)
+		}
+		if assets[i].Count != assets[j].Count {
+			return assets[i].Count > assets[j].Count
+		}
+		return assets[i].AssetName < assets[j].AssetName
+	})
+
+	return &DownloadStatsSummary{
+		TotalDownloads: total,
+		ByPlatform:     byPlatform,
+		ByVersion:      byVersion,
+		Assets:         assets,
+	}, nil
+}
+
+func compareTagDesc(a, b string) bool {
+	na := parseVersionNums(a)
+	nb := parseVersionNums(b)
+	for i := 0; i < len(na) && i < len(nb); i++ {
+		if na[i] != nb[i] {
+			return na[i] > nb[i]
+		}
+	}
+	if len(na) != len(nb) {
+		return len(na) > len(nb)
+	}
+	return a > b
+}
+
+func parseVersionNums(tag string) []int {
+	v := extractVersion(tag)
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, ".")
+	nums := make([]int, 0, len(parts))
+	for _, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			break
+		}
+		nums = append(nums, n)
+	}
+	return nums
 }
 
 const maxAssetDownloadBytes = 4 << 30 // 单附件保护上限 4GB
@@ -1447,6 +1559,9 @@ func (s *ReleaseService) PublicLatest(ctx context.Context) (*PublicRelease, erro
 			item.DownloadURL = item.COSURL
 			item.Mirrored = true
 		}
+		if tracked := s.trackedDownloadURL(doc.TagName, a.Name); tracked != "" {
+			item.DownloadURL = tracked
+		}
 		out.Assets = append(out.Assets, item)
 	}
 	return out, nil
@@ -1455,12 +1570,14 @@ func (s *ReleaseService) PublicLatest(ctx context.Context) (*PublicRelease, erro
 // AdminAsset 是 admin 后台查看的附件转存状态。
 type AdminAsset struct {
 	Name            string `json:"name"`
+	Platform        string `json:"platform"`
 	Size            int64  `json:"size"`
 	Digest          string `json:"digest"`
 	SHA256          string `json:"sha256,omitempty"`
 	Status          string `json:"status"`
 	Phase           string `json:"phase,omitempty"`
 	Mirrored        bool   `json:"mirrored"`
+	Downloads       int64  `json:"downloads"`
 	DownloadURL     string `json:"downloadUrl"`
 	GitHubURL       string `json:"githubUrl"`
 	COSURL          string `json:"cosUrl,omitempty"`
@@ -1473,30 +1590,40 @@ type AdminAsset struct {
 	UpdatedAt       string `json:"updatedAt"`
 }
 
-// AdminStatus 汇总 admin 后台所需的同步状态，绝不包含 COS 密钥或 webhook secret。
+// AdminStatus 汇总 admin 后台所需的同步状态与下载统计，绝不包含 COS 密钥或 webhook secret。
 type AdminStatus struct {
-	Current             *PublicRelease `json:"current"`
-	CurrentAssets       []AdminAsset   `json:"currentAssets"`
-	RetainedTags        []string       `json:"retainedTags"`
-	LastTrigger         string         `json:"lastTrigger"`
-	LastCheckAt         string         `json:"lastCheckAt"`
-	LastSuccessAt       string         `json:"lastSuccessAt"`
-	LastError           string         `json:"lastError"`
-	Stale               bool           `json:"stale"`
-	Syncing             bool           `json:"syncing"`
-	COSConfigured       bool           `json:"cosConfigured"`
-	WebhookConfigured   bool           `json:"webhookConfigured"`
-	PollIntervalMinutes int            `json:"pollIntervalMinutes"`
-	KeepVersions        int            `json:"keepVersions"`
+	Current             *PublicRelease        `json:"current"`
+	CurrentAssets       []AdminAsset          `json:"currentAssets"`
+	RetainedTags        []string              `json:"retainedTags"`
+	DownloadStats       *DownloadStatsSummary `json:"downloadStats,omitempty"`
+	LastTrigger         string                `json:"lastTrigger"`
+	LastCheckAt         string                `json:"lastCheckAt"`
+	LastSuccessAt       string                `json:"lastSuccessAt"`
+	LastError           string                `json:"lastError"`
+	Stale               bool                  `json:"stale"`
+	Syncing             bool                  `json:"syncing"`
+	COSConfigured       bool                  `json:"cosConfigured"`
+	WebhookConfigured   bool                  `json:"webhookConfigured"`
+	PollIntervalMinutes int                   `json:"pollIntervalMinutes"`
+	KeepVersions        int                   `json:"keepVersions"`
 }
 
 // Status 返回 admin 状态视图。
 func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 	st, _ := s.store.GetSyncState(ctx)
 	doc := s.getCurrentDoc(ctx)
+	dlStats, _ := s.DownloadStats(ctx)
+	currentDownloads := map[string]int64{}
+	if dlStats != nil {
+		for _, item := range dlStats.Assets {
+			currentDownloads[assetKey(item.TagName, item.AssetName)] = item.Count
+		}
+	}
+
 	out := &AdminStatus{
 		CurrentAssets:       []AdminAsset{},
 		RetainedTags:        []string{},
+		DownloadStats:       dlStats,
 		LastTrigger:         "",
 		LastError:           "",
 		COSConfigured:       s.cos != nil,
@@ -1542,11 +1669,13 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 			key := assetKey(doc.TagName, a.Name)
 			item := AdminAsset{
 				Name:            a.Name,
+				Platform:        ClassifyAssetPlatform(a.Name),
 				Size:            a.Size,
 				Digest:          a.Digest,
 				SHA256:          a.SHA256,
 				Status:          a.Status,
 				Phase:           phaseCopy[key],
+				Downloads:       currentDownloads[key],
 				Attempts:        a.Attempts,
 				LastError:       a.LastError,
 				DownloadMs:      a.DownloadMs,

@@ -129,6 +129,9 @@ type Config struct {
 	ReleaseDLWorkers int
 	// ReleaseULWorkers COS 上传并发 worker 数（1..6），默认 2。
 	ReleaseULWorkers int
+	// ReleaseDownloadBaseURL 用于拼接下载统计跳转链接（<base>/api/release/download/<tag>/<name>）；
+	// 仅允许 https://，默认 https://bthadmin.vodyanitsa.top；设为 "none" 可关闭跳转统计直接返回 COS/GitHub 直链。
+	ReleaseDownloadBaseURL string
 
 	// ATrustProxyEnabled 控制是否开启自托管 Web 的按用户隔离 aTrust WebProxy 中继
 	// （默认关闭，确保官方反馈服务器不触碰教务流量；自托管场景设 ATRUST_PROXY_ENABLED=true 启用）。
@@ -192,6 +195,7 @@ func Load() Config {
 		COSUploadThreads:        int(envInt("COS_UPLOAD_THREADS", 4)),
 		ReleaseDLWorkers:        int(envInt("RELEASE_DL_WORKERS", 4)),
 		ReleaseULWorkers:        int(envInt("RELEASE_UL_WORKERS", 2)),
+		ReleaseDownloadBaseURL:  envString("RELEASE_DOWNLOAD_BASE_URL", "https://bthadmin.vodyanitsa.top"),
 		ATrustProxyEnabled:      envBool("ATRUST_PROXY_ENABLED", false),
 		ATrustProxySecureCookie: envOptionalBool("ATRUST_PROXY_SECURE_COOKIE"),
 	}
@@ -201,6 +205,17 @@ func Load() Config {
 	}
 	if cfg.ReleaseKeepVersions < 1 {
 		cfg.ReleaseKeepVersions = 2
+	}
+	if strings.EqualFold(cfg.ReleaseDownloadBaseURL, "none") {
+		cfg.ReleaseDownloadBaseURL = ""
+	} else if cfg.ReleaseDownloadBaseURL != "" {
+		normalized, ok := NormalizeHTTPSURL(cfg.ReleaseDownloadBaseURL)
+		if !ok {
+			cfg.Warnings = append(cfg.Warnings, "RELEASE_DOWNLOAD_BASE_URL 非法或不是 https:// 地址，已关闭下载跳转统计")
+			cfg.ReleaseDownloadBaseURL = ""
+		} else {
+			cfg.ReleaseDownloadBaseURL = normalized
+		}
 	}
 	if cfg.COSUploadEndpoint != "" {
 		normalized, ok := NormalizeHTTPSURL(cfg.COSUploadEndpoint)

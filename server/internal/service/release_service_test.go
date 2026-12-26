@@ -27,11 +27,16 @@ import (
 type memReleaseStore struct {
 	mu       sync.Mutex
 	releases map[string]*model.Release
+	dlStats  map[string]model.ReleaseDownloadStat
 	state    model.ReleaseSyncState
 }
 
 func newMemReleaseStore() *memReleaseStore {
-	return &memReleaseStore{releases: map[string]*model.Release{}, state: model.ReleaseSyncState{ID: model.ReleaseStateDocumentID}}
+	return &memReleaseStore{
+		releases: map[string]*model.Release{},
+		dlStats:  map[string]model.ReleaseDownloadStat{},
+		state:    model.ReleaseSyncState{ID: model.ReleaseStateDocumentID},
+	}
 }
 
 func cloneRelease(in *model.Release) *model.Release {
@@ -98,6 +103,32 @@ func (m *memReleaseStore) SaveSyncState(_ context.Context, doc *model.ReleaseSyn
 	defer m.mu.Unlock()
 	m.state = *doc
 	return nil
+}
+
+func (m *memReleaseStore) IncrementDownload(_ context.Context, tag, assetName, platform string, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := tag + "\x00" + assetName
+	row := m.dlStats[id]
+	row.ID = id
+	row.TagName = tag
+	row.AssetName = assetName
+	row.Platform = platform
+	row.Count++
+	row.LastDownloadedAt = now
+	row.UpdatedAt = now
+	m.dlStats[id] = row
+	return nil
+}
+
+func (m *memReleaseStore) ListDownloadStats(_ context.Context) ([]model.ReleaseDownloadStat, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]model.ReleaseDownloadStat, 0, len(m.dlStats))
+	for _, row := range m.dlStats {
+		out = append(out, row)
+	}
+	return out, nil
 }
 
 type fakeCOSObject struct {
@@ -743,44 +774,106 @@ func TestBackoffDelayCurve(t *testing.T) {
 	}
 }
 
-func TestHandleMirroredCallbackVerifiesHeadAndMarksReady(t *testing.T) {
-	content := []byte("actions-uploaded-binary")
-	sum := sha256.Sum256(content)
-	shaHex := hex.EncodeToString(sum[:])
-
+func TestDownloadRedirectAndPersistentStats(t *testing.T) {
+	store := newMemReleaseStore()
 	cosStore := newFakeCOS()
-	s := newTestService(ReleaseServiceConfig{COSPrefix: "releases/"}, newMemReleaseStore(), cosStore)
-	rel := makeReleaseJSON(releaseFixture{
-		tag:         "v2.3.0",
-		publishedAt: "2026-12-25T08:00:00Z",
-		files:       map[string]string{"BetterHRBUST-2.3.0-android.apk": string(content)},
-	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.3.0")
-	if _, err := s.applyRelease(context.Background(), mustConvert(t, s, rel), TriggerWebhook); err != nil {
+	s := newTestService(ReleaseServiceConfig{
+		COSPrefix:       "releases/",
+		DownloadBaseURL: "https://bthadmin.vodyanitsa.top",
+	}, store, cosStore)
+	ctx := context.Background()
+
+	v210 := makeReleaseJSON(releaseFixture{
+		tag:         "v2.1.0",
+		publishedAt: "2026-12-01T08:00:00Z",
+		files: map[string]string{
+			"BetterHRBUST-2.1.0-android.apk":       "apk-210",
+			"BetterHRBUST-2.1.0-desktop-all.zip":   "all-210",
+			"BetterHRBUST-2.1.0-linux-amd64.deb":   "deb-210",
+			"BetterHRBUST-2.1.0-windows-setup.exe": "win-210",
+		},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.1.0")
+	if _, err := s.applyRelease(ctx, mustConvert(t, s, v210), TriggerWebhook); err != nil {
 		t.Fatal(err)
 	}
 
-	// 模拟 Actions 已上传至 COS
-	cosStore.objects["releases/v2.3.0/BetterHRBUST-2.3.0-android.apk"] = fakeCOSObject{
-		data: content,
-		meta: shaHex,
+	v220 := makeReleaseJSON(releaseFixture{
+		tag:         "v2.2.0",
+		publishedAt: "2026-12-25T08:00:00Z",
+		files: map[string]string{
+			"BetterHRBUST-2.2.0-android.apk":      "apk-220",
+			"BetterHRBUST-2.2.0-ios-unsigned.ipa": "ipa-220",
+			"BetterHRBUST-2.2.0-macos-arm64.dmg":  "dmg-220",
+		},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0")
+	doc220, err := s.applyRelease(ctx, mustConvert(t, s, v220), TriggerWebhook)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if err := s.HandleMirroredCallback(context.Background(), MirroredAssetCallback{
-		TagName:   "v2.3.0",
-		AssetName: "BetterHRBUST-2.3.0-android.apk",
-		SHA256:    shaHex,
-		Size:      int64(len(content)),
-		UploadMs:  2500,
-	}); err != nil {
-		t.Fatalf("HandleMirroredCallback 应成功: %v", err)
+	// 标记 v2.2.0 的 android.apk 已转存 COS
+	doc220.Assets[0].Status = model.ReleaseAssetReady
+	doc220.Assets[0].COSKey = "releases/v2.2.0/BetterHRBUST-2.2.0-android.apk"
+	_ = store.UpsertRelease(ctx, doc220)
+
+	// PublicLatest 的 downloadUrl 应指向统计跳转地址，且保留 cosUrl / githubUrl
+	pub, err := s.PublicLatest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(pub.Assets[0].DownloadURL, "https://bthadmin.vodyanitsa.top/api/release/download/v2.2.0/") {
+		t.Fatalf("downloadUrl 应指向跳转统计地址，得到 %q", pub.Assets[0].DownloadURL)
+	}
+	if !strings.HasPrefix(pub.Assets[0].COSURL, "https://cdn.example.com/") {
+		t.Fatalf("应保留 cosUrl，得到 %q", pub.Assets[0].COSURL)
 	}
 
-	st := s.Status(context.Background())
-	if !st.CurrentAssets[0].Mirrored || st.CurrentAssets[0].UploadMs != 2500 {
-		t.Fatalf("回调核对后应标记 ready 并记录耗时: %+v", st.CurrentAssets[0])
+	// 下载跳转到正确目标并累加计数
+	gotCOS, err := s.ResolveDownloadRedirect(ctx, "v2.2.0", "BetterHRBUST-2.2.0-android.apk", true)
+	if err != nil || !strings.HasPrefix(gotCOS, "https://cdn.example.com/releases/v2.2.0/") {
+		t.Fatalf("已转存附件应跳转 COS，得到 %q err=%v", gotCOS, err)
 	}
-	pub, _ := s.PublicLatest(context.Background())
-	if !pub.Assets[0].Mirrored || !strings.HasPrefix(pub.Assets[0].DownloadURL, "https://cdn.example.com/") {
-		t.Fatalf("公开接口应切换为 CDN 直链: %+v", pub.Assets[0])
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.2.0", "BetterHRBUST-2.2.0-android.apk", true)
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.2.0", "BetterHRBUST-2.2.0-android.apk", false) // 不计数
+	gotGH, err := s.ResolveDownloadRedirect(ctx, "v2.2.0", "BetterHRBUST-2.2.0-ios-unsigned.ipa", true)
+	if err != nil || !strings.HasPrefix(gotGH, "https://github.com/") {
+		t.Fatalf("未转存附件应跳转 GitHub，得到 %q err=%v", gotGH, err)
+	}
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.2.0", "BetterHRBUST-2.2.0-macos-arm64.dmg", true)
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.1.0", "BetterHRBUST-2.1.0-android.apk", true)
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.1.0", "BetterHRBUST-2.1.0-desktop-all.zip", true)
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.1.0", "BetterHRBUST-2.1.0-linux-amd64.deb", true)
+	_, _ = s.ResolveDownloadRedirect(ctx, "v2.1.0", "BetterHRBUST-2.1.0-windows-setup.exe", true)
+
+	// 模拟保留策略删除旧版本 v2.1.0：持久下载统计必须依然保留！
+	if err := store.DeleteRelease(ctx, "v2.1.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, err := s.DownloadStats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.TotalDownloads != 8 {
+		t.Fatalf("总下载量期望 8，实际 %d", stats.TotalDownloads)
+	}
+	byPlat := map[string]int64{}
+	for _, g := range stats.ByPlatform {
+		byPlat[g.Key] = g.Count
+	}
+	if byPlat[model.PlatformAndroid] != 3 || byPlat[model.PlatformIOS] != 1 || byPlat[model.PlatformWindows] != 1 ||
+		byPlat[model.PlatformMacOS] != 1 || byPlat[model.PlatformLinux] != 1 || byPlat[model.PlatformBundle] != 1 {
+		t.Fatalf("分系统总计异常: %+v", byPlat)
+	}
+	if len(stats.ByVersion) != 2 || stats.ByVersion[0].Key != "v2.2.0" || stats.ByVersion[0].Count != 4 ||
+		stats.ByVersion[1].Key != "v2.1.0" || stats.ByVersion[1].Count != 4 {
+		t.Fatalf("分版本总计（含已清理旧版）异常: %+v", stats.ByVersion)
+	}
+	st := s.Status(ctx)
+	if st.DownloadStats == nil || st.DownloadStats.TotalDownloads != 8 {
+		t.Fatalf("AdminStatus 应包含持久下载统计: %+v", st.DownloadStats)
+	}
+	if st.CurrentAssets[0].Downloads != 2 {
+		t.Fatalf("当前版本 android.apk 独立计数应为 2，实际 %d", st.CurrentAssets[0].Downloads)
 	}
 }

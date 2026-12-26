@@ -115,6 +115,7 @@ export const adminApi = {
     request('/admin/oauth/trusted-origins', { method: 'PUT', body: { origins } }),
 
   getReleaseSyncStatus: () => request('/admin/release-sync'),
+  getReleaseDownloadStats: () => request('/admin/release-sync/stats'),
   syncReleaseNow: (force = false) =>
     request('/admin/release-sync/sync', { method: 'POST', body: { force } })
 };

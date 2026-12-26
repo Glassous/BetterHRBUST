@@ -109,8 +109,9 @@ func New(deps Deps) *gin.Engine {
 			releaseLimiter = middleware.NewRateLimiter(nil, deps.Config.JWTSecret)
 		}
 		api.GET("/release/latest", releaseLimiter.Middleware("release-latest", nil), releaseHandler.Latest)
+		api.GET("/release/download/:tag/:name", releaseLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
+		api.HEAD("/release/download/:tag/:name", releaseLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
 		api.POST("/hooks/github-release", middleware.BodyLimit(handler.WebhookMaxBodyBytes), releaseHandler.GitHubWebhook)
-		api.POST("/hooks/release-mirrored", middleware.BodyLimit(64*1024), releaseHandler.MirroredCallback)
 	}
 
 	// ---------------- 管理端接口 ----------------
@@ -138,6 +139,7 @@ func New(deps Deps) *gin.Engine {
 	}
 	if releaseHandler != nil {
 		authorized.GET("/release-sync", releaseHandler.AdminStatus)
+		authorized.GET("/release-sync/stats", releaseHandler.AdminDownloadStats)
 		authorized.POST("/release-sync/sync", releaseHandler.AdminSync)
 	}
 

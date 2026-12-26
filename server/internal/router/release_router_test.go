@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/server/internal/config"
 	"github.com/Glassous/BetterHRBUST/server/internal/middleware"
@@ -24,6 +25,7 @@ import (
 type memStoreForRouter struct {
 	mu       sync.Mutex
 	releases map[string]*model.Release
+	dlStats  map[string]model.ReleaseDownloadStat
 	state    model.ReleaseSyncState
 }
 
@@ -82,13 +84,42 @@ func (m *memStoreForRouter) SaveSyncState(_ context.Context, doc *model.ReleaseS
 	return nil
 }
 
+func (m *memStoreForRouter) IncrementDownload(_ context.Context, tag, assetName, platform string, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dlStats == nil {
+		m.dlStats = map[string]model.ReleaseDownloadStat{}
+	}
+	id := tag + "\x00" + assetName
+	row := m.dlStats[id]
+	row.ID = id
+	row.TagName = tag
+	row.AssetName = assetName
+	row.Platform = platform
+	row.Count++
+	row.LastDownloadedAt = now
+	row.UpdatedAt = now
+	m.dlStats[id] = row
+	return nil
+}
+
+func (m *memStoreForRouter) ListDownloadStats(_ context.Context) ([]model.ReleaseDownloadStat, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]model.ReleaseDownloadStat, 0, len(m.dlStats))
+	for _, row := range m.dlStats {
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 	const whSecret = "router-webhook-secret-xyz"
 	const cosSecret = "router-cos-secret-xyz"
 	svc := service.NewReleaseService(service.ReleaseServiceConfig{
 		Repo:          "Glassous/BetterHRBUST",
 		WebhookSecret: whSecret,
-	}, &memStoreForRouter{releases: map[string]*model.Release{}}, nil)
+	}, &memStoreForRouter{releases: map[string]*model.Release{}, dlStats: map[string]model.ReleaseDownloadStat{}}, nil)
 
 	engine := router.New(router.Deps{
 		Config:       config.Config{JWTSecret: "jwt-secret-for-test"},
@@ -207,15 +238,41 @@ func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 		}
 	}
 
-	// 4. Actions 直传回调端点未携带合法 HMAC 签名应拒绝（401）
-	cbBody := []byte(`{"tagName":"v2.5.0","assetName":"BetterHRBUST-2.5.0-android.apk","sha256":"abc","size":100}`)
-	reqCB := httptest.NewRequest(http.MethodPost, "/api/hooks/release-mirrored", bytes.NewReader(cbBody))
-	reqCB.Header.Set("Content-Type", "application/json")
-	reqCB.Header.Set("X-Hub-Signature-256", "sha256=bad")
-	wCB := httptest.NewRecorder()
-	engine.ServeHTTP(wCB, reqCB)
-	if wCB.Code != http.StatusUnauthorized {
-		t.Fatalf("伪造签名回调应返回 401，实际 %d", wCB.Code)
+	// 4. 下载统计跳转端点：GET 计数，HEAD 与续传 Range 不计数，且 admin 统计接口需鉴权
+	doDL := func(method, rangeHdr string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/release/download/v2.5.0/BetterHRBUST-2.5.0-android.apk", nil)
+		if rangeHdr != "" {
+			req.Header.Set("Range", rangeHdr)
+		}
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		return w
+	}
+	w1 := doDL(http.MethodGet, "")
+	if w1.Code != http.StatusFound || !strings.HasPrefix(w1.Header().Get("Location"), "https://github.com/") {
+		t.Fatalf("GET 下载跳转应返回 302 指向 GitHub，实际 code=%d loc=%q", w1.Code, w1.Header().Get("Location"))
+	}
+	wHead := doDL(http.MethodHead, "")
+	if wHead.Code != http.StatusFound {
+		t.Fatalf("HEAD 下载跳转应返回 302，实际 %d", wHead.Code)
+	}
+	wPart := doDL(http.MethodGet, "bytes=2048-4095")
+	if wPart.Code != http.StatusFound {
+		t.Fatalf("分片 Range 下载跳转应返回 302，实际 %d", wPart.Code)
+	}
+	wZeroRange := doDL(http.MethodGet, "bytes=0-")
+	if wZeroRange.Code != http.StatusFound {
+		t.Fatalf("从 0 开始的 Range 下载跳转应返回 302，实际 %d", wZeroRange.Code)
+	}
+	stats, err := svc.DownloadStats(context.Background())
+	if err != nil || stats.TotalDownloads != 2 {
+		t.Fatalf("期望仅统计 2 次（忽略 HEAD 和续传分片），实际 %+v err=%v", stats, err)
+	}
+	reqStatsUnauth := httptest.NewRequest(http.MethodGet, "/api/admin/release-sync/stats", nil)
+	wStatsUnauth := httptest.NewRecorder()
+	engine.ServeHTTP(wStatsUnauth, reqStatsUnauth)
+	if wStatsUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("未授权访问 admin 统计应返回 401，实际 %d", wStatsUnauth.Code)
 	}
 
 	// 直接检查 Status 序列化不包含任何密钥

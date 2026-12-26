@@ -8,6 +8,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -120,39 +122,68 @@ func (h *ReleaseHandler) GitHubWebhook(c *gin.Context) {
 	response.OK(c, gin.H{"received": true})
 }
 
-// MirroredCallback POST /api/hooks/release-mirrored
-// 供 GitHub Actions 直传 COS 完成后回调：沿用 GITHUB_WEBHOOK_SECRET 进行 HMAC-SHA256 校验，
-// 服务端仅做轻量 HEAD 核对（Size + x-cos-meta-sha256），通过后直接标记 ready。
-func (h *ReleaseHandler) MirroredCallback(c *gin.Context) {
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 64*1024))
-	if err != nil {
-		response.Fail(c, http.StatusRequestEntityTooLarge, response.CodeInvalidParam, "请求体过大")
-		return
-	}
-	if err := h.svc.VerifyWebhookSignature(body, c.GetHeader("X-Hub-Signature-256")); err != nil {
-		if errors.Is(err, service.ErrWebhookSecretMissing) {
-			response.Fail(c, http.StatusServiceUnavailable, response.CodeInternal, "服务端未配置 GITHUB_WEBHOOK_SECRET")
-		} else {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "回调签名校验失败")
-		}
-		return
-	}
+// DownloadRedirect GET|HEAD /api/release/download/:tag/:name
+// 公开跳转统计端点：零文件带宽开销，仅在首次 GET（忽略 HEAD 与续传分片 Range）时原子累加持久计数，
+// 随后 302 跳转到最优直链（COS 优先，GitHub 兜底）。
+func (h *ReleaseHandler) DownloadRedirect(c *gin.Context) {
+	c.Header("Access-Control-Allow-Origin", "*")
+	c.Header("Cache-Control", "no-store")
 
-	var cb service.MirroredAssetCallback
-	if err := json.Unmarshal(body, &cb); err != nil {
-		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "请求 JSON 无效")
-		return
-	}
-	if err := h.svc.HandleMirroredCallback(c.Request.Context(), cb); err != nil {
-		if errors.Is(err, service.ErrNoRelease) {
-			response.Fail(c, http.StatusNotFound, response.CodeNotFound, "未找到对应 Release")
+	tag := c.Param("tag")
+	name := c.Param("name")
+	count := shouldCountDownload(c.Request.Method, c.GetHeader("Range"))
+
+	target, err := h.svc.ResolveDownloadRedirect(c.Request.Context(), tag, name, count)
+	if err != nil {
+		if errors.Is(err, service.ErrNoRelease) || errors.Is(err, service.ErrAssetNotFound) {
+			response.Fail(c, http.StatusNotFound, response.CodeNotFound, "未找到对应的 Release 附件")
 			return
 		}
-		log.Printf("[release] 处理 mirrored 回调失败: %v", err)
-		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, err.Error())
+		log.Printf("[release] 解析下载跳转失败: %v", err)
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "获取下载地址失败")
 		return
 	}
-	response.OK(c, gin.H{"mirrored": true})
+	c.Redirect(http.StatusFound, target)
+}
+
+func shouldCountDownload(method, rangeHeader string) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	r := strings.ToLower(strings.TrimSpace(rangeHeader))
+	if r == "" {
+		return true
+	}
+	spec, ok := strings.CutPrefix(r, "bytes=")
+	if !ok {
+		return true
+	}
+	// 仅统计从 byte 0 开始且非极小探针的请求，避免多线程下载/断点续传重复计数。
+	firstRange := strings.TrimSpace(strings.Split(spec, ",")[0])
+	startStr, endStr, found := strings.Cut(firstRange, "-")
+	if !found || strings.TrimSpace(startStr) != "0" {
+		return false
+	}
+	endStr = strings.TrimSpace(endStr)
+	if endStr == "" {
+		return true
+	}
+	end, err := strconv.ParseInt(endStr, 10, 64)
+	if err != nil {
+		return false
+	}
+	return end > 1024
+}
+
+// AdminDownloadStats GET /api/admin/release-sync/stats —— 返回持久下载统计汇总
+func (h *ReleaseHandler) AdminDownloadStats(c *gin.Context) {
+	stats, err := h.svc.DownloadStats(c.Request.Context())
+	if err != nil {
+		log.Printf("[release] 查询下载统计失败: %v", err)
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "查询下载统计失败")
+		return
+	}
+	response.OK(c, stats)
 }
 
 // AdminStatus GET /api/admin/release-sync

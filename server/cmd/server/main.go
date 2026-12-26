@@ -109,6 +109,7 @@ func main() {
 		COSPrefix:       cfg.COSPrefix,
 		DownloadWorkers: cfg.ReleaseDLWorkers,
 		UploadWorkers:   cfg.ReleaseULWorkers,
+		DownloadBaseURL: cfg.ReleaseDownloadBaseURL,
 	}, repository.NewReleaseRepository(db), releaseCOS)
 
 	limiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.FeedbackRules...)

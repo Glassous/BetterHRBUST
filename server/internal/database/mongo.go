@@ -55,8 +55,16 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 	}
 
 	releases := db.Collection(model.ReleaseCollection)
-	_, err := releases.Indexes().CreateOne(ctx, mongo.IndexModel{
+	if _, err := releases.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "publishedAt", Value: -1}},
+	}); err != nil {
+		return err
+	}
+
+	dlStats := db.Collection(model.ReleaseDownloadStatCollection)
+	_, err := dlStats.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "tagName", Value: 1}}},
+		{Keys: bson.D{{Key: "platform", Value: 1}}},
 	})
 	return err
 }

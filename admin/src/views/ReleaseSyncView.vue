@@ -95,8 +95,10 @@
               <div class="text-sm font-mono text-zinc-900 dark:text-zinc-100 break-all">{{ asset.name }}</div>
               <div class="text-xs text-zinc-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>{{ formatBytes(asset.size) }}</span>
+                <span class="font-medium text-zinc-700 dark:text-zinc-300">· {{ platformLabel(asset.platform) }}</span>
+                <span class="font-medium text-sky-600 dark:text-sky-400">· 下载 {{ formatNumber(asset.downloads) }} 次</span>
                 <span v-if="asset.digest" class="font-mono">· {{ shortDigest(asset.digest) }}</span>
-                <span v-if="asset.downloadMs > 0">· 下载 {{ formatDuration(asset.downloadMs) }}</span>
+                <span v-if="asset.downloadMs > 0">· 拉取 {{ formatDuration(asset.downloadMs) }}</span>
                 <span v-if="asset.uploadMs > 0">· 上传 {{ formatDuration(asset.uploadMs) }}</span>
                 <span v-if="asset.uploadSpeedKBps > 0">({{ formatSpeed(asset.uploadSpeedKBps) }})</span>
                 <span v-if="asset.attempts > 0" class="text-amber-600 dark:text-amber-400">· 已重试 {{ asset.attempts }} 次</span>
@@ -127,6 +129,97 @@
       </ul>
     </div>
 
+    <!-- 持久下载量统计 -->
+    <div v-if="downloadStats" class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">持久下载量统计</h2>
+          <p class="text-xs text-zinc-500 mt-0.5">
+            仅匿名累加计数（不记录 IP/Cookie），历史版本被清理后统计依然永久保留。
+          </p>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="text-[11px] text-zinc-500">全部累计总下载</div>
+          <div class="text-xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">{{ formatNumber(downloadStats.totalDownloads) }}</div>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- 分系统总计 -->
+        <div>
+          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">分系统累计</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div
+              v-for="item in platformStats"
+              :key="item.key"
+              class="rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/40 px-3.5 py-2.5"
+            >
+              <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ platformLabel(item.key) }}</div>
+              <div class="mt-1 text-base font-bold font-mono text-zinc-900 dark:text-zinc-100">{{ formatNumber(item.count) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分版本总计 -->
+        <div v-if="versionStats.length">
+          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">分版本累计（含已清理旧版）</div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+              :class="selectedStatsTag === '' ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'"
+              @click="selectedStatsTag = ''"
+            >
+              全部版本 · {{ formatNumber(downloadStats.totalDownloads) }}
+            </button>
+            <button
+              v-for="item in versionStats"
+              :key="item.key"
+              type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-mono border cursor-pointer transition-colors"
+              :class="selectedStatsTag === item.key ? 'bg-sky-600 text-white border-sky-600 dark:bg-sky-500 dark:border-sky-500' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'"
+              @click="selectedStatsTag = item.key"
+            >
+              {{ item.key }} · {{ formatNumber(item.count) }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 历史文件明细 -->
+        <div v-if="filteredStatAssets.length">
+          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
+            各文件累计明细
+            <span v-if="selectedStatsTag" class="font-mono ml-1">({{ selectedStatsTag }})</span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-zinc-200/80 dark:border-zinc-800/80">
+            <table class="min-w-full text-xs">
+              <thead class="bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400">
+                <tr>
+                  <th class="text-left font-medium px-3.5 py-2">版本</th>
+                  <th class="text-left font-medium px-3.5 py-2">文件名</th>
+                  <th class="text-left font-medium px-3.5 py-2">系统</th>
+                  <th class="text-right font-medium px-3.5 py-2">下载量</th>
+                  <th class="text-right font-medium px-3.5 py-2">最近下载</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                <tr v-for="row in filteredStatAssets" :key="`${row.tagName}-${row.assetName}`">
+                  <td class="px-3.5 py-2 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">{{ row.tagName }}</td>
+                  <td class="px-3.5 py-2 font-mono text-zinc-900 dark:text-zinc-100 break-all">{{ row.assetName }}</td>
+                  <td class="px-3.5 py-2 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">{{ platformLabel(row.platform) }}</td>
+                  <td class="px-3.5 py-2 font-mono font-semibold text-right text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{{ formatNumber(row.count) }}</td>
+                  <td class="px-3.5 py-2 text-right text-zinc-500 whitespace-nowrap">{{ row.lastDownloadedAt ? formatDateTime(row.lastDownloadedAt) : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div v-else class="text-xs text-zinc-500">
+          暂无通过统计跳转链接产生的下载记录；新客户端或官网下载会自动计入此处。
+        </div>
+      </div>
+    </div>
+
     <div v-if="status?.retainedTags?.length" class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
       <div class="text-xs text-zinc-500 dark:text-zinc-400 mb-2">服务端当前保留的版本记录</div>
       <div class="flex flex-wrap gap-2">
@@ -153,12 +246,39 @@ const { showToast } = useToast();
 const status = ref(null);
 const loading = ref(false);
 const acting = ref(false);
+const selectedStatsTag = ref('');
 
 let pollTimer = null;
 let pollTicks = 0;
 
 const assets = computed(() => (Array.isArray(status.value?.currentAssets) ? status.value.currentAssets : []));
 const mirroredCount = computed(() => assets.value.filter(item => item.mirrored).length);
+const downloadStats = computed(() => status.value?.downloadStats || null);
+const platformStats = computed(() => (Array.isArray(downloadStats.value?.byPlatform) ? downloadStats.value.byPlatform : []));
+const versionStats = computed(() => (Array.isArray(downloadStats.value?.byVersion) ? downloadStats.value.byVersion : []));
+const filteredStatAssets = computed(() => {
+  const list = Array.isArray(downloadStats.value?.assets) ? downloadStats.value.assets : [];
+  if (!selectedStatsTag.value) return list;
+  return list.filter(item => item.tagName === selectedStatsTag.value);
+});
+
+function platformLabel(value) {
+  return {
+    android: 'Android',
+    ios: 'iOS',
+    windows: 'Windows',
+    macos: 'macOS',
+    linux: 'Linux',
+    bundle: '整合包',
+    other: '其他'
+  }[value] || value || '其他';
+}
+
+function formatNumber(val) {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n)) return '0';
+  return n.toLocaleString('zh-CN');
+}
 
 function triggerLabel(value) {
   return {

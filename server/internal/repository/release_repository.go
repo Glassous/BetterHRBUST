@@ -12,10 +12,11 @@ import (
 	"github.com/Glassous/BetterHRBUST/server/internal/model"
 )
 
-// ReleaseRepository 持久化 Release 元数据、附件转存状态与同步游标。
+// ReleaseRepository 持久化 Release 元数据、附件转存状态、同步游标与下载统计。
 type ReleaseRepository struct {
 	releases *mongo.Collection
 	state    *mongo.Collection
+	dlStats  *mongo.Collection
 }
 
 // NewReleaseRepository 构造 Release 仓储。
@@ -23,6 +24,7 @@ func NewReleaseRepository(db *mongo.Database) *ReleaseRepository {
 	return &ReleaseRepository{
 		releases: db.Collection(model.ReleaseCollection),
 		state:    db.Collection(model.ReleaseStateCollection),
+		dlStats:  db.Collection(model.ReleaseDownloadStatCollection),
 	}
 }
 
@@ -71,10 +73,51 @@ func (r *ReleaseRepository) ListReleasesByPublishedDesc(ctx context.Context, lim
 	return out, cur.Err()
 }
 
-// DeleteRelease 删除指定 tag 的元数据记录。
+// DeleteRelease 删除指定 tag 的元数据记录（不影响永久保留的 release_download_stats）。
 func (r *ReleaseRepository) DeleteRelease(ctx context.Context, tag string) error {
 	_, err := r.releases.DeleteOne(ctx, bson.M{"_id": tag})
 	return err
+}
+
+// IncrementDownload 原子累加指定版本附件的下载计数（并发安全，文档不存在时自动创建）。
+func (r *ReleaseRepository) IncrementDownload(ctx context.Context, tag, assetName, platform string, now time.Time) error {
+	id := tag + "\x00" + assetName
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	update := bson.M{
+		"$inc": bson.M{"count": int64(1)},
+		"$set": bson.M{
+			"platform":         platform,
+			"lastDownloadedAt": now,
+			"updatedAt":        now,
+		},
+		"$setOnInsert": bson.M{
+			"tagName":   tag,
+			"assetName": assetName,
+		},
+	}
+	_, err := r.dlStats.UpdateByID(ctx, id, update, options.Update().SetUpsert(true))
+	return err
+}
+
+// ListDownloadStats 返回全部历史下载统计记录（永久保留，不受旧版本清理影响）。
+func (r *ReleaseRepository) ListDownloadStats(ctx context.Context) ([]model.ReleaseDownloadStat, error) {
+	cur, err := r.dlStats.Find(ctx, bson.M{}, options.Find().
+		SetSort(bson.D{{Key: "tagName", Value: -1}, {Key: "count", Value: -1}, {Key: "assetName", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]model.ReleaseDownloadStat, 0)
+	for cur.Next(ctx) {
+		var doc model.ReleaseDownloadStat
+		if err := cur.Decode(&doc); err != nil {
+			return nil, err
+		}
+		out = append(out, doc)
+	}
+	return out, cur.Err()
 }
 
 // GetSyncState 读取同步状态；首次运行时返回零值默认状态（不报错）。
