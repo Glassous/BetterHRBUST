@@ -3,6 +3,8 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -10,11 +12,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	cos "github.com/tencentyun/cos-go-sdk-v5"
 )
@@ -180,5 +184,92 @@ func TestClassifyCOSError(t *testing.T) {
 	}
 	if got := classifyCOSError(errResp); got != "COS HTTP 403 (AccessDenied)" {
 		t.Fatalf("unexpected 403 message: %q", got)
+	}
+}
+
+func TestTencentCOSDownloadAuthModes(t *testing.T) {
+	fixedNow := time.Unix(1700000000, 0).UTC()
+
+	// 1. auto + CDN 域名 + 无密钥 -> 保持 public（无需动控制台，不绕过 CDN）
+	pubClient, err := NewTencentCOSWithOptions(TencentCOSOptions{
+		Region:        "ap-guangzhou",
+		Bucket:        "demo-123",
+		SecretID:      "id",
+		SecretKey:     "key",
+		PublicBaseURL: "https://cdn.example.com",
+		Now:           func() time.Time { return fixedNow },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pubClient.DownloadAuthMode() != COSAuthModePublic {
+		t.Fatalf("期望 public，实际 %q", pubClient.DownloadAuthMode())
+	}
+	gotPub, err := pubClient.DownloadURL(context.Background(), "releases/v1/app.apk")
+	if err != nil || gotPub != "https://cdn.example.com/releases/v1/app.apk" {
+		t.Fatalf("public DownloadURL 异常: %q err=%v", gotPub, err)
+	}
+
+	// 2. auto + CDN 域名 + 有密钥 -> cdn_typea（校验 MD5 公式与生成时间 ts）
+	typeAClient, err := NewTencentCOSWithOptions(TencentCOSOptions{
+		Region:        "ap-guangzhou",
+		Bucket:        "demo-123",
+		SecretID:      "id",
+		SecretKey:     "key",
+		PublicBaseURL: "https://cdn.example.com",
+		CDNAuthKey:    "myCDNKey123",
+		Now:           func() time.Time { return fixedNow },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typeAClient.DownloadAuthMode() != COSAuthModeCDNTypeA {
+		t.Fatalf("期望 cdn_typea，实际 %q", typeAClient.DownloadAuthMode())
+	}
+	gotTypeA, err := typeAClient.DownloadURL(context.Background(), "releases/v1/app file.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedTypeA, err := url.Parse(gotTypeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(parsedTypeA.Query().Get("sign"), "-")
+	if len(parts) != 4 || parts[0] != "1700000000" || parts[2] != "0" {
+		t.Fatalf("TypeA sign 格式错误: %q", parsedTypeA.RawQuery)
+	}
+	wantSum := md5.Sum([]byte(parsedTypeA.EscapedPath() + "-" + parts[0] + "-" + parts[1] + "-0-myCDNKey123"))
+	if parts[3] != hex.EncodeToString(wantSum[:]) {
+		t.Fatalf("TypeA md5 不匹配: got=%s want=%s", parts[3], hex.EncodeToString(wantSum[:]))
+	}
+
+	// 3. auto + 无 CDN 域名 -> presign（必须指向默认桶域名，不走 uploadEndpoint）
+	presignClient, err := NewTencentCOSWithOptions(TencentCOSOptions{
+		Region:         "ap-guangzhou",
+		Bucket:         "demo-123",
+		SecretID:       "id",
+		SecretKey:      "key",
+		UploadEndpoint: "https://demo-123.cos.accelerate.myqcloud.com",
+		DownloadURLTTL: 15 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if presignClient.DownloadAuthMode() != COSAuthModePresign {
+		t.Fatalf("期望 presign，实际 %q", presignClient.DownloadAuthMode())
+	}
+	gotPresign, err := presignClient.DownloadURL(context.Background(), "releases/v1/app.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedPresign, err := url.Parse(gotPresign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsedPresign.Host != "demo-123.cos.ap-guangzhou.myqcloud.com" {
+		t.Fatalf("presign 必须指向默认桶域名而非 uploadEndpoint，实际 %q", parsedPresign.Host)
+	}
+	if parsedPresign.Query().Get("q-signature") == "" {
+		t.Fatalf("presign URL 缺少 q-signature: %q", gotPresign)
 	}
 }

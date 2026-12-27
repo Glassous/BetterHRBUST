@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/md5"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,8 +23,14 @@ const (
 	// multipartThresholdBytes 小于 8 MB 直接走单次 Put；达到或超过阈值走分片并发 Upload。
 	multipartThresholdBytes = 8 << 20
 	// defaultCOSPartSizeMB SDK 的 MultiUploadOptions.PartSize 单位为 MB（内部乘 1024*1024）。
-	defaultCOSPartSizeMB = 4
-	defaultUploadThreads = 4
+	defaultCOSPartSizeMB   = 4
+	defaultUploadThreads   = 4
+	defaultDownloadURLTTL  = 1800 * time.Second
+	defaultCDNAuthParam    = "sign"
+	COSAuthModeAuto        = "auto"
+	COSAuthModeCDNTypeA    = "cdn_typea"
+	COSAuthModePresign     = "presign"
+	COSAuthModePublic      = "public"
 )
 
 // ReleaseCOS 抽象版本附件在对象存储上的最小操作，便于测试替换。
@@ -31,8 +41,12 @@ type ReleaseCOS interface {
 	HeadSize(ctx context.Context, key string) (size int64, metaSHA256 string, err error)
 	// Delete 删除对象（对象不存在时视为成功）。
 	Delete(ctx context.Context, key string) error
-	// PublicURL 返回对象的公开直链（优先使用自定义/CDN 域名）。
+	// PublicURL 返回对象的公开基础直链（仅用于管理端展示或 public 模式回退）。
 	PublicURL(key string) string
+	// DownloadURL 返回适合 302 下发给客户端的下载链接（依据生效鉴权模式返回 CDN Type A 签名 / COS 预签名 / 公有直链）。
+	DownloadURL(ctx context.Context, key string) (string, error)
+	// DownloadAuthMode 返回当前实际生效的下载鉴权模式（cdn_typea / presign / public）。
+	DownloadAuthMode() string
 }
 
 // TencentCOSOptions 腾讯云 COS 客户端构造参数。
@@ -48,14 +62,27 @@ type TencentCOSOptions struct {
 	UploadThreads        int // 单个大文件分片并发路数（1..8），默认 4
 	PartSizeMB           int64
 	MultipartThreshold   int64
+	DownloadAuthMode     string // auto（默认）| cdn_typea | presign | public
+	CDNAuthKey           string // 可选：腾讯云 CDN Type A 鉴权主密钥
+	CDNAuthParam         string // 可选：鉴权查询参数名，默认 sign
+	DownloadURLTTL       time.Duration
+	Now                  func() time.Time
 	AllowInsecureForTest bool // 仅供单元测试连接 httptest.Server 使用
 }
 
 type tencentCOS struct {
 	client             *cos.Client
+	presignClient      *cos.Client
+	secretID           string
+	secretKey          string
 	bucketURL          string
 	uploadEndpoint     string
 	publicBaseURL      string
+	downloadAuthMode   string
+	cdnAuthKey         string
+	cdnAuthParam       string
+	downloadURLTTL     time.Duration
+	now                func() time.Time
 	uploadThreads      int
 	partSizeMB         int64
 	multipartThreshold int64
@@ -121,15 +148,64 @@ func NewTencentCOSWithOptions(opts TencentCOSOptions) (ReleaseCOS, error) {
 		Transport: baseTransport,
 	}
 
+	publicBaseURL := strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/")
+	cdnAuthKey := strings.TrimSpace(opts.CDNAuthKey)
+	cdnAuthParam := strings.TrimSpace(opts.CDNAuthParam)
+	if cdnAuthParam == "" {
+		cdnAuthParam = defaultCDNAuthParam
+	}
+	downloadTTL := opts.DownloadURLTTL
+	if downloadTTL <= 0 {
+		downloadTTL = defaultDownloadURLTTL
+	}
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	authMode := resolveEffectiveDownloadAuthMode(opts.DownloadAuthMode, publicBaseURL, cdnAuthKey)
+	bucketParsed, err := url.Parse(bucketURL)
+	if err != nil || bucketParsed.Host == "" {
+		return nil, fmt.Errorf("无效的 COS 桶域名: %q", bucketURL)
+	}
+
 	return &tencentCOS{
 		client:             cos.NewClient(&cos.BaseURL{BucketURL: parsed}, &http.Client{Transport: transport}),
+		presignClient:      cos.NewClient(&cos.BaseURL{BucketURL: bucketParsed}, &http.Client{Transport: baseTransport}),
+		secretID:           opts.SecretID,
+		secretKey:          opts.SecretKey,
 		bucketURL:          strings.TrimRight(bucketURL, "/"),
 		uploadEndpoint:     strings.TrimRight(uploadEndpoint, "/"),
-		publicBaseURL:      strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/"),
+		publicBaseURL:      publicBaseURL,
+		downloadAuthMode:   authMode,
+		cdnAuthKey:         cdnAuthKey,
+		cdnAuthParam:       cdnAuthParam,
+		downloadURLTTL:     downloadTTL,
+		now:                nowFn,
 		uploadThreads:      threads,
 		partSizeMB:         partSizeMB,
 		multipartThreshold: threshold,
 	}, nil
+}
+
+func resolveEffectiveDownloadAuthMode(requested, publicBaseURL, cdnAuthKey string) string {
+	switch strings.ToLower(strings.TrimSpace(requested)) {
+	case COSAuthModeCDNTypeA:
+		if publicBaseURL != "" && cdnAuthKey != "" {
+			return COSAuthModeCDNTypeA
+		}
+	case COSAuthModePresign:
+		return COSAuthModePresign
+	case COSAuthModePublic:
+		return COSAuthModePublic
+	}
+	// auto 模式：已有 CDN 域名且未配鉴权密钥时保持 public，避免破坏现有控制台或绕过 CDN 打源站。
+	if publicBaseURL != "" && cdnAuthKey != "" {
+		return COSAuthModeCDNTypeA
+	}
+	if publicBaseURL == "" {
+		return COSAuthModePresign
+	}
+	return COSAuthModePublic
 }
 
 func (c *tencentCOS) PutFile(ctx context.Context, key string, file *os.File, size int64, sha256Hex, contentType string) error {
@@ -198,6 +274,54 @@ func (c *tencentCOS) PublicURL(key string) string {
 		base = c.bucketURL
 	}
 	return base + "/" + escapeCOSKey(key)
+}
+
+func (c *tencentCOS) DownloadAuthMode() string {
+	return c.downloadAuthMode
+}
+
+func (c *tencentCOS) DownloadURL(ctx context.Context, key string) (string, error) {
+	switch c.downloadAuthMode {
+	case COSAuthModeCDNTypeA:
+		return c.signCDNTypeA(key), nil
+	case COSAuthModePresign:
+		u, err := c.presignClient.Object.GetPresignedURL(
+			ctx,
+			http.MethodGet,
+			strings.TrimLeft(key, "/"),
+			c.secretID,
+			c.secretKey,
+			c.downloadURLTTL,
+			nil,
+			true,
+		)
+		if err != nil {
+			return "", err
+		}
+		return u.String(), nil
+	default:
+		return c.PublicURL(key), nil
+	}
+}
+
+// signCDNTypeA 按腾讯云 CDN 鉴权方式 A 生成短期 URL：
+// md5hash = MD5(URI-timestamp-rand-uid-pkey)，其中 timestamp 为链接生成时间（Unix 秒）。
+func (c *tencentCOS) signCDNTypeA(key string) string {
+	uri := "/" + escapeCOSKey(key)
+	ts := strconv.FormatInt(c.now().Unix(), 10)
+	randStr := randomHexBytes(4)
+	const uid = "0"
+	sum := md5.Sum([]byte(uri + "-" + ts + "-" + randStr + "-" + uid + "-" + c.cdnAuthKey))
+	sign := ts + "-" + randStr + "-" + uid + "-" + hex.EncodeToString(sum[:])
+	return c.publicBaseURL + uri + "?" + url.QueryEscape(c.cdnAuthParam) + "=" + sign
+}
+
+func randomHexBytes(n int) string {
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		return "00000000"
+	}
+	return hex.EncodeToString(buf)
 }
 
 // escapeCOSKey 按段转义对象键，保留路径分隔符并避免中文/空格破坏 URL。

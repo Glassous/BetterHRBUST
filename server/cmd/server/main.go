@@ -87,13 +87,17 @@ func main() {
 	var releaseCOS service.ReleaseCOS
 	if cfg.COSConfigured() {
 		if c, err := service.NewTencentCOSWithOptions(service.TencentCOSOptions{
-			Region:         cfg.COSRegion,
-			Bucket:         cfg.COSBucket,
-			SecretID:       cfg.COSSecretID,
-			SecretKey:      cfg.COSSecretKey,
-			PublicBaseURL:  cfg.COSPublicBaseURL,
-			UploadEndpoint: cfg.COSUploadEndpoint,
-			UploadThreads:  cfg.COSUploadThreads,
+			Region:           cfg.COSRegion,
+			Bucket:           cfg.COSBucket,
+			SecretID:         cfg.COSSecretID,
+			SecretKey:        cfg.COSSecretKey,
+			PublicBaseURL:    cfg.COSPublicBaseURL,
+			UploadEndpoint:   cfg.COSUploadEndpoint,
+			UploadThreads:    cfg.COSUploadThreads,
+			DownloadAuthMode: cfg.COSDownloadAuthMode,
+			CDNAuthKey:       cfg.COSCDNAuthKey,
+			CDNAuthParam:     cfg.COSCDNAuthParam,
+			DownloadURLTTL:   time.Duration(cfg.COSDownloadURLTTLSeconds) * time.Second,
 		}); err != nil {
 			log.Printf("初始化腾讯云 COS 客户端失败，附件转存降级为 GitHub 直链: %v", err)
 		} else {
@@ -110,27 +114,41 @@ func main() {
 		DownloadWorkers: cfg.ReleaseDLWorkers,
 		UploadWorkers:   cfg.ReleaseULWorkers,
 		DownloadBaseURL: cfg.ReleaseDownloadBaseURL,
+		COSCircuit: service.COSCircuitConfig{
+			LargeAssetThresholdMB: cfg.ReleaseCOSLargeAssetMB,
+			Small: service.COSCircuitTierConfig{
+				HourlyLimitMB: cfg.ReleaseCOSSmallHourlyLimitMB,
+				DailyLimitMB:  cfg.ReleaseCOSSmallDailyLimitMB,
+			},
+			Large: service.COSCircuitTierConfig{
+				HourlyLimitMB: cfg.ReleaseCOSLargeHourlyLimitMB,
+				DailyLimitMB:  cfg.ReleaseCOSLargeDailyLimitMB,
+			},
+		},
 	}, repository.NewReleaseRepository(db), releaseCOS)
 
 	limiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.FeedbackRules...)
 	loginLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.LoginRules...)
 	releaseLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.ReleaseRules...)
+	downloadLimiter := middleware.NewRateLimiter(redisClient, cfg.JWTSecret, router.DownloadRules...)
 	if !cfg.RateLimit {
 		limiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
 		loginLimiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
 		releaseLimiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
+		downloadLimiter = middleware.NewRateLimiter(nil, cfg.JWTSecret)
 	}
 
 	engine := router.New(router.Deps{
-		Config:         cfg,
-		Feedback:       feedbackService,
-		Admins:         adminService,
-		OAuthSettings:  oauthSettingsService,
-		Release:        releaseService,
-		AdminRepo:      adminRepo,
-		Limiter:        limiter,
-		LoginLimiter:   loginLimiter,
-		ReleaseLimiter: releaseLimiter,
+		Config:          cfg,
+		Feedback:        feedbackService,
+		Admins:          adminService,
+		OAuthSettings:   oauthSettingsService,
+		Release:         releaseService,
+		AdminRepo:       adminRepo,
+		Limiter:         limiter,
+		LoginLimiter:    loginLimiter,
+		ReleaseLimiter:  releaseLimiter,
+		DownloadLimiter: downloadLimiter,
 		HealthCheck: func(ctx context.Context) error {
 			return mongoClient.Ping(ctx, nil)
 		},

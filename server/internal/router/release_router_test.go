@@ -216,6 +216,9 @@ func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 	if pubResp.Data.Assets[0].Mirrored || !strings.HasPrefix(pubResp.Data.Assets[0].DownloadURL, "https://github.com/") {
 		t.Fatal("未转存附件应对外提供 GitHub 兜底直链")
 	}
+	if strings.Contains(wPub.Body.String(), `"cosUrl"`) {
+		t.Fatalf("公开接口响应不应包含 cosUrl 字段: %s", wPub.Body.String())
+	}
 
 	req304 := httptest.NewRequest(http.MethodGet, "/api/release/latest", nil)
 	req304.Header.Set("If-None-Match", wPub.Header().Get("ETag"))
@@ -251,6 +254,9 @@ func TestReleaseRoutesSecurityAndCaching(t *testing.T) {
 	w1 := doDL(http.MethodGet, "")
 	if w1.Code != http.StatusFound || !strings.HasPrefix(w1.Header().Get("Location"), "https://github.com/") {
 		t.Fatalf("GET 下载跳转应返回 302 指向 GitHub，实际 code=%d loc=%q", w1.Code, w1.Header().Get("Location"))
+	}
+	if w1.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("下载跳转应返回 Cache-Control: no-store，实际 %q", w1.Header().Get("Cache-Control"))
 	}
 	wHead := doDL(http.MethodHead, "")
 	if wHead.Code != http.StatusFound {

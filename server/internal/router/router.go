@@ -35,6 +35,12 @@ var (
 	ReleaseRules = []middleware.RateLimitRule{
 		{Limit: 120, Window: time.Minute},
 	}
+	// DownloadRules 下载跳转端点限流：面向校园网 NAT 大规模共享出口 IP 放宽上限，
+	// 仅拦截单 IP 异常脚本狂刷。
+	DownloadRules = []middleware.RateLimitRule{
+		{Limit: 120, Window: 10 * time.Minute},
+		{Limit: 1000, Window: 24 * time.Hour},
+	}
 	// ATrustAuthRules aTrust 认证接口（验证码、登录、短信收发与校验）限流：每分钟 30 次。
 	ATrustAuthRules = []middleware.RateLimitRule{
 		{Limit: 30, Window: time.Minute},
@@ -49,9 +55,10 @@ type Deps struct {
 	OAuthSettings  *service.OAuthSettingsService
 	Release        *service.ReleaseService
 	AdminRepo      *repository.AdminRepository
-	Limiter        *middleware.RateLimiter
-	LoginLimiter   *middleware.RateLimiter
-	ReleaseLimiter *middleware.RateLimiter
+	Limiter         *middleware.RateLimiter
+	LoginLimiter    *middleware.RateLimiter
+	ReleaseLimiter  *middleware.RateLimiter
+	DownloadLimiter *middleware.RateLimiter
 	// HealthCheck 探活依赖，为空时 /api/healthz 仅返回进程存活。
 	HealthCheck func(ctx context.Context) error
 }
@@ -108,9 +115,17 @@ func New(deps Deps) *gin.Engine {
 		if releaseLimiter == nil {
 			releaseLimiter = middleware.NewRateLimiter(nil, deps.Config.JWTSecret)
 		}
+		downloadLimiter := deps.DownloadLimiter
+		if downloadLimiter == nil {
+			if releaseLimiter.Enabled() {
+				downloadLimiter = releaseLimiter.WithRules(DownloadRules...)
+			} else {
+				downloadLimiter = middleware.NewRateLimiter(nil, deps.Config.JWTSecret)
+			}
+		}
 		api.GET("/release/latest", releaseLimiter.Middleware("release-latest", nil), releaseHandler.Latest)
-		api.GET("/release/download/:tag/:name", releaseLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
-		api.HEAD("/release/download/:tag/:name", releaseLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
+		api.GET("/release/download/:tag/:name", downloadLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
+		api.HEAD("/release/download/:tag/:name", downloadLimiter.Middleware("release-download", nil), releaseHandler.DownloadRedirect)
 		api.POST("/hooks/github-release", middleware.BodyLimit(handler.WebhookMaxBodyBytes), releaseHandler.GitHubWebhook)
 	}
 

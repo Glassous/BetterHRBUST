@@ -142,6 +142,9 @@ type fakeCOS struct {
 	putCalls          []string
 	delCalls          []string
 	baseURL           string
+	authMode          string
+	downloadErr       error
+	downloadURLFunc   func(key string) string
 	headFault         bool // 模拟 HEAD 核对时大小不符
 	failPutsRemaining int  // 前 N 次 PutFile 返回错误（模拟跨境瞬断）
 }
@@ -192,6 +195,23 @@ func (f *fakeCOS) Delete(_ context.Context, key string) error {
 
 func (f *fakeCOS) PublicURL(key string) string {
 	return f.baseURL + "/" + key
+}
+
+func (f *fakeCOS) DownloadURL(_ context.Context, key string) (string, error) {
+	if f.downloadErr != nil {
+		return "", f.downloadErr
+	}
+	if f.downloadURLFunc != nil {
+		return f.downloadURLFunc(key), nil
+	}
+	return f.PublicURL(key), nil
+}
+
+func (f *fakeCOS) DownloadAuthMode() string {
+	if f.authMode != "" {
+		return f.authMode
+	}
+	return COSAuthModePublic
 }
 
 func (f *fakeCOS) putCount() int {
@@ -387,7 +407,10 @@ func TestWebhookPublishesMetadataImmediatelyAndMirrorsIdempotently(t *testing.T)
 		if !a.Mirrored || !strings.HasPrefix(a.DownloadURL, "https://cdn.example.com/releases/v2.2.0/") {
 			t.Fatalf("转存完成后应返回 COS 直链: %+v", a)
 		}
-		wantKey := strings.TrimPrefix(a.COSURL, "https://cdn.example.com/")
+		if a.COSURL != "" {
+			t.Fatalf("公开接口不应泄露 cosUrl: %+v", a)
+		}
+		wantKey := strings.TrimPrefix(a.DownloadURL, "https://cdn.example.com/")
 		obj := cosStore.objects[wantKey]
 		if string(obj.data) != files[a.Name] {
 			t.Fatalf("COS 中内容与 GitHub 不一致: %s", a.Name)
@@ -816,7 +839,7 @@ func TestDownloadRedirectAndPersistentStats(t *testing.T) {
 	doc220.Assets[0].COSKey = "releases/v2.2.0/BetterHRBUST-2.2.0-android.apk"
 	_ = store.UpsertRelease(ctx, doc220)
 
-	// PublicLatest 的 downloadUrl 应指向统计跳转地址，且保留 cosUrl / githubUrl
+	// PublicLatest 的 downloadUrl 应指向统计跳转地址，且不再泄露 cosUrl
 	pub, err := s.PublicLatest(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -824,8 +847,12 @@ func TestDownloadRedirectAndPersistentStats(t *testing.T) {
 	if !strings.HasPrefix(pub.Assets[0].DownloadURL, "https://bthadmin.vodyanitsa.top/api/release/download/v2.2.0/") {
 		t.Fatalf("downloadUrl 应指向跳转统计地址，得到 %q", pub.Assets[0].DownloadURL)
 	}
-	if !strings.HasPrefix(pub.Assets[0].COSURL, "https://cdn.example.com/") {
-		t.Fatalf("应保留 cosUrl，得到 %q", pub.Assets[0].COSURL)
+	if pub.Assets[0].COSURL != "" {
+		t.Fatalf("公开接口不应返回 cosUrl，得到 %q", pub.Assets[0].COSURL)
+	}
+	rawPub, _ := json.Marshal(pub)
+	if strings.Contains(string(rawPub), "cosUrl") || strings.Contains(string(rawPub), "cdn.example.com") {
+		t.Fatalf("公开响应 JSON 不应泄露 cosUrl 或 COS/CDN 域名: %s", string(rawPub))
 	}
 
 	// 下载跳转到正确目标并累加计数
@@ -875,5 +902,194 @@ func TestDownloadRedirectAndPersistentStats(t *testing.T) {
 	}
 	if st.CurrentAssets[0].Downloads != 2 {
 		t.Fatalf("当前版本 android.apk 独立计数应为 2，实际 %d", st.CurrentAssets[0].Downloads)
+	}
+}
+
+func TestDesktopAllBundleNeverUsesCOS(t *testing.T) {
+	store := newMemReleaseStore()
+	cosStore := newFakeCOS()
+	s := newTestService(ReleaseServiceConfig{
+		COSPrefix:       "releases/",
+		DownloadBaseURL: "https://bthadmin.vodyanitsa.top",
+	}, store, cosStore)
+	ctx := context.Background()
+
+	rel := makeReleaseJSON(releaseFixture{
+		tag:         "v2.3.0",
+		publishedAt: "2026-12-27T08:00:00Z",
+		files: map[string]string{
+			"BetterHRBUST-2.3.0-android.apk":     "apk",
+			"BetterHRBUST-2.3.0-desktop-all.zip": "all",
+		},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.3.0")
+	doc, err := s.applyRelease(ctx, mustConvert(t, s, rel), TriggerWebhook)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 入队检查：desktop-all 不应被加入下载队列
+	s.enqueueReleaseAssets(doc, true)
+	if s.dlQueue.contains(assetKey("v2.3.0", "BetterHRBUST-2.3.0-desktop-all.zip")) {
+		t.Fatal("desktop-all 不应入队转存 COS")
+	}
+	if !s.dlQueue.contains(assetKey("v2.3.0", "BetterHRBUST-2.3.0-android.apk")) {
+		t.Fatal("android.apk 应正常入队转存 COS")
+	}
+
+	// 即使历史库记录里 desktop-all 已经是 ready + 有 COSKey，仍必须只走 GitHub Release
+	for i := range doc.Assets {
+		if strings.Contains(doc.Assets[i].Name, "desktop-all") {
+			doc.Assets[i].Status = model.ReleaseAssetReady
+			doc.Assets[i].COSKey = "releases/v2.3.0/" + doc.Assets[i].Name
+		}
+	}
+	_ = store.UpsertRelease(ctx, doc)
+
+	got, err := s.ResolveDownloadRedirect(ctx, "v2.3.0", "BetterHRBUST-2.3.0-desktop-all.zip", true)
+	if err != nil || !strings.HasPrefix(got, "https://github.com/") {
+		t.Fatalf("desktop-all 必须强制跳转到 GitHub，得到 %q err=%v", got, err)
+	}
+
+	pub, err := s.PublicLatest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range pub.Assets {
+		if strings.Contains(a.Name, "desktop-all") && a.Mirrored {
+			t.Fatalf("desktop-all 不应标记 mirrored: %+v", a)
+		}
+	}
+
+	st := s.Status(ctx)
+	foundBundle := false
+	for _, a := range st.CurrentAssets {
+		if strings.Contains(a.Name, "desktop-all") {
+			foundBundle = true
+			if a.Status != "github_only" || a.Mirrored || !strings.HasPrefix(a.DownloadURL, "https://github.com/") {
+				t.Fatalf("管理端应将 desktop-all 显示为 github_only: %+v", a)
+			}
+		}
+	}
+	if !foundBundle {
+		t.Fatal("管理端列表缺少 desktop-all")
+	}
+}
+
+func TestSeparateSmallAndLargeCOSCircuitBreakers(t *testing.T) {
+	store := newMemReleaseStore()
+	cosStore := newFakeCOS()
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	s := newTestService(ReleaseServiceConfig{
+		COSPrefix:       "releases/",
+		DownloadBaseURL: "https://bthadmin.vodyanitsa.top",
+		COSCircuit: COSCircuitConfig{
+			LargeAssetThresholdMB: 20,
+			Small:                 COSCircuitTierConfig{HourlyLimitMB: 8, DailyLimitMB: 20},
+			Large:                 COSCircuitTierConfig{HourlyLimitMB: 50, DailyLimitMB: 100},
+		},
+	}, store, cosStore)
+	s.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	rel := makeReleaseJSON(releaseFixture{
+		tag:         "v2.4.0",
+		publishedAt: "2026-12-27T08:00:00Z",
+		files: map[string]string{
+			"BetterHRBUST-2.4.0-android.apk":       "apk",
+			"BetterHRBUST-2.4.0-windows-setup.exe": "exe",
+		},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.4.0")
+	doc, err := s.applyRelease(ctx, mustConvert(t, s, rel), TriggerWebhook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range doc.Assets {
+		doc.Assets[i].Status = model.ReleaseAssetReady
+		doc.Assets[i].COSKey = "releases/v2.4.0/" + doc.Assets[i].Name
+		if strings.HasSuffix(doc.Assets[i].Name, ".apk") {
+			doc.Assets[i].Size = 4 << 20 // 4 MB -> 小包
+		} else {
+			doc.Assets[i].Size = 40 << 20 // 40 MB -> 大包
+		}
+	}
+	_ = store.UpsertRelease(ctx, doc)
+
+	// 小包放行 2 次（4MB + 4MB = 8MB 达到小时上限），第 3 次触发小包熔断回退 GitHub
+	for i := 0; i < 2; i++ {
+		got, err := s.ResolveDownloadRedirect(ctx, "v2.4.0", "BetterHRBUST-2.4.0-android.apk", true)
+		if err != nil || !strings.HasPrefix(got, "https://cdn.example.com/") {
+			t.Fatalf("小包第 %d 次应走 COS，得到 %q err=%v", i+1, got, err)
+		}
+	}
+	gotSmallTripped, err := s.ResolveDownloadRedirect(ctx, "v2.4.0", "BetterHRBUST-2.4.0-android.apk", true)
+	if err != nil || !strings.HasPrefix(gotSmallTripped, "https://github.com/") {
+		t.Fatalf("小包第 3 次应熔断回退 GitHub，得到 %q err=%v", gotSmallTripped, err)
+	}
+
+	// 大包不受小包熔断影响，依然可以走 COS 1 次（40MB <= 50MB）
+	gotLargeOK, err := s.ResolveDownloadRedirect(ctx, "v2.4.0", "BetterHRBUST-2.4.0-windows-setup.exe", true)
+	if err != nil || !strings.HasPrefix(gotLargeOK, "https://cdn.example.com/") {
+		t.Fatalf("大包不应受小包熔断影响，得到 %q err=%v", gotLargeOK, err)
+	}
+	// 大包第 2 次（40+40=80 > 50MB）触发大包熔断
+	gotLargeTripped, err := s.ResolveDownloadRedirect(ctx, "v2.4.0", "BetterHRBUST-2.4.0-windows-setup.exe", true)
+	if err != nil || !strings.HasPrefix(gotLargeTripped, "https://github.com/") {
+		t.Fatalf("大包第 2 次应熔断回退 GitHub，得到 %q err=%v", gotLargeTripped, err)
+	}
+
+	st := s.Status(ctx)
+	if st.COSCircuit == nil || !st.COSCircuit.Small.Open || !st.COSCircuit.Large.Open {
+		t.Fatalf("熔断快照异常（小包与大包均已触发熔断）: %+v", st.COSCircuit)
+	}
+
+	// 推进到下一小时：小时窗口复位，小包与大包均自动恢复走 COS
+	now = now.Add(time.Hour)
+	if snap := s.Status(ctx).COSCircuit; snap.Small.Open || snap.Large.Open {
+		t.Fatalf("跨小时后熔断状态应自动复位: %+v", snap)
+	}
+	gotSmallRecovered, err := s.ResolveDownloadRedirect(ctx, "v2.4.0", "BetterHRBUST-2.4.0-android.apk", true)
+	if err != nil || !strings.HasPrefix(gotSmallRecovered, "https://cdn.example.com/") {
+		t.Fatalf("跨小时后小包应恢复走 COS，得到 %q err=%v", gotSmallRecovered, err)
+	}
+}
+
+func TestSignedModeDoesNotLeakIntoCacheablePublicLatest(t *testing.T) {
+	store := newMemReleaseStore()
+	cosStore := newFakeCOS()
+	cosStore.authMode = COSAuthModePresign
+	cosStore.downloadURLFunc = func(key string) string {
+		return "https://bucket.cos.ap-guangzhou.myqcloud.com/" + key + "?q-signature=sig123"
+	}
+	s := newTestService(ReleaseServiceConfig{
+		COSPrefix:       "releases/",
+		DownloadBaseURL: "", // 模拟关闭跳转端点
+	}, store, cosStore)
+	ctx := context.Background()
+
+	rel := makeReleaseJSON(releaseFixture{
+		tag:         "v2.5.0",
+		publishedAt: "2026-12-27T08:00:00Z",
+		files:       map[string]string{"BetterHRBUST-2.5.0-android.apk": "apk"},
+	}, "https://github.com/Glassous/BetterHRBUST/releases/download/v2.5.0")
+	doc, err := s.applyRelease(ctx, mustConvert(t, s, rel), TriggerWebhook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Assets[0].Status = model.ReleaseAssetReady
+	doc.Assets[0].COSKey = "releases/v2.5.0/BetterHRBUST-2.5.0-android.apk"
+	_ = store.UpsertRelease(ctx, doc)
+
+	pub, err := s.PublicLatest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(pub.Assets[0].DownloadURL, "q-signature") || !strings.HasPrefix(pub.Assets[0].DownloadURL, "https://github.com/") {
+		t.Fatalf("关闭跳转端点且启用签名时 PublicLatest 不应返回签名 URL，得到 %q", pub.Assets[0].DownloadURL)
+	}
+
+	// 管理端仍应保留跳转或公开基础链接而不泄露签名
+	got, err := s.ResolveDownloadRedirect(ctx, "v2.5.0", "BetterHRBUST-2.5.0-android.apk", true)
+	if err != nil || !strings.Contains(got, "q-signature=sig123") {
+		t.Fatalf("跳转端点应返回动态签名 URL，得到 %q err=%v", got, err)
 	}
 }

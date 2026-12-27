@@ -37,6 +37,12 @@
     <div v-if="status?.stale" class="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
       最近一次拉取 GitHub 失败，对外返回上次缓存并标记 stale：{{ status.lastError || '网络异常' }}
     </div>
+    <div v-if="status?.cosCircuit?.small?.open || status?.cosCircuit?.large?.open" class="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/20 px-4 py-3 text-sm text-rose-800 dark:text-rose-300">
+      COS 预估下行流量已触发熔断：
+      <span v-if="status?.cosCircuit?.small?.open">小包已自动回退 GitHub Release（小时 {{ status.cosCircuit.small.hourlyUsedMB }}/{{ status.cosCircuit.small.hourlyLimitMB || '∞' }} MB，日 {{ status.cosCircuit.small.dailyUsedMB }}/{{ status.cosCircuit.small.dailyLimitMB || '∞' }} MB）</span>
+      <span v-if="status?.cosCircuit?.small?.open && status?.cosCircuit?.large?.open">；</span>
+      <span v-if="status?.cosCircuit?.large?.open">大包已自动回退 GitHub Release（小时 {{ status.cosCircuit.large.hourlyUsedMB }}/{{ status.cosCircuit.large.hourlyLimitMB || '∞' }} MB，日 {{ status.cosCircuit.large.dailyUsedMB }}/{{ status.cosCircuit.large.dailyLimitMB || '∞' }} MB）</span>
+    </div>
 
     <!-- 概览卡片 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -65,9 +71,12 @@
       <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
         <div class="text-xs text-zinc-500 dark:text-zinc-400">转存与保留策略</div>
         <div class="mt-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-          {{ mirroredCount }}/{{ assets.length }} 个附件已走 COS
+          {{ mirroredCount }}/{{ mirrorableCount }} 个附件已走 COS
         </div>
         <div class="mt-1 text-xs text-zinc-500">轮询 {{ status?.pollIntervalMinutes || '—' }} 分钟 · 保留最近 {{ status?.keepVersions || '—' }} 版</div>
+        <div v-if="status?.cosCircuit" class="mt-1 text-[11px] text-zinc-500">
+          小包 {{ status.cosCircuit.small.dailyUsedMB }}/{{ status.cosCircuit.small.dailyLimitMB || '∞' }} MB · 大包 {{ status.cosCircuit.large.dailyUsedMB }}/{{ status.cosCircuit.large.dailyLimitMB || '∞' }} MB
+        </div>
       </div>
     </div>
 
@@ -252,6 +261,7 @@ let pollTimer = null;
 let pollTicks = 0;
 
 const assets = computed(() => (Array.isArray(status.value?.currentAssets) ? status.value.currentAssets : []));
+const mirrorableCount = computed(() => assets.value.filter(item => item.status !== 'github_only').length);
 const mirroredCount = computed(() => assets.value.filter(item => item.mirrored).length);
 const downloadStats = computed(() => status.value?.downloadStats || null);
 const platformStats = computed(() => (Array.isArray(downloadStats.value?.byPlatform) ? downloadStats.value.byPlatform : []));
@@ -304,7 +314,8 @@ function statusLabel(value, phase) {
     ready: '已转存 COS',
     transferring: '转存中…',
     failed: '转存失败（待重试）',
-    pending: '待转存（GitHub 直链）'
+    pending: '待转存（GitHub 直链）',
+    github_only: 'GitHub 直链（不走 COS）'
   }[value] || value || '未知';
 }
 

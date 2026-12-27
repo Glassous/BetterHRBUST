@@ -85,3 +85,25 @@ func TestNormalizeHTTPSURL(t *testing.T) {
 		})
 	}
 }
+
+func TestEffectiveCOSDownloadAuthMode(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+		want string
+	}{
+		{"auto+无CDN域名走presign", Config{COSDownloadAuthMode: "auto"}, "presign"},
+		{"auto+有CDN域名无密钥保持public", Config{COSDownloadAuthMode: "auto", COSPublicBaseURL: "https://cdn.example.com"}, "public"},
+		{"auto+有CDN域名有密钥走cdn_typea", Config{COSDownloadAuthMode: "auto", COSPublicBaseURL: "https://cdn.example.com", COSCDNAuthKey: "secret123"}, "cdn_typea"},
+		{"显式presign", Config{COSDownloadAuthMode: "presign", COSPublicBaseURL: "https://cdn.example.com"}, "presign"},
+		{"显式public", Config{COSDownloadAuthMode: "public", COSPublicBaseURL: "https://cdn.example.com", COSCDNAuthKey: "secret123"}, "public"},
+		{"cdn_typea缺密钥回退", Config{COSDownloadAuthMode: "cdn_typea", COSPublicBaseURL: "https://cdn.example.com"}, "public"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.cfg.EffectiveCOSDownloadAuthMode(); got != tc.want {
+				t.Fatalf("got %q want %q", got, tc.want)
+			}
+		})
+	}
+}

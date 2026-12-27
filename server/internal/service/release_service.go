@@ -61,11 +61,12 @@ type ReleaseServiceConfig struct {
 	PollInterval    time.Duration
 	KeepVersions    int
 	COSPrefix       string
-	DownloadWorkers int    // 默认 4
-	UploadWorkers   int    // 默认 2
-	DownloadBaseURL string // 可选，非空时 PublicAsset.DownloadURL 走 /api/release/download/<tag>/<name> 统计并 302 跳转
-	GitHubAPIBase   string // 默认 https://api.github.com，测试可指向 httptest.Server
-	GitHubPageBase  string // 默认 https://github.com/<repo>
+	DownloadWorkers int              // 默认 4
+	UploadWorkers   int              // 默认 2
+	DownloadBaseURL string           // 可选，非空时 PublicAsset.DownloadURL 走 /api/release/download/<tag>/<name> 统计并 302 跳转
+	COSCircuit      COSCircuitConfig // 可选：小包/大包分级预估下行流量熔断配置
+	GitHubAPIBase   string           // 默认 https://api.github.com，测试可指向 httptest.Server
+	GitHubPageBase  string           // 默认 https://github.com/<repo>
 }
 
 const (
@@ -98,11 +99,12 @@ type cachedAssetFile struct {
 //     避免因跨境瞬断反复重下 GitHub；HEAD 核对通过才标记 ready；
 //   - DB 只持久化 pending / ready / failed，transferring 与细分 phase 由内存态派生，重启不会留下卡死状态。
 type ReleaseService struct {
-	cfg     ReleaseServiceConfig
-	store   ReleaseStore
-	cos     ReleaseCOS
-	apiHTTP *http.Client
-	dlHTTP  *http.Client
+	cfg        ReleaseServiceConfig
+	store      ReleaseStore
+	cos        ReleaseCOS
+	cosBreaker *COSCircuitBreaker
+	apiHTTP    *http.Client
+	dlHTTP     *http.Client
 
 	sem chan struct{} // 容量 1，串行化元数据对账任务
 
@@ -156,6 +158,7 @@ func NewReleaseService(cfg ReleaseServiceConfig, store ReleaseStore, cosClient R
 		cfg:         cfg,
 		store:       store,
 		cos:         cosClient,
+		cosBreaker:  NewCOSCircuitBreaker(cfg.COSCircuit),
 		apiHTTP:     &http.Client{Timeout: 20 * time.Second},
 		dlHTTP:      &http.Client{Timeout: 0},
 		sem:         make(chan struct{}, 1),
@@ -702,12 +705,21 @@ func (s *ReleaseService) cleanupOldVersions(ctx context.Context) {
 	}
 }
 
+// shouldMirrorAssetToCOS 判定附件是否允许转存/分发到腾讯云 COS。
+// desktop-all 整合超大包固定不走 COS，仅走 GitHub Release。
+func shouldMirrorAssetToCOS(name string) bool {
+	return ClassifyAssetPlatform(name) != model.PlatformBundle
+}
+
 func (s *ReleaseService) enqueueReleaseAssets(doc *model.Release, force bool) {
 	if doc == nil || s.cos == nil {
 		return
 	}
 	now := s.now()
 	for _, a := range doc.Assets {
+		if !shouldMirrorAssetToCOS(a.Name) {
+			continue
+		}
 		if a.Status == model.ReleaseAssetReady {
 			continue
 		}
@@ -725,7 +737,7 @@ func (s *ReleaseService) enqueueReleaseAssets(doc *model.Release, force bool) {
 }
 
 func (s *ReleaseService) enqueueAsset(t assetTask) {
-	if s.cos == nil {
+	if s.cos == nil || !shouldMirrorAssetToCOS(t.Name) {
 		return
 	}
 	key := assetKey(t.Tag, t.Name)
@@ -1178,8 +1190,15 @@ func (s *ReleaseService) ResolveDownloadRedirect(ctx context.Context, tag, asset
 	if target == "" {
 		target = asset.APIURL
 	}
-	if asset.Status == model.ReleaseAssetReady && asset.COSKey != "" && s.cos != nil {
-		target = s.cos.PublicURL(asset.COSKey)
+	if asset.Status == model.ReleaseAssetReady && asset.COSKey != "" && s.cos != nil && shouldMirrorAssetToCOS(asset.Name) {
+		if s.cosBreaker == nil || s.cosBreaker.Allow(asset.Size, shouldCount, s.now()) {
+			signedURL, signErr := s.cos.DownloadURL(ctx, asset.COSKey)
+			if signErr != nil {
+				log.Printf("[release] 生成 COS 下载链接失败 (%s/%s)，已回退 GitHub: %v", doc.TagName, asset.Name, signErr)
+			} else if isSafeHTTPURL(signedURL) {
+				target = signedURL
+			}
+		}
 	}
 	if !isSafeHTTPURL(target) {
 		return "", ErrAssetNotFound
@@ -1554,12 +1573,16 @@ func (s *ReleaseService) PublicLatest(ctx context.Context) (*PublicRelease, erro
 			item.GitHubURL = a.APIURL
 			item.DownloadURL = a.APIURL
 		}
-		if a.Status == model.ReleaseAssetReady && a.COSKey != "" && s.cos != nil {
-			item.COSURL = s.cos.PublicURL(a.COSKey)
-			item.DownloadURL = item.COSURL
+		tracked := s.trackedDownloadURL(doc.TagName, a.Name)
+		if a.Status == model.ReleaseAssetReady && a.COSKey != "" && s.cos != nil && shouldMirrorAssetToCOS(a.Name) {
 			item.Mirrored = true
+			// 公开接口不返回 cosUrl，防止绕过限流与熔断直抓桶/CDN 地址。
+			// 仅在关闭跳转端点且鉴权模式为 public 时直接返回公开 COS 地址，避免在可缓存 JSON 中泄露签名 URL。
+			if tracked == "" && s.cos.DownloadAuthMode() == COSAuthModePublic {
+				item.DownloadURL = s.cos.PublicURL(a.COSKey)
+			}
 		}
-		if tracked := s.trackedDownloadURL(doc.TagName, a.Name); tracked != "" {
+		if tracked != "" {
 			item.DownloadURL = tracked
 		}
 		out.Assets = append(out.Assets, item)
@@ -1602,10 +1625,12 @@ type AdminStatus struct {
 	LastError           string                `json:"lastError"`
 	Stale               bool                  `json:"stale"`
 	Syncing             bool                  `json:"syncing"`
-	COSConfigured       bool                  `json:"cosConfigured"`
-	WebhookConfigured   bool                  `json:"webhookConfigured"`
-	PollIntervalMinutes int                   `json:"pollIntervalMinutes"`
-	KeepVersions        int                   `json:"keepVersions"`
+	COSConfigured       bool                `json:"cosConfigured"`
+	COSDownloadAuthMode string              `json:"cosDownloadAuthMode,omitempty"`
+	COSCircuit          *COSCircuitSnapshot `json:"cosCircuit,omitempty"`
+	WebhookConfigured   bool                `json:"webhookConfigured"`
+	PollIntervalMinutes int                 `json:"pollIntervalMinutes"`
+	KeepVersions        int                 `json:"keepVersions"`
 }
 
 // Status 返回 admin 状态视图。
@@ -1620,6 +1645,10 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 		}
 	}
 
+	cosAuthMode := ""
+	if s.cos != nil {
+		cosAuthMode = s.cos.DownloadAuthMode()
+	}
 	out := &AdminStatus{
 		CurrentAssets:       []AdminAsset{},
 		RetainedTags:        []string{},
@@ -1627,6 +1656,8 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 		LastTrigger:         "",
 		LastError:           "",
 		COSConfigured:       s.cos != nil,
+		COSDownloadAuthMode: cosAuthMode,
+		COSCircuit:          s.cosBreaker.Snapshot(s.now()),
 		WebhookConfigured:   s.WebhookConfigured(),
 		PollIntervalMinutes: int(s.cfg.PollInterval / time.Minute),
 		KeepVersions:        s.cfg.KeepVersions,
@@ -1691,9 +1722,20 @@ func (s *ReleaseService) Status(ctx context.Context) *AdminStatus {
 			if inflightCopy[key] {
 				item.Status = model.ReleaseAssetTransferring
 			}
-			if a.Status == model.ReleaseAssetReady && a.COSKey != "" && s.cos != nil {
+			if !shouldMirrorAssetToCOS(a.Name) {
+				item.Status = "github_only"
+				item.Phase = ""
+				item.Mirrored = false
+				item.COSURL = ""
+				item.DownloadURL = a.GitHubURL
+			} else if a.Status == model.ReleaseAssetReady && a.COSKey != "" && s.cos != nil {
 				item.COSURL = s.cos.PublicURL(a.COSKey)
 				item.DownloadURL = item.COSURL
+				if s.cos.DownloadAuthMode() != COSAuthModePublic {
+					if tracked := s.trackedDownloadURL(doc.TagName, a.Name); tracked != "" {
+						item.DownloadURL = tracked
+					}
+				}
 				item.Mirrored = true
 				item.Phase = model.ReleaseAssetReady
 			}

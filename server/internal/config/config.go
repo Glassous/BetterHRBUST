@@ -125,6 +125,26 @@ type Config struct {
 	COSUploadEndpoint string
 	// COSUploadThreads 单个大文件分片上传并发路数（1..8），默认 4。
 	COSUploadThreads int
+	// COSDownloadAuthMode 下载链接鉴权模式：auto（默认）| cdn_typea | presign | public。
+	// auto 在已配置 COS_PUBLIC_BASE_URL 且未配置 COS_CDN_AUTH_KEY 时保持 public（无需动 CDN 控制台，也不绕过 CDN 打源站）；
+	// 未配置 COS_PUBLIC_BASE_URL 时自动走 presign；已配置 CDN 鉴权密钥时走 cdn_typea。
+	COSDownloadAuthMode string
+	// COSCDNAuthKey 可选：腾讯云 CDN Type A 鉴权主密钥（仅存服务端环境变量，绝不进日志/响应）。
+	COSCDNAuthKey string
+	// COSCDNAuthParam 腾讯云 CDN Type A 鉴权参数名，默认 sign。
+	COSCDNAuthParam string
+	// COSDownloadURLTTLSeconds COS 预签名下载 URL 有效期（秒），默认 1800（30 分钟），钳制到 [60, 7200]。
+	COSDownloadURLTTLSeconds int
+	// ReleaseCOSLargeAssetMB 区分小包/大包的体积阈值（MB），默认 20；<= 阈值为小包，> 阈值为大包。
+	ReleaseCOSLargeAssetMB int64
+	// ReleaseCOSSmallHourlyLimitMB 小包每小时预估下行流量熔断阈值（MB），默认 5120（5 GB）；0 关闭。
+	ReleaseCOSSmallHourlyLimitMB int64
+	// ReleaseCOSSmallDailyLimitMB 小包每天预估下行流量熔断阈值（MB），默认 20480（20 GB）；0 关闭。
+	ReleaseCOSSmallDailyLimitMB int64
+	// ReleaseCOSLargeHourlyLimitMB 大包每小时预估下行流量熔断阈值（MB），默认 10240（10 GB）；0 关闭。
+	ReleaseCOSLargeHourlyLimitMB int64
+	// ReleaseCOSLargeDailyLimitMB 大包每天预估下行流量熔断阈值（MB），默认 40960（40 GB）；0 关闭。
+	ReleaseCOSLargeDailyLimitMB int64
 	// ReleaseDLWorkers GitHub 附件下载并发 worker 数（1..8），默认 4。
 	ReleaseDLWorkers int
 	// ReleaseULWorkers COS 上传并发 worker 数（1..6），默认 2。
@@ -191,9 +211,18 @@ func Load() Config {
 		COSSecretKey:            envString("COS_SECRET_KEY", ""),
 		COSPrefix:               normalizeCOSPrefix(envString("COS_PREFIX", "releases/")),
 		COSPublicBaseURL:        strings.TrimRight(envString("COS_PUBLIC_BASE_URL", ""), "/"),
-		COSUploadEndpoint:       envString("COS_UPLOAD_ENDPOINT", ""),
-		COSUploadThreads:        int(envInt("COS_UPLOAD_THREADS", 4)),
-		ReleaseDLWorkers:        int(envInt("RELEASE_DL_WORKERS", 4)),
+		COSUploadEndpoint:            envString("COS_UPLOAD_ENDPOINT", ""),
+		COSUploadThreads:             int(envInt("COS_UPLOAD_THREADS", 4)),
+		COSDownloadAuthMode:          strings.ToLower(envString("COS_DOWNLOAD_AUTH_MODE", "auto")),
+		COSCDNAuthKey:                envString("COS_CDN_AUTH_KEY", ""),
+		COSCDNAuthParam:              envString("COS_CDN_AUTH_PARAM", "sign"),
+		COSDownloadURLTTLSeconds:     int(envInt("COS_DOWNLOAD_URL_TTL_SECONDS", 1800)),
+		ReleaseCOSLargeAssetMB:       envInt("RELEASE_COS_LARGE_ASSET_MB", 20),
+		ReleaseCOSSmallHourlyLimitMB: envInt("RELEASE_COS_SMALL_HOURLY_LIMIT_MB", 5120),
+		ReleaseCOSSmallDailyLimitMB:  envInt("RELEASE_COS_SMALL_DAILY_LIMIT_MB", 20480),
+		ReleaseCOSLargeHourlyLimitMB: envInt("RELEASE_COS_LARGE_HOURLY_LIMIT_MB", 10240),
+		ReleaseCOSLargeDailyLimitMB:  envInt("RELEASE_COS_LARGE_DAILY_LIMIT_MB", 40960),
+		ReleaseDLWorkers:             int(envInt("RELEASE_DL_WORKERS", 4)),
 		ReleaseULWorkers:        int(envInt("RELEASE_UL_WORKERS", 2)),
 		ReleaseDownloadBaseURL:  envString("RELEASE_DOWNLOAD_BASE_URL", "https://bthadmin.vodyanitsa.top"),
 		ATrustProxyEnabled:      envBool("ATRUST_PROXY_ENABLED", false),
@@ -228,6 +257,39 @@ func Load() Config {
 	}
 	if cfg.COSUploadThreads < 1 || cfg.COSUploadThreads > 8 {
 		cfg.COSUploadThreads = 4
+	}
+	switch cfg.COSDownloadAuthMode {
+	case "auto", "cdn_typea", "presign", "public":
+	default:
+		cfg.Warnings = append(cfg.Warnings, "COS_DOWNLOAD_AUTH_MODE 取值非法，已回退为 auto")
+		cfg.COSDownloadAuthMode = "auto"
+	}
+	if cfg.COSDownloadURLTTLSeconds < 60 {
+		cfg.COSDownloadURLTTLSeconds = 60
+	} else if cfg.COSDownloadURLTTLSeconds > 7200 {
+		cfg.COSDownloadURLTTLSeconds = 7200
+	}
+	if cfg.ReleaseCOSLargeAssetMB <= 0 {
+		cfg.ReleaseCOSLargeAssetMB = 20
+	}
+	if cfg.ReleaseCOSSmallHourlyLimitMB < 0 {
+		cfg.ReleaseCOSSmallHourlyLimitMB = 0
+	}
+	if cfg.ReleaseCOSSmallDailyLimitMB < 0 {
+		cfg.ReleaseCOSSmallDailyLimitMB = 0
+	}
+	if cfg.ReleaseCOSLargeHourlyLimitMB < 0 {
+		cfg.ReleaseCOSLargeHourlyLimitMB = 0
+	}
+	if cfg.ReleaseCOSLargeDailyLimitMB < 0 {
+		cfg.ReleaseCOSLargeDailyLimitMB = 0
+	}
+	if cfg.COSDownloadAuthMode == "cdn_typea" && (cfg.COSPublicBaseURL == "" || cfg.COSCDNAuthKey == "") {
+		cfg.Warnings = append(cfg.Warnings, "COS_DOWNLOAD_AUTH_MODE=cdn_typea 但缺少 COS_PUBLIC_BASE_URL 或 COS_CDN_AUTH_KEY，已回退为 auto")
+		cfg.COSDownloadAuthMode = "auto"
+	}
+	if cfg.ReleaseDownloadBaseURL == "" && cfg.COSConfigured() && cfg.EffectiveCOSDownloadAuthMode() != "public" {
+		cfg.Warnings = append(cfg.Warnings, "RELEASE_DOWNLOAD_BASE_URL 已关闭但启用了 COS 签名鉴权，公开版本接口将回退 GitHub 直链以避免缓存签名 URL")
 	}
 	if cfg.ReleaseDLWorkers < 1 || cfg.ReleaseDLWorkers > 8 {
 		cfg.ReleaseDLWorkers = 4
@@ -289,6 +351,28 @@ func NormalizeHTTPSURL(raw string) (string, bool) {
 // COSConfigured 判断 COS 转存所需参数是否齐全。
 func (c Config) COSConfigured() bool {
 	return c.COSRegion != "" && c.COSBucket != "" && c.COSSecretID != "" && c.COSSecretKey != ""
+}
+
+// EffectiveCOSDownloadAuthMode 解析最终生效的 COS 下载鉴权模式。
+// 策略：尽量不破坏现有 CDN 配置（有 CDN 域名但未配鉴权密钥时保持 public，不绕过 CDN 直打源站）。
+func (c Config) EffectiveCOSDownloadAuthMode() string {
+	switch c.COSDownloadAuthMode {
+	case "cdn_typea":
+		if c.COSPublicBaseURL != "" && c.COSCDNAuthKey != "" {
+			return "cdn_typea"
+		}
+	case "presign":
+		return "presign"
+	case "public":
+		return "public"
+	}
+	if c.COSPublicBaseURL != "" && c.COSCDNAuthKey != "" {
+		return "cdn_typea"
+	}
+	if c.COSPublicBaseURL == "" {
+		return "presign"
+	}
+	return "public"
 }
 
 func normalizeCOSPrefix(raw string) string {
