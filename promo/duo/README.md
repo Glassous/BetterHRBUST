@@ -67,3 +67,13 @@ python duo/render.py --screenshots --still 0 1.9 3.5
 ```
 
 修改网页、字体、开合时间或输出帧率后，重新运行完整命令以更新纹理。单独输出 MP4 时不会更新 MOV，请在核对两个版本之前一起导出。
+
+## 生成主片中的设备镜头
+
+在 `promo/` 下运行 `npm run render:devices`。脚本从 `out/duo/linked/` 读取同一批次的 MP4 和 MOV，缺少任一文件时重新渲染两份。主片使用 MP4 的前 4 秒和 MOV 第 4 秒的透明展开帧。第 7 幕的 [GSAP 时间轴](../compositions/07-multiplatform.html) 在展开停顿时接到透明机身，随后将其缩小至 iPad 的位置。改动开合时间后，请核对 [platforms.py](platforms.py) 的 `hold` 位于展开停顿内，并同步调整第 7 幕的交接时间。
+
+[platforms.py](platforms.py) 中的 `PLATES` 指定六张源图，`SHELLS` 指定机身尺寸、边框和机位。iPhone 18 Pro、小米 18、13 英寸 iPad Pro M5、带灵动岛的 MacBook Pro 和通用 Windows 笔记本共用 [model.py](model.py) 的倒角建模函数。Mac 外观参考 [Apple 的 PROLED XDR 机型](https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/)，画面无芯片型号。Web 和 TUI 的笔记本使用相反的水平视角。
+
+脚本按原图宽高比计算屏幕高度，同步调整机身，保留边框厚度。图片铺满有效显示区，圆角和摄像头由几何模型遮挡。如果高度调整超过 9%，脚本提示重新采集相近比例的截图。终端画面可用 `npm run refresh-assets:tui` 重新生成，按 128 列、36 行网格对齐字符和边框。刷新后再运行 `npm run render:devices`。
+
+六端透明 PNG、展开帧及记录实际屏幕尺寸的 `models.json` 输出到 `assets/screens/devices/`，展开片段写入 `assets/videos/duo-opening.mp4`。整片混音和导出步骤见 [主工程说明](../README.md)。

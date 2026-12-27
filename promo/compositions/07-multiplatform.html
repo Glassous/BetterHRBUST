@@ -9,169 +9,126 @@
       position: absolute;
       inset: 0;
       overflow: hidden;
-      font-family: "NotoSansSC", "Inter", sans-serif;
+      font-family: "NotoSansSC", sans-serif;
       color: #f8fafc;
+      background: #0a1122;
     }
     .s07-bg {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at 50% 42%, #192b56 0%, #0a1122 72%);
+      background: radial-gradient(ellipse 720px 800px at 24% 36%, #23458166, transparent),
+                  radial-gradient(circle at 50% 50%, #1b2c56, #0a1122 74%);
     }
-    .s07-header {
+    .s07-full { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+    #s07-open { filter: drop-shadow(0 30px 32px #02071b55); }
+    #s07-duo-title, #s07-title {
       position: absolute;
-      left: 140px;
-      width: 800px;
-      top: 292px;
+      left: 90px;
+      width: 900px;
       text-align: center;
-      z-index: 20;
-    }
-    .s07-tag {
-      display: inline-block;
-      padding: 8px 22px;
-      border-radius: 999px;
-      background: rgba(59, 111, 232, 0.26);
-      border: 1.5px solid rgba(96, 165, 250, 0.52);
-      color: #93c5fd;
-      font-size: 28px;
-      font-weight: 800;
-      margin-bottom: 12px;
-    }
-    .s07-title {
-      font-size: 66px;
+      line-height: 1.2;
       font-weight: 900;
-      line-height: 1.12;
-      color: #ffffff;
     }
-    .s07-sub {
-      margin-top: 10px;
+    #s07-duo-title { top: 121px; font-size: 59px; }
+    #s07-duo-title span { color: #8fc6ff; }
+    #s07-title { top: 232px; font-size: 68px; }
+    .s07-device {
+      position: absolute;
+      text-align: center;
       font-size: 30px;
-      font-weight: 500;
-      color: #cbd5e1;
+      font-weight: 700;
+      color: #e4efff;
+      line-height: 42px;
     }
-    /* 六端 Bento 矩阵：完整视觉填满中屏，6 枚平台标签全部 28px 且位于安全区内 */
-    .s07-matrix {
-      position: absolute;
-      left: 110px;
-      width: 860px;
-      top: 550px;
-      height: 820px;
-      z-index: 10;
-    }
-    .s07-tile {
-      position: absolute;
-      border-radius: 24px;
-      overflow: hidden;
-      background: #111b33;
-      border: 1.5px solid rgba(148, 163, 184, 0.30);
-      box-shadow: 0 22px 58px rgba(0, 0, 0, 0.55);
-    }
-    .s07-tile img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: top center;
+    .s07-device img {
       display: block;
+      width: 100%;
+      height: auto;
+      margin-bottom: 13px;
+      filter: drop-shadow(0 16px 18px rgba(0,4,18,.42));
     }
-    .s07-label {
-      position: absolute;
-      left: 12px;
-      bottom: 12px;
-      padding: 5px 14px;
-      border-radius: 999px;
-      background: rgba(11, 18, 36, 0.88);
-      border: 1px solid rgba(148, 163, 184, 0.38);
-      color: #f8fafc;
-      font-size: 28px;
-      font-weight: 800;
-      line-height: 1.15;
-      z-index: 5;
-    }
-    .s07-t1 { left: 0; top: 0; width: 540px; height: 310px; }
-    .s07-t2 { right: 0; top: 0; width: 300px; height: 495px; }
-    .s07-t3 { left: 0; top: 330px; width: 264px; height: 490px; }
-    .s07-t4 { left: 284px; top: 330px; width: 256px; height: 235px; }
-    .s07-t5 { left: 284px; top: 585px; width: 256px; height: 235px; }
-    .s07-t6 { right: 0; top: 515px; width: 300px; height: 305px; }
-
-    .s07-core-orb {
-      position: absolute;
-      left: 50%;
-      top: 46%;
-      width: 240px;
-      height: 240px;
-      margin-left: -120px;
-      margin-top: -120px;
-      border-radius: 50%;
-      background: radial-gradient(circle, #ffffff 0%, #38bdf8 40%, #3b6fe8 75%, transparent 100%);
-      box-shadow: 0 0 110px 36px rgba(56, 189, 248, 0.72);
-      opacity: 0;
-      transform: scale(0.15);
-      z-index: 30;
+    #s07-iphone { left: 95px; top: 372px; width: 162px; }
+    #s07-android { left: 823px; top: 369px; width: 162px; }
+    #s07-ipad { left: 319px; top: 366px; width: 442px; }
+    #s07-desktop { left: 283px; top: 800px; width: 514px; }
+    #s07-web { left: 94px; top: 1290px; width: 424px; }
+    #s07-tui { left: 562px; top: 1301px; width: 424px; }
+    #s07-orb {
+      position: absolute; left: 420px; top: 763px;
+      width: 240px; height: 240px; border-radius: 50%;
+      background: radial-gradient(circle, white, #38bdf8 40%, #3b6fe8 75%, transparent);
+      box-shadow: 0 0 110px 36px #38bdf8b8;
     }
   </style>
 
   <div id="root" data-composition-id="s07-matrix" data-width="1080" data-height="1920">
-    <div class="s07-bg" data-layout-allow-overflow="true"></div>
-
-    <div id="s07-header" class="s07-header">
-      <div class="s07-tag">全平台统一算法口径</div>
-      <div class="s07-title">六端同源，体验如一</div>
-      <div class="s07-sub">桌面 · 手机 · 平板 · 网页 · 终端</div>
+    <div id="s07-bg" class="s07-bg"></div>
+    <img id="s07-open" class="s07-full" src="assets/screens/devices/duo-open.png" alt="展开的 iPhone Duo" />
+    <div id="s07-video-wrap" class="s07-full">
+      <video id="s07-duo-video" class="clip s07-full" src="assets/videos/duo-opening.mp4"
+        data-start="0" data-duration="4" data-track-index="1" muted playsinline></video>
     </div>
+    <div id="s07-duo-title">适配 <span>iPhone Duo</span></div>
+    <div id="s07-title">六端同源，体验如一</div>
 
-    <div id="s07-matrix" class="s07-matrix" data-layout-allow-overflow="true">
-      <div id="s07-t1" class="s07-tile s07-t1">
-        <img src="assets/screens/desktop/desktop-timetable-dark.png" alt="Desktop MD3E Timetable" />
-        <span class="s07-label">桌面端</span>
-      </div>
-      <div id="s07-t2" class="s07-tile s07-t2">
-        <img src="assets/screens/android/android-timetable-light.png" alt="Android Timetable" />
-        <span class="s07-label">Android</span>
-      </div>
-      <div id="s07-t3" class="s07-tile s07-t3">
-        <img src="assets/screens/ios/ios-dashboard-light.png" alt="iOS Native" />
-        <span class="s07-label">iOS</span>
-      </div>
-      <div id="s07-t4" class="s07-tile s07-t4">
-        <img src="assets/screens/web/web-process-light.png" alt="Web & Userscript" />
-        <span class="s07-label">Web/油猴</span>
-      </div>
-      <div id="s07-t5" class="s07-tile s07-t5">
-        <img src="assets/screens/ios/ios-ipad-landscape-academic-light.png" alt="iPad Academic Scores" />
-        <span class="s07-label">iPad</span>
-      </div>
-      <div id="s07-t6" class="s07-tile s07-t6">
-        <img src="assets/screens/tui/tui-scores-dark.png" alt="TUI Terminal Scores" />
-        <span class="s07-label">TUI 终端</span>
-      </div>
+    <div id="s07-ipad" class="s07-device">
+      <img src="assets/screens/devices/ipad.png" alt="iPad Pro M5 学业成绩" />
+      <span>iPad</span>
     </div>
-
-    <div id="s07-orb" class="s07-core-orb" data-layout-allow-overflow="true"></div>
+    <div id="s07-iphone" class="s07-device">
+      <img src="assets/screens/devices/iphone.png" alt="iPhone 18 Pro 概览" />
+      <span>iOS</span>
+    </div>
+    <div id="s07-android" class="s07-device">
+      <img src="assets/screens/devices/android.png" alt="小米 18 课表" />
+      <span>Android</span>
+    </div>
+    <div id="s07-desktop" class="s07-device">
+      <img src="assets/screens/devices/desktop.png" alt="带灵动岛的 MacBook Pro 桌面课表" />
+      <span>桌面端</span>
+    </div>
+    <div id="s07-web" class="s07-device">
+      <img src="assets/screens/devices/web.png" alt="Windows 笔记本教学进程" />
+      <span>Web / 油猴</span>
+    </div>
+    <div id="s07-tui" class="s07-device">
+      <img src="assets/screens/devices/tui.png" alt="Windows 笔记本终端成绩" />
+      <span>TUI 终端</span>
+    </div>
+    <div id="s07-orb"></div>
   </div>
-
   <script>
     const tl = gsap.timeline({ paused: true });
+    // The transparent plate is taken from the same frame as the end of the video.
+    tl.fromTo("#s07-bg", {opacity:0}, {opacity:1,duration:.34}, 0);
+    tl.fromTo("#s07-video-wrap", {opacity:0}, {opacity:1,duration:.28,ease:"sine.out"}, 0);
+    tl.fromTo("#s07-duo-title", {opacity:0,y:16}, {opacity:1,y:0,duration:.36,ease:"power3.out"}, .12);
+    tl.to("#s07-duo-title", {y:225,duration:.93,ease:"power2.inOut"}, 2.32);
+    tl.to("#s07-duo-title", {opacity:0,y:168,duration:.35,ease:"power2.in"}, 3.79);
+    tl.set("#s07-open", {opacity:0}, 0);
+    tl.set("#s07-open", {opacity:1}, 3.94);
+    tl.set("#s07-video-wrap", {opacity:0}, 4);
+    tl.addLabel("pullback",4.10);
+    tl.to("#s07-open", {scale:.455,y:-425,duration:.87,ease:"power3.inOut"}, "pullback");
+    tl.to("#s07-open", {opacity:0,duration:.29}, 4.81);
+    tl.fromTo("#s07-ipad", {opacity:0,scale:1.04,y:13}, {opacity:1,scale:1,y:0,duration:.32}, 4.78);
+    tl.fromTo("#s07-title", {opacity:0,y:-28}, {opacity:1,y:0,duration:.5,ease:"power3.out"}, 4.67);
 
-    tl.fromTo("#s07-header", { y: 24, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.48, ease: "power4.out" }, 0.06);
-
-    tl.fromTo("#s07-t1", { x: -110, y: -50, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.14);
-    tl.fromTo("#s07-t2", { x: 110, y: -40, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.26);
-    tl.fromTo("#s07-t3", { x: -110, y: 70, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.40);
-    tl.fromTo("#s07-t4", { scale: 0.84, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.58, ease: "back.out(1.18)" }, 0.54);
-    tl.fromTo("#s07-t5", { y: 80, scale: 0.84, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.60, ease: "expo.out" }, 0.68);
-    tl.fromTo("#s07-t6", { x: 110, y: 70, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.82);
-
-    tl.to("#s07-matrix", { scale: 1.02, duration: 4.4, ease: "sine.inOut" }, 2.1);
-
-    tl.to("#s07-header", { y: -44, opacity: 0, duration: 0.34, ease: "power2.in" }, 6.92);
-    tl.to("#s07-t1", { x: 130, y: 180, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-t2", { x: -180, y: 140, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-t3", { x: 180, y: -120, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-t4", { x: 10, y: -20, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-t5", { x: 10, y: -150, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-t6", { x: -180, y: -150, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
-    tl.to("#s07-orb", { scale: 1.35, opacity: 1, duration: 0.42, ease: "power3.in" }, 7.06);
-
+    const devices = ["#s07-iphone","#s07-android","#s07-desktop","#s07-web","#s07-tui"];
+    const offsets = [[82,0],[-82,0],[0,82],[44,70],[-44,70]];
+    devices.forEach((id,i) => {
+      const [x,y] = offsets[i];
+      tl.fromTo(id, {x,y,scale:.81,opacity:0},
+        {x:0,y:0,scale:1,opacity:1,ease:"power3.out",duration:.58}, 4.93+i*.115);
+    });
+    tl.to("#s07-title", {opacity:0,y:-40,duration:.33,ease:"power2.in"}, 10.88);
+    [...devices,"#s07-ipad"].forEach(id => {
+      const el = document.querySelector(id);
+      const x = 540-el.offsetLeft-el.offsetWidth/2;
+      const y = 883-el.offsetTop-el.offsetHeight/2;
+      tl.to(id,{x,y,scale:.13,opacity:0,duration:.47,ease:"power3.in"},10.97);
+    });
+    tl.fromTo("#s07-orb", {opacity:0,scale:.08}, {opacity:1,scale:1.35,duration:.42,ease:"power3.in"},11.05);
     window.__timelines["s07-matrix"] = tl;
   </script>
 </template>

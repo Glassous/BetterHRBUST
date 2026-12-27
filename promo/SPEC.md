@@ -3,8 +3,9 @@
 ## 画幅与帧率
 - **Resolution**: `1080 × 1920` (9:16 Vertical)
 - **FPS**: `30`
-- **Duration**: `48.0 s` (`1440` frames exact)
-- **Audio**: `44100 Hz`, Stereo 16-bit PCM (`2,116,800` samples exact), Target Peak `-1.0 dBFS`
+- **Duration**: `52.0 s` (`1560` frames exact)
+- **Mix**: `44100 Hz`, Stereo 16-bit PCM (`2,293,200` samples per channel), Target Peak `-1.0 dBFS`
+- **MP4**: H.264, AAC stereo `48000 Hz`
 
 ## 9:16 短视频平台安全区约束（抖音 / 小红书 / 视频号 / B站竖屏）
 - **安全核心框**：`top >= 288px`, `bottom <= 1560px`（关键文案与核心 UI 优先集中在 `y: 288 ~ 1320px`）, `left >= 96px`, `right <= 984px`（`y > 840px` 右侧主文字与按钮尽量收在 `x <= 820px`，避让点赞/评论/转发悬浮栏）。

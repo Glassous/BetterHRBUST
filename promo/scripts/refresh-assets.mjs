@@ -94,7 +94,8 @@ function escapeHtml(text) {
 }
 
 function ansiToHtml(ansi) {
-  const clean = ansi.replace(/\x1b\[[0-9;?]*[A-HJKSTfhlmnpqrsu]/g, (seq) => (seq.endsWith('m') ? seq : ''));
+  const clean = ansi.replace(/\x1b\[[0-9;?]+\.\.$/, '…')
+    .replace(/\x1b\[[0-9;?]*[A-HJKSTfhlmnpqrsu]/g, (seq) => (seq.endsWith('m') ? seq : ''));
   const parts = clean.split(/(\x1b\[[0-9;]*m)/g);
   let state = { fg: null, bg: null, bold: false, dim: false, underline: false, reverse: false };
   let html = '';
@@ -192,14 +193,34 @@ async function captureTui() {
         body { background: ${bg}; color: ${fg}; font-family: "Cascadia Mono","Consolas","Sarasa Mono SC","Microsoft YaHei Mono",monospace; display: inline-block; }
         .term-window { display: inline-block; background: ${bg}; border: 1px solid ${border}; border-radius: 14px; overflow: hidden; }
         .term-bar { height: 34px; background: ${chromeBg}; border-bottom: 1px solid ${border}; display: flex; align-items: center; padding: 0 14px; gap: 7px; }
-        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-        .dot-r { background: #ff5f56; } .dot-y { background: #ffbd2e; } .dot-g { background: #27c93f; }
+        .win-controls { margin-left:auto; font:14px "Segoe UI", sans-serif; }
         .term-title { margin-left: 10px; font-size: 12px; color: ${titleColor}; font-family: "Segoe UI","Microsoft YaHei",sans-serif; }
-        pre.term-body { padding: 14px 18px; font-size: 13px; line-height: 1.35; white-space: pre; font-variant-ligatures: none; }
+        pre.term-body { padding: 14px 18px; font: 13px/16.75px Consolas, monospace; white-space: pre; font-variant-ligatures: none; }
+        .cell { display: inline-block; vertical-align: top; height: 16.75px; }
       </style></head><body><div class="term-window"><div class="term-bar">
-        <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+        <span>&gt;_</span>
         <span class="term-title">BetterHRBUST TUI — ${frame.screen}</span>
+        <span class="win-controls">─　　 □　　 ×</span>
       </div><pre class="term-body">${ansiToHtml(frame.ansi)}</pre></div></body></html>`);
+      // Use terminal cells for the full 128 × 36 viewport. Browser CJK fallback
+      // fonts would otherwise give the box-drawing characters double width.
+      await page.locator('.term-body').evaluate(pre => {
+        const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+        const runs = [];
+        while (walker.nextNode()) runs.push(walker.currentNode);
+        for (const node of runs) {
+          const fragment = document.createDocumentFragment();
+          for (const ch of node.data) {
+            if (ch === '\n') { fragment.append(ch); continue; }
+            const cell = document.createElement('span');
+            cell.className = 'cell';
+            cell.style.width = /[\u2e80-\u9fff\uf900-\ufaff\uff01-\uff60]/u.test(ch) ? '16px' : '8px';
+            cell.textContent = ch;
+            fragment.append(cell);
+          }
+          node.replaceWith(fragment);
+        }
+      });
       const el = await page.$('.term-window');
       const fileName = `tui-${frame.screen}-${frame.theme}.png`;
       const outPath = path.join(outDir, fileName);

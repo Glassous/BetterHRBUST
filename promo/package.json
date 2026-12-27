@@ -13,6 +13,7 @@
     "record-android-deck": "node scripts/record-android-deck.mjs",
     "render:duo": "python duo/render.py --alpha",
     "check:duo": "python duo/check.py",
+    "render:devices": "python duo/platforms.py",
     "audio": "python audio/compose_bgm.py && python audio/generate_sfx.py && python audio/mix_audio.py",
     "doctor": "npx hyperframes doctor --json",
     "check": "npx hyperframes check --json",

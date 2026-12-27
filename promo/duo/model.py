@@ -4,7 +4,7 @@ import numpy as np
 HALF, TOP, BEND = 82.3, 58.9, .707
 
 
-def mesh():
+def build_mesh(assemble):
     vertices, indices = [], []
 
     def grid(rows, material):
@@ -17,11 +17,11 @@ def mesh():
                     k = start + i * count + j
                     indices.extend([k-count-1, k-count, k, k, k-1, k-count-1])
 
-    def slab(x0, x1, y0, y1, bottom, top, radii, bevel, material, axis='z'):
+    def slab(x0, x1, y0, y1, bottom, top, radii, bevel, material, axis='z', steps=8):
         # Rounded perimeter swept around a quarter-circle bevel at both rims.
         rings = []
-        profile = [(bottom+bevel,t) for t in np.linspace(-np.pi/2,0,9)]
-        profile += [(top-bevel,t) for t in np.linspace(0,np.pi/2,9)]
+        profile = [(bottom+bevel,t) for t in np.linspace(-np.pi/2,0,steps+1)]
+        profile += [(top-bevel,t) for t in np.linspace(0,np.pi/2,steps+1)]
         for z, theta in profile:
             ct, st = np.cos(theta), np.sin(theta)
             ring = []
@@ -29,7 +29,7 @@ def mesh():
                 r = radii[0 if sx < 0 else 1]
                 cx = (x1 if sx > 0 else x0) - sx*r
                 cy = (y1 if sy > 0 else y0) - sy*r
-                for a in np.linspace(i*np.pi/2, (i+1)*np.pi/2, 33):
+                for a in np.linspace(i*np.pi/2, (i+1)*np.pi/2, steps*4+1):
                     dx, dy = np.cos(a), np.sin(a)
                     radius = r-bevel*(1-ct)
                     pos = (cx+radius*dx, cy+radius*dy, z+bevel*st)
@@ -41,6 +41,11 @@ def mesh():
         for ring in (rings[0],rings[-1]):
             grid([ring, [ring[0]]*len(ring)],material)
 
+    assemble(grid, slab)
+    return np.asarray(vertices,'f4'),np.asarray(indices,'i4')
+
+
+def assemble_duo(grid, slab):
     for side in (-1,1):
         l,r = sorted([side*.78, side*HALF])
         edges = (12.5,1.05) if side < 0 else (1.05,12.5)
@@ -66,4 +71,7 @@ def mesh():
     grid([[(x,y,-5,0,0,-1) for x in xs] for y in (-58.5,58.5)],6)
     for side in (-1,1):
         grid([[(x,58.51*side,z,0,side,0) for x in xs] for z in (-5.,-.06)],6)
-    return np.asarray(vertices,'f4'),np.asarray(indices,'i4')
+
+
+def mesh():
+    return build_mesh(assemble_duo)

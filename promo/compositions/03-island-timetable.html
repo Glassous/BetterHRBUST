@@ -85,63 +85,37 @@
       font-weight: 600;
       color: #475569;
     }
-    /* 全新彩色 Android 18 节课表 + Web 课表双端同框 */
     .s03-timetable-deck {
       position: absolute;
-      left: 110px;
-      width: 860px;
-      top: 860px;
+      left: 146px;
+      top: 834px;
       display: flex;
-      gap: 24px;
-      align-items: flex-start;
-      z-index: 10;
+      align-items: center;
+      gap: 74px;
     }
     .s03-phone-shot {
-      width: 340px;
-      border-radius: 36px;
-      padding: 10px;
-      background: #0f172a;
-      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
-      flex-shrink: 0;
-    }
-    .s03-phone-shot img {
-      width: 100%;
-      border-radius: 28px;
+      width: 344px;
       display: block;
+      filter: drop-shadow(0 22px 32px rgba(15,23,42,.19));
     }
-    .s03-right-col {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+    .s03-features {
+      display: grid;
+      gap: 48px;
+      width: 380px;
     }
-    .s03-web-card {
-      width: 100%;
-      border-radius: 24px;
-      overflow: hidden;
-      background: #ffffff;
-      border: 2px solid rgba(59, 111, 232, 0.16);
-      box-shadow: 0 20px 54px rgba(15, 23, 42, 0.14);
+    .s03-feature {
+      border-left: 5px solid #7096f0;
+      padding-left: 24px;
+      font-size: 36px;
+      font-weight: 800;
+      line-height: 1.3;
     }
-    .s03-web-card img {
-      width: 100%;
+    .s03-feature small {
       display: block;
-    }
-    .s03-chip-col {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      max-width: 290px;
-    }
-    .s03-chip {
-      padding: 10px 20px;
-      border-radius: 16px;
-      background: #ffffff;
-      border: 1.5px solid #cbd5e1;
-      color: #1e293b;
       font-size: 28px;
-      font-weight: 700;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+      font-weight: 500;
+      margin-top: 9px;
+      color: #475569;
     }
   </style>
 
@@ -158,24 +132,17 @@
       </div>
 
       <div id="s03-copy" class="s03-copy">
-        <div class="s03-tag">上课提醒 · Apple &amp; Android</div>
+        <div class="s03-tag">Android · 小米超级岛</div>
         <div class="s03-title">上课前自动上岛</div>
-        <div class="s03-sub">超级岛提醒 · iPhone / iPad 原生课表</div>
+        <div class="s03-sub">提前 15 分钟，查看课程时间和教室</div>
       </div>
 
       <div id="s03-deck" class="s03-timetable-deck">
-        <div class="s03-phone-shot">
-          <img src="assets/screens/ios/ios-timetable-light.png" alt="iOS Native Timetable" />
-        </div>
-        <div class="s03-right-col">
-          <div class="s03-web-card">
-            <img src="assets/screens/ios/ios-ipad-landscape-timetable-light.png" alt="iPad Landscape Timetable" />
-          </div>
-          <div class="s03-chip-col">
-            <span id="s03-ch1" class="s03-chip">iPhone / iPad 原生</span>
-            <span id="s03-ch2" class="s03-chip">单周临时调课</span>
-            <span id="s03-ch3" class="s03-chip">单双周自动过滤</span>
-          </div>
+        <img class="s03-phone-shot" src="assets/screens/devices/android.png" alt="小米 18 上的 Android 课表" />
+        <div class="s03-features">
+          <div id="s03-ch1" class="s03-feature">上课提醒<small>展开通知，查看地点</small></div>
+          <div id="s03-ch2" class="s03-feature">单周调课<small>只改这一周的安排</small></div>
+          <div id="s03-ch3" class="s03-feature">单双周过滤<small>本周要上的课一目了然</small></div>
         </div>
       </div>
     </div>

@@ -2,7 +2,7 @@
 BetterHRBUST 宣传片自动闪避混音管线 (Ducking Mixer + 质量验证报告)
 - 读取 plan.json 中全部音效 Cue，自动在关键音效落点平滑压低 BGM（默认 -2 dB ~ -6.5 dB）
 - 若存在 promo/audio/custom-bgm.wav，优先作为 BGM 替换源
-- 输出精确对齐 48.0s * 44100 Hz 的母带 promo/assets/audio/mix.wav 与 promo/build/audio-mix.json
+- 输出精确对齐 52.0s * 44100 Hz 的母带 promo/assets/audio/mix.wav 与 promo/build/audio-mix.json
 """
 import os
 import json

@@ -7,7 +7,7 @@
     "width": 1080,
     "height": 1920,
     "fps": 30,
-    "duration": 48.0,
+    "duration": 52.0,
     "bpm": 120
   },
   "scope": {
@@ -18,12 +18,12 @@
   "scenes": [
     { "id": "s01-hook", "src": "compositions/01-hook.html", "start": 0.0, "duration": 5.0, "title": "破冰开场 · 换一种方式看教务" },
     { "id": "s02-dashboard", "src": "compositions/02-dashboard.html", "start": 5.0, "duration": 6.5, "title": "真机实录 · 课视图上下滑动切课" },
-    { "id": "s03-island", "src": "compositions/03-island-timetable.html", "start": 11.5, "duration": 5.5, "title": "上课提示 · 超级岛与智能调课" },
+    { "id": "s03-island", "src": "compositions/03-island-timetable.html", "start": 11.5, "duration": 5.5, "title": "Android 上课提示 · 小米超级岛与智能调课" },
     { "id": "s04-gpa", "src": "compositions/04-gpa-algorithms.html", "start": 17.0, "duration": 6.0, "title": "硬核算法 · 官方五分制与培养方案" },
     { "id": "s05-ai", "src": "compositions/05-ai-assistant.html", "start": 23.0, "duration": 6.5, "title": "对话式 AI 教务助手" },
     { "id": "s06-tools", "src": "compositions/06-tools-trio.html", "start": 29.5, "duration": 5.5, "title": "高频教务工具三连" },
-    { "id": "s07-matrix", "src": "compositions/07-multiplatform.html", "start": 35.0, "duration": 7.5, "title": "六端同源 · 统一口径" },
-    { "id": "s08-endcard", "src": "compositions/08-endcard.html", "start": 42.5, "duration": 5.5, "title": "BetterHRBUST 免费开源落版" }
+    { "id": "s07-matrix", "src": "compositions/07-multiplatform.html", "start": 35.0, "duration": 11.5, "title": "适配 iPhone Duo · 展开至六端同框" },
+    { "id": "s08-endcard", "src": "compositions/08-endcard.html", "start": 46.5, "duration": 5.5, "title": "BetterHRBUST 免费开源落版" }
   ],
   "audio": {
     "sampleRate": 44100,
@@ -45,10 +45,12 @@
       { "time": 29.45, "sfx": "whoosh_soft", "gain": 0.68, "duckDb": -3.5, "note": "转场 05->06 教务工具三连" },
       { "time": 31.30, "sfx": "card_flip", "gain": 0.70, "duckDb": -3.0, "note": "工具卡片 2 资料查找" },
       { "time": 33.15, "sfx": "card_flip", "gain": 0.70, "duckDb": -3.0, "note": "工具卡片 3 教学进程" },
-      { "time": 34.95, "sfx": "whoosh_zoom", "gain": 0.82, "duckDb": -5.0, "note": "转场 06->07 拉远六端矩阵" },
-      { "time": 37.20, "sfx": "pop", "gain": 0.55, "duckDb": -2.0, "note": "桌面端与终端展开" },
-      { "time": 42.45, "sfx": "converge_bloom", "gain": 0.90, "duckDb": -6.0, "note": "转场 07->08 聚能绽放吉祥物" },
-      { "time": 44.30, "sfx": "end_bell", "gain": 0.78, "duckDb": -3.0, "note": "BetterHRBUST 落版和弦铃音" }
+      { "time": 34.95, "sfx": "whoosh_soft", "gain": 0.65, "duckDb": -3.0, "note": "iPhone Duo 入场" },
+      { "time": 36.98, "sfx": "whoosh_morph", "gain": 0.60, "duckDb": -3.0, "note": "内外屏交接" },
+      { "time": 39.12, "sfx": "whoosh_zoom", "gain": 0.82, "duckDb": -5.0, "note": "展开画面退至平板位置" },
+      { "time": 40.18, "sfx": "pop", "gain": 0.55, "duckDb": -2.0, "note": "桌面端与终端展开" },
+      { "time": 46.45, "sfx": "converge_bloom", "gain": 0.90, "duckDb": -6.0, "note": "转场 07->08 聚能绽放吉祥物" },
+      { "time": 48.30, "sfx": "end_bell", "gain": 0.78, "duckDb": -3.0, "note": "BetterHRBUST 落版和弦铃音" }
     ]
   }
 }

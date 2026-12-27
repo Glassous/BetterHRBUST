@@ -1,6 +1,6 @@
 """
-BetterHRBUST 竖屏宣传片原创 120 BPM 分段配乐合成器 (48.0s, 44100 Hz Stereo)
-结构严格对齐 plan.json 的 8 幕镜头边界（24 小节 @ 120 BPM = 48.000s）。
+BetterHRBUST 竖屏宣传片原创 120 BPM 分段配乐合成器 (52.0s, 44100 Hz Stereo)
+结构严格对齐 plan.json 的 8 幕镜头边界（26 小节 @ 120 BPM = 52.000s）。
 风格：晴蓝极夜 · 现代轻快科技电子（暖电钢 + 马林巴拨弦 + 柔和底鼓/沙锤 + 氛围弦乐铺底）。
 """
 import os
@@ -152,12 +152,14 @@ hat_closed = synth_hat(False)
 hat_open = synth_hat(True)
 rim_wav = synth_rim()
 
-TOTAL_BARS = int(round(DUR / (4.0 * BEAT)))  # 24 bars = 48.0s
+TOTAL_BARS = int(round(DUR / (4.0 * BEAT)))  # 26 bars at 120 BPM
 
 for bar in range(TOTAL_BARS):
     t_bar = bar * 4.0 * BEAT
-    chord, bass_midi = CHORDS[bar % 4]
-    arp = ARP_PATTERNS[bar % 4]
+    # Repeat the two-bar progression over the unfold, preserving the original ending.
+    section_bar = bar if bar < 18 else bar - 2
+    chord, bass_midi = CHORDS[section_bar % 4]
+    arp = ARP_PATTERNS[section_bar % 4]
 
     # 段落能量映射（对齐 8 幕节奏）
     if bar < 2:          # 0-4s Hook：轻悬念切入，第 1 秒起鼓
@@ -190,15 +192,20 @@ for bar in range(TOTAL_BARS):
         drums = True
         use_arp = True
         use_pad = False
-    elif bar < 21:       # 36-42s 6-Platform Matrix：全编制副歌高潮
+    elif bar < 20:       # Duo handoff
+        energy = 0.72
+        drums = True
+        use_arp = False
+        use_pad = True
+    elif bar < 23:       # 40-46s 6-Platform Matrix：全编制副歌高潮
         energy = 1.00
         drums = True
         use_arp = True
         use_pad = True
-    else:                # 42-48s End Card：温暖收尾
-        energy = 0.62 if bar < 23 else 0.42
-        drums = bar == 21
-        use_arp = bar == 21
+    else:                # 46-52s End Card：温暖收尾
+        energy = 0.62 if section_bar < 23 else 0.42
+        drums = section_bar == 21
+        use_arp = section_bar == 21
         use_pad = True
 
     # 1. 氛围 Pad
@@ -211,14 +218,14 @@ for bar in range(TOTAL_BARS):
     for idx, m in enumerate(chord):
         p = 0.32 + 0.12 * idx
         put(synth_epiano(m, 1.8), t_bar + idx * 0.012, gain=0.14 * energy, pan=p)
-        if bar < 22:
+        if section_bar < 22:
             put(synth_epiano(m, 1.1), t_bar + 2.5 * BEAT + idx * 0.01, gain=0.09 * energy, pan=1.0 - p)
 
     # 3. 低音 Bass
-    if bar >= 1 and bar < 23:
+    if bar >= 1 and section_bar < 23:
         put(synth_bass(bass_midi, 1.9 * BEAT), t_bar, gain=0.34 * energy, pan=0.5)
         put(synth_bass(bass_midi, 1.4 * BEAT), t_bar + 2.5 * BEAT, gain=0.25 * energy, pan=0.5)
-    elif bar == 23:
+    elif section_bar == 23:
         put(synth_bass(38, 3.8 * BEAT), t_bar, gain=0.26, pan=0.5)
 
     # 4. 马林巴/晶莹拨弦琶音
@@ -243,9 +250,9 @@ for bar in range(TOTAL_BARS):
             is_open = (h == 7 and energy >= 0.80)
             put(hat_open if is_open else hat_closed, t_bar + h * 0.5 * BEAT, gain=(0.45 if h % 2 else 0.30) * energy, pan=0.62 if h % 2 else 0.38)
 
-# 结尾温暖解决和弦 Dmaj9（46.0s -> 48.0s 自然渐弱收尾）
+# 结尾温暖解决和弦 Dmaj9（50.0s -> 52.0s 自然渐弱收尾）
 for idx, m in enumerate([62, 66, 69, 73, 76]):
-    put(synth_epiano(m, 2.2), 45.8 + idx * 0.035, gain=0.14, pan=0.25 + 0.12 * idx)
+    put(synth_epiano(m, 2.2), DUR - 2.2 + idx * 0.035, gain=0.14, pan=0.25 + 0.12 * idx)
 
 # 轻微立体声延迟空间感（柔和回声）
 delay_samples = int(0.375 * SR)
