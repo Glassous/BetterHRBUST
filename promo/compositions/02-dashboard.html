@@ -21,7 +21,7 @@
       position: absolute;
       left: 140px;
       width: 800px;
-      top: 268px;
+      top: 288px;
       text-align: center;
       z-index: 12;
     }
@@ -48,28 +48,35 @@
       font-weight: 500;
       color: #cbd5e1;
     }
-    /* 真机实录 60fps->30fps 课视图上下滑动切课主舞台 */
-    .s02-device-wrap {
+    /* Android + iOS 双端真机实录并排同框舞台（均在 90% 安全区内） */
+    .s02-dual-stage {
       position: absolute;
-      left: 0;
-      right: 0;
-      top: 505px;
+      left: 84px;
+      width: 912px;
+      top: 525px;
       display: flex;
       justify-content: center;
+      gap: 24px;
       z-index: 10;
     }
+    .s02-device-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
     .s02-device {
-      width: 520px;
-      padding: 14px;
-      border-radius: 56px;
+      width: 440px;
+      padding: 12px;
+      border-radius: 48px;
       background: linear-gradient(160deg, rgba(148, 163, 184, 0.48), rgba(15, 23, 42, 0.96));
-      box-shadow: 0 38px 104px rgba(0, 0, 0, 0.70), 0 0 0 1px rgba(255, 255, 255, 0.16);
+      box-shadow: 0 34px 92px rgba(0, 0, 0, 0.70), 0 0 0 1px rgba(255, 255, 255, 0.16);
     }
     .s02-device-inner {
       position: relative;
-      width: 492px;
-      height: 1071px;
-      border-radius: 44px;
+      width: 416px;
+      height: 904px;
+      border-radius: 36px;
       overflow: hidden;
       background: #f8fafc;
     }
@@ -77,29 +84,19 @@
       position: absolute;
       left: 0;
       top: 0;
-      width: 492px;
-      height: 1071px;
+      width: 416px;
+      height: 904px;
       object-fit: cover;
       display: block;
     }
-    .s02-swipe-hint {
-      position: absolute;
-      left: 165px;
-      width: 750px;
-      top: 1605px;
-      display: flex;
-      justify-content: center;
-      gap: 16px;
-      z-index: 16;
-    }
-    .s02-chip {
-      padding: 10px 22px;
+    .s02-os-badge {
+      padding: 8px 22px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1.5px solid rgba(96, 165, 250, 0.42);
+      background: rgba(15, 23, 42, 0.90);
+      border: 1.5px solid rgba(96, 165, 250, 0.45);
       color: #e2e8f0;
       font-size: 28px;
-      font-weight: 700;
+      font-weight: 800;
     }
     .s02-flood {
       position: absolute;
@@ -113,32 +110,47 @@
     <div class="s02-bg" data-layout-allow-overflow="true"></div>
 
     <div id="s02-header" class="s02-header">
-      <div class="s02-pill">Android 原生 · 真机实录</div>
+      <div class="s02-pill">Android &amp; iOS · 双端实录</div>
       <div class="s02-title">课视图，一划切课</div>
-      <div class="s02-sub">上下滑动丝滑切课 · 全量缓存离线秒开</div>
+      <div class="s02-sub">原生手势丝滑切课 · 全量缓存离线秒开</div>
     </div>
 
-    <div id="s02-device-wrap" class="s02-device-wrap" data-layout-allow-overflow="true">
-      <div class="s02-device">
-        <div class="s02-device-inner">
-          <video
-            id="s02-deck-video"
-            class="clip s02-video"
-            src="assets/videos/android-course-deck.mp4"
-            data-start="0"
-            data-duration="6.5"
-            data-track-index="1"
-            muted
-            playsinline
-          ></video>
+    <div id="s02-dual-stage" class="s02-dual-stage" data-layout-allow-overflow="true">
+      <div id="s02-col-android" class="s02-device-col">
+        <div class="s02-device">
+          <div class="s02-device-inner">
+            <video
+              id="s02-deck-video"
+              class="clip s02-video"
+              src="assets/videos/android-course-deck.mp4"
+              data-start="0"
+              data-duration="6.5"
+              data-track-index="1"
+              muted
+              playsinline
+            ></video>
+          </div>
         </div>
+        <span id="s02-b1" class="s02-os-badge">Android · 上下划切课</span>
       </div>
-    </div>
 
-    <div id="s02-hints" class="s02-swipe-hint" data-layout-allow-safe-zone="true">
-      <span id="s02-h1" class="s02-chip">↑ 上滑切下节</span>
-      <span id="s02-h2" class="s02-chip">↓ 下滑回看</span>
-      <span id="s02-h3" class="s02-chip">全量离线缓存</span>
+      <div id="s02-col-ios" class="s02-device-col">
+        <div class="s02-device">
+          <div class="s02-device-inner">
+            <video
+              id="s02-ios-video"
+              class="clip s02-video"
+              src="assets/videos/ios-iphone-lesson-swipe.mp4"
+              data-start="0"
+              data-duration="6.5"
+              data-track-index="2"
+              muted
+              playsinline
+            ></video>
+          </div>
+        </div>
+        <span id="s02-b2" class="s02-os-badge">iOS · 左右划切课</span>
+      </div>
     </div>
 
     <div id="s02-flood" class="s02-flood" data-layout-allow-overflow="true" data-layout-allow-occlusion="true"></div>
@@ -147,16 +159,17 @@
   <script>
     const tl = gsap.timeline({ paused: true });
 
-    // 承接 01 幕推近动势：真机录屏手机丝滑刹停入框（expo.out）
-    tl.fromTo("#s02-device-wrap", { scale: 1.14, y: 40, filter: "blur(9px)", opacity: 0.72 }, { scale: 1, y: 0, filter: "blur(0px)", opacity: 1, duration: 0.56, ease: "expo.out" }, 0.0);
+    // 承接 01 幕推近动势：Android & iOS 双端真机录屏并排丝滑刹停入框（expo.out）
+    tl.fromTo("#s02-col-android", { scale: 1.12, x: -30, y: 40, filter: "blur(9px)", opacity: 0.65 }, { scale: 1, x: 0, y: 0, filter: "blur(0px)", opacity: 1, duration: 0.56, ease: "expo.out" }, 0.0);
+    tl.fromTo("#s02-col-ios", { scale: 1.12, x: 30, y: 60, filter: "blur(9px)", opacity: 0.65 }, { scale: 1, x: 0, y: 0, filter: "blur(0px)", opacity: 1, duration: 0.62, ease: "expo.out" }, 0.06);
     tl.fromTo("#s02-header", { y: 24, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.48, ease: "power4.out" }, 0.14);
 
-    tl.fromTo("#s02-h1", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" }, 0.70);
-    tl.fromTo("#s02-h2", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" }, 0.90);
-    tl.fromTo("#s02-h3", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" }, 1.10);
+    tl.fromTo("#s02-b1", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" }, 0.72);
+    tl.fromTo("#s02-b2", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" }, 0.90);
 
     // 转场 02 -> 03 (5.92-6.50s)：顶部胶囊引发晴白 MD3E 色彩漫延
-    tl.to("#s02-hints", { opacity: 0, y: 20, duration: 0.28, ease: "power2.in" }, 5.75);
+    tl.fromTo("#s02-b1", { opacity: 1, y: 0 }, { opacity: 0, y: 18, duration: 0.26, ease: "power2.in", immediateRender: false }, 5.75);
+    tl.fromTo("#s02-b2", { opacity: 1, y: 0 }, { opacity: 0, y: 18, duration: 0.26, ease: "power2.in", immediateRender: false }, 5.75);
     tl.fromTo("#s02-flood", { clipPath: "circle(0% at 50% 18%)" }, { clipPath: "circle(155% at 50% 18%)", duration: 0.56, ease: "power2.inOut" }, 5.92);
 
     window.__timelines["s02-dashboard"] = tl;
