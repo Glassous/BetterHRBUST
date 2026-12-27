@@ -64,6 +64,8 @@ android {
             "OAUTH_PRIVATE_KEY",
             "\"${oauthPrivateKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
         )
+        // 默认在正式包与标准 debug 包中均为编译期常量 false，彻底隔离预览/截图/录屏辅助逻辑
+        buildConfigField("boolean", "IS_WIDGET_PREVIEW", "false")
     }
 
     buildTypes {
@@ -75,10 +77,11 @@ android {
             // 调试包不参与资源压缩，保留完整符号便于排查问题。
             isMinifyEnabled = false
             isShrinkResources = false
-            // 本地真机验证小部件时再加一层包名后缀，保留维护者签名的正式版；默认 CI Debug 不变。
+            // 本地真机验证小部件与宣传片脱敏采图时再加一层包名后缀，标准 Debug 与 Release 均不受影响。
             if (providers.gradleProperty("localWidgetPreview").orNull == "true") {
                 applicationIdSuffix = ".debug.widgetpreview"
                 versionNameSuffix = "-debug-widget-preview"
+                buildConfigField("boolean", "IS_WIDGET_PREVIEW", "true")
             }
         }
         release {

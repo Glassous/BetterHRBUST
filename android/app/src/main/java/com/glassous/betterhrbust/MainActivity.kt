@@ -1836,7 +1836,7 @@ internal fun MainPagerScreen(
     }
 
     val previewContext = androidx.compose.ui.platform.LocalContext.current
-    if (previewContext.packageName.endsWith(".widgetpreview")) {
+    if (BuildConfig.IS_WIDGET_PREVIEW && previewContext.packageName.endsWith(".widgetpreview")) {
         LaunchedEffect(pendingTab) {
             val activity = previewContext as? android.app.Activity ?: return@LaunchedEffect
             val sub = activity.intent?.getIntExtra("com.glassous.betterhrbust.extra.PREVIEW_SUB_TAB", -1) ?: -1
@@ -1851,6 +1851,62 @@ internal fun MainPagerScreen(
             if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES", false) == true) {
                 activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_OPEN_NOTICES")
                 onDashboardNavigate(PortalAllNoticesRoute, null)
+            }
+            if (activity.intent?.getBooleanExtra("com.glassous.betterhrbust.extra.PREVIEW_DEMO_DECK", false) == true) {
+                activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_DEMO_DECK")
+                coroutineScope.launch {
+                    kotlinx.coroutines.delay(2200)
+                    val decor = activity.window.decorView
+                    val cx = decor.width * 0.50f
+                    val yLow = decor.height * 0.74f
+                    val yHigh = decor.height * 0.24f
+                    suspend fun swipeInApp(yStart: Float, yEnd: Float) {
+                        val downTime = android.os.SystemClock.uptimeMillis()
+                        val down = android.view.MotionEvent.obtain(downTime, downTime, android.view.MotionEvent.ACTION_DOWN, cx, yStart, 0)
+                        down.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                        decor.dispatchTouchEvent(down)
+                        down.recycle()
+                        val steps = 26
+                        for (i in 1..steps) {
+                            val u = i.toFloat() / steps.toFloat()
+                            val eased = if (u < 0.5f) 4f * u * u * u else 1f - ((-2f * u + 2f) * (-2f * u + 2f) * (-2f * u + 2f)) / 2f
+                            val y = yStart + (yEnd - yStart) * eased
+                            kotlinx.coroutines.delay(14)
+                            val move = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_MOVE, cx, y, 0)
+                            move.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                            decor.dispatchTouchEvent(move)
+                            move.recycle()
+                        }
+                        kotlinx.coroutines.delay(16)
+                        val up = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, cx, yEnd, 0)
+                        up.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                        decor.dispatchTouchEvent(up)
+                        up.recycle()
+                    }
+                    swipeInApp(yLow, yHigh)
+                    kotlinx.coroutines.delay(1150)
+                    swipeInApp(yLow, yHigh)
+                    kotlinx.coroutines.delay(1150)
+                    swipeInApp(yLow, yHigh)
+                    kotlinx.coroutines.delay(1150)
+                    swipeInApp(yHigh, yLow)
+                }
+            }
+            val previewRoute = activity.intent?.getStringExtra("com.glassous.betterhrbust.extra.PREVIEW_ROUTE")
+            if (!previewRoute.isNullOrBlank()) {
+                activity.intent?.removeExtra("com.glassous.betterhrbust.extra.PREVIEW_ROUTE")
+                val target: Any? = when (previewRoute) {
+                    "program" -> ProgramRoute
+                    "resources" -> ResourcesRoute
+                    "process" -> TeachingProcessRoute
+                    "classrooms" -> ClassroomsRoute
+                    "profile" -> ProfileRoute
+                    "courses" -> CoursesRoute
+                    "evaluation" -> EvaluationRoute
+                    "portal_news" -> PortalNewsRoute
+                    else -> null
+                }
+                if (target != null) onDashboardNavigate(target, null)
             }
         }
     }

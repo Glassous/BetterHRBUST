@@ -1,0 +1,54 @@
+{
+  "project": "BetterHRBUST-Promo-Vertical",
+  "version": "2.3.0",
+  "engine": "hyperframes",
+  "style": "repo",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration": 48.0,
+    "bpm": 120
+  },
+  "scope": {
+    "versions": "v2.3.0 (full multi-platform showcase)",
+    "platforms": ["web", "userscript", "desktop", "android", "ios", "tui"],
+    "desensitized": true
+  },
+  "scenes": [
+    { "id": "s01-hook", "src": "compositions/01-hook.html", "start": 0.0, "duration": 5.0, "title": "破冰开场 · 换一种方式看教务" },
+    { "id": "s02-dashboard", "src": "compositions/02-dashboard.html", "start": 5.0, "duration": 6.5, "title": "真机实录 · 课视图上下滑动切课" },
+    { "id": "s03-island", "src": "compositions/03-island-timetable.html", "start": 11.5, "duration": 5.5, "title": "上课提示 · 超级岛与智能调课" },
+    { "id": "s04-gpa", "src": "compositions/04-gpa-algorithms.html", "start": 17.0, "duration": 6.0, "title": "硬核算法 · 官方五分制与培养方案" },
+    { "id": "s05-ai", "src": "compositions/05-ai-assistant.html", "start": 23.0, "duration": 6.5, "title": "对话式 AI 教务助手" },
+    { "id": "s06-tools", "src": "compositions/06-tools-trio.html", "start": 29.5, "duration": 5.5, "title": "高频教务工具三连" },
+    { "id": "s07-matrix", "src": "compositions/07-multiplatform.html", "start": 35.0, "duration": 7.5, "title": "六端同源 · 统一口径" },
+    { "id": "s08-endcard", "src": "compositions/08-endcard.html", "start": 42.5, "duration": 5.5, "title": "BetterHRBUST 免费开源落版" }
+  ],
+  "audio": {
+    "sampleRate": 44100,
+    "bgmGain": 0.72,
+    "cues": [
+      { "time": 0.75, "sfx": "whoosh_blade", "gain": 0.85, "duckDb": -5.0, "note": "光刃竖切擦除旧门户" },
+      { "time": 4.95, "sfx": "whoosh_soft", "gain": 0.65, "duckDb": -3.5, "note": "转场 01->02 推近概览" },
+      { "time": 6.20, "sfx": "pop", "gain": 0.62, "duckDb": -2.0, "note": "GPA 卡片浮出" },
+      { "time": 7.40, "sfx": "pop", "gain": 0.58, "duckDb": -2.0, "note": "课表与考试卡片浮出" },
+      { "time": 11.45, "sfx": "whoosh_morph", "gain": 0.72, "duckDb": -4.0, "note": "转场 02->03 晴白漫延" },
+      { "time": 12.60, "sfx": "island_chime", "gain": 0.92, "duckDb": -6.5, "note": "超级岛展开上课提醒叮咚" },
+      { "time": 16.92, "sfx": "whip_up", "gain": 0.80, "duckDb": -4.5, "note": "转场 03->04 竖向甩镜" },
+      { "time": 18.60, "sfx": "tick", "gain": 0.52, "duckDb": -1.5, "note": "特色算法徽章点亮 1" },
+      { "time": 19.35, "sfx": "tick", "gain": 0.52, "duckDb": -1.5, "note": "特色算法徽章点亮 2" },
+      { "time": 20.10, "sfx": "tick", "gain": 0.52, "duckDb": -1.5, "note": "特色算法徽章点亮 3" },
+      { "time": 22.92, "sfx": "click_iris", "gain": 0.82, "duckDb": -5.0, "note": "转场 04->05 点击展开 AI 舞台" },
+      { "time": 25.20, "sfx": "pop", "gain": 0.55, "duckDb": -2.0, "note": "AI 气泡回复" },
+      { "time": 26.85, "sfx": "ai_shimmer", "gain": 0.88, "duckDb": -6.0, "note": "AI 调课确认卡片亮起" },
+      { "time": 29.45, "sfx": "whoosh_soft", "gain": 0.68, "duckDb": -3.5, "note": "转场 05->06 教务工具三连" },
+      { "time": 31.30, "sfx": "card_flip", "gain": 0.70, "duckDb": -3.0, "note": "工具卡片 2 资料查找" },
+      { "time": 33.15, "sfx": "card_flip", "gain": 0.70, "duckDb": -3.0, "note": "工具卡片 3 教学进程" },
+      { "time": 34.95, "sfx": "whoosh_zoom", "gain": 0.82, "duckDb": -5.0, "note": "转场 06->07 拉远六端矩阵" },
+      { "time": 37.20, "sfx": "pop", "gain": 0.55, "duckDb": -2.0, "note": "桌面端与终端展开" },
+      { "time": 42.45, "sfx": "converge_bloom", "gain": 0.90, "duckDb": -6.0, "note": "转场 07->08 聚能绽放吉祥物" },
+      { "time": 44.30, "sfx": "end_bell", "gain": 0.78, "duckDb": -3.0, "note": "BetterHRBUST 落版和弦铃音" }
+    ]
+  }
+}

@@ -1,0 +1,203 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #f8fafc;
+    }
+    .s05-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 24%, #1e1b4b 0%, #0b1022 68%);
+    }
+    .s05-orb {
+      position: absolute;
+      width: 680px;
+      height: 680px;
+      left: 200px;
+      top: 420px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.34) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 72%);
+      pointer-events: none;
+    }
+    .s05-stage {
+      position: absolute;
+      inset: 0;
+      will-change: transform, filter;
+    }
+    .s05-header {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 260px;
+      text-align: center;
+      z-index: 12;
+    }
+    .s05-tag {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      background: rgba(129, 140, 248, 0.24);
+      border: 1.5px solid rgba(165, 180, 252, 0.48);
+      color: #c7d2fe;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .s05-title {
+      font-size: 66px;
+      font-weight: 900;
+      line-height: 1.14;
+      color: #ffffff;
+    }
+    .s05-sub {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: 500;
+      color: #cbd5e1;
+    }
+    /* 上方 Desktop MD3E AI 抽屉 + 下方 Android 对话式 AI 双端联袂（全深色，无状态栏反色问题） */
+    .s05-desktop-ai {
+      position: absolute;
+      left: 88px;
+      width: 904px;
+      top: 495px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1.5px solid rgba(165, 180, 252, 0.38);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.62);
+      z-index: 10;
+    }
+    .s05-desktop-ai img {
+      width: 100%;
+      display: block;
+    }
+    .s05-bottom-row {
+      position: absolute;
+      left: 88px;
+      width: 904px;
+      top: 1110px;
+      display: flex;
+      gap: 22px;
+      align-items: stretch;
+      z-index: 14;
+    }
+    .s05-phone-mini {
+      width: 340px;
+      padding: 10px;
+      border-radius: 40px;
+      background: linear-gradient(155deg, rgba(165, 180, 252, 0.45), rgba(15, 23, 42, 0.96));
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      flex-shrink: 0;
+    }
+    .s05-phone-mini-inner {
+      border-radius: 30px;
+      overflow: hidden;
+      height: 460px;
+    }
+    .s05-phone-mini-inner img {
+      width: 100%;
+      display: block;
+    }
+    .s05-callouts {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+    .s05-callout {
+      padding: 20px 24px;
+      border-radius: 22px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid rgba(129, 140, 248, 0.48);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    .s05-ck {
+      font-size: 30px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .s05-cv {
+      font-size: 28px;
+      font-weight: 700;
+      color: #6ee7b7;
+    }
+    .s05-wash {
+      position: absolute;
+      inset: 0;
+      background: #f4f7fc;
+      opacity: 0;
+      z-index: 30;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s05-ai" data-width="1080" data-height="1920">
+    <div class="s05-bg" data-layout-allow-overflow="true"></div>
+    <div id="s05-orb" class="s05-orb" data-layout-allow-overflow="true"></div>
+
+    <div id="s05-stage" class="s05-stage" data-layout-allow-overflow="true">
+      <div id="s05-header" class="s05-header">
+        <div class="s05-tag">多端原生 AI 教务助手</div>
+        <div class="s05-title">会查表，也会调课</div>
+        <div class="s05-sub">桌面 · 手机 · 终端共用同一套本地工具</div>
+      </div>
+
+      <div id="s05-desktop-ai" class="s05-desktop-ai">
+        <img src="assets/screens/desktop/desktop-ai-dark.png" alt="Desktop MD3E AI Assistant Drawer" />
+      </div>
+
+      <div id="s05-bottom-row" class="s05-bottom-row">
+        <div id="s05-phone-mini" class="s05-phone-mini">
+          <div class="s05-phone-mini-inner">
+            <img src="assets/screens/android/android-ai-dark.png" alt="Android AI Assistant" />
+          </div>
+        </div>
+        <div class="s05-callouts">
+          <div id="s05-f1" class="s05-callout">
+            <span class="s05-ck">直查本地缓存</span>
+            <span class="s05-cv">与界面数据完全一致</span>
+          </div>
+          <div id="s05-f2" class="s05-callout">
+            <span class="s05-ck">语音截屏识课</span>
+            <span class="s05-cv">确认卡片安全落库</span>
+          </div>
+          <div id="s05-f3" class="s05-callout">
+            <span class="s05-ck">隐私自动打码</span>
+            <span class="s05-cv">支持 DeepSeek / Ollama</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="s05-wash" class="s05-wash" data-layout-allow-overflow="true" data-layout-allow-occlusion="true"></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s05-orb", { scale: 0.4, opacity: 0 }, { scale: 1.05, opacity: 1, duration: 0.9, ease: "expo.out" }, 0.0);
+    tl.fromTo("#s05-header", { y: 24, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.48, ease: "power4.out" }, 0.08);
+    tl.fromTo("#s05-desktop-ai", { y: 70, scale: 0.90, opacity: 0, filter: "blur(8px)" }, { y: 0, scale: 1, opacity: 1, filter: "blur(0px)", duration: 0.68, ease: "expo.out" }, 0.14);
+    tl.fromTo("#s05-phone-mini", { y: 80, scale: 0.88, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.64, ease: "back.out(1.18)" }, 0.52);
+
+    tl.fromTo("#s05-f1", { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "back.out(1.2)" }, 2.15);
+    tl.fromTo("#s05-f2", { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "back.out(1.2)" }, 3.05);
+    tl.fromTo("#s05-f3", { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "back.out(1.2)" }, 3.80);
+
+    tl.fromTo("#s05-stage", { scale: 1, filter: "blur(0px)" }, { scale: 0.92, filter: "blur(10px)", duration: 0.42, ease: "power2.in" }, 6.04);
+    tl.to("#s05-wash", { opacity: 1, duration: 0.36, ease: "power2.inOut" }, 6.12);
+
+    window.__timelines["s05-ai"] = tl;
+  </script>
+</template>

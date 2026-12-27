@@ -1,0 +1,177 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #f8fafc;
+    }
+    .s07-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, #192b56 0%, #0a1122 72%);
+    }
+    .s07-header {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 292px;
+      text-align: center;
+      z-index: 20;
+    }
+    .s07-tag {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      background: rgba(59, 111, 232, 0.26);
+      border: 1.5px solid rgba(96, 165, 250, 0.52);
+      color: #93c5fd;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .s07-title {
+      font-size: 66px;
+      font-weight: 900;
+      line-height: 1.12;
+      color: #ffffff;
+    }
+    .s07-sub {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: 500;
+      color: #cbd5e1;
+    }
+    /* 六端 Bento 矩阵：完整视觉填满中屏，6 枚平台标签全部 28px 且位于安全区内 */
+    .s07-matrix {
+      position: absolute;
+      left: 110px;
+      width: 860px;
+      top: 550px;
+      height: 820px;
+      z-index: 10;
+    }
+    .s07-tile {
+      position: absolute;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #111b33;
+      border: 1.5px solid rgba(148, 163, 184, 0.30);
+      box-shadow: 0 22px 58px rgba(0, 0, 0, 0.55);
+    }
+    .s07-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+    .s07-label {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(11, 18, 36, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      color: #f8fafc;
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.15;
+      z-index: 5;
+    }
+    .s07-t1 { left: 0; top: 0; width: 540px; height: 310px; }
+    .s07-t2 { right: 0; top: 0; width: 300px; height: 495px; }
+    .s07-t3 { left: 0; top: 330px; width: 264px; height: 490px; }
+    .s07-t4 { left: 284px; top: 330px; width: 256px; height: 235px; }
+    .s07-t5 { left: 284px; top: 585px; width: 256px; height: 235px; }
+    .s07-t6 { right: 0; top: 515px; width: 300px; height: 305px; }
+
+    .s07-core-orb {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      width: 240px;
+      height: 240px;
+      margin-left: -120px;
+      margin-top: -120px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff 0%, #38bdf8 40%, #3b6fe8 75%, transparent 100%);
+      box-shadow: 0 0 110px 36px rgba(56, 189, 248, 0.72);
+      opacity: 0;
+      transform: scale(0.15);
+      z-index: 30;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s07-matrix" data-width="1080" data-height="1920">
+    <div class="s07-bg" data-layout-allow-overflow="true"></div>
+
+    <div id="s07-header" class="s07-header">
+      <div class="s07-tag">全平台统一算法口径</div>
+      <div class="s07-title">六端同源，体验如一</div>
+      <div class="s07-sub">桌面 · 手机 · 平板 · 网页 · 终端</div>
+    </div>
+
+    <div id="s07-matrix" class="s07-matrix" data-layout-allow-overflow="true">
+      <div id="s07-t1" class="s07-tile s07-t1">
+        <img src="assets/screens/desktop/desktop-timetable-dark.png" alt="Desktop MD3E Timetable" />
+        <span class="s07-label">桌面端</span>
+      </div>
+      <div id="s07-t2" class="s07-tile s07-t2">
+        <img src="assets/screens/android/android-timetable-light.png" alt="Android Timetable" />
+        <span class="s07-label">Android</span>
+      </div>
+      <div id="s07-t3" class="s07-tile s07-t3">
+        <img src="assets/screens/ios/ios-dashboard-light.png" alt="iOS Native" />
+        <span class="s07-label">iOS</span>
+      </div>
+      <div id="s07-t4" class="s07-tile s07-t4">
+        <img src="assets/screens/web/web-process-light.png" alt="Web & Userscript" />
+        <span class="s07-label">Web/油猴</span>
+      </div>
+      <div id="s07-t5" class="s07-tile s07-t5">
+        <img src="assets/screens/ios/ios-ipad-landscape-dashboard-light.png" alt="iPad Dashboard" />
+        <span class="s07-label">iPad</span>
+      </div>
+      <div id="s07-t6" class="s07-tile s07-t6">
+        <img src="assets/screens/tui/tui-scores-dark.png" alt="TUI Terminal Scores" />
+        <span class="s07-label">TUI 终端</span>
+      </div>
+    </div>
+
+    <div id="s07-orb" class="s07-core-orb" data-layout-allow-overflow="true"></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s07-header", { y: 24, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.48, ease: "power4.out" }, 0.06);
+
+    tl.fromTo("#s07-t1", { x: -110, y: -50, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.14);
+    tl.fromTo("#s07-t2", { x: 110, y: -40, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.26);
+    tl.fromTo("#s07-t3", { x: -110, y: 70, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.40);
+    tl.fromTo("#s07-t4", { scale: 0.84, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.58, ease: "back.out(1.18)" }, 0.54);
+    tl.fromTo("#s07-t5", { y: 80, scale: 0.84, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.60, ease: "expo.out" }, 0.68);
+    tl.fromTo("#s07-t6", { x: 110, y: 70, scale: 0.84, opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.62, ease: "expo.out" }, 0.82);
+
+    tl.to("#s07-matrix", { scale: 1.02, duration: 4.4, ease: "sine.inOut" }, 2.1);
+
+    tl.to("#s07-header", { y: -44, opacity: 0, duration: 0.34, ease: "power2.in" }, 6.92);
+    tl.to("#s07-t1", { x: 130, y: 180, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-t2", { x: -180, y: 140, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-t3", { x: 180, y: -120, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-t4", { x: 10, y: -20, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-t5", { x: 10, y: -150, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-t6", { x: -180, y: -150, scale: 0.2, opacity: 0, duration: 0.44, ease: "power3.in" }, 6.98);
+    tl.to("#s07-orb", { scale: 1.35, opacity: 1, duration: 0.42, ease: "power3.in" }, 7.06);
+
+    window.__timelines["s07-matrix"] = tl;
+  </script>
+</template>

@@ -146,31 +146,53 @@ class NativePreviewTest {
 
     @Test fun seedLandingDark() = seedLandingData("dark")
 
+    @Test fun seedCourseDeckLight() = runBlocking {
+        seedLandingData("light")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as BetterHrbustApp
+        app.preferencesManager.setTimetableViewMode("LESSON")
+    }
+
     private fun seedLandingData(mode: String) = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(context.packageName.endsWith(".widgetpreview"))
         val app = context.applicationContext as BetterHrbustApp
         val number = "2401234567"
         val sid = "native-preview-only"
-        val names = listOf("数据结构", "计算机网络", "软件工程", "高等数学", "操作系统")
-        val cells = (1..7).flatMap { day ->
-            val sections = if (day == 5) listOf(1) else listOf(1, 3)
-            sections.mapIndexed { index, section ->
-                TimetableCell(
-                    "$day-$section",
-                    "DEMO${(day + index) % names.size}",
-                    day,
-                    section,
-                    "第${section}大节",
-                    names[(day + index) % names.size],
-                    "1",
-                    if (index == 0) "示例楼A-110" else "示例楼B-203",
-                    if (index == 0) "教师庚" else "陈老师",
-                    "1-18周",
-                    "讲课学时"
-                )
-            }
-        }
+        val today = LocalDate.now()
+        val activeSemester = com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(today)
+        val activeSemesterId = activeSemester?.let { com.glassous.betterhrbust.core.util.SchoolCalendar.semesterIdOf(it.label) } ?: "2026-2"
+        val yearPart = activeSemesterId.substringBefore("-", "2026")
+        val termPart = activeSemesterId.substringAfter("-", "2")
+        val activeWeek = com.glassous.betterhrbust.core.util.SchoolCalendar.weekOn(today) ?: 10
+        val totalWeeks = activeSemester?.weeks ?: 19
+
+        val cells = listOf(
+            // 周一
+            TimetableCell("1-1", "DEMO01", 1, 1, "第1大节", "高等数学 A", "1", "西区-新D101", "张老师", "1-19周", "讲课学时"),
+            TimetableCell("1-2", "DEMO02", 1, 2, "第2大节", "数据结构", "1", "示例楼A-110", "教师庚", "1-19周", "讲课学时"),
+            TimetableCell("1-4", "DEMO04", 1, 4, "第4大节", "计算机网络", "1", "示例楼B-203", "陈老师", "1-19周", "讲课学时"),
+            // 周二
+            TimetableCell("2-1", "DEMO03", 2, 1, "第1大节", "大学英语（三）", "1", "南区-教2-201", "李老师", "1-19周", "讲课学时"),
+            TimetableCell("2-3", "DEMO05", 2, 3, "第3大节", "操作系统", "1", "示例楼A-205", "林老师", "1-19周", "讲课学时"),
+            TimetableCell("2-5", "DEMO07", 2, 5, "第5大节", "算法设计与分析", "1", "示例楼A-112", "教师庚", "1-19周", "讲课学时"),
+            // 周三
+            TimetableCell("3-1", "DEMO06", 3, 1, "第1大节", "软件工程", "1", "示例楼C-301", "陈老师", "1-19周", "讲课学时"),
+            TimetableCell("3-2", "DEMO02", 3, 2, "第2大节", "数据结构实验", "1", "计算中心B302", "教师庚", "1-19周", "实验学时"),
+            TimetableCell("3-4", "DEMO08", 3, 4, "第4大节", "数字逻辑", "1", "示例楼B-305", "郑老师", "1-19周", "讲课学时"),
+            // 周四
+            TimetableCell("4-1", "DEMO01", 4, 1, "第1大节", "高等数学 A", "1", "西区-新D101", "张老师", "1-19周", "讲课学时"),
+            TimetableCell("4-3", "DEMO04", 4, 3, "第3大节", "计算机网络", "1", "示例楼B-203", "陈老师", "1-19周", "讲课学时"),
+            TimetableCell("4-5", "DEMO09", 4, 5, "第5大节", "人机交互导论", "1", "南区-教1-105", "周老师", "1-19周", "讲课学时"),
+            // 周五
+            TimetableCell("5-1", "DEMO10", 5, 1, "第1大节", "离散数学", "1", "西区-新D201", "吴老师", "1-19周", "讲课学时"),
+            TimetableCell("5-2", "DEMO05", 5, 2, "第2大节", "操作系统", "1", "示例楼A-205", "林老师", "1-19周", "讲课学时"),
+            TimetableCell("5-4", "DEMO06", 5, 4, "第4大节", "软件工程实践", "1", "计算中心A401", "陈老师", "1-19周", "实验学时"),
+            // 周六、周日（保证任意当天截屏时，概览“今日待上课程”与全周课表均有丰富课程展示）
+            TimetableCell("6-2", "DEMO11", 6, 2, "第2大节", "创新创业实践", "1", "创新中心 204", "周老师", "1-19周", "实践学时"),
+            TimetableCell("7-3", "DEMO02", 7, 3, "第3大节", "数据结构专题研讨", "1", "示例楼A-110", "教师庚", "1-19周", "讲课学时"),
+            TimetableCell("7-5", "DEMO07", 7, 5, "第5大节", "算法竞赛实训", "1", "计算中心B305", "林老师", "1-19周", "实验学时")
+        )
         val scores = listOf(
             ScoreItem("2024", "秋", "DEMO00", "C 语言程序设计", "1", "学科基础课程", "91", 3.5, 56, "必修", "", "正常考试", "60", true),
             ScoreItem("2024", "春", "DEMO10", "线性代数", "1", "学科基础课程", "87", 3.0, 48, "必修", "", "正常考试", "60", true),
@@ -184,43 +206,71 @@ class NativePreviewTest {
             ScoreItem("2026", "秋", "DEMO07", "算法设计与分析", "1", "专业选修课", "96", 2.0, 32, "限选", "", "正常考试", "60", true),
             ScoreItem("2026", "秋", "DEMO08", "人机交互导论", "1", "通识选修E类", "94", 2.0, 32, "任选", "", "正常考试", "60", true)
         )
+        val e1Date = today.plusDays(8).toString()
+        val e2Date = today.plusDays(12).toString()
+        val e3Date = today.plusDays(16).toString()
         val exams = listOf(
-            ExamItem("DEMO04", "计算机网络", "2026-12-12 09:00-11:00", "示例楼B-203 · 18号", "正常考试", 10, true),
-            ExamItem("DEMO05", "操作系统", "2026-12-18 14:00-16:00", "示例楼A-205 · 07号", "正常考试", 16, true)
+            ExamItem("DEMO04", "计算机网络", "$e1Date 09:00-11:00", "示例楼B-203 · 18号", "正常考试", 8, true),
+            ExamItem("DEMO05", "操作系统", "$e2Date 14:00-16:00", "示例楼A-205 · 07号", "正常考试", 12, true),
+            ExamItem("DEMO06", "软件工程", "$e3Date 09:00-11:00", "示例楼C-301 · 24号", "正常考试", 16, true)
         )
         val plan = CurriculumPlanResult(
             groups = listOf(
-                CurriculumGroup("1", "学科基础课程", "必修", 38.0, 10, 24.0, 6),
-                CurriculumGroup("2", "专业核心课程", "必修", 32.0, 9, 18.0, 5),
-                CurriculumGroup("3", "专业选修课", "限选", 10.0, 4, 6.0, 3)
+                CurriculumGroup("1", "学科基础课程", "必修", 38.0, 10, 28.5, 8),
+                CurriculumGroup("2", "专业核心课程", "必修", 32.0, 9, 21.0, 6),
+                CurriculumGroup("3", "专业选修课（软件工程）", "限选", 10.0, 4, 6.0, 3),
+                CurriculumGroup("4", "通识选修课（A-E类）", "任选", 8.0, 4, 4.0, 2)
             ),
             totalRequiredCredits = 160.0
         )
         val currentCourses = listOf(
-            CurrentCourseItem("DEMO02", "1", "数据结构", "教师庚", 4.0, "必修", "闭卷", "正常考试", "周一 1-2节 示例楼A-110"),
-            CurrentCourseItem("DEMO04", "1", "计算机网络", "陈老师", 3.0, "必修", "闭卷", "正常考试", "周一 5-6节 示例楼B-203")
+            CurrentCourseItem("DEMO01", "1", "高等数学 A", "张老师", 5.0, "必修", "闭卷", "正常考试", "周一/周四 西区-新D101"),
+            CurrentCourseItem("DEMO02", "1", "数据结构", "教师庚", 4.0, "必修", "闭卷", "正常考试", "周一/周三 示例楼A-110"),
+            CurrentCourseItem("DEMO04", "1", "计算机网络", "陈老师", 3.0, "必修", "闭卷", "正常考试", "周一/周四 示例楼B-203"),
+            CurrentCourseItem("DEMO05", "1", "操作系统", "林老师", 3.0, "必修", "闭卷", "正常考试", "周二/周五 示例楼A-205"),
+            CurrentCourseItem("DEMO06", "1", "软件工程", "陈老师", 3.0, "必修", "闭卷", "正常考试", "周三/周五 示例楼C-301")
         )
         val aiMessagesJson = """
             [
               {"type":"user","id":"u1","text":"我目前的必修课 GPA 和学位绩点是多少？近期还有哪些考试？","hadImage":false},
-              {"type":"assistant","id":"a1","markdown":"根据本地缓存统计（必修课口径）：\n\n- **平均学分绩点 GPA**：4.12（加权平均分 91.20）\n- **学位绩点**：4.16（已达标 ≥ 1.50）\n- **推免资格自检**：必修课全部合格，补考重修 0 / 2 门\n\n近期共有 2 场待考：\n1. **计算机网络**（10 天后 · 12-12 09:00 · 示例楼B-203 18号）\n2. **操作系统**（16 天后 · 12-18 14:00 · 示例楼A-205 07号）","toolTraces":[{"id":"t1","toolName":"query_gpa","label":"查询学业成绩与 GPA","summary":"必修 9 门 · GPA 4.12","isError":false},{"id":"t2","toolName":"query_exams","label":"查询近期考试日程","summary":"共 2 场待考","isError":false}],"proposals":[]}
+              {"type":"assistant","id":"a1","markdown":"根据本地缓存统计（必修课口径）：\n\n- **平均学分绩点 GPA**：4.12（加权平均分 91.20）\n- **学位绩点**：4.16（已达标 ≥ 1.50）\n- **推免资格自检**：必修课全部合格，补考重修 0 / 2 门\n\n近期共有 3 场待考：\n1. **计算机网络**（8 天后 · $e1Date 09:00 · 示例楼B-203 18号）\n2. **操作系统**（12 天后 · $e2Date 14:00 · 示例楼A-205 07号）","toolTraces":[{"id":"t1","toolName":"query_gpa","label":"查询学业成绩与 GPA","summary":"必修 9 门 · GPA 4.12","isError":false},{"id":"t2","toolName":"query_exams","label":"查询近期考试日程","summary":"共 3 场待考","isError":false}],"proposals":[]}
             ]
         """.trimIndent()
         app.database.profileDao().insert(
-            ProfileEntity(number, Json.encodeToString(PersonalInfo(studentNumber = number, realName = "林同学", college = "计算机科学与技术学院", major = "软件工程", grade = "2024级", className = "软件24-1")))
+            ProfileEntity(
+                number,
+                Json.encodeToString(
+                    PersonalInfo(
+                        studentNumber = number,
+                        realName = "林同学",
+                        college = "计算机科学与技术学院",
+                        major = "软件工程",
+                        grade = "2024级",
+                        className = "软件24-1",
+                        status = "在籍（注册）",
+                        studentType = "普通本科"
+                    )
+                )
+            )
         )
-        app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells))))
+        app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells)), semesterId = activeSemesterId))
         app.database.scoreDao().insert(ScoreEntity(sid, Json.encodeToString(ScoreResult(scores = scores))))
         app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams)))
         app.database.curriculumDao().insert(CurriculumPlanEntity(sid, Json.encodeToString(plan)))
-        app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses)))
-        app.database.noticeDao().insertAll(listOf(NoticeEntity("demo-1", "关于开展本学期期中教学检查的通知", "请各学院按教学进程表做好自查。", "2026-10-08", false)))
+        app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses), semesterId = activeSemesterId))
+        app.database.noticeDao().insertAll(
+            listOf(
+                NoticeEntity("demo-1", "关于本学期期末考试日程与考场查询的通知", "请各位同学提前核对考试时间与座位号。", today.minusDays(3).toString(), false),
+                NoticeEntity("demo-2", "关于开放本学期本科教学质量评价的通知", "请在规定窗口期内完成本学期课程教学评价。", today.minusDays(7).toString(), false)
+            )
+        )
         app.database.aiChatSessionDao().upsert(AiChatSessionEntity("demo-ai-session-1", sid, "GPA 统计与近期考试查询", aiMessagesJson, "[]", 1))
-        app.preferencesManager.saveAuth(number, sid, "2026", "1", "林同学")
+        app.preferencesManager.saveAuth(number, sid, yearPart, termPart, "林同学")
         app.preferencesManager.updateFirstRunGuideStep(sid, 0, -1)
-        app.preferencesManager.setCurrentWeek(6, teachingWeeks = 20)
-        app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
+        app.preferencesManager.setCurrentWeek(activeWeek, teachingWeeks = totalWeeks)
+        app.preferencesManager.setLastFullSyncDate(today.toString())
         app.preferencesManager.setDarkTheme(mode)
+        app.preferencesManager.setTimetableViewMode("WEEK")
     }
 
     @Test fun captureLandingFeatureScreenshots() = runBlocking {

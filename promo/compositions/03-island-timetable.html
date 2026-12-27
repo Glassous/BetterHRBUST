@@ -1,0 +1,209 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #0f172a;
+    }
+    .s03-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, #f4f7fc 0%, #e8f0fe 100%);
+    }
+    .s03-stage {
+      position: absolute;
+      inset: 0;
+      will-change: transform, filter;
+    }
+    .s03-island-zone {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 292px;
+      height: 290px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      z-index: 20;
+    }
+    .s03-capsule-pill {
+      width: 390px;
+      border-radius: 999px;
+      overflow: hidden;
+      filter: drop-shadow(0 18px 40px rgba(15, 23, 42, 0.28));
+    }
+    .s03-capsule-pill img {
+      width: 100%;
+      display: block;
+    }
+    .s03-expanded-card {
+      position: absolute;
+      top: 12px;
+      width: 800px;
+      border-radius: 44px;
+      overflow: hidden;
+      filter: drop-shadow(0 26px 60px rgba(15, 23, 42, 0.30));
+    }
+    .s03-expanded-card img {
+      width: 100%;
+      display: block;
+    }
+    .s03-copy {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 600px;
+      text-align: center;
+      z-index: 15;
+    }
+    .s03-tag {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .s03-title {
+      font-size: 66px;
+      font-weight: 900;
+      line-height: 1.14;
+      color: #0f172a;
+    }
+    .s03-sub {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: 600;
+      color: #475569;
+    }
+    /* 全新彩色 Android 18 节课表 + Web 课表双端同框 */
+    .s03-timetable-deck {
+      position: absolute;
+      left: 110px;
+      width: 860px;
+      top: 860px;
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+      z-index: 10;
+    }
+    .s03-phone-shot {
+      width: 340px;
+      border-radius: 36px;
+      padding: 10px;
+      background: #0f172a;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+      flex-shrink: 0;
+    }
+    .s03-phone-shot img {
+      width: 100%;
+      border-radius: 28px;
+      display: block;
+    }
+    .s03-right-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .s03-web-card {
+      width: 100%;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 2px solid rgba(59, 111, 232, 0.16);
+      box-shadow: 0 20px 54px rgba(15, 23, 42, 0.14);
+    }
+    .s03-web-card img {
+      width: 100%;
+      display: block;
+    }
+    .s03-chip-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 290px;
+    }
+    .s03-chip {
+      padding: 10px 20px;
+      border-radius: 16px;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      color: #1e293b;
+      font-size: 28px;
+      font-weight: 700;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+    }
+  </style>
+
+  <div id="root" data-composition-id="s03-island" data-width="1080" data-height="1920">
+    <div class="s03-bg" data-layout-allow-overflow="true"></div>
+    <div id="s03-stage" class="s03-stage" data-layout-allow-overflow="true">
+      <div class="s03-island-zone">
+        <div id="s03-capsule" class="s03-capsule-pill">
+          <img src="assets/screens/island/island-capsule-clean.png" alt="Super Island Capsule" />
+        </div>
+        <div id="s03-expanded" class="s03-expanded-card">
+          <img src="assets/screens/island/island-expanded-clean.png" alt="Super Island Expanded" />
+        </div>
+      </div>
+
+      <div id="s03-copy" class="s03-copy">
+        <div class="s03-tag">上课提醒 · Apple &amp; Android</div>
+        <div class="s03-title">上课前自动上岛</div>
+        <div class="s03-sub">超级岛提醒 · iPhone / iPad 原生课表</div>
+      </div>
+
+      <div id="s03-deck" class="s03-timetable-deck">
+        <div class="s03-phone-shot">
+          <img src="assets/screens/ios/ios-timetable-light.png" alt="iOS Native Timetable" />
+        </div>
+        <div class="s03-right-col">
+          <div class="s03-web-card">
+            <img src="assets/screens/ios/ios-ipad-landscape-timetable-light.png" alt="iPad Landscape Timetable" />
+          </div>
+          <div class="s03-chip-col">
+            <span id="s03-ch1" class="s03-chip">iPhone / iPad 原生</span>
+            <span id="s03-ch2" class="s03-chip">单周临时调课</span>
+            <span id="s03-ch3" class="s03-chip">单双周自动过滤</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s03-capsule", { y: -40, scale: 0.72, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, 0.06);
+    tl.fromTo("#s03-copy", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.46, ease: "power4.out" }, 0.25);
+
+    // 1.10s (全局 12.60s 精确对齐 island_chime 叮咚音效!): Container Morph 胶囊展开
+    tl.fromTo("#s03-capsule", { scaleX: 1, scaleY: 1, opacity: 1 }, { scaleX: 1.72, scaleY: 1.4, opacity: 0, duration: 0.26, ease: "power2.in", immediateRender: false }, 1.05);
+    tl.fromTo("#s03-expanded", { scaleX: 0.48, scaleY: 0.36, opacity: 0, filter: "blur(6px)" }, { scaleX: 1, scaleY: 1, opacity: 1, filter: "blur(0px)", duration: 0.56, ease: "back.out(1.22)" }, 1.12);
+
+    tl.fromTo("#s03-deck", { y: 110, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.68, ease: "expo.out" }, 1.45);
+    tl.fromTo("#s03-ch1", { x: 24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: "power3.out" }, 2.05);
+    tl.fromTo("#s03-ch2", { x: 24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: "power3.out" }, 2.25);
+    tl.fromTo("#s03-ch3", { x: 24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: "power3.out" }, 2.45);
+
+    // 转场 03 -> 04 (5.12-5.48s): 竖向高速甩镜上推
+    tl.fromTo(
+      "#s03-stage",
+      { y: 0, scale: 1, filter: "blur(0px)", opacity: 1 },
+      { y: -820, scale: 0.94, filter: "blur(14px)", opacity: 0.25, duration: 0.36, ease: "power3.in" },
+      5.12
+    );
+
+    window.__timelines["s03-island"] = tl;
+  </script>
+</template>

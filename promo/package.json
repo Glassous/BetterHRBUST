@@ -1,0 +1,26 @@
+{
+  "name": "better-hrbust-promo",
+  "private": true,
+  "version": "2.3.0",
+  "type": "module",
+  "description": "BetterHRBUST 竖屏产品宣传片制作工作流（HyperFrames + 归藏导演规范 + Remotion 动效规范）",
+  "scripts": {
+    "refresh-assets": "node scripts/refresh-assets.mjs",
+    "refresh-assets:web": "node scripts/refresh-assets.mjs --web",
+    "refresh-assets:desktop": "node scripts/refresh-assets.mjs --desktop",
+    "refresh-assets:tui": "node scripts/refresh-assets.mjs --tui",
+    "refresh-assets:android": "node scripts/refresh-assets.mjs --android",
+    "record-android-deck": "node scripts/record-android-deck.mjs",
+    "audio": "python audio/compose_bgm.py && python audio/generate_sfx.py && python audio/mix_audio.py",
+    "doctor": "npx hyperframes doctor --json",
+    "check": "npx hyperframes check --json",
+    "preview": "npx hyperframes preview",
+    "snapshot": "npx hyperframes snapshot --review",
+    "render": "node scripts/render.mjs",
+    "cover": "node scripts/export-cover.mjs"
+  },
+  "dependencies": {
+    "gsap": "^3.13.0",
+    "hyperframes": "latest"
+  }
+}

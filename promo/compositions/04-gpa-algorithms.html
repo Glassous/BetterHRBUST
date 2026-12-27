@@ -1,0 +1,222 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #0f172a;
+    }
+    .s04-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, #eef3fc 0%, #f8fafc 55%, #e2e8f0 100%);
+    }
+    .s04-stage {
+      position: absolute;
+      inset: 0;
+      will-change: transform, filter;
+    }
+    .s04-header {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 292px;
+      text-align: center;
+    }
+    .s04-tag {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      background: #e0e7ff;
+      color: #3730a3;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .s04-title {
+      font-size: 66px;
+      font-weight: 900;
+      line-height: 1.14;
+      color: #0f172a;
+    }
+    .s04-sub {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: 600;
+      color: #475569;
+    }
+    .s04-shots {
+      position: absolute;
+      left: 110px;
+      width: 860px;
+      top: 525px;
+      display: flex;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .s04-shot-main {
+      flex: 1.55;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 2px solid rgba(59, 111, 232, 0.18);
+      box-shadow: 0 22px 58px rgba(15, 23, 42, 0.14);
+    }
+    .s04-shot-main img {
+      width: 100%;
+      height: 340px;
+      object-fit: cover;
+      object-position: top left;
+      display: block;
+    }
+    .s04-shot-phone {
+      flex: 0.85;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 2px solid rgba(59, 111, 232, 0.18);
+      box-shadow: 0 22px 58px rgba(15, 23, 42, 0.14);
+    }
+    .s04-shot-phone img {
+      width: 100%;
+      height: 340px;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+    /* 三条特色算法严格在 x: 120..770, y: 882..1140 安全区 */
+    .s04-algo-grid {
+      position: absolute;
+      left: 150px;
+      width: 780px;
+      top: 905px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .s04-algo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 22px;
+      border-radius: 20px;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+    }
+    .s04-algo-name {
+      font-size: 28px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .s04-algo-val {
+      font-size: 28px;
+      font-weight: 900;
+      color: #2563eb;
+      font-family: "Inter", "NotoSansSC", sans-serif;
+    }
+    .s04-algo-ok {
+      color: #059669;
+    }
+    .s04-ai-trigger {
+      position: absolute;
+      left: 390px;
+      top: 1220px;
+      padding: 16px 40px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #2563eb, #6366f1);
+      color: #ffffff;
+      font-size: 32px;
+      font-weight: 800;
+      box-shadow: 0 18px 46px rgba(37, 99, 235, 0.38);
+      z-index: 20;
+    }
+    .s04-cursor {
+      position: absolute;
+      left: 560px;
+      top: 1246px;
+      width: 56px;
+      height: 56px;
+      z-index: 25;
+      filter: drop-shadow(0 8px 16px rgba(15, 23, 42, 0.35));
+    }
+    .s04-iris {
+      position: absolute;
+      inset: 0;
+      background: #0b1022;
+      z-index: 30;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s04-gpa" data-width="1080" data-height="1920">
+    <div class="s04-bg" data-layout-allow-overflow="true"></div>
+    <div id="s04-stage" class="s04-stage" data-layout-allow-overflow="true">
+      <div id="s04-header" class="s04-header">
+        <div class="s04-tag">桌面端 MD3E · 五分制算法</div>
+        <div class="s04-title">算得准，更看得懂</div>
+        <div class="s04-sub">Win · macOS · Linux 原生桌面学业中心</div>
+      </div>
+
+      <div id="s04-shots" class="s04-shots">
+        <div class="s04-shot-main">
+          <img src="assets/screens/desktop/desktop-scores-light.png" alt="Desktop GPA and Score Analysis" />
+        </div>
+        <div class="s04-shot-phone">
+          <img src="assets/screens/desktop/desktop-plan-light.png" alt="Desktop Curriculum Plan" />
+        </div>
+      </div>
+
+      <div class="s04-algo-grid">
+        <div id="s04-a1" class="s04-algo-row">
+          <span class="s04-algo-name">学位证算法（含 E 类）</span>
+          <span class="s04-algo-val s04-algo-ok">4.25 达标</span>
+        </div>
+        <div id="s04-a2" class="s04-algo-row">
+          <span class="s04-algo-name">推免资格自检</span>
+          <span class="s04-algo-val s04-algo-ok">0/2 良好</span>
+        </div>
+        <div id="s04-a3" class="s04-algo-row">
+          <span class="s04-algo-name">培养方案学分与预警</span>
+          <span class="s04-algo-val">13 类校验</span>
+        </div>
+      </div>
+
+      <div id="s04-ai-btn" class="s04-ai-trigger">✦ AI 助手</div>
+      <svg id="s04-cursor" class="s04-cursor" viewBox="0 0 48 48" fill="none">
+        <path d="M10 6L38 22L24 26L18 40L10 6Z" fill="#ffffff" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round" />
+      </svg>
+    </div>
+
+    <div id="s04-iris" class="s04-iris" data-layout-allow-overflow="true" data-layout-allow-occlusion="true"></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#s04-stage",
+      { y: 760, scale: 0.95, filter: "blur(12px)", opacity: 0.35 },
+      { y: 0, scale: 1, filter: "blur(0px)", opacity: 1, duration: 0.56, ease: "expo.out" },
+      0.0
+    );
+
+    tl.fromTo("#s04-a1", { x: -42, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, 1.55);
+    tl.fromTo("#s04-a2", { x: -42, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, 2.30);
+    tl.fromTo("#s04-a3", { x: -42, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, 3.05);
+
+    // 提前在 3.55s 亮相（停留 2.0s+ 满足阅读时长），5.46s 精准点击触发虹膜转场 04 -> 05
+    tl.fromTo("#s04-ai-btn", { y: 30, scale: 0.85, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.40, ease: "back.out(1.3)" }, 3.55);
+    tl.fromTo("#s04-cursor", { x: 220, y: 160, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.52, ease: "power3.out" }, 4.92);
+    tl.to("#s04-ai-btn", { scale: 0.90, duration: 0.08, ease: "power2.in" }, 5.46);
+    tl.to("#s04-ai-btn", { scale: 1.06, duration: 0.14, ease: "power2.out" }, 5.54);
+    tl.fromTo("#s04-iris", { clipPath: "circle(0% at 40% 62%)" }, { clipPath: "circle(155% at 40% 62%)", duration: 0.48, ease: "power3.inOut" }, 5.52);
+
+    window.__timelines["s04-gpa"] = tl;
+  </script>
+</template>

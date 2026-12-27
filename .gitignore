@@ -79,6 +79,17 @@ web/dist-userscript/
 # 海报导出产物
 poster/out/
 
+# 宣传片导出、中间构建产物与本地重采二进制素材（均可在 promo/ 下按脚本一键复现）
+promo/out/
+promo/build/
+promo/.hyperframes/
+promo/assets/fonts/
+promo/assets/audio/
+promo/assets/videos/
+promo/assets/screens/
+promo/assets/brand/
+promo/assets/manifest.json
+
 # ---------- Android 构建与本地配置 ----------
 .gradle/
 **/build/

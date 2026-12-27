@@ -1,0 +1,206 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #0f172a;
+    }
+    .s06-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, #f4f7fc 0%, #e7effc 100%);
+    }
+    .s06-dark-wash {
+      position: absolute;
+      inset: 0;
+      background: #0a1122;
+      opacity: 0;
+      z-index: 25;
+    }
+    .s06-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      will-change: transform, filter;
+    }
+    .s06-header {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 292px;
+      text-align: center;
+    }
+    .s06-tag {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .s06-title {
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1.14;
+      color: #0f172a;
+    }
+    .s06-sub {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: 600;
+      color: #475569;
+    }
+    .s06-stack {
+      position: absolute;
+      left: 110px;
+      width: 860px;
+      top: 560px;
+      height: 740px;
+    }
+    .s06-card {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      background: #ffffff;
+      border-radius: 30px;
+      padding: 20px;
+      border: 2px solid rgba(59, 111, 232, 0.20);
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.16);
+      transform-origin: 50% 80%;
+    }
+    .s06-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 0 4px;
+    }
+    .s06-card-title {
+      font-size: 34px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+    .s06-card-badge {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #2563eb;
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .s06-card-img {
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+    }
+    .s06-card-img img {
+      width: 100%;
+      height: 500px;
+      object-fit: cover;
+      object-position: top left;
+      display: block;
+    }
+    .s06-dots {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 1255px;
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+    .s06-dot {
+      height: 14px;
+      width: 14px;
+      border-radius: 999px;
+      background: #cbd5e1;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s06-tools" data-width="1080" data-height="1920">
+    <div class="s06-bg" data-layout-allow-overflow="true"></div>
+
+    <div id="s06-stage" class="s06-stage" data-layout-allow-overflow="true">
+      <div id="s06-header" class="s06-header">
+        <div class="s06-tag">Web · 桌面端 · TUI 终端</div>
+        <div class="s06-title">评教 · 资料 · 终端</div>
+        <div class="s06-sub">多端各展所长，高频工具一站配齐</div>
+      </div>
+
+      <div class="s06-stack">
+        <div id="s06-card1" class="s06-card" style="z-index: 3">
+          <div class="s06-card-head">
+            <span class="s06-card-title">01 Web / 油猴 · 评教</span>
+            <span class="s06-card-badge">一键预填</span>
+          </div>
+          <div class="s06-card-img">
+            <img src="assets/screens/web/web-evaluation-light.png" alt="Web Teaching Evaluation Assistant" />
+          </div>
+        </div>
+
+        <div id="s06-card2" class="s06-card" style="z-index: 4">
+          <div class="s06-card-head">
+            <span class="s06-card-title">02 桌面端 · 资料查找</span>
+            <span class="s06-card-badge">97 条索引</span>
+          </div>
+          <div class="s06-card-img">
+            <img src="assets/screens/desktop/desktop-resources-light.png" alt="Desktop Resources Search" />
+          </div>
+        </div>
+
+        <div id="s06-card3" class="s06-card" style="z-index: 5">
+          <div class="s06-card-head">
+            <span class="s06-card-title">03 TUI 全屏终端</span>
+            <span class="s06-card-badge">纯键盘直控</span>
+          </div>
+          <div class="s06-card-img">
+            <img src="assets/screens/tui/tui-dashboard-dark.png" alt="TUI Fullscreen Terminal Dashboard" />
+          </div>
+        </div>
+      </div>
+
+      <div class="s06-dots">
+        <span id="s06-d1" class="s06-dot"></span>
+        <span id="s06-d2" class="s06-dot"></span>
+        <span id="s06-d3" class="s06-dot"></span>
+      </div>
+    </div>
+
+    <div id="s06-dark" class="s06-dark-wash" data-layout-allow-overflow="true" data-layout-allow-occlusion="true"></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s06-header", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "power4.out" }, 0.02);
+
+    tl.fromTo("#s06-card1", { y: 80, scale: 0.90, opacity: 0, filter: "blur(6px)" }, { y: 0, scale: 1, opacity: 1, filter: "blur(0px)", duration: 0.44, ease: "expo.out" }, 0.04);
+    tl.fromTo("#s06-d1", { width: 14, backgroundColor: "#cbd5e1" }, { width: 48, backgroundColor: "#2563eb", duration: 0.25 }, 0.05);
+
+    tl.to("#s06-card1", { y: -60, scale: 0.88, opacity: 0, rotation: -3, duration: 0.32, ease: "power3.in" }, 1.74);
+    tl.fromTo("#s06-card2", { y: 110, scale: 0.92, opacity: 0, rotation: 3 }, { y: 0, scale: 1, opacity: 1, rotation: 0, duration: 0.44, ease: "back.out(1.18)" }, 1.80);
+    tl.to("#s06-d1", { width: 14, backgroundColor: "#cbd5e1", duration: 0.2 }, 1.80);
+    tl.fromTo("#s06-d2", { width: 14, backgroundColor: "#cbd5e1" }, { width: 48, backgroundColor: "#2563eb", duration: 0.25 }, 1.80);
+
+    tl.to("#s06-card2", { y: -60, scale: 0.88, opacity: 0, rotation: -3, duration: 0.32, ease: "power3.in" }, 3.58);
+    tl.fromTo("#s06-card3", { y: 110, scale: 0.92, opacity: 0, rotation: 3 }, { y: 0, scale: 1, opacity: 1, rotation: 0, duration: 0.44, ease: "back.out(1.18)" }, 3.65);
+    tl.to("#s06-d2", { width: 14, backgroundColor: "#cbd5e1", duration: 0.2 }, 3.65);
+    tl.fromTo("#s06-d3", { width: 14, backgroundColor: "#cbd5e1" }, { width: 48, backgroundColor: "#2563eb", duration: 0.25 }, 3.65);
+
+    tl.to("#s06-header", { y: -40, opacity: 0, duration: 0.30, ease: "power2.in" }, 5.02);
+    tl.to("#s06-card3", { scale: 0.56, y: 120, opacity: 0.2, duration: 0.42, ease: "power3.in" }, 5.06);
+    tl.to("#s06-dark", { opacity: 1, duration: 0.38, ease: "power2.inOut" }, 5.08);
+
+    window.__timelines["s06-tools"] = tl;
+  </script>
+</template>

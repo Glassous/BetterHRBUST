@@ -1,0 +1,220 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "NotoSansSC";
+      src: url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "NotoSansSC", "Inter", sans-serif;
+      color: #f8fafc;
+    }
+    .s01-bg-legacy {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 24%, #1e293b 0%, #0b1224 72%);
+    }
+    .s01-portal-ghost {
+      position: absolute;
+      left: 140px;
+      top: 720px;
+      width: 800px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      opacity: 0.45;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    }
+    .s01-portal-ghost img {
+      width: 100%;
+      display: block;
+    }
+    .s01-pain-row {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 590px;
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .s01-pain-tag {
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1.5px solid rgba(248, 113, 113, 0.48);
+      color: #fecaca;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .s01-reveal-layer {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 18%, #1d356b 0%, #0b1224 68%);
+      will-change: clip-path, transform;
+    }
+    .s01-grid-glow {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(96, 165, 250, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(96, 165, 250, 0.07) 1px, transparent 1px);
+      background-size: 64px 64px;
+      opacity: 0.55;
+    }
+    .s01-blade {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 10px;
+      background: linear-gradient(90deg, transparent 0%, #38bdf8 22%, #ffffff 50%, #38bdf8 78%, transparent 100%);
+      box-shadow: 0 0 38px 12px rgba(56, 189, 248, 0.72);
+      z-index: 20;
+    }
+    .s01-header {
+      position: absolute;
+      left: 140px;
+      width: 800px;
+      top: 296px;
+      text-align: center;
+      z-index: 15;
+    }
+    .s01-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 24px;
+      border-radius: 999px;
+      background: rgba(59, 111, 232, 0.28);
+      border: 1.5px solid rgba(96, 165, 250, 0.52);
+      color: #bfdbfe;
+      font-family: "Inter", "NotoSansSC", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .s01-title {
+      font-size: 74px;
+      font-weight: 900;
+      line-height: 1.12;
+      color: #ffffff;
+      text-shadow: 0 10px 36px rgba(11, 18, 36, 0.65);
+    }
+    .s01-sub {
+      margin-top: 14px;
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.24;
+      color: #7dd3fc;
+    }
+    .s01-desktop-peek {
+      position: absolute;
+      left: 70px;
+      top: 615px;
+      width: 940px;
+      border-radius: 28px;
+      overflow: hidden;
+      border: 1.5px solid rgba(96, 165, 250, 0.45);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65);
+      z-index: 8;
+    }
+    .s01-phone-stage {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 760px;
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      z-index: 12;
+    }
+    .s01-phone-frame {
+      width: 410px;
+      padding: 13px;
+      border-radius: 50px;
+      background: linear-gradient(155deg, rgba(148, 163, 184, 0.48), rgba(30, 41, 59, 0.94));
+      box-shadow: 0 34px 88px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .s01-phone-screen {
+      border-radius: 38px;
+      overflow: hidden;
+      background: #0b1224;
+    }
+    .s01-phone-screen img {
+      width: 100%;
+      display: block;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s01-hook" data-width="1080" data-height="1920">
+    <!-- Frame 0 即完整高冲击画面（绝不黑屏）：旧教务痛点层 -->
+    <div id="s01-legacy" class="s01-bg-legacy" data-layout-allow-overflow="true">
+      <div class="s01-pain-row">
+        <span class="s01-pain-tag">老旧 JSP 页面</span>
+        <span class="s01-pain-tag">手机缩放难读</span>
+        <span class="s01-pain-tag">断网白屏</span>
+      </div>
+      <div class="s01-portal-ghost">
+        <img src="assets/brand/portal-legacy.png" alt="Legacy portal" />
+      </div>
+    </div>
+
+    <!-- 现代 BetterHRBUST 揭幕层（光刃擦除后呈现，最新 Android 2.3.0 有课概览 + Desktop MD3E） -->
+    <div id="s01-reveal" class="s01-reveal-layer" data-layout-allow-overflow="true" data-layout-allow-occlusion="true">
+      <div class="s01-grid-glow"></div>
+      <div id="s01-desktop-wrap" class="s01-desktop-peek">
+        <img src="assets/screens/desktop/desktop-dashboard-dark.png" alt="BetterHRBUST Desktop" />
+      </div>
+      <div id="s01-phone-wrap" class="s01-phone-stage">
+        <div class="s01-phone-frame">
+          <div class="s01-phone-screen">
+            <img src="assets/screens/ios/ios-dashboard-light.png" alt="BetterHRBUST iOS Overview" />
+          </div>
+        </div>
+        <div class="s01-phone-frame">
+          <div class="s01-phone-screen">
+            <img src="assets/screens/android/android-dashboard-light.png" alt="BetterHRBUST Android Overview" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="s01-blade" class="s01-blade" data-layout-allow-overflow="true"></div>
+
+    <div id="s01-header" class="s01-header">
+      <div id="s01-kicker" class="s01-kicker">
+        <span data-var-text="brandName">BetterHRBUST</span>
+        <span>·</span>
+        <span data-var-text="versionTag">v2.3.0</span>
+      </div>
+      <div id="s01-title" class="s01-title" data-var-text="hookTitle">换一种方式看教务</div>
+      <div id="s01-sub" class="s01-sub" data-var-text="hookSub">你的全平台开源教务助手</div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // 光刃竖切擦除旧门户 (0.75 - 1.45s)，同时隐藏底层旧文案避免遮挡检测报错
+    tl.fromTo("#s01-reveal", { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.70, ease: "power3.inOut" }, 0.75);
+    tl.fromTo("#s01-legacy", { opacity: 1 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, 1.15);
+    tl.fromTo("#s01-blade", { y: -40, opacity: 1 }, { y: 1960, opacity: 1, duration: 0.70, ease: "power3.inOut" }, 0.75);
+    tl.to("#s01-blade", { opacity: 0, duration: 0.14, ease: "power2.out" }, 1.46);
+
+    // 揭幕后桌面端与 Android 2.3.0 手机端错峰落位（长尾 expo.out）
+    tl.fromTo("#s01-desktop-wrap", { y: 90, scale: 0.92, opacity: 0 }, { y: 0, scale: 1, opacity: 0.88, duration: 0.85, ease: "expo.out" }, 0.95);
+    tl.fromTo("#s01-phone-wrap", { y: 130, scale: 0.88, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.92, ease: "expo.out" }, 1.02);
+
+    // 转场 01 -> 02 (4.58 - 4.98s): 丝滑推近手机概览（power3.in 加速入缝，immediateRender: false 保基线）
+    tl.fromTo("#s01-header", { y: 0, opacity: 1 }, { y: -80, opacity: 0, duration: 0.36, ease: "power3.in", immediateRender: false }, 4.56);
+    tl.fromTo("#s01-desktop-wrap", { opacity: 0.88, scale: 1 }, { opacity: 0, scale: 1.12, duration: 0.38, ease: "power3.in", immediateRender: false }, 4.58);
+    tl.fromTo("#s01-phone-wrap", { y: 0, scale: 1, filter: "blur(0px)" }, { y: -85, scale: 1.16, filter: "blur(10px)", duration: 0.40, ease: "power3.in", immediateRender: false }, 4.58);
+
+    window.__timelines["s01-hook"] = tl;
+  </script>
+</template>
