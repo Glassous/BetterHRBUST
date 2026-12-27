@@ -11,6 +11,8 @@
     "refresh-assets:tui": "node scripts/refresh-assets.mjs --tui",
     "refresh-assets:android": "node scripts/refresh-assets.mjs --android",
     "record-android-deck": "node scripts/record-android-deck.mjs",
+    "render:duo": "python duo/render.py --alpha",
+    "check:duo": "python duo/check.py",
     "audio": "python audio/compose_bgm.py && python audio/generate_sfx.py && python audio/mix_audio.py",
     "doctor": "npx hyperframes doctor --json",
     "check": "npx hyperframes check --json",
@@ -21,6 +23,7 @@
   },
   "dependencies": {
     "gsap": "^3.13.0",
-    "hyperframes": "latest"
+    "hyperframes": "latest",
+    "puppeteer-core": "^25.19.0"
   }
 }

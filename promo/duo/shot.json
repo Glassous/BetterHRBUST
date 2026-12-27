@@ -1,0 +1,27 @@
+{
+  "cover": "../../landing/public/screenshots/ios-duo-closed-dashboard-light.png",
+  "inside": "../../landing/public/screenshots/ios-duo-open-dashboard-light.png",
+  "duration": 8.6,
+  "open": [0.50, 3.80],
+  "close": [4.80, 8.10],
+  "reflow_degrees": [78, 164],
+  "blur_px": 72,
+  "shutter": 0.32,
+  "camera_columns": ["seconds", "yaw", "pitch", "roll", "pixels_per_mm_at_1080", "vertical_offset_px"],
+  "camera": [
+    [0.00,  7, -3, -2, 10.02, 0],
+    [0.60,  0,  0,  0, 10.28, 0],
+    [1.80,  0,  0,  0, 10.25, 0],
+    [2.10,  0,  0,  0,  9.75, 0],
+    [2.52,  0,  0,  0,  7.40, 0],
+    [3.10,  0,  0,  0,  5.96, 0],
+    [3.80,  0,  0,  0,  5.97, 0],
+    [4.80,  0,  0,  0,  5.97, 0],
+    [5.50,  0,  0,  0,  5.96, 0],
+    [6.08,  0,  0,  0,  7.40, 0],
+    [6.50,  0,  0,  0,  9.75, 0],
+    [6.80,  0,  0,  0, 10.25, 0],
+    [8.00,  0,  0,  0, 10.28, 0],
+    [8.60,  7, -3, -2, 10.02, 0]
+  ]
+}

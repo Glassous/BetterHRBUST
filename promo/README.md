@@ -56,3 +56,7 @@ npm run cover
 1. 运行 `npm run refresh-assets` 更新最新实机脱敏截图；
 2. 修改 `index.html` 顶层变量（版本号、主文案）或微调 `compositions/*.html`；
 3. 运行 `npm run check && npm run snapshot && npm run render` 即可产出新版本宣传片。
+
+## iPhone Duo 开合素材
+
+从 `promo/` 运行 `npm run render:duo` 和 `npm run check:duo`，可独立生成并验证深蓝底 MP4、透明 ProRes 4444 和审片图。此流程不会修改主片时间轴。环境准备、镜头参数和网页复用方式见 [duo/README.md](duo/README.md)。
