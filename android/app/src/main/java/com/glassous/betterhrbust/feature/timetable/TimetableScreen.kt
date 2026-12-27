@@ -231,8 +231,12 @@ fun TimetableScreen(
         academicRepo.observeTimetableOverrides(studentId)
     }.collectAsState(initial = TimetableOverridesPayload())
 
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
+    val semesterScope = prefs?.currentSemesterScope()
+    val activeTeachingWeek = prefs?.teachingWeekOn(today)
     val maxTeachingWeek = prefs?.semesterTeachingWeeks ?: 20
-    val currentWeek = (prefs?.currentTeachingWeek ?: 1).coerceIn(1, maxTeachingWeek)
+    val currentWeek = (activeTeachingWeek ?: prefs?.currentTeachingWeek ?: 1).coerceIn(1, maxTeachingWeek)
     var selectedWeek by remember { mutableStateOf(pendingJump?.week?.coerceIn(1, maxTeachingWeek) ?: currentWeek) }
     var viewMode by remember { mutableStateOf(TimetableViewMode.WEEK) }
     var sectionMode by remember { mutableStateOf(SectionMode.COMBINE) }
@@ -251,6 +255,10 @@ fun TimetableScreen(
     }
     LaunchedEffect(Unit) {
         while (true) {
+            val currentDate = LocalDate.now()
+            if (currentDate != today) {
+                today = currentDate
+            }
             val now = LocalTime.now()
             nowMinutes = now.hour * 60 + now.minute
             kotlinx.coroutines.delay(30_000L)
@@ -290,15 +298,11 @@ fun TimetableScreen(
         hideEmptyWeekend = loaded.timetableHideEmptyWeekend
     }
 
-    val today = remember { LocalDate.now() }
-    val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
     var selectedDay by remember { mutableStateOf(pendingJump?.day?.coerceIn(1, 7) ?: todayDay) }
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
     var autoAdvanceApplied by remember(debugMockMode) { mutableStateOf(false) }
     var showSemesterTimetable by remember(debugMockMode) { mutableStateOf(false) }
 
-    val semesterScope = prefs?.currentSemesterScope()
-    val activeTeachingWeek = prefs?.teachingWeekOn(today)
     val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes, debugMockMode, semesterScope) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetableResult?.cells.orEmpty(),
@@ -965,6 +969,7 @@ fun TimetableScreen(
                         },
                         selectedDay = selectedDay,
                         todayDay = todayDay,
+                        today = today,
                         onSelectDay = { day -> navigateTo(selectedWeek, day) },
                         advanceTag = when {
                             scheduleAdvance.semesterCoursesFinished && activeTeachingWeek != null -> "本学期已结课 · 假期快乐"
@@ -1094,7 +1099,13 @@ fun TimetableScreen(
                             onlyCurrentWeek = onlyCurrentWeek,
                             hideEmptyWeekend = hideEmptyWeekend,
                             currentWeek = currentWeek,
+                            today = today,
                             todayDay = todayDay,
+                            autoShiftedNextWeek = if (!isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek) {
+                                scheduleAdvance.nextWeek
+                            } else {
+                                null
+                            },
                             nowMinutes = nowMinutes,
                             isDark = isDark,
                             rescheduleMode = rescheduleMode,
@@ -1385,6 +1396,7 @@ private fun TimetableControlBar(
     onBackToNow: () -> Unit,
     selectedDay: Int,
     todayDay: Int,
+    today: LocalDate = LocalDate.now(),
     onSelectDay: (Int) -> Unit,
     advanceTag: String? = null,
     sharedTransitionScope: SharedTransitionScope,
@@ -1705,9 +1717,10 @@ private fun TimetableControlBar(
                 ) {
                     for (day in 1..7) {
                         val isSelected = day == selectedDay
-                        val isToday = selectedWeek == currentWeek && day == todayDay
+                        val dayDate = selectedWeekStart?.plusDays((day - 1).toLong())
+                        val isToday = selectedWeek == currentWeek && day == todayDay && (dayDate == null || dayDate == today)
                         val hasCourse = day in daysWithCourses
-                        val dateNum = selectedWeekStart?.plusDays((day - 1).toLong())?.dayOfMonth
+                        val dateNum = dayDate?.dayOfMonth
 
                         val bgColor by animateColorAsState(
                             targetValue = when {
@@ -2491,7 +2504,9 @@ private fun TimetableContent(
     onlyCurrentWeek: Boolean,
     hideEmptyWeekend: Boolean,
     currentWeek: Int,
+    today: LocalDate,
     todayDay: Int,
+    autoShiftedNextWeek: Int?,
     nowMinutes: Int,
     isDark: Boolean,
     rescheduleMode: Boolean,
@@ -2501,7 +2516,6 @@ private fun TimetableContent(
     actions: TimetableContentActions
 ) {
     val isDayView = viewMode == TimetableViewMode.DAY
-    val today = remember { LocalDate.now() }
     var isGridDragging by remember { mutableStateOf(false) }
 
     // 整学期第 1 周周一仅计算一次，翻页时每页仅做 O(1) 的 plusWeeks
@@ -2583,15 +2597,20 @@ private fun TimetableContent(
             val weekStart = remember(firstWeekMonday, displayWeek) {
                 firstWeekMonday?.plusWeeks((displayWeek - 1).toLong())
             }
+            val isShiftedToNextWeek = autoShiftedNextWeek != null && displayWeek == autoShiftedNextWeek
 
             if (isDayView) {
                 val day = dayOfPage(page)
+                val dayDate = weekStart?.plusDays((day - 1).toLong())
                 TimetableDayAgenda(
                     day = day,
-                    date = weekStart?.plusDays((day - 1).toLong()),
+                    date = dayDate,
                     cells = pageCells,
                     selectedWeek = displayWeek,
-                    isToday = displayWeek == currentWeek && day == todayDay,
+                    isToday = !isShiftedToNextWeek &&
+                        displayWeek == currentWeek &&
+                        day == todayDay &&
+                        (dayDate == null || dayDate == today),
                     nowMinutes = nowMinutes,
                     isDark = isDark,
                     rescheduleMode = rescheduleMode,
@@ -2661,7 +2680,8 @@ private fun TimetableContent(
                     sourceWeekForDrag = rescheduleSourceWeek,
                     maxTeachingWeek = semesterWeeks,
                     weekStart = weekStart,
-                    highlightToday = displayWeek == currentWeek,
+                    today = today,
+                    highlightToday = !isShiftedToNextWeek && displayWeek == currentWeek,
                     nowMinutes = nowMinutes,
                     sectionMode = sectionMode,
                     isDark = isDark,

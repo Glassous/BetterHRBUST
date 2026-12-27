@@ -948,7 +948,20 @@ function backToCurrentWeek() {
 }
 
 function isTodayColumn(dayNum) {
-  return !isSchoolHoliday.value && selectedWeek.value === currentWeek.value && dayNum === currentDayIndex.value;
+  const now = new Date();
+  const isShiftedToNextWeek =
+    layoutMode.value === 'week' &&
+    scheduleAdvance.value.weekFinished &&
+    scheduleAdvance.value.hasNextWeek &&
+    selectedWeek.value === scheduleAdvance.value.nextWeek;
+  if (isSchoolHoliday.value || isShiftedToNextWeek || selectedWeek.value !== currentWeek.value) {
+    return false;
+  }
+  const todayWeekday = now.getDay() || 7;
+  if (dayNum !== todayWeekday) return false;
+  const colDate = timetableDayDate(currentWeek.value, selectedWeek.value, dayNum, now);
+  const todayDate = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+  return !colDate || colDate === todayDate;
 }
 
 function daySlotStatus(slot) {

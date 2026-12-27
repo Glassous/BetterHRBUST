@@ -267,6 +267,23 @@ internal fun layoutDayCourseBlocks(
 }
 
 /**
+ * 判断当前渲染的周视图是否应该高亮「今天」。
+ *
+ * 除调用方传入的 [highlightToday]（非自动顺延下周且处于当前教学周）外，
+ * 当周起始日 [weekStart] 已知时还会核对对应星期格的真实日期是否确实等于 [today]，
+ * 防止跨零点或周次缓存偏差导致下周对应的星期 n 误高亮。
+ */
+internal fun shouldHighlightTodayInWeek(
+    highlightToday: Boolean,
+    weekStart: LocalDate?,
+    today: LocalDate
+): Boolean {
+    if (!highlightToday) return false
+    if (weekStart == null) return true
+    return weekStart.plusDays((today.dayOfWeek.value - 1).toLong()) == today
+}
+
+/**
  * 课表周视图网格：吸顶星期表头 + 可纵向滚动的无边框 M3E 色调课表容器 + 底部扩展区（未排课列表）。
  *
  * - 支持智能隐藏无课周末（5 列或 7 列自适应铺满屏宽）；
@@ -282,6 +299,7 @@ internal fun TimetableGrid(
     sourceWeekForDrag: Int = selectedWeek,
     maxTeachingWeek: Int = MaxTeachingWeek,
     weekStart: LocalDate?,
+    today: LocalDate = LocalDate.now(),
     highlightToday: Boolean,
     nowMinutes: Int,
     sectionMode: SectionMode,
@@ -316,15 +334,18 @@ internal fun TimetableGrid(
             HashSet<Int>().apply { blocks.forEach { b -> for (p in b.rowRange) add(p) } }
         }
     }
-    val todayDay = remember { LocalDate.now().dayOfWeek.value }
+    val todayDay = remember(today) { today.dayOfWeek.value }
+    val effectiveHighlightToday = remember(highlightToday, weekStart, today) {
+        shouldHighlightTodayInWeek(highlightToday, weekStart, today)
+    }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    val currentSlotHighlight = remember(highlightToday, nowMinutes, sectionMode) {
-        if (highlightToday) resolveCurrentSlotHighlight(nowMinutes, sectionMode) else null
+    val currentSlotHighlight = remember(effectiveHighlightToday, nowMinutes, sectionMode) {
+        if (effectiveHighlightToday) resolveCurrentSlotHighlight(nowMinutes, sectionMode) else null
     }
-    val currentOngoingCombineSection = remember(highlightToday, nowMinutes) {
-        if (!highlightToday) null
+    val currentOngoingCombineSection = remember(effectiveHighlightToday, nowMinutes) {
+        if (!effectiveHighlightToday) null
         else resolveCurrentSlotHighlight(nowMinutes, SectionMode.COMBINE)
             ?.takeIf { it.status == CourseTimeStatus.ONGOING }
             ?.period
@@ -670,7 +691,7 @@ internal fun TimetableGrid(
                                 .drawBehind {
                                     val dayWidth = dayColumnWidth.toPx()
                                     val todayIndex = days.indexOf(todayDay)
-                                    if (highlightToday && todayIndex >= 0) {
+                                    if (effectiveHighlightToday && todayIndex >= 0) {
                                         drawRect(
                                             color = todayTint,
                                             topLeft = Offset(dayWidth * todayIndex, 0f),
@@ -697,7 +718,7 @@ internal fun TimetableGrid(
                                         )
                                     }
                                     // 实时时间线（仅在当前周且今天可见且处于上课时段时绘制）
-                                    if (highlightToday && todayIndex >= 0 && currentSlotHighlight != null) {
+                                    if (effectiveHighlightToday && todayIndex >= 0 && currentSlotHighlight != null) {
                                         val rowIdx = rows.slots.indexOfFirst { it.period == currentSlotHighlight.period }
                                         if (rowIdx >= 0) {
                                             val frac = currentSlotHighlight.progressInSlot ?: 0f
@@ -823,7 +844,7 @@ internal fun TimetableGrid(
                                             val isSourceSelected = rescheduleMode && rescheduleSource?.id == cell.id && rescheduleSource.courseName == cell.courseName
                                             val isBeingDragged = draggedCell?.id == cell.id && draggedCell?.courseName == cell.courseName
                                             val activeThisWeek = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
-                                            val isOngoing = highlightToday &&
+                                            val isOngoing = effectiveHighlightToday &&
                                                 day == todayDay &&
                                                 activeThisWeek &&
                                                 !cell.isMovedOut &&
@@ -1022,7 +1043,7 @@ internal fun TimetableGrid(
                         }
                     }
                     days.forEach { day ->
-                        val isToday = highlightToday && day == todayDay
+                        val isToday = effectiveHighlightToday && day == todayDay
                         val cellDate = weekStart?.plusDays((day - 1).toLong())
                         val dateText = when {
                             cellDate == null -> "—"

@@ -273,18 +273,23 @@ internal object TimetableWidgetLoader {
         }
         val weekAnchorDate = if (shiftWeek) snapshot.date.plusWeeks(1) else snapshot.date
 
-        val todayStyles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, todayDay, now) }
-        val dayStyles = if (dayTargetWeek == week) todayStyles else withContext(Dispatchers.Main) { resolveStyles(daySourceCells, dayTargetWeek, -1, now) }
-        val weekStyles = when (weekTargetWeek) {
-            week -> todayStyles
-            dayTargetWeek -> dayStyles
+        val effectiveTodayDay = snapshot.date.dayOfWeek.value
+        val todayStyles = withContext(Dispatchers.Main) { resolveStyles(mergedCells, week, effectiveTodayDay, now) }
+        val dayStyles = if (!shiftDay && dayTargetWeek == week) {
+            todayStyles
+        } else {
+            withContext(Dispatchers.Main) { resolveStyles(daySourceCells, dayTargetWeek, -1, now) }
+        }
+        val weekStyles = when {
+            !shiftWeek && weekTargetWeek == week -> todayStyles
+            !shiftWeek && weekTargetWeek == dayTargetWeek -> dayStyles
             else -> withContext(Dispatchers.Main) { resolveStyles(weekSourceCells, weekTargetWeek, -1, now) }
         }
 
         val current = app.preferencesManager.preferencesFlow.firstOrNull()
         if (current?.username != prefs.username || current.studentId != prefs.studentId || current.lastLoginAt != prefs.lastLoginAt)
-            return TimetableWidgetData.empty(todayDay)
-        val actualTodayRows = buildTodayRows(mergedCells, todayStyles, todayDay)
+            return TimetableWidgetData.empty(effectiveTodayDay)
+        val actualTodayRows = buildTodayRows(mergedCells, todayStyles, effectiveTodayDay)
         val todayCells = actualTodayRows.flatMap { it.cells }.filter { it.activeInWeek }
         val displayDayRows = if (shiftDay) buildTodayRows(daySourceCells, dayStyles, dayTargetDay) else actualTodayRows
 
@@ -322,7 +327,7 @@ internal object TimetableWidgetLoader {
             hasSession = true,
             hasTimetable = timetable.cells.isNotEmpty() || timetable.unarranged.isNotEmpty() || scopedOverrides.customCourses.isNotEmpty(),
             currentWeek = week,
-            todayDay = todayDay,
+            todayDay = effectiveTodayDay,
             weekRows = buildWeekRows(weekSourceCells, weekStyles),
             todayDate = snapshot.date,
             todayRows = displayDayRows,

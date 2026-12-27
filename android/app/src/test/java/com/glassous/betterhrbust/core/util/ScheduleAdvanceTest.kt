@@ -143,4 +143,47 @@ class ScheduleAdvanceTest {
         assertEquals(FestivalId.EASTER, FestivalThemes.resolve(LocalDate.of(2026, 11, 13))?.id)
         DebugFestivalMock.selectedFestival = null
     }
+
+    @Test
+    fun `shouldHighlightTodayInWeek rejects shifted next week and mismatched weekStart`() {
+        val sunday = LocalDate.of(2026, 12, 27)
+        val currentWeekMonday = LocalDate.of(2026, 12, 21)
+        val nextWeekMonday = LocalDate.of(2026, 12, 28)
+
+        assertTrue(
+            com.glassous.betterhrbust.feature.timetable.shouldHighlightTodayInWeek(
+                highlightToday = true,
+                weekStart = currentWeekMonday,
+                today = sunday
+            )
+        )
+        assertFalse(
+            com.glassous.betterhrbust.feature.timetable.shouldHighlightTodayInWeek(
+                highlightToday = false,
+                weekStart = currentWeekMonday,
+                today = sunday
+            )
+        )
+        assertFalse(
+            com.glassous.betterhrbust.feature.timetable.shouldHighlightTodayInWeek(
+                highlightToday = true,
+                weekStart = nextWeekMonday,
+                today = sunday
+            )
+        )
+        assertTrue(
+            com.glassous.betterhrbust.feature.timetable.shouldHighlightTodayInWeek(
+                highlightToday = true,
+                weekStart = null,
+                today = sunday
+            )
+        )
+        assertFalse(
+            com.glassous.betterhrbust.feature.timetable.shouldHighlightTodayInWeek(
+                highlightToday = false,
+                weekStart = null,
+                today = sunday
+            )
+        )
+    }
 }
