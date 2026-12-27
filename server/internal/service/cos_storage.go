@@ -23,14 +23,14 @@ const (
 	// multipartThresholdBytes 小于 8 MB 直接走单次 Put；达到或超过阈值走分片并发 Upload。
 	multipartThresholdBytes = 8 << 20
 	// defaultCOSPartSizeMB SDK 的 MultiUploadOptions.PartSize 单位为 MB（内部乘 1024*1024）。
-	defaultCOSPartSizeMB   = 4
-	defaultUploadThreads   = 4
-	defaultDownloadURLTTL  = 1800 * time.Second
-	defaultCDNAuthParam    = "sign"
-	COSAuthModeAuto        = "auto"
-	COSAuthModeCDNTypeA    = "cdn_typea"
-	COSAuthModePresign     = "presign"
-	COSAuthModePublic      = "public"
+	defaultCOSPartSizeMB  = 4
+	defaultUploadThreads  = 4
+	defaultDownloadURLTTL = 1800 * time.Second
+	defaultCDNAuthParam   = "sign"
+	COSAuthModeAuto       = "auto"
+	COSAuthModeCDNTypeA   = "cdn_typea"
+	COSAuthModePresign    = "presign"
+	COSAuthModePublic     = "public"
 )
 
 // ReleaseCOS 抽象版本附件在对象存储上的最小操作，便于测试替换。

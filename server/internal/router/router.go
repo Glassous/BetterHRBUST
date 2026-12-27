@@ -49,12 +49,12 @@ var (
 
 // Deps 路由依赖集合。
 type Deps struct {
-	Config         config.Config
-	Feedback       *service.FeedbackService
-	Admins         *service.AdminService
-	OAuthSettings  *service.OAuthSettingsService
-	Release        *service.ReleaseService
-	AdminRepo      *repository.AdminRepository
+	Config          config.Config
+	Feedback        *service.FeedbackService
+	Admins          *service.AdminService
+	OAuthSettings   *service.OAuthSettingsService
+	Release         *service.ReleaseService
+	AdminRepo       *repository.AdminRepository
 	Limiter         *middleware.RateLimiter
 	LoginLimiter    *middleware.RateLimiter
 	ReleaseLimiter  *middleware.RateLimiter

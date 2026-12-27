@@ -1625,12 +1625,12 @@ type AdminStatus struct {
 	LastError           string                `json:"lastError"`
 	Stale               bool                  `json:"stale"`
 	Syncing             bool                  `json:"syncing"`
-	COSConfigured       bool                `json:"cosConfigured"`
-	COSDownloadAuthMode string              `json:"cosDownloadAuthMode,omitempty"`
-	COSCircuit          *COSCircuitSnapshot `json:"cosCircuit,omitempty"`
-	WebhookConfigured   bool                `json:"webhookConfigured"`
-	PollIntervalMinutes int                 `json:"pollIntervalMinutes"`
-	KeepVersions        int                 `json:"keepVersions"`
+	COSConfigured       bool                  `json:"cosConfigured"`
+	COSDownloadAuthMode string                `json:"cosDownloadAuthMode,omitempty"`
+	COSCircuit          *COSCircuitSnapshot   `json:"cosCircuit,omitempty"`
+	WebhookConfigured   bool                  `json:"webhookConfigured"`
+	PollIntervalMinutes int                   `json:"pollIntervalMinutes"`
+	KeepVersions        int                   `json:"keepVersions"`
 }
 
 // Status 返回 admin 状态视图。
