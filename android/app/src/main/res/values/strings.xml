@@ -11,6 +11,8 @@
     <string name="widget_day_wide_description">4×4 日视图课表，展示今天课程与地点、教师</string>
     <string name="widget_lesson_name">课表 · 课视图</string>
     <string name="widget_lesson_description">2×2 / 4×2 自适应单课卡，展示正在上或下一节课并支持翻看上下节</string>
+    <string name="widget_watchface_name">课表 · 矢量表盘</string>
+    <string name="widget_watchface_description">2×2 圆形纯黑表盘：自绘夸张矢量数字错落排布，底部简洁显示课程</string>
 
     <!-- vivo 原子组件库详情页描述（位于组件名称下方、预览图上方，需短于系统选择器说明） -->
     <string name="widget_week_vivo_description">当前教学周课表，自动隐藏无课的行与列</string>

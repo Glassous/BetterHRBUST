@@ -1,1 +1,16 @@
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="280dp" android:minHeight="180dp" android:minResizeWidth="110dp" android:minResizeHeight="50dp"   android:initialLayout="@layout/widget_timetable"  android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"/>
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:initialLayout="@layout/widget_timetable"
+    android:minHeight="180dp"
+    android:minResizeHeight="50dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="280dp"
+    android:previewImage="@drawable/widget_thumbnail_dual_day"
+    android:previewLayout="@layout/widget_preview_dual_day"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />

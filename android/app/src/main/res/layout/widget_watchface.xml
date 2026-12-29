@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  2×2 圆形自绘矢量表盘小部件（无字体、无景深重叠）：
+  - 背景使用 1:1 正圆矢量 + ImageView(fitCenter)，保证任何桌面网格比例下均为正圆（不变成椭圆）
+  - 上下两行夸张自绘矢量数字（0-9 独立造型），小时左错开、分钟右错开
+  - 底部简洁胶囊展示当前/下节课，与时钟干净分离
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <!-- 1:1 正圆底板：fitCenter 严格锁定纵横比，杜绝椭圆拉伸 -->
+    <ImageView
+        android:id="@+id/wf_circle_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_watchface_circle_bg" />
+
+    <!-- 居中内容层 -->
+    <LinearLayout
+        android:id="@+id/wf_circle_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingLeft="10dp"
+        android:paddingTop="10dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="10dp">
+
+        <!-- 顶部极简日期 -->
+        <TextClock
+            android:id="@+id/wf_date_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="serif"
+            android:format12Hour="MM/dd"
+            android:format24Hour="MM/dd"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#FF9FC2FF"
+            android:textSize="9sp"
+            android:textStyle="italic" />
+
+        <!-- 小时行（整体左错开） -->
+        <LinearLayout
+            android:id="@+id/wf_hour_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="16dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/wf_h1"
+                android:layout_width="32dp"
+                android:layout_height="38dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wf_digit_h_0" />
+
+            <ImageView
+                android:id="@+id/wf_h2"
+                android:layout_width="32dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="2dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wf_digit_h_9" />
+        </LinearLayout>
+
+        <!-- 分钟行（整体右错开，与小时及下方胶囊均无重叠） -->
+        <LinearLayout
+            android:id="@+id/wf_minute_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="2dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/wf_m1"
+                android:layout_width="32dp"
+                android:layout_height="38dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wf_digit_m_2" />
+
+            <ImageView
+                android:id="@+id/wf_m2"
+                android:layout_width="32dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="2dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wf_digit_m_4" />
+        </LinearLayout>
+
+        <!-- 底部简洁课程胶囊（无景深重叠） -->
+        <LinearLayout
+            android:id="@+id/wf_course_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/widget_watchface_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingTop="3dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="3dp">
+
+            <ImageView
+                android:layout_width="5dp"
+                android:layout_height="5dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_watchface_dot" />
+
+            <TextView
+                android:id="@+id/wf_course_summary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxEms="7"
+                android:maxLines="1"
+                android:text="暂无课表"
+                android:textColor="#FFEAF2FF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

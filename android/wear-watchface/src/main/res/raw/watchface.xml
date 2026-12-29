@@ -1,70 +1,250 @@
 <?xml version="1.0" encoding="utf-8"?>
 <WatchFace width="450" height="450" clipShape="CIRCLE">
     <Metadata key="CLOCK_TYPE" value="DIGITAL" />
-    <Metadata key="PREVIEW_TIME" value="09:05:00" />
+    <Metadata key="PREVIEW_TIME" value="09:24:00" />
 
     <Scene backgroundColor="#FF000000">
-        <!-- 顶部日期与星期：轻盈斜体衬线字 -->
-        <PartText x="85" y="18" width="280" height="28">
+        <!-- 顶部日期与星期 -->
+        <PartText x="85" y="16" width="280" height="24">
             <Text align="CENTER" ellipsis="TRUE">
-                <Font family="serif" size="20" weight="NORMAL" slant="ITALIC" color="#FF9FC2FF">
+                <Font family="serif" size="18" weight="NORMAL" slant="ITALIC" color="#FF9FC2FF">
                     <Template>%s/%s · %s<Parameter expression="[MONTH_Z]" /><Parameter expression="[DAY_Z]" /><Parameter expression="[DAY_OF_WEEK_S]" /></Template>
                 </Font>
             </Text>
         </PartText>
 
-        <!-- 背景主角第 1 行：超大号衬线小时（略微错落景深） -->
-        <DigitalClock x="20" y="28" width="410" height="168">
-            <TimeText x="0" y="0" width="410" height="168" format="hh" hourFormat="24" align="CENTER">
-                <Font family="serif" size="164" weight="SEMI_BOLD" color="#FFF7F9FC" />
-            </TimeText>
-        </DigitalClock>
+        <!-- 自绘夸张矢量数字 · 小时（整体左错开，无字体） -->
+        <Condition>
+            <Expressions>
+                <Expression name="h1_0">[HOUR_0_23] &lt; 10</Expression>
+                <Expression name="h1_1">[HOUR_0_23] &gt;= 10 &amp;&amp; [HOUR_0_23] &lt; 20</Expression>
+                <Expression name="h1_2">[HOUR_0_23] &gt;= 20</Expression>
+            </Expressions>
+            <Compare expression="h1_0">
+                <PartImage x="104" y="44" width="88" height="106">
+                    <Image resource="wf_h_0" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h1_1">
+                <PartImage x="104" y="44" width="88" height="106">
+                    <Image resource="wf_h_1" />
+                </PartImage>
+            </Compare>
+            <Default>
+                <PartImage x="104" y="44" width="88" height="106">
+                    <Image resource="wf_h_2" />
+                </PartImage>
+            </Default>
+        </Condition>
+        <Condition>
+            <Expressions>
+                <Expression name="h2_0">([HOUR_0_23] % 10) == 0</Expression>
+                <Expression name="h2_1">([HOUR_0_23] % 10) == 1</Expression>
+                <Expression name="h2_2">([HOUR_0_23] % 10) == 2</Expression>
+                <Expression name="h2_3">([HOUR_0_23] % 10) == 3</Expression>
+                <Expression name="h2_4">([HOUR_0_23] % 10) == 4</Expression>
+                <Expression name="h2_5">([HOUR_0_23] % 10) == 5</Expression>
+                <Expression name="h2_6">([HOUR_0_23] % 10) == 6</Expression>
+                <Expression name="h2_7">([HOUR_0_23] % 10) == 7</Expression>
+                <Expression name="h2_8">([HOUR_0_23] % 10) == 8</Expression>
+                <Expression name="h2_9">([HOUR_0_23] % 10) == 9</Expression>
+            </Expressions>
+            <Compare expression="h2_0">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_0" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_1">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_1" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_2">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_2" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_3">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_3" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_4">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_4" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_5">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_5" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_6">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_6" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_7">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_7" />
+                </PartImage>
+            </Compare>
+            <Compare expression="h2_8">
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_8" />
+                </PartImage>
+            </Compare>
+            <Default>
+                <PartImage x="196" y="44" width="88" height="106">
+                    <Image resource="wf_h_9" />
+                </PartImage>
+            </Default>
+        </Condition>
 
-        <!-- 背景主角第 2 行：超大号衬线分钟（下缘轻压入课程卡片后方营造景深） -->
-        <DigitalClock x="20" y="148" width="410" height="168">
-            <TimeText x="0" y="0" width="410" height="168" format="mm" align="CENTER">
-                <Font family="serif" size="164" weight="SEMI_BOLD" color="#FFD6E4FF" />
-            </TimeText>
-        </DigitalClock>
+        <!-- 自绘夸张矢量数字 · 分钟（整体右错开，无景深重叠） -->
+        <Condition>
+            <Expressions>
+                <Expression name="m1_0">[MINUTE] &gt;= 0 &amp;&amp; [MINUTE] &lt; 10</Expression>
+                <Expression name="m1_1">[MINUTE] &gt;= 10 &amp;&amp; [MINUTE] &lt; 20</Expression>
+                <Expression name="m1_2">[MINUTE] &gt;= 20 &amp;&amp; [MINUTE] &lt; 30</Expression>
+                <Expression name="m1_3">[MINUTE] &gt;= 30 &amp;&amp; [MINUTE] &lt; 40</Expression>
+                <Expression name="m1_4">[MINUTE] &gt;= 40 &amp;&amp; [MINUTE] &lt; 50</Expression>
+                <Expression name="m1_5">[MINUTE] &gt;= 50 &amp;&amp; [MINUTE] &lt; 60</Expression>
+            </Expressions>
+            <Compare expression="m1_0">
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_0" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m1_1">
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_1" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m1_2">
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_2" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m1_3">
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_3" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m1_4">
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_4" />
+                </PartImage>
+            </Compare>
+            <Default>
+                <PartImage x="166" y="156" width="88" height="106">
+                    <Image resource="wf_m_5" />
+                </PartImage>
+            </Default>
+        </Condition>
+        <Condition>
+            <Expressions>
+                <Expression name="m2_0">([MINUTE] % 10) == 0</Expression>
+                <Expression name="m2_1">([MINUTE] % 10) == 1</Expression>
+                <Expression name="m2_2">([MINUTE] % 10) == 2</Expression>
+                <Expression name="m2_3">([MINUTE] % 10) == 3</Expression>
+                <Expression name="m2_4">([MINUTE] % 10) == 4</Expression>
+                <Expression name="m2_5">([MINUTE] % 10) == 5</Expression>
+                <Expression name="m2_6">([MINUTE] % 10) == 6</Expression>
+                <Expression name="m2_7">([MINUTE] % 10) == 7</Expression>
+                <Expression name="m2_8">([MINUTE] % 10) == 8</Expression>
+                <Expression name="m2_9">([MINUTE] % 10) == 9</Expression>
+            </Expressions>
+            <Compare expression="m2_0">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_0" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_1">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_1" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_2">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_2" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_3">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_3" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_4">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_4" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_5">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_5" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_6">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_6" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_7">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_7" />
+                </PartImage>
+            </Compare>
+            <Compare expression="m2_8">
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_8" />
+                </PartImage>
+            </Compare>
+            <Default>
+                <PartImage x="258" y="156" width="88" height="106">
+                    <Image resource="wf_m_9" />
+                </PartImage>
+            </Default>
+        </Condition>
 
-        <!-- 前景景深层 · 槽位 1：本节课 / 下节课（居左两行卡片） -->
+        <!-- 槽位 1：本节课 / 下节课（与分钟数字干净分离，无重叠） -->
         <ComplicationSlot
             slotId="10"
             name="current_class"
             displayName="本节/下节课"
             x="64"
-            y="272"
+            y="274"
             width="322"
-            height="72"
+            height="70"
             supportedTypes="LONG_TEXT SHORT_TEXT EMPTY">
             <DefaultProviderPolicy
                 primaryProvider="com.glassous.betterhrbust/com.glassous.betterhrbust.wear.complication.NextClassComplicationService"
                 primaryProviderType="LONG_TEXT"
                 defaultSystemProvider="NEXT_EVENT"
                 defaultSystemProviderType="LONG_TEXT" />
-            <BoundingRoundBox x="0" y="0" width="322" height="72" cornerRadius="18" />
+            <BoundingRoundBox x="0" y="0" width="322" height="70" cornerRadius="18" />
 
             <Complication type="LONG_TEXT">
-                <PartDraw x="0" y="0" width="322" height="72">
+                <PartDraw x="0" y="0" width="322" height="70">
                     <Variant mode="AMBIENT" target="alpha" value="40" />
-                    <RoundRectangle x="0" y="0" width="322" height="72" cornerRadius="18">
+                    <RoundRectangle x="0" y="0" width="322" height="70" cornerRadius="18">
                         <Fill color="#EA132238" />
                     </RoundRectangle>
                 </PartDraw>
-                <PartDraw x="0" y="12" width="5" height="48">
+                <PartDraw x="0" y="11" width="5" height="48">
                     <Variant mode="AMBIENT" target="alpha" value="85" />
                     <RoundRectangle x="0" y="0" width="5" height="48" cornerRadius="3">
                         <Fill color="#FF8FB8FF" />
                     </RoundRectangle>
                 </PartDraw>
-                <PartText x="18" y="8" width="290" height="28">
+                <PartText x="18" y="8" width="290" height="27">
                     <Text align="START" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFFFFFFF">
                             <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
-                <PartText x="18" y="37" width="290" height="26">
+                <PartText x="18" y="36" width="290" height="26">
                     <Text align="START" maxLines="1" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="16" weight="NORMAL" color="#FFB8C7DE">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
@@ -74,25 +254,25 @@
             </Complication>
 
             <Complication type="SHORT_TEXT">
-                <PartDraw x="0" y="0" width="322" height="72">
+                <PartDraw x="0" y="0" width="322" height="70">
                     <Variant mode="AMBIENT" target="alpha" value="40" />
-                    <RoundRectangle x="0" y="0" width="322" height="72" cornerRadius="18">
+                    <RoundRectangle x="0" y="0" width="322" height="70" cornerRadius="18">
                         <Fill color="#EA132238" />
                     </RoundRectangle>
                 </PartDraw>
-                <PartDraw x="0" y="12" width="5" height="48">
+                <PartDraw x="0" y="11" width="5" height="48">
                     <RoundRectangle x="0" y="0" width="5" height="48" cornerRadius="3">
                         <Fill color="#FF8FB8FF" />
                     </RoundRectangle>
                 </PartDraw>
-                <PartText x="18" y="8" width="290" height="28">
+                <PartText x="18" y="8" width="290" height="27">
                     <Text align="START" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFFFFFFF">
                             <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
-                <PartText x="18" y="37" width="290" height="26">
+                <PartText x="18" y="36" width="290" height="26">
                     <Text align="START" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="16" color="#FFB8C7DE">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>

@@ -13,6 +13,7 @@
     android:minResizeHeight="110dp"
     android:minResizeWidth="110dp"
     android:minWidth="250dp"
+    android:previewImage="@drawable/widget_thumbnail_lesson"
     android:previewLayout="@layout/widget_preview_lesson"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"

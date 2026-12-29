@@ -375,6 +375,24 @@
                 android:resource="@xml/timetable_lesson_widget_info" />
         </receiver>
 
+        <!-- ================= 桌面课表小部件（圆形矢量表盘 2×2） ================= -->
+        <receiver
+            android:name=".widget.TimetableWatchfaceWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_watchface_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.glassous.betterhrbust.WATCHFACE_MINUTE_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/timetable_watchface_widget_info" />
+        </receiver>
+
         <!--
           小部件刷新触发：跨天 / 手动改时间 / 时区变化 / 开机。
           这些均为系统受保护广播，exported=false 亦能收到，避免被其它应用触发无谓刷新。

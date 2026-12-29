@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  1:1 正圆矢量底板：配合 ImageView 的 scaleType="fitCenter"，
+  无论桌面 2×2 格子实际宽高比如何变化，始终保持正圆形而不被拉成椭圆。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- 纯黑正圆底 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M100,2 A98,98 0 1,1 99.99,2 Z" />
+    <!-- 极细半透明表圈描边 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M100,2.75 A97.25,97.25 0 1,1 99.99,2.75 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#26FFFFFF" />
+</vector>

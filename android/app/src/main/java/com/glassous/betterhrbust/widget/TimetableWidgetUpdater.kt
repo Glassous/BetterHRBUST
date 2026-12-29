@@ -82,12 +82,14 @@ object TimetableWidgetUpdater {
     /** 课程边界 / 主动刷新：传统组件与 Glance 组件一起更新。 */
     suspend fun refreshAllWidgets(context: Context = BetterHrbustApp.instance) {
         TimetableWidgetProvider.refreshAll(context)
+        TimetableWatchfaceWidgetProvider.refreshAll(context)
         refreshAll(context)
     }
 
     private val WidgetProviders = listOf(
         TimetableWidgetProvider::class.java,
         TimetableTodayTomorrowWidgetProvider::class.java,
+        TimetableWatchfaceWidgetProvider::class.java,
         TimetableWeekWidgetReceiver::class.java,
         TimetableDayNarrowWidgetReceiver::class.java,
         TimetableDayWideWidgetReceiver::class.java,
