@@ -74,63 +74,70 @@ class AssistantEdgePolicyTest {
         assertNull(place(tablet = true,width=900f,safeStart=100f))
     }
 
-    @Test fun nativeIdleReachesWindowEdgeAndRemainsTapVisible() {
+    @Test fun restingPoseActuallyTucksAtPhysicalEdgeWhileTouchAreaRemainsVisible() {
+        val pose = AssistantEdgePolicy.Pose.IDLE
         for (start in listOf(14f,18f,24f,28f,30f)) {
             assertTrue(AssistantEdgePolicy.canShowNativePose(start))
             val art = AssistantEdgePolicy.artwork(start,30f)
-            val idle = AssistantEdgePolicy.nativeFrame(start,0f,0f,artworkHeight=art.height)
-            assertTrue(idle.x <= 0f)
-            assertTrue(idle.x + AssistantEdgePolicy.Pose.IDLE.widthAt(art.height) * idle.scaleX >= start + 12f - .01f)
-            assertEquals(1f,idle.idleAlpha,.01f)
-            assertEquals(0f,idle.waveAlpha,.01f)
-            assertEquals(0f,idle.speakAlpha,.01f)
+            val idle = AssistantEdgePolicy.poseTransform(pose,start,0f,artworkHeight=art.height)
+            val revealed = AssistantEdgePolicy.poseTransform(pose,start,1f,artworkHeight=art.height)
+            assertTrue("idle should actually retreat at start=$start", idle.left < revealed.left)
+            assertTrue(idle.left <= 0f)
+            assertTrue(idle.right >= start + AssistantEdgePolicy.MinVisibleNativeArtwork - .001f)
+            assertTrue(idle.rotation < 0f)
+            assertEquals(0f,revealed.rotation,.001f)
         }
+        val normal=AssistantEdgePolicy.artwork(24f,30f)
+        val notch=AssistantEdgePolicy.poseTransform(pose,24f,0f,artworkHeight=normal.height)
+        assertTrue("resting pose should really tuck several dp, not show the whole face", notch.left <= -5f)
         assertNull(place(safeStart=34f))
-        // A custom avatar sits fully inside the safe touch target rather than reaching the edge.
         assertNotNull(place(safeStart=34f, defaultMascot=false))
     }
 
-    @Test fun waveAndSpeechHaveDistinctPosesAndStableBaseline() {
-        val wave = AssistantEdgePolicy.nativeFrame(24f,1f,0f)
-        val speech = AssistantEdgePolicy.nativeFrame(24f,1f,1f)
-        assertEquals(1f,wave.waveAlpha,.01f)
-        assertEquals(0f,wave.speakAlpha,.01f)
-        assertEquals(1f,speech.speakAlpha,.01f)
-        assertEquals(0f,speech.waveAlpha,.01f)
-        assertEquals(0f,wave.x,.01f); assertEquals(0f,wave.y,.01f)
-        assertEquals(wave.x,speech.x,.01f); assertEquals(wave.y,speech.y,.01f)
-        assertTrue(AssistantEdgePolicy.Pose.IDLE.width < AssistantEdgePolicy.Pose.SPEAK.width)
-    }
-
-    @Test fun transitionClampsSpringOvershootAndAlphaRemainsBounded() {
-        for (start in listOf(14f,18f,24f,28f,30f)) for (t in -5..105) for (talk in listOf(0f,.5f,1f)) {
-            val frame = AssistantEdgePolicy.nativeFrame(start,t/100f,talk,.8f)
-            for (a in listOf(frame.idleAlpha,frame.waveAlpha,frame.speakAlpha)) assertTrue(a in 0f..1f)
-            assertEquals(.8f,frame.idleAlpha+frame.waveAlpha+frame.speakAlpha,.001f)
-            assertTrue(frame.x + AssistantEdgePolicy.Pose.SPEAK.width * frame.scaleX <= start + AssistantEdgePolicy.Width)
-            assertEquals(0f,frame.y,.001f)
+    @Test fun poseHandoffHasAtMostTwoFacesAndDirectSpeechDoesNotWave() {
+        val poses = AssistantEdgePolicy.Pose.entries
+        for (from in poses) for (to in poses) for (i in -5..105) {
+            val layers=AssistantEdgePolicy.poseWeights(from,to,i/100f,.8f)
+            assertTrue(layers.size <= 2)
+            assertTrue(layers.all { it.pose == from || it.pose == to })
+            assertEquals(.8f,layers.sumOf { it.alpha.toDouble() }.toFloat(),.001f)
+            assertTrue(layers.all { it.alpha in 0f..1f })
+            if (i<=30 || i>=70) assertEquals(1,layers.size)
         }
-        val hidden = AssistantEdgePolicy.nativeFrame(24f,0f,0f,0f)
-        assertEquals(0f, hidden.idleAlpha+hidden.waveAlpha+hidden.speakAlpha,.01f)
+        val direct=AssistantEdgePolicy.poseWeights(AssistantEdgePolicy.Pose.IDLE,AssistantEdgePolicy.Pose.SPEAK,.5f)
+        assertEquals(setOf(AssistantEdgePolicy.Pose.IDLE,AssistantEdgePolicy.Pose.SPEAK),direct.map { it.pose }.toSet())
+        assertEquals(0f,AssistantEdgePolicy.poseWeights(AssistantEdgePolicy.Pose.IDLE,
+            AssistantEdgePolicy.Pose.SPEAK,.5f,0f).sumOf { it.alpha.toDouble() }.toFloat(),.001f)
     }
 
-    @Test fun roundedHemAlwaysFitsAndOnlyDecorativeMarginExtends() {
-        // Same physical 54dp click strip before and after the additional artwork.
+    @Test fun everyTransformedSilhouetteKeepsWholeBottomAndDoesNotInvadeDock() {
         for (bottom in listOf(6f,10f,24f,30f,42f)) for (start in listOf(14f,18f,24f,28f,30f)) {
             val art = AssistantEdgePolicy.artwork(start,bottom)
             assertTrue(art.height in 54f..68f)
             assertTrue(art.extraBottom in 0f..bottom)
             assertEquals(844f-bottom-54f,844f-(bottom-art.extraBottom)-art.height,.001f)
-            for (t in -5..105) {
-                val f = AssistantEdgePolicy.nativeFrame(start,t/100f,.5f,.6f,art.height)
-                assertEquals(0f,f.y,.001f)
-                assertTrue(f.y+art.height <= art.height+.001f)
-                assertTrue(f.x + AssistantEdgePolicy.Pose.SPEAK.widthAt(art.height)*f.scaleX <= start+54f+.001f)
+            for (pose in AssistantEdgePolicy.Pose.entries) for (t in -5..105) for (entrance in listOf(0f,.6f,1f)) {
+                val f = AssistantEdgePolicy.poseTransform(pose,start,t/100f,entrance,art.height)
+                assertTrue(f.top >= -.002f)
+                assertEquals(art.height,f.bottom,.002f)
+                assertTrue(f.right <= start+54f+.002f)
+                assertTrue(f.right >= start+12f-.002f)
+                assertTrue(f.rotation in -2.001f..3.401f)
+                // Preserve the source proportions rather than distort face or clothing.
+                assertEquals(pose.pixelWidth/256f,f.width/f.height,.002f)
             }
         }
         val normal=AssistantEdgePolicy.artwork(24f,30f)
-        assertEquals(64f,normal.height,.01f)
-        assertEquals(10f,normal.extraBottom,.01f)
+        assertEquals(66f,normal.height,.01f)
+        assertEquals(12f,normal.extraBottom,.01f)
+    }
+
+    @Test fun speechMouthAnchorUsesRealDrawingNotInvisibleButtonCenter() {
+        val art = AssistantEdgePolicy.artwork(24f,30f)
+        val anchor = AssistantEdgePolicy.speechAnchor(24f,art.height)
+        assertEquals(AssistantEdgePolicy.Pose.SPEAK.widthAt(art.height)*.47f,anchor,.01f)
+        assertTrue(anchor < 24f+AssistantEdgePolicy.Width/2)
+        assertTrue(anchor > 12f)
     }
 
     @Test fun actualModeChangesHaveOneEntryOrTheOtherNeverAnEmptyLane() {

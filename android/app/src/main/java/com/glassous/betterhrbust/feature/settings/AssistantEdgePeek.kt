@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,8 +47,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.ui.components.AssistantEdgePolicy
-import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.delay
 
 /** The mascot is clipped by the actual window edge; only the safe, transparent target is clickable. */
 @Composable
@@ -66,35 +66,35 @@ internal fun AssistantEdgePeek(
     val systemSaving = rememberEdgePowerSaving()
     val motion = allowMotion && !systemSaving
     var entered by remember { mutableStateOf(false) }
-    var opening by remember { mutableStateOf(false) }
     val latestClick by rememberUpdatedState(onClick)
-
-    // The original portrait arrives gently once and stays quiet until an actual
-    // touch, keyboard focus or contextual hint. There is no idle animation loop.
+    // A gesture/focus or actual contextual hint moves the existing character; idle is still.
     LaunchedEffect(Unit) { entered = true }
-    val reveal = opening || pressed || focused || peekRequested || revealForContext
+    val reveal = pressed || focused || peekRequested || revealForContext
     val progress by animateFloatAsState(
         targetValue = if (reveal) 1f else 0f,
-        animationSpec = if (motion) spring(dampingRatio = .86f, stiffness = Spring.StiffnessMedium) else snap(),
-        label = "mascotLean"
-    )
-    val speech by animateFloatAsState(
-        targetValue = if (revealForContext) 1f else 0f,
-        animationSpec = if (motion) tween(100) else snap(),
-        label = "mascotSpeak"
+        animationSpec = if (motion) spring(dampingRatio = .84f, stiffness = Spring.StiffnessMediumLow) else snap(),
+        label = "mascotGripLean"
     )
     val entrance by animateFloatAsState(
         targetValue = if (entered || !motion) 1f else 0f,
-        animationSpec = if (motion) tween(160) else snap(),
+        animationSpec = if (motion) tween(180) else snap(),
         label = "mascotEntrance"
     )
-    LaunchedEffect(opening, motion) {
-        if (!opening) return@LaunchedEffect
-        // A single quick tap gives the character time to greet the user before opening the existing AI page.
-        // Reduced motion and power saving open it immediately.
-        if (motion && coroutineContext[MotionDurationScale]?.scaleFactor != 0f) delay(170)
-        opening = false
-        latestClick()
+    // Each handoff owns a previous and next pose, never three overlapping faces.
+    val targetPose = when {
+        revealForContext -> AssistantEdgePolicy.Pose.SPEAK
+        reveal -> AssistantEdgePolicy.Pose.WAVE
+        else -> AssistantEdgePolicy.Pose.IDLE
+    }
+    var fromPose by remember { mutableStateOf(AssistantEdgePolicy.Pose.IDLE) }
+    var toPose by remember { mutableStateOf(AssistantEdgePolicy.Pose.IDLE) }
+    val poseTransition = remember { Animatable(1f) }
+    LaunchedEffect(targetPose,motion) {
+        val previous = if (poseTransition.value < .5f) fromPose else toPose
+        fromPose = previous
+        toPose = targetPose
+        poseTransition.snapTo(if (previous == targetPose || !motion) 1f else 0f)
+        if (previous != targetPose && motion) poseTransition.animateTo(1f,tween(120,easing = LinearEasing))
     }
 
     val direction = LocalLayoutDirection.current
@@ -126,25 +126,30 @@ internal fun AssistantEdgePeek(
                     } else with(custom) { draw(Size(side, side), alpha = entrance) }
                 }
             } else {
-                val frame = AssistantEdgePolicy.nativeFrame(safeStart, progress, speech, entrance, visualHeight)
-                val height = visualHeight.dp.toPx()
-                // Anchor the fingers to the physical start edge, not to the transparent hitbox.
-                fun drawPose(painter: androidx.compose.ui.graphics.painter.Painter?,
-                             pose: AssistantEdgePolicy.Pose, alpha: Float) {
-                    if (painter == null || alpha <= 0f) return
-                    val width = (pose.widthAt(visualHeight) * frame.scaleX).dp.toPx()
+                val layers = AssistantEdgePolicy.poseWeights(fromPose,toPose,poseTransition.value,entrance)
+                // Keep the hand close to the actual edge and the whole lower contour inside the allocation.
+                for (layer in layers) {
+                    val painter = when (layer.pose) {
+                        AssistantEdgePolicy.Pose.IDLE -> idle
+                        AssistantEdgePolicy.Pose.WAVE -> wave
+                        AssistantEdgePolicy.Pose.SPEAK -> speak
+                    } ?: continue
+                    val transform = AssistantEdgePolicy.poseTransform(layer.pose,safeStart,progress,entrance,visualHeight)
+                    val width = transform.width.dp.toPx()
+                    val height = transform.height.dp.toPx()
                     val ltr = direction == LayoutDirection.Ltr
-                    val x = if (ltr) frame.x.dp.toPx() else size.width - width - frame.x.dp.toPx()
-                    translate(left = x, top = frame.y.dp.toPx()) {
-                        if (ltr) with(painter) { draw(Size(width, height), alpha = alpha) }
-                        else scale(-1f, 1f, pivot = Offset(width / 2, height / 2)) {
-                            with(painter) { draw(Size(width, height), alpha = alpha) }
+                    val x = if (ltr) transform.x.dp.toPx() else size.width - width - transform.x.dp.toPx()
+                    translate(left = x, top = transform.y.dp.toPx()) {
+                        val pivot = Offset(transform.gripX.dp.toPx(),transform.gripY.dp.toPx())
+                        if (ltr) rotate(transform.rotation,pivot = pivot) {
+                            with(painter) { draw(Size(width,height), alpha = layer.alpha) }
+                        } else scale(-1f,1f,pivot = Offset(width / 2,height / 2)) {
+                            rotate(transform.rotation,pivot = pivot) {
+                                with(painter) { draw(Size(width,height), alpha = layer.alpha) }
+                            }
                         }
                     }
                 }
-                drawPose(idle, AssistantEdgePolicy.Pose.IDLE, frame.idleAlpha)
-                drawPose(wave, AssistantEdgePolicy.Pose.WAVE, frame.waveAlpha)
-                drawPose(speak, AssistantEdgePolicy.Pose.SPEAK, frame.speakAlpha)
             }
         }
         // The part drawn inside the system gesture strip is purely decorative. The actual
@@ -155,7 +160,7 @@ internal fun AssistantEdgePeek(
                 .testTag("assistant_edge_peek")
                 .then(if (focused) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier)
                 .clickable(interactionSource = source, indication = null, role = Role.Button,
-                    enabled = !opening, onClick = { opening = true })
+                    onClick = { latestClick() })
                 .semantics { contentDescription = "打开 AI 教务助手" }
         )
     }
