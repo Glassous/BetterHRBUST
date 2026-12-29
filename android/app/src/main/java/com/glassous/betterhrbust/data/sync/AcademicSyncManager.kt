@@ -109,9 +109,11 @@ class AcademicSyncManager(
 
     /** App-scoped work survives activity recreation. An explicit retry can narrow the run. */
     fun startAfterLogin(snapshot: AppPreferences, retry: Set<Item>? = null) {
+        val expectedEpoch = authRepo.sessionEpoch()
         scope.launch {
             // Login callbacks and activity recreation can reach here from different threads.
-            if (!sameLogin(snapshot, prefs.preferencesFlow.firstOrNull())) return@launch
+            if (!sameLogin(snapshot, prefs.preferencesFlow.firstOrNull()) ||
+                authRepo.sessionEpoch() != expectedEpoch) return@launch
             if (loginSync?.isActive == true && sameLogin(snapshot, syncingLogin)) return@launch
             if (retry == null && _report.value?.loginAt == snapshot.lastLoginAt) return@launch
             loginSync?.cancel()
@@ -119,7 +121,8 @@ class AcademicSyncManager(
             loginSync = job
             syncingLogin = snapshot
             try {
-                syncAll(manual = retry != null, items = retry, expectedLogin = snapshot)
+                syncAll(manual = retry != null, items = retry,
+                    expectedLogin = snapshot, expectedEpoch = expectedEpoch)
             } finally {
                 if (loginSync === job) {
                     loginSync = null
@@ -177,7 +180,8 @@ class AcademicSyncManager(
     suspend fun syncAll(manual: Boolean = false): SyncOutcome = syncAll(manual, items = null)
 
     private suspend fun syncAll(
-        manual: Boolean, items: Set<Item>?, expectedLogin: AppPreferences? = null
+        manual: Boolean, items: Set<Item>?, expectedLogin: AppPreferences? = null,
+        expectedEpoch: Long = authRepo.sessionEpoch()
     ): SyncOutcome {
         if (expectedLogin != null) {
             syncMutex.lock()
@@ -186,9 +190,28 @@ class AcademicSyncManager(
         }
 
         var journalSnapshot: AppPreferences? = null
+        // 新登录可能已开始但尚未提交新的账号和 lastLoginAt。两种身份标识
+        // 以及等待同步锁之前捕获的轮次都必须仍然一致。
+        val sessionEpoch = expectedEpoch
+        var discardedLogin = false
         try {
             val snapshot = prefs.preferencesFlow.firstOrNull()
                 ?: return SyncOutcome(success = false, expired = false, message = "无法读取本地登录信息")
+
+            suspend fun requireCurrentLogin() {
+                if (authRepo.sessionEpoch() != sessionEpoch ||
+                    !sameLogin(snapshot, prefs.preferencesFlow.firstOrNull()) ||
+                    authRepo.sessionEpoch() != sessionEpoch) {
+                    throw AccountSwitchedException()
+                }
+            }
+
+            suspend fun setExpiry(expired: Boolean) {
+                requireCurrentLogin()
+                if (!authRepo.markSessionExpiredIfCurrent(expired, sessionEpoch, snapshot)) {
+                    throw AccountSwitchedException()
+                }
+            }
 
             if (expectedLogin != null) {
                 if (!sameLogin(expectedLogin, snapshot)) {
@@ -199,10 +222,17 @@ class AcademicSyncManager(
                     return SyncOutcome(false, false, "本次登录已发起同步", skipped = true)
                 }
             }
-            if (manual) authRepo.notifyManualRefreshIntent()
+            if (authRepo.sessionEpoch() != sessionEpoch) {
+                return SyncOutcome(false, false, "登录会话已切换，旧同步结果已丢弃", skipped = true)
+            }
+            if (manual && !authRepo.notifyManualRefreshIntentIfCurrent(sessionEpoch)) {
+                return SyncOutcome(false, false, "登录会话已切换，旧同步结果已丢弃", skipped = true)
+            }
 
             if (snapshot.studentId.isEmpty()) {
-                authRepo.markSessionExpired(true)
+                if (!authRepo.markSessionExpiredIfCurrent(true, sessionEpoch, snapshot)) {
+                    return SyncOutcome(false, false, "登录会话已切换，旧同步结果已丢弃", skipped = true)
+                }
                 return SyncOutcome(success = false, expired = true, message = "当前未登录，请重新登录后再刷新数据")
             }
 
@@ -265,36 +295,40 @@ class AcademicSyncManager(
                     // 2) 若 aTrust 或教务会话确实已失效，立即快速中止并返回准确原因，不并发刷 8 条报错。
                     try {
                         val profile = authRepo.fetchPersonalInfo()
+                        requireCurrentLogin()
                         if (snapshot.username.isNotBlank() &&
                             profile.studentNumber.trim() != snapshot.username.trim()
                         ) {
                             sessionExpiredDuringRun = true
-                            authRepo.markSessionExpired(true)
+                            setExpiry(true)
                             requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
                             return@withTimeoutOrNull true
                         }
                         sessionVerifiedAlive = true
                         if (authRepo.isSessionExpired.value) {
-                            authRepo.markSessionExpired(false)
+                            setExpiry(false)
                         }
                     } catch (vpn: VpnExpiredException) {
+                        requireCurrentLogin()
                         vpnExpiredDuringRun = true
                         vpnErrorMessage = vpn.message ?: "校外 aTrust 会话已过期，请重新连接"
                         requested.forEach { record(it, Resource.Error(vpnErrorMessage!!, vpn)) }
                         return@withTimeoutOrNull true
                     } catch (expired: SessionExpiredException) {
+                        setExpiry(true)
                         sessionExpiredDuringRun = true
-                        authRepo.markSessionExpired(true)
                         requested.forEach { record(it, Resource.Error(expired.message ?: "登录状态已失效，请重新登录", expired)) }
                         return@withTimeoutOrNull true
                     } catch (_: IOException) {
                         // 瞬时网络波动不直接短路，交由后续端点继续尝试
                     }
 
+                    requireCurrentLogin()
                     // Verify before starting any cache-writing request, including single-item retries.
                     val context = try {
                         authRepo.fetchStudentContext()
                     } catch (vpn: VpnExpiredException) {
+                        requireCurrentLogin()
                         vpnExpiredDuringRun = true
                         vpnErrorMessage = vpn.message ?: "校外 aTrust 会话已过期，请重新连接"
                         requested.forEach { record(it, Resource.Error(vpnErrorMessage!!, vpn)) }
@@ -302,9 +336,10 @@ class AcademicSyncManager(
                     } catch (_: IOException) {
                         null
                     }
+                    requireCurrentLogin()
                     if (!matchesSession(snapshot, prefs.preferencesFlow.firstOrNull(), context?.studentId)) {
                         sessionExpiredDuringRun = true
-                        authRepo.markSessionExpired(true)
+                        setExpiry(true)
                         requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
                         return@withTimeoutOrNull true
                     }
@@ -312,12 +347,14 @@ class AcademicSyncManager(
                         requested.map { item ->
                             async {
                                 val result = try {
+                                    requireCurrentLogin()
                                     when (item) {
                                         Item.TIMETABLE -> {
                                             if (context == null || context.year.isBlank() || context.term.isBlank()) {
                                                 Resource.Error("未取得当前学年学期")
                                             } else {
                                                 prefs.updateSemester(context.year, context.term, expected = snapshot)
+                                                requireCurrentLogin()
                                                 academicRepo.getTimetable(studentId, context.year, context.term, forceRefresh = true).last()
                                             }
                                         }
@@ -337,6 +374,7 @@ class AcademicSyncManager(
                                     Resource.Error(e.message ?: "同步失败，请重试", e)
                                 }
                                 currentCoroutineContext().ensureActive()
+                                requireCurrentLogin()
                                 record(item, result)
                             }
                         }.awaitAll()
@@ -348,7 +386,8 @@ class AcademicSyncManager(
                 }
 
                 val current = prefs.preferencesFlow.firstOrNull()
-                if (!sameLogin(snapshot, current)) {
+                if (authRepo.sessionEpoch() != sessionEpoch || !sameLogin(snapshot, current)) {
+                    discardedLogin = true
                     return SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
                 }
                 val report = checkNotNull(_report.value)
@@ -356,7 +395,7 @@ class AcademicSyncManager(
                 val complete = failures.isEmpty()
                 if (complete && !sessionExpiredDuringRun) {
                     if (authRepo.isSessionExpired.value) {
-                        authRepo.markSessionExpired(false)
+                        setExpiry(false)
                     }
                     prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
                     val message = "数据已全部同步"
@@ -367,6 +406,9 @@ class AcademicSyncManager(
                     _lastSyncMessage.value = message
                     SyncOutcome(success = false, expired = false, message = message)
                 } else if (sessionExpiredDuringRun || (!sessionVerifiedAlive && authRepo.isSessionExpired.value)) {
+                    // 登录后自动触发的同步没有页面消费返回值，后续接口失效
+                    // 也需要在此发布经过账号和登录轮次核验的会话状态。
+                    if (!authRepo.isSessionExpired.value) setExpiry(true)
                     SyncOutcome(success = false, expired = true, message = "登录状态已失效，请重新登录后再刷新数据")
                 } else {
                     val message = failures.entries.joinToString("；") { (item, failure) ->
@@ -376,6 +418,7 @@ class AcademicSyncManager(
                     SyncOutcome(success = false, expired = false, message = message)
                 }
             } catch (switched: AccountSwitchedException) {
+                discardedLogin = true
                 // 账号切换不是异常场景：旧同步结果作废，静默返回（不再用
                 // CancellationException 承载该信号——那会取消兄弟任务并穿透本 catch）
                 SyncOutcome(success = false, expired = false, message = "账号已切换，旧同步结果已丢弃")
@@ -387,13 +430,15 @@ class AcademicSyncManager(
             } catch (e: Exception) {
                 val message = "同步异常：${e.message ?: "未知错误"}"
                 _lastSyncMessage.value = message
-                SyncOutcome(success = false, expired = authRepo.isSessionExpired.value, message = message)
+                SyncOutcome(success = false,
+                    expired = !discardedLogin && authRepo.sessionEpoch() == sessionEpoch && authRepo.isSessionExpired.value,
+                    message = message)
             }
         } finally {
             _report.value?.takeIf { it.running }?.let { report ->
                 val terminal = report.copy(
                     running = false,
-                    expired = authRepo.isSessionExpired.value,
+                    expired = !discardedLogin && authRepo.sessionEpoch() == sessionEpoch && authRepo.isSessionExpired.value,
                     failures = report.failures + report.pending.associateWith { Failure("同步未完成，请重试") },
                     pending = emptySet()
                 )
