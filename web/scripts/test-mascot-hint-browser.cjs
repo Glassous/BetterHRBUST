@@ -9,18 +9,18 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
 (async()=>{
  const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND']});
  const errors=[],external=[],apiCalls=[];
- async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,fail=false,expired=false,tab='dashboard'}={}){
+ async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,hasTimetable=true,missingKey=false,fail=false,expired=false,tab='dashboard'}={}){
   const context=await browser.newContext({viewport:{width,height},colorScheme:mode,reducedMotion:'reduce',timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
-  await context.addInitScript(({state,ready,fail,expired,key})=>{
+  await context.addInitScript(({state,ready,hasTimetable,missingKey,fail,expired,key})=>{
    localStorage.setItem('better_hrbust_has_session','true');
    localStorage.setItem('better_hrbust_cache_sync_meta',JSON.stringify({lastSyncDate:'2026-12-30'}));
    localStorage.setItem('better_hrbust_cached_profile',JSON.stringify({studentNumber:'fixture',internalId:'101',realName:'演示用户'}));
-   localStorage.setItem('better_hrbust_cache_timetable',JSON.stringify({cells:[{courseName:'虚构课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'1-20'}],unarranged:[]}));
+   if(hasTimetable)localStorage.setItem('better_hrbust_cache_timetable',JSON.stringify({cells:[{courseName:'虚构课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'1-20'}],unarranged:[]}));
    if(expired)localStorage.setItem('better_hrbust_session_expired','true');
-   if(ready)localStorage.setItem('better_hrbust_ai_config',JSON.stringify({enabled:true,consent:true,base_url:'https://ai-fixture.invalid/v1',model:'fake-model',api_key:'NOT-A-REAL-KEY'}));
+   if(ready||missingKey)localStorage.setItem('better_hrbust_ai_config',JSON.stringify({enabled:true,consent:true,base_url:'https://ai-fixture.invalid/v1',model:'fake-model',...(ready?{api_key:'NOT-A-REAL-KEY'}:{})}));
    if(state!==null&&!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(state));
    if(fail){const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw Error('fixture quota');return old.call(this,k,v);};}
-  },{state,ready,fail,expired,key});
+  },{state,ready,hasTimetable,missingKey,fail,expired,key});
   await context.route('**/*',route=>{
    const url=new URL(route.request().url()); if(url.origin!==origin){external.push(url.origin);return route.abort();}
    const file=path.join(dist,['/','/dashboard','/timetable','/settings','/login'].includes(url.pathname)?'/index.html':url.pathname);
@@ -64,13 +64,30 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
   // Existing AI entry is used only when configured and timetable exists. Opening it sends nothing.
   {
    const {context,page,hint}=await fixture({tab:'timetable',ready:true,mode:'dark',state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-86400000-1}});
-   await idle(page);await hint.waitFor();assert.match(await hint.innerText(),/确认后才会调整本机课表/);
+   await idle(page);await hint.waitFor();assert.match(await hint.innerText(),/配置好后可生成调课方案，确认才生效/);
    await snap(page,'desktop-dark-ai');await hint.getByRole('button',{name:'打开 AI'}).click();
    await page.locator('[aria-label="AI 对话"]').waitFor();assert.equal(await hint.count(),0);
    await page.keyboard.press('Escape');await idle(page);assert.equal(await hint.count(),0);
    await context.close();
   }
-  for(const options of [{tab:'timetable',ready:false},{tab:'login'},{state:{enabled:false}},{height:500},{fail:true},{expired:true},{tab:'timetable',ready:true,state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-1000}}]){
+  // Feature discovery is most useful before configuration. Open the real setup
+  // guide with no settings at all, or a configured endpoint/model but missing Key.
+  for (const missingKey of [false,true]) {
+   const {context,page,hint}=await fixture({tab:'timetable',missingKey,mode:'dark'});
+   await idle(page);await hint.waitFor();
+   if(shots)await snap(page,missingKey?'mobile-or-desktop-missing-key-hint':'unconfigured-ai-hint');
+   await hint.getByRole('button',{name:'打开 AI'}).click();
+   await page.getByText('三步启用教务 AI 助手',{exact:true}).waitFor();
+   if(missingKey)await page.getByText(/缺少 API Key/).waitFor();
+   if(shots)await snap(page,missingKey?'missing-key-real-drawer':'unconfigured-real-drawer');
+   await page.getByRole('button',{name:'前往设置',exact:true}).click();await page.waitForURL('**/settings');
+   const apiKey=page.getByLabel('API Key',{exact:true});await apiKey.waitFor();
+   assert.equal(await apiKey.getAttribute('type'),'password');
+   assert.equal(await apiKey.inputValue(),'');
+   assert.equal(await hint.count(),0);
+   await context.close();
+  }
+  for(const options of [{tab:'timetable',hasTimetable:false},{tab:'login'},{state:{enabled:false}},{height:500},{fail:true},{expired:true},{tab:'timetable',ready:true,state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-1000}}]){
    const {context,page,hint}=await fixture(options);await idle(page);assert.equal(await hint.count(),0,JSON.stringify(options));await context.close();
   }
   // Actual dashboard cover editor and layout menu must also suppress these tips.
@@ -96,6 +113,6 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
   // request same-origin fixture CAPTCHA; its requests are rejected by the stub).
   assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
   assert.equal(apiCalls.filter(p=>p.includes('chat/completions')).length,0);
-  console.log('PASS: desktop/mobile, keyboard, actual routes, AI readiness, cache, rate limit, disabled, reload, dialog/auth, failed storage; no external origin or chat request');
+  console.log('PASS: desktop/mobile, keyboard, actual routes, configured/unconfigured/missing-key AI discovery and real setup, cache, rate limit, disabled, reload, dialog/auth, failed storage; no external origin or chat request');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

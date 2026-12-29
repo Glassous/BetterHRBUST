@@ -135,3 +135,41 @@ func TestMascotTipSuppressesRestoredScrollAndExpiredAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestMascotTipUnconfiguredOpensOriginalSettings(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	for _, ready := range []bool{false, true} {
+		name := "unconfigured"
+		if ready {
+			name = "configured"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := New(Options{DisableIO: true, ReduceMotion: true})
+			s.Snapshot = model.NewFromPairs("", map[string]string{model.KeySessionFlag: "true"})
+			s.Config.LLM.APIKey = ""
+			s.Config.LLM.APIKeyEnv = ""
+			s.Config.LLM.Enabled, s.Config.LLM.Consent = ready, ready
+			if ready {
+				s.Config.LLM.APIKey = "demo-key"
+			}
+			s.Navigate("timetable")
+			s.Navigate("settings")
+			s.Navigate("timetable")
+			if s.CurrentMascotTip(now) != MascotTipAI {
+				t.Fatal("hint must be independent of AI setup")
+			}
+			s.AI.PanelOpen = ready // previous hidden overlay state should not intercept this route.
+			s.Settings.ShowAPIKey = true
+			s.OpenMascotTip(MascotTipAI)
+			if !s.AISheetOpen || s.AI.Streaming {
+				t.Fatal("should open real AI without sending")
+			}
+			if !ready && (!s.AI.PanelOpen || s.AI.PanelTab != 1 || s.Settings.ShowAPIKey) {
+				t.Fatal("missing key should open original masked AI settings")
+			}
+			if ready && s.AI.PanelOpen {
+				t.Fatal("ready user should return to real conversation")
+			}
+		})
+	}
+}

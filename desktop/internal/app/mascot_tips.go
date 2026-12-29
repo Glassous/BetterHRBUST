@@ -144,6 +144,15 @@ func (s *State) OpenMascotTip(id MascotTip) {
 	switch id {
 	case MascotTipAI:
 		s.AISheetOpen = true
+		if !s.CanUseAI() {
+			// Feature discovery also serves first-time users: open the same
+			// settings panel they can reach from the AI welcome page.
+			s.Settings.ShowAPIKey = false
+			s.OpenAIPanel(true)
+		} else {
+			// A previously closed drawer may still have its panel expanded.
+			s.AI.PanelOpen = false
+		}
 	case MascotTipTheme:
 		s.Navigate("settings")
 	}

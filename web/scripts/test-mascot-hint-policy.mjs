@@ -12,7 +12,7 @@ test('invalid storage safely normalizes; discovery only on real relevant pages',
  assert.equal(chooseMascotHint(p,dashboard,now).id,'appearance-v1');
  assert.equal(chooseMascotHint(p,{...dashboard,blocked:true},now),null);
  for(const tab of ['login','settings','evaluation','exam'])assert.equal(chooseMascotHint(p,{tab},now),null);
- assert.equal(chooseMascotHint(p,{...timetable,aiReady:false},now),null);
+ assert.equal(chooseMascotHint(p,{...timetable,aiReady:false},now).id,'ai-local-move-v1','功能发现不依赖已完成的 API 配置');
  assert.equal(chooseMascotHint(p,{...timetable,hasTimetable:false},now),null);
  assert.equal(chooseMascotHint(p,timetable,now).id,'ai-local-move-v1');
 });

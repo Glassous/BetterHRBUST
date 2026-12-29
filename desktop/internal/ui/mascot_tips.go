@@ -22,9 +22,13 @@ func buildMascotTip(c *ui.Context, s *app.State, route string) {
 	if tip == app.NoMascotTip {
 		return
 	}
-	text, action, label := "设置里可以换界面配色。", "去设置", "从理工娘提示打开配色设置"
+	text, action, label := "你知道吗？设置里可以换配色哦！", "去设置", "从理工娘提示打开配色设置"
 	if tip == app.MascotTipAI {
-		text, action, label = "把调课通知交给我，你确认后才改课表。", "打开 AI", "从理工娘提示打开 AI 助手"
+		if s.CanUseAI() {
+			text, action, label = "有调课需求？把通知交给我，你确认后我再改课表。", "打开 AI", "从理工娘提示打开 AI 助手"
+		} else {
+			text, action, label = "有调课需求？先配置 AI，我就能帮你整理通知。", "配置 AI", "从理工娘提示打开 AI 设置"
+		}
 	}
 	cs := md3e.CurrentTheme(c).Colors
 	ui.Row(c.Key("mascot-inline-tip")).FillWidth().MaxWidth(524).MinWidth(0).Gap(10).Padding(12, 16, 12, 16).Radius(theme.RadiusCard, theme.RadiusCard, theme.RadiusCard, 6).Background(cs.SurfaceContainer).Children(func() {
