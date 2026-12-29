@@ -148,7 +148,7 @@ func buildSettingsCLIDialog(c *ui.Context, s *app.State) {
 						ui.Column(c.Key(fmt.Sprintf("settings-cli-status-%d", i))).
 							FillWidth().
 							Background(colors.SurfaceContainerLow).
-							Radius(theme.RadiusLarge).
+							Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 							Padding(10).
 							Gap(5).
 							Children(func() {
@@ -193,7 +193,7 @@ func buildSettingsCLIDialog(c *ui.Context, s *app.State) {
 					ui.Row(c.Key(fmt.Sprintf("settings-cli-cmd-%d", i))).
 						FillWidth().
 						Background(colors.SurfaceContainerLow).
-						Radius(theme.RadiusMedium).
+						Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 						Padding(7, 10, 7, 10).
 						Gap(8).
 						AlignItems(ui.Center).
@@ -351,7 +351,7 @@ func buildSettingsServices(c *ui.Context, s *app.State) {
 						FillWidth().
 						Background(colors.PrimaryContainer.Alpha(0.45)).
 						Border(1, colors.Primary.Alpha(0.32)).
-						Radius(theme.RadiusLarge).
+						Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 						Padding(14).
 						Gap(8).
 						Children(func() {
@@ -520,7 +520,7 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(colors.SurfaceContainerLow).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(10, 12, 10, 12).
 					Gap(8).
 					Children(func() {

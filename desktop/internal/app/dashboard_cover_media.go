@@ -192,7 +192,7 @@ func (s *State) coverPlaybackEffective() string {
 func (s *State) EnsureDashboardCoverPlayer() {
 	d := &s.Dashboard
 	kind := NormalizeDashboardCoverKind(d.Layout.CoverKind)
-	if !DashboardCoverIsDynamic(kind) {
+	if !s.UsingCover() || !DashboardCoverIsDynamic(kind) {
 		s.closeDashboardCoverPlayer()
 		return
 	}
@@ -461,6 +461,7 @@ func (s *State) CommitDashboardCoverEditor() {
 	d.Layout.CoverOffsetX = clampFloat64(d.CoverDraftOffsetX, -1, 1)
 	d.Layout.CoverOffsetY = clampFloat64(d.CoverDraftOffsetY, -1, 1)
 	d.Layout.HeaderExtraHeight = DashboardHeaderExtraClamp(float32(d.CoverDraftExtra))
+	d.Layout.Appearance.Landscape = "custom"
 	d.Layout.CoverMonet = d.CoverDraftMonet
 	d.Layout.CoverPlayback = NormalizeDashboardCoverPlayback(d.CoverDraftPlayback)
 	d.CoverEditorOpen = false
@@ -596,6 +597,7 @@ func (s *State) RestoreDefaultDashboardCover() {
 	}
 	d.MenuOpen = false
 	d.Layout.CoverFile = ""
+	d.Layout.Appearance.Landscape = "auto"
 	d.Layout.CoverKind = DashboardCoverKindStatic
 	d.Layout.CoverPlayback = DashboardCoverPlaybackLoop
 	d.Layout.CoverZoom = 1

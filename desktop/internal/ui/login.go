@@ -187,7 +187,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 						}
 
 						if s.Login.ShowAdvanced {
-							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(12).Children(func() {
+							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(12).Children(func() {
 								theme.TextInput(c, "login-base-url", &s.Login.CustomBaseURL, theme.TextInputOptions{
 									Label:          "教务在线地址（支持内网 / 反向代理）",
 									Placeholder:    campus.OfficialBaseURL,
@@ -216,7 +216,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 						}
 
 						if s.Login.Error != "" {
-							ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.RadiusMedium).Padding(10, 12, 10, 12).Children(func() {
+							ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Padding(10, 12, 10, 12).Children(func() {
 								md3e.TextWith(c, s.Login.Error, md3e.TextOptions{
 									Role:  tokens.BodySmall,
 									Color: cs.OnErrorContainer,

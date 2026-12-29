@@ -245,21 +245,23 @@ func DashboardAutoScrollSpeed(pointerY, viewportBottom, bottomInset float32) flo
 
 // DashboardLayout 是持久化的概览页自定义布局。
 type DashboardLayout struct {
-	Order             []string `json:"order,omitempty"`
-	Hidden            []string `json:"hidden,omitempty"`
-	HeaderExtraHeight float32  `json:"header_extra_height,omitempty"`
-	CoverFile         string   `json:"cover_file,omitempty"`
-	CoverZoom         float64  `json:"cover_zoom,omitempty"`
-	CoverOffsetX      float64  `json:"cover_offset_x,omitempty"`
-	CoverOffsetY      float64  `json:"cover_offset_y,omitempty"`
-	CoverMonet        bool     `json:"cover_monet,omitempty"`
-	CoverKind         string   `json:"cover_kind,omitempty"`
-	CoverPlayback     string   `json:"cover_playback,omitempty"`
+	Appearance        Appearance `json:"appearance"`
+	Order             []string   `json:"order,omitempty"`
+	Hidden            []string   `json:"hidden,omitempty"`
+	HeaderExtraHeight float32    `json:"header_extra_height,omitempty"`
+	CoverFile         string     `json:"cover_file,omitempty"`
+	CoverZoom         float64    `json:"cover_zoom,omitempty"`
+	CoverOffsetX      float64    `json:"cover_offset_x,omitempty"`
+	CoverOffsetY      float64    `json:"cover_offset_y,omitempty"`
+	CoverMonet        bool       `json:"cover_monet,omitempty"`
+	CoverKind         string     `json:"cover_kind,omitempty"`
+	CoverPlayback     string     `json:"cover_playback,omitempty"`
 }
 
 // DashboardState 保存概览页自定义模式、封面编辑与拖拽交互状态。
 type DashboardState struct {
-	Layout DashboardLayout
+	LandscapeOpen bool
+	Layout        DashboardLayout
 
 	// MenuOpen 表示概览页右上角三点液态玻璃菜单是否展开。
 	MenuOpen bool
@@ -325,6 +327,7 @@ type DashboardState struct {
 
 func defaultDashboardLayout() DashboardLayout {
 	return DashboardLayout{
+		Appearance:        Appearance{Font: 1, Radius: 1},
 		Order:             DashboardCardOrder(),
 		HeaderExtraHeight: 0,
 		CoverZoom:         1,
@@ -339,6 +342,7 @@ func normalizeDashboardLayout(in DashboardLayout) DashboardLayout {
 	out.Hidden = NormalizeDashboardHidden(in.Hidden)
 	out.HeaderExtraHeight = DashboardHeaderExtraClamp(in.HeaderExtraHeight)
 	out.CoverFile = strings.TrimSpace(in.CoverFile)
+	out.Appearance = in.Appearance.normalized(out.CoverFile != "")
 	if out.CoverZoom < 1 || math.IsNaN(out.CoverZoom) || math.IsInf(out.CoverZoom, 0) {
 		out.CoverZoom = 1
 	}

@@ -414,17 +414,27 @@ type ThemeConfig struct {
 }
 
 // Shapes 返回与 Android Shapes.kt 8 档完全对齐的 MD3E 圆角刻度。
-func Shapes() md3e.ShapeScale {
+func Shapes() md3e.ShapeScale { return ScaledShapes(1) }
+
+// ScaledRadius leaves circular controls and full pills unchanged.
+func ScaledRadius(c *ui.Context, radius float32) float32 {
+	if radius >= RadiusPill {
+		return radius
+	}
+	return radius * md3e.CurrentTheme(c).Shapes.Large / RadiusLarge
+}
+
+func ScaledShapes(scale float32) md3e.ShapeScale {
 	return md3e.ShapeScale{
 		None:                0,
-		ExtraSmall:          RadiusExtraSmall,
-		Small:               RadiusSmall,
-		Medium:              RadiusMedium,
-		Large:               RadiusLarge,
-		LargeIncreased:      RadiusLargeIncreased,
-		ExtraLarge:          RadiusExtraLarge,
-		ExtraLargeIncreased: RadiusExtraLargeIncreased,
-		ExtraExtraLarge:     RadiusExtraExtraLarge,
+		ExtraSmall:          RadiusExtraSmall * scale,
+		Small:               RadiusSmall * scale,
+		Medium:              RadiusMedium * scale,
+		Large:               RadiusLarge * scale,
+		LargeIncreased:      RadiusLargeIncreased * scale,
+		ExtraLarge:          RadiusExtraLarge * scale,
+		ExtraLargeIncreased: RadiusExtraLargeIncreased * scale,
+		ExtraExtraLarge:     RadiusExtraExtraLarge * scale,
 		Full:                RadiusPill,
 	}
 }

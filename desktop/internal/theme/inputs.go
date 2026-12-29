@@ -85,7 +85,7 @@ func buildTextInput(c *ui.Context, key string, value *string, opts TextInputOpti
 			Height(height).
 			Background(background).
 			Border(1, borderColor).
-			Radius(textInputRadius).
+			Radius(ScaledRadius(c, textInputRadius)).
 			Clip().
 			Gap(8)
 		if multiline {

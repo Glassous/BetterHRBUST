@@ -126,7 +126,7 @@ func buildNekoHubTitleBarLeading(c *ui.Context, s *app.State) ui.Element {
 		ui.Row(c).
 			Height(28).
 			Padding(0, 10, 0, 10).
-			Radius(theme.RadiusLarge).
+			Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Background(cs.SecondaryContainer.Alpha(0.75)).
 			AlignItems(ui.Center).
 			Gap(6).
@@ -430,6 +430,9 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			case r.Match(app.RouteNekoHub):
 				r.Title("NekoHub")
 				buildNekoHubView(c, s)
+			case r.Match(app.RouteAppearance):
+				r.Title("界面设置")
+				buildAppearanceView(c, s)
 			case r.Match(app.RouteSettings):
 				r.Title("设置")
 				buildSettingsView(c, s)
@@ -518,7 +521,7 @@ func buildGlobalUpdateDialog(c *ui.Context, s *app.State) {
 					ui.Column(c).
 						FillWidth().
 						Background(cs.SurfaceContainerLow).
-						Radius(theme.RadiusLarge).
+						Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 						Padding(14).
 						Children(func() {
 							md3e.TextWith(c, release.Notes, md3e.TextOptions{

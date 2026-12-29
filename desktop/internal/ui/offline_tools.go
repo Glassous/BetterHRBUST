@@ -177,7 +177,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 				Wrap().
 				Gap(10).
 				Background(colors.PrimaryContainer).
-				Radius(theme.RadiusLarge).
+				Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 				Padding(10, 16, 10, 16).
 				Children(func() {
 					md3e.BodyText(c, fmt.Sprintf("根据学籍推测你是 %s（%s）", p.GuessedClass, nonEmptyText(p.GuessedCampus, campusEntry.Name)), md3e.TextOptions{
@@ -546,7 +546,7 @@ func buildProcessHeroCard(
 							Width(86).
 							Gap(3).
 							Padding(8, 8, 8, 8).
-							Radius(theme.RadiusMedium).
+							Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 							Background(sc.Container).
 							Border(borderW, borderCol).
 							Children(func() {
@@ -583,7 +583,7 @@ func buildProcessHeroCard(
 						ui.Row(c.Key(fmt.Sprintf("proc-seg-%d", i))).
 							Background(sc.Container).
 							Border(1, sc.Border).
-							Radius(theme.RadiusBentoTag).
+							Radius(theme.ScaledRadius(c, theme.RadiusBentoTag)).
 							Padding(5, 10, 5, 10).
 							Gap(6).
 							AlignItems(ui.Center).
@@ -613,7 +613,7 @@ func buildProcessHeroCard(
 func processMetricTile(c *ui.Context, cs tokens.ColorScheme, label, value, hint string) {
 	ui.Column(c).
 		Background(cs.SurfaceContainerLow).
-		Radius(theme.RadiusLarge).
+		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 		Padding(12).
 		Gap(3).
 		Children(func() {
@@ -700,7 +700,7 @@ func buildProcessClassesCard(
 					ui.Column(c.Key("process-same-group")).
 						FillWidth().
 						Background(colors.SurfaceContainerLow).
-						Radius(theme.RadiusLarge).
+						Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 						Padding(12).
 						Gap(8).
 						Children(func() {
@@ -740,7 +740,7 @@ func buildProcessClassesCard(
 						ui.Column(c.Key(fmt.Sprintf("proc-grp-%d", gi))).
 							FillWidth().
 							Background(colors.SurfaceContainerLow).
-							Radius(theme.RadiusLarge).
+							Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 							Padding(12).
 							Gap(8).
 							Children(func() {
@@ -821,7 +821,7 @@ func buildProcessLegendCard(c *ui.Context, s *app.State, th *md3e.Theme) {
 							ui.Row(c.Key(fmt.Sprintf("proc-sym-%d-%d", gi, si))).
 								Background(sc.Container).
 								Border(1, sc.Border).
-								Radius(theme.RadiusBentoTag).
+								Radius(theme.ScaledRadius(c, theme.RadiusBentoTag)).
 								Padding(4, 9, 4, 9).
 								Gap(5).
 								AlignItems(ui.Center).

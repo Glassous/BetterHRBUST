@@ -427,8 +427,8 @@ func TestAISideSheetDrawerAndReduceMotionConvergence(t *testing.T) {
 	if s.SidebarExpanded {
 		t.Fatalf("expected sidebar to auto-collapse when AI drawer opens")
 	}
-	if !tt.HasText("AI 学业助手") || !tt.HasText("数据出网与配置提示") {
-		t.Fatalf("expected AI drawer header and privacy guard")
+	if !tt.HasText("BetterHRBUST") || !tt.HasText("配置 DeepSeek API Key") || !tt.HasText("学业进度") {
+		t.Fatalf("expected Android-style AI header, setup banner, and waterfall suggestions, got: %v", tt.Texts())
 	}
 
 	// 模拟流式回复（docview.MarkdownStream）+ 推理过程折叠 + 只读工具状态

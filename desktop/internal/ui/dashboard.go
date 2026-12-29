@@ -44,7 +44,9 @@ func dashboardCardAction(interactive bool, fn func()) func() {
 func buildDashboardView(c *ui.Context, s *app.State) {
 	s.EnsureDashboardCoverLoaded()
 	if c.Shortcut(0, ui.KeyEscape) {
-		if s.Dashboard.CoverEditorOpen {
+		if s.Dashboard.LandscapeOpen {
+			s.Dashboard.LandscapeOpen = false
+		} else if s.Dashboard.CoverEditorOpen {
 			s.CommitDashboardCoverEditor()
 		} else if s.Dashboard.MenuOpen {
 			s.CloseDashboardMenu()
@@ -201,6 +203,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 		default:
 			buildDashboardNormalActions(c, s, th)
 		}
+		landscapeDialog(c, s)
 		if s.Dashboard.LibraryDragKey != "" {
 			buildDashboardLibraryDragGhost(c, s, th)
 		}
@@ -638,7 +641,7 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 func auditSubTile(c *ui.Context, cs tokens.ColorScheme, label, value string, valueColor ui.Color) {
 	ui.Column(c).
 		Background(cs.SurfaceContainerLow).
-		Radius(theme.RadiusLarge).
+		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 		Padding(10, 10, 10, 10).
 		Gap(4).
 		Children(func() {

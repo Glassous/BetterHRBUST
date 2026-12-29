@@ -212,7 +212,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 									ui.Row(c.Key(fmt.Sprintf("plan-course-%d-%d", i, j))).
 										FillWidth().
 										Background(cs.SurfaceContainerLow).
-										Radius(theme.RadiusLarge).
+										Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 										Padding(8, 10, 8, 10).
 										Gap(8).
 										AlignItems(ui.Center).

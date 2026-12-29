@@ -497,7 +497,7 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 		FillWidth().
 		MinWidth(0).
 		Background(cs.SurfaceContainerLow).
-		Radius(theme.RadiusLarge).
+		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 		Padding(10, 14, 10, 14).
 		Gap(12).
 		AlignItems(ui.Center).

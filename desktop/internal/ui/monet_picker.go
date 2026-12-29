@@ -439,7 +439,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		// 实时色板与协调语义色预览
 		okPal := theme.SuccessColorsFor(th)
 		warnPal := theme.WarningColorsFor(th)
-		ui.Row(c).FillWidth().Background(cs.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(10, 12, 10, 12).Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
+		ui.Row(c).FillWidth().Background(cs.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(10, 12, 10, 12).Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			md3e.LabelText(c, "色系与语义色协调预览", md3e.TextOptions{
 				Role:  tokens.LabelSmall,
 				Color: cs.OnSurfaceVariant,
