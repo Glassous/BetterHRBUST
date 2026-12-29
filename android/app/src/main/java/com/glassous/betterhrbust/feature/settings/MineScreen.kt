@@ -222,7 +222,7 @@ internal fun MineScreen(
     val aiSettingsRow = remember { BringIntoViewRequester() }
     val widgetRow = remember { BringIntoViewRequester() }
     val exactAlarmRow = remember { BringIntoViewRequester() }
-    val clearCacheRow = remember { BringIntoViewRequester() }
+    val privacyNoteRow = remember { BringIntoViewRequester() }
     val widgetManager = remember(context) { AppWidgetManager.getInstance(context) }
     val widgetProvider = remember(context) { ComponentName(context, TimetableWidgetProvider::class.java) }
     val alarmManager = remember(context) { context.getSystemService(AlarmManager::class.java) }
@@ -314,7 +314,7 @@ internal fun MineScreen(
         val targetRow = when (guidePage) {
             GuidePage.WIDGET -> widgetRow
             GuidePage.WIDGET_UPDATE -> exactAlarmRow
-            GuidePage.PRIVACY -> clearCacheRow
+            GuidePage.PRIVACY -> privacyNoteRow
             GuidePage.EVALUATION -> evaluationRow
             GuidePage.AI -> aiSettingsRow
             else -> null
@@ -1111,21 +1111,17 @@ internal fun MineScreen(
                                         }
                                     }
                                 )
-                                val hasCustomCover = remember(prefs?.coverFile) {
-                                    val file = prefs?.coverFile
-                                    !file.isNullOrBlank() && java.io.File(context.filesDir, file).isFile
-                                }
-                                if (hasCustomCover) {
-                                    MineActionRow(
-                                        icon = Icons.Outlined.Palette,
-                                        title = "桌面小部件样式",
-                                        subtitle = "调整桌面小部件样式",
-                                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        sharedOrigin = AppSharedOrigin.MINE_WIDGET_STYLE,
-                                        onClick = onWidgetStyle
-                                    )
-                                }
+                                // Default previews and per-widget settings do not require a cover.
+                                // The destination explains prerequisites for cover-dependent options.
+                                MineActionRow(
+                                    icon = Icons.Outlined.Palette,
+                                    title = "桌面小部件样式",
+                                    subtitle = "预览并调整课表小部件样式",
+                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    sharedOrigin = AppSharedOrigin.MINE_WIDGET_STYLE,
+                                    onClick = onWidgetStyle
+                                )
                                 MineActionRow(
                                     icon = Icons.Default.Alarm,
                                     title = "课表组件准点更新",
@@ -1161,8 +1157,32 @@ internal fun MineScreen(
                 // 5. 账号与数据
                 item(key = MineSection.ACCOUNT.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.guideHighlight(GuidePage.PRIVACY, pointer = false)) {
-                            MineSectionLabel("账号与数据")
+                        MineSectionLabel("账号与数据")
+                        // The privacy step is informational. Keep the spotlight on an
+                        // always available read-only card, rather than a destructive action.
+                        TonalSurfaceCard(
+                            modifier = Modifier.bringIntoViewRequester(privacyNoteRow)
+                                .guideHighlight(GuidePage.PRIVACY, pointer = false),
+                            shape = AppShapes.Card,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Text(
+                                text = "本机数据与隐私",
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "课表、成绩、考试等缓存保存在本机。",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "使用 AI 时，相关输入会发送到所选服务；主动向 NekoHub 上传会发送你选择的资料。",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
@@ -1173,9 +1193,7 @@ internal fun MineScreen(
                                 MineActionRow(
                                     icon = Icons.Default.DeleteOutline,
                                     title = "清理离线缓存",
-                                    subtitle = "课表、成绩和考试等教务缓存保存在本机",
-                                    modifier = Modifier.bringIntoViewRequester(clearCacheRow)
-                                        .guideHighlight(GuidePage.PRIVACY, pointer = false),
+                                    subtitle = "删除本机教务缓存；清理后需联网重新同步",
                                     onClick = { showClearCacheDialog = true }
                                 )
                                 MineActionRow(
