@@ -244,14 +244,12 @@ internal class NoticeImportViewModel : ViewModel() {
 /** 仅在点击「识别」时一次性裁剪并压缩为 JPEG Base64，随后立即回收临时裁剪图，避免拖动期间重复分配内存。 */
 private fun encodeCroppedNoticeJpeg(source: Bitmap, range: ClosedFloatingPointRange<Float>): String {
     require(!source.isRecycled && source.width > 0 && source.height > 0) { "截图无效，请重新选图" }
-    val firstY = (range.start * source.height).roundToInt().coerceIn(0, source.height - 1)
-    val lastY = (range.endInclusive * source.height).roundToInt().coerceIn(firstY + 1, source.height)
-    val cropHeight = (lastY - firstY).coerceAtLeast(1)
+    val bounds = noticeCropPixelBounds(range, source.height)
 
     var cropped: Bitmap? = null
     var scaled: Bitmap? = null
     try {
-        val cut = Bitmap.createBitmap(source, 0, firstY, source.width, cropHeight)
+        val cut = Bitmap.createBitmap(source, 0, bounds.firstY, source.width, bounds.height)
         cropped = cut
         val maxDim = 1600
         val longest = maxOf(cut.width, cut.height)
@@ -1109,8 +1107,13 @@ private fun NoticeImageCropPreview(
 ) {
     val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
     val aspect = (bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).coerceIn(0.45f, 2.2f)
-    val startPercent = (cropRange.start * 100).roundToInt()
-    val endPercent = (cropRange.endInclusive * 100).roundToInt()
+    val bounds = noticeCropPixelBounds(cropRange, bitmap.height)
+    val startFraction = bounds.firstY.toFloat() / bitmap.height
+    val endFraction = bounds.endYExclusive.toFloat() / bitmap.height
+    val startPercent = (startFraction * 100).roundToInt()
+    val endPercent = (endFraction * 100).roundToInt()
+    val selectedPercent = (bounds.height.toFloat() / bitmap.height * 100).roundToInt()
+    val atMinimum = noticeCropAtMinimum(cropRange)
     val frameColor = MaterialTheme.colorScheme.primary
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1134,8 +1137,8 @@ private fun NoticeImageCropPreview(
                     modifier = Modifier.fillMaxSize()
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val topY = size.height * cropRange.start.coerceIn(0f, 1f)
-                    val bottomY = size.height * cropRange.endInclusive.coerceIn(0f, 1f)
+                    val topY = size.height * startFraction
+                    val bottomY = size.height * endFraction
                     val scrim = Color.Black.copy(alpha = 0.56f)
                     if (topY > 0f) {
                         drawRect(
@@ -1164,35 +1167,30 @@ private fun NoticeImageCropPreview(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "拖动滑块框选通知区域（仅高亮部分会发送）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "$startPercent% – $endPercent%",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        Text(
+            text = "拖动左右滑块选择截图的上下边界，仅高亮区域会发送",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         RangeSlider(
             value = cropRange,
             onValueChange = { next ->
-                if (next.endInclusive - next.start >= 0.06f) {
-                    onCropChange(next)
-                }
+                val constrained = constrainNoticeCrop(cropRange, next)
+                if (constrained != cropRange) onCropChange(constrained)
             },
-            enabled = enabled
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = "上边界 ${startPercent}% · 下边界 ${endPercent}%",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = if (atMinimum) "已选约 ${selectedPercent}%（已到最小范围）" else "已选约 ${selectedPercent}% 的截图高度",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
