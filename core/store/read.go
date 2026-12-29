@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/model"
@@ -34,60 +34,132 @@ const readRetryDelay = 50 * time.Millisecond
 //   - 超过 MaxStorageBytes → 记 LoadError；
 //   - JSON 损坏 → 记 LoadError，**绝不重命名、删除或重建文件**。
 func ReadSnapshot(dir string) *model.Snapshot {
-	path := filepath.Join(dir, "storage.json")
-	info, statErr := os.Stat(path)
-	exists := statErr == nil && !info.IsDir()
-	var size int64
-	if exists {
-		size = info.Size()
-	}
-	if exists && size > MaxStorageBytes {
-		return model.New(dir, path, true, fmt.Sprintf(
-			"本地数据文件过大（%s，超过 %s 上限）：请确认该文件确实是 BetterHRBUST 的缓存，或到图形界面刷新一次",
-			humanSize(size), humanSize(MaxStorageBytes),
-		), size, nil)
-	}
-
-	bytesRead, err := readWithRetry(path)
+	path := filepath.Join(dir, StorageFileName)
+	read, err := readWithRetry(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			// 未登录：目录和文件都还没建立。这是正常状态。
 			return model.New(dir, path, false, "", 0, nil)
 		}
-		return model.New(dir, path, exists, fmt.Sprintf(
-			"无法读取本地数据文件（%v）。请确认文件权限，或在 BetterHRBUST 图形界面刷新一次",
-			err,
-		), size, nil)
+		if errors.Is(err, errStorageTooLarge) {
+			return model.New(dir, path, true, fmt.Sprintf(
+				"本地数据文件过大（%s，超过 %s 上限）：请确认该文件确实是 BetterHRBUST 的缓存，或到图形界面刷新一次",
+				humanSize(read.size), humanSize(MaxStorageBytes),
+			), read.size, nil)
+		}
+		return model.New(dir, path, read.exists, fmt.Sprintf(
+			"无法读取本地数据文件（%v）。请确认文件权限，或在 BetterHRBUST 图形界面刷新一次", err,
+		), read.size, nil)
 	}
 
-	text := string(bytesRead)
-	text = strings.TrimPrefix(text, "\ufeff")
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return model.New(dir, path, true, "", size, nil)
-	}
-
-	raw := map[string]string{}
-	if err := json.Unmarshal([]byte(text), &raw); err != nil {
+	raw, err := decodeRawStorage(read.content)
+	if err != nil {
 		return model.New(dir, path, true, fmt.Sprintf(
 			"无法解析本地数据文件（%v）。请在 BetterHRBUST 图形界面刷新一次以重建缓存", err,
-		), size, nil)
+		), read.size, nil)
 	}
-	return model.New(dir, path, true, "", size, raw)
+	return model.New(dir, path, true, "", read.size, raw)
+}
+
+var (
+	errStorageTooLarge   = errors.New("本地缓存文件过大")
+	errStorageNotRegular = errors.New("本地缓存不是普通文件")
+)
+
+type storageRead struct {
+	content []byte
+	size    int64
+	exists  bool
+}
+
+// readStorageOnce checks the path before opening it, then checks the opened
+// file again. A concurrent rename or file growth must not bypass the cap.
+func readStorageOnce(path string) (storageRead, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return storageRead{}, err
+	}
+	result := storageRead{size: info.Size(), exists: !info.IsDir()}
+	if !info.Mode().IsRegular() {
+		return result, errStorageNotRegular
+	}
+	if result.size > MaxStorageBytes {
+		return result, errStorageTooLarge
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return result, err
+	}
+	defer file.Close()
+	info, err = file.Stat()
+	if err != nil {
+		return result, err
+	}
+	result.size = info.Size()
+	if !info.Mode().IsRegular() {
+		return result, errStorageNotRegular
+	}
+	if result.size > MaxStorageBytes {
+		return result, errStorageTooLarge
+	}
+	content, size, err := readStorageContents(file, result.size)
+	result.size = size
+	if err != nil {
+		return result, err
+	}
+	result.content = content
+	return result, nil
+}
+
+// readStorageContents bounds the actual bytes read, regardless of the size hint.
+func readStorageContents(reader io.Reader, sizeHint int64) ([]byte, int64, error) {
+	if sizeHint > MaxStorageBytes {
+		return nil, sizeHint, errStorageTooLarge
+	}
+	// Preallocate for a stable ordinary cache without the repeated reallocations
+	// of io.ReadAll, but never trust the size to cap the actual read.
+	buf := bytes.NewBuffer(make([]byte, 0, int(max(0, sizeHint))+bytes.MinRead))
+	size, err := io.Copy(buf, io.LimitReader(reader, MaxStorageBytes+1))
+	if err != nil {
+		return nil, size, err
+	}
+	if size > MaxStorageBytes {
+		return nil, size, errStorageTooLarge
+	}
+	return buf.Bytes(), size, nil
+}
+
+// decodeRawStorage shares the exact BOM, empty-file and JSON semantics
+// between snapshot readers and writers without converting the full file twice.
+func decodeRawStorage(content []byte) (map[string]string, error) {
+	text := bytes.TrimSpace(bytes.TrimPrefix(content, []byte("\ufeff")))
+	raw := map[string]string{}
+	if len(text) > 0 {
+		if err := json.Unmarshal(text, &raw); err != nil {
+			return nil, err
+		}
+	}
+	if raw == nil {
+		raw = map[string]string{}
+	}
+	return raw, nil
 }
 
 // readWithRetry 读文件，遇到共享冲突之类的临时错误重试多次。
-func readWithRetry(path string) ([]byte, error) {
-	var content []byte
+func readWithRetry(path string) (storageRead, error) {
+	var result storageRead
 	var err error
 	for attempt := 0; attempt < 5; attempt++ {
-		content, err = os.ReadFile(path)
-		if err == nil || errors.Is(err, fs.ErrNotExist) {
-			return content, err
+		result, err = readStorageOnce(path)
+		if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, errStorageTooLarge) || errors.Is(err, errStorageNotRegular) {
+			return result, err
 		}
-		time.Sleep(readRetryDelay)
+		if attempt < 4 {
+			time.Sleep(readRetryDelay)
+		}
 	}
-	return content, err
+	return result, err
 }
 
 // SidecarFiles 返回可能存在的残留文件（诊断用，只报告不处理）。
