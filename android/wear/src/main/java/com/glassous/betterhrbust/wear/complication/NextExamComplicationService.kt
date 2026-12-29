@@ -32,7 +32,9 @@ class NextExamComplicationService : SuspendingComplicationDataSourceService() {
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        val snapshot = WatchSnapshotStore.load(applicationContext)
+        val snapshot = WatchScheduleEvaluator.snapshotForDisplay(
+            WatchSnapshotStore.load(applicationContext), System.currentTimeMillis()
+        )
         val exam = snapshot?.upcomingExams?.firstOrNull { (it.countdownDays ?: 0) >= 0 }
         val tapIntent = PendingIntent.getActivity(
             applicationContext,

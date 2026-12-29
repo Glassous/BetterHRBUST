@@ -80,7 +80,7 @@ class NextClassComplicationService : SuspendingComplicationDataSourceService() {
                     "${WatchScheduleEvaluator.startTimeText(status.course)} · ${status.course.location}"
             is NextClassStatus.FinishedToday ->
                 "今日已下课" to
-                    (status.tomorrowFirst?.let { "明 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" } ?: "明天无课")
+                    (status.tomorrowFirst?.let { "明 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" } ?: if (status.tomorrowUnknown) "明天待同步" else "明天无课")
             is NextClassStatus.Holiday -> status.label to "祝你假期愉快"
             is NextClassStatus.Empty -> "暂无课表" to status.message
         }

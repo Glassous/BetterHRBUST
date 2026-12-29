@@ -33,8 +33,9 @@ class NextClassTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         scope.future {
-            val snapshot = WatchSnapshotStore.load(applicationContext)
-            val status = WatchScheduleEvaluator.evaluateNextClass(snapshot, System.currentTimeMillis())
+            val nowMs = System.currentTimeMillis()
+            val snapshot = WatchScheduleEvaluator.snapshotForDisplay(WatchSnapshotStore.load(applicationContext), nowMs)
+            val status = WatchScheduleEvaluator.evaluateNextClass(snapshot, nowMs)
             val layout = buildLayout(applicationContext, requestParams.deviceConfiguration, status, snapshot?.teachingWeek)
             TileBuilders.Tile.Builder()
                 .setResourcesVersion(RESOURCES_VERSION)
@@ -86,7 +87,7 @@ class NextClassTileService : TileService() {
             is NextClassStatus.Upcoming -> status.course.name to
                 "${WatchScheduleEvaluator.startTimeText(status.course)} (${WatchScheduleEvaluator.formatMinutesCompact(status.minutesUntilStart)}后)\n${status.course.location}"
             is NextClassStatus.FinishedToday -> "今日已下课" to
-                (status.tomorrowFirst?.let { "明天 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" } ?: "明天无课")
+                (status.tomorrowFirst?.let { "明天 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" } ?: if (status.tomorrowUnknown) "明天待同步" else "明天无课")
             is NextClassStatus.Holiday -> status.label to "祝你假期愉快"
             is NextClassStatus.Empty -> "暂无课表" to status.message
         }

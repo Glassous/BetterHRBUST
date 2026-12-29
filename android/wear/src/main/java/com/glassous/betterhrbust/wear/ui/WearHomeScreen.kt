@@ -56,7 +56,8 @@ fun WearHomeScreen(
     onRequestSync: () -> Unit
 ) {
     val listState = rememberScalingLazyListState()
-    val nextStatus = WatchScheduleEvaluator.evaluateNextClass(snapshot, nowEpochMs)
+    val displaySnapshot = WatchScheduleEvaluator.snapshotForDisplay(snapshot, nowEpochMs)
+    val nextStatus = WatchScheduleEvaluator.evaluateNextClass(displaySnapshot, nowEpochMs)
 
     AppScaffold(
         timeText = { TimeText() }
@@ -76,24 +77,24 @@ fun WearHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "header") {
-                    HeaderStatusRow(snapshot = snapshot)
+                    HeaderStatusRow(snapshot = displaySnapshot)
                 }
 
                 item(key = "next_card") {
                     NextClassHeroCard(status = nextStatus)
                 }
 
-                if (snapshot != null && snapshot.today.isNotEmpty()) {
+                if (displaySnapshot != null && displaySnapshot.today.isNotEmpty()) {
                     item(key = "today_header") {
                         ListHeader {
                             Text(
-                                text = "今日课程（${snapshot.today.count { !it.cancelled }}）",
+                                text = "今日课程（${displaySnapshot.today.count { !it.cancelled }}）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     items(
-                        items = snapshot.today,
+                        items = displaySnapshot.today,
                         key = { "today_${it.timeRange}_${it.name}_${it.location}" }
                     ) { course ->
                         CourseRowCard(
@@ -104,17 +105,17 @@ fun WearHomeScreen(
                     }
                 }
 
-                if (snapshot != null && snapshot.tomorrow.isNotEmpty()) {
+                if (displaySnapshot != null && displaySnapshot.tomorrow.isNotEmpty()) {
                     item(key = "tomorrow_header") {
                         ListHeader {
                             Text(
-                                text = "明日预告（${snapshot.tomorrow.count { !it.cancelled }}）",
+                                text = "明日预告（${displaySnapshot.tomorrow.count { !it.cancelled }}）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     items(
-                        items = snapshot.tomorrow.take(4),
+                        items = displaySnapshot.tomorrow.take(4),
                         key = { "tmr_${it.timeRange}_${it.name}_${it.location}" }
                     ) { course ->
                         CourseRowCard(
@@ -125,17 +126,17 @@ fun WearHomeScreen(
                     }
                 }
 
-                if (snapshot != null && snapshot.upcomingExams.isNotEmpty()) {
+                if (displaySnapshot != null && displaySnapshot.upcomingExams.isNotEmpty()) {
                     item(key = "exams_header") {
                         ListHeader {
                             Text(
-                                text = "近期考试（${snapshot.upcomingExams.size}）",
+                                text = "近期考试（${displaySnapshot.upcomingExams.size}）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     items(
-                        items = snapshot.upcomingExams.take(5),
+                        items = displaySnapshot.upcomingExams.take(5),
                         key = { "exam_${it.courseName}_${it.timeText}" }
                     ) { exam ->
                         ExamRowCard(exam = exam)
@@ -295,6 +296,8 @@ private fun NextClassHeroCard(status: NextClassStatus) {
                     Text(
                         text = if (tmr != null) {
                             "明天首节：${WatchScheduleEvaluator.startTimeText(tmr)} ${tmr.name}"
+                        } else if (status.tomorrowUnknown) {
+                            "明天课表待同步"
                         } else {
                             "明天暂时无课"
                         },
