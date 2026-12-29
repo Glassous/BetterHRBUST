@@ -165,4 +165,36 @@ class DashboardCustomizationTest {
         )
         assertEquals(DashboardCardId.PORTAL, insertedEmpty.first())
     }
+
+    @Test
+    fun replayRevealsHiddenNekoHubOnlyDuringGuide() {
+        val order = listOf(DashboardCardId.GPA, DashboardCardId.NEKOHUB, DashboardCardId.NOTICE)
+        val hidden = setOf(DashboardCardId.NEKOHUB.key)
+        assertEquals(listOf(DashboardCardId.GPA),
+            DashboardCardId.visibleOrder(order, hidden, hasLatestNotice = false, guideNekoHub = false))
+        val duringGuide = DashboardCardId.visibleOrder(order, hidden, hasLatestNotice = false, guideNekoHub = true)
+        assertEquals(listOf(DashboardCardId.GPA, DashboardCardId.NEKOHUB), duringGuide)
+        assertEquals(2, DashboardCardId.nekoHubGridIndex(duringGuide))
+        assertEquals(setOf(DashboardCardId.NEKOHUB.key), hidden)
+        assertEquals(listOf(DashboardCardId.GPA),
+            DashboardCardId.visibleOrder(order, hidden, hasLatestNotice = false, guideNekoHub = false))
+    }
+
+    @Test
+    fun guideWithAllCardsHiddenUsesRealGridIndex() {
+        val order = DashboardCardId.DefaultOrder.reversed()
+        val hidden = order.map { it.key }.toSet()
+        val duringGuide = DashboardCardId.visibleOrder(order, hidden, hasLatestNotice = true, guideNekoHub = true)
+        assertEquals(listOf(DashboardCardId.NEKOHUB), duringGuide)
+        assertEquals(1, DashboardCardId.nekoHubGridIndex(duringGuide))
+        assertEquals(null, DashboardCardId.nekoHubGridIndex(emptyList()))
+    }
+
+    @Test
+    fun guideDoesNotDuplicateOrReorderExistingNekoHub() {
+        val order = listOf(DashboardCardId.NEKOHUB, DashboardCardId.WEEK, DashboardCardId.NOTICE)
+        assertEquals(listOf(DashboardCardId.NEKOHUB, DashboardCardId.WEEK, DashboardCardId.NOTICE),
+            DashboardCardId.visibleOrder(order, emptySet(), hasLatestNotice = true, guideNekoHub = true))
+        assertEquals(1, DashboardCardId.nekoHubGridIndex(order))
+    }
 }
