@@ -1657,6 +1657,7 @@ internal fun AiSettingsForm(
     showLoginAssist: Boolean = false,
     highlightApiKey: Boolean = false,
     topInset: Dp = 12.dp,
+    bottomInset: Dp = 6.dp,
     topShape: RoundedCornerShape = AppShapes.BentoCard,
     bottomShape: RoundedCornerShape = AppShapes.BentoCard
 ) {
@@ -1680,7 +1681,7 @@ internal fun AiSettingsForm(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
-            .padding(top = topInset, bottom = 6.dp),
+            .padding(top = topInset, bottom = bottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 顶部语义头卡
@@ -1898,6 +1899,7 @@ internal fun AiSettingsForm(
             ) {
                 if (settings.apiKeyConfigured) {
                     OutlinedButton(
+                        modifier = Modifier.height(44.dp),
                         onClick = {
                             onSave(
                                 "",
@@ -1915,10 +1917,14 @@ internal fun AiSettingsForm(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { dismiss() }) {
+                TextButton(
+                    modifier = Modifier.height(44.dp),
+                    onClick = { dismiss() }
+                ) {
                     Text("取消", maxLines = 1, softWrap = false)
                 }
                 Button(
+                    modifier = Modifier.height(44.dp),
                     onClick = {
                         onSave(
                             keyInput,
@@ -2220,6 +2226,7 @@ private fun AiVoiceRecorderCard(
 internal fun AiHistoryContent(
     sessions: List<AiChatSessionSummary>,
     activeSessionId: String?,
+    bottomInset: Dp = 0.dp,
     onSelectSession: (String) -> Unit,
     onDeleteSession: (String) -> Unit
 ) {
@@ -2229,7 +2236,7 @@ internal fun AiHistoryContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {

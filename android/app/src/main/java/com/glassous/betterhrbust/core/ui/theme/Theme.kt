@@ -40,15 +40,26 @@ internal fun appColorScheme(darkTheme: Boolean, coverSeed: Int?) =
 fun BetterHRBUSTTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     coverSeed: Int? = null,
+    fontScale: Float = 1f,
+    radiusScale: Float = 1f,
     content: @Composable () -> Unit
 ) {
     val scheme = appColorScheme(darkTheme, coverSeed)
-    CompositionLocalProvider(LocalDarkTheme provides darkTheme, LocalMonetEnabled provides (coverSeed != null)) {
+    val device = androidx.compose.ui.platform.LocalDensity.current
+    val scaled = androidx.compose.runtime.remember(device, fontScale) {
+        androidx.compose.ui.unit.Density(device.density, device.fontScale * fontScale)
+    }
+    CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides scaled,
+        LocalRadiusScale provides radiusScale,
+        LocalDarkTheme provides darkTheme,
+        LocalMonetEnabled provides (coverSeed != null)
+    ) {
         MaterialExpressiveTheme(
             colorScheme = animateColorScheme(scheme),
             motionScheme = MotionScheme.expressive(),
             typography = Typography,
-            shapes = ThemeShapes,
+            shapes = androidx.compose.runtime.remember(radiusScale) { themeShapes(radiusScale) },
             content = content
         )
     }
