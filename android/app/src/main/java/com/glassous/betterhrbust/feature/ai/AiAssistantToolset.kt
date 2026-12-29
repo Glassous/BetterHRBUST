@@ -35,6 +35,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -60,7 +61,9 @@ data class AcademicAssistantSnapshot(
     val currentCourses: List<CurrentCourseItem>?,
     val profile: PersonalInfo?,
     val notices: List<NoticeItem>,
-    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
+    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null,
+    // The runtime supplies campus-local time; date-only synthetic fixtures remain deterministic.
+    val campusNow: LocalDateTime = today.atStartOfDay()
 )
 
 data class ToolExecutionResult(
@@ -97,7 +100,7 @@ object AiAssistantToolset {
     fun buildToolDefinitions(sendMaskedProfile: Boolean): JsonArray = buildJsonArray {
         add(fnTool(
             name = "query_overview",
-            description = "查询学业与今日总览：当前日期与教学周、本周/下周日期对照、GPA/学位绩点/已获学分/挂科预警、今日与明日课程、近期考试与上次同步时间。回答综合问题、今天/明天有什么课、我的绩点多少时优先调用。",
+            description = "查询综合学业概览（今日/明日课表、成绩摘要、近期考试）。仅需要多类数据汇总时使用。单问考试时间调用 query_exams；单问成绩构成/平时、期末、实验占比调用 query_my_courses；单问 GPA 调用 query_scores_and_gpa。",
             properties = buildJsonObject {
                 put("exam_days", intProp("近期考试窗口天数，默认 14"))
             }
@@ -114,7 +117,7 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_scores_and_gpa",
-            description = "查询成绩单与官方五分制学业统计（必修课 GPA、加权平均分、学位绩点、推免资格、挂科预警、各学期绩点趋势及筛选后的课程成绩明细）。",
+            description = "查询已出成绩与官方五分制学业统计（GPA、均分、学位绩点、推免、挂科、实际成绩）。不查询课程考核构成、平时/期末/实验占比；这些用 query_my_courses。",
             properties = buildJsonObject {
                 put("course_keyword", strProp("按课程名关键字筛选，可选"))
                 put("semester", strProp("按学期筛选，如 2025 秋 / 2026 春，可选"))
@@ -125,10 +128,11 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_exams",
-            description = "查询考试安排（时间、考场地点、考试性质与倒计时天数）。",
+            description = "查询考试日期、开考/结束时间、考场。按学校当前时间判断未开始、正在考、已结束；问下场考试使用 next_only=true，问某一门使用课程名。",
             properties = buildJsonObject {
                 put("course_keyword", strProp("按课程名关键字筛选，可选"))
-                put("upcoming_only", boolProp("true 只看未考/即将到来的考试，默认 false 返回全部"))
+                put("upcoming_only", boolProp("true 看尚未结束考试；false 查询全部含历史，缺省 true"))
+                put("next_only", boolProp("true 仅返回时间最近、尚未开考的下一场"))
             }
         ))
         add(fnTool(
@@ -140,10 +144,11 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_my_courses",
-            description = "查询本学期在修课程（教师、学分、考核方式、上课时间地点）以及已修课程汇总。",
+            description = "查询本学期在修课程的考核方式和成绩构成（平时/期末/实验占比、总评权重）、教师、学分、时间地点。问『成绩分成』『成绩构成』时使用此工具的 assessment_only=true，读取原文，不从成绩单推占比。",
             properties = buildJsonObject {
                 put("keyword", strProp("按课程名或教师筛选，可选"))
                 put("current_only", boolProp("true 仅返回本学期在修课程，默认 true"))
+                put("assessment_only", boolProp("true 只返回指定课程的考核方式/考试类型原文"))
             }
         ))
         if (sendMaskedProfile) {
@@ -274,13 +279,9 @@ object AiAssistantToolset {
         }
 
         val stats = snap.scores?.takeIf { it.isNotEmpty() }?.let { GpaCalculator.buildStats(it) }
-        val upcomingExams = snap.exams.orEmpty().filter { exam ->
-            val d = parseExamDate(exam.time)
-            if (d == null) exam.isUpcoming
-            else {
-                val delta = ChronoUnit.DAYS.between(snap.today, d)
-                delta in 0..examWindow
-            }
+        val upcomingExams = orderedExams(snap.exams.orEmpty(), snap.campusNow).filter { exam ->
+            examStatus(exam, snap.campusNow).isUnfinished &&
+                parseExamDate(exam.time)?.let { ChronoUnit.DAYS.between(snap.today, it) in 0..examWindow } == true
         }.take(10)
 
         val out = buildJsonObject {
@@ -304,7 +305,7 @@ object AiAssistantToolset {
             put("tomorrowDate", tomorrow.format(isoDate))
             put("tomorrowWeekday", AiAssistantPrompt.weekdayCn(tomorrow.dayOfWeek))
             put("tomorrowCourses", buildJsonArray { tomorrowCourses.forEach { add(cellToJson(it)) } })
-            put("upcomingExams", buildJsonArray { upcomingExams.forEach { add(examToJson(it, snap.today)) } })
+            put("upcomingExams", buildJsonArray { upcomingExams.forEach { add(examToJson(it, snap.campusNow)) } })
         }
         return ToolExecutionResult(
             jsonOutput = out.toString(),
@@ -521,23 +522,25 @@ object AiAssistantToolset {
                 isError = true
             )
         val keyword = args.strArg("course_keyword").orEmpty().trim()
-        val upcomingOnly = args.boolArg("upcoming_only") == true
-        var list = exams
-        if (keyword.isNotBlank()) {
-            list = list.filter { it.courseName.contains(keyword, ignoreCase = true) }
-        }
-        if (upcomingOnly) {
-            list = list.filter { e ->
-                val d = parseExamDate(e.time)
-                if (d != null) !d.isBefore(snap.today) else e.isUpcoming
-            }
+        val upcomingOnly = args.boolArg("upcoming_only") ?: keyword.isBlank()
+        val nextOnly = args.boolArg("next_only") == true
+        var list = orderedExams(exams, snap.campusNow)
+        if (keyword.isNotBlank()) list = list.filter { it.courseName.contains(keyword, ignoreCase = true) }
+        if (nextOnly) {
+            list = list.filter { examStatus(it, snap.campusNow) == AiExamStatus.Upcoming &&
+                AcademicParsers.parseExamDateTime(it.time)?.start != null }.take(1)
+        } else if (upcomingOnly) {
+            list = list.filter { examStatus(it, snap.campusNow).isUnfinished }
         }
         val shown = list.take(MAX_RECORDS)
         val out = buildJsonObject {
             put("ok", true)
+            put("campusNow", snap.campusNow.toString())
+            put("timezone", "Asia/Shanghai")
             put("lastSyncText", snap.lastSyncText)
             put("total", list.size)
-            put("exams", buildJsonArray { shown.forEach { add(examToJson(it, snap.today)) } })
+            put("unknownTimeCount", exams.count { examStatus(it, snap.campusNow) != AiExamStatus.Ended && AcademicParsers.parseExamDateTime(it.time)?.start == null })
+            put("exams", buildJsonArray { shown.forEach { add(examToJson(it, snap.campusNow)) } })
         }
         return ToolExecutionResult(
             jsonOutput = out.toString(),
@@ -589,8 +592,12 @@ object AiAssistantToolset {
     }
 
     private fun handleMyCourses(args: JsonObject, snap: AcademicAssistantSnapshot): ToolExecutionResult {
-        val currentOnly = args.boolArg("current_only") ?: true
+        val assessmentOnly = args.boolArg("assessment_only") == true
+        val currentOnly = assessmentOnly || (args.boolArg("current_only") ?: true)
         val keyword = args.strArg("keyword").orEmpty().trim()
+        if (snap.currentCourses == null && currentOnly) {
+            return ToolExecutionResult(errorJson("本地暂无在修课程缓存，请先同步课程。"), "暂无在修课程缓存", isError = true)
+        }
         val current = snap.currentCourses.orEmpty().let { list ->
             if (keyword.isBlank()) list else list.filter {
                 it.courseName.contains(keyword, ignoreCase = true) || it.teacher.contains(keyword, ignoreCase = true)
@@ -605,11 +612,15 @@ object AiAssistantToolset {
                 shownCurrent.forEach { c ->
                     add(buildJsonObject {
                         put("courseName", c.courseName)
-                        put("teacher", c.teacher)
-                        put("credit", c.credit)
-                        put("property", c.property)
                         put("examWay", c.examWay)
-                        put("timeAndPlace", c.timeAndPlace)
+                        put("examType", c.examType)
+                        if (assessmentOnly) put("courseSeq", c.courseSeq)
+                        if (!assessmentOnly) {
+                            put("teacher", c.teacher)
+                            put("credit", c.credit)
+                            put("property", c.property)
+                            put("timeAndPlace", c.timeAndPlace)
+                        }
                     })
                 }
             })
@@ -1538,12 +1549,34 @@ object AiAssistantToolset {
             .replace(Regex("""\s+"""), "")
             .removeSuffix("班")
 
-    private fun parseExamDate(raw: String): LocalDate? {
-        val m = Regex("""(\d{4})-(\d{2})-(\d{2})""").find(raw) ?: return null
-        return runCatching {
-            LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
-        }.getOrNull()
+    private fun parseExamDate(raw: String): LocalDate? = AcademicParsers.parseExamDateTime(raw)?.date
+
+    private enum class AiExamStatus(val wire: String, val isUnfinished: Boolean) {
+        Upcoming("未开始", true), Ongoing("正在考试", true), Ended("已结束", false),
+        TodayUnknown("今日时间待定", true), Unknown("时间待定", false)
     }
+
+    private fun examStatus(e: ExamItem, now: LocalDateTime): AiExamStatus {
+        val parsed = AcademicParsers.parseExamDateTime(e.time) ?: return AiExamStatus.Unknown
+        val today = now.toLocalDate()
+        if (parsed.start != null && parsed.end != null && !parsed.end.isAfter(parsed.start)) {
+            return if (parsed.date == today) AiExamStatus.TodayUnknown else AiExamStatus.Unknown
+        }
+        if (parsed.date.isBefore(today)) return AiExamStatus.Ended
+        if (parsed.date.isAfter(today)) return AiExamStatus.Upcoming
+        if (parsed.end != null && !parsed.end.isAfter(now)) return AiExamStatus.Ended
+        if (parsed.start != null && parsed.start.isAfter(now)) return AiExamStatus.Upcoming
+        if (parsed.start != null && parsed.end != null) return AiExamStatus.Ongoing
+        return AiExamStatus.TodayUnknown
+    }
+
+    private fun orderedExams(exams: List<ExamItem>, now: LocalDateTime): List<ExamItem> =
+        exams.sortedWith(compareBy<ExamItem> {
+            if (examStatus(it, now).isUnfinished) 0 else if (examStatus(it, now) == AiExamStatus.Ended) 1 else 2
+        }.thenBy {
+            val parsed = AcademicParsers.parseExamDateTime(it.time)
+            parsed?.start ?: parsed?.date?.atTime(23, 59) ?: LocalDateTime.MAX
+        }.thenBy { it.courseName })
 
     private fun buildStatsJson(stats: com.glassous.betterhrbust.core.model.ScoreStats): JsonObject = buildJsonObject {
         put("requiredGpa", stats.gpa)
@@ -1598,18 +1631,20 @@ object AiAssistantToolset {
         put("location", r.location)
     }
 
-    private fun examToJson(e: ExamItem, today: LocalDate): JsonObject = buildJsonObject {
+    private fun examToJson(e: ExamItem, now: LocalDateTime): JsonObject = buildJsonObject {
         put("courseName", e.courseName)
         put("time", e.time)
         put("location", e.location)
         put("property", e.property)
-        val d = parseExamDate(e.time)
-        if (d != null) {
-            val delta = ChronoUnit.DAYS.between(today, d).toInt()
-            put("daysFromToday", delta)
-            put("isUpcoming", delta >= 0)
-        } else {
-            put("isUpcoming", e.isUpcoming)
+        val parsed = AcademicParsers.parseExamDateTime(e.time)
+        val status = examStatus(e, now)
+        put("status", status.wire)
+        put("isUpcoming", status.isUnfinished)
+        if (parsed != null) {
+            put("date", parsed.date.toString())
+            put("daysFromToday", ChronoUnit.DAYS.between(now.toLocalDate(), parsed.date).toInt())
+            parsed.start?.let { put("startTime", it.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))) }
+            parsed.end?.let { put("endTime", it.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))) }
         }
     }
 
