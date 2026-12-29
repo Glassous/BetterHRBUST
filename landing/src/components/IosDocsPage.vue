@@ -1,12 +1,10 @@
 <script setup>
 import { computed } from 'vue'
 import {
-  FALLBACK_RELEASE_PAGE,
-  FALLBACK_RELEASE_TAG,
   GITHUB_REPO,
-  IOS_IPA,
   RELEASES
 } from '../links.js'
+import { releaseAsset, releasePageUrl } from '../release-service.js'
 
 const props = defineProps({
   dark: { type: Boolean, default: false },
@@ -19,23 +17,16 @@ const emit = defineEmits(['toggle-theme'])
 const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
 const asset = (name) => `${import.meta.env.BASE_URL}${name}`
 
-const ipaAsset = computed(() =>
-  props.release?.assets?.find((item) => /\.ipa$/i.test(item.name)) || null
-)
-
-const displayVersion = computed(() => props.release?.tag_name || FALLBACK_RELEASE_TAG)
-
-const ipaDownloadUrl = computed(() => {
-  if (ipaAsset.value?.browser_download_url) return ipaAsset.value.browser_download_url
-  return IOS_IPA
+const ipaAsset = computed(() => releaseAsset(props.release, /-ios-unsigned\.ipa$/i))
+const displayVersion = computed(() => props.release?.tag_name || '未核对')
+const releaseHref = computed(() => releasePageUrl(props.release))
+const ipaDownloadUrl = computed(() => ipaAsset.value?.browser_download_url || releaseHref.value)
+const ipaStatus = computed(() => {
+  if (!props.release) return props.releaseSource === 'loading' ? '正在核对 IPA 附件…' : '未能获取版本信息，请在发布页核对 IPA 附件'
+  const stale = props.release.stale ? ' · 镜像缓存，可能不是最新版本' : ''
+  if (!ipaAsset.value) return `${displayVersion.value} 暂未列出 IPA 附件${stale}`
+  return `${displayVersion.value} · ${props.releaseSource === 'mirror' && ipaAsset.value.mirrored ? '国内加速通道' : 'GitHub Release'}${stale}`
 })
-
-const releasePageUrl = computed(() => {
-  if (props.release?.html_url) return props.release.html_url
-  return FALLBACK_RELEASE_PAGE
-})
-
-const isPendingRelease = computed(() => !ipaAsset.value)
 
 const steps = [
   {
@@ -84,7 +75,7 @@ const faqs = [
   },
   {
     q: '安装时提示链接 404 或暂无文件怎么办？',
-    a: 'v2.2.0 正式发布后，本页下载按钮会自动指向对应 Release（或国内加速通道）的未签名 .ipa 附件。若版本正在打包发布中，请稍后再访问本页或前往 GitHub Releases 查看进度。'
+    a: '本页仅在版本接口列出未签名 .ipa 附件时提供直链。若暂未能核对附件，请稍后再访问本页或前往 GitHub Releases 查看进度。'
   },
   {
     q: '隐私与安全性如何保障？',
@@ -122,7 +113,7 @@ const faqs = [
         <h1>在 iPhone 与 iPad 上<br />安装 BetterHRBUST。</h1>
         <p class="docs-lead">
           BetterHRBUST iOS 端基于原生 SwiftUI 构建，支持 iPhone、iPhone Duo 折叠屏与 iPad。因暂未上架 App Store，
-          目前提供<strong>未签名 Release .ipa</strong>，通过 SideStore 在本机自签安装。
+          发布时提供<strong>未签名 Release .ipa</strong>，通过 SideStore 在本机自签安装。
         </p>
 
         <div class="docs-meta-pills">
@@ -144,13 +135,7 @@ const faqs = [
           <div>
             <h2>未签名 IPA 下载</h2>
             <small>
-              {{
-                isPendingRelease
-                  ? `预备指向 ${displayVersion} Release（发布后自动生效）`
-                  : props.releaseSource === 'mirror'
-                    ? `${displayVersion} · 经国内加速通道分发`
-                    : `${displayVersion} · 来自 GitHub Release`
-              }}
+              {{ ipaStatus }}
             </small>
           </div>
         </div>
@@ -167,15 +152,15 @@ const faqs = [
             target="_blank"
             rel="noopener"
           >
-            下载未签名 IPA ({{ displayVersion }}) ↗
+            {{ ipaAsset ? `下载未签名 IPA (${displayVersion})` : '查看发布页（IPA）' }} ↗
           </a>
           <a
             class="button quiet"
-            :href="releasePageUrl"
+            :href="releaseHref"
             target="_blank"
             rel="noopener"
           >
-            查看 {{ displayVersion }} Release 页面 ↗
+            查看 {{ release ? displayVersion : '最新' }} Release 页面 ↗
           </a>
         </div>
 

@@ -17,9 +17,9 @@
   <a href="https://awesomemygo.dev/apps/betterhrbust"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo" /></a>
 </p>
 
-<!-- 快捷下载：发版时请把下方 releases/latest/download 链接中的版本号（2.3.0）同步替换为新版本 -->
+<!-- 固定文件名的附件会随版本变化，快捷入口统一使用官方最新发布页。 -->
 <p align="center">
-  <a href="https://github.com/Glassous/BetterHRBUST/releases/latest/download/BetterHRBUST-2.3.0-desktop-all.zip"><img src="https://img.shields.io/badge/下载-桌面端全平台包-0078D6?logo=windows&logoColor=white" alt="下载桌面端全平台包" /></a>
+  <a href="https://github.com/Glassous/BetterHRBUST/releases/latest"><img src="https://img.shields.io/badge/下载-桌面端全平台包-0078D6?logo=windows&logoColor=white" alt="下载桌面端全平台包" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/releases/latest"><img src="https://img.shields.io/badge/下载-Windows_安装版-0078D6?logo=windows&logoColor=white" alt="下载 Windows 安装版" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/releases/latest"><img src="https://img.shields.io/badge/下载-Windows_便携版-5C2D91?logo=windows&logoColor=white" alt="下载 Windows 便携版" /></a>
   <a href="https://github.com/Glassous/BetterHRBUST/releases/latest"><img src="https://img.shields.io/badge/下载-Android_APK-3DDC84?logo=android&logoColor=white" alt="下载 Android APK" /></a>

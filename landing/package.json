@@ -15,7 +15,9 @@
     "test:build": "node scripts/test-build.mjs",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:release": "node --test scripts/test-release-service.mjs",
+    "test:release-browser": "node scripts/test-release-browser.cjs"
   },
   "dependencies": {
     "gsap": "^3.13.0",

@@ -16,7 +16,9 @@ const server = createServer((req, res) => {
 });
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE_PATH
+    ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, headless: true }
+    : { channel: 'msedge', headless: true });
   const errors = [];
   try {
     for (const viewport of [{ width: 1440, height: 1050 }, { width: 390, height: 844 }]) {
@@ -71,8 +73,8 @@ const server = createServer((req, res) => {
       }
       assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true, '子路径下图片必须正确加载');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '不得出现横向溢出');
-      assert.match(await page.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), /^https:\/\/cos\.example\.test\/releases\/v2\.1\.0\/.*\.apk$/);
-      assert.match(await page.getByRole('link', { name: '.deb 安装包' }).getAttribute('href'), /^https:\/\/cos\.example\.test\/releases\/v2\.1\.0\/BetterHRBUST-2\.1\.0-linux-amd64\.deb$/);
+      assert.match(await page.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), /^https:\/\/cos\.example\.test\/releases\/v2\.2\.0\/.*\.apk$/);
+      assert.match(await page.getByRole('link', { name: '.deb 安装包' }).getAttribute('href'), /^https:\/\/cos\.example\.test\/releases\/v2\.2\.0\/BetterHRBUST-2\.2\.0-linux-amd64\.deb$/);
       assert.match(await page.getByRole('link', { name: 'ARM64 安装版' }).getAttribute('href'), /windows-arm64-setup\.exe$/);
       assert.match(await page.getByRole('link', { name: 'ARM64 便携版' }).getAttribute('href'), /windows-arm64-portable\.zip$/);
       assert.match(await page.getByRole('link', { name: 'ARM64 .deb' }).getAttribute('href'), /linux-arm64\.deb$/);
@@ -164,12 +166,12 @@ const server = createServer((req, res) => {
     assert.equal(await githubFallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk');
     await githubFallback.close();
 
-    // 中转与 GitHub 全部不可用：使用 links.js 中指向真实 tag 的兜底链接，不白屏、按钮有效
+    // 中转与 GitHub 全部不可用：不猜测附件，不白屏，进入正式最新发布页
     const fallback = await browser.newPage();
     await fallback.route('https://api.github.com/**', route => route.abort());
     await fallback.route('https://bthadmin.vodyanitsa.top/**', route => route.abort());
     await fallback.goto(`http://127.0.0.1:${server.address().port}${prefix}`, { waitUntil: 'networkidle' });
-    assert.equal(await fallback.getByRole('link', { name: '下载 Android ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/download/v2.2.0/BetterHRBUST-2.2.0-android.apk');
+    assert.equal(await fallback.getByRole('link', { name: '查看发布页（下载 Android） ↗' }).getAttribute('href'), 'https://github.com/Glassous/BetterHRBUST/releases/latest');
     const animated = await browser.newPage({ viewport: { width: 1440, height: 1050 }, reducedMotion: 'no-preference' });
     animated.on('pageerror', error => errors.push(error.message));
     await animated.route('https://api.github.com/**', route => route.abort());
