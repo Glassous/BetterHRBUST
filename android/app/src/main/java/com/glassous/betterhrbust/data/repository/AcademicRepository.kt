@@ -1,11 +1,13 @@
 package com.glassous.betterhrbust.data.repository
 
+import androidx.room.withTransaction
 import com.glassous.betterhrbust.core.database.*
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.*
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
 import com.glassous.betterhrbust.core.network.SessionExpiredException
+import com.glassous.betterhrbust.core.network.VpnExpiredException
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
@@ -863,125 +865,177 @@ class AcademicRepository(
         }
     }
 
+    private suspend fun requireCurrentCalendarSession(
+        snapshot: com.glassous.betterhrbust.core.datastore.AppPreferences?
+    ) {
+        val current = prefs.preferencesFlow.firstOrNull()
+        if (snapshot == null || current == null || snapshot.studentId != current.studentId ||
+            snapshot.username != current.username || snapshot.lastLoginAt != current.lastLoginAt) {
+            throw AccountSwitchedException()
+        }
+        if (snapshot.currentSemesterId != current.currentSemesterId) {
+            throw AccountSwitchedException("学期已变化，旧校历请求已丢弃")
+        }
+    }
+
+    private fun requireCalendarResponse(html: String) {
+        if (AcademicParsers.isLoginPage(html)) throw SessionExpiredException("会话已过期，请重新登录")
+        AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
+    }
+
+    private fun checkReturnedCalendarSemester(
+        calendar: CalendarInfo, session: com.glassous.betterhrbust.core.datastore.AppPreferences?
+    ) {
+        val returned = com.glassous.betterhrbust.core.util.SchoolCalendar.semesterIdOf(calendar.semesterName)
+        val expected = session?.currentSemesterId
+        if (returned != null && expected != null && returned != expected) {
+            throw java.io.IOException("教务校历与已确认学期不一致，请重新同步")
+        }
+    }
+
     fun getNotices(
         forceRefresh: Boolean = false,
         cacheOnly: Boolean = false
     ): Flow<Resource<List<NoticeItem>>> = flow {
         val session = prefs.preferencesFlow.firstOrNull()
         emit(Resource.Loading)
-
         val localEntities = database.noticeDao().getNotices().firstOrNull()
+        fun localNotices() = localEntities.orEmpty().map {
+            NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date)
+        }
         if (!localEntities.isNullOrEmpty() && !forceRefresh) {
-            val list = localEntities.map { NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date) }
-            emit(Resource.Success(list, isOfflineCache = true))
-            // 离线只读模式：命中缓存后不再联网
+            requireCurrentCalendarSession(session)
+            emit(Resource.Success(localNotices(), isOfflineCache = true))
             if (cacheOnly) return@flow
         }
-
         if (cacheOnly) {
+            requireCurrentCalendarSession(session)
             emit(Resource.Error("本地暂无公告缓存，请在顶部刷新数据"))
             return@flow
         }
 
         try {
+            requireCurrentCalendarSession(session)
             val html = client.get("calendarinfo/viewCalendarInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
-            val calendarInfo = AcademicParsers.parseCalendarInfo(html)
+            requireCurrentCalendarSession(session)
+            requireCalendarResponse(html)
+            val calendar = AcademicParsers.parseCalendarInfo(html)
+            checkReturnedCalendarSemester(calendar, session)
+            // A recognized empty announcement container is valid; an absent
+            // container must not be interpreted as the complete empty list.
+            if (!calendar.noticesKnown) throw java.io.IOException("未取得教学公告列表，请稍后重试")
 
-            // 解析结果无效（异常页 / 登录页：无公告、无学期信息、周次回退为 1）时，
-            // 保留既有缓存与已记录的当前周，避免旧数据被覆盖为空、教学周被写坏
-            val parsedUsable = calendarInfo.notices.isNotEmpty() ||
-                calendarInfo.semesterName.isNotEmpty() ||
-                calendarInfo.currentWeek > 1
-            if (!parsedUsable && !localEntities.isNullOrEmpty()) {
-                val list = localEntities.map { NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date) }
-                emit(Resource.Success(list, isOfflineCache = true))
-                return@flow
-            }
-
-            val entities = calendarInfo.notices.map {
+            val entities = calendar.notices.map {
                 NoticeEntity(id = it.id, title = it.title, content = it.content, date = it.date)
             }
-            requireCurrentSession(session)
-            database.noticeDao().insertAll(entities)
-            // 清理不在本次结果中的旧行；内容未变的公告因 id 哈希一致得以保留（含已读状态）
-            database.noticeDao().retainIds(entities.map { it.id })
-
-            if (parsedUsable) {
-                requireCurrentSession(session)
-                prefs.setCurrentWeek(calendarInfo.currentWeek, expected = session, teachingWeeks = calendarInfo.teachingWeeks)
+            database.withTransaction {
+                requireCurrentCalendarSession(session)
+                database.noticeDao().insertAll(entities)
+                database.noticeDao().retainIds(entities.map { it.id })
+                requireCurrentCalendarSession(session)
             }
-
-            emit(Resource.Success(calendarInfo.notices, isOfflineCache = false))
+            // The WEEK endpoint is the sole writer of the current week.
+            // Announcement pages can lack it even if their list is valid.
+            requireCurrentCalendarSession(session)
+            emit(Resource.Success(calendar.notices, isOfflineCache = false))
         } catch (switched: AccountSwitchedException) {
             throw switched
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
+            requireCurrentCalendarSession(session)
             if (!localEntities.isNullOrEmpty()) {
-                val list = localEntities.map { NoticeItem(id = it.id, title = it.title, content = it.content, date = it.date) }
-                emit(Resource.Success(list, isOfflineCache = true, refreshError = e))
+                emit(Resource.Success(localNotices(), isOfflineCache = true, refreshError = e))
                 return@flow
             }
             emit(Resource.Error(e.message ?: "获取教学公告失败", e))
         }
     }
 
-    /**
-     * 拉取教学周。返回 Resource：解析失败为 Error，不再裸发回退值 1——
-     * syncAll 的「已全部同步」判定把裸 Int 一律当新数据，失败的教学周会
-     * 错误地满足完成条件。
-     */
+    /** Teaching week is fresh only after an explicit week is parsed and persisted. */
     fun getTeachingWeek(): Flow<Resource<Int>> = flow {
         val session = prefs.preferencesFlow.firstOrNull()
+        var navigationWeek = 0
+        var navigationError: Exception? = null
         try {
+            requireCurrentCalendarSession(session)
             val html = client.get("listLeft.do", preferredCharset = CharsetDecoderHelper.UTF_8)
-            var week = AcademicParsers.parseTeachingWeek(html)
-
-            // 每次同时取得校历，读取明确的学期长度；旧导航中的26不作为当前教学周。
-            // 校历请求失败不阻断主流程，但账号切换的业务信号必须穿透（M-7）
-            var calendarWeeks: Int? = null
-            try {
-                val calHtml = client.get("calendarinfo/viewCalendarInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
-                val calendar = AcademicParsers.parseCalendarInfo(calHtml)
-                calendarWeeks = calendar.teachingWeeks
-                val limit = calendarWeeks ?: session?.semesterTeachingWeeks ?: 20
-                if (week !in 1..limit && calendar.currentWeek in 1..limit) week = calendar.currentWeek
-            } catch (switched: AccountSwitchedException) {
-                throw switched
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {}
-
-            if (week in 1..(calendarWeeks ?: session?.semesterTeachingWeeks ?: 20)) {
-                requireCurrentSession(session)
-                prefs.setCurrentWeek(week, expected = session, teachingWeeks = calendarWeeks)
-                emit(Resource.Success(week))
-            } else {
-                emit(Resource.Error("未能识别教学周"))
-            }
+            requireCurrentCalendarSession(session)
+            requireCalendarResponse(html)
+            val navigation = AcademicParsers.parseCalendarInfo(html)
+            checkReturnedCalendarSemester(navigation, session)
+            navigationWeek = navigation.currentWeek
         } catch (switched: AccountSwitchedException) {
             throw switched
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            // listLeft.do 异常时兜底使用 calendarinfo/viewCalendarInfo.do
-            try {
-                val calHtml = client.get("calendarinfo/viewCalendarInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
-                val calWeek = AcademicParsers.parseCalendarInfo(calHtml).currentWeek
-                // 仅接受明确识别出的周次（>1），避免把"解析失败"误当第 1 周写坏本地教学周
-                if (calWeek > 1) {
-                    requireCurrentSession(session)
-                    prefs.setCurrentWeek(calWeek, expected = session)
-                    emit(Resource.Success(calWeek))
-                    return@flow
-                }
-            } catch (switched: AccountSwitchedException) {
-                throw switched
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {}
-            emit(Resource.Error("未能识别教学周"))
+        } catch (e: Exception) {
+            if (e is SessionExpiredException || e is VpnExpiredException) {
+                emit(Resource.Error(e.message ?: "会话已失效，请重新连接", e))
+                return@flow
+            }
+            navigationError = e
         }
+
+        var calendar: CalendarInfo? = null
+        var calendarError: Exception? = null
+        try {
+            requireCurrentCalendarSession(session)
+            val html = client.get("calendarinfo/viewCalendarInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
+            requireCurrentCalendarSession(session)
+            requireCalendarResponse(html)
+            calendar = AcademicParsers.parseCalendarInfo(html)
+        } catch (switched: AccountSwitchedException) {
+            throw switched
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            if (e is SessionExpiredException || e is VpnExpiredException) {
+                emit(Resource.Error(e.message ?: "会话已失效，请重新连接", e))
+                return@flow
+            }
+            calendarError = e
+        }
+
+        if (calendar != null) {
+            try {
+                checkReturnedCalendarSemester(calendar, session)
+            } catch (e: java.io.IOException) {
+                emit(Resource.Error(e.message ?: "校历学期不一致", e))
+                return@flow
+            }
+        }
+        val limit = calendar?.teachingWeeks ?: session?.semesterTeachingWeeks ?: 20
+        val calendarWeek = calendar?.currentWeek ?: 0
+        val week = when {
+            calendarWeek in 1..limit -> calendarWeek
+            navigationWeek in 1..limit -> navigationWeek
+            else -> 0
+        }
+        if (week == 0) {
+            requireCurrentCalendarSession(session)
+            val cause = calendarError ?: navigationError
+            emit(Resource.Error(cause?.message ?: "未能识别教学周", cause))
+            return@flow
+        }
+        requireCurrentCalendarSession(session)
+        val saved = try {
+            prefs.setCurrentWeek(week, expected = session, teachingWeeks = calendar?.teachingWeeks)
+        } catch (switched: AccountSwitchedException) {
+            throw switched
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            requireCurrentCalendarSession(session)
+            emit(Resource.Error(e.message ?: "未能保存已识别的教学周，请重试", e))
+            return@flow
+        }
+        requireCurrentCalendarSession(session)
+        if (!saved) {
+            emit(Resource.Error("未能保存已识别的教学周，请重试"))
+            return@flow
+        }
+        emit(Resource.Success(week))
     }
 
     /** 观察本地课表增强（单周临时调课 + 手动实验/自定义课程），教务全量刷新不覆盖此表。 */

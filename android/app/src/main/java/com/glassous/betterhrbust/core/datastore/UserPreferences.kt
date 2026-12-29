@@ -575,16 +575,25 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
-    suspend fun setCurrentWeek(week: Int, expected: AppPreferences? = null, teachingWeeks: Int? = null) {
+    suspend fun setCurrentWeek(week: Int, expected: AppPreferences? = null, teachingWeeks: Int? = null): Boolean {
+        var applied = false
         store.edit { prefs ->
             if (expected != null && (prefs[KEY_USERNAME] != expected.username ||
-                (prefs[KEY_LAST_LOGIN_AT] ?: 0L) != expected.lastLoginAt)) return@edit
-            if (teachingWeeks != null && teachingWeeks in 1..26) prefs[KEY_SEMESTER_WEEKS] = teachingWeeks
-            val limit = prefs[KEY_SEMESTER_WEEKS] ?: 20
+                prefs[KEY_STUDENT_ID] != expected.studentId ||
+                (prefs[KEY_LAST_LOGIN_AT] ?: 0L) != expected.lastLoginAt ||
+                prefs[KEY_YEAR].orEmpty() != expected.year ||
+                prefs[KEY_TERM].orEmpty() != expected.term)) return@edit
+            val confirmedWeeks = teachingWeeks?.takeIf { it in 1..26 }
+            val limit = confirmedWeeks ?: prefs[KEY_SEMESTER_WEEKS] ?: 20
             if (week !in 1..limit) return@edit
+            if (confirmedWeeks != null) prefs[KEY_SEMESTER_WEEKS] = confirmedWeeks
             prefs[KEY_CURRENT_WEEK] = week
-            prefs[KEY_WEEK_REFERENCE_DATE] = java.time.LocalDate.now().toString()
+            prefs[KEY_WEEK_REFERENCE_DATE] = java.time.LocalDate.now(
+                java.time.ZoneId.of("Asia/Shanghai")
+            ).toString()
+            applied = true
         }
+        return applied
     }
 
     suspend fun setDarkTheme(mode: String) { // "system", "dark", "light"
