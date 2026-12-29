@@ -52,6 +52,8 @@ import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 
 /**
@@ -204,7 +206,6 @@ fun ReLoginOverlay(
     val savedConnectionMode = prefs?.connectionMode ?: "direct"
     var accessJourney by remember { mutableStateOf(LoginAccessJourney()) }
     val activeConnectionMode = accessJourney.mode ?: savedConnectionMode
-    val isATrustMode = activeConnectionMode == "atrust"
     val routeTicket = accessJourney.ticket(BetterHrbustApp.instance.httpClient.currentBaseUrl(), atrustStatus.connected,
         atrustClient.disconnectEpoch())
     fun currentRouteTicket() = accessJourney.ticket(BetterHrbustApp.instance.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
@@ -256,6 +257,31 @@ fun ReLoginOverlay(
 
     fun commitAccessMode(mode: String) {
         accessJourney = accessJourney.applied(mode, BetterHrbustApp.instance.httpClient.currentBaseUrl())
+    }
+
+    var explicitConnection by remember { mutableStateOf(false) }
+    var routeSwitching by remember { mutableStateOf(false) }
+    fun selectManualAccessMode(mode: String) {
+        explicitConnection = true
+        selectAccessMode(mode)
+    }
+    fun chooseOfficialMode(mode: String, explicit: Boolean) {
+        if (isLoading || routeSwitching) return
+        if (explicit) explicitConnection = true
+        val before = accessJourney
+        routeSwitching = true
+        selectAccessMode(mode)
+        coroutineScope.launch {
+            try {
+                applyOfficialLoginRoute(BetterHrbustApp.instance, mode)
+                commitAccessMode(mode)
+            } catch (e: java.io.IOException) {
+                accessJourney = accessJourney.applied(before.mode ?: savedConnectionMode, BetterHrbustApp.instance.httpClient.currentBaseUrl())
+                captchaErrorMessage = "连接方式保存失败，请重试。"
+            } finally {
+                routeSwitching = false
+            }
+        }
     }
 
     fun refreshCaptcha(fromUser: Boolean = true, cancelInFlight: Boolean = false) {
@@ -310,6 +336,7 @@ fun ReLoginOverlay(
 
     LaunchedEffect(Unit) {
         val snapshot = prefsManager.preferencesFlow.first()
+        if (snapshot.connectionMode == "atrust") withContext(Dispatchers.IO) { BetterHrbustApp.instance.atrustCookieJar.awaitLoaded() }
         if (accessJourney.mode == null) {
             BetterHrbustApp.instance.httpClient.setBaseUrl(snapshot.academicBaseUrl)
             commitAccessMode(snapshot.connectionMode)
@@ -336,9 +363,17 @@ fun ReLoginOverlay(
             isCaptchaLoading = true
             autoFillHint = "正在调用 AI 自动识别验证码…"
             try {
+                // The first real image is also the reachability check; an unreachable route
+                // must not cause five AI retry requests before showing connection recovery.
+                var firstBytes: ByteArray? = authRepo.getCaptcha().also { bytes ->
+                    if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
+                        throw java.io.IOException("验证码图片无效")
+                    }
+                }
+                if (aiGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@LaunchedEffect
                 val outcome = CaptchaAiSolver.solveWithRetry(
                     context = context,
-                    fetchCaptcha = { authRepo.getCaptcha() },
+                    fetchCaptcha = { firstBytes?.also { firstBytes = null } ?: authRepo.getCaptcha() },
                     verifyCaptcha = { authRepo.checkCaptcha(it) },
                     shouldStop = { aiGen != captchaGeneration || currentRouteTicket() != expectedTicket || captcha.isNotEmpty() || userInteracted },
                     onImageReady = { bytes ->
@@ -369,6 +404,13 @@ fun ReLoginOverlay(
                     autoFillHint = null
                     captchaErrorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
                     errorMessage = captchaErrorMessage
+                }
+            } catch (e: java.io.IOException) {
+                if (aiGen == captchaGeneration) {
+                    isCaptchaLoading = false
+                    autoFillHint = null
+                    captchaErrorMessage = "暂时无法获取教务验证码，请检查连接。"
+                    firstChallengePending = true
                 }
             }
         }
@@ -439,6 +481,12 @@ fun ReLoginOverlay(
         }
     }
 
+    val checkingAlternative = rememberAutomaticConnectionRecovery(
+        BetterHrbustApp.instance, accessJourney, atrustStatus.connected,
+        captchaErrorMessage != null, isLoading || isCaptchaLoading || routeSwitching,
+        explicitConnection, onVerifiedRoute = { chooseOfficialMode(it, explicit = false) }
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -473,25 +521,23 @@ fun ReLoginOverlay(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            ConnectionModeSelector(
-                backdropColor = MaterialTheme.colorScheme.background,
-                selectedModeOverride = activeConnectionMode,
-                compactLogin = true,
-                enabled = !isLoading,
-                onModeSelecting = ::selectAccessMode,
+            val showAcademic = LoginConnectionPanel(
+                mode = activeConnectionMode,
+                routeApplied = accessJourney.route != null,
+                gatewayReady = atrustStatus.connected,
+                captchaReady = routeTicket != null && routeTicket == challengeTicket,
+                captchaLoading = isCaptchaLoading,
+                challengeFailed = captchaErrorMessage != null,
+                investigating = checkingAlternative || routeSwitching,
+                loading = isLoading,
+                defaultUsername = username,
+                onChooseGateway = { chooseOfficialMode("atrust", explicit = true) },
+                onModeSelecting = ::selectManualAccessMode,
                 onModeApplied = ::commitAccessMode,
+                onRetry = { refreshCaptcha() },
             )
-            LoginJourneyStageCard(activeConnectionMode, accessJourney.stage(routeTicket, isLoading), isCaptchaLoading)
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (isATrustMode && accessJourney.route != null && !isLoading) {
-                ATrustConnectionCard(defaultUsername = username, compactLogin = true)
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            if (routeTicket != null || isLoading) {
-                if (errorMessage != null) {
+            if (showAcademic) {
+                if (errorMessage != null && errorMessage != captchaErrorMessage) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card,
@@ -530,7 +576,7 @@ fun ReLoginOverlay(
                     value = password,
                     enabled = !isLoading,
                     onValueChange = { password = it },
-                    label = { Text("密码") },
+                    label = { Text("教务密码") },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     trailingIcon = {
                         IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
@@ -584,7 +630,7 @@ fun ReLoginOverlay(
                             .height(56.dp)
                             .clip(AppShapes.InnerCard)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { refreshCaptcha() },
+                            .clickable(enabled = routeTicket != null && !isLoading && !routeSwitching) { refreshCaptcha() },
                         contentAlignment = Alignment.Center
                     ) {
                         if (isCaptchaLoading) {
@@ -651,7 +697,7 @@ fun ReLoginOverlay(
                         focusManager.clearFocus()
                         submitLogin()
                     },
-                    enabled = LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
+                    enabled = !checkingAlternative && !routeSwitching && LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
@@ -669,7 +715,8 @@ fun ReLoginOverlay(
                     }
                 }
             }
-
+            TextButton(onClick = onDismiss, enabled = !isLoading && !routeSwitching,
+                modifier = Modifier.fillMaxWidth()) { Text("暂时继续离线浏览") }
         }
     }
 }

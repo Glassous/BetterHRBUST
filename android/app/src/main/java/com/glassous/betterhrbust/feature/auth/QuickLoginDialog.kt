@@ -54,6 +54,8 @@ import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 /**
  * 会话失效或未登录时在当前页面弹出的紧凑登录卡片。
@@ -74,7 +76,6 @@ fun QuickLoginDialog(
     val savedConnectionMode = prefs?.connectionMode ?: "direct"
     var accessJourney by remember { mutableStateOf(LoginAccessJourney()) }
     val activeConnectionMode = accessJourney.mode ?: savedConnectionMode
-    val isATrustMode = activeConnectionMode == "atrust"
     val routeTicket = accessJourney.ticket(app.httpClient.currentBaseUrl(), atrustStatus.connected,
         atrustClient.disconnectEpoch())
     fun currentRouteTicket() = accessJourney.ticket(app.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
@@ -92,6 +93,7 @@ fun QuickLoginDialog(
     var captchaGeneration by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var captchaErrorMessage by remember { mutableStateOf<String?>(null) }
 
     fun cancelInFlightCaptcha() {
         captchaGeneration += 1
@@ -111,11 +113,36 @@ fun QuickLoginDialog(
         accessJourney = accessJourney.selecting(mode)
         invalidateCaptcha()
         errorMessage = null
-
+        captchaErrorMessage = null
     }
 
     fun commitAccessMode(mode: String) {
         accessJourney = accessJourney.applied(mode, app.httpClient.currentBaseUrl())
+    }
+
+    var explicitConnection by remember { mutableStateOf(false) }
+    var routeSwitching by remember { mutableStateOf(false) }
+    fun selectManualAccessMode(mode: String) {
+        explicitConnection = true
+        selectAccessMode(mode)
+    }
+    fun chooseOfficialMode(mode: String, explicit: Boolean) {
+        if (isLoading || routeSwitching) return
+        if (explicit) explicitConnection = true
+        val before = accessJourney
+        routeSwitching = true
+        selectAccessMode(mode)
+        coroutineScope.launch {
+            try {
+                applyOfficialLoginRoute(app, mode)
+                commitAccessMode(mode)
+            } catch (e: java.io.IOException) {
+                accessJourney = accessJourney.applied(before.mode ?: savedConnectionMode, app.httpClient.currentBaseUrl())
+                captchaErrorMessage = "连接方式保存失败，请重试。"
+            } finally {
+                routeSwitching = false
+            }
+        }
     }
 
     fun refreshCaptcha(cancelInFlight: Boolean = false) {
@@ -137,21 +164,21 @@ fun QuickLoginDialog(
                 if (requestGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@launch
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 if (bitmap == null) {
-                    errorMessage = "验证码图片无效，请点击重试"
+                    captchaErrorMessage = "验证码图片无效，请点击重试"
                 } else {
                     captchaBitmap = bitmap
                     challengeTicket = expectedTicket
-                    errorMessage = null
+                    captchaErrorMessage = null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
                 if (requestGen == captchaGeneration) {
-                    errorMessage = e.message ?: "校外 aTrust 会话已过期，请重新连接 aTrust"
+                    captchaErrorMessage = "aTrust 连接已失效，请重新连接"
                 }
             } catch (e: Exception) {
                 if (requestGen == captchaGeneration) {
-                    errorMessage = e.message ?: "获取验证码失败，请检查网络"
+                    captchaErrorMessage = "获取验证码失败，请重试"
                 }
             } finally {
                 if (requestGen == captchaGeneration) {
@@ -164,6 +191,7 @@ fun QuickLoginDialog(
 
     LaunchedEffect(Unit) {
         val snapshot = prefsManager.preferencesFlow.first()
+        if (snapshot.connectionMode == "atrust") withContext(Dispatchers.IO) { app.atrustCookieJar.awaitLoaded() }
         if (accessJourney.mode == null) {
             app.httpClient.setBaseUrl(snapshot.academicBaseUrl)
             commitAccessMode(snapshot.connectionMode)
@@ -172,6 +200,7 @@ fun QuickLoginDialog(
     LaunchedEffect(routeTicket) {
         invalidateCaptcha()
         errorMessage = null
+        captchaErrorMessage = null
         if (routeTicket != null && !isLoading) refreshCaptcha()
     }
 
@@ -233,8 +262,14 @@ fun QuickLoginDialog(
         }
     }
 
+    val checkingAlternative = rememberAutomaticConnectionRecovery(
+        app, accessJourney, atrustStatus.connected,
+        captchaErrorMessage != null, isLoading || isCaptchaLoading || routeSwitching,
+        explicitConnection, onVerifiedRoute = { chooseOfficialMode(it, explicit = false) }
+    )
+
     LiquidGlassDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = { if (!isLoading && !routeSwitching) onDismiss() },
         shape = AppShapes.Hero,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
@@ -259,21 +294,22 @@ fun QuickLoginDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            ConnectionModeSelector(
-                backdropColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                selectedModeOverride = activeConnectionMode,
-                compactLogin = true,
-                enabled = !isLoading,
-                onModeSelecting = ::selectAccessMode,
+            val showAcademic = LoginConnectionPanel(
+                mode = activeConnectionMode,
+                routeApplied = accessJourney.route != null,
+                gatewayReady = atrustStatus.connected,
+                captchaReady = routeTicket != null && routeTicket == challengeTicket,
+                captchaLoading = isCaptchaLoading,
+                challengeFailed = captchaErrorMessage != null,
+                investigating = checkingAlternative || routeSwitching,
+                loading = isLoading,
+                defaultUsername = username,
+                onChooseGateway = { chooseOfficialMode("atrust", explicit = true) },
+                onModeSelecting = ::selectManualAccessMode,
                 onModeApplied = ::commitAccessMode,
+                onRetry = { refreshCaptcha() },
             )
-            LoginJourneyStageCard(activeConnectionMode, accessJourney.stage(routeTicket, isLoading), isCaptchaLoading)
-
-            if (isATrustMode && accessJourney.route != null && !isLoading) {
-                ATrustConnectionCard(defaultUsername = username, compactLogin = true)
-            }
-
-            if (routeTicket != null || isLoading) {
+            if (showAcademic) {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
@@ -288,7 +324,7 @@ fun QuickLoginDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("密码") },
+                    label = { Text("教务密码") },
                     singleLine = true,
                     enabled = !isLoading,
                     visualTransformation = PasswordVisualTransformation(),
@@ -319,7 +355,7 @@ fun QuickLoginDialog(
                             .size(width = 100.dp, height = 52.dp)
                             .clip(AppShapes.InnerCard)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable { refreshCaptcha() },
+                            .clickable(enabled = routeTicket != null && !isLoading && !routeSwitching) { refreshCaptcha() },
                         contentAlignment = Alignment.Center
                     ) {
                         val bitmap = captchaBitmap
@@ -374,11 +410,11 @@ fun QuickLoginDialog(
                 TextButton(onClick = LocalLiquidGlassDialogDismiss.current, enabled = !isLoading) {
                     Text("取消")
                 }
-                if (routeTicket != null || isLoading) {
+                if (showAcademic) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { submit() },
-                        enabled = LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
+                        enabled = !checkingAlternative && !routeSwitching && LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
                         shape = AppShapes.Pill
                     ) {
                         if (isLoading) {
