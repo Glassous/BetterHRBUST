@@ -72,6 +72,10 @@ let cachedWeeks = [];
 let cachedDays = [];
 
 let initPromise = null;
+let optionsGeneration = 0;
+let scheduleGeneration = 0;
+let dayQueryId = 0;
+const pendingDays = new Map();
 
 /** 默认教学楼（用户偏好）：{ areaId, buildingId, name } */
 function readDefaultBuilding() {
@@ -178,6 +182,11 @@ function handleError(err) {
 }
 
 function clearSchedules() {
+  ++scheduleGeneration;
+  ++dayQueryId;
+  pendingDays.clear();
+  scheduleLoading.value = false;
+  weekLoading.value = false;
   Object.keys(schedules).forEach(key => {
     delete schedules[key];
   });
@@ -279,13 +288,14 @@ const selectedBuildingName = computed(() => {
 
 // ---------------- 行为 ----------------
 
-async function loadBuildings(aid) {
+async function loadBuildings(aid, generation) {
   const cached = buildingsByArea[aid];
   if (Array.isArray(cached) && cached.length) {
     buildings.value = cached;
     return;
   }
   const res = await academicApi.getClassroomBuildings({ aid });
+  if (generation !== optionsGeneration) return;
   buildings.value = res.buildings || [];
   buildingsByArea[aid] = buildings.value;
   writeCache();
@@ -298,6 +308,7 @@ function init() {
   if (initialized.value) return Promise.resolve();
   if (initPromise) return initPromise;
 
+  const generation = ++optionsGeneration;
   initPromise = (async () => {
     optionsLoading.value = true;
     error.value = '';
@@ -321,6 +332,7 @@ function init() {
           : (cachedAreas.some(item => item.id === cached.lastArea) ? cached.lastArea : cachedAreas[0].id);
       } else {
         const res = await academicApi.getClassroomQueryOptions();
+        if (generation !== optionsGeneration) return;
         cachedAreas = res.areas || [];
         cachedWeeks = res.weeks || [];
         cachedDays = res.days || [];
@@ -342,7 +354,8 @@ function init() {
         : (availableWeeks[0] || 0);
 
       if (selectedArea.value) {
-        await loadBuildings(selectedArea.value);
+        await loadBuildings(selectedArea.value, generation);
+        if (generation !== optionsGeneration) return;
         selectedBuilding.value = pickBuildingId(selectedArea.value, buildings.value, cached?.lastBuilding);
       }
 
@@ -353,10 +366,12 @@ function init() {
       initialized.value = true;
       writeCache();
     } catch (err) {
-      handleError(err);
+      if (generation === optionsGeneration) handleError(err);
     } finally {
-      optionsLoading.value = false;
-      initPromise = null;
+      if (generation === optionsGeneration) {
+        optionsLoading.value = false;
+        initPromise = null;
+      }
     }
   })();
 
@@ -373,16 +388,19 @@ async function selectArea(aid) {
   error.value = '';
   errorKind.value = '';
 
+  const generation = ++optionsGeneration;
+  initPromise = null;
   optionsLoading.value = true;
   try {
-    await loadBuildings(aid);
+    await loadBuildings(aid, generation);
+    if (generation !== optionsGeneration) return;
     // 切回默认教学楼所在的教学区时，自动选中默认教学楼
     selectedBuilding.value = pickBuildingId(aid, buildings.value, '');
     writeCache();
   } catch (err) {
-    handleError(err);
+    if (generation === optionsGeneration) handleError(err);
   } finally {
-    optionsLoading.value = false;
+    if (generation === optionsGeneration) optionsLoading.value = false;
   }
 }
 
@@ -413,49 +431,80 @@ function selectDay(day) {
   selectedDay.value = value;
 }
 
-/** 单日查询（内部函数，不带加载态） */
-async function fetchDay(day) {
-  const key = scheduleKey(selectedBuilding.value, selectedWeek.value, day);
-  if (schedules[key]) return schedules[key];
-
-  const data = await academicApi.getClassroomDaySchedule({
+// 一次请求固定使用发起时的教学区、楼栋和周次；切换后旧队列/响应不再更新状态。
+function scheduleScope() {
+  return {
+    generation: scheduleGeneration,
     aid: selectedArea.value,
     buildingId: selectedBuilding.value,
-    week: selectedWeek.value,
-    day
-  });
-  schedules[key] = data;
-  lastLoadedAt.value = Date.now();
-  return data;
+    week: selectedWeek.value
+  };
+}
+
+function isScheduleCurrent(scope) {
+  return scope.generation === scheduleGeneration
+    && scope.aid === selectedArea.value
+    && scope.buildingId === selectedBuilding.value
+    && scope.week === selectedWeek.value;
+}
+
+/** 单日查询（内部函数，不带加载态，同一天的并发请求复用） */
+async function fetchDay(day, scope) {
+  if (!isScheduleCurrent(scope)) return null;
+  const key = scheduleKey(scope.buildingId, scope.week, day);
+  if (schedules[key]) return schedules[key];
+  if (pendingDays.has(key)) return pendingDays.get(key);
+
+  const request = (async () => {
+    const data = await academicApi.getClassroomDaySchedule({
+      aid: scope.aid, buildingId: scope.buildingId, week: scope.week, day
+    });
+    if (!isScheduleCurrent(scope)) return null;
+    schedules[key] = data;
+    lastLoadedAt.value = Date.now();
+    return data;
+  })();
+  pendingDays.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (pendingDays.get(key) === request) pendingDays.delete(key);
+  }
 }
 
 /** 查询当前选择的这一天（已缓存则直接返回） */
 async function queryDay(day = selectedDay.value) {
   if (!selectedBuilding.value || !selectedWeek.value) return null;
-  if (schedules[scheduleKey(selectedBuilding.value, selectedWeek.value, day)]) {
-    return schedules[scheduleKey(selectedBuilding.value, selectedWeek.value, day)];
+  const scope = scheduleScope();
+  const id = ++dayQueryId;
+  const isCurrent = () => isScheduleCurrent(scope) && id === dayQueryId;
+  const key = scheduleKey(scope.buildingId, scope.week, day);
+  if (schedules[key]) {
+    scheduleLoading.value = false;
+    return schedules[key];
   }
 
   scheduleLoading.value = true;
   error.value = '';
   errorKind.value = '';
   try {
-    return await fetchDay(day);
+    return await fetchDay(day, scope);
   } catch (err) {
-    handleError(err);
+    if (isCurrent()) handleError(err);
     return null;
   } finally {
-    scheduleLoading.value = false;
+    if (isCurrent()) scheduleLoading.value = false;
   }
 }
 
 /**
  * 加载整周：按 day 1-7 并发 2 请求，带进度
- * 已经查询过的星期会跳过，因此重复点击不会重复抓取
+ * 已查询/在途的星期复用；切换教学楼、周次或账号时停止旧队列。
  */
 async function loadWeek() {
   if (!selectedBuilding.value || !selectedWeek.value || weekLoading.value) return;
 
+  const scope = scheduleScope();
   const prefix = currentPrefix();
   const missing = Array.from({ length: DAY_COUNT }, (_, i) => i + 1)
     .filter(day => !schedules[prefix + day]);
@@ -472,14 +521,14 @@ async function loadWeek() {
   let firstError = null;
 
   async function worker() {
-    while (queue.length) {
+    while (queue.length && isScheduleCurrent(scope)) {
       const day = queue.shift();
       try {
-        await fetchDay(day);
+        await fetchDay(day, scope);
       } catch (err) {
         if (!firstError) firstError = err;
       } finally {
-        weekProgress.done += 1;
+        if (isScheduleCurrent(scope)) weekProgress.done += 1;
       }
     }
   }
@@ -488,9 +537,9 @@ async function loadWeek() {
     await Promise.all(
       Array.from({ length: Math.min(WEEK_CONCURRENCY, queue.length) }, () => worker())
     );
-    if (firstError) handleError(firstError);
+    if (isScheduleCurrent(scope) && firstError) handleError(firstError);
   } finally {
-    weekLoading.value = false;
+    if (isScheduleCurrent(scope)) weekLoading.value = false;
   }
 }
 
@@ -503,6 +552,8 @@ async function refreshDay() {
 
 /** 清理本地选项缓存（登出 / 切换账号时由 useSession 触发） */
 export function clearClassroomOptionsCache() {
+  ++optionsGeneration;
+  optionsLoading.value = false;
   storageRemoveItem(CACHE_KEY);
   cachedAreas = [];
   cachedWeeks = [];
