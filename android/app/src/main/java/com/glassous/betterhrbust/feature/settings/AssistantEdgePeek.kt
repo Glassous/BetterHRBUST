@@ -6,100 +6,156 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.ui.components.AssistantEdgePolicy
-import com.glassous.betterhrbust.core.ui.components.dockGlass
-import com.glassous.glescompose.glass.LocalRootBackdrop
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.delay
 
-/** A small, independent invitation to the assistant. No timer, swipe interception or expanded overlay. */
+/** The mascot is clipped by the actual window edge; only the safe, transparent target is clickable. */
 @Composable
 internal fun AssistantEdgePeek(
     avatar: AssistantAvatar?,
+    safeStart: Float,
     allowMotion: Boolean,
+    peekRequested: Boolean = false,
+    revealForContext: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 28.dp, bottomEnd = 28.dp)
-    val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
+    val pressed by source.collectIsPressedAsState()
     val systemSaving = rememberEdgePowerSaving()
     val motion = allowMotion && !systemSaving
-    val offset = remember { Animatable(if (motion) -9f else 0f) }
-    LaunchedEffect(motion) {
-        if (!motion || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) offset.snapTo(0f)
-        else offset.animateTo(0f, spring(dampingRatio = .8f, stiffness = Spring.StiffnessMedium))
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (motion && pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium),
-        label = "edgeAssistantPress"
+    var entered by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }
+    val latestClick by rememberUpdatedState(onClick)
+
+    // The original portrait arrives gently once and stays quiet until an actual
+    // touch, keyboard focus or contextual hint. There is no idle animation loop.
+    LaunchedEffect(Unit) { entered = true }
+    val reveal = opening || pressed || focused || peekRequested || revealForContext
+    val progress by animateFloatAsState(
+        targetValue = if (reveal) 1f else 0f,
+        animationSpec = if (motion) spring(dampingRatio = .86f, stiffness = Spring.StiffnessMedium) else snap(),
+        label = "mascotLean"
     )
+    val speech by animateFloatAsState(
+        targetValue = if (revealForContext) 1f else 0f,
+        animationSpec = if (motion) tween(100) else snap(),
+        label = "mascotSpeak"
+    )
+    val entrance by animateFloatAsState(
+        targetValue = if (entered || !motion) 1f else 0f,
+        animationSpec = if (motion) tween(160) else snap(),
+        label = "mascotEntrance"
+    )
+    LaunchedEffect(opening, motion) {
+        if (!opening) return@LaunchedEffect
+        // A single quick tap gives the character time to greet the user before opening the existing AI page.
+        // Reduced motion and power saving open it immediately.
+        if (motion && coroutineContext[MotionDurationScale]?.scaleFactor != 0f) delay(170)
+        opening = false
+        latestClick()
+    }
+
+    val direction = LocalLayoutDirection.current
+    val idle = if (avatar == null) painterResource(R.drawable.assistant_edge_idle) else null
+    val wave = if (avatar == null) painterResource(R.drawable.assistant_edge_wave) else null
+    val speak = if (avatar == null) painterResource(R.drawable.assistant_edge_speak) else null
+    val custom = remember(avatar) { avatar?.let { BitmapPainter(it.bitmap) } }
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .size(AssistantEdgePolicy.Width.dp, AssistantEdgePolicy.Height.dp)
-            .testTag("assistant_edge_peek")
-            .clip(shape)
-            .dockGlass(backdrop = LocalRootBackdrop.current, shape = { shape }, enabled = motion)
-            .border(if (focused || pressed) 2.dp else 1.dp,
-                if (focused || pressed) colors.primary else colors.outlineVariant, shape)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "打开 AI 教务助手" },
-        contentAlignment = Alignment.Center,
+            .size((safeStart + AssistantEdgePolicy.Width).dp, AssistantEdgePolicy.Height.dp)
+            .clipToBounds(),
     ) {
-        // The rail is a visual edge, not a global gesture handle.
-        Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(28.dp)
-            .clip(RoundedCornerShape(3.dp)).background(colors.primary))
-        val imageModifier = Modifier
-            .size(47.dp)
-            .graphicsLayer {
-                translationX = if (motion) offset.value.dp.toPx() else 0f
-                scaleX = if (motion) scale else 1f
-                scaleY = scaleX
-                if (avatar == null) rotationZ = -7f
+        // Transparent illustrations share the same hand and baseline. In an RTL layout
+        // mirror only the original edge poses (never a user's custom portrait).
+        Canvas(Modifier.matchParentSize()) {
+            if (custom != null && avatar != null) {
+                val side = 47.dp.toPx()
+                val x = if (direction == LayoutDirection.Ltr) (safeStart + (AssistantEdgePolicy.Width - 47f) / 2).dp.toPx()
+                    else size.width - side - (safeStart + (AssistantEdgePolicy.Width - 47f) / 2).dp.toPx()
+                translate(left = x, top = (size.height - side) / 2f) {
+                    if (avatar.showBorder) {
+                        val circle = Path().apply { addOval(Rect(0f, 0f, side, side)) }
+                        clipPath(circle) { with(custom) { draw(Size(side, side), alpha = entrance) } }
+                        val stroke = 1.dp.toPx()
+                        drawCircle(colors.outlineVariant.copy(alpha = entrance), side / 2f - stroke / 2f,
+                            center = Offset(side / 2f, side / 2f), style = Stroke(stroke))
+                    } else with(custom) { draw(Size(side, side), alpha = entrance) }
+                }
+            } else {
+                val frame = AssistantEdgePolicy.nativeFrame(safeStart, progress, speech, entrance)
+                val height = AssistantEdgePolicy.Height.dp.toPx()
+                // Anchor the fingers to the physical start edge, not to the transparent hitbox.
+                fun drawPose(painter: androidx.compose.ui.graphics.painter.Painter?,
+                             pose: AssistantEdgePolicy.Pose, alpha: Float) {
+                    if (painter == null || alpha <= 0f) return
+                    val width = (pose.width * frame.scaleX).dp.toPx()
+                    val ltr = direction == LayoutDirection.Ltr
+                    val x = if (ltr) frame.x.dp.toPx() else size.width - width - frame.x.dp.toPx()
+                    translate(left = x, top = frame.y.dp.toPx()) {
+                        if (ltr) with(painter) { draw(Size(width, height), alpha = alpha) }
+                        else scale(-1f, 1f, pivot = Offset(width / 2, height / 2)) {
+                            with(painter) { draw(Size(width, height), alpha = alpha) }
+                        }
+                    }
+                }
+                drawPose(idle, AssistantEdgePolicy.Pose.IDLE, frame.idleAlpha)
+                drawPose(wave, AssistantEdgePolicy.Pose.WAVE, frame.waveAlpha)
+                drawPose(speak, AssistantEdgePolicy.Pose.SPEAK, frame.speakAlpha)
             }
-        if (avatar == null) {
-            // Reuse the existing project mascot (MIT); the tilted pose is a 2D transformation.
-            Image(painterResource(R.drawable.ic_ai_copilot), contentDescription = null,
-                modifier = imageModifier, contentScale = ContentScale.Fit)
-        } else {
-            // The original dock also uses this prepared bitmap. No animated decoders in the edge.
-            Image(bitmap = avatar.bitmap, contentDescription = null,
-                modifier = if (avatar.showBorder) imageModifier.clip(CircleShape)
-                    .border(1.dp, colors.outlineVariant, CircleShape) else imageModifier,
-                contentScale = if (avatar.showBorder) ContentScale.Crop else ContentScale.Fit)
         }
+        // The part drawn inside the system gesture strip is purely decorative. The actual
+        // click/keyboard/accessibility target starts beyond it and stays 54 x 54 dp.
+        Box(
+            Modifier.align(Alignment.CenterEnd)
+                .size(AssistantEdgePolicy.Width.dp, AssistantEdgePolicy.Height.dp)
+                .testTag("assistant_edge_peek")
+                .then(if (focused) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier)
+                .clickable(interactionSource = source, indication = null, role = Role.Button,
+                    enabled = !opening, onClick = { opening = true })
+                .semantics { contentDescription = "打开 AI 教务助手" }
+        )
     }
 }
 

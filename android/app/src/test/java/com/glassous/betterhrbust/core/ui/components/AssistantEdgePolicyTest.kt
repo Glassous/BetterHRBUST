@@ -13,10 +13,11 @@ class AssistantEdgePolicyTest {
         safeStart: Float = 20f,
         safeBottom: Float = 24f,
         dockBottom: Float = 30f,
-        pageBottom: Float = 84f
+        pageBottom: Float = 84f,
+        defaultMascot: Boolean = true
     ) = AssistantEdgePolicy.place(collapsed, blocked, tablet, width, height, safeStart, safeBottom,
         dockBottom, pageBottom, railStart = 21f, dockEdgeMargin = 21f, dockInnerPadding = 3f, railWidth = 60f,
-        railHeight = 214f, shadowRoom = 8f, itemCount = 4)
+        railHeight = 214f, shadowRoom = 8f, itemCount = 4, defaultMascot = defaultMascot)
 
     @Test fun draggingDoesNotRelayoutAndCancelledOrInterruptedGesturesFollowActualTarget() {
         var state = false
@@ -71,6 +72,45 @@ class AssistantEdgePolicyTest {
         }
         assertNull(place(tablet = true,width=900f,height=300f))
         assertNull(place(tablet = true,width=900f,safeStart=100f))
+    }
+
+    @Test fun nativeIdleReachesWindowEdgeAndRemainsTapVisible() {
+        for (start in listOf(14f,18f,24f,28f,30f)) {
+            assertTrue(AssistantEdgePolicy.canShowNativePose(start))
+            val idle = AssistantEdgePolicy.nativeFrame(start,0f,0f)
+            assertTrue(idle.x <= 0f)
+            assertTrue(idle.x + AssistantEdgePolicy.Pose.IDLE.width * idle.scaleX >= start + 12f - .01f)
+            assertEquals(1f,idle.idleAlpha,.01f)
+            assertEquals(0f,idle.waveAlpha,.01f)
+            assertEquals(0f,idle.speakAlpha,.01f)
+        }
+        assertNull(place(safeStart=34f))
+        // A custom avatar sits fully inside the safe touch target rather than reaching the edge.
+        assertNotNull(place(safeStart=34f, defaultMascot=false))
+    }
+
+    @Test fun waveAndSpeechHaveDistinctPosesAndStableBaseline() {
+        val wave = AssistantEdgePolicy.nativeFrame(24f,1f,0f)
+        val speech = AssistantEdgePolicy.nativeFrame(24f,1f,1f)
+        assertEquals(1f,wave.waveAlpha,.01f)
+        assertEquals(0f,wave.speakAlpha,.01f)
+        assertEquals(1f,speech.speakAlpha,.01f)
+        assertEquals(0f,speech.waveAlpha,.01f)
+        assertEquals(0f,wave.x,.01f); assertEquals(0f,wave.y,.01f)
+        assertEquals(wave.x,speech.x,.01f); assertEquals(wave.y,speech.y,.01f)
+        assertTrue(AssistantEdgePolicy.Pose.IDLE.width < AssistantEdgePolicy.Pose.SPEAK.width)
+    }
+
+    @Test fun transitionClampsSpringOvershootAndAlphaRemainsBounded() {
+        for (start in listOf(14f,18f,24f,28f,30f)) for (t in -5..105) for (talk in listOf(0f,.5f,1f)) {
+            val frame = AssistantEdgePolicy.nativeFrame(start,t/100f,talk,.8f)
+            for (a in listOf(frame.idleAlpha,frame.waveAlpha,frame.speakAlpha)) assertTrue(a in 0f..1f)
+            assertEquals(.8f,frame.idleAlpha+frame.waveAlpha+frame.speakAlpha,.001f)
+            assertTrue(frame.x + AssistantEdgePolicy.Pose.SPEAK.width * frame.scaleX <= start + AssistantEdgePolicy.Width)
+            assertTrue(frame.y >= 0f)
+        }
+        val hidden = AssistantEdgePolicy.nativeFrame(24f,0f,0f,0f)
+        assertEquals(0f, hidden.idleAlpha+hidden.waveAlpha+hidden.speakAlpha,.01f)
     }
 
     @Test fun actualModeChangesHaveOneEntryOrTheOtherNeverAnEmptyLane() {

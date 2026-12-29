@@ -2126,6 +2126,7 @@ internal fun MainPagerScreen(
                 NavigationDockDefaults.BarPadding * 2).value,
             shadowRoom = NavigationDockDefaults.ShadowRoom.value,
             itemCount = dockDestinations.size,
+            defaultMascot = assistantAvatar == null,
         )
         LaunchedEffect(edge != null) {
             if (edge != null) aiEntryCenterInRoot = null
@@ -2253,12 +2254,14 @@ internal fun MainPagerScreen(
             if (edge != null) {
                 AssistantEdgePeek(
                     avatar = assistantAvatar,
+                    safeStart = edge.start,
                     allowMotion = animationsEnabled,
+                    peekRequested = dockTouchInProgress && !dockCollapseState.isCollapsed,
                     // The normal button keeps its shared element. The independent edge opens the
                     // same page without borrowing a stale origin from a no-longer-visible button.
                     onClick = { latestOnOpenNoticeImport(null) },
                     modifier = Modifier.align(Alignment.BottomStart)
-                        .padding(start = edge.start.dp, bottom = edge.bottom.dp)
+                        .padding(bottom = edge.bottom.dp)
                 )
             }
         }
