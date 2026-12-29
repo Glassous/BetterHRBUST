@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.exams
 
+import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
@@ -158,7 +159,7 @@ fun ExamsScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(360.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxSize().tabletEntrance().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
                         top = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 32.dp,
@@ -166,12 +167,13 @@ fun ExamsScreen(
                     )
                 ) {
                     if (!embedded) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("考试日程", emphasized = true) }
+                        item(key = "title", span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("考试日程", modifier = Modifier.animateItem(), emphasized = true) }
                     }
 
                     // 顶部概览
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
+                            modifier = Modifier.animateItem(),
                             text = "近期考试 (${upcomingExams.size} 门)",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
@@ -179,9 +181,9 @@ fun ExamsScreen(
                     }
 
                     if (upcomingExams.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.animateItem().fillMaxWidth(),
                                 shape = AppShapes.BentoCard,
                                 colors = CardDefaults.cardColors(containerColor = defaultTonalCardColor())
                             ) {
@@ -247,7 +249,7 @@ fun ExamsScreen(
                                 shape = AppShapes.BentoCard,
                                 color = containerColor,
                                 contentColor = contentColor,
-                                modifier = Modifier.fillMaxWidth().then(
+                                modifier = Modifier.animateItem().fillMaxWidth().then(
                                     if (exam === upcomingExams.firstOrNull()) Modifier.guideHighlight(GuidePage.EXAMS)
                                     else Modifier
                                 )
@@ -372,11 +374,11 @@ fun ExamsScreen(
 
                     // 已结束考试降权收纳至底部轻量入口，点击进入二级筛选页（接入共享元素转场）
                     if (finishedExams.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
                             SharedCardOriginContainer(
                                 origin = AppSharedOrigin.EXAM_HISTORY,
                                 shape = AppShapes.BentoCard,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.animateItem().fillMaxWidth()
                             ) { titleModifier ->
                                 Card(
                                     modifier = Modifier

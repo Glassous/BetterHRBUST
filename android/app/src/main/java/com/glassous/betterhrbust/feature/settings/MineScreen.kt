@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.settings
 
+import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -528,7 +529,7 @@ internal fun MineScreen(
                 columns = StaggeredGridCells.Adaptive(400.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 state = settingsList,
-                modifier = Modifier
+                modifier = Modifier.tabletEntrance()
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 verticalItemSpacing = 14.dp,
@@ -538,9 +539,9 @@ internal fun MineScreen(
                 )
             ) {
                 // 标题行
-                item(span = StaggeredGridItemSpan.FullLine) {
+                item(key = "title", span = StaggeredGridItemSpan.FullLine) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.animateItem().fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -565,8 +566,9 @@ internal fun MineScreen(
                 }
 
                 // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
-                item {
+                item(key = "profile") {
                     SharedCardOriginContainer(
+                        modifier = Modifier.animateItem(),
                         origin = AppSharedOrigin.MINE_PROFILE,
                         shape = AppShapes.Hero
                     ) { _ ->
@@ -664,8 +666,9 @@ internal fun MineScreen(
                 }
 
                 // 2. 教务公告卡片（门户 columnId=354）：展示最新 2 条，点击进详情，全部进门户公告列表
-                item {
+                item(key = "notices") {
                     SharedCardOriginContainer(
+                        modifier = Modifier.animateItem(),
                         origin = AppSharedOrigin.MINE_NOTICES,
                         shape = AppShapes.Card
                     ) { noticeTitleModifier ->
@@ -773,8 +776,8 @@ internal fun MineScreen(
                 }
 
                 // 3. 教务与学习工具
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "tools") {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("教务工具")
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
@@ -859,8 +862,8 @@ internal fun MineScreen(
                 }
 
                 // 4. 外观与提醒
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "appearance") {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("外观与提醒")
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
@@ -1041,8 +1044,8 @@ internal fun MineScreen(
                 }
 
                 // 5. 账号与数据
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "account") {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.guideHighlight(GuidePage.PRIVACY, pointer = false)) {
                             MineSectionLabel("账号与数据")
                         }
@@ -1170,8 +1173,8 @@ internal fun MineScreen(
                 }
 
                 // 6. 关于与更新
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "about") {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("关于与更新")
                         val available = updateState as? UpdateState.Available
                         val errorState = updateState as? UpdateState.Error

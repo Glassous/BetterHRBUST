@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1199,6 +1200,11 @@ private fun CourseBlock(
         else -> nameMaxLines
     }
 
+    val selectionAlpha by animateFloatAsState(
+        if (selected) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "courseSelection"
+    )
     val blockAlpha = when {
         isBeingDragged -> 0.32f
         rescheduleMode && !active -> 0.42f
@@ -1213,7 +1219,9 @@ private fun CourseBlock(
             .background(colors.container)
             .then(
                 when {
-                    selected -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, blockShape)
+                    selectionAlpha > 0f -> Modifier.border(
+                        2.dp, MaterialTheme.colorScheme.primary.copy(alpha = selectionAlpha), blockShape
+                    )
                     isOngoing -> Modifier.border(1.5.dp, colors.accent, blockShape)
                     else -> Modifier
                 }

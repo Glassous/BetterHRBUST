@@ -1,5 +1,14 @@
 package com.glassous.betterhrbust.feature.auth
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateDpAsState
+import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.feature.dashboard.LandscapeArt
 import androidx.compose.ui.graphics.Color
@@ -282,16 +291,28 @@ fun AuthScreen(
                 .navigationBarsPadding()
         ) {
             val wide = maxWidth >= 900.dp && maxHeight >= 480.dp
-            val topSpace = if (wide) 24.dp else (maxHeight * 0.12f).coerceIn(32.dp, 112.dp)
+            val artWidth = (maxWidth.coerceAtMost(1080.dp) - 568.dp).coerceIn(332.dp, 512.dp)
+            val topSpace by animateDpAsState(
+                if (wide) 24.dp else (maxHeight * 0.12f).coerceIn(32.dp, 112.dp),
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(), label = "loginTopSpace"
+            )
             Row(
                 Modifier.align(Alignment.Center).widthIn(max = 1080.dp).fillMaxSize()
                     .padding(horizontal = if (wide) 40.dp else 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                if (wide) {
+                AnimatedVisibility(
+                    visibleState = remember { MutableTransitionState(false) }.apply { targetState = wide },
+                    enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec(), Alignment.Start) +
+                        fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec(), Alignment.Start) +
+                        fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    label = "loginLandscape"
+                ) {
                     Surface(
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 40.dp),
+                        modifier = Modifier.width(artWidth + 48.dp).fillMaxHeight()
+                            .padding(end = 48.dp, top = 40.dp, bottom = 40.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = Color.White,
                         shape = MaterialTheme.shapes.extraLarge
@@ -317,55 +338,56 @@ fun AuthScreen(
                             Text("哈尔滨理工大学 · 教务在线", style = MaterialTheme.typography.titleMedium)
                         }
                     }
-                    Spacer(Modifier.width(48.dp))
                 }
                 Column(
-                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().imePadding()
+                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().tabletEntrance().imePadding()
                         .verticalScroll(rememberScrollState()).padding(top = topSpace, bottom = 32.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    if (wide) {
-                        Text("登录教务在线", style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.SemiBold)
-                    } else {
-                        // 图标移至名称左边，与名称一同居左显示；移除副标题
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            if (appLogoBitmap != null) {
-                                Image(
-                                    bitmap = appLogoBitmap,
-                                    contentDescription = "BetterHRBUST",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                )
-                            } else {
-                                Surface(
-                                    modifier = Modifier.size(56.dp),
-                                    shape = AppShapes.Pill,
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.School,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(30.dp)
-                                        )
+                    AnimatedContent(wide, label = "loginTitle") { showTitle ->
+                        if (showTitle) {
+                            Text("登录教务在线", style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold)
+                        } else {
+                            // 图标移至名称左边，与名称一同居左显示；移除副标题
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                if (appLogoBitmap != null) {
+                                    Image(
+                                        bitmap = appLogoBitmap,
+                                        contentDescription = "BetterHRBUST",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                    )
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.size(56.dp),
+                                        shape = AppShapes.Pill,
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.School,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(
+                                    text = "BetterHRBUST",
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                text = "BetterHRBUST",
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
                         }
                     }
 

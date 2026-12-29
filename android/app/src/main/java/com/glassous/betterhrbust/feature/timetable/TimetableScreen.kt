@@ -905,12 +905,12 @@ fun TimetableScreen(
     val lessonBackdrop = rememberLayerBackdrop()
 
     AdaptiveDetailLayout(
-        selected = selectedCourseDetail != null || selectedUnarrangedDetail != null,
+        selection = selectedCourseDetail ?: selectedUnarrangedDetail,
         modifier = modifier,
         minMain = if (isDayView || isLessonView) 420.dp else 620.dp,
-        detail = { inPane ->
-            val currentDetail = selectedCourseDetail
-            if (currentDetail != null) key(currentDetail) {
+        detail = { selection, inPane ->
+            if (selection is TimetableCell) {
+                val currentDetail = selection
                 CourseDetailContent(
                     inPane = inPane,
                     cell = currentDetail,
@@ -970,10 +970,8 @@ fun TimetableScreen(
                     },
                     onDismiss = { closeCourse() }
                 )
-            }
-
-            val currentUnarrangedDetail = selectedUnarrangedDetail
-            if (currentUnarrangedDetail != null) key(currentUnarrangedDetail) {
+            } else if (selection is UnarrangedCourse) {
+                val currentUnarrangedDetail = selection
                 UnarrangedDetailContent(
                     inPane = inPane,
                     course = currentUnarrangedDetail,

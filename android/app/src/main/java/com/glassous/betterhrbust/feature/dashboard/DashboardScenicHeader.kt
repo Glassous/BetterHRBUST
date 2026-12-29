@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import androidx.compose.animation.core.animateDpAsState
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -137,7 +138,10 @@ internal fun DashboardScenicHeader(
     val baseTarget = DashboardHeaderHeightDefaults.baseHeight(
         window.screenHeightDp, window.screenWidthDp >= 600
     ).dp
-    val target = baseTarget + extraHeightDp
+    val baseHeight by animateDpAsState(
+        baseTarget, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(), label = "dashboardBaseHeight"
+    )
+    val target = baseHeight + extraHeightDp
     val inset = if (insetHeader) 0.dp else LocalTopContentInset.current
     var textBottom by remember { mutableIntStateOf(0) }
     val ink = remember(spec) { sceneColors(spec) }

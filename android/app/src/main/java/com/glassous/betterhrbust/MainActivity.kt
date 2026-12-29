@@ -1,5 +1,10 @@
 package com.glassous.betterhrbust
 
+import com.glassous.betterhrbust.core.ui.components.paneOffset
+import com.glassous.betterhrbust.core.ui.components.paneProgress
+import com.glassous.betterhrbust.core.ui.components.paneTransform
+import com.glassous.betterhrbust.core.ui.components.revealPane
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.glassous.betterhrbust.core.ui.components.LocalDetailOwner
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
@@ -1256,14 +1261,18 @@ private fun MainPagerWithSecondaryHost(
     // 下层主页景深缩放与遮罩：动画 State 与预测性返回进度仅在 graphicsLayer / drawWithContent 中读取，
     // 避免二级页进出与拖拽期间每帧触发 MainPagerWithSecondaryHost 与 MainPagerScreen 全量重组。
     val windowWidth = LocalConfiguration.current.screenWidthDp.dp
-    val paneDestination = secondaryStack.firstOrNull()?.id
-    val split = guidePage == null && useVerticalDock() && windowWidth >= 1000.dp &&
-        when (paneDestination) {
-            SecondaryPageId.PROFILE, SecondaryPageId.APPEARANCE,
-            SecondaryPageId.WIDGET_STYLE, SecondaryPageId.OPEN_SOURCE_LICENSES -> true
-            else -> false
-        }
-    val paneWidth = if (split) (windowWidth * 0.53f).coerceAtMost(760.dp) else 0.dp
+    val canSplit = guidePage == null && useVerticalDock() && windowWidth >= 1000.dp
+    fun isPane(page: SecondaryDestination?): Boolean = canSplit && when (page?.id) {
+        SecondaryPageId.PROFILE, SecondaryPageId.APPEARANCE,
+        SecondaryPageId.WIDGET_STYLE, SecondaryPageId.OPEN_SOURCE_LICENSES -> true
+        else -> false
+    }
+    val firstPage = secondaryStack.firstOrNull()
+    val split = isPane(firstPage)
+    // 退场时栈顶已弹出，仍以原宽度绘制离场页面，直到同一转场释放它的会话。
+    val firstLevel = updateTransition(firstPage, label = "secondaryPageHost0")
+    val paneProgress = firstLevel.paneProgress(::isPane)
+    val paneWidth = if (canSplit) (windowWidth * 0.53f).coerceAtMost(760.dp) else 0.dp
     val hasActiveSecondary = activeSecondary != null && (!split || secondaryStack.size > 1)
     val baseBackdropDepthState = animateFloatAsState(
         targetValue = if (hasActiveSecondary) 1f else 0f,
@@ -1351,7 +1360,6 @@ private fun MainPagerWithSecondaryHost(
                 // 下层常驻主页
                 Box(
                     modifier = Modifier
-                        .then(if (split) Modifier.padding(end = paneWidth).clipToBounds() else Modifier)
                         .fillMaxSize()
                         .graphicsLayer {
                             val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
@@ -1378,6 +1386,7 @@ private fun MainPagerWithSecondaryHost(
                         LocalSpotlight provides LocalSpotlight.current.takeUnless { hasActiveSecondary }
                     ) {
                         MainPagerScreen(
+                            activePageModifier = Modifier.revealPane(paneWidth, paneProgress),
                             onChangePaneTab = if (split) ({ closeSecondary() }) else null,
                             guidePage = guidePage,
                             onGuideTabChanged = onGuideTabChanged,
@@ -1535,7 +1544,7 @@ private fun MainPagerWithSecondaryHost(
                 // 返回时重新组合（滚动位置丢失、数据重新加载），退场期间叠层半透明还会透出主页。
                 // 按栈位分层后，父页面常驻在下方且 target 不变，只有新栈位播放进入 / 退出动画。
                 repeat(SecondaryHostMaxDepth) { level ->
-                    val levelTransition = updateTransition(
+                    val levelTransition = if (level == 0) firstLevel else updateTransition(
                         targetState = secondaryStack.getOrNull(level),
                         label = "secondaryPageHost$level"
                     )
@@ -1550,6 +1559,9 @@ private fun MainPagerWithSecondaryHost(
                             // 这样既避免双重 Alpha 叠加，也确保在滑动抑制移除 sharedBounds 时能在 1 帧内立即结束退场。
                             val entering = targetState
                             val exiting = initialState
+                            if (level == 0 && (isPane(entering) || isPane(exiting))) {
+                                return@AnimatedContent paneTransform(isPane(entering) && isPane(exiting)).using(null)
+                            }
 
                             val enterAnim = when {
                                 entering == null || entering.origin != null -> EnterTransition.None
@@ -1589,13 +1601,16 @@ private fun MainPagerWithSecondaryHost(
 
                             enterAnim togetherWith exitAnim
                         },
-                        modifier = if (split && level == 0) {
-                            Modifier.align(Alignment.CenterEnd).width(paneWidth).fillMaxHeight()
-                                .padding(vertical = 8.dp, horizontal = 8.dp)
-                                .clip(MaterialTheme.shapes.extraLarge)
-                        } else Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize()
                     ) { page ->
                         if (page != null) {
+                            val inPane = level == 0 && isPane(page)
+                            val pageModifier = if (inPane) {
+                                Modifier.fillMaxSize().wrapContentSize(Alignment.CenterEnd)
+                                    .width(paneWidth).fillMaxHeight()
+                                    .paneOffset(paneWidth, paneProgress)
+                                    .padding(8.dp).clip(MaterialTheme.shapes.extraLarge)
+                            } else Modifier
                             val owner = remember(page.sessionKey) {
                                 sessionVmHost.ownerFor(page.sessionKey)
                             }
@@ -1609,16 +1624,15 @@ private fun MainPagerWithSecondaryHost(
                                 }
                             }
 
-                            val isCoveredByUpperLevel = level < secondaryStack.lastIndex
+                            val isCoveredByUpperLevel = level < secondaryStack.lastIndex || page != levelTransition.targetState
                             CompositionLocalProvider(
                                 LocalBottomContentInset provides navigationBarInset,
                                 LocalDetailOwner provides !isCoveredByUpperLevel,
                                 LocalViewModelStoreOwner provides owner
                             ) {
                                 SecondaryPageSurface(
-                                    // 始终保留 page.origin：一级页卡片通过栈级 activeOriginsState 维持已打开状态，
-                                    // 二级页被三级页覆盖/恢复时不再卸载和重挂 sharedBounds，彻底消除幽灵转场与卡片遮挡。
-                                    origin = page.origin.takeUnless { split && level == 0 },
+                                    // 双栏仍可操作左列，只有独立页面使用来源卡片的共享转场。
+                                    origin = page.origin.takeUnless { inPane },
                                     hostLevel = level,
                                     // 只有本次手势归属的页面跟随位移与缩放，通过 lambda 延迟到绘制阶段读取
                                     predictiveProgress = {
@@ -1628,7 +1642,9 @@ private fun MainPagerWithSecondaryHost(
                                     predictiveTouchYOffsetPx = {
                                         if (predictiveOwner == page.sessionKey) predictiveTouchY.value else 0f
                                     },
-                                    modifier = if (isCoveredByUpperLevel) Modifier.blockPointerInput() else Modifier
+                                    modifier = if (isCoveredByUpperLevel) {
+                                        pageModifier.blockPointerInput().clearAndSetSemantics { }
+                                    } else pageModifier
                                 ) {
                                     // Keep reading and form pages comfortable on a wide window.
                                     // Browser, chat and portal pages manage their own viewport.
@@ -1690,6 +1706,7 @@ internal fun MainPagerScreen(
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     onOpenFirstRunGuide: () -> Unit = {},
     onChangePaneTab: (() -> Unit)? = null,
+    activePageModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -2064,6 +2081,8 @@ internal fun MainPagerScreen(
             val visibleGuide = guidePage.takeIf {
                 page == (entryTab ?: tourTab) && page == settledTab && !pagerState.isScrollInProgress
             }
+            // 只让可见页随右栏改变宽度，避免每帧重排导航坞和所有预加载的相邻页。
+            val pageModifier = if (page == currentTab) activePageModifier else Modifier
             CompositionLocalProvider(
                 LocalDetailOwner provides (page == currentTab && onChangePaneTab == null),
                 LocalGuidePage provides visibleGuide,
@@ -2072,6 +2091,7 @@ internal fun MainPagerScreen(
             ) {
                 when (page) {
                     0 -> DashboardScreen(
+                        modifier = pageModifier,
                         isSelected = pagerState.currentPage == 0,
                         onNavigate = onDashboardNavigate,
                         onOpenTimetableWeek = onOpenTimetableWeek,
@@ -2080,17 +2100,20 @@ internal fun MainPagerScreen(
                         resetRequest = resetDashboard
                     )
                     1 -> TimetableScreen(
+                        modifier = pageModifier,
                         openRequest = timetableOpenRequest,
                         onOpenNoticeImport = onTimetableOpenNotice,
                         pendingJump = pendingTimetableJump,
                         onPendingJumpHandled = onTimetableJumpHandled
                     )
                     2 -> AcademicHubScreen(
+                        modifier = pageModifier,
                         subTab = academicSubTab,
                         onSubTabChange = onAcademicSubTabChange,
                         onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, AppSharedOrigin.EXAM_HISTORY) }
                     )
                     3 -> MineScreen(
+                        modifier = pageModifier,
                         closeSettingsPane = onChangePaneTab,
                         guidePage = if (entryTab != null) visibleGuide else guidePage,
                         onAiSettingsOpened = { onGuideEntryOpened(GuidePage.AI) },
@@ -2180,7 +2203,7 @@ internal fun MainPagerScreen(
  *
  * 用于重新登录覆盖层渲染期间冻结下层主页，避免触摸穿透。
  */
-private fun Modifier.blockPointerInput(): Modifier = pointerInput(Unit) {
+internal fun Modifier.blockPointerInput(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }

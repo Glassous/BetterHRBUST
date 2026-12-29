@@ -1,6 +1,6 @@
 package com.glassous.betterhrbust.feature.scores
 
-import androidx.compose.runtime.key
+import androidx.compose.animation.animateColorAsState
 import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
 import com.glassous.betterhrbust.core.ui.components.DetailSurface
 import com.glassous.betterhrbust.core.ui.components.rememberDetailSelection
@@ -231,24 +231,20 @@ fun ScoresScreen(
     }
 
     AdaptiveDetailLayout(
-        selected = selectedItem != null,
+        selection = selectedItem,
         modifier = modifier,
         minMain = 500.dp,
-        detail = { inPane ->
-            selectedItem?.let { item ->
-                key(item) {
-                    DetailSurface(
-                        inPane, "成绩详情", onDismiss = { selectedItem = null },
-                        topInset = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 16.dp
-                    ) { _, top ->
-                        ScoreDetailContent(
-                            item = item,
-                            inSheet = !inPane,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
-                                .padding(top = top, bottom = 20.dp)
-                        )
-                    }
-                }
+        detail = { item, inPane ->
+            DetailSurface(
+                inPane, "成绩详情", onDismiss = { selectedItem = null },
+                topInset = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 16.dp
+            ) { _, top ->
+                ScoreDetailContent(
+                    item = item,
+                    inSheet = !inPane,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                        .padding(top = top, bottom = 20.dp)
+                )
             }
         },
         main = {
@@ -545,6 +541,11 @@ fun ScoresScreen(
                             key = { it.courseId.ifEmpty { it.courseName } }
                         ) { item ->
                             val isSelected = selectedItem == item
+                            val selectionColor by animateColorAsState(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer else defaultTonalCardColor(),
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "scoreSelection"
+                            )
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -553,13 +554,7 @@ fun ScoresScreen(
                                         selectedItem = item
                                     },
                                 shape = AppShapes.BentoCard,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        defaultTonalCardColor()
-                                    }
-                                )
+                                colors = CardDefaults.cardColors(containerColor = selectionColor)
                             ) {
                                 Row(
                                     modifier = Modifier

@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.feature.academic
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.platform.LocalConfiguration
+import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.compose.animation.Crossfade
@@ -93,13 +96,14 @@ fun AcademicHubScreen(
         }
 
         CompositionLocalProvider(LocalPageContentBackdrop provides contentBackdrop) {
-            AcademicHubHeader(
-                activeTab = activeTab,
-                onSubTabChange = onSubTabChange,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .onSizeChanged { headerHeightPx = it.height }
-            )
+            AnimatedContent(
+                targetState = LocalConfiguration.current.screenWidthDp >= 840,
+                modifier = Modifier.align(Alignment.TopCenter).tabletEntrance()
+                    .onSizeChanged { headerHeightPx = it.height },
+                label = "academicHeader"
+            ) { wide ->
+                AcademicHubHeader(activeTab, onSubTabChange, wide)
+            }
         }
     }
 }
@@ -111,6 +115,7 @@ fun AcademicHubScreen(
 private fun AcademicHubHeader(
     activeTab: Int,
     onSubTabChange: (Int) -> Unit,
+    wide: Boolean,
     modifier: Modifier = Modifier
 ) {
     val pageBackground = MaterialTheme.colorScheme.background
@@ -118,7 +123,7 @@ private fun AcademicHubHeader(
     var pillHeightPx by remember { mutableIntStateOf(0) }
     val archPath = remember { Path() }
 
-    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
+    if (wide) {
         Row(
             modifier = modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)

@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import com.glassous.betterhrbust.core.datastore.Landscape
 import androidx.compose.ui.MotionDurationScale
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
@@ -958,7 +959,7 @@ fun DashboardScreen(
                 state = gridState,
                 userScrollEnabled = editor == null && !reorderState.isDragging && !libraryDragState.isDragging && !isHeaderResizing,
                 columns = gridCells,
-                modifier = Modifier
+                modifier = Modifier.tabletEntrance()
                     .fillMaxSize()
                     .onGloballyPositioned {
                         gridOriginInRoot = it.positionInRoot()
@@ -973,7 +974,7 @@ fun DashboardScreen(
                 )
             ) {
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                    Column {
+                    Column(Modifier.animateItem()) {
                         DashboardScenicHeader(
                             clock = visualTime, festival = activeFestival, greeting = greeting,
                             gridState = gridState, isSelected = isSelected, spec = scene,
@@ -1048,7 +1049,7 @@ fun DashboardScreen(
                                 fadeOutSpec = tween(160)
                             )
                         } else {
-                            Modifier
+                            Modifier.animateItem()
                         }
                     ) {
                         renderBentoCard(cardId, true)

@@ -53,20 +53,18 @@ internal fun PortalReaderLayout(
         }
     }
     AdaptiveDetailLayout(
-        selected = articleId != null || page != null,
+        selection = if (articleId != null || page != null) (articleId ?: page?.key) to result else null,
         modifier = modifier,
-        detail = { inPane ->
-            key(articleId, page) {
-                PortalArticleSheet(
-                    inPane = inPane,
-                    article = (result as? Resource.Success)?.data,
-                    loading = result is Resource.Loading,
-                    error = (result as? Resource.Error)?.message.orEmpty(),
-                    onRetry = { retry++ },
-                    onDismiss = onDismiss,
-                    onOpenExternal = { url -> ExternalLinks.open(context, url) }
-                )
-            }
+        detail = { (_, snapshot), inPane ->
+            PortalArticleSheet(
+                inPane = inPane,
+                article = (snapshot as? Resource.Success)?.data,
+                loading = snapshot is Resource.Loading,
+                error = (snapshot as? Resource.Error)?.message.orEmpty(),
+                onRetry = { retry++ },
+                onDismiss = onDismiss,
+                onOpenExternal = { url -> ExternalLinks.open(context, url) }
+            )
         }
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
