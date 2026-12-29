@@ -148,8 +148,63 @@ class AcademicHttpClient(
         }
     }
 
-    @Volatile
-    private var activeBaseUrl: String = normalizeBaseUrl(baseUrl)
+    // 接入地址与轮次作为同一个对象发布。A → B → A 即便最终地址相同，
+    // 也属于两次连接切换。
+    private data class RequestScope(val baseUrl: String, val generation: Long)
+    private val requestScopeLock = Any()
+    @Volatile private var activeScope = RequestScope(normalizeBaseUrl(baseUrl), 0L)
+    private val executingScope = ThreadLocal<RequestScope?>()
+    private val activeBaseUrl: String get() = activeScope.baseUrl
+
+    private fun requireCurrentRequest(): RequestScope {
+        val scope = executingScope.get()
+        if (scope == null || scope !== activeScope) {
+            throw IOException("教务连接或登录轮次已切换，旧请求已丢弃")
+        }
+        return scope
+    }
+
+    // 本客户端使用同步 execute()，拦截器和 CookieJar 在调用者 IO 线程上运行。
+    // 在进入 Dispatchers.IO 前捕获轮次，即便重定向、读响应或执行失败也恢复线程变量。
+    private fun <T> withRequestScope(scope: RequestScope, action: () -> T): T {
+        val previous = executingScope.get()
+        executingScope.set(scope)
+        try {
+            requireCurrentRequest()
+            val value = action()
+            requireCurrentRequest()
+            return value
+        } finally {
+            if (previous == null) executingScope.remove() else executingScope.set(previous)
+        }
+    }
+
+    private suspend fun <T> withCurrentRequest(action: (String) -> T): T {
+        val scope = activeScope
+        return withContext(Dispatchers.IO) { withRequestScope(scope) { action(scope.baseUrl) } }
+    }
+
+    /** 保留当前 Cookie，但让新登录开始之前尚未返回的旧请求失效。 */
+    internal fun invalidateSessionRequests() {
+        synchronized(requestScopeLock) {
+            activeScope = RequestScope(activeScope.baseUrl, activeScope.generation + 1L)
+        }
+    }
+
+    private fun notifyCurrentSessionExpired() {
+        synchronized(requestScopeLock) {
+            if (executingScope.get() === activeScope) onSessionExpired?.invoke()
+        }
+    }
+
+    private fun notifyCurrentVpnExpired() {
+        synchronized(requestScopeLock) {
+            if (executingScope.get() === activeScope) onVpnExpired?.invoke()
+        }
+    }
+
+    /** 接入路线变化时，应用可同时使正在运行的全量同步失效。 */
+    internal var onConnectionChanged: (() -> Unit)? = null
 
     fun currentBaseUrl(): String = activeBaseUrl
 
@@ -171,7 +226,12 @@ class AcademicHttpClient(
     fun isUsingATrust(): Boolean = isATrustContext(activeBaseUrl)
 
     fun setBaseUrl(raw: String) {
-        activeBaseUrl = normalizeBaseUrl(raw)
+        val normalized = normalizeBaseUrl(raw)
+        synchronized(requestScopeLock) {
+            if (activeScope.baseUrl == normalized) return
+            activeScope = RequestScope(normalized, activeScope.generation + 1L)
+            onConnectionChanged?.invoke()
+        }
     }
 
     fun hasActiveSession(host: String = currentHost()): Boolean {
@@ -184,28 +244,31 @@ class AcademicHttpClient(
 
     private val gatewayAwareCookieJar: CookieJar = object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            if (cookies.isEmpty()) return
-            val gwJar = atrustCookieJar
-            val inATrust = isUsingATrust()
-            if (gwJar == null || !inATrust) {
-                cookieJar.saveFromResponse(url, cookies)
-                return
-            }
-            if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
-                gwJar.saveFromResponse(url, cookies)
-                return
-            }
-            val gatewayCookies = mutableListOf<Cookie>()
-            val academicCookies = mutableListOf<Cookie>()
-            for (c in cookies) {
-                if (ATrustCookieJar.isGatewayCookieName(c.name)) {
-                    gatewayCookies.add(c)
-                } else {
-                    academicCookies.add(c)
+            synchronized(requestScopeLock) {
+                val scope = executingScope.get() ?: return
+                if (scope !== activeScope || cookies.isEmpty()) return
+                val gwJar = atrustCookieJar
+                val inATrust = isATrustContext(scope.baseUrl)
+                if (gwJar == null || !inATrust) {
+                    cookieJar.saveFromResponse(url, cookies)
+                    return
                 }
+                if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
+                    gwJar.saveFromResponse(url, cookies)
+                    return
+                }
+                val gatewayCookies = mutableListOf<Cookie>()
+                val academicCookies = mutableListOf<Cookie>()
+                for (c in cookies) {
+                    if (ATrustCookieJar.isGatewayCookieName(c.name)) {
+                        gatewayCookies.add(c)
+                    } else {
+                        academicCookies.add(c)
+                    }
+                }
+                if (gatewayCookies.isNotEmpty()) gwJar.saveFromResponse(url, gatewayCookies)
+                if (academicCookies.isNotEmpty()) cookieJar.saveFromResponse(url, academicCookies)
             }
-            if (gatewayCookies.isNotEmpty()) gwJar.saveFromResponse(url, gatewayCookies)
-            if (academicCookies.isNotEmpty()) cookieJar.saveFromResponse(url, academicCookies)
         }
 
         private fun loadAcademicCookiesWithOfficialPair(url: HttpUrl): List<Cookie> {
@@ -225,21 +288,24 @@ class AcademicHttpClient(
         }
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val gwJar = atrustCookieJar
-            val inATrust = isUsingATrust()
-            if (gwJar == null || !inATrust) {
-                return loadAcademicCookiesWithOfficialPair(url)
+            synchronized(requestScopeLock) {
+                val scope = requireCurrentRequest()
+                val gwJar = atrustCookieJar
+                val inATrust = isATrustContext(scope.baseUrl)
+                if (gwJar == null || !inATrust) {
+                    return loadAcademicCookiesWithOfficialPair(url)
+                }
+                if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
+                    return gwJar.loadForRequest(url)
+                }
+                val academic = loadAcademicCookiesWithOfficialPair(url)
+                val gateway = gwJar.loadForRequest(url)
+                if (gateway.isEmpty()) return academic
+                val merged = LinkedHashMap<CookieKey, Cookie>()
+                for (c in gateway) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
+                for (c in academic) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
+                return merged.values.sortedByDescending { it.path.length }
             }
-            if (ATrustClient.isATrustPortalUrl(url, portalBaseUrl)) {
-                return gwJar.loadForRequest(url)
-            }
-            val academic = loadAcademicCookiesWithOfficialPair(url)
-            val gateway = gwJar.loadForRequest(url)
-            if (gateway.isEmpty()) return academic
-            val merged = LinkedHashMap<CookieKey, Cookie>()
-            for (c in gateway) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
-            for (c in academic) merged[CookieKey(c.name, c.domain, c.path, c.hostOnly)] = c
-            return merged.values.sortedByDescending { it.path.length }
         }
     }
 
@@ -253,7 +319,7 @@ class AcademicHttpClient(
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(Interceptor { chain ->
             val original = chain.request()
-            val baseSnapshot = activeBaseUrl
+            val baseSnapshot = requireCurrentRequest().baseUrl
             val isPortalTarget = ATrustClient.isATrustPortalUrl(original.url, portalBaseUrl)
             // 门户与教务同 host，Referer 必须跟着路径走，否则部分门户栏目会返回空列表；
             // 跳转至 aTrust /verify 续签时不伪造教务 Referer。
@@ -326,7 +392,7 @@ class AcademicHttpClient(
         val base = baseUrlSnapshot.toHttpUrl()
         val aTrustContext = isATrustContext(baseUrlSnapshot)
         if (aTrustContext && ATrustClient.isATrustLoginRedirect(target, portalBaseUrl, casBaseUrl)) {
-            onVpnExpired?.invoke()
+            notifyCurrentVpnExpired()
             throw VpnExpiredException()
         }
         if (aTrustContext && ATrustClient.isATrustVerifyUrl(target, portalBaseUrl)) {
@@ -359,18 +425,20 @@ class AcademicHttpClient(
         val originUrl = request.url.toString()
         var current = request
         repeat(10) {
+            requireCurrentRequest()
             val response = client.newCall(current).execute()
             try {
+                requireCurrentRequest()
                 if (response.code in listOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location")
                     val target = location?.let { current.url.resolve(it) }
                     if (target != null && aTrustContext) {
                         if (ATrustClient.isATrustLoginRedirect(target, portalBaseUrl, casBaseUrl)) {
-                            onVpnExpired?.invoke()
+                            notifyCurrentVpnExpired()
                             throw VpnExpiredException()
                         }
                         if (current.method == "POST" && ATrustClient.isATrustVerifyUrl(target, portalBaseUrl)) {
-                            onVpnExpired?.invoke()
+                            notifyCurrentVpnExpired()
                             throw VpnExpiredException("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
                         }
                     }
@@ -402,12 +470,12 @@ class AcademicHttpClient(
                     current = nextBuilder.build()
                 } else {
                     if (aTrustContext && ATrustClient.isATrustPortalUrl(current.url, portalBaseUrl)) {
-                        onVpnExpired?.invoke()
+                        notifyCurrentVpnExpired()
                         throw VpnExpiredException()
                     }
                     if (!response.isSuccessful) {
                         if (sessionSensitive && isSessionLostByCode(originUrl, response.code)) {
-                            onSessionExpired?.invoke()
+                            notifyCurrentSessionExpired()
                             throw SessionExpiredException("会话已过期，请重新登录")
                         }
                         if (sessionSensitive && response.code == 403) {
@@ -425,7 +493,7 @@ class AcademicHttpClient(
                         )
                         if (jsVerify != null) {
                             if (current.method == "POST") {
-                                onVpnExpired?.invoke()
+                                notifyCurrentVpnExpired()
                                 throw VpnExpiredException("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
                             }
                             current = current.newBuilder().url(jsVerify).get().removeHeader("Referer").build()
@@ -451,7 +519,7 @@ class AcademicHttpClient(
         val raw = executeRaw(request, sessionSensitive, baseUrlSnapshot) ?: return ""
         val html = CharsetDecoderHelper.decode(raw.bytes, raw.contentType, preferredCharset)
         if (aTrustContext && ATrustClient.looksLikeATrustPortalHtml(html)) {
-            onVpnExpired?.invoke()
+            notifyCurrentVpnExpired()
             throw VpnExpiredException()
         }
         if (sessionSensitive) checkSessionExpiration(request.url.toString(), raw.finalUrl, html)
@@ -489,7 +557,7 @@ class AcademicHttpClient(
         if (finalUrl.contains("login") ||
             com.glassous.betterhrbust.core.parser.AcademicParsers.isLoginPage(html)
         ) {
-            onSessionExpired?.invoke()
+            notifyCurrentSessionExpired()
             throw SessionExpiredException("会话已过期，请重新登录")
         }
     }
@@ -499,8 +567,7 @@ class AcademicHttpClient(
         preferredCharset: Charset? = null,
         headers: Map<String, String> = emptyMap(),
         sessionSensitive: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
-        val baseSnapshot = activeBaseUrl
+    ): String = withCurrentRequest { baseSnapshot ->
         val fullUrl = resolveUrl(path, baseSnapshot)
         val requestBuilder = Request.Builder().url(fullUrl)
         for ((k, v) in headers) {
@@ -520,8 +587,7 @@ class AcademicHttpClient(
         path: String,
         headers: Map<String, String> = emptyMap(),
         sessionSensitive: Boolean = false
-    ): ByteArray = withContext(Dispatchers.IO) {
-        val baseSnapshot = activeBaseUrl
+    ): ByteArray = withCurrentRequest { baseSnapshot ->
         val aTrustContext = isATrustContext(baseSnapshot)
         val requestBuilder = Request.Builder().url(resolveUrl(path, baseSnapshot))
         for ((k, v) in headers) {
@@ -534,7 +600,7 @@ class AcademicHttpClient(
         if (looksLikeHtml && aTrustContext) {
             val decoded = CharsetDecoderHelper.decode(raw.bytes, raw.contentType)
             if (ATrustClient.looksLikeATrustPortalHtml(decoded)) {
-                onVpnExpired?.invoke()
+                notifyCurrentVpnExpired()
                 throw VpnExpiredException()
             }
         }
@@ -544,7 +610,7 @@ class AcademicHttpClient(
                     CharsetDecoderHelper.decode(raw.bytes, raw.contentType)
                 )
             if (raw.finalUrl.contains("login", ignoreCase = true) || loginPage) {
-                onSessionExpired?.invoke()
+                notifyCurrentSessionExpired()
                 throw SessionExpiredException("会话已过期，请重新登录")
             }
             if (looksLikeHtml) {
@@ -561,8 +627,7 @@ class AcademicHttpClient(
         encodeFormWithGbk: Boolean = false,
         headers: Map<String, String> = emptyMap(),
         sessionSensitive: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
-        val baseSnapshot = activeBaseUrl
+    ): String = withCurrentRequest { baseSnapshot ->
         val fullUrl = resolveUrl(path, baseSnapshot)
         val requestBuilder = Request.Builder().url(fullUrl)
         for ((k, v) in headers) {
@@ -586,8 +651,7 @@ class AcademicHttpClient(
         executeAcademic(requestBuilder.build(), preferredCharset, sessionSensitive, baseSnapshot)
     }
 
-    suspend fun postEncoded(path: String, encodedBody: String, referrer: String): String = withContext(Dispatchers.IO) {
-        val baseSnapshot = activeBaseUrl
+    suspend fun postEncoded(path: String, encodedBody: String, referrer: String): String = withCurrentRequest { baseSnapshot ->
         val request = Request.Builder().url(resolveUrl(path, baseSnapshot))
             .header("Referer", resolveUrl(referrer, baseSnapshot))
             .post(encodedBody.toRequestBody("application/x-www-form-urlencoded; charset=GBK".toMediaType()))
@@ -595,15 +659,16 @@ class AcademicHttpClient(
         executeAcademic(request, CharsetDecoderHelper.GBK, baseUrlSnapshot = baseSnapshot)
     }
 
-    suspend fun downloadCaptcha(): ByteArray = withContext(Dispatchers.IO) {
-        val baseSnapshot = activeBaseUrl
+    suspend fun downloadCaptcha(): ByteArray = withCurrentRequest { baseSnapshot ->
         val aTrustContext = isATrustContext(baseSnapshot)
         var request = Request.Builder()
             .url(resolveUrl("getCaptcha.do?_t=${System.currentTimeMillis()}", baseSnapshot))
             .header("Referer", resolveUrl("common/security/login.jsp", baseSnapshot))
             .build()
         repeat(10) {
+            requireCurrentRequest()
             client.newCall(request).execute().use { response ->
+                requireCurrentRequest()
                 if (response.code in listOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location") ?: throw IOException("验证码跳转缺少目标地址")
                     val target = request.url.resolve(location) ?: throw IOException("验证码跳转地址无效")
@@ -620,7 +685,7 @@ class AcademicHttpClient(
                     request = nextBuilder.build()
                 } else {
                     if (aTrustContext && ATrustClient.isATrustPortalUrl(request.url, portalBaseUrl)) {
-                        onVpnExpired?.invoke()
+                        notifyCurrentVpnExpired()
                         throw VpnExpiredException()
                     }
                     if (!response.isSuccessful) {
@@ -636,22 +701,21 @@ class AcademicHttpClient(
                                 CharsetDecoderHelper.decode(bytes, response.header("Content-Type"))
                             )
                         ) {
-                            onVpnExpired?.invoke()
+                            notifyCurrentVpnExpired()
                             throw VpnExpiredException()
                         }
                         throw IOException("教务未返回验证码图片，请检查网络或重新获取")
                     }
                     if (bytes.isEmpty()) throw IOException("验证码返回为空")
-                    return@withContext bytes
+                    return@withCurrentRequest bytes
                 }
             }
         }
         throw IOException("验证码重定向次数过多")
     }
 
-    suspend fun checkCaptcha(code: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun checkCaptcha(code: String): Boolean = withCurrentRequest { baseSnapshot ->
         try {
-            val baseSnapshot = activeBaseUrl
             val url = resolveUrl("checkCaptcha.do", baseSnapshot).toHttpUrl().newBuilder().addQueryParameter("captchaCode", code).build()
             val request = Request.Builder().url(url).post(FormBody.Builder().build()).build()
             client.newCall(request).execute().use { response ->
@@ -665,29 +729,40 @@ class AcademicHttpClient(
         }
     }
 
-    suspend fun login(username: String, password: String, captcha: String): String = withContext(Dispatchers.IO) {
+    suspend fun login(username: String, password: String, captcha: String): String {
+        invalidateSessionRequests()
         val form = mapOf(
             "j_username" to username,
             "j_password" to password,
             "j_captcha" to captcha
         )
         // Submit login to Acegi security check
-        val html = post("j_acegi_security_check", form, preferredCharset = CharsetDecoderHelper.GBK)
-        html
+        return post("j_acegi_security_check", form, preferredCharset = CharsetDecoderHelper.GBK)
     }
 
-    suspend fun logout() = withContext(Dispatchers.IO) {
-        // 切号前取消旧业务请求，避免迟到的响应重写会话 Cookie。
-        client.dispatcher.cancelAll()
-        try {
-            get("logout_security_check")
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            // 网络失败时仍丢弃旧 Cookie；下一次验证码请求会建立独立会话。
-        } finally {
-            // 仅清空教务会话 Cookie，保留独立管理的 aTrust 网关会话
-            cookieJar.clear()
+    suspend fun logout() {
+        val scope = synchronized(requestScopeLock) {
+            // 切号前取消旧业务请求，避免迟到的响应重写会话 Cookie。
+            invalidateSessionRequests()
+            client.dispatcher.cancelAll()
+            activeScope
+        }
+        withContext(Dispatchers.IO) {
+            try {
+                withRequestScope(scope) {
+                    val request = Request.Builder().url(resolveUrl("logout_security_check", scope.baseUrl)).build()
+                    executeAcademic(request, null, true, scope.baseUrl)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                // 网络失败时仍丢弃本轮 Cookie；下一次验证码请求会建立独立会话。
+            } finally {
+                // 不让迟到的登出清除新连接/登录的 Cookie；始终保留独立 aTrust 网关会话。
+                synchronized(requestScopeLock) {
+                    if (scope === activeScope) cookieJar.clear()
+                }
+            }
         }
     }
 }

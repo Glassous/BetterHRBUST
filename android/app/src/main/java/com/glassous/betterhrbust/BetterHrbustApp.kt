@@ -111,6 +111,7 @@ class BetterHrbustApp : Application() {
             atrustCookieJar = atrustCookieJar
         )
         authRepository = AuthRepository(httpClient, preferencesManager, database)
+        httpClient.onConnectionChanged = authRepository::onAcademicConnectionChanged
         httpClient.onSessionExpired = {
             authRepository.markSessionExpired(true)
         }

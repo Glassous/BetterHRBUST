@@ -143,6 +143,16 @@ class AuthRepository(
     /** 区分登录尝试轮次：新登录可能先开始，后提交本机偏好。 */
     internal fun sessionEpoch(): Long = sessionGeneration.get()
 
+    internal fun onAcademicConnectionChanged() {
+        synchronized(promptLock) {
+            sessionGeneration.incrementAndGet()
+            // 不把旧线路的手动刷新意图和提示节流带到新线路；
+            // 已过期标记本身仍需实际教务响应核验后才能清除。
+            pendingManualPrompt = false
+            promptDecided = false
+        }
+    }
+
     internal fun notifyManualRefreshIntentIfCurrent(expectedEpoch: Long): Boolean =
         synchronized(promptLock) {
             if (sessionGeneration.get() != expectedEpoch) return@synchronized false
@@ -338,6 +348,7 @@ class AuthRepository(
         captcha: String,
         rememberPassword: Boolean = false
     ): Flow<Resource<StudentContext>> = flow {
+        client.invalidateSessionRequests()
         synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         emit(Resource.Loading)
         try {
@@ -421,6 +432,7 @@ class AuthRepository(
     }
 
     fun logout(): Flow<Resource<Unit>> = flow {
+        client.invalidateSessionRequests()
         synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         preparedLoginAccount = null
         emit(Resource.Loading)
