@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,11 +39,14 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -55,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
@@ -97,6 +105,12 @@ import kotlin.math.sin
 private val LessonDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
 private val LessonTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val DeckCardShape = RoundedCornerShape(34.dp)
+
+internal fun lessonHasKnownExamTime(lesson: LessonTimelineEntry.Lesson): Boolean {
+    if (!lesson.cell.isExam) return true
+    val parsed = AcademicParsers.parseExamDateTime(lesson.cell.examTimeText) ?: return false
+    return TimetableInteractionPolicy.exactExamTime(lesson.date, parsed.date, parsed.start, parsed.end)
+}
 
 @Immutable
 private data class CardSlotPose(
@@ -148,13 +162,6 @@ fun TimetableLessonDeck(
 
     // 内部维护同步可读的本地索引，确保连续快速滑动与多步回跳时无需等待重组即可立即可靠累加
     var localIndex by remember { mutableIntStateOf(currentIndex.coerceIn(0, entries.lastIndex)) }
-    LaunchedEffect(currentIndex, entries.size) {
-        val clamped = currentIndex.coerceIn(0, entries.lastIndex)
-        if (clamped != localIndex) {
-            localIndex = clamped
-        }
-    }
-
     val safeIndex = localIndex.coerceIn(0, entries.lastIndex)
     val latestLastIndex by rememberUpdatedState(entries.lastIndex)
     val latestOnIndexChange by rememberUpdatedState(onIndexChange)
@@ -168,7 +175,7 @@ fun TimetableLessonDeck(
     }
     val nextLessonIndex = remember(entries, today, nowTime, currentWeek) {
         entries.indexOfFirst { entry ->
-            entry is LessonTimelineEntry.Lesson &&
+            entry is LessonTimelineEntry.Lesson && lessonHasKnownExamTime(entry) &&
                 LessonTimelineBuilder.temporalStateOf(entry, today, nowTime, currentWeek) == LessonTemporalState.UPCOMING
         }
     }
@@ -178,6 +185,20 @@ fun TimetableLessonDeck(
     var activeAnimJob by remember { mutableStateOf<Job?>(null) }
     // 记录正在进行的单步提交方向（-1 表示正在切到上一张，+1 表示正在切到下一张，0 表示回弹或静止）
     var pendingCommitDelta by remember { mutableIntStateOf(0) }
+    var compactPresentation by remember { mutableStateOf(false) }
+    var animationEpoch by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(currentIndex, entries.size) {
+        val clamped = currentIndex.coerceIn(0, entries.lastIndex)
+        if (clamped != localIndex) {
+            animationEpoch++
+            activeAnimJob?.cancel()
+            activeAnimJob = null
+            pendingCommitDelta = 0
+            flipProgress.snapTo(0f)
+            localIndex = clamped
+        }
+    }
 
     fun commitIndex(newIndex: Int) {
         val clamped = newIndex.coerceIn(0, latestLastIndex)
@@ -192,6 +213,7 @@ fun TimetableLessonDeck(
      * - 若处于多步回到当前课途中被用户触碰打断，则按当前进度原地停下不再继续回跳。
      */
     suspend fun interruptActiveAnimation(finalizePendingStep: Boolean) {
+        animationEpoch++
         activeAnimJob?.cancel()
         activeAnimJob = null
         val pending = pendingCommitDelta
@@ -209,6 +231,7 @@ fun TimetableLessonDeck(
     /** 点击堆叠区触发单步翻卡（支持连续快速点击）。 */
     fun launchSingleStep(delta: Int) {
         if (delta == 0) return
+        animationEpoch++
         val prevJob = activeAnimJob
         val prevPending = pendingCommitDelta
         prevJob?.cancel()
@@ -248,6 +271,7 @@ fun TimetableLessonDeck(
 
     /** 逐张连续翻 N 次回到目标课（可随时被手势或点击打断并原地停下）。 */
     fun launchSequentialReturn(targetIndex: Int) {
+        val epoch = ++animationEpoch
         val clampedTarget = targetIndex.coerceIn(0, latestLastIndex)
         val prevJob = activeAnimJob
         val prevPending = pendingCommitDelta
@@ -257,7 +281,9 @@ fun TimetableLessonDeck(
         if (prevPending != 0) {
             commitIndex(localIndex + prevPending)
         }
-        if (clampedTarget == localIndex) {
+        if (clampedTarget == localIndex || TimetableInteractionPolicy.directLessonReturn(localIndex,clampedTarget,compactPresentation)) {
+            // A direct jump across many cards is quicker and avoids a long chain of haptics.
+            if (clampedTarget != localIndex) commitIndex(clampedTarget)
             activeAnimJob = scope.launch { flipProgress.snapTo(0f) }
             return
         }
@@ -289,29 +315,58 @@ fun TimetableLessonDeck(
                     flipProgress.snapTo(0f)
                 }
             } catch (_: CancellationException) {
-                // 被用户触摸/点击打断：原地停下，不再继续返回
-                pendingCommitDelta = 0
+                // An older cancelled animation cannot clear a new gesture's pending step.
+                if (animationEpoch == epoch) pendingCommitDelta = 0
             }
         }
     }
 
-    LaunchedEffect(controller) {
-        controller.onAnimateToIndex = { target ->
-            launchSequentialReturn(target)
-        }
+    DisposableEffect(controller) {
+        controller.onAnimateToIndex = { target -> launchSequentialReturn(target) }
+        onDispose { controller.onAnimateToIndex = null; activeAnimJob?.cancel() }
     }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(top = topSafeInset, bottom = bottomSafeInset)
+            .clipToBounds()
     ) {
         val containerHeight = maxHeight
         val containerWidth = maxWidth
+        // Preserve the familiar deck on phones with enough room. In short/large-type windows,
+        // a scrollable full card and real navigation buttons do not hide detail behind a stack.
+        val compactLayout = TimetableInteractionPolicy.compactDeck(containerWidth.value, containerHeight.value, density.fontScale)
+        SideEffect { compactPresentation = compactLayout }
+        if (compactLayout) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    key(entries[safeIndex].stableKey) {
+                        LessonDeckCard(entries[safeIndex], today, nowTime, currentWeek,
+                            isNextLesson = safeIndex == nextLessonIndex, isDark = isDark,
+                            modifier = Modifier.fillMaxSize(), compact = true)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = { launchSequentialReturn(safeIndex - 1) },
+                        enabled = safeIndex > 0, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("上一课")
+                    }
+                    Text("${safeIndex + 1} / ${entries.size}", style = MaterialTheme.typography.labelMedium)
+                    FilledTonalButton(onClick = { launchSequentialReturn(safeIndex + 1) },
+                        enabled = safeIndex < entries.lastIndex, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("下一课")
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         // 卡片进一步加大，铺满视觉焦点
         val cardWidth = (containerWidth - 20.dp).coerceAtMost(500.dp)
-        val stackReserve = (containerHeight * 0.105f).coerceIn(52.dp, 86.dp)
-        val cardHeight = (containerHeight - stackReserve * 2f).coerceIn(390.dp, 660.dp)
+        val stackReserve = ((containerHeight - TimetableInteractionPolicy.deckCardHeight(containerHeight.value).dp) / 2).coerceAtMost(86.dp)
+        val cardHeight = TimetableInteractionPolicy.deckCardHeight(containerHeight.value).dp
 
         val cardHeightPx = with(density) { cardHeight.toPx() }
         val dragUnitPx = (cardHeightPx * 0.56f).coerceAtLeast(165f)
@@ -596,7 +651,8 @@ private fun LessonDeckCard(
     currentWeek: Int,
     isNextLesson: Boolean,
     isDark: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     when (entry) {
         is LessonTimelineEntry.Lesson -> LessonCourseCard(
@@ -606,7 +662,8 @@ private fun LessonDeckCard(
             currentWeek = currentWeek,
             isNextLesson = isNextLesson,
             isDark = isDark,
-            modifier = modifier
+            modifier = modifier,
+            compact = compact
         )
         is LessonTimelineEntry.Holiday -> LessonHolidayCard(
             holiday = entry,
@@ -625,7 +682,8 @@ private fun LessonCourseCard(
     currentWeek: Int,
     isNextLesson: Boolean,
     isDark: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val cell = lesson.cell
     val colorKey = remember(cell) {
@@ -639,11 +697,13 @@ private fun LessonCourseCard(
     val colors: CourseCardColors = remember(colorKey, isDark) {
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = false)
     }
+    val unknownExamTime = cell.isExam && !lessonHasKnownExamTime(lesson)
     val temporalState = remember(lesson, today, now, currentWeek) {
-        LessonTimelineBuilder.temporalStateOf(lesson, today, now, currentWeek)
+        if (unknownExamTime) null else LessonTimelineBuilder.temporalStateOf(lesson, today, now, currentWeek)
     }
 
     val statusLabel = when {
+        unknownExamTime -> "时间待定"
         temporalState == LessonTemporalState.ONGOING -> if (cell.isExam) "考试进行中" else "正在上课"
         temporalState == LessonTemporalState.UPCOMING && isNextLesson -> if (cell.isExam) "下场考试" else "下节课"
         temporalState == LessonTemporalState.UPCOMING && lesson.date == today -> if (cell.isExam) "今日考试" else "后续课程"
@@ -658,8 +718,9 @@ private fun LessonCourseCard(
         dateText
     ).joinToString(" · ")
 
-    val timeRangeText = remember(lesson.startTime, lesson.endTime) {
-        "${lesson.startTime.format(LessonTimeFormatter)} - ${lesson.endTime.format(LessonTimeFormatter)}"
+    val timeRangeText = remember(lesson.startTime, lesson.endTime, unknownExamTime) {
+        if (unknownExamTime) "时间待定"
+        else "${lesson.startTime.format(LessonTimeFormatter)} - ${lesson.endTime.format(LessonTimeFormatter)}"
     }
     val sectionDesc = remember(cell) {
         when {
@@ -718,10 +779,10 @@ private fun LessonCourseCard(
             )
 
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxSize()
+                    .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = if (compact) 18.dp else 24.dp, vertical = if (compact) 18.dp else 24.dp),
+                verticalArrangement = if (compact) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween
             ) {
                 // 顶部：支持自动换行（考试双标签较宽时，周次日期整段换到下一行，标签独占一行）
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -770,19 +831,19 @@ private fun LessonCourseCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.content.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            softWrap = false
+                            maxLines = if (compact) Int.MAX_VALUE else 1,
+                            softWrap = compact
                         )
                     }
 
                     // 超大字号课程名称
                     Text(
                         text = cell.courseName,
-                        fontSize = courseTitleSize,
-                        lineHeight = courseTitleSize * 1.16f,
+                        fontSize = if (compact) 28.sp else courseTitleSize,
+                        lineHeight = (if (compact) 28.sp else courseTitleSize) * 1.16f,
                         fontWeight = FontWeight.ExtraBold,
                         color = colors.content,
-                        maxLines = 3,
+                        maxLines = if (compact) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -792,8 +853,8 @@ private fun LessonCourseCard(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = timeRangeText,
-                            fontSize = 32.sp,
-                            lineHeight = 36.sp,
+                            fontSize = if (compact) 25.sp else 32.sp,
+                            lineHeight = if (compact) 30.sp else 36.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = (-0.5).sp,
                             color = colors.content
@@ -825,11 +886,11 @@ private fun LessonCourseCard(
                                 lineHeight = 27.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.content,
-                                maxLines = 2,
+                                maxLines = if (compact) Int.MAX_VALUE else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(
+                        if (!cell.isExam) Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -845,7 +906,7 @@ private fun LessonCourseCard(
                                 lineHeight = 24.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.content.copy(alpha = 0.88f),
-                                maxLines = 1,
+                                maxLines = if (compact) Int.MAX_VALUE else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
