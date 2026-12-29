@@ -16,6 +16,16 @@ class AppearanceTest {
         assertEquals(Landscape.FOREST, Landscape.resolve("FOREST", true))
     }
 
+    @Test fun newLandscapePresetsAreOptionalAndRoundTrip() {
+        assertEquals(Landscape.AURORA, Landscape.resolve("AURORA", false))
+        assertEquals(Landscape.MEADOW, Landscape.resolve("MEADOW", true))
+        assertEquals(0xff218a82.toInt(), Landscape.AURORA.seed)
+        assertEquals(0xffa97936.toInt(), Landscape.MEADOW.seed)
+        assertEquals(Landscape.AUTO, Landscape.resolve("UNKNOWN_PRESET", false))
+        assertEquals(Landscape.CUSTOM, Landscape.resolve(null, true))
+        assertEquals(Landscape.AUTO, Landscape.resolve("CUSTOM", false))
+    }
+
     @Test fun presetsResumeAfterTemporaryScenes() {
         val date = LocalDateTime.of(2026, 6, 3, 12, 0)
         for (style in Landscape.entries.filter { it.seed != null }) {

@@ -22,6 +22,8 @@ func drawLandscape(p *ui.Painter, r ui.Rect, style string, night, day float32) {
 	shade := night
 	if style == "stars" {
 		shade = .58 + .42*night
+	} else if style == "aurora" {
+		shade = .25 + .75*night
 	}
 	sky := theme.LerpColor(ui.Hex(seed), ui.Hex("#0d1435"), shade)
 	horizon := theme.LerpColor(theme.LerpColor(ui.Hex("#ffad83"), ui.Hex("#bfe5fa"), day), ui.Hex("#45366d"), shade)
@@ -55,6 +57,44 @@ func drawLandscape(p *ui.Painter, r ui.Rect, style string, night, day float32) {
 		}
 		disc(.73, .43-day*.11, .086, light)
 		switch style {
+		case "aurora":
+			// Keep the left text area quiet and draw four low-cost static ribbons
+			// using the existing normalized-coordinate scenic renderer.
+			for j, color := range []ui.Color{ui.Hex("#79edb4"), ui.Hex("#3eb6dc"), ui.Hex("#c8adfa")} {
+				phase := float64(j) * .54
+				ys := func(x float32) float32 {
+					return .15 + float32(j)*.042 + .076*float32(math.Sin(float64(x)*8-2+phase)) - .09*x
+				}
+				for _, layer := range []struct{ offset, width, alpha float32 }{{0, .105, .045}, {.016, .069, .09}, {.03, .034, .18}} {
+					var points []float32
+					for i := 0; i <= 32; i++ {
+						u := float32(i) / 32
+						x := .28 + .72*u
+						points = append(points, x, ys(x)+layer.offset)
+					}
+					for i := 32; i >= 0; i-- {
+						u := float32(i) / 32
+						x := .28 + .72*u
+						taper := float32(math.Sin(float64(u) * math.Pi))
+						points = append(points, x, ys(x)+layer.offset+layer.width*taper)
+					}
+					poly(color.Alpha(layer.alpha*(.22+.78*night)), points...)
+				}
+			}
+			poly(far, 0, .66, .14, .60, .30, .64, .49, .54, .62, .61, .78, .48, 1, .63, 1, 1, 0, 1)
+			poly(light.Alpha(.68), .72, .555, .78, .48, .85, .554, .79, .53, .77, .55)
+			poly(ridge, 0, .68, .26, .73, .53, .62, .83, .72, 1, .64, 1, 1, 0, 1)
+			poly(near, 0, .84, .31, .79, .60, .86, 1, .76, 1, 1, 0, 1)
+		case "meadow":
+			// Three low-frequency rolling hills with subtly contrasting field rows.
+			poly(theme.LerpColor(far, ui.Hex("#d8b26b"), .48*(1-night)), 0, .54, .17, .51, .36, .56, .57, .49, .79, .54, 1, .47, 1, 1, 0, 1)
+			poly(theme.LerpColor(ridge, ui.Hex("#987039"), .48*(1-night)), 0, .67, .19, .60, .39, .67, .58, .59, .81, .65, 1, .60, 1, 1, 0, 1)
+			poly(theme.LerpColor(near, ui.Hex("#755e32"), .4*(1-night)), 0, .80, .21, .72, .5, .79, .76, .71, 1, .77, 1, 1, 0, 1)
+			for i := 0; i < 13; i++ {
+				start := .46 + float32(i)*.045
+				end := start + .04
+				poly(light.Alpha(.07+.05*(1-night)), start, .81, end, .82, end+.095, 1, start+.055, 1)
+			}
 		case "coast":
 			p.FillGradient(rect(0, .58, 1, .42), ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: far}, {At: 1, Color: ridge}}}, 0)
 			for i := range 23 {

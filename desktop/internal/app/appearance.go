@@ -37,7 +37,7 @@ type Appearance struct {
 	AvatarAnimated    bool    `json:"avatar_animated,omitempty"`
 }
 
-// Landscapes 按展示顺序排列：「自定义封面」排在第一位，其后为自动与五款预设风景。
+// Landscapes 按展示顺序排列：「自定义封面」排在第一位，其后为自动与预设风景。
 var Landscapes = []struct{ ID, Label, Seed string }{
 	{"custom", "自定义封面", ""},
 	{"auto", "自动", ""},
@@ -46,6 +46,8 @@ var Landscapes = []struct{ ID, Label, Seed string }{
 	{"forest", "森林", "#27856a"},
 	{"city", "城市", "#9c5973"},
 	{"stars", "星空", "#6956c5"},
+	{"aurora", "北境极光", "#218a82"},
+	{"meadow", "金色原野", "#a97936"},
 }
 
 func (a Appearance) Seed() string {

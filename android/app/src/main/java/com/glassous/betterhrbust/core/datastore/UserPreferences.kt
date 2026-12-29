@@ -12,7 +12,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 enum class Landscape(val label: String, val seed: Int? = null) {
     AUTO("自动"), COAST("海滨", 0xff058daa.toInt()), MOUNTAIN("群山", 0xff5474ae.toInt()),
     FOREST("森林", 0xff27856a.toInt()), CITY("城市", 0xff9c5973.toInt()),
-    STARS("星空", 0xff6956c5.toInt()), CUSTOM("自定义封面");
+    STARS("星空", 0xff6956c5.toInt()), AURORA("北境极光", 0xff218a82.toInt()),
+    MEADOW("金色原野", 0xffa97936.toInt()), CUSTOM("自定义封面");
 
     companion object {
         fun resolve(saved: String?, hasCover: Boolean): Landscape {
