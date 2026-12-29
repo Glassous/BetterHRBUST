@@ -20,6 +20,8 @@
 # 上课提示（超级岛）：闹钟广播接收器与窗口级前台服务由系统按类名反射实例化
 -keep class com.glassous.betterhrbust.core.notify.ClassReminderReceiver { *; }
 -keep class com.glassous.betterhrbust.core.notify.ClassReminderService { *; }
+# Wear OS 伴生端消息监听服务与契约
+-keep class com.glassous.betterhrbust.wear.** { *; }
 
 # ---------------------------------------------------------------
 # 桌面小部件运行栈（Glance / WorkManager / DataStore / protobuf）：

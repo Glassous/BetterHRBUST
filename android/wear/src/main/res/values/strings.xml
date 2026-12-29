@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">BetterHRBUST</string>
+    <string name="tile_next_class_label">下一节课</string>
+    <string name="complication_next_class_label">下节课</string>
+</resources>

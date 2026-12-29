@@ -64,6 +64,7 @@ object TimetableWidgetUpdater {
             // 12 小时系统周期只是兜底；课程结束与午夜仍由闹钟准点刷新。
             // 排程必须独立于「双日课表」是否存在：只添加 Glance 组件的用户同样需要。
             val snapshot = runCatching { WidgetDataSource.load(app) }.getOrNull()
+            com.glassous.betterhrbust.wear.WearSnapshotPublisher.publishAsync(app, snapshot)
             if (snapshot != null && hasAnyWidget(app)) {
                 WidgetRefreshScheduler.schedule(app, snapshot)
             } else {

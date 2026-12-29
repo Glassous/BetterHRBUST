@@ -27,3 +27,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BetterHRBUST"
 include(":app")
+include(":wear-contract")
+include(":wear")

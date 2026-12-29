@@ -184,6 +184,11 @@ dependencies {
     // Widget: Glance（桌面课表小部件）
     implementation(libs.androidx.glance.appwidget)
 
+    // Wear OS 伴生端共享契约与 Wearable Data Layer
+    implementation(project(":wear-contract"))
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     // Persistence: Room & DataStore
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

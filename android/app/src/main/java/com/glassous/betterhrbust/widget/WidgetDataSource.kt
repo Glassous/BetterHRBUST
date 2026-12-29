@@ -29,7 +29,8 @@ data class WidgetSnapshot(
     val semesterCoursesFinished: Boolean,
     val hasUpcomingExams: Boolean,
     val isWinterHoliday: Boolean,
-    val message: String
+    val message: String,
+    val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList()
 ) {
     val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams
 }
@@ -147,7 +148,8 @@ object WidgetDataSource {
             semesterCoursesFinished = advance?.semesterCoursesFinished == true,
             hasUpcomingExams = hasExams,
             isWinterHoliday = winter,
-            message = message
+            message = message,
+            upcomingExams = exams.filter { it.isUpcoming }
         )
     }
 }
