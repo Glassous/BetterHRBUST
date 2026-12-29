@@ -18,11 +18,7 @@ object ClassReminderScheduler {
     const val ACTION_REMINDER_TICK = "com.glassous.betterhrbust.action.CLASS_REMINDER_TICK"
     private const val REQUEST_CODE = 20261115
 
-    @Volatile
-    private var scheduledTargetMillis: Long = 0L
-
-    @Volatile
-    private var scheduledExact: Boolean = false
+    private val registration = ClassReminderAlarmRegistration()
 
     fun schedule(context: Context, target: LocalDateTime?, force: Boolean = false) {
         if (target == null) {
@@ -38,34 +34,31 @@ object ClassReminderScheduler {
             .toEpochMilli()
             .coerceAtLeast(nowMillis + 1_000L)
 
-        if (!force && targetMillis == scheduledTargetMillis && exactAllowed == scheduledExact) {
-            return
-        }
-
-        val pending = pendingIntent(appContext)
-        try {
-            if (exactAllowed) {
+        val result = registration.schedule(targetMillis, exactAllowed, force) { exact ->
+            val pending = pendingIntent(appContext)
+            if (exact) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMillis, pending)
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMillis, pending)
             }
-        } catch (_: SecurityException) {
-            runCatching {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMillis, pending)
-            }
         }
-
-        scheduledTargetMillis = targetMillis
-        scheduledExact = exactAllowed
-        islandLog(appContext, "已注册下次上课提醒闹钟：$target（精确=$exactAllowed）")
+        when (result) {
+            ClassReminderAlarmRegistration.Result.Unchanged -> Unit
+            is ClassReminderAlarmRegistration.Result.Registered ->
+                islandLog(appContext, "已注册下次上课提醒闹钟：$target（精确=${result.exact}）")
+            is ClassReminderAlarmRegistration.Result.Failed ->
+                islandLog(appContext, "未能注册上课提醒闹钟，后续重算将重试：${result.cause.message}")
+        }
     }
 
     fun cancel(context: Context) {
         val appContext = context.applicationContext
-        scheduledTargetMillis = 0L
-        scheduledExact = false
-        runCatching {
-            appContext.getSystemService(AlarmManager::class.java)?.cancel(pendingIntent(appContext))
+        registration.cancel {
+            runCatching {
+                appContext.getSystemService(AlarmManager::class.java)?.cancel(pendingIntent(appContext))
+            }.onFailure {
+                islandLog(appContext, "取消上课提醒闹钟失败：${it.message}")
+            }
         }
     }
 
