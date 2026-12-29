@@ -290,15 +290,11 @@ object ClassReminderTicker {
             return
         }
 
-        val date = now.toLocalDate()
-        val time = now.toLocalTime()
-        val week = prefs.teachingWeekOn(date)
         val semesterScope = prefs.currentSemesterScope()
-        val upcoming = UpcomingClassResolver.resolve(
+        val upcoming = UpcomingClassResolver.resolveCurrentWindow(
             cells = snapshot.cells,
-            date = date,
-            week = week,
-            now = time,
+            now = now,
+            weekForDate = prefs::teachingWeekOn,
             overrides = snapshot.overrides,
             exams = snapshot.exams,
             semesterScope = semesterScope

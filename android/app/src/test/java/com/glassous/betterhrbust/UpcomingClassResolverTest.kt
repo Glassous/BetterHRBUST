@@ -2,6 +2,7 @@ package com.glassous.betterhrbust
 
 import com.glassous.betterhrbust.core.model.CancelledCourseEntry
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
+import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
@@ -351,5 +352,132 @@ class UpcomingClassResolverTest {
 
         // 下一周该课程恢复正常提醒
         assertNotNull(UpcomingClassResolver.resolve(listOf(original, second), date, week + 1, at(7, 50), overrides = overrides, semesterScope = scope))
+    }
+
+    @Test
+    fun `周日夜间能提醒次周一凌晨的自定义课程且按目标周次`() {
+        val monday = date
+        val sunday = monday.minusDays(1)
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")!!
+        val overrides = TimetableOverridesPayload(
+            customCourses = listOf(
+                CustomCourseEntry(
+                    id = "midnight-class",
+                    courseName = "凌晨自定义课",
+                    week = scope.teachingWeekOn(monday)!!,
+                    day = monday.dayOfWeek.value,
+                    timeMode = "custom",
+                    startTime = "00:05",
+                    endTime = "01:00",
+                    semesterId = scope.semesterId
+                )
+            )
+        )
+        val open = sunday.atTime(23, 45)
+        val weekForDate = scope::teachingWeekOn
+        assertEquals(
+            open,
+            UpcomingClassResolver.nextReminderWakeup(
+                emptyList(), open.minusMinutes(1), weekForDate,
+                overrides = overrides, semesterScope = scope
+            )
+        )
+        assertNull(
+            UpcomingClassResolver.resolveCurrentWindow(
+                emptyList(), open.minusNanos(1), weekForDate,
+                overrides = overrides, semesterScope = scope
+            )
+        )
+        val candidate = UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), open, weekForDate,
+            overrides = overrides, semesterScope = scope
+        )
+        assertEquals("凌晨自定义课", candidate?.courseName)
+        assertEquals(monday.atTime(0, 5), candidate?.start)
+        assertEquals(open.plusMinutes(1), UpcomingClassResolver.nextReminderWakeup(
+            emptyList(), open, weekForDate, overrides = overrides, semesterScope = scope
+        ))
+        // Midnight does not switch back to the preceding teaching week or drop the reminder.
+        assertEquals(candidate?.start, UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), monday.atStartOfDay(), weekForDate,
+            overrides = overrides, semesterScope = scope
+        )?.start)
+        assertNull(UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), monday.atTime(0, 5), weekForDate,
+            overrides = overrides, semesterScope = scope
+        ))
+    }
+
+    @Test
+    fun `次日凌晨考试在前一晚三十分钟窗口提醒且不需要教学周`() {
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")!!
+        val open = date.minusDays(1).atTime(23, 40)
+        val exams = listOf(ExamItem("demo-exam", "模拟考试", "$date 00:10-01:10", "示例考场", "考试"))
+        assertEquals(open, UpcomingClassResolver.nextReminderWakeup(
+            emptyList(), open.minusSeconds(1), { null }, exams = exams, semesterScope = scope
+        ))
+        val candidate = UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), open, { null }, exams = exams, semesterScope = scope
+        )
+        assertTrue(candidate?.isExam == true)
+        assertEquals(date.atTime(0, 10), candidate?.start)
+        assertNull(UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), open, { null }, exams = exams, semesterScope = null
+        ))
+    }
+
+    @Test
+    fun `次日考试的窗口早于今日晚课时调度较早窗口且候选按开课时间切换`() {
+        val sunday = date.minusDays(1)
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")!!
+        val overrides = TimetableOverridesPayload(
+            customCourses = listOf(CustomCourseEntry(
+                id = "late-class",
+                courseName = "深夜自定义课",
+                week = scope.teachingWeekOn(sunday)!!,
+                day = sunday.dayOfWeek.value,
+                timeMode = "custom",
+                startTime = "23:55",
+                endTime = "23:59",
+                semesterId = scope.semesterId
+            ))
+        )
+        val exams = listOf(ExamItem("demo-exam", "模拟考试", "$date 00:01-01:10", "示例考场", "考试"))
+        // 23:55 course opens at 23:35; 00:01 exam opens earlier at 23:31.
+        val weekForDate = scope::teachingWeekOn
+        assertEquals(sunday.atTime(23, 31), UpcomingClassResolver.nextReminderWakeup(
+            emptyList(), sunday.atTime(23, 0), weekForDate,
+            overrides = overrides, exams = exams, semesterScope = scope
+        ))
+        assertTrue(UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), sunday.atTime(23, 31), weekForDate,
+            overrides = overrides, exams = exams, semesterScope = scope
+        )?.isExam == true)
+        assertEquals("深夜自定义课", UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), sunday.atTime(23, 35), weekForDate,
+            overrides = overrides, exams = exams, semesterScope = scope
+        )?.courseName)
+    }
+
+    @Test
+    fun `跨日教学周未知时不猜测凌晨课程`() {
+        val scope = com.glassous.betterhrbust.core.util.SchoolCalendar.scopeFor("46", "2")!!
+        val overrides = TimetableOverridesPayload(customCourses = listOf(CustomCourseEntry(
+            id = "unknown-week",
+            courseName = "凌晨课",
+            week = scope.teachingWeekOn(date)!!,
+            day = date.dayOfWeek.value,
+            timeMode = "custom",
+            startTime = "00:05",
+            endTime = "01:00",
+            semesterId = scope.semesterId
+        )))
+        val sunday = date.minusDays(1)
+        assertNull(UpcomingClassResolver.resolveCurrentWindow(
+            emptyList(), sunday.atTime(23, 50), { queried ->
+                if (queried == sunday) scope.teachingWeekOn(sunday) else null
+            },
+            overrides = overrides, semesterScope = scope
+        ))
     }
 }
