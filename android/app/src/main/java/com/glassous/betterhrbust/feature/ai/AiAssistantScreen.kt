@@ -322,6 +322,7 @@ fun AiAssistantScreen(
                             is AiChatMessage.User -> UserMessageBubble(msg)
                             is AiChatMessage.Assistant -> AssistantMessageBubble(
                                 message = msg,
+                                activeSemesterId = vm.activeSemesterId,
                                 onConfirmProposal = { propId -> vm.confirmProposal(msg.id, propId) },
                                 onDismissProposal = { propId -> vm.dismissProposal(msg.id, propId) },
                                 onSelectMoveCandidate = { propId, cell -> vm.selectMoveCandidate(msg.id, propId, cell) },
@@ -621,6 +622,7 @@ private fun UserMessageBubble(msg: AiChatMessage.User) {
 @Composable
 private fun AssistantMessageBubble(
     message: AiChatMessage.Assistant,
+    activeSemesterId: String,
     onConfirmProposal: (String) -> Unit,
     onDismissProposal: (String) -> Unit,
     onSelectMoveCandidate: (String, TimetableCell) -> Unit,
@@ -670,13 +672,18 @@ private fun AssistantMessageBubble(
 
         // 对话内联交互式课表变更确认卡片
         message.proposals.forEach { proposal ->
+            val sameSemester = aiProposalSemesterMatches(proposal.semesterId, activeSemesterId)
+            val displayProposal = if (!sameSemester && proposal.status in setOf(ProposalStatus.PENDING, ProposalStatus.FAILED))
+                proposal.withStatus(ProposalStatus.DISMISSED, "该方案所属学期已变更或未确认，请重新生成")
+            else proposal
             TimetableProposalCard(
-                proposal = proposal,
+                proposal = displayProposal,
+                canOpenTimetable = sameSemester,
                 onConfirm = { onConfirmProposal(proposal.id) },
                 onDismiss = { onDismissProposal(proposal.id) },
                 onSelectCandidate = { cell -> onSelectMoveCandidate(proposal.id, cell) },
                 onOpenTimetable = {
-                    onOpenTimetable(
+                    if (sameSemester) onOpenTimetable(
                         proposal.jumpWeek,
                         proposal.jumpDay,
                         proposal.statusMessage.ifBlank { "已定位到第 ${proposal.jumpWeek} 周课表" }
@@ -736,6 +743,7 @@ private fun ToolTraceChip(trace: ToolCallTrace) {
 @Composable
 private fun TimetableProposalCard(
     proposal: TimetableActionProposal,
+    canOpenTimetable: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onSelectCandidate: (TimetableCell) -> Unit,
@@ -956,7 +964,7 @@ private fun TimetableProposalCard(
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        TextButton(onClick = onOpenTimetable) {
+                        if (canOpenTimetable) TextButton(onClick = onOpenTimetable) {
                             Text("去课表查看", maxLines = 1, softWrap = false)
                         }
                     }

@@ -28,6 +28,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -83,10 +85,22 @@ class AiAssistantViewModel : ViewModel() {
     private var historyObserverJob: Job? = null
     private var observedStudentId: String? = null
     private var boundStudentId: String? = null
+    var activeSemesterId by mutableStateOf("")
+        private set
     private val ownedThumbnails = mutableListOf<Bitmap>()
 
     init {
         refreshSettingsAndWelcome(deferForTransition = true)
+        viewModelScope.launch {
+            app.preferencesManager.preferencesFlow.map { it.currentSemesterId.orEmpty() }.distinctUntilChanged().collect { semesterId ->
+                val previous = activeSemesterId
+                activeSemesterId = semesterId
+                if (previous != semesterId && isResponding) {
+                    stopGeneration()
+                    transientToast = "学期已切换，请按当前课表重新提问"
+                }
+            }
+        }
     }
 
     fun refreshSettingsAndWelcome(deferForTransition: Boolean = false) {
@@ -492,7 +506,7 @@ class AiAssistantViewModel : ViewModel() {
 
     fun selectMoveCandidate(messageId: String, proposalId: String, cell: TimetableCell) {
         updateProposal(messageId, proposalId) { prop ->
-            if (prop is TimetableActionProposal.MoveCourse) {
+            if (prop is TimetableActionProposal.MoveCourse && aiProposalSemesterMatches(prop.semesterId, activeSemesterId)) {
                 val srcSummary = "第 ${prop.sourceWeek} 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · 第 ${cell.sectionIndex} 大节 · ${cell.location.ifBlank { "待定教室" }}"
                 prop.copy(
                     courseName = cell.courseName,
@@ -519,8 +533,17 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun confirmProposal(messageId: String, proposalId: String) {
+        val owner = boundStudentId?.takeUnless { it.isBlank() } ?: return
         val currentProp = findProposal(messageId, proposalId) ?: return
         if (currentProp.status != ProposalStatus.PENDING && currentProp.status != ProposalStatus.FAILED) return
+        if (!aiProposalSemesterMatches(currentProp.semesterId, activeSemesterId)) {
+            updateProposal(messageId, proposalId) {
+                it.withStatus(ProposalStatus.DISMISSED, "该方案所属学期已变更或未确认，请重新生成")
+            }
+            persistExistingSessionIfAny()
+            return
+        }
+        val semesterId = currentProp.semesterId
         if (currentProp is TimetableActionProposal.MoveCourse && currentProp.sourceCell == null) {
             updateProposal(messageId, proposalId) {
                 it.withStatus(ProposalStatus.FAILED, "请先在上方点选具体要调整的原课程")
@@ -534,14 +557,17 @@ class AiAssistantViewModel : ViewModel() {
             var committed = false
             try {
                 val prefs = app.preferencesManager.preferencesFlow.first()
-                val studentId = prefs.studentId
-                require(studentId.isNotBlank()) { "当前未登录教务账号，无法写入课表" }
-                if (boundStudentId != null && boundStudentId != studentId) {
-                    error("检测到账号已切换，请新建对话后再操作")
+                require(prefs.studentId == owner && boundStudentId == owner &&
+                    aiProposalSemesterMatches(semesterId, prefs.currentSemesterId)) {
+                    "账号或学期已变更，请重新生成方案"
                 }
-
+                val studentId = owner
                 val repo = app.academicRepository
                 app.database.withTransaction {
+                    val verified = app.preferencesManager.preferencesFlow.first()
+                    require(verified.studentId == owner && aiProposalSemesterMatches(semesterId, verified.currentSemesterId)) {
+                        "账号或学期已变更，请重新生成方案"
+                    }
                     when (currentProp) {
                         is TimetableActionProposal.AddCourse -> {
                             currentProp.weeks.forEach { w ->
@@ -561,7 +587,8 @@ class AiAssistantViewModel : ViewModel() {
                                         slotSpan = currentProp.slotSpan,
                                         startTime = currentProp.startTime,
                                         endTime = currentProp.endTime,
-                                        note = currentProp.note
+                                        note = currentProp.note,
+                                        semesterId = semesterId
                                     )
                                 )
                             }
@@ -583,15 +610,19 @@ class AiAssistantViewModel : ViewModel() {
                                     targetBaseSection = currentProp.targetBaseSection,
                                     location = currentProp.location,
                                     teacher = currentProp.teacher,
-                                    note = currentProp.note
+                                    note = currentProp.note,
+                                    semesterId = semesterId
                                 )
                             )
                         }
 
                         is TimetableActionProposal.DeleteOrRestore -> {
                             when (currentProp.kind) {
-                                DeleteRestoreKind.DELETE_CUSTOM ->
-                                    repo.removeCustomCourse(studentId, currentProp.targetId)
+                                DeleteRestoreKind.DELETE_CUSTOM -> {
+                                    val current = TimetableOverrides.scopeToSemester(repo.getTimetableOverridesSnapshot(studentId), semesterId)
+                                    require(current.customCourses.any { it.id == currentProp.targetId }) { "该学期已无此自定义课程，请重新查询" }
+                                    repo.removeCustomCourse(studentId, currentProp.targetId, semesterId)
+                                }
 
                                 DeleteRestoreKind.CANCEL_SCHEDULED -> {
                                     val match = checkNotNull(currentProp.sourceMatch) { "缺少原课程匹配信息" }
@@ -601,16 +632,23 @@ class AiAssistantViewModel : ViewModel() {
                                             id = "",
                                             week = currentProp.week,
                                             sourceMatch = match,
-                                            reason = currentProp.reason
+                                            reason = currentProp.reason,
+                                            semesterId = semesterId
                                         )
                                     )
                                 }
 
-                                DeleteRestoreKind.RESTORE_RESCHEDULE ->
-                                    repo.removeTimetableReschedule(studentId, currentProp.targetId)
+                                DeleteRestoreKind.RESTORE_RESCHEDULE -> {
+                                    val current = TimetableOverrides.scopeToSemester(repo.getTimetableOverridesSnapshot(studentId), semesterId)
+                                    require(current.reschedules.any { it.id == currentProp.targetId }) { "该学期已无此调课记录，请重新查询" }
+                                    repo.removeTimetableReschedule(studentId, currentProp.targetId, semesterId)
+                                }
 
-                                DeleteRestoreKind.RESTORE_CANCELLED ->
-                                    repo.removeCancelledCourse(studentId, currentProp.targetId)
+                                DeleteRestoreKind.RESTORE_CANCELLED -> {
+                                    val current = TimetableOverrides.scopeToSemester(repo.getTimetableOverridesSnapshot(studentId), semesterId)
+                                    require(current.cancelledCourses.any { it.id == currentProp.targetId }) { "该学期已无此停课记录，请重新查询" }
+                                    repo.removeCancelledCourse(studentId, currentProp.targetId, semesterId)
+                                }
                             }
                         }
                     }
@@ -624,12 +662,15 @@ class AiAssistantViewModel : ViewModel() {
                 } else {
                     "已写入课表（小组件或提醒刷新异常，可手动刷新）"
                 }
-                updateProposal(messageId, proposalId) { it.withStatus(ProposalStatus.APPLIED, okMsg) }
-                persistExistingSessionIfAny()
-                refreshSettingsAndWelcome()
+                if (boundStudentId == owner && messages.any { it.id == messageId }) {
+                    updateProposal(messageId, proposalId) { it.withStatus(ProposalStatus.APPLIED, okMsg) }
+                    persistExistingSessionIfAny()
+                    refreshSettingsAndWelcome()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (boundStudentId != owner || messages.none { it.id == messageId }) return@launch
                 if (committed) {
                     updateProposal(messageId, proposalId) {
                         it.withStatus(ProposalStatus.APPLIED, "已写入课表，后续刷新异常")
@@ -648,7 +689,8 @@ class AiAssistantViewModel : ViewModel() {
         val repo = app.academicRepository
         val today = LocalDate.now()
         val maxWeeks = prefs.semesterTeachingWeeks.coerceIn(1, 26)
-        val firstMonday = AiAssistantToolset.resolveSemesterFirstMonday(
+        val semesterScope = prefs.currentSemesterScope()
+        val firstMonday = semesterScope?.startDate ?: AiAssistantToolset.resolveSemesterFirstMonday(
             today = today,
             currentWeek = prefs.currentWeek,
             referenceDate = prefs.currentWeekReferenceDate,
@@ -660,7 +702,7 @@ class AiAssistantViewModel : ViewModel() {
         } else {
             prefs.currentWeek.coerceIn(1, maxWeeks)
         }
-        val semesterName = SchoolCalendar.semesterOn(today)?.label
+        val semesterName = SchoolCalendar.semesterFor(prefs.year, prefs.term)?.label
             ?: listOf(prefs.year, if (prefs.term == "1") "春" else if (prefs.term == "2") "秋" else prefs.term)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
@@ -679,7 +721,6 @@ class AiAssistantViewModel : ViewModel() {
             val currentCoursesDef = async { repo.getCachedCurrentCoursesOnce(sid) }
             val profileDef = async { repo.getCachedProfileOnce(uname) }
             val noticesDef = async { repo.getCachedNoticesOnce() }
-            val semesterScope = prefs.currentSemesterScope()
             AcademicAssistantSnapshot(
                 studentId = sid,
                 username = uname,
@@ -698,6 +739,7 @@ class AiAssistantViewModel : ViewModel() {
                 currentCourses = currentCoursesDef.await(),
                 profile = profileDef.await(),
                 notices = noticesDef.await(),
+                semesterId = prefs.currentSemesterId.orEmpty(),
                 semesterScope = semesterScope
             )
         }

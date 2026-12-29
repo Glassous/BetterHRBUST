@@ -60,6 +60,7 @@ data class AcademicAssistantSnapshot(
     val currentCourses: List<CurrentCourseItem>?,
     val profile: PersonalInfo?,
     val notices: List<NoticeItem>,
+    val semesterId: String = "",
     val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
 )
 
@@ -235,23 +236,31 @@ object AiAssistantToolset {
         toolName: String,
         args: JsonObject,
         snapshot: AcademicAssistantSnapshot
-    ): ToolExecutionResult = when (toolName) {
-        "query_overview" -> handleOverview(args, snapshot)
-        "query_timetable" -> handleTimetable(args, snapshot)
-        "query_scores_and_gpa" -> handleScores(args, snapshot)
-        "query_exams" -> handleExams(args, snapshot)
-        "query_curriculum_and_credits" -> handleCurriculum(args, snapshot)
-        "query_my_courses" -> handleMyCourses(args, snapshot)
-        "query_profile" -> handleProfile(snapshot)
-        "query_notices" -> handleNotices(args, snapshot)
-        "propose_add_course" -> handleProposeAddCourse(args, snapshot)
-        "propose_move_course" -> handleProposeMoveCourse(args, snapshot)
-        "propose_delete_or_restore_course" -> handleProposeDeleteOrRestore(args, snapshot)
-        else -> ToolExecutionResult(
-            jsonOutput = errorJson("未知工具：$toolName"),
-            displaySummary = "未知工具",
-            isError = true
-        )
+    ): ToolExecutionResult {
+        val boundSemester = snapshot.semesterId.ifBlank { snapshot.semesterScope?.semesterId.orEmpty() }
+        if (toolName.startsWith("propose_") && !validAiProposalSemester(boundSemester)) {
+            return ToolExecutionResult(errorJson("当前学期未确认，请先同步课表后重新生成方案"), "学期未确认", isError = true)
+        }
+        val result = when (toolName) {
+            "query_overview" -> handleOverview(args, snapshot)
+            "query_timetable" -> handleTimetable(args, snapshot)
+            "query_scores_and_gpa" -> handleScores(args, snapshot)
+            "query_exams" -> handleExams(args, snapshot)
+            "query_curriculum_and_credits" -> handleCurriculum(args, snapshot)
+            "query_my_courses" -> handleMyCourses(args, snapshot)
+            "query_profile" -> handleProfile(snapshot)
+            "query_notices" -> handleNotices(args, snapshot)
+            "propose_add_course" -> handleProposeAddCourse(args, snapshot)
+            "propose_move_course" -> handleProposeMoveCourse(args, snapshot)
+            "propose_delete_or_restore_course" -> handleProposeDeleteOrRestore(args, snapshot)
+            else -> ToolExecutionResult(
+                jsonOutput = errorJson("未知工具：$toolName"),
+                displaySummary = "未知工具",
+                isError = true
+            )
+        }
+        val proposal = result.proposal ?: return result
+        return result.copy(proposal = proposal.withSemester(boundSemester))
     }
 
     // ==================== 只读查询工具 ====================
@@ -1300,6 +1309,7 @@ object AiAssistantToolset {
         b: TimetableActionProposal.AddCourse
     ): Boolean {
         if (a.status != ProposalStatus.PENDING || b.status != ProposalStatus.PENDING) return false
+        if (a.semesterId != b.semesterId) return false
         if (a.day != b.day || a.weeks != b.weeks) return false
         if (normalizeCourseName(a.courseName) != normalizeCourseName(b.courseName)) return false
         if (a.location.trim() != b.location.trim() || a.teacher.trim() != b.teacher.trim()) return false

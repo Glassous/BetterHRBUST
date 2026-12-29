@@ -127,7 +127,8 @@ class AiAssistantTest {
             phone = "13800138000",
             email = "student@hrbust.edu.cn"
         ),
-        notices = emptyList()
+        notices = emptyList(),
+        semesterId = "2026-2"
     )
 
     @Test
