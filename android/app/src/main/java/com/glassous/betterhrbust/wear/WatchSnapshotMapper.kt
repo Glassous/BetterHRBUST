@@ -19,12 +19,12 @@ object WatchSnapshotMapper {
     fun fromWidgetSnapshot(
         snapshot: WidgetSnapshot,
         nowEpochMs: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.of("Asia/Shanghai")
     ): WatchSnapshot {
         val holidayState = when {
-            snapshot.semesterCoursesFinished && !snapshot.hasUpcomingExams && snapshot.isWinterHoliday ->
+            snapshot.isHolidayEgg && snapshot.isWinterHoliday ->
                 WatchSnapshot.HOLIDAY_WINTER
-            snapshot.semesterCoursesFinished && !snapshot.hasUpcomingExams ->
+            snapshot.isHolidayEgg ->
                 WatchSnapshot.HOLIDAY_SUMMER
             snapshot.semesterCoursesFinished ->
                 WatchSnapshot.HOLIDAY_FINISHED
@@ -37,9 +37,9 @@ object WatchSnapshotMapper {
             updatedAtEpochMs = nowEpochMs,
             dateIso = snapshot.date.toString(),
             teachingWeek = snapshot.week,
-            today = snapshot.today.map { it.toWatchCourse(snapshot.date, zoneId) },
-            tomorrow = snapshot.tomorrow.map { it.toWatchCourse(tomorrowDate, zoneId) },
-            tomorrowUnknown = snapshot.tomorrowUnknown,
+            today = snapshot.dualToday.map { it.toWatchCourse(snapshot.date, zoneId) },
+            tomorrow = snapshot.dualTomorrow.map { it.toWatchCourse(tomorrowDate, zoneId) },
+            tomorrowUnknown = snapshot.dualTomorrowUnknown,
             upcomingExams = snapshot.upcomingExams.toWatchExams(),
             holidayState = holidayState,
             message = snapshot.message

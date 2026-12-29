@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -106,12 +109,12 @@ import com.glassous.betterhrbust.widget.TimetableLessonWidget
 import com.glassous.betterhrbust.widget.TimetableWeekWidget
 import com.glassous.betterhrbust.widget.TimetableWidgetData
 import com.glassous.betterhrbust.widget.TimetableWidgetLoader
-import com.glassous.betterhrbust.widget.TimetableWidgetModel
+import com.glassous.betterhrbust.widget.DualDayLayout
+import com.glassous.betterhrbust.widget.DualDayColumn
 import com.glassous.betterhrbust.widget.TimetableWidgetProvider
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import com.glassous.betterhrbust.widget.WidgetBlockCorner
 import com.glassous.betterhrbust.widget.WidgetCell
-import com.glassous.betterhrbust.widget.WidgetCourse
 import com.glassous.betterhrbust.widget.WidgetCoverLoader
 import com.glassous.betterhrbust.widget.WidgetCoverTransform
 import com.glassous.betterhrbust.widget.WidgetCoverTransformStore
@@ -809,6 +812,7 @@ private fun RealWidgetReplicaPreview(
             )
             WidgetKind.DUAL_DAY -> DualDayWidgetReplica(
                 snapshot = dualDaySnapshot,
+                size = previewSize,
                 palette = palette,
                 dark = dark
             )
@@ -1438,247 +1442,117 @@ private fun DayNarrowWidgetReplica(
 @Composable
 private fun DualDayWidgetReplica(
     snapshot: WidgetSnapshot?,
+    size: DpSize,
     palette: WidgetPalette,
     dark: Boolean
 ) {
-    val panelColor = palette.resolveColor(palette.Panel, dark)
-    val onSurface = palette.resolveColor(palette.OnSurface, dark)
-    val onSurfaceVariant = palette.resolveColor(palette.OnSurfaceVariant, dark)
-    val dividerColor = palette.resolveColor(palette.TimeSurface, dark)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(8.dp)
-    ) {
-        if (snapshot == null) {
-            ReplicaEmptyState("请打开应用登录", "登录后即可同步双日课表", palette, dark)
-            return
+    val panel = palette.resolveColor(palette.Panel,dark)
+    val ink = palette.resolveColor(palette.OnSurface,dark)
+    val secondary = palette.resolveColor(palette.OnSurfaceVariant,dark)
+    val font = LocalDensity.current.fontScale.coerceIn(1f,2f)
+    fun fontSize(base:Float,cap:Float)=(minOf(base*font,cap)/font).sp
+    if(snapshot==null) {
+        ReplicaEmptyState("请打开应用登录","登录后即可同步双日课表",palette,dark)
+        return
+    }
+    // This style preview represents the dedicated fixed Today/Tomorrow widget.
+    // The auto-advancing sibling passes allowShift=true to the same policy.
+    val plan=snapshot.dualPlan(size.width.value.roundToInt(),size.height.value.roundToInt(),font,allowShift=false)
+    val edge=if(plan.compact || plan.layout==DualDayLayout.SUMMARY)6.dp else 8.dp
+    if(plan.layout==DualDayLayout.SUMMARY) {
+        Column(Modifier.fillMaxSize().padding(edge),verticalArrangement=Arrangement.Center) {
+            Text(plan.summary,fontWeight=FontWeight.Medium,color=ink,
+                fontSize=fontSize(14f,if(size.width<155.dp)12f else 17f),maxLines=2,overflow=TextOverflow.Ellipsis)
+            if(size.height>=80.dp && size.width>=155.dp) {
+                Spacer(Modifier.height(3.dp))
+                Text(plan.summaryDetail,color=secondary,fontSize=fontSize(11f,15f),maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
         }
-        val progress = TimetableWidgetModel.progress(snapshot.today, snapshot.time)
-        val remaining = progress.remaining
-        val completed = progress.completed
-        val isHolidayEgg = (snapshot.message.isEmpty() || snapshot.message == "假期快乐") &&
-            snapshot.semesterCoursesFinished && !snapshot.hasUpcomingExams
-        val shiftToTomorrow = snapshot.message.isEmpty() &&
-            !snapshot.semesterCoursesFinished &&
-            remaining.isEmpty() && !snapshot.tomorrowUnknown
-
-        if (isHolidayEgg) {
-            ReplicaHolidayEgg(isWinter = snapshot.isWinterHoliday, palette = palette, dark = dark, compact = false)
-            return
+        return
+    }
+    if(plan.holiday) {
+        ReplicaHolidayEgg(isWinter=snapshot.isWinterHoliday,palette=palette,dark=dark,compact=plan.compact)
+        return
+    }
+    Column(Modifier.fillMaxSize().padding(edge)) {
+        val drawColumn: @Composable (DualDayColumn,Modifier)->Unit={ col,m ->
+            DualDayAgendaColumnReplica(col,plan.layout,plan.compact,panel,ink,secondary,dark,m)
         }
-
-        val leftDate = if (shiftToTomorrow) snapshot.date.plusDays(1) else snapshot.date
-        val rightDate = if (shiftToTomorrow) snapshot.date.plusDays(2) else snapshot.date.plusDays(1)
-        val leftItems = if (shiftToTomorrow) snapshot.tomorrow else remaining
-        val rightItems = if (shiftToTomorrow) snapshot.dayAfterTomorrow else snapshot.tomorrow
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 左列（今天 / 明天）
-            DualDayColumnReplica(
-                label = (if (shiftToTomorrow) "明天 " else "今天 ") + leftDate.format(PreviewDateFormat),
-                weekday = DayNames[leftDate.dayOfWeek.value - 1],
-                items = leftItems,
-                emptyTitle = when {
-                    snapshot.message.isNotEmpty() -> snapshot.message
-                    snapshot.semesterCoursesFinished -> "假期快乐"
-                    !shiftToTomorrow && completed > 0 -> "今天的课已上完"
-                    else -> "没有课程"
-                },
-                labelColor = palette.resolveColor(palette.OnSecondaryContainer, dark),
-                panelColor = panelColor,
-                onSurface = onSurface,
-                onSurfaceVariant = onSurfaceVariant,
-                dark = dark,
-                shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 10.dp)
-                    .background(dividerColor)
-            )
-            // 右列（明天 / 后天）
-            DualDayColumnReplica(
-                label = (if (shiftToTomorrow) "后天 " else "明天 ") + rightDate.format(PreviewDateFormat),
-                weekday = DayNames[rightDate.dayOfWeek.value - 1],
-                items = rightItems,
-                emptyTitle = when {
-                    snapshot.message.isNotEmpty() -> snapshot.message
-                    snapshot.semesterCoursesFinished -> "假期快乐"
-                    snapshot.tomorrowUnknown -> "教学周待同步"
-                    else -> "没有课程"
-                },
-                labelColor = onSurface,
-                panelColor = panelColor,
-                onSurface = onSurface,
-                onSurfaceVariant = onSurfaceVariant,
-                dark = dark,
-                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
+        if(plan.layout==DualDayLayout.COLUMNS) {
+            Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                drawColumn(plan.left,Modifier.weight(1f).fillMaxHeight())
+                drawColumn(plan.right,Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                drawColumn(plan.left,Modifier.weight(1f).fillMaxWidth())
+                drawColumn(plan.right,Modifier.weight(1f).fillMaxWidth())
+            }
         }
-
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val weekLabel = snapshot.week?.let { "第${it}周" }.orEmpty()
-            val updated = snapshot.time.format(PreviewTimeFormat)
-            val footer = listOf(weekLabel, "$updated 更新").filter { it.isNotEmpty() }.joinToString("  ·  ")
-            Text(
-                text = footer,
-                modifier = Modifier.weight(1f),
-                color = onSurfaceVariant,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = if (snapshot.message.isEmpty()) "今天已上 $completed/${progress.total} 节" else "今天已上 —/— 节",
-                color = palette.resolveColor(palette.OnSecondaryContainer, dark),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
-            )
+        if(plan.showFooter) {
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(plan.footer,modifier=Modifier.weight(1f),color=secondary,fontSize=11.sp,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(plan.progressLabel,color=secondary,fontSize=11.sp,fontWeight=FontWeight.Medium,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
 @Composable
-private fun DualDayColumnReplica(
-    label: String,
-    weekday: String,
-    items: List<WidgetCourse>,
-    emptyTitle: String,
-    labelColor: Color,
-    panelColor: Color,
-    onSurface: Color,
-    onSurfaceVariant: Color,
-    dark: Boolean,
-    shape: RoundedCornerShape,
-    modifier: Modifier = Modifier
+private fun DualDayAgendaColumnReplica(
+    column:DualDayColumn,
+    layout:DualDayLayout,
+    compact:Boolean,
+    panel:Color,
+    ink:Color,
+    secondary:Color,
+    dark:Boolean,
+    modifier:Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(panelColor)
-            .padding(horizontal = 9.dp, vertical = 8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                color = labelColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = weekday,
-                color = onSurfaceVariant,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.height(5.dp))
-        if (items.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = emptyTitle,
-                    color = onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center
-                )
+    val font=LocalDensity.current.fontScale.coerceIn(1f,2f)
+    fun fontSize(base:Float,cap:Float)=(minOf(base*font,cap)/font).sp
+    val inset=if(compact)6.dp else 8.dp
+    Column(modifier.clip(RoundedCornerShape(19.dp)).background(panel).padding(start=inset,top=inset,end=inset,bottom=2.dp)) {
+        Text(column.title,color=ink,fontSize=fontSize(14f,if(layout==DualDayLayout.COLUMNS)17f else 20f),
+            fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text(column.subtitle,color=secondary,fontSize=fontSize(11f,if(layout==DualDayLayout.COLUMNS)14f else 17f),
+            maxLines=1,overflow=TextOverflow.Ellipsis)
+        Spacer(Modifier.height(3.dp))
+        if(column.items.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+                Text(column.emptyTitle,color=secondary,fontSize=12.sp,maxLines=3,
+                    overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                items.take(4).forEach { course ->
-                    val cardColors = CourseColorPalette.cardColors(course.colorKey, dark)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(30.dp)
-                        ) {
-                            Text(
-                                text = course.time.substringBefore('–'),
-                                color = cardColors.content,
-                                fontSize = 9.5.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            val end = course.time.substringAfter('–', "")
-                            if (end.isNotEmpty()) {
-                                Text(
-                                    text = end,
-                                    color = onSurfaceVariant,
-                                    fontSize = 8.5.sp,
-                                    lineHeight = 10.sp,
-                                    maxLines = 1
-                                )
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                column.items.forEach { course ->
+                    val rail=CourseColorPalette.cardColors(course.colorKey,dark,muted=course.cancelled).accent
+                    val tag=when {
+                        course.cancelled -> "停课"
+                        course.ongoing && course.tag=="考试" -> "考试中"
+                        course.ongoing -> "上课中"
+                        else -> course.tag
+                    }
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical=4.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().padding(vertical=1.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(rail))
+                        Spacer(Modifier.width(6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(course.name,color=if(course.cancelled)secondary else ink,
+                                fontWeight=FontWeight.Medium,fontSize=fontSize(if(compact)12.5f else 13.5f,18f),
+                                maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(2.dp))
+                            Text(listOf(course.time,tag).filter{it.isNotBlank()}.joinToString(" · "),color=secondary,
+                                fontSize=fontSize(11f,15f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                            if(course.location.isNotBlank()) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(course.location,color=secondary,fontSize=fontSize(11f,15f),maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .width(3.dp)
-                                .height(24.dp)
-                                .clip(CircleShape)
-                                .background(cardColors.accent)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = course.name,
-                                color = onSurface,
-                                fontSize = 11.5.sp,
-                                lineHeight = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = course.location,
-                                color = onSurfaceVariant,
-                                fontSize = 9.5.sp,
-                                lineHeight = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }

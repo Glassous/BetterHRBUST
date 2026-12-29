@@ -7,7 +7,7 @@
     android:minResizeWidth="110dp"
     android:minWidth="280dp"
     android:previewImage="@drawable/widget_thumbnail_dual_day"
-    android:previewLayout="@layout/widget_preview_dual_day"
+    android:previewLayout="@layout/widget_preview_today_tomorrow"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="4"
