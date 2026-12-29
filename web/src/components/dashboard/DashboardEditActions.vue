@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="dashboard-edit-actions" aria-label="自定义主页操作">
+    <div class="dashboard-edit-actions" aria-label="自定义主页操作" data-bth-hints-block>
       <button
         type="button"
         class="edit-action edit-action-primary"

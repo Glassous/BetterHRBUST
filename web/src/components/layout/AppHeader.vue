@@ -89,6 +89,7 @@
         class="lg:hidden overflow-hidden"
         variant="standard"
         size="small"
+        data-bth-mascot-trigger
         :aria-label="aiOpen ? '关闭 AI 对话' : '打开 AI 对话'"
         :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
         :customClass="aiOpen ? 'ring-2 ring-[var(--md-sys-color-primary)] ring-offset-2 ring-offset-[var(--md-sys-color-surface)]' : ''"

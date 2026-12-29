@@ -34,7 +34,11 @@
         @update:activeTab="handleTabSelect($event)"
         @close="mobileOpen = false"
         @collapse="isCollapsed = true"
-      />
+      >
+        <template #mascot-hint>
+          <MascotHintBubble v-if="mascotHint && desktopHint" :hint="mascotHint" @dismiss="dismissHint" @action="activateHint" />
+        </template>
+      </AppSidebar>
 
       <div class="flex-1 flex flex-col min-w-0 min-h-0">
         <AppHeader
@@ -43,6 +47,7 @@
           @toggle-sidebar="handleToggleSidebar"
           @navigate="$emit('update:activeTab', $event)"
         />
+        <MascotHintBubble v-if="mascotHint && !desktopHint" :hint="mascotHint" mobile @dismiss="dismissHint" @action="activateHint" />
         <!-- 主区域自己滚动：宽内容（课表 / 成绩表）已在视图内自带 overflow-x-auto，
              这里再兜一层，保证任何情况下都不会把整页宽度撑破 -->
         <main
@@ -74,11 +79,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { computed, nextTick, ref, onMounted, onUnmounted } from 'vue';
 import { useSession } from '@/composables/useSession.js';
 const { refreshSchoolCalendar } = useSession();
 let calendarTimer;
 import AppSidebar from './AppSidebar.vue';
+import MascotHintBubble from '@/components/mascot/MascotHintBubble.vue';
+import { useMascotHints } from '@/composables/useMascotHints.js';
 import AppHeader from './AppHeader.vue';
 import UiToast from '@/components/ui/UiToast.vue';
 import UiRefreshIndicator from '@/components/ui/UiRefreshIndicator.vue';
@@ -120,6 +127,35 @@ const emit = defineEmits(['update:activeTab']);
 
 const isCollapsed = ref(props.initialCollapsed);
 const mobileOpen = ref(false);
+const viewportWidth = ref(window.innerWidth);
+const viewportHeight = ref(window.innerHeight);
+const desktopHint = computed(() => viewportWidth.value >= 1024);
+const { current: mascotHint, dismiss: dismissMascotHint } = useMascotHints(() => ({
+  tab: props.activeTab,
+  blocked: mobileOpen.value || viewportHeight.value < 560 || (desktopHint.value && isCollapsed.value)
+}));
+
+function dismissHint() {
+  dismissMascotHint();
+  nextTick(() => {
+    const anchor = [...document.querySelectorAll('[data-bth-mascot-trigger]')]
+      .find(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0);
+    anchor?.focus({ preventScroll: true });
+  });
+}
+function activateHint() {
+  const route = mascotHint.value?.route;
+  dismissMascotHint();
+  if (route === 'settings') {
+    handleTabSelect('settings');
+    nextTick(() => mainRef.value?.focus({ preventScroll: true }));
+  }
+  else if (route === 'ai') {
+    if (desktopHint.value) isCollapsed.value = true;
+    mobileOpen.value = false;
+    toggleAiDrawer(true);
+  }
+}
 
 function handleToggleSidebar() {
   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -135,6 +171,8 @@ function handleTabSelect(tabId) {
 }
 
 function handleResize() {
+  viewportWidth.value = window.innerWidth;
+  viewportHeight.value = window.innerHeight;
   if (typeof window !== 'undefined' && window.innerWidth >= 1024 && mobileOpen.value) {
     mobileOpen.value = false;
   }

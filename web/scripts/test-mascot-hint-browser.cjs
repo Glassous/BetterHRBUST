@@ -1,0 +1,101 @@
+/** Offline production-app verification with isolated synthetic fixture storage. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright');
+const origin='https://mascot-fixture.invalid',dist=path.join(__dirname,'../dist');
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
+const key='better_hrbust_mascot_hints_v1',initial=new Date('2026-12-30T09:00:00+08:00').getTime();
+const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recursive:true});
+(async()=>{
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND']});
+ const errors=[],external=[],apiCalls=[];
+ async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,fail=false,expired=false,tab='dashboard'}={}){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:mode,reducedMotion:'reduce',timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
+  await context.addInitScript(({state,ready,fail,expired,key})=>{
+   localStorage.setItem('better_hrbust_has_session','true');
+   localStorage.setItem('better_hrbust_cache_sync_meta',JSON.stringify({lastSyncDate:'2026-12-30'}));
+   localStorage.setItem('better_hrbust_cached_profile',JSON.stringify({studentNumber:'fixture',internalId:'101',realName:'演示用户'}));
+   localStorage.setItem('better_hrbust_cache_timetable',JSON.stringify({cells:[{courseName:'虚构课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'1-20'}],unarranged:[]}));
+   if(expired)localStorage.setItem('better_hrbust_session_expired','true');
+   if(ready)localStorage.setItem('better_hrbust_ai_config',JSON.stringify({enabled:true,consent:true,base_url:'https://ai-fixture.invalid/v1',model:'fake-model',api_key:'NOT-A-REAL-KEY'}));
+   if(state!==null&&!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(state));
+   if(fail){const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw Error('fixture quota');return old.call(this,k,v);};}
+  },{state,ready,fail,expired,key});
+  await context.route('**/*',route=>{
+   const url=new URL(route.request().url()); if(url.origin!==origin){external.push(url.origin);return route.abort();}
+   const file=path.join(dist,['/','/dashboard','/timetable','/settings','/login'].includes(url.pathname)?'/index.html':url.pathname);
+   if(!fs.existsSync(file)){apiCalls.push(url.pathname);return route.fulfill({status:404,body:'fixture'});}
+   return route.fulfill({status:200,contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
+  });
+  const page=await context.newPage(); page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.install({time:new Date(initial)});
+  await page.goto(origin+'/'+tab);await page.waitForLoadState('load');
+  const hint=page.getByRole('region',{name:'理工娘小提示'});
+  return {context,page,hint};
+ }
+ async function idle(page){await page.clock.fastForward(12_000); await page.waitForTimeout(150);}
+ async function snap(page,name){if(shots)await page.screenshot({path:path.join(shots,name+'.png')});}
+ try{
+  // Existing real UI on desktop, no obstruction, keyboard close and persisted dedup.
+  {
+   const {context,page,hint}=await fixture();
+   assert.equal(await hint.count(),0,'not immediate');
+   await idle(page);await hint.waitFor();
+   assert.equal(await hint.count(),1);
+   await snap(page,'desktop-light');
+   const [bb,main]=await Promise.all([hint.boundingBox(),page.locator('main').boundingBox()]);assert.ok(bb.x+bb.width<=main.x,'desktop hint must not overlap content');
+   const old=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(old.seen,['appearance-v1']);
+   await hint.getByRole('button',{name:'关闭本条提示'}).focus();await page.keyboard.press('Escape');assert.equal(await hint.count(),0);
+   assert.equal(await page.locator(':focus').getAttribute('aria-label'),'打开 AI 对话');
+   await page.reload();await idle(page);assert.equal(await hint.count(),0,'seen hint persists');
+   await context.close();
+  }
+  // Mobile flow, real settings navigation, feature opt-out persisted.
+  {
+   const {context,page,hint}=await fixture({width:320,height:844,mode:'dark'});
+   await idle(page);await hint.waitFor();await snap(page,'mobile-dark');
+   const bb=await hint.boundingBox(), main=await page.locator('main').boundingBox();assert.ok(bb.y+bb.height<=main.y && bb.x>=0 && bb.x+bb.width<=320);
+   await hint.getByRole('button',{name:'去设置'}).click();await page.waitForURL('**/settings');
+   const preference=page.getByRole('switch',{name:'偶尔显示功能提示'});
+   await preference.click();assert.equal(await preference.isChecked(),false);await snap(page,'settings-disabled');
+   await page.reload();await preference.waitFor();assert.equal(await preference.isChecked(),false);
+   await context.close();
+  }
+  // Existing AI entry is used only when configured and timetable exists. Opening it sends nothing.
+  {
+   const {context,page,hint}=await fixture({tab:'timetable',ready:true,mode:'dark',state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-86400000-1}});
+   await idle(page);await hint.waitFor();assert.match(await hint.innerText(),/确认后才会调整本机课表/);
+   await snap(page,'desktop-dark-ai');await hint.getByRole('button',{name:'打开 AI'}).click();
+   await page.locator('[aria-label="AI 对话"]').waitFor();assert.equal(await hint.count(),0);
+   await page.keyboard.press('Escape');await idle(page);assert.equal(await hint.count(),0);
+   await context.close();
+  }
+  for(const options of [{tab:'timetable',ready:false},{tab:'login'},{state:{enabled:false}},{height:500},{fail:true},{expired:true},{tab:'timetable',ready:true,state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-1000}}]){
+   const {context,page,hint}=await fixture(options);await idle(page);assert.equal(await hint.count(),0,JSON.stringify(options));await context.close();
+  }
+  // Actual dashboard cover editor and layout menu must also suppress these tips.
+  {
+   const {context,page,hint}=await fixture();
+   await page.getByRole('button',{name:'更多选项',exact:true}).click();
+   await page.getByRole('menuitem',{name:'调整封面'}).click();
+   await page.getByRole('dialog',{name:'调整封面'}).waitFor();
+   await idle(page);assert.equal(await hint.count(),0,'real cover editor blocks');
+   await context.close();
+  }
+  // Existing native/custom overlay semantics suppress both pending and already-visible hints.
+  {
+   const {context,page,hint}=await fixture();
+   await page.evaluate(()=>{const d=document.createElement('dialog');d.id='fixture-dialog';d.textContent='测试系统弹窗';document.body.append(d);d.showModal();});
+   await idle(page);assert.equal(await hint.count(),0,'dialog blocks');
+   await page.evaluate(()=>document.querySelector('#fixture-dialog').close());
+   await idle(page);await hint.waitFor();
+   await page.evaluate(()=>document.querySelector('#fixture-dialog').showModal());await hint.waitFor({state:'detached'});
+   await context.close();
+  }
+  // No AI, campus, or other origins contacted by any hint case (native Login may
+  // request same-origin fixture CAPTCHA; its requests are rejected by the stub).
+  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+  assert.equal(apiCalls.filter(p=>p.includes('chat/completions')).length,0);
+  console.log('PASS: desktop/mobile, keyboard, actual routes, AI readiness, cache, rate limit, disabled, reload, dialog/auth, failed storage; no external origin or chat request');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -222,8 +222,9 @@ type SettingsDraft struct {
 
 // State 是桌面端根状态模型（不持有任何 ui.Element 或 *ui.Context）。
 type State struct {
-	Guide GuideState
-	mu    sync.Mutex
+	Guide      GuideState
+	mascotTips mascotTipsState
+	mu         sync.Mutex
 
 	Win               *mygo.Window
 	SaveFile          func(mygo.SaveDialogOptions) (string, error)
@@ -532,6 +533,7 @@ func New(opts Options) *State {
 	s.initBrowser()
 	s.initATrust()
 	s.loadDashboardLayout()
+	s.loadMascotTips()
 	s.forceReduceMotion = opts.ReduceMotion
 	a := s.Dashboard.Layout.Appearance
 	s.ReduceMotion = opts.ReduceMotion || a.PowerSaving || a.ReduceMotion
@@ -933,6 +935,7 @@ func (s *State) Navigate(navID string) {
 		}
 	}
 	if s.NavID != navID {
+		s.mascotTips.enter(navID, !s.Guide.Active)
 		s.NavRevealPending = true
 		s.QuickLoginPrompted = false
 	}

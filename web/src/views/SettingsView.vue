@@ -76,6 +76,8 @@
       </div>
     </UiCard>
 
+    <MascotHintSettings />
+
     <!-- 许可声明弹窗 -->
     <UiModal v-model="licenseModalOpen" title="开源许可声明" maxWidth="lg">
       <div class="space-y-4 text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
@@ -152,6 +154,7 @@ import { ref } from 'vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiModal from '@/components/ui/UiModal.vue';
+import MascotHintSettings from '@/components/mascot/MascotHintSettings.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import AcademicBaseCard from '@/components/settings/AcademicBaseCard.vue';

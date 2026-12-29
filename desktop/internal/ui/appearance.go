@@ -93,6 +93,7 @@ func buildAppearanceView(c *ui.Context, s *app.State) {
 				appearanceSlider(c, s, "radius-scale", "圆角", &a.Radius, 0, 2)
 				appearanceSwitch(c, s, "energy-saving", "节能模式", &a.PowerSaving)
 				appearanceSwitch(c, s, "settings-reduce-motion", "减少动态效果", &a.ReduceMotion)
+				buildMascotTipsPreference(c, s)
 			})
 		})
 		if md3e.Button(c.Key("appearance-reset"), "恢复默认外观", md3e.ButtonOptions{Variant: md3e.ButtonOutlined}).Clicked() {
