@@ -9,8 +9,8 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
 (async()=>{
  const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND']});
  const errors=[],external=[],apiCalls=[];
- async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,hasTimetable=true,missingKey=false,fail=false,expired=false,tab='dashboard'}={}){
-  const context=await browser.newContext({viewport:{width,height},colorScheme:mode,reducedMotion:'reduce',timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
+ async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,hasTimetable=true,missingKey=false,fail=false,expired=false,tab='dashboard',motion='reduce'}={}){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:mode,reducedMotion:motion,timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
   await context.addInitScript(({state,ready,hasTimetable,missingKey,fail,expired,key})=>{
    localStorage.setItem('better_hrbust_has_session','true');
    localStorage.setItem('better_hrbust_cache_sync_meta',JSON.stringify({lastSyncDate:'2026-12-30'}));
@@ -35,17 +35,27 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
  }
  async function idle(page){await page.clock.fastForward(12_000); await page.waitForTimeout(150);}
  async function snap(page,name){if(shots)await page.screenshot({path:path.join(shots,name+'.png')});}
+ async function assertTail(page) {
+   await page.waitForFunction(()=>{
+    const bubble=document.querySelector('.mascot-speech-layout'),tail=bubble?.querySelector('svg.mascot-speech__tail');
+    const anchor=[...document.querySelectorAll('[data-bth-mascot-trigger]')].find(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0);
+    if(!bubble||!tail||!anchor)return false;
+    const t=tail.getBoundingClientRect(),a=anchor.getBoundingClientRect(),mobile=bubble.classList.contains('mascot-speech--mobile');
+    const tipX=t.left+t.width*(mobile?16:12)/28,tipY=mobile?t.top:t.bottom;
+    return Math.abs(tipX-(a.left+a.width/2))<=4 && Math.abs(tipY-(mobile?a.bottom:a.top))<=14;
+   });
+ }
  try{
   // Existing real UI on desktop, no obstruction, keyboard close and persisted dedup.
   {
    const {context,page,hint}=await fixture();
    assert.equal(await hint.count(),0,'not immediate');
-   await idle(page);await hint.waitFor();
+   await idle(page);await hint.waitFor();await assertTail(page);
    assert.equal(await hint.count(),1);
    await snap(page,'desktop-light');
    const [bb,main]=await Promise.all([hint.boundingBox(),page.locator('main').boundingBox()]);assert.ok(bb.x+bb.width<=main.x,'desktop hint must not overlap content');
    const old=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(old.seen,['appearance-v1']);
-   await hint.getByRole('button',{name:'关闭本条提示'}).focus();await page.keyboard.press('Escape');assert.equal(await hint.count(),0);
+   await hint.getByRole('button',{name:'关闭本条提示'}).focus();await page.keyboard.press('Escape');await hint.waitFor({state:'detached'});
    assert.equal(await page.locator(':focus').getAttribute('aria-label'),'打开 AI 对话');
    await page.reload();await idle(page);assert.equal(await hint.count(),0,'seen hint persists');
    await context.close();
@@ -53,8 +63,9 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
   // Mobile flow, real settings navigation, feature opt-out persisted.
   {
    const {context,page,hint}=await fixture({width:320,height:844,mode:'dark'});
-   await idle(page);await hint.waitFor();await snap(page,'mobile-dark');
+   await idle(page);await hint.waitFor();await assertTail(page);await snap(page,'mobile-dark');
    const bb=await hint.boundingBox(), main=await page.locator('main').boundingBox();assert.ok(bb.y+bb.height<=main.y && bb.x>=0 && bb.x+bb.width<=320);
+   await page.setViewportSize({width:390,height:844});await assertTail(page);await snap(page,'mobile-390-dark');
    await hint.getByRole('button',{name:'去设置'}).click();await page.waitForURL('**/settings');
    const preference=page.getByRole('switch',{name:'偶尔显示功能提示'});
    await preference.click();assert.equal(await preference.isChecked(),false);await snap(page,'settings-disabled');
@@ -66,7 +77,7 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
    const {context,page,hint}=await fixture({tab:'timetable',ready:true,mode:'dark',state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-86400000-1}});
    await idle(page);await hint.waitFor();assert.match(await hint.innerText(),/配置好后可生成调课方案，确认才生效/);
    await snap(page,'desktop-dark-ai');await hint.getByRole('button',{name:'打开 AI'}).click();
-   await page.locator('[aria-label="AI 对话"]').waitFor();assert.equal(await hint.count(),0);
+   await page.locator('[aria-label="AI 对话"]').waitFor();await hint.waitFor({state:'detached'});
    await page.keyboard.press('Escape');await idle(page);assert.equal(await hint.count(),0);
    await context.close();
   }
@@ -84,7 +95,7 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
    const apiKey=page.getByLabel('API Key',{exact:true});await apiKey.waitFor();
    assert.equal(await apiKey.getAttribute('type'),'password');
    assert.equal(await apiKey.inputValue(),'');
-   assert.equal(await hint.count(),0);
+   await hint.waitFor({state:'detached'});
    await context.close();
   }
   for(const options of [{tab:'timetable',hasTimetable:false},{tab:'login'},{state:{enabled:false}},{height:500},{fail:true},{expired:true},{tab:'timetable',ready:true,state:{enabled:true,seen:['appearance-v1'],lastShownAt:initial-1000}}]){
@@ -108,6 +119,45 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
    await idle(page);await hint.waitFor();
    await page.evaluate(()=>document.querySelector('#fixture-dialog').showModal());await hint.waitFor({state:'detached'});
    await context.close();
+  }
+
+  // Inspect the real CSS transitions in Chromium and export frames at actual transition times.
+  if(process.env.MASCOT_MOTION_SCREENSHOT_DIR){
+   const out=process.env.MASCOT_MOTION_SCREENSHOT_DIR;fs.mkdirSync(out,{recursive:true});
+   for(const [width,height,name] of [[1440,1000,'desktop'],[320,844,'mobile']]){
+    const {context,page,hint}=await fixture({width,height,motion:'no-preference'});
+    await page.evaluate(()=>{
+     const observer=new MutationObserver(()=>{
+      const bubble=document.querySelector('.mascot-speech-layout');
+      const transitions=bubble?.getAnimations({subtree:true})||[];
+      if(transitions.some(anim=>anim.transitionProperty==='transform')){
+       window.__speechTransitions=transitions;
+       for(const animation of transitions){animation.pause();animation.currentTime=0;}
+       observer.disconnect();
+      }
+     });
+     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+    });
+    await page.clock.fastForward(12_000);
+    await page.waitForFunction(()=>window.__speechTransitions?.length>0);
+    const clip=width===320?{x:0,y:0,width:320,height:200}:{x:0,y:Math.max(0,height-230),width:288,height:230};
+    const motionChecks=[];
+    for(const ms of [0,55,110,180,250]){
+     await page.evaluate(ms=>{for(const animation of window.__speechTransitions)animation.currentTime=ms;},ms);
+     const pose=await hint.evaluate(el=>{
+       const inner=el.querySelector('.mascot-speech'),css=getComputedStyle(inner);
+       return {opacity:Number(getComputedStyle(el).opacity),transform:css.transform,origin:css.transformOrigin,tail:getComputedStyle(el).getPropertyValue('--tail-x').trim()};
+     });
+     motionChecks.push(pose);
+     await page.screenshot({path:path.join(out,name+'-'+ms+'.png'),clip});
+    }
+    assert.ok(motionChecks[0].opacity<motionChecks[4].opacity,'speech grows in from mascot');
+    assert.notEqual(motionChecks[0].transform,motionChecks[4].transform);
+    const [originX]=motionChecks[4].origin.split(' ').map(parseFloat);
+    assert.ok(Math.abs(originX-parseFloat(motionChecks[4].tail))<1,'transform originates at measured tail');
+    console.log('MOTION',name,JSON.stringify(motionChecks));
+    await context.close();
+   }
   }
   // No AI, campus, or other origins contacted by any hint case (native Login may
   // request same-origin fixture CAPTCHA; its requests are rejected by the stub).

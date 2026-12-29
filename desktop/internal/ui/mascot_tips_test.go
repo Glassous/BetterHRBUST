@@ -1,11 +1,17 @@
 package ui
 
 import (
+	"math"
 	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func hasMascotSpeech(tt *ui.Tester) bool {
+	el, ok := tt.AccessByRole(ui.RoleGroup, "理工娘的小提示")
+	return ok && !el.Offscreen
+}
 
 func TestMascotTipActualEntryAndDismiss(t *testing.T) {
 	for _, tc := range []struct {
@@ -27,13 +33,13 @@ func TestMascotTipActualEntryAndDismiss(t *testing.T) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.SetDark(tc.dark)
 			tt.Frame()
-			if tt.HasText("理工娘的小提示") {
+			if hasMascotSpeech(tt) {
 				t.Fatal("first visit not quiet")
 			}
 			s.Navigate("settings")
 			s.Navigate(tc.route)
 			tt.Frame()
-			if !tt.HasText("理工娘的小提示") {
+			if !hasMascotSpeech(tt) {
 				t.Fatal("no nonmodal tip after independent second visit")
 			}
 			for _, n := range []string{tc.action, "关闭本条理工娘提示", "关闭所有理工娘提示"} {
@@ -46,7 +52,7 @@ func TestMascotTipActualEntryAndDismiss(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if tt.HasText("理工娘的小提示") {
+			if hasMascotSpeech(tt) {
 				t.Fatal("tip should disappear")
 			}
 			if tc.route == "exams" && s.NavID != "settings" {
@@ -67,7 +73,7 @@ func TestMascotTipCloseDisableAndGuide(t *testing.T) {
 			s.Navigate("timetable")
 			tt := ui.NewTester(BuildView(s), 1000, 820)
 			tt.Frame()
-			if !tt.HasText("理工娘的小提示") {
+			if !hasMascotSpeech(tt) {
 				t.Fatal("missing tip")
 			}
 			switch action {
@@ -83,7 +89,7 @@ func TestMascotTipCloseDisableAndGuide(t *testing.T) {
 				}
 			}
 			tt.Frame()
-			if tt.HasText("理工娘的小提示") {
+			if hasMascotSpeech(tt) {
 				t.Fatal("tip still visible during blocking state or after close")
 			}
 			if action == "关闭所有理工娘提示" && s.MascotTipsEnabled() {
@@ -143,18 +149,18 @@ func TestMascotTipAIDiscoveryWithoutSetup(t *testing.T) {
 			tt := ui.NewTester(BuildView(s), 1180, 900)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Frame()
-			if tt.HasText("理工娘的小提示") {
+			if hasMascotSpeech(tt) {
 				t.Fatal("first visit should remain quiet")
 			}
 			s.Navigate("settings")
 			s.Navigate("timetable")
 			tt.Frame()
-			if !tt.HasText("理工娘的小提示") {
+			if !hasMascotSpeech(tt) {
 				t.Fatal("AI discovery depends on the key or readiness")
 			}
-			action, text := "从理工娘提示打开 AI 设置", "有调课需求？先配置 AI，我就能帮你整理通知。"
+			action, text := "从理工娘提示打开 AI 设置", "要调课？配好 AI，我帮你整理通知。"
 			if tc.ready {
-				action, text = "从理工娘提示打开 AI 助手", "有调课需求？把通知交给我，你确认后我再改课表。"
+				action, text = "从理工娘提示打开 AI 助手", "有调课通知？交给我，确认后再改课表。"
 			}
 			if !tt.HasText(text) {
 				t.Fatalf("expected readiness-specific wording: %s", text)
@@ -176,5 +182,107 @@ func TestMascotTipAIDiscoveryWithoutSetup(t *testing.T) {
 				t.Fatal("discovery changed credentials, enabled status or consent")
 			}
 		})
+	}
+}
+
+func TestMascotTipSpeechGrowsFromActualAvatar(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		w, h           int
+		font           float64
+		expanded, dark bool
+	}{
+		{"expanded", 1180, 820, 1, true, false},
+		{"collapsed", 850, 900, 1.5, false, true},
+		{"compact", 400, 880, 1.5, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newFixtureState(t, true)
+			s.SetSidebarExpanded(tc.expanded)
+			s.Dashboard.Layout.Appearance.Font = tc.font
+			s.Navigate("timetable")
+			s.Navigate("settings")
+			s.Navigate("timetable")
+			tt := ui.NewTester(BuildView(s), tc.w, tc.h)
+			tt.SetDark(tc.dark)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+			anchorName := "开关 AI 助手抽屉"
+			above := tc.expanded && tc.w >= 600
+			if above {
+				anchorName = "打开 AI 学业助手"
+			}
+			a, ok := tt.AccessByRole(ui.RoleButton, anchorName)
+			if !ok || a.Offscreen {
+				t.Fatalf("actual AI avatar absent: %s %+v", anchorName, a)
+			}
+			bubble, ok := tt.AccessByRole(ui.RoleGroup, "理工娘的小提示")
+			if !ok || bubble.Offscreen {
+				t.Fatal("speech not attached or offscreen")
+			}
+			want, got := a.Bounds.Y+a.Bounds.H, bubble.Bounds.Y
+			if above {
+				want, got = a.Bounds.Y, bubble.Bounds.Y+bubble.Bounds.H
+			}
+			if math.Abs(float64(want-got)) > 2 || bubble.Bounds.X < 0 || bubble.Bounds.X+bubble.Bounds.W > float32(tc.w)+1 {
+				t.Fatalf("bubble is detached or outside: avatar=%+v bubble=%+v", a.Bounds, bubble.Bounds)
+			}
+			for _, label := range []string{"从理工娘提示打开 AI 设置", "关闭本条理工娘提示", "关闭所有理工娘提示"} {
+				el, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok || el.Offscreen {
+					t.Fatalf("unreachable %s", label)
+				}
+			}
+			// Its overlay does not put a modal barrier over the underlying route.
+			current := s.Timetable.Week
+			wantWeek := "下一周"
+			if current >= 20 {
+				wantWeek = "上一周"
+			}
+			if err := tt.Click(wantWeek); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if s.Timetable.Week == current {
+				t.Fatal("overlay blocks the original timetable control")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if hasMascotSpeech(tt) {
+				t.Fatal("speech did not close with Escape")
+			}
+		})
+	}
+}
+
+func TestMascotTipShortWindowAndKeyboard(t *testing.T) {
+	s := newFixtureState(t, true)
+	s.Navigate("timetable")
+	s.Navigate("settings")
+	s.Navigate("timetable")
+	tt := ui.NewTester(BuildView(s), 400, 320)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if hasMascotSpeech(tt) {
+		t.Fatal("short window should not be covered")
+	}
+	tt.SetSize(400, 880)
+	tt.Frame()
+	tt.Frame()
+	if !hasMascotSpeech(tt) {
+		t.Fatal("short viewport consumed unseen hint")
+	}
+	// Focus order follows the avatar, then the actionable speech bubble.
+	for i := 0; i < 60 && !tt.Focused("从理工娘提示打开 AI 设置"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("从理工娘提示打开 AI 设置") {
+		t.Fatal("tab cannot reach actual anchored operation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !s.AISheetOpen || !s.AI.PanelOpen || s.AI.PanelTab != 1 {
+		t.Fatal("keyboard operation did not open AI settings")
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
-	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
@@ -12,47 +11,89 @@ import (
 	"github.com/imicola/mygo-md3e/tokens"
 )
 
-// An ordinary inline card: never overlays the timetable, requests focus,
-// animates on a timer, or waits for a network response.
-func buildMascotTip(c *ui.Context, s *app.State, route string) {
-	if s.NavID != route {
+// Render immediately beside the actual assistant trigger. This small overlay has
+// no scrim or modal focus trap; the rest of the page can still be used normally.
+func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above bool) {
+	w, h := c.Size()
+	// Keep the bubble out of unusually short windows. Do not consume its turn
+	// when there is insufficient space for the real avatar and all controls.
+	if w < 300 || h < 360 || !anchor.Valid() {
 		return
-	} // An outgoing page in a transition must not consume the next page’s hint.
+	}
 	tip := s.CurrentMascotTip(time.Now())
 	if tip == app.NoMascotTip {
 		return
 	}
-	text, action, label := "你知道吗？设置里可以换配色哦！", "去设置", "从理工娘提示打开配色设置"
+	text, action, label := "设置里可以换配色哦！", "去设置", "从理工娘提示打开配色设置"
 	if tip == app.MascotTipAI {
 		if s.CanUseAI() {
-			text, action, label = "有调课需求？把通知交给我，你确认后我再改课表。", "打开 AI", "从理工娘提示打开 AI 助手"
+			text, action, label = "有调课通知？交给我，确认后再改课表。", "打开 AI", "从理工娘提示打开 AI 助手"
 		} else {
-			text, action, label = "有调课需求？先配置 AI，我就能帮你整理通知。", "配置 AI", "从理工娘提示打开 AI 设置"
+			text, action, label = "要调课？配好 AI，我帮你整理通知。", "配置 AI", "从理工娘提示打开 AI 设置"
 		}
 	}
 	cs := md3e.CurrentTheme(c).Colors
-	ui.Row(c.Key("mascot-inline-tip")).FillWidth().MaxWidth(524).MinWidth(0).Gap(10).Padding(12, 16, 12, 16).Radius(theme.RadiusCard, theme.RadiusCard, theme.RadiusCard, 6).Background(cs.SurfaceContainer).Children(func() {
-		if bmp := assets.AICopilotBitmap(); bmp != nil {
-			md3e.Image(c.Key("tip-mascot"), bmp, md3e.ImageOptions{Width: 36, Height: 36, Fit: ui.Contain})
+	bg, fg := cs.SecondaryContainer, cs.OnSecondaryContainer
+	width := float32(248)
+	if !above {
+		width = 280
+	}
+	width = min(width, w-20)
+	ui.Overlay(c, func() {
+		bubble := ui.Column(c.Key("mascot-speech-bubble")).Width(width).MaxWidth(w - 20).
+			Role(ui.RoleGroup).Label("理工娘的小提示").AttachEdgeMargin(8)
+		if above {
+			bubble.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight)
+		} else {
+			bubble.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight)
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				md3e.TextWith(c, "理工娘的小提示", md3e.TextOptions{Role: tokens.LabelLarge, Color: cs.Primary})
-				if md3e.IconButton(c.Key("tip-dismiss"), "关闭本条理工娘提示", symbols.Close.Draw, md3e.IconButtonOptions{Variant: md3e.IconButtonStandard, Size: tokens.SizeS}).Clicked() {
-					s.DismissMascotTip()
-				}
+		// The tail points to the center of the real 40 DIP avatar button.
+		tail := func(up bool) {
+			ui.Row(c).FillWidth().Height(10).Shrink(0).Justify(ui.End).Padding(0, 11, 0, 0).IgnoreInput(true).Children(func() {
+				ui.Box(c).Size(18, 10).Draw(func(p *ui.Painter, r ui.Rect) {
+					var path ui.Path
+					if up {
+						path.MoveTo(r.X, r.Y+r.H)
+						path.LineTo(r.X+r.W/2, r.Y)
+						path.LineTo(r.X+r.W, r.Y+r.H)
+					} else {
+						path.MoveTo(r.X, r.Y)
+						path.LineTo(r.X+r.W/2, r.Y+r.H)
+						path.LineTo(r.X+r.W, r.Y)
+					}
+					path.Close()
+					p.FillPath(&path, bg)
+				})
 			})
-			md3e.BodyText(c, text, md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurface})
-			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				if md3e.Button(c.Key("tip-action"), action, md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS, Label: label}).Clicked() {
-					s.OpenMascotTip(tip)
-				}
-
-				if md3e.Button(c.Key("tip-disable"), "不再提示", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS, Label: "关闭所有理工娘提示"}).Clicked() {
-					s.SetMascotTipsEnabled(false)
-				}
+		}
+		bubble.Children(func() {
+			if !above {
+				tail(true)
+			}
+			ui.Column(c.Key("mascot-speech-body")).FillWidth().MinWidth(0).Gap(5).Padding(9, 12, 10, 12).
+				Background(bg).Radius(18).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(2).Children(func() {
+					md3e.BodyText(c, text, md3e.TextOptions{Role: tokens.BodyMedium, Color: fg}).Grow(1).MinWidth(0)
+					if md3e.IconButton(c.Key("tip-dismiss"), "关闭本条理工娘提示", symbols.Close.Draw, md3e.IconButtonOptions{Variant: md3e.IconButtonStandard, Size: tokens.SizeS}).Clicked() {
+						s.DismissMascotTip()
+					}
+				})
+				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
+					if md3e.Button(c.Key("tip-action"), action, md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS, Label: label}).Clicked() {
+						s.OpenMascotTip(tip)
+					}
+					if md3e.Button(c.Key("tip-disable"), "不再提示", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS, Label: "关闭所有理工娘提示"}).Clicked() {
+						s.SetMascotTipsEnabled(false)
+					}
+				})
 			})
+			if above {
+				tail(false)
+			}
 		})
+		if bubble.OverlayShortcut(0, ui.KeyEscape) {
+			s.DismissMascotTip()
+		}
 	})
 }
 

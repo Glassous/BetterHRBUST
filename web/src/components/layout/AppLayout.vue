@@ -36,7 +36,9 @@
         @collapse="isCollapsed = true"
       >
         <template #mascot-hint>
-          <MascotHintBubble v-if="mascotHint && desktopHint" :hint="mascotHint" @dismiss="dismissHint" @action="activateHint" />
+          <Transition name="mascot-bubble">
+            <MascotHintBubble v-if="mascotHint && desktopHint" :hint="mascotHint" @dismiss="dismissHint" @action="activateHint" />
+          </Transition>
         </template>
       </AppSidebar>
 
@@ -47,7 +49,9 @@
           @toggle-sidebar="handleToggleSidebar"
           @navigate="$emit('update:activeTab', $event)"
         />
-        <MascotHintBubble v-if="mascotHint && !desktopHint" :hint="mascotHint" mobile @dismiss="dismissHint" @action="activateHint" />
+        <Transition name="mascot-bubble">
+          <MascotHintBubble v-if="mascotHint && !desktopHint" :hint="mascotHint" mobile @dismiss="dismissHint" @action="activateHint" />
+        </Transition>
         <!-- 主区域自己滚动：宽内容（课表 / 成绩表）已在视图内自带 overflow-x-auto，
              这里再兜一层，保证任何情况下都不会把整页宽度撑破 -->
         <main

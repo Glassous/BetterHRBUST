@@ -66,7 +66,6 @@ func buildExamsView(c *ui.Context, s *app.State) {
 			})
 		})
 
-		buildMascotTip(c, s, "exams")
 		buildExamsTab(c, s, th)
 	})
 }
