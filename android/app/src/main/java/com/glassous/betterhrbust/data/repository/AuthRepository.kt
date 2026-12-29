@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import java.io.IOException
 
 class AuthRepository(
@@ -181,10 +183,12 @@ class AuthRepository(
     }
 
     suspend fun getCaptcha(): ByteArray {
+        awaitPendingLogout()
         return client.downloadCaptcha()
     }
 
     suspend fun checkCaptcha(code: String): Boolean {
+        awaitPendingLogout()
         return client.checkCaptcha(code)
     }
 
@@ -302,6 +306,7 @@ class AuthRepository(
         captcha: String,
         rememberPassword: Boolean = false
     ): Flow<Resource<StudentContext>> = flow {
+        awaitPendingLogout()
         sessionGeneration.incrementAndGet()
         emit(Resource.Loading)
         try {
@@ -384,22 +389,47 @@ class AuthRepository(
         }
     }
 
+    // Once confirmed, logout is owned by the repository rather than a
+    // settings screen's coroutine. Navigating away must not cancel local cleanup.
+    private val logoutLock = Any()
+    private var pendingLogout: Deferred<Resource<Unit>>? = null
+
+    /** A newly opened login page must not fetch a CAPTCHA while the old
+     * confirmed logout can still clear its session Cookie. */
+    private suspend fun awaitPendingLogout() {
+        val operation = synchronized(logoutLock) {
+            pendingLogout?.takeUnless { it.isCompleted }
+        }
+        operation?.await()
+    }
+
     fun logout(): Flow<Resource<Unit>> = flow {
-        sessionGeneration.incrementAndGet()
-        preparedLoginAccount = null
+        val operation = synchronized(logoutLock) {
+            pendingLogout?.takeUnless { it.isCompleted } ?: run {
+                synchronized(promptLock) { sessionGeneration.incrementAndGet() }
+                preparedLoginAccount = null
+                scope.async { performLogout() }.also { pendingLogout = it }
+            }
+        }
         emit(Resource.Loading)
-        _isSessionExpired.value = false
-        _shouldPromptReLogin.value = false
-        _sessionPromptDismissed.value = false
-        pendingManualPrompt = false
-        promptDecided = false
-        // clearSession() 会一并清理 lastLoginAt / lastPromptAt / lastFullSyncDate
-        prefs.setSessionState(expired = false)
-        val studentId = prefs.preferencesFlow.firstOrNull()?.studentId ?: ""
+        emit(operation.await())
+    }
+
+    private suspend fun performLogout(): Resource<Unit> {
+        val studentId = try {
+            prefs.preferencesFlow.firstOrNull()?.studentId.orEmpty()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Still invalidate the network session and attempt local logout.
+            ""
+        }
         try {
             client.logout()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
-            // 登出请求失败不影响本地清理
+            // Remote logout failure does not prevent local cleanup.
         }
         try {
             if (studentId.isNotEmpty()) {
@@ -412,10 +442,29 @@ class AuthRepository(
             }
             database.profileDao().clearAll()
             database.noticeDao().clearAll()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
-            // 本地缓存清理失败不阻塞登出
+            // Keep the existing behavior: a cache cleanup failure must not block logout.
         }
-        prefs.clearSession()
-        emit(Resource.Success(Unit))
+        return try {
+            // The auth-state observer may remove the current screen immediately.
+            // All final side effects are already independent of that screen.
+            prefs.clearSession()
+            synchronized(promptLock) {
+                _isSessionExpired.value = false
+                _shouldPromptReLogin.value = false
+                _sessionPromptDismissed.value = false
+                pendingManualPrompt = false
+                promptDecided = false
+            }
+            Resource.Success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The local session has not been cleared. Do not report success or navigate.
+            _isSessionExpired.value = true
+            Resource.Error("退出登录失败，请重试", e)
+        }
     }
 }
