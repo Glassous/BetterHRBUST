@@ -14,13 +14,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
 from urllib.request import ProxyHandler, Request, build_opener
+from public_snapshots import publish_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "http://jwzx.hrbust.edu.cn/homepage/downloads/"
 SOURCE = BASE + "jincheng.htm"
 TARGET = ROOT / "shared" / "teaching-process.json"
-# Android 页面离线读取 assets 内的同一份快照（与 resources.json 的做法一致）
-ANDROID_TARGET = ROOT / "android" / "app" / "src" / "main" / "assets" / "teaching-process.json"
 OPENER = build_opener(ProxyHandler({}))
 USER_AGENT = "BetterHRBUST-TeachingProcess/1.0"
 TITLE_MARK = "本科教学进程表"
@@ -415,18 +414,21 @@ def crawl(limit):
 
 
 def write_if_changed(data):
-    content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    changed = False
-    for target in (TARGET, ANDROID_TARGET):
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            previous = json.loads(target.read_text(encoding="utf-8"))
-            if {**previous, "updatedAt": ""} == {**data, "updatedAt": ""}:
-                print(f"内容无变化，保留既有快照：{target.relative_to(ROOT)}", flush=True)
-                continue
-        target.write_text(content, encoding="utf-8")
-        changed = True
-    return changed
+    content = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    # 只以 shared 为准决定是否保留既有抓取日期；即便源内容没变，
+    # 也要以同一份字节修复漏写或时间戳不同的内嵌副本。
+    if TARGET.exists():
+        previous_bytes = TARGET.read_bytes()
+        previous = json.loads(previous_bytes)
+        if {**previous, "updatedAt": ""} == {**data, "updatedAt": ""}:
+            content = previous_bytes
+    changed = publish_snapshot(ROOT, "teaching-process.json", content)
+    if not changed:
+        print("内容无变化，所有端保留既有快照", flush=True)
+    else:
+        for target in changed:
+            print(f"已更新快照：{target.relative_to(ROOT)}", flush=True)
+    return bool(changed)
 
 
 def main():

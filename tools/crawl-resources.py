@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.request import ProxyHandler, Request, build_opener
+from public_snapshots import publish_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "http://jwzx.hrbust.edu.cn/homepage/"
@@ -115,10 +116,7 @@ def crawl():
     data = {"source": SOURCE, "updatedAt": datetime.now(timezone.utc).isoformat(),
             "categories": categories, "items": records}
     content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    for relative in ["shared/resources.json", "android/app/src/main/assets/resources.json"]:
-        target = ROOT / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+    publish_snapshot(ROOT, "resources.json", content)
     print(f"完成：{len(categories)} 个栏目，{len(records)} 条资料，{sum(len(r['attachments']) for r in records)} 个附件链接", flush=True)
 
 
