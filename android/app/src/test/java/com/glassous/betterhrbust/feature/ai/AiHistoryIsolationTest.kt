@@ -60,6 +60,19 @@ class AiHistoryIsolationTest {
         assertNull(loaded.wireHistory.first().imageBase64Jpeg)
     }
 
+    @Test fun providerReasoningIsNotSerializedWithChatHistory() = runBlocking {
+        val f = Fixture()
+        val saved = checkNotNull(f.store.saveOrUpdateSession(
+            null, "A", listOf(AiChatMessage.User(text = "fixture question"), AiChatMessage.Assistant(markdown = "fixture response")),
+            listOf(WireMessage("user", "fixture question"),
+                WireMessage("assistant", "fixture response", providerReasoning = "protocol-fixture-private")),
+            updateTime = 100L
+        ))
+        assertFalse(saved.wireHistoryJson.contains("protocol-fixture-private"))
+        val loaded = checkNotNull(f.store.loadSession(saved.id, "A"))
+        assertNull(loaded.wireHistory.last().providerReasoning)
+    }
+
     @Test fun crossAccountDeleteLeavesOwnerHistoryIntact() = runBlocking {
         val f = Fixture()
         val a = checkNotNull(f.save("A", "private A"))

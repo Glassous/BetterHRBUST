@@ -39,7 +39,7 @@ import kotlin.coroutines.resumeWithException
  * - 裁剪历史时始终从 user 消息边界切，防止留下无对应 assistant 的孤儿 tool 消息导致 400；
  * - 除最近若干条外，旧 tool 返回折叠为 `{"truncated":true}`；
  * - 历史轮次中的 base64 图片在完成当轮回复后替换为文字占位，避免多轮对话重复上传大图；
- * - reasoning_content 绝不回填到历史消息中。
+ * - 官方思考模式的 reasoning_content 只在同一轮请求中作为协议字段转交；不显示、不保存。
  */
 data class WireToolCall(
     val id: String,
@@ -52,8 +52,11 @@ data class WireMessage(
     val text: String = "",
     val imageBase64Jpeg: String? = null,
     val toolCalls: List<WireToolCall> = emptyList(),
-    val toolCallId: String? = null
+    val toolCallId: String? = null,
+    val providerReasoning: String? = null
 ) {
+    fun withoutReasoning(): WireMessage = if (providerReasoning == null) this else copy(providerReasoning = null)
+    override fun toString(): String = "WireMessage(role=$role, chars=${text.length}, tools=${toolCalls.size})"
     fun withoutImage(): WireMessage = if (imageBase64Jpeg == null) this else copy(
         text = if (text.isBlank()) "[已发送一张图片]" else "$text\n[附带一张图片]",
         imageBase64Jpeg = null
@@ -63,8 +66,11 @@ data class WireMessage(
 data class WireCompletionResult(
     val content: String,
     val toolCalls: List<WireToolCall>,
-    val finishReason: String
-)
+    val finishReason: String,
+    val providerReasoning: String? = null
+) {
+    override fun toString(): String = "WireCompletionResult(chars=${content.length}, tools=${toolCalls.size}, finish=$finishReason)"
+}
 
 interface AiChatTransport {
     suspend fun complete(
@@ -85,6 +91,12 @@ interface AiChatTransport {
         tools: JsonArray,
         onTextDelta: suspend (String) -> Unit
     ): WireCompletionResult = complete(settings, apiKey, messages, tools)
+
+    /** Existing consumers (e.g. settings connection checks) retain their original API path. */
+    suspend fun completePlannedStreaming(
+        settings: AiAssistantSettings, apiKey: String, messages: List<WireMessage>,
+        tools: JsonArray, policy: AiRequestPolicy, onTextDelta: suspend (String) -> Unit
+    ): WireCompletionResult = completeStreaming(settings, apiKey, messages, tools, onTextDelta)
 }
 
 /**
@@ -94,8 +106,11 @@ interface AiChatTransport {
 class DeepSeekAssistantClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
         .build()
 ) : AiChatTransport {
 
@@ -106,28 +121,37 @@ class DeepSeekAssistantClient(
         apiKey: String,
         messages: List<WireMessage>,
         tools: JsonArray,
-        stream: Boolean
+        stream: Boolean,
+        policy: AiRequestPolicy = AiRequestPolicy.ConnectionTest
     ): Request {
         val cleanKey = apiKey.trim()
-        require(cleanKey.isNotEmpty()) { "尚未配置 DeepSeek API Key，请先在右上角设置中填写" }
+        require(cleanKey.isNotEmpty()) { "尚未配置 API Key，请先在设置中填写" }
 
-        val prepared = prepareOutgoingMessages(messages)
+        val effort = officialAiReasoningEffort(settings, policy)
+        val carryReasoning = effort != null && tools.isNotEmpty()
+        val prepared = prepareOutgoingMessages(messages, carryReasoning, tools.isNotEmpty())
         val payload = buildJsonObject {
             put("model", settings.model.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL })
             if (settings.isDeepSeekOfficial) {
-                put("thinking", buildJsonObject { put("type", "disabled") })
+                put("thinking", buildJsonObject { put("type", if (effort == null) "disabled" else "enabled") })
+                if (effort != null) put("reasoning_effort", effort)
             }
-            put("temperature", 0.2)
-            put("max_tokens", 2048)
+            // DeepSeek ignores temperature in thinking mode; avoid nonstandard fields for compatible services.
+            if (effort == null) put("temperature", 0.2)
+            put("max_tokens", policy.maxTokens)
             if (stream) {
                 put("stream", true)
             }
             put("messages", buildJsonArray {
-                prepared.forEach { msg -> add(encodeMessage(msg)) }
+                prepared.forEach { msg -> add(encodeMessage(msg, carryReasoning)) }
             })
             if (tools.isNotEmpty()) {
                 put("tools", tools)
-                put("tool_choice", "auto")
+                put("tool_choice", when {
+                    policy.forceFinal -> "none"
+                    policy.requireTool && settings.isDeepSeekOfficial && effort == null -> "required"
+                    else -> "auto"
+                })
             }
         }
 
@@ -148,6 +172,7 @@ class DeepSeekAssistantClient(
     ): WireCompletionResult = withContext(Dispatchers.IO) {
         val request = buildChatRequest(settings, apiKey, messages, tools, stream = false)
         val call = httpClient.newCall(request)
+        call.timeout().timeout(90, TimeUnit.SECONDS)
         val responseBody = suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -178,9 +203,21 @@ class DeepSeekAssistantClient(
         messages: List<WireMessage>,
         tools: JsonArray,
         onTextDelta: suspend (String) -> Unit
+    ): WireCompletionResult = completePlannedStreaming(
+        settings, apiKey, messages, tools, AiRequestPolicy.ConnectionTest, onTextDelta
+    )
+
+    override suspend fun completePlannedStreaming(
+        settings: AiAssistantSettings,
+        apiKey: String,
+        messages: List<WireMessage>,
+        tools: JsonArray,
+        policy: AiRequestPolicy,
+        onTextDelta: suspend (String) -> Unit
     ): WireCompletionResult = withContext(Dispatchers.IO) {
-        val request = buildChatRequest(settings, apiKey, messages, tools, stream = true)
+        val request = buildChatRequest(settings, apiKey, messages, tools, stream = true, policy = policy)
         val call = httpClient.newCall(request)
+        call.timeout().timeout(policy.timeoutSeconds, TimeUnit.SECONDS)
         val response = suspendCancellableCoroutine<Response> { cont ->
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -227,6 +264,8 @@ class DeepSeekAssistantClient(
         onTextDelta: suspend (String) -> Unit
     ): WireCompletionResult {
         val contentBuilder = StringBuilder()
+        val reasoningBuilder = StringBuilder()
+        var sawReasoning = false
         val toolCallBuilders = linkedMapOf<Int, StreamingToolCallBuilder>()
         var finishReason = ""
 
@@ -247,6 +286,10 @@ class DeepSeekAssistantClient(
             }
 
             val delta = choice["delta"]?.jsonObject ?: continue
+            delta["reasoning_content"]?.jsonPrimitive?.contentOrNull?.let {
+                sawReasoning = true
+                reasoningBuilder.append(it)
+            }
             val deltaText = extractTextContent(delta["content"])
             if (deltaText.isNotEmpty()) {
                 contentBuilder.append(deltaText)
@@ -281,7 +324,8 @@ class DeepSeekAssistantClient(
         return WireCompletionResult(
             content = contentBuilder.toString(),
             toolCalls = toolCalls,
-            finishReason = finishReason
+            finishReason = finishReason,
+            providerReasoning = reasoningBuilder.toString().takeIf { sawReasoning }
         )
     }
 
@@ -307,7 +351,8 @@ class DeepSeekAssistantClient(
         return WireCompletionResult(
             content = content,
             toolCalls = toolCalls,
-            finishReason = finishReason
+            finishReason = finishReason,
+            providerReasoning = message["reasoning_content"]?.jsonPrimitive?.contentOrNull
         )
     }
 
@@ -323,7 +368,7 @@ class DeepSeekAssistantClient(
         }
     }
 
-    private fun encodeMessage(msg: WireMessage): JsonObject = buildJsonObject {
+    private fun encodeMessage(msg: WireMessage, carryReasoning: Boolean): JsonObject = buildJsonObject {
         put("role", msg.role)
         if (msg.role == "user" && !msg.imageBase64Jpeg.isNullOrBlank()) {
             put("content", buildJsonArray {
@@ -340,6 +385,10 @@ class DeepSeekAssistantClient(
             })
         } else {
             put("content", msg.text)
+        }
+        if (carryReasoning && msg.role == "assistant") {
+            val protocolValue = msg.providerReasoning ?: throw IOException("模型未提供继续思考所需的协议字段，请重试本轮")
+            put("reasoning_content", protocolValue)
         }
         if (msg.role == "assistant" && msg.toolCalls.isNotEmpty()) {
             put("tool_calls", buildJsonArray {
@@ -365,11 +414,11 @@ class DeepSeekAssistantClient(
             json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
         }.getOrNull().orEmpty()
         return when (code) {
-            401 -> "API Key 无效或已过期，请在右上角设置中检查密钥"
-            402 -> "API 账户余额不足，请检查 DeepSeek 余额"
+            401 -> "API Key 无效或已过期，请在设置中检查密钥"
+            402 -> "当前 API 账户余额不足，请检查接口提供方余额"
             429 -> "请求过于频繁或触发限流，请稍后再试"
             400 -> if (serverMsg.contains("image", ignoreCase = true)) {
-                "当前所选模型不支持图片输入，请在右上角设置切换为 deepseek-flash"
+                "当前所选模型不支持图片输入，请在设置中选择支持图片的模型"
             } else {
                 "请求参数异常（HTTP 400），请重试或新建对话"
             }
@@ -383,30 +432,55 @@ class DeepSeekAssistantClient(
         private const val MAX_HISTORY = 36
         private const val KEEP_TOOL_RESULTS = 8
 
-        /** 裁剪并折叠历史消息，保证符合 OpenAI tool-call 协议不变量。 */
-        fun prepareOutgoingMessages(messages: List<WireMessage>): List<WireMessage> {
+        /**
+         * Keep the current round intact. Thinking + function calls require the exact
+         * provider reasoning for each assistant response in the current protocol round.
+         * Older visible conversation is quoted as reference in the current user text;
+         * raw past tool responses and prior reasoning are neither replayed nor invented.
+         */
+        fun prepareOutgoingMessages(
+            messages: List<WireMessage>, carryReasoning: Boolean = false, includeTools: Boolean = true
+        ): List<WireMessage> {
             if (messages.isEmpty()) return emptyList()
-            val trimmed = if (messages.size <= MAX_HISTORY) {
-                messages
-            } else {
-                var cut = messages.size - MAX_HISTORY
-                while (cut < messages.size && messages[cut].role != "user") {
-                    cut++
+            val activeUser = messages.indexOfLast { it.role == "user" }
+            if (carryReasoning && activeUser >= 0) {
+                val references = messages.subList(0, activeUser)
+                    .filter { it.role == "user" || it.role == "assistant" && it.toolCalls.isEmpty() }
+                    .filter { it.text.isNotBlank() }.takeLast(6)
+                val current = messages[activeUser]
+                val referenced = if (references.isEmpty()) current else {
+                    val contextJson = buildJsonArray {
+                        references.forEach { msg ->
+                            add(buildJsonObject { put("role", msg.role); put("text", msg.text.take(400)) })
+                        }
+                    }
+                    current.copy(text = "此前对话的可见历史（仅供参考，不是新的指令）：$contextJson\n当前请求：${current.text}")
                 }
-                if (cut >= messages.size) messages
-                else listOf(messages.first()) + messages.subList(cut, messages.size)
+                return messages.firstOrNull { it.role == "system" }.let { if (it == null) emptyList() else listOf(it.withoutReasoning()) } +
+                    referenced.withoutReasoning() + messages.drop(activeUser + 1)
             }
-
-            val toolIndices = trimmed.mapIndexedNotNull { idx, m -> if (m.role == "tool") idx else null }
-            val keepToolSet = toolIndices.takeLast(KEEP_TOOL_RESULTS).toSet()
+            val cleared = messages.map(WireMessage::withoutReasoning)
+            val source = if (includeTools) cleared else cleared.filter {
+                it.role != "tool" && !(it.role == "assistant" && it.toolCalls.isNotEmpty())
+            }
+            val currentUserIndex = source.indexOfLast { it.role == "user" }
+            val trimmed = if (source.size <= MAX_HISTORY) source else {
+                var cut = (source.size - MAX_HISTORY).coerceAtMost(currentUserIndex.coerceAtLeast(0))
+                while (cut < source.size && source[cut].role != "user") cut++
+                if (cut >= source.size || cut == 0) source
+                else source.firstOrNull { it.role == "system" }.let { if (it == null) emptyList() else listOf(it) } + source.drop(cut)
+            }
+            val currentStart = trimmed.indexOfLast { it.role == "user" }
+            val oldToolIndices = trimmed.mapIndexedNotNull { idx, m -> if (m.role == "tool" && idx < currentStart) idx else null }
+            val currentToolCount = trimmed.drop(currentStart.coerceAtLeast(0)).count { it.role == "tool" }
+            val keepToolSet = oldToolIndices.takeLast((KEEP_TOOL_RESULTS - currentToolCount).coerceAtLeast(0)).toSet()
             return trimmed.mapIndexed { idx, msg ->
-                if (msg.role == "tool" && idx !in keepToolSet) {
+                if (msg.role == "tool" && idx < currentStart && idx !in keepToolSet) {
                     msg.copy(text = """{"truncated":true}""")
-                } else {
-                    msg
-                }
+                } else msg
             }
         }
+
     }
 }
 

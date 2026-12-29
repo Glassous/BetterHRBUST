@@ -43,12 +43,18 @@ class AiEntryPolicyTest {
     }
 
     @Test fun setupKeepsSelectedIntentWithoutSending() {
-        for (entry in queries + AiEntry.AddCourse) {
+        for (entry in (queries + AiEntry.AddCourse).filterNot { it == AiEntry.Exams }) {
             val result = plan(entry, configured = false)
             assertEquals(AiEntryRoute.Configure, result.route)
             assertFalse(result.textToInsert.isNullOrBlank())
             assertNull(plan(entry, configured = false, draft = "保留").textToInsert)
         }
+    }
+
+    @Test fun examShortcutUsesLocalCacheWithoutAKey() {
+        assertEquals(AiEntryRoute.SendQuery, plan(AiEntry.Exams, configured = false).route)
+        assertEquals(AiEntryRoute.Compose, plan(AiEntry.Exams, configured = false, draft = "保留").route)
+        assertNull(plan(AiEntry.Exams, configured = false, hasImage = true).textToInsert)
     }
 
     @Test fun imageAndVoiceBeforeSetupDoNotRequestMediaOrMicrophone() {
