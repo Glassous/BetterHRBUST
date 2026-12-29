@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import com.glassous.betterhrbust.core.datastore.Landscape
 import androidx.compose.ui.MotionDurationScale
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.LocalGuidePage
@@ -362,7 +363,7 @@ fun DashboardScreen(
     }
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
-    val observation = rememberHarbinObservation(prefs?.coverFile == null && isSelected && LocalLiquidGlassEnabled.current).value
+    val observation = rememberHarbinObservation(prefs?.landscape != Landscape.CUSTOM && isSelected && LocalLiquidGlassEnabled.current).value
     val visualTime = observation.localTime
     val greeting = remember(visualTime.hour) {
         when (visualTime.hour) {
@@ -468,23 +469,24 @@ fun DashboardScreen(
     var coverPreviewExtraDp by remember { mutableFloatStateOf(savedHeaderExtraDp) }
     var coverMaxExtraDp by remember { mutableFloatStateOf(maxHeaderExtraDp) }
     var isCoverResizing by remember { mutableStateOf(false) }
+    var showThemes by remember { mutableStateOf(false) }
 
     val isTabletLayout = screenWidthDp >= 600
-    val gridCells = remember(isTabletLayout) {
+    val largeText = density.fontScale > 1.2f
+    val minCard = if (largeText) 220.dp else 180.dp
+    val gridCells = remember(isTabletLayout, largeText) {
         if (isTabletLayout) {
-            StaggeredGridCells.Adaptive(minSize = 180.dp)
+            StaggeredGridCells.Adaptive(minSize = minCard)
         } else {
-            StaggeredGridCells.Fixed(2)
+            StaggeredGridCells.Fixed(if (largeText) 1 else 2)
         }
     }
     val gridWidthDp = if (gridWidthPx > 0) with(density) { gridWidthPx.toDp() } else screenWidthDp.dp
-    val dashboardCardWidthDp = remember(gridWidthDp, isTabletLayout) {
+    val dashboardCardWidthDp = remember(gridWidthDp, isTabletLayout, largeText) {
         val innerWidth = (gridWidthDp - DashboardHorizontalPadding * 2).coerceAtLeast(180.dp)
         val cols = if (isTabletLayout) {
-            ((innerWidth + 12.dp) / (180.dp + 12.dp)).toInt().coerceAtLeast(2)
-        } else {
-            2
-        }
+            ((innerWidth + 12.dp) / (minCard + 12.dp)).toInt().coerceAtLeast(2)
+        } else if (largeText) 1 else 2
         ((innerWidth - 12.dp * (cols - 1)) / cols).coerceAtLeast(140.dp)
     }
 
@@ -500,7 +502,8 @@ fun DashboardScreen(
     val scene = sceneFor(
         visualTime, activeFestival?.id, DebugWinterSnowMock.mode,
         isDark, LocalLiquidGlassEnabled.current, observation.sky,
-        vacation = activeVacation
+        vacation = activeVacation,
+        landscape = prefs?.landscape ?: Landscape.AUTO
     )
     val gridState = rememberLazyStaggeredGridState()
     LaunchedEffect(resetRequest) {
@@ -550,8 +553,11 @@ fun DashboardScreen(
             isCoverResizing = false
         }
     }
+    LaunchedEffect(editor != null, showThemes, isSelected) {
+        if (editor != null || !isSelected) showThemes = false
+        onCoverEditing((editor != null || showThemes) && isSelected)
+    }
     LaunchedEffect(editor != null, isSelected) {
-        onCoverEditing(editor != null && isSelected)
         if (editor != null && isSelected) {
             if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
                 gridState.scrollToItem(0)
@@ -614,7 +620,7 @@ fun DashboardScreen(
             removedLibraryItems
         }
     }
-    val showLibrarySheet = isCustomizing && editor == null && libraryDisplayItems.isNotEmpty()
+    val showLibrarySheet = isCustomizing && editor == null && !showThemes && libraryDisplayItems.isNotEmpty()
 
     fun removeCardWithAnimation(cardId: DashboardCardId) {
         if (cardId.key in removingCardKeys || cardId.key in draftHiddenItems) return
@@ -963,7 +969,7 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(
                     start = DashboardHorizontalPadding, end = DashboardHorizontalPadding,
                     bottom = LocalBottomContentInset.current + 28.dp +
-                        if (showLibrarySheet) LibrarySheetPeekContentHeight + 16.dp else 0.dp
+                        if (showLibrarySheet || showThemes) LibrarySheetPeekContentHeight + 16.dp else 0.dp
                 )
             ) {
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
@@ -971,7 +977,7 @@ fun DashboardScreen(
                         DashboardScenicHeader(
                             clock = visualTime, festival = activeFestival, greeting = greeting,
                             gridState = gridState, isSelected = isSelected, spec = scene,
-                            cover = pending ?: controls.photo, editor = editor, controls = controls,
+                            cover = pending ?: controls.photo.takeIf { prefs?.landscape == Landscape.CUSTOM }, editor = editor, controls = controls,
                             onOpen = openTimetableFromHero,
                             extraHeightDp = effectiveExtraHeightDp,
                             powerSavingMode = prefs?.powerSavingMode == true,
@@ -1083,6 +1089,9 @@ fun DashboardScreen(
             syncing = isSyncing,
             onSync = { refreshAll(fromPullDown = false) },
             customizing = isCustomizing,
+            isTablet = isTabletLayout,
+            showThemes = showThemes,
+            onShowThemesChange = { showThemes = it },
             onEnterCustomize = enterCustomizeMode,
             onResetCustomize = ::resetCustomizeToDefaults,
             onCancelCustomize = ::cancelCustomizeMode,

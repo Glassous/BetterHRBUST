@@ -576,7 +576,7 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 		ClipX().
 		ZIndex(3)
 	if !c.Vibrancy() {
-		if c.Preferences().ReduceTransparency {
+		if c.Preferences().ReduceTransparency || s.Dashboard.Layout.Appearance.PowerSaving {
 			header.Background(cs.SurfaceContainerLow).Radius(0, 28, 0, 0)
 		} else {
 			header.Material(theme.SidebarBarGlass(cs.SurfaceContainerLow, [4]float32{0, 28, 0, 0}, 0.78))
@@ -625,7 +625,7 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 
 // buildSidebarItem 返回该项是否需要 hover 底色；底色由 buildSidebar 的背景层统一绘制。
 func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade, lensMag, pillCover float32) bool {
-	active := s.NavID == item.id
+	active := s.NavID == item.id || s.NavID == "appearance" && item.id == "settings"
 	row := ui.ButtonBase(c.Key("sidebar-nav-" + item.id)).
 		FillWidth().
 		Height(sidebarItemHeight).
@@ -692,7 +692,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 	if t < 0.5 {
 		ui.TooltipBase(c, row, func(tip ui.Element) {
 			tip.AttachTo(row, ui.AnchorEnd, ui.AnchorStart).MarginStart(10)
-			tip.Padding(6, 12, 6, 12).Radius(theme.RadiusMedium).Background(cs.InverseSurface)
+			tip.Padding(6, 12, 6, 12).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Background(cs.InverseSurface)
 			tip.Children(func() {
 				md3e.LabelText(c, item.label, md3e.TextOptions{
 					Role:  tokens.LabelMedium,
@@ -737,7 +737,7 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 		ClipX().
 		ZIndex(3)
 	if !c.Vibrancy() {
-		if c.Preferences().ReduceTransparency {
+		if c.Preferences().ReduceTransparency || s.Dashboard.Layout.Appearance.PowerSaving {
 			footer.Background(cs.SurfaceContainerLow).Radius(0, 0, 28, 0)
 		} else {
 			footer.Material(theme.SidebarBarGlass(cs.SurfaceContainerLow, [4]float32{0, 0, 28, 0}, 0.78))
@@ -815,14 +815,32 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 			aiBtn.Scale(0.95, 0.95).TransformOrigin(0.5, 0.5)
 		}
 		aiBtn.Children(func() {
-			if bmp := assets.AICopilotBitmap(); bmp != nil {
-				md3e.Image(c.Key("sidebar-ai-avatar"), bmp, md3e.ImageOptions{
-					Width:     imgSize,
-					Height:    imgSize,
-					Fit:       ui.Cover,
-					Radius:    imgSize / 2,
-					HasRadius: true,
-					Label:     "AI 助手",
+			bmp, needsFrame := s.AssistantAvatarBitmap(c.Now())
+			if needsFrame {
+				c.AnimationFrame()
+			}
+			if bmp != nil {
+				showBorder := s.AssistantShowBorder()
+				fit := ui.Contain
+				if showBorder {
+					fit = ui.Cover
+				}
+				imgWrap := ui.Box(c.Key("sidebar-ai-avatar-wrap")).
+					Size(imgSize, imgSize).
+					Justify(ui.Center).
+					AlignItems(ui.Center)
+				if showBorder {
+					imgWrap.Radius(imgSize/2).Border(1, cs.OutlineVariant).Clip()
+				}
+				imgWrap.Children(func() {
+					md3e.Image(c.Key("sidebar-ai-avatar"), bmp, md3e.ImageOptions{
+						Width:     imgSize,
+						Height:    imgSize,
+						Fit:       fit,
+						Radius:    imgSize / 2,
+						HasRadius: showBorder,
+						Label:     "AI 助手",
+					})
 				})
 			} else {
 				ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, r ui.Rect) {

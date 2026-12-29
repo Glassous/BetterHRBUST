@@ -193,7 +193,7 @@ func overrideRow(c *ui.Context, s *app.State, kind, id, tag string, tone theme.S
 	ui.Row(c.Key("override-"+kind+"-"+id)).
 		FillWidth().
 		Background(colors.SurfaceContainerLow).
-		Radius(theme.RadiusLarge).
+		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 		Padding(10, 12, 10, 12).
 		Gap(10).
 		AlignItems(ui.Center).
@@ -280,7 +280,7 @@ func buildNoticeDialog(c *ui.Context, s *app.State) {
 						FillWidth().
 						Background(colors.PrimaryContainer.Alpha(0.45)).
 						Border(1, colors.Primary.Alpha(0.35)).
-						Radius(theme.RadiusLarge).
+						Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 						Padding(12).
 						Gap(8).
 						Children(func() {

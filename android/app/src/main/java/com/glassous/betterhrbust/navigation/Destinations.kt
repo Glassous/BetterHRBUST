@@ -94,6 +94,9 @@ data object FeedbackRoute
 @Serializable
 data object OpenSourceLicensesRoute
 
+@Serializable
+data object AppearanceRoute
+
 /** 桌面小部件样式设置（二级页面） */
 @Serializable
 data object WidgetStyleRoute

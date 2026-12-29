@@ -63,7 +63,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 		FillWidth().
 		Gap(10).
 		Background(cs.SurfaceContainerLow).
-		Radius(theme.RadiusLarge).
+		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 		Padding(14).
 		Children(func() {
 			// 顶栏：标题 + 状态徽章
@@ -306,7 +306,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				})
 			}
 			if s.ATrust.Error != "" {
-				ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.RadiusMedium).Padding(8, 10, 8, 10).Children(func() {
+				ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Padding(8, 10, 8, 10).Children(func() {
 					md3e.TextWith(c, s.ATrust.Error, md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.OnErrorContainer,

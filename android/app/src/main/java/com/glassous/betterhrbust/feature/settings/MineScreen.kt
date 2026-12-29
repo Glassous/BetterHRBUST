@@ -128,6 +128,7 @@ internal fun MineScreen(
     onNativeEntries: () -> Unit = {},
     onFeedback: () -> Unit = {},
     onOpenSource: () -> Unit = {},
+    onAppearance: () -> Unit = {},
     onWidgetStyle: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
@@ -918,36 +919,15 @@ internal fun MineScreen(
                             )
                         }
 
-                        val powerSavingMode = prefs?.powerSavingMode ?: false
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "节能模式",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "关闭高级材质",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            LiquidGlassSwitch(
-                                checked = powerSavingMode,
-                                onCheckedChange = { checked ->
-                                    coroutineScope.launch {
-                                        prefsManager.setPowerSavingMode(checked)
-                                    }
-                                }
-                            )
-                        }
+                        MineActionRow(
+                            icon = Icons.Outlined.Palette,
+                            title = "界面设置",
+                            subtitle = "字号、圆角与节能模式",
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            sharedOrigin = AppSharedOrigin.MINE_APPEARANCE,
+                            onClick = onAppearance
+                        )
 
                         Row(
                             modifier = Modifier

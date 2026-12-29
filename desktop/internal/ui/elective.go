@@ -265,7 +265,7 @@ func buildElectiveAvailableTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 				break
 			}
 		}
-		ui.Row(c.Key("elective-row-"+item.EPID)).FillWidth().Padding(12).Radius(theme.RadiusLarge).
+		ui.Row(c.Key("elective-row-" + item.EPID)).FillWidth().Padding(12).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Background(cs.SurfaceContainerLow).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				title := item.CourseName
@@ -314,7 +314,7 @@ func buildElectiveSelectedTab(c *ui.Context, s *app.State, cs tokens.ColorScheme
 	}
 	for _, f := range s.Elective.Overview.Finished.Courses {
 		item := f
-		ui.Row(c.Key("elective-fin-"+item.EPID)).FillWidth().Padding(12).Radius(theme.RadiusLarge).
+		ui.Row(c.Key("elective-fin-" + item.EPID)).FillWidth().Padding(12).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Background(cs.SurfaceContainerLow).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				md3e.TitleText(c, item.CourseName, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
@@ -341,7 +341,7 @@ func buildElectiveStatsTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		return
 	}
 	for _, st := range s.Elective.Overview.CourseStats {
-		ui.Column(c).FillWidth().Padding(12).Radius(theme.RadiusLarge).Background(cs.SurfaceContainerLow).Gap(2).Children(func() {
+		ui.Column(c).FillWidth().Padding(12).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Background(cs.SurfaceContainerLow).Gap(2).Children(func() {
 			md3e.TitleText(c, st.CourseGroupName, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
 			md3e.BodyText(c, fmt.Sprintf("已过 %.1f 学分 / %d 门 · 要求 %.1f 学分 / %d 门", st.PassedCredit, st.PassedAmount, st.ReqCredit, st.ReqAmount),
 				md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
@@ -362,7 +362,7 @@ func buildElectiveCatalogTab(c *ui.Context, s *app.State, cs tokens.ColorScheme)
 		}
 	})
 	for idx, it := range es.Catalog.Items {
-		ui.Row(c.Key(fmt.Sprintf("elective-cat-%d", idx))).FillWidth().Padding(10).Radius(theme.RadiusMedium).
+		ui.Row(c.Key(fmt.Sprintf("elective-cat-%d", idx))).FillWidth().Padding(10).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 			Background(cs.SurfaceContainerLow).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				md3e.TitleText(c, fmt.Sprintf("%s（%s·序%s）", it.CourseName, it.CourseCode, it.Seq), md3e.TextOptions{Role: tokens.TitleSmall})

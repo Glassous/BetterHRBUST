@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"os"
@@ -61,6 +62,7 @@ const (
 	RouteNotices     = "/notices"
 	RouteProfile     = "/profile"
 	RouteSettings    = "/settings"
+	RouteAppearance  = "/settings/appearance"
 	RouteLogin       = "/login"
 	RouteClassrooms  = "/classrooms"
 	RouteEvaluation  = "/evaluation"
@@ -339,16 +341,28 @@ type State struct {
 	DashboardScroll  ui.ScrollState
 	TimetableScroll  ui.ScrollState
 	// TimetableGridScroll 保留周网格在窄窗口下的横向滚动位置。
-	TimetableGridScroll ui.ScrollState
-	AcademicScroll      ui.ScrollState
-	ExamsScroll         ui.ScrollState
-	PlanScroll          ui.ScrollState
-	CoursesScroll       ui.ScrollState
-	PortalScroll        ui.ScrollState
-	NoticesScroll       ui.ScrollState
-	ProfileScroll       ui.ScrollState
-	SettingsScroll      ui.ScrollState
-	LoginScroll         ui.ScrollState
+	TimetableGridScroll                 ui.ScrollState
+	AcademicScroll                      ui.ScrollState
+	ExamsScroll                         ui.ScrollState
+	PlanScroll                          ui.ScrollState
+	CoursesScroll                       ui.ScrollState
+	PortalScroll                        ui.ScrollState
+	NoticesScroll                       ui.ScrollState
+	ProfileScroll                       ui.ScrollState
+	SettingsScroll                      ui.ScrollState
+	AppearanceScroll                    ui.ScrollState
+	AvatarDraft                         *AvatarCrop
+	avatar                              *ui.Bitmap
+	avatarRaw                           image.Image
+	avatarFrames                        []*ui.Bitmap
+	avatarDelays                        []time.Duration
+	avatarPlayStart                     time.Time
+	avatarPlayDone                      bool
+	ConfirmAppearanceReset              bool
+	AppearanceDirty, AppearanceDragging bool
+	forceReduceMotion                   bool
+	themeFont, themeRadius              float64
+	LoginScroll                         ui.ScrollState
 }
 
 // New 初始化桌面端应用状态并加载共享数据目录缓存。
@@ -518,6 +532,10 @@ func New(opts Options) *State {
 	s.initBrowser()
 	s.initATrust()
 	s.loadDashboardLayout()
+	s.forceReduceMotion = opts.ReduceMotion
+	a := s.Dashboard.Layout.Appearance
+	s.ReduceMotion = opts.ReduceMotion || a.PowerSaving || a.ReduceMotion
+	s.loadAvatar()
 	s.RestoreGuide(false)
 	return s
 }
@@ -612,9 +630,18 @@ func (s *State) CurrentTheme() *md3e.Theme {
 	source := theme.NormalizeColorSource(string(s.ColorSource))
 	seed := s.EffectiveSeedColor()
 	variant := s.ColorVariant
-
+	a := s.Dashboard.Layout.Appearance
+	if !s.UsingCover() {
+		if s.Dashboard.Layout.CoverMonet && source == theme.ColorSourceMonet {
+			source = theme.ColorSourceBrand
+		}
+		if a.LandscapeMonet && a.Seed() != "" {
+			source = theme.ColorSourceMonet
+			seed = ui.Hex(a.Seed())
+		}
+	}
 	if s.cachedTheme != nil &&
-		s.themeDark == dark &&
+		s.themeDark == dark && s.themeFont == a.Font && s.themeRadius == a.Radius &&
 		s.themeReduce == s.ReduceMotion &&
 		s.themeSource == source &&
 		s.themeSeed == seed &&
@@ -628,6 +655,9 @@ func (s *State) CurrentTheme() *md3e.Theme {
 		Seed:         seed,
 		Variant:      variant,
 	})
+	s.themeFont, s.themeRadius = a.Font, a.Radius
+	s.cachedTheme.TextScale = float32(a.Font)
+	s.cachedTheme.Shapes = theme.ScaledShapes(float32(a.Radius))
 	s.themeDark = dark
 	s.themeReduce = s.ReduceMotion
 	s.themeSource = source
@@ -991,6 +1021,8 @@ func RouteForNav(navID string) string {
 		return RouteNotices
 	case "profile":
 		return RouteProfile
+	case "appearance":
+		return RouteAppearance
 	case "settings":
 		return RouteSettings
 	case "login":

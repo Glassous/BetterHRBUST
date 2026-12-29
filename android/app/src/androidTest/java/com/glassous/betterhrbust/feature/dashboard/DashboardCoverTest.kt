@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.MainActivity
+import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.core.ui.theme.BetterHRBUSTTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -80,7 +81,7 @@ class DashboardCoverTest {
         try {
             val size = IntSize(600, 400)
             val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-            for (color in listOf(Color.RED, Color.BLUE, Color.GRAY, Color.WHITE, Color.BLACK, Color.GREEN)) {
+            for (color in listOf(Color.RED, Color.GREEN, Color.GRAY, Color.WHITE, Color.BLACK, Color.BLUE)) {
                 bitmap.eraseColor(color)
                 store.save(bitmap, CoverCrop.centered(size, size), size)
                 val prefs = manager.preferencesFlow.first()
@@ -106,7 +107,7 @@ class DashboardCoverTest {
                     host = activity
                     activity.setContent {
                         val prefs by manager.preferencesFlow.collectAsState(initial = null)
-                        BetterHRBUSTTheme(coverSeed = prefs?.takeIf { it.monetEnabled }?.coverSeed) {
+                        BetterHRBUSTTheme(coverSeed = prefs?.takeIf { it.monetEnabled && it.landscape == Landscape.CUSTOM }?.coverSeed) {
                             CompositionLocalProvider(LocalTopContentInset provides 32.dp, LocalActivityResultRegistryOwner provides pickerOwner) {
                                 DashboardScreen(onNavigate = { _, _ -> })
                             }
@@ -114,20 +115,38 @@ class DashboardCoverTest {
                     }
                 }
                 try {
-                    awaitItem("封面菜单")
+                    awaitItem("更多选项")
                     capture("cover-closed")
-                    click("封面菜单")
+                    click("更多选项")
                     capture("cover-open")
                     click("莫奈取色")
                     capture("cover-monet")
                     assertTrue(manager.preferencesFlow.first().monetEnabled)
-                    click("恢复默认封面")
+                    val original = manager.preferencesFlow.first()
+                    if (find(currentRoot(), "风景主题") == null) click("更多选项")
+                    click("风景主题")
+                    click("群山")
+                    kotlinx.coroutines.withTimeout(10000) {
+                        manager.preferencesFlow.first { it.landscape == Landscape.MOUNTAIN }
+                    }
+                    capture("landscapes")
+                    click("自定义封面")
+                    val restored = kotlinx.coroutines.withTimeout(10000) {
+                        manager.preferencesFlow.first { it.landscape == Landscape.CUSTOM }
+                    }
+                    assertEquals(original.coverFile, restored.coverFile)
+                    assertEquals(original.coverCrop, restored.coverCrop)
+                    assertTrue(restored.monetEnabled)
+                    click("完成")
+                    click("更多选项")
+                    click("调整封面")
+                    click("移除封面")
                     capture("cover-default")
                     val reset = manager.preferencesFlow.first()
                     assertNull(reset.coverFile)
                     assertNull(reset.coverSeed)
                     assertFalse(reset.monetEnabled)
-                    click("封面菜单")
+                    click("更多选项")
                     capture("cover-empty")
                     awaitItem("设置封面")
                     click("设置封面")
@@ -147,6 +166,7 @@ class DashboardCoverTest {
             }
         } finally {
             manager.preferencesFlow.first().coverFile?.let { store.remove(it) }
+            manager.setLandscape(old.landscape)
         }
     }
 }

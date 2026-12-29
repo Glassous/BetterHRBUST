@@ -9,6 +9,19 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
 
+enum class Landscape(val label: String, val seed: Int? = null) {
+    AUTO("自动"), COAST("海滨", 0xff058daa.toInt()), MOUNTAIN("群山", 0xff5474ae.toInt()),
+    FOREST("森林", 0xff27856a.toInt()), CITY("城市", 0xff9c5973.toInt()),
+    STARS("星空", 0xff6956c5.toInt()), CUSTOM("自定义封面");
+
+    companion object {
+        fun resolve(saved: String?, hasCover: Boolean): Landscape {
+            val value = entries.find { it.name == saved } ?: if (hasCover) CUSTOM else AUTO
+            return if (value == CUSTOM && !hasCover) AUTO else value
+        }
+    }
+}
+
 data class AppPreferences(
     val username: String = "",
     val studentId: String = "",
@@ -55,6 +68,21 @@ data class AppPreferences(
     val navigationDockCollapsed: Boolean = false,
     /** 节能模式（默认关闭；开启后禁用液态玻璃与半透明效果，全部回退为完全不透明材质） */
     val powerSavingMode: Boolean = false,
+    val fontScale: Float = 1f,
+    val radiusScale: Float = 1f,
+    val landscape: Landscape = Landscape.AUTO,
+    val landscapeMonet: Boolean = false,
+    val avatarFile: String? = null,
+    /** 助手头像类型：STATIC / ANIMATED */
+    val avatarKind: String = "STATIC",
+    /** 助手头像是否含透明通道 */
+    val avatarTransparent: Boolean = false,
+    /** 助手头像是否显示正圆形边框（不透明图强制为 true，透明图默认 false） */
+    val avatarBorder: Boolean = true,
+    /** 动图助手头像裁切参数（zoom,x,y） */
+    val avatarCrop: String? = null,
+    /** 自定义 AI 助手名称（空串表示默认 BetterHRBUST） */
+    val assistantName: String = "",
     val coverFile: String? = null,
     val coverSeed: Int? = null,
     val monetEnabled: Boolean = false,
@@ -156,6 +184,16 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         private val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         private val KEY_NAVIGATION_DOCK_COLLAPSED = booleanPreferencesKey("navigation_dock_collapsed")
+        private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
+        private val KEY_RADIUS_SCALE = floatPreferencesKey("radius_scale")
+        private val KEY_LANDSCAPE = stringPreferencesKey("landscape")
+        private val KEY_LANDSCAPE_MONET = booleanPreferencesKey("landscape_monet")
+        private val KEY_AVATAR = stringPreferencesKey("assistant_avatar")
+        private val KEY_AVATAR_KIND = stringPreferencesKey("assistant_avatar_kind")
+        private val KEY_AVATAR_TRANSPARENT = booleanPreferencesKey("assistant_avatar_transparent")
+        private val KEY_AVATAR_BORDER = booleanPreferencesKey("assistant_avatar_border")
+        private val KEY_AVATAR_CROP = stringPreferencesKey("assistant_avatar_crop")
+        private val KEY_ASSISTANT_NAME = stringPreferencesKey("assistant_name")
         private val KEY_COVER = stringPreferencesKey("dashboard_cover")
         private val KEY_SEED = intPreferencesKey("dashboard_cover_seed")
         private val KEY_MONET = booleanPreferencesKey("dashboard_monet")
@@ -239,6 +277,16 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             lastUpdateCheckAt = prefs[KEY_LAST_UPDATE_CHECK_AT] ?: 0L,
             ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: "",
             navigationDockCollapsed = prefs[KEY_NAVIGATION_DOCK_COLLAPSED] ?: false,
+            fontScale = prefs[KEY_FONT_SCALE]?.takeIf { it in .75f..1.5f } ?: 1f,
+            radiusScale = prefs[KEY_RADIUS_SCALE]?.takeIf { it in 0f..2f } ?: 1f,
+            landscape = Landscape.resolve(prefs[KEY_LANDSCAPE], prefs[KEY_COVER] != null),
+            landscapeMonet = prefs[KEY_LANDSCAPE_MONET] ?: false,
+            avatarFile = prefs[KEY_AVATAR],
+            avatarKind = prefs[KEY_AVATAR_KIND] ?: "STATIC",
+            avatarTransparent = prefs[KEY_AVATAR_TRANSPARENT] ?: false,
+            avatarBorder = prefs[KEY_AVATAR_BORDER] ?: !(prefs[KEY_AVATAR_TRANSPARENT] ?: false),
+            avatarCrop = prefs[KEY_AVATAR_CROP],
+            assistantName = prefs[KEY_ASSISTANT_NAME].orEmpty(),
             coverFile = prefs[KEY_COVER],
             coverSeed = prefs[KEY_SEED],
             monetEnabled = prefs[KEY_MONET] ?: false,
@@ -551,6 +599,75 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         }
     }
 
+    suspend fun setAppearanceScale(font: Boolean, scale: Float) {
+        require(scale in (if (font) .75f..1.5f else 0f..2f))
+        store.edit { it[if (font) KEY_FONT_SCALE else KEY_RADIUS_SCALE] = scale }
+    }
+
+    suspend fun setLandscape(landscape: Landscape) {
+        store.edit { it[KEY_LANDSCAPE] = landscape.name }
+    }
+
+    suspend fun setLandscapeMonet(enabled: Boolean) {
+        store.edit { it[KEY_LANDSCAPE_MONET] = enabled }
+    }
+
+    suspend fun replaceAvatar(
+        file: String?,
+        kind: String = "STATIC",
+        transparent: Boolean = false,
+        border: Boolean = !transparent,
+        crop: String? = null,
+        resetAll: Boolean = false
+    ): String? {
+        var previous: String? = null
+        store.edit {
+            previous = it[KEY_AVATAR]
+            if (file == null) {
+                it.remove(KEY_AVATAR)
+                it.remove(KEY_AVATAR_KIND)
+                it.remove(KEY_AVATAR_TRANSPARENT)
+                it.remove(KEY_AVATAR_BORDER)
+                it.remove(KEY_AVATAR_CROP)
+            } else {
+                it[KEY_AVATAR] = file
+                if (kind == "STATIC") it.remove(KEY_AVATAR_KIND) else it[KEY_AVATAR_KIND] = kind
+                it[KEY_AVATAR_TRANSPARENT] = transparent
+                // 不透明图片始终带正圆形边框；透明图片可由用户决定是否保留边框
+                it[KEY_AVATAR_BORDER] = if (!transparent) true else border
+                if (crop.isNullOrBlank()) it.remove(KEY_AVATAR_CROP) else it[KEY_AVATAR_CROP] = crop
+            }
+            if (resetAll) {
+                it.remove(KEY_FONT_SCALE)
+                it.remove(KEY_RADIUS_SCALE)
+                it.remove(KEY_POWER_SAVING_MODE)
+                it.remove(KEY_LANDSCAPE_MONET)
+                it.remove(KEY_ASSISTANT_NAME)
+                it[KEY_LANDSCAPE] = Landscape.AUTO.name
+            }
+        }
+        return previous
+    }
+
+    suspend fun setAvatarBorder(enabled: Boolean) {
+        store.edit { prefs ->
+            if (prefs[KEY_AVATAR] == null) return@edit
+            val isTransparent = prefs[KEY_AVATAR_TRANSPARENT] ?: false
+            prefs[KEY_AVATAR_BORDER] = if (!isTransparent) true else enabled
+        }
+    }
+
+    suspend fun setAssistantName(raw: String) {
+        val normalized = raw.trim().take(24)
+        store.edit { prefs ->
+            if (normalized.isEmpty() || normalized == "BetterHRBUST") {
+                prefs.remove(KEY_ASSISTANT_NAME)
+            } else {
+                prefs[KEY_ASSISTANT_NAME] = normalized
+            }
+        }
+    }
+
     suspend fun replaceCover(
         file: String,
         seed: Int,
@@ -563,6 +680,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         store.edit {
             previous = it[KEY_COVER]
             it[KEY_COVER] = file
+            it[KEY_LANDSCAPE] = Landscape.CUSTOM.name
             it[KEY_SEED] = seed
             it[KEY_MONET] = monet
             if (kind == "STATIC") it.remove(KEY_COVER_KIND) else it[KEY_COVER_KIND] = kind

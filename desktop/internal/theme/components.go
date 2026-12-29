@@ -94,7 +94,7 @@ func TonalSurfaceCard(c *ui.Context, content func(), opts ...TonalSurfaceCardOpt
 		ContainerColor: bg,
 		ContentColor:   o.ContentColor,
 		Padding:        pad,
-		Radius:         radius,
+		Radius:         ScaledRadius(c, radius),
 		Hairline:       o.Hairline,
 		HairlineColor:  th.Colors.OutlineVariant.Alpha(0.55),
 		OnClick:        o.OnClick,
@@ -182,7 +182,7 @@ func BentoAccentCard(c *ui.Context, content func(), opts ...BentoAccentCardOptio
 		ContainerColor: bg,
 		ContentColor:   fg,
 		Padding:        pad,
-		Radius:         radius,
+		Radius:         ScaledRadius(c, radius),
 		Backdrop:       backdrop,
 		OnClick:        o.OnClick,
 		Disabled:       o.Disabled,
@@ -282,7 +282,7 @@ func MetricPill(c *ui.Context, text string, opts ...MetricPillOptions) ui.Elemen
 	}
 	return ui.Row(c).
 		Background(bg).
-		Radius(radius).
+		Radius(ScaledRadius(c, radius)).
 		Padding(4, 10, 4, 10).
 		Gap(5).
 		AlignItems(ui.Center).
@@ -313,7 +313,7 @@ func WarningBanner(c *ui.Context, title, message, actionLabel string, onAction f
 	row := ui.Row(c).
 		FillWidth().
 		MinWidth(0).
-		Radius(RadiusLarge).
+		Radius(ScaledRadius(c, RadiusLarge)).
 		Padding(12, 16, 12, 16).
 		Gap(12).
 		AlignItems(ui.Center)
@@ -328,7 +328,7 @@ func WarningBanner(c *ui.Context, title, message, actionLabel string, onAction f
 			borderAlpha = 0.45
 		}
 		row.Material(liquidglass.Glass{
-			Shape: liquidglass.Rounded(RadiusLarge),
+			Shape: liquidglass.Rounded(ScaledRadius(c, RadiusLarge)),
 			Effects: liquidglass.Effects{
 				Blur: 10,
 				Lens: liquidglass.Lens{
@@ -421,7 +421,7 @@ func StatusPill(c *ui.Context, text string, tone StatusTone, opts ...StatusPillO
 	}
 	return ui.Row(c).
 		Background(pal.Container).
-		Radius(radius).
+		Radius(ScaledRadius(c, radius)).
 		Padding(4, 10, 4, 10).
 		Gap(5).
 		AlignItems(ui.Center).
@@ -532,7 +532,7 @@ func FeedbackBanner(c *ui.Context, key string, tone StatusTone, title, message s
 		MinWidth(0).
 		Background(pal.Container).
 		Border(1, pal.Accent.Alpha(0.32)).
-		Radius(RadiusLarge).
+		Radius(ScaledRadius(c, RadiusLarge)).
 		Padding(10, 14, 10, 14).
 		Gap(10).
 		AlignItems(ui.Center).

@@ -233,7 +233,7 @@ func buildScenicCourseGlass(c *ui.Context, s *app.State, th *md3e.Theme) {
 	})
 }
 
-// buildDashboardNormalActions 在正常态概览右上角渲染液态玻璃三点按钮与卡片菜单；
+// buildDashboardNormalActions 在正常态概览右上角渲染与 Android GlesCompose 1:1 对齐的液滴呼出菜单；
 // 已登录时右上角只有三点按钮，未登录额外保留一个轻量登录入口。
 func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	d := &s.Dashboard
@@ -250,168 +250,80 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 		}
 	}
 
-	reduceMotion := th.ReduceMotion || c.Preferences().ReduceMotion
-	reduceTrans := c.Preferences().ReduceTransparency
 	hasCover := dashboardHasCover(s)
-	const (
-		collapsedSize float32 = 48
-		rowHeight     float32 = 52
-		menuWidth     float32 = 216
-		menuInset     float32 = 22
-		switchGap     float32 = 18
-	)
-	rows := 2
-	coverStart := float32(0.32)
-	customizeStart := float32(0.32)
-	if hasCover {
-		rows = 3
-		coverStart = 0.18
-		customizeStart = 0.42
-	}
-	menuHeight := rowHeight*float32(rows) + 12
-
-	shell := ui.Column(c.Key("dash-menu-shell")).
-		Absolute().
-		Top(42).
-		Right(48).
-		ZIndex(60)
-	var p float32
-	if reduceMotion {
-		target := float32(0)
-		if d.MenuOpen {
-			target = 1
-		}
-		p = shell.Jump("dash-menu-open", target)
-	} else if d.MenuOpen {
-		p = shell.AnimateTo("dash-menu-open", 1, theme.SpringAnim(280, 0.78))
-	} else {
-		p = shell.AnimateTo("dash-menu-open", 0, theme.SpringAnim(480, 0.78))
-	}
-	p = clampF32(p, 0, 1)
-	shapeRadius := 24 + 4*p
-	shell.Width(collapsedSize + (menuWidth-collapsedSize)*p).
-		Height(collapsedSize + (menuHeight-collapsedSize)*p).
-		Radius(shapeRadius).
-		Clip()
-	if reduceTrans {
-		shell.Background(cs.SurfaceContainerHigh).Border(1, cs.OutlineVariant.Alpha(0.5))
-	} else {
-		shell.Material(dashboardDockGlass(th, liquidglass.Rounded(shapeRadius)))
+	coverLabel := "设置封面"
+	if d.Layout.CoverFile != "" {
+		coverLabel = "调整封面"
 	}
 
-	if d.MenuOpen || p > 0.02 {
-		scrim := ui.ButtonBase(c.Key("dash-menu-scrim")).
-			Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			FocusRing(false).
-			Background(ui.RGBA(0, 0, 0, 0)).
-			ZIndex(55).
-			Label("关闭更多选项")
-		if scrim.Clicked() {
+	items := make([]actionMenuItem, 0, 4)
+	items = append(items, actionMenuItem{
+		Key:   "dash-menu-cover",
+		Label: coverLabel,
+		OnClick: func() {
 			s.CloseDashboardMenu()
-		}
-	}
-
-	rowOpacity := func(start float32) float32 {
-		t := clampF32((p-start)/0.5, 0, 1)
-		return t * t * (3 - 2*t)
-	}
-	shell.Children(func() {
-		if p > 0.02 {
-			ui.Column(c.Key("dash-menu-rows")).
-				FillWidth().
-				Padding(6, 0, 6, 0).
-				ZIndex(1).
-				Children(func() {
-					addRow := func(key, text string, start float32) ui.Element {
-						op := rowOpacity(start)
-						row := ui.ButtonBase(c.Key(key)).
-							FillWidth().
-							Height(rowHeight).
-							Padding(0, menuInset, 0, menuInset).
-							FocusRing(false).
-							Disabled(op <= 0.6).
-							DimDisabled(false).
-							Role(ui.RoleButton).
-							Label(text).
-							Opacity(op).
-							Translate(0, -8*(1-op))
-						if op <= 0.6 {
-							row.Disabled(true).DimDisabled(false)
-						}
-						return row
-					}
-					coverLabel := "设置封面"
-					if hasCover {
-						coverLabel = "调整封面"
-					}
-					coverRow := addRow("dash-menu-cover", coverLabel, coverStart)
-					coverRow.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-								md3e.TextWith(c, coverLabel, md3e.TextOptions{Role: tokens.BodyLarge, Color: cs.OnSurface})
-							})
-						})
-					})
-					if coverRow.Clicked() {
-						s.CloseDashboardMenu()
-						if hasCover {
-							s.OpenDashboardCoverEditor()
-						} else {
-							s.PickDashboardCover()
-						}
-					}
-
-					if hasCover {
-						prev := d.Layout.CoverMonet
-						monetRow := addRow("dash-menu-monet", "莫奈取色", 0.30)
-						monetRow.Children(func() {
-							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(switchGap).Children(func() {
-								ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-									md3e.TextWith(c, "莫奈取色", md3e.TextOptions{Role: tokens.BodyLarge, Color: cs.OnSurface})
-								})
-								theme.LiquidGlassSwitch(c.Key("dash-menu-monet-switch"), &d.Layout.CoverMonet)
-							})
-						})
-						if monetRow.Clicked() {
-							d.Layout.CoverMonet = !d.Layout.CoverMonet
-						}
-						if d.Layout.CoverMonet != prev {
-							s.SetDashboardCoverMonet(d.Layout.CoverMonet)
-						}
-					}
-
-					customizeRow := addRow("dash-menu-customize", "自定义主页", customizeStart)
-					customizeRow.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-								md3e.TextWith(c, "自定义主页", md3e.TextOptions{Role: tokens.BodyLarge, Color: cs.OnSurface})
-							})
-						})
-					})
-					if customizeRow.Clicked() {
-						s.EnterDashboardCustomize()
-					}
-				})
-		}
-
-		button := ui.ButtonBase(c.Key("dash-more-button")).
-			Absolute().Top(0).Right(0).Size(collapsedSize, collapsedSize).
-			FocusRing(false).
-			Label("更多选项").
-			ZIndex(2)
-		if button.Clicked() {
-			s.ToggleDashboardMenu()
-		}
-		iconAlpha := 1 - clampF32(p/0.32, 0, 1)
-		button.Children(func() {
-			ui.Box(c).Size(22, 22).Draw(func(p *ui.Painter, r ui.Rect) {
-				symbols.MoreVert.Draw(p, r, cs.OnSurface.Alpha(iconAlpha))
-			})
-		})
-		if !s.Snapshot.LoggedIn() || md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
-			guideAnchor(c, s, "sync", button)
-		}
+			if d.Layout.CoverFile != "" {
+				s.OpenDashboardCoverEditor()
+			} else {
+				s.PickDashboardCover()
+			}
+		},
 	})
+	if hasCover {
+		items = append(items, actionMenuItem{
+			Key:      "dash-menu-monet",
+			Label:    "莫奈取色",
+			IsToggle: true,
+			Checked:  &d.Layout.CoverMonet,
+			OnToggle: func(v bool) {
+				s.SetDashboardCoverMonet(v)
+			},
+		})
+	}
+	items = append(items,
+		actionMenuItem{
+			Key:   "dash-menu-landscape",
+			Label: "风景主题",
+			OnClick: func() {
+				s.CloseDashboardMenu()
+				d.LandscapeOpen = true
+			},
+		},
+		actionMenuItem{
+			Key:   "dash-menu-customize",
+			Label: "自定义主页",
+			OnClick: func() {
+				s.EnterDashboardCustomize()
+			},
+		},
+	)
+
+	const collapsedSize float32 = 48
+	buildLiquidGlassActionMenu(
+		c, th, "dash-menu",
+		d.MenuOpen,
+		42, 48,
+		collapsedSize, collapsedSize,
+		items,
+		func() { s.CloseDashboardMenu() },
+		func(glyphAlpha float32) {
+			button := ui.ButtonBase(c.Key("dash-more-button")).
+				Fill().
+				FocusRing(false).
+				Label("更多选项")
+			if button.Clicked() {
+				s.ToggleDashboardMenu()
+			}
+			button.Children(func() {
+				ui.Box(c).Size(22, 22).Draw(func(p *ui.Painter, r ui.Rect) {
+					symbols.MoreVert.Draw(p, r, cs.OnSurface.Alpha(glyphAlpha))
+				})
+			})
+			if !s.Snapshot.LoggedIn() || md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
+				guideAnchor(c, s, "sync", button)
+			}
+		},
+	)
 }
 
 func buildDashboardEditActions(c *ui.Context, s *app.State, th *md3e.Theme) {
@@ -434,6 +346,9 @@ func buildDashboardEditActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 				LeadingIcon: symbols.Check.Draw,
 			}).Clicked() {
 				s.SaveDashboardCustomize()
+			}
+			if md3e.Button(c.Key("dash-edit-landscape"), "风景主题", md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS}).Clicked() {
+				s.Dashboard.LandscapeOpen = true
 			}
 			if md3e.Button(c.Key("dash-reset-customize"), "重置预设", md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
@@ -1163,10 +1078,10 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 						s.ApplyDashboardCoverMonet(d.CoverDraftMonet)
 					}
 
-					restore := buildCoverEditorAction(c, th, "dash-cover-restore-default", "恢复默认", actionSize, false).
+					restore := buildCoverEditorAction(c, th, "dash-cover-restore-default", "移除封面", actionSize, false).
 						Grow(0.95).Basis(0)
 					restore.Children(func() {
-						md3e.TextWith(c, "恢复默认", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+						md3e.TextWith(c, "移除封面", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 					})
 					if restore.Clicked() {
 						s.RestoreDefaultDashboardCover()

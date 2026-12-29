@@ -99,7 +99,7 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 	island := ui.Column(c.Key("dash-scenic-island")).
 		FillWidth().
 		MinWidth(0).
-		Radius(theme.RadiusHero).
+		Radius(theme.ScaledRadius(c, theme.RadiusHero)).
 		Clip()
 	if !hasCover {
 		island = island.Background(ink.Base)
@@ -181,12 +181,17 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 					return
 				}
 				t := float32(0)
-				animate := spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
+				preset := d.Layout.Appearance.Seed() != "" && !hasFestival && spec.VacationTheme == ""
+				animate := !preset && spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
 				if animate {
 					p.AnimationFrameRate(30)
 					t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
 				}
-				drawScenicLandscape(p, r, spec, ink, hasFestival, t)
+				if a := d.Layout.Appearance; preset {
+					drawLandscape(p, r, a.Landscape, spec.Sky.Darkness(), spec.Sky.Day())
+				} else {
+					drawScenicLandscape(p, r, spec, ink, hasFestival, t)
+				}
 			}).
 			Children(func() {
 				// 顶部前景信息层
@@ -297,7 +302,7 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 
 func dashboardHasCover(s *app.State) bool {
 	d := &s.Dashboard
-	if strings.TrimSpace(d.Layout.CoverFile) == "" {
+	if !s.UsingCover() || strings.TrimSpace(d.Layout.CoverFile) == "" {
 		return false
 	}
 	if app.NormalizeDashboardCoverKind(d.Layout.CoverKind) == app.DashboardCoverKindStatic {

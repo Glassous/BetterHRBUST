@@ -722,3 +722,15 @@ internal fun HolidayScenicBackdrop(
 }
 
 
+
+@Composable
+internal fun AutomaticThumbnail(modifier: Modifier) {
+    val spec = remember {
+        sceneFor(java.time.LocalDateTime.now(HarbinAstronomyCalculator.zone), null,
+            com.glassous.betterhrbust.core.util.DebugWinterSnowMode.AUTO, false, false)
+    }
+    val time = remember { mutableFloatStateOf(0f) }
+    val height = remember { mutableIntStateOf(0) }
+    ScenicLandscape(spec, sceneColors(spec), null, time, time, height, 0, 0.dp,
+        modifier.onSizeChanged { height.intValue = it.height })
+}

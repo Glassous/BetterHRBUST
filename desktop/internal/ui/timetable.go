@@ -248,7 +248,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						ui.Row(c.Key(fmt.Sprintf("tt-can-row-%d", i))).
 							FillWidth().
 							Background(cs.SurfaceContainerLow).
-							Radius(theme.RadiusLarge).
+							Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 							Padding(10, 12, 10, 12).
 							Gap(10).
 							AlignItems(ui.Center).
@@ -292,7 +292,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						for i, u := range unarranged {
 							ui.Column(c.Key(fmt.Sprintf("tt-unarr-%d", i))).
 								Background(cs.SurfaceContainerLow).
-								Radius(theme.RadiusLarge).
+								Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 								Padding(10, 12, 10, 12).
 								Gap(2).
 								Children(func() {
@@ -425,10 +425,9 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 		}
 	}
 
-	const (
-		ttTimeColW   float32 = 68
-		ttDayColMinW float32 = 84
-	)
+	scale := max(float32(1), th.EffectiveTextScale())
+	ttTimeColW := 68 * scale
+	ttDayColMinW := 84 * scale
 
 	colTracks := make([]ui.Track, 0, 1+visibleDays)
 	colTracks = append(colTracks, ui.Fixed(ttTimeColW))
@@ -475,7 +474,7 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 							ui.Column(c.Key(fmt.Sprintf("tt-hdr-%d", day))).
 								ColumnStart(day+1).
 								Background(colBg).
-								Radius(theme.RadiusMedium).
+								Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 								Padding(6, 4, 6, 4).
 								AlignItems(ui.Center).
 								Gap(1).
@@ -503,7 +502,7 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 					minRowH = 54
 				}
 				for i := range totalRows {
-					rowTracks[i] = ui.FitContent().Min(minRowH)
+					rowTracks[i] = ui.FitContent().Min(minRowH * scale)
 				}
 
 				ui.Grid(c.Key("tt-grid-body")).
@@ -526,7 +525,7 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 								ColumnStart(1).
 								RowStart(row).
 								Background(cs.SurfaceContainerLow).
-								Radius(theme.RadiusMedium).
+								Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 								Padding(6, 4, 6, 4).
 								Justify(ui.Center).
 								AlignItems(ui.Center).
@@ -568,7 +567,7 @@ func buildTimetableWeekGrid(c *ui.Context, s *app.State, th *md3e.Theme, cells [
 										ColumnStart(day + 1).
 										RowStart(row).
 										Background(cs.SurfaceContainerLow.Alpha(0.45)).
-										Radius(theme.RadiusBentoTag)
+										Radius(theme.ScaledRadius(c, theme.RadiusBentoTag))
 									continue
 								}
 								ui.Column(c.Key(fmt.Sprintf("tt-cell-%d-%d", day, row))).
@@ -661,7 +660,7 @@ func buildCourseGridBlock(c *ui.Context, s *app.State, th *md3e.Theme, cell mode
 		Hairline:       true,
 		HairlineColor:  cc.Border,
 		Padding:        6,
-		Radius:         theme.RadiusBentoTag,
+		Radius:         theme.ScaledRadius(c, theme.RadiusBentoTag),
 		PressedScale:   0.975,
 		Label:          cellCopy.CourseName + " " + cellCopy.Location,
 		OnClick: func() {
@@ -894,7 +893,7 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(cs.SurfaceContainerLowest).
-					Radius(theme.RadiusLargeIncreased).
+					Radius(theme.ScaledRadius(c, theme.RadiusLargeIncreased)).
 					Padding(10, 16, 10, 16).
 					Gap(2).
 					Children(func() {

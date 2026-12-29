@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMode
 import com.glassous.betterhrbust.core.util.FestivalId
 import com.glassous.betterhrbust.core.util.WinterSnowSeason
@@ -18,21 +19,24 @@ internal data class DashboardSceneSpec(
     val isDark: Boolean,
     val snowEnabled: Boolean,
     val motionEnabled: Boolean,
-    val vacation: VacationTheme? = null
+    val vacation: VacationTheme? = null,
+    val landscape: Landscape = Landscape.AUTO
 )
 
 internal fun sceneFor(
     clock: LocalDateTime, festival: FestivalId?, snowMode: DebugWinterSnowMode,
     isDark: Boolean, motionEnabled: Boolean,
     sky: CelestialState = HarbinAstronomyCalculator.at(clock.atZone(HarbinAstronomyCalculator.zone).toInstant()),
-    vacation: VacationTheme? = null
+    vacation: VacationTheme? = null,
+    landscape: Landscape = Landscape.AUTO
 ): DashboardSceneSpec {
     val activeVacation = if (festival != null) null else vacation
     val season = sceneSeason(clock.toLocalDate(), festival, snowMode, activeVacation)
     return DashboardSceneSpec(
         season, sky, festival, clock.toLocalDate().toEpochDay().toInt(), isDark,
         season == Season.WINTER && snowMode != DebugWinterSnowMode.FORCE_OFF, motionEnabled,
-        activeVacation
+        activeVacation,
+        if (festival == null && activeVacation == null) landscape else Landscape.AUTO
     )
 }
 

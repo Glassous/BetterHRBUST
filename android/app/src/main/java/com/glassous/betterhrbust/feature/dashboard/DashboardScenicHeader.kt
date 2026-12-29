@@ -131,7 +131,7 @@ internal fun DashboardScenicHeader(
             onPauseOrDispose { scenicStatusBar.value = false }
         }
     }
-    val time = sceneClock(cover == null && visible && isSelected && spec.motionEnabled)
+    val time = sceneClock(cover == null && spec.landscape.seed == null && visible && isSelected && spec.motionEnabled)
     val baseTarget = (LocalConfiguration.current.screenHeightDp * .6f).dp.coerceAtLeast(320.dp)
     val target = baseTarget + extraHeightDp
     val inset = LocalTopContentInset.current
@@ -204,7 +204,9 @@ internal fun DashboardScenicHeader(
             }
             Column {
                 Box(Modifier.fillMaxWidth().heightIn(min = (target - 116.dp).coerceAtLeast(160.dp))) {
-                    if (cover == null) {
+                    if (cover == null && spec.landscape.seed != null) {
+                        LandscapeArt(spec.landscape, spec.sky.darkness, Modifier.matchParentSize(), spec.sky.day)
+                    } else if (cover == null) {
                         ScenicLandscape(spec, ink, festival, time, progress, height, textBottom, inset + 16.dp, Modifier.matchParentSize())
                     }
                     Row(

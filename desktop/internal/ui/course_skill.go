@@ -365,7 +365,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 								}
 								ui.Column(c).
 									Background(colors.SurfaceContainerLow).
-									Radius(theme.RadiusMedium).
+									Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 									Padding(6, 10, 6, 10).
 									Gap(1).
 									Children(func() {

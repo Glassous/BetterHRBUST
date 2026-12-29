@@ -57,7 +57,7 @@ func BuildWebViewWindowView(s *app.State) func(c *ui.Context) {
 								AlignItems(ui.Center).
 								Background(tabBg).
 								Border(1, borderCol).
-								Radius(theme.RadiusMedium).
+								Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 								Children(func() {
 									// 加载态或站点小图标
 									icon := symbols.Public.Draw

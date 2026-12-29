@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import com.glassous.betterhrbust.core.ui.theme.LocalRadiusScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -54,7 +55,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 /** 时间列宽度：仅展示节次序号与起止时间，保持窄而清爽，把宽度让给课程块。 */
-private val TimeColumnWidth = 38.dp
+private val BaseTimeColumnWidth = 38.dp
 
 /** 网格水平外边距（吸顶表头与下方网格容器共用，保证列线 1:1 严格对齐）。 */
 private val GridHorizontalPadding = 8.dp
@@ -67,8 +68,7 @@ private val StackedBlockGap = 2.dp
 
 /** 课程块圆角半径（与紧凑间距匹配，避免角落大片留白）。 */
 private val BlockCornerRadius = 10.dp
-private val BlockShape = RoundedCornerShape(BlockCornerRadius)
-private val DayHeaderShape = RoundedCornerShape(12.dp)
+
 private val DateDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d")
 private val DateMonthDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
 private val MovedOutDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
@@ -76,7 +76,7 @@ private val MovedOutDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)
 /** 课程块内左右边距。 */
 private val BlockHorizontalPadding = 4.dp
 
-private val HeaderHeight = 50.dp
+private val BaseHeaderHeight = 50.dp
 
 /** 大节模式：有课行 / 空行高度（空行适度加高以方便双击快捷加课）。 */
 private val CombineRowHeight = 98.dp
@@ -140,7 +140,7 @@ internal data class PlacedCourseBlock(
     val stacked: Boolean
 )
 
-internal fun computeGridRows(mode: SectionMode, occupiedPeriods: Set<Int>): GridRows {
+internal fun computeGridRows(mode: SectionMode, occupiedPeriods: Set<Int>, scale: Float = 1f): GridRows {
     val slots = slotsOf(mode)
     val occupiedRows = slots.map { slot -> slot.period in occupiedPeriods }
     val heights = occupiedRows.map { occupied ->
@@ -148,7 +148,7 @@ internal fun computeGridRows(mode: SectionMode, occupiedPeriods: Set<Int>): Grid
             mode == SectionMode.COMBINE -> if (occupied) CombineRowHeight else CombineEmptyRowHeight
             occupied -> BaseRowHeight
             else -> BaseEmptyRowHeight
-        }
+        } * scale
     }
     val tops = ArrayList<Dp>(heights.size)
     var cursor = 0.dp
@@ -175,7 +175,8 @@ private fun rememberGridRows(mode: SectionMode, cells: List<TimetableCell>): Gri
             }
         }
     }
-    return remember(mode, occupiedPeriods) { computeGridRows(mode, occupiedPeriods) }
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    return remember(mode, occupiedPeriods, scale) { computeGridRows(mode, occupiedPeriods, scale) }
 }
 
 /** 课程块在日列中的纵向位置与高度（对称留白，尽可能占满对应行区间）。 */
@@ -339,6 +340,10 @@ internal fun TimetableGrid(
         shouldHighlightTodayInWeek(highlightToday, weekStart, today)
     }
     val density = LocalDensity.current
+    val corner = BlockCornerRadius * LocalRadiusScale.current
+    val textScale = density.fontScale.coerceAtLeast(1f)
+    val timeColumnWidth = BaseTimeColumnWidth * textScale
+    val headerHeight = BaseHeaderHeight * textScale
     val haptic = LocalHapticFeedback.current
 
     val currentSlotHighlight = remember(effectiveHighlightToday, nowMinutes, sectionMode) {
@@ -382,7 +387,7 @@ internal fun TimetableGrid(
     val errorColor = MaterialTheme.colorScheme.error
 
     val innerWidth = (availableWidth - GridHorizontalPadding * 2).coerceAtLeast(120.dp)
-    val dayColumnWidth = (innerWidth - TimeColumnWidth) / days.size.coerceAtLeast(1)
+    val dayColumnWidth = (innerWidth - timeColumnWidth) / days.size.coerceAtLeast(1)
     val dayWidthPx = with(density) { dayColumnWidth.toPx() }
     val rowBoundsPx = remember(rows, density) {
         with(density) {
@@ -489,7 +494,7 @@ internal fun TimetableGrid(
             val topPx = with(density) { block.top.toPx() }
             val heightPx = with(density) { block.height.toPx() }
             if (posInGrid.x in leftPx..(leftPx + widthPx) && posInGrid.y in topPx..(topPx + heightPx)) {
-                val widthDp = (latestDayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(24.dp)
+                val widthDp = (latestDayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(1.dp)
                 return HitCourseBlock(
                     cell = block.cell,
                     topLeft = Offset(leftPx, topPx),
@@ -516,7 +521,7 @@ internal fun TimetableGrid(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = HeaderHeight + 10.dp, bottom = LocalBottomContentInset.current + 18.dp)
+                    .padding(top = headerHeight + 10.dp, bottom = LocalBottomContentInset.current + 18.dp)
             ) {
                 // 无边框 M3E 色调容器
                 Box(
@@ -531,7 +536,7 @@ internal fun TimetableGrid(
                         // 时间列：节次序号 + 起止时间，高亮当前/下一节次
                         Column(
                             modifier = Modifier
-                                .width(TimeColumnWidth)
+                                .width(timeColumnWidth)
                                 .drawBehind {
                                     drawLine(
                                         color = dividerColor,
@@ -739,7 +744,7 @@ internal fun TimetableGrid(
                                     }
                                     // 空白槽位高亮：仅在调课/拖拽/双击加课激活时直接 Canvas 绘制，常规滑动零节点开销
                                     val halfGapPx = (BlockGap / 2).toPx()
-                                    val cornerPx = BlockCornerRadius.toPx()
+                                    val cornerPx = corner.toPx()
                                     val cornerRadius = CornerRadius(cornerPx, cornerPx)
                                     val isTapTargetActive = rescheduleMode && rescheduleSource != null
                                     if (isTapTargetActive) {
@@ -850,8 +855,9 @@ internal fun TimetableGrid(
                                                 !cell.isMovedOut &&
                                                 currentOngoingCombineSection == cell.sectionIndex
                                             val blockLeft = dayColumnWidth * block.leftFraction + BlockGap / 2
-                                            val blockWidth = (dayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(18.dp)
+                                            val blockWidth = (dayColumnWidth * block.widthFraction - BlockGap).coerceAtLeast(1.dp)
 
+                                            val compactHeight = block.height / textScale
                                             CourseBlock(
                                                 cell = cell,
                                                 active = activeThisWeek,
@@ -859,11 +865,13 @@ internal fun TimetableGrid(
                                                 dense = dense,
                                                 isOngoing = isOngoing,
                                                 nameMaxLines = when {
+                                                    compactHeight < 60.dp -> 1
                                                     block.stacked -> 2
                                                     dense -> 3
                                                     else -> 2
                                                 },
-                                                showTeacher = !block.stacked && block.height >= 64.dp,
+                                                showTeacher = !block.stacked && compactHeight >= 82.dp,
+                                                short = compactHeight < 68.dp,
                                                 rescheduleMode = rescheduleMode,
                                                 selectedForReschedule = isSourceSelected,
                                                 isBeingDragged = isBeingDragged,
@@ -968,7 +976,7 @@ internal fun TimetableGrid(
                                     floatingCell.id
                                 )
                                 val colors = CourseColorPalette.cardColors(key = key, dark = isDark, muted = false)
-                                val shape = RoundedCornerShape(BlockCornerRadius)
+                                val shape = RoundedCornerShape(corner)
                                 Column(
                                     modifier = Modifier
                                         .zIndex(20f)
@@ -1022,13 +1030,13 @@ internal fun TimetableGrid(
                         .fillMaxWidth()
                         .background(pageBackground)
                         .padding(horizontal = GridHorizontalPadding)
-                        .heightIn(min = HeaderHeight),
+                        .heightIn(min = headerHeight),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(TimeColumnWidth)
-                            .heightIn(min = HeaderHeight),
+                            .width(timeColumnWidth)
+                            .heightIn(min = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         if (weekStart != null) {
@@ -1047,15 +1055,15 @@ internal fun TimetableGrid(
                         val cellDate = weekStart?.plusDays((day - 1).toLong())
                         val dateText = when {
                             cellDate == null -> "—"
-                            cellDate.dayOfMonth == 1 -> cellDate.format(DateMonthDayFormatter)
+                            cellDate.dayOfMonth == 1 && dayColumnWidth >= 34.dp * textScale -> cellDate.format(DateMonthDayFormatter)
                             else -> cellDate.format(DateDayFormatter)
                         }
                         Box(
                             modifier = Modifier
                                 .width(dayColumnWidth)
-                                .heightIn(min = HeaderHeight)
+                                .heightIn(min = headerHeight)
                                 .padding(horizontal = 2.dp, vertical = 4.dp)
-                                .clip(DayHeaderShape)
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(
                                     if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                                 ),
@@ -1066,7 +1074,7 @@ internal fun TimetableGrid(
                                 verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Text(
-                                    text = DayNames[day - 1],
+                                    text = if (dayColumnWidth < 30.dp * textScale) DayNames[day - 1].takeLast(1) else DayNames[day - 1],
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isToday) {
@@ -1117,22 +1125,25 @@ private fun CourseBlock(
     isOngoing: Boolean,
     nameMaxLines: Int,
     showTeacher: Boolean,
+    short: Boolean,
     rescheduleMode: Boolean,
     selectedForReschedule: Boolean,
     isBeingDragged: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val corner = BlockCornerRadius * LocalRadiusScale.current
+    val blockShape = RoundedCornerShape(corner)
     if (cell.isMovedOut) {
         val outlineColor = MaterialTheme.colorScheme.outlineVariant
         Column(
             modifier = modifier
-                .clip(BlockShape)
+                .clip(blockShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f))
                 .drawBehind {
                     drawRoundRect(
                         color = outlineColor,
-                        cornerRadius = CornerRadius(BlockCornerRadius.toPx(), BlockCornerRadius.toPx()),
+                        cornerRadius = CornerRadius(corner.toPx(), corner.toPx()),
                         style = Stroke(
                             width = 1.dp.toPx(),
                             pathEffect = MovedOutDashEffect
@@ -1197,12 +1208,12 @@ private fun CourseBlock(
     Box(
         modifier = modifier
             .then(if (blockAlpha < 1f) Modifier.graphicsLayer { alpha = blockAlpha } else Modifier)
-            .clip(BlockShape)
+            .clip(blockShape)
             .background(colors.container)
             .then(
                 when {
-                    selectedForReschedule -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, BlockShape)
-                    isOngoing -> Modifier.border(1.5.dp, colors.accent, BlockShape)
+                    selectedForReschedule -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, blockShape)
+                    isOngoing -> Modifier.border(1.5.dp, colors.accent, blockShape)
                     else -> Modifier
                 }
             )
@@ -1229,7 +1240,7 @@ private fun CourseBlock(
                 ),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
-            if (hasBadge) {
+            if (hasBadge && !short) {
                 val badgeLabel = when {
                     cell.isExam -> "考试"
                     cell.customCategory == "lab" -> "实验"
@@ -1244,6 +1255,7 @@ private fun CourseBlock(
                     ) {
                         Text(
                             text = badgeLabel,
+                            maxLines = 1,
                             fontSize = if (dense) 8.sp else 10.sp,
                             lineHeight = if (dense) 10.sp else 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -1271,7 +1283,7 @@ private fun CourseBlock(
                 fontSize = if (dense) 9.sp else 11.sp,
                 lineHeight = if (dense) 11.sp else 14.sp,
                 color = colors.content.copy(alpha = 0.82f),
-                maxLines = if (dense) 2 else 1,
+                maxLines = if (dense && !short) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (showTeacher && cell.teacher.isNotEmpty()) {
@@ -1284,7 +1296,7 @@ private fun CourseBlock(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (!active) {
+            if (!active && !short) {
                 Text(
                     text = "非本周",
                     fontSize = 8.5.sp,

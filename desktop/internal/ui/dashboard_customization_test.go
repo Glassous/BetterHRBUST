@@ -308,8 +308,8 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// 新编辑覆盖层控件：取消/重选图片/确定/莫奈取色/恢复默认/把手存在，旧滑块卡片文案不存在。
-	for _, label := range []string{"取消", "重选图片", "确定", "莫奈取色", "恢复默认", "拖动调整顶部图片高度"} {
+	// 新编辑覆盖层控件：取消/重选图片/确定/莫奈取色/移除封面/把手存在，旧滑块卡片文案不存在。
+	for _, label := range []string{"取消", "重选图片", "确定", "莫奈取色", "移除封面", "拖动调整顶部图片高度"} {
 		if !tt.HasText(label) {
 			t.Fatalf("cover editor control %q missing: %v", label, tt.Texts())
 		}
@@ -335,7 +335,7 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 		t.Fatalf("cancel/reselect/confirm should be on first row: %+v %+v %+v", cancelR, reselectR, confirmR)
 	}
 	monetR, okMonet := tt.Find("莫奈取色")
-	restoreR, okRestore := tt.Find("恢复默认")
+	restoreR, okRestore := tt.Find("移除封面")
 	if !okMonet || !okRestore {
 		t.Fatalf("expected monet label and restore default button")
 	}
@@ -574,7 +574,7 @@ func TestDashboardCoverPickAdjustAutoSaveAndRestoreDefault(t *testing.T) {
 		t.Fatalf("reopen adjust cover for restore default: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("恢复默认"); err != nil {
+	if err := tt.Click("移除封面"); err != nil {
 		t.Fatalf("click restore default cover: %v", err)
 	}
 	tt.Frame()
@@ -1048,7 +1048,7 @@ func TestDashboardCoverRoundedCornersMenuCourseOverlayTransparentAndMedia(t *tes
 func dashboardTransparentGIF(t *testing.T) []byte {
 	t.Helper()
 	pal := color.Palette{
-		color.RGBA{R: 0, G: 0, B: 0, A: 0},       // 0: 透明
+		color.RGBA{R: 0, G: 0, B: 0, A: 0},        // 0: 透明
 		color.RGBA{R: 60, G: 130, B: 240, A: 255}, // 1: 蓝色局部装饰
 	}
 	frame1 := image.NewPaletted(image.Rect(0, 0, 32, 24), pal)

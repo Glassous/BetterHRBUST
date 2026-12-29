@@ -52,27 +52,36 @@ type ChatSessionRecord struct {
 
 // AIState 持有 SideSheet AI 对话抽屉的完整状态。
 type AIState struct {
-	Sessions          []*ChatSessionRecord
-	ActiveSessionID   string
-	SessionPickerOpen bool
-	Input             string
-	Streaming         bool
-	StreamReasoning   string
-	StreamContent     string
-	StreamShowReason  bool
-	StreamTools       []ToolCallStatus
-	Scroll            ui.ScrollState
-	VoiceListening    bool
-	VoiceTranscribing bool
-	VoicePendingSend  bool
-	VoiceElapsedSec   int
-	VoiceAmplitude    float32
-	VoiceError        string
-	voiceRec          *voiceRecorder
-	voiceCancel       context.CancelFunc
-	cancelStream      context.CancelFunc
-	nextMsgSeq        int
-	streamID          int
+	Sessions               []*ChatSessionRecord
+	ActiveSessionID        string
+	SessionPickerOpen      bool
+	PanelOpen              bool
+	PanelTab               int // 0=历史记录, 1=设置
+	PanelScroll            ui.ScrollState
+	AvatarEditorOpen       bool
+	AvatarMattingBusy      bool
+	NameEditorOpen         bool
+	NameDraft              string
+	PendingDeleteSessionID string
+	ShowAdvancedSettings   bool
+	Input                  string
+	Streaming              bool
+	StreamReasoning        string
+	StreamContent          string
+	StreamShowReason       bool
+	StreamTools            []ToolCallStatus
+	Scroll                 ui.ScrollState
+	VoiceListening         bool
+	VoiceTranscribing      bool
+	VoicePendingSend       bool
+	VoiceElapsedSec        int
+	VoiceAmplitude         float32
+	VoiceError             string
+	voiceRec               *voiceRecorder
+	voiceCancel            context.CancelFunc
+	cancelStream           context.CancelFunc
+	nextMsgSeq             int
+	streamID               int
 }
 
 func chatToolDefinitions(toolset *query.Toolset, sendProfile ...bool) []llm.Tool {
@@ -211,9 +220,44 @@ func (s *State) SelectAISession(id string) {
 		if rec.ID == id {
 			s.AI.ActiveSessionID = id
 			s.AI.SessionPickerOpen = false
+			s.AI.PanelOpen = false
+			s.AI.Scroll.Y = 0
 			return
 		}
 	}
+}
+
+// DeleteAISession 删除指定历史对话会话；若删掉当前会话则自动新建空白对话。
+func (s *State) DeleteAISession(id string) {
+	idx := -1
+	for i, rec := range s.AI.Sessions {
+		if rec.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	if s.AI.ActiveSessionID == id {
+		s.CancelAIStream()
+	}
+	s.AI.Sessions = append(s.AI.Sessions[:idx], s.AI.Sessions[idx+1:]...)
+	if s.AI.ActiveSessionID == id {
+		s.startFreshAISession()
+	}
+	s.persistAISessions()
+}
+
+// OpenAIPanel 打开顶部头像呼出的历史记录与设置面板。
+func (s *State) OpenAIPanel(settingsOnly bool) {
+	if settingsOnly || !s.CanUseAI() {
+		s.AI.PanelTab = 1
+	} else {
+		s.AI.PanelTab = 0
+	}
+	s.AI.PanelScroll.Y = 0
+	s.AI.PanelOpen = true
 }
 
 // ClearCurrentAISession 清空当前对话记录。

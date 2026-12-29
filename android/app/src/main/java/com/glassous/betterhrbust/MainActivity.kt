@@ -159,6 +159,11 @@ import com.glassous.betterhrbust.feature.resources.ResourcesScreen
 import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
+import com.glassous.betterhrbust.feature.settings.AppearanceScreen
+import com.glassous.betterhrbust.feature.settings.LocalAssistantAvatar
+import com.glassous.betterhrbust.feature.settings.rememberAssistantAvatar
+import com.glassous.betterhrbust.feature.settings.assistantDockImage
+import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.feature.settings.OpenSourceLicensesScreen
 import com.glassous.betterhrbust.feature.settings.WidgetStyleSettingsScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
@@ -250,7 +255,12 @@ class MainActivity : ComponentActivity() {
             val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
             BetterHRBUSTTheme(
                 darkTheme = useDarkTheme,
-                coverSeed = prefs?.takeIf { it.monetEnabled && it.coverFile != null }?.coverSeed
+                coverSeed = prefs?.let { settings ->
+                    if (settings.landscape == Landscape.CUSTOM) settings.coverSeed.takeIf { settings.monetEnabled }
+                    else settings.landscape.seed.takeIf { settings.landscapeMonet }
+                },
+                fontScale = prefs?.fontScale ?: 1f,
+                radiusScale = prefs?.radiusScale ?: 1f
             ) {
                 val rootBackdrop = rememberLayerBackdrop()
                 val sheetHostState = rememberFloatingBottomSheetHostState()
@@ -258,6 +268,7 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                    LocalAssistantAvatar provides rememberAssistantAvatar(prefs),
                     LocalScenicStatusBar provides scenicStatusBar,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalFloatingBottomSheetHost provides sheetHostState,
@@ -862,6 +873,7 @@ private enum class SecondaryPageId {
     NEKOHUB,
     FEEDBACK,
     OPEN_SOURCE_LICENSES,
+    APPEARANCE,
     WIDGET_STYLE,
     CAMPUS_SERVICES,
     WEB_CONTAINER
@@ -947,6 +959,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is NekoHubRoute, NekoHubRoute -> SecondaryPageId.NEKOHUB
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     is OpenSourceLicensesRoute, OpenSourceLicensesRoute -> SecondaryPageId.OPEN_SOURCE_LICENSES
+    is AppearanceRoute, AppearanceRoute -> SecondaryPageId.APPEARANCE
     is WidgetStyleRoute, WidgetStyleRoute -> SecondaryPageId.WIDGET_STYLE
     is CampusServicesRoute, CampusServicesRoute -> SecondaryPageId.CAMPUS_SERVICES
     is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
@@ -1477,6 +1490,7 @@ private fun MainPagerWithSecondaryHost(
                         SecondaryPageId.OPEN_SOURCE_LICENSES -> OpenSourceLicensesScreen(
                             onBack = { closeSecondary() }
                         )
+                        SecondaryPageId.APPEARANCE -> AppearanceScreen(onBack = { closeSecondary() })
                         SecondaryPageId.WIDGET_STYLE -> WidgetStyleSettingsScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1937,6 +1951,7 @@ internal fun MainPagerScreen(
     val onMineNativeEntries = remember { { latestOnOpenSecondary(NativeEntriesRoute, AppSharedOrigin.MINE_NATIVE_ENTRIES) } }
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, AppSharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, AppSharedOrigin.MINE_OPEN_SOURCE) } }
+    val onMineAppearance = remember { { latestOnOpenSecondary(AppearanceRoute, AppSharedOrigin.MINE_APPEARANCE) } }
     val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, AppSharedOrigin.MINE_WIDGET_STYLE) } }
     val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
         { index: Int ->
@@ -1953,9 +1968,10 @@ internal fun MainPagerScreen(
             aiEntryCenterInRoot = centerInRoot
         }
     }
-    val dockLeadingAction = remember(aiEntryPulseToken) {
+    val assistantAvatar = LocalAssistantAvatar.current
+    val dockLeadingAction = remember(aiEntryPulseToken, assistantAvatar) {
         NavigationDockLeadingAction(
-            imageRes = R.drawable.ic_ai_copilot,
+            imageRes = if (assistantAvatar == null) R.drawable.ic_ai_copilot else R.drawable.ic_empty_assistant,
             contentDescription = "打开 AI 教务助手",
             onClick = { latestOnOpenNoticeImport(AppSharedOrigin.DOCK_NOTICE_IMPORT) },
             sharedOrigin = AppSharedOrigin.DOCK_NOTICE_IMPORT,
@@ -2039,6 +2055,7 @@ internal fun MainPagerScreen(
                         onNativeEntries = onMineNativeEntries,
                         onFeedback = onMineFeedback,
                         onOpenSource = onMineOpenSource,
+                        onAppearance = onMineAppearance,
                         onWidgetStyle = onMineWidgetStyle,
                         onLogout = onLogout,
                         onReLogin = onReLogin
@@ -2065,6 +2082,7 @@ internal fun MainPagerScreen(
                 )
             ) {
                 NavigationDock(
+                    modifier = Modifier.assistantDockImage(assistantAvatar, aiEntryCenterInRoot),
                     destinations = dockDestinations,
                     selectedIndex = currentTab,
                     onSelected = onDockSelected,

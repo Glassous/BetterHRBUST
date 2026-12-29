@@ -37,7 +37,7 @@ func buildOAuthUnauthDialog(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(cs.SurfaceContainerLow).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(12).
 					Gap(4).
 					Children(func() {
@@ -97,7 +97,7 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(cs.SurfaceContainerLow).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(14).
 					Gap(6).
 					Children(func() {
@@ -108,7 +108,7 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(cs.PrimaryContainer.Alpha(0.35)).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(14).
 					Gap(6).
 					Children(func() {

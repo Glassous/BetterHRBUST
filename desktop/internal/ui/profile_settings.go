@@ -165,7 +165,7 @@ func buildProfileView(c *ui.Context, s *app.State) {
 						ui.Row(c.Key(fmt.Sprintf("prof-chg-%d", i))).
 							FillWidth().
 							Background(cs.SurfaceContainerLow).
-							Radius(theme.RadiusLarge).
+							Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 							Padding(10, 12, 10, 12).
 							Gap(10).
 							Children(func() {
@@ -240,22 +240,10 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					}
 				})
 
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Gap(2).Children(func() {
-						md3e.TextWith(c, "减少动态效果（ReduceMotion）", md3e.TextOptions{Role: tokens.BodyMedium})
-						md3e.TextWith(c, "开启后弹簧动效与波浪进度条立即收敛，降低 GPU 帧率开销", md3e.TextOptions{
-							Role:  tokens.BodySmall,
-							Color: cs.OnSurfaceVariant,
-						})
-					})
-					prevMotion := s.ReduceMotion
-					theme.LiquidGlassSwitch(c.Key("settings-reduce-motion"), &s.ReduceMotion, md3e.SwitchOptions{
-						Label: "减少动态效果",
-					})
-					if s.ReduceMotion != prevMotion {
-						_ = s.SaveSettingsQuiet()
-					}
-				})
+				if md3e.Button(c.Key("settings-appearance"), "界面设置", md3e.ButtonOptions{Variant: md3e.ButtonTonal, LeadingIcon: symbols.Palette.Draw}).Clicked() {
+					s.Navigate("appearance")
+				}
+
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 
@@ -502,7 +490,7 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 
 				// 数据出网与隐私同意开关
 				pal := theme.WarningBannerColors(th.Dark)
-				ui.Row(c).FillWidth().Background(pal.Container).Border(1, pal.Border).Radius(theme.RadiusLarge).Padding(12, 14, 12, 14).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().Background(pal.Container).Border(1, pal.Border).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(12, 14, 12, 14).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						md3e.TextWith(c, "数据出网与隐私同意", md3e.TextOptions{
 							Role:       tokens.LabelLarge,

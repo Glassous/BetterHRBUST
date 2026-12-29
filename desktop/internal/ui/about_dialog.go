@@ -128,7 +128,7 @@ func buildAboutLicenseTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		ui.Column(c).
 			FillWidth().
 			Background(cs.SurfaceContainerHigh).
-			Radius(theme.RadiusLarge).
+			Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Padding(14).
 			Gap(6).
 			Children(func() {
@@ -162,7 +162,7 @@ func buildAboutLicenseTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			FillWidth().
 			Background(cs.SurfaceContainerLow).
 			Border(1, cs.OutlineVariant).
-			Radius(theme.RadiusLarge).
+			Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Padding(16).
 			Gap(8).
 			Children(func() {
@@ -269,7 +269,7 @@ func buildAboutContributorsTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 					Gap(10).
 					Padding(10, 12, 10, 12).
 					Background(cs.SurfaceContainerLow).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Children(func() {
 						ui.Box(c).Size(38, 38).Radius(19).Background(cs.SurfaceContainerHigh).Shrink(0)
 						ui.Column(c).Grow(1).Gap(6).Children(func() {
@@ -287,7 +287,7 @@ func buildAboutContributorsTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 					FillWidth().
 					Background(cs.ErrorContainer.Alpha(0.55)).
 					Border(1, cs.Error.Alpha(0.35)).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(16).
 					Gap(10).
 					Children(func() {
@@ -340,7 +340,7 @@ func buildAboutContributorsTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 					MinWidth(0).
 					Background(cs.SurfaceContainerLow).
 					Border(1, cs.OutlineVariant.Alpha(0.65)).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(10, 12, 10, 12).
 					Gap(6).
 					Children(func() {
@@ -385,7 +385,7 @@ func buildAboutNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme, de
 				FillWidth().
 				Background(cs.SurfaceContainerLow).
 				Border(1, cs.OutlineVariant.Alpha(0.7)).
-				Radius(theme.RadiusLarge).
+				Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 				Padding(12, 14, 12, 14).
 				Gap(4).
 				Children(func() {

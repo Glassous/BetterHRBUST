@@ -70,7 +70,7 @@ func buildMajorsTable(c *ui.Context) {
 		ui.Column(c).
 			FillWidth().
 			Background(cs.SurfaceContainerLow).
-			Radius(theme.RadiusLarge).
+			Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 			Padding(10, 12, 10, 12).
 			Gap(6).
 			Children(func() {

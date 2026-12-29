@@ -633,7 +633,7 @@ internal fun BoxScope.CoverEditorOverlay(
                             action = onRestoreDefault
                         ) {
                             Text(
-                                "恢复默认",
+                                "移除封面",
                                 color = colors.onSurface,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,

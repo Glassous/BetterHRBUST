@@ -969,7 +969,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 										FillWidth().
 										MinWidth(0).
 										Background(rowBg).
-										Radius(theme.RadiusLarge).
+										Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 										Padding(10, 14, 10, 14).
 										Gap(10).
 										AlignItems(ui.Center).
@@ -1022,7 +1022,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 										FillWidth().
 										MinWidth(0).
 										Background(colors.SurfaceContainerLow).
-										Radius(theme.RadiusLarge).
+										Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 										Padding(10, 14, 10, 14).
 										Gap(10).
 										AlignItems(ui.Center).
@@ -1116,7 +1116,7 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 				ui.Column(c).
 					FillWidth().
 					Background(colors.SurfaceContainerLow).
-					Radius(theme.RadiusLarge).
+					Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 					Padding(14).
 					Gap(10).
 					Children(func() {
@@ -1189,7 +1189,7 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 						ui.Column(c.Key(fmt.Sprintf("eval-q-row-%d", i))).
 							FillWidth().
 							Background(colors.SurfaceContainerLow).
-							Radius(theme.RadiusLarge).
+							Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 							Padding(12, 14, 12, 14).
 							Gap(8).
 							Children(func() {
@@ -1253,7 +1253,7 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if len(form.Groups) > 0 {
-					ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(12).Gap(6).Children(func() {
+					ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(12).Gap(6).Children(func() {
 						for i, group := range form.Groups {
 							chosenLabel := "未选择"
 							if i < len(e.Settings.Ratings) {
@@ -1279,7 +1279,7 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 						text = strings.TrimSpace(e.Settings.Comments[i])
 					}
 					if text != "" {
-						ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.RadiusLarge).Padding(10, 12, 10, 12).Gap(3).Children(func() {
+						ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(10, 12, 10, 12).Gap(3).Children(func() {
 							md3e.LabelText(c, nonEmptyText(comment.Question, "文字评价"), md3e.TextOptions{Color: colors.OnSurfaceVariant})
 							md3e.BodyText(c, text, md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurface})
 						})
