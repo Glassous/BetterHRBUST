@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/core/store"
 )
 
 const loginFormPath = "j_acegi_security_check"
@@ -163,7 +166,17 @@ func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult,
 	}
 	profile.InternalID = contextInfo.StudentID
 
-	previous := s.session.StudentNumber()
+	previous := strings.TrimSpace(s.session.StudentNumber())
+	// Logout removes the session owner but deliberately keeps offline data.
+	// The last committed profile is the owner of that data, not the remembered
+	// login form value (which need not describe the cache).
+	snapshot := store.ReadSnapshot(s.dir)
+	if snapshot.LoadError != "" {
+		return LoginResult{}, errors.New(snapshot.LoadError)
+	}
+	cachedOwner := strings.TrimSpace(snapshot.Profile().StudentNumber)
+	differentOwner := (previous != "" && previous != username) || (cachedOwner != "" && cachedOwner != username)
+	unknownOwner := previous == "" && cachedOwner == ""
 	s.session.SetStudentNumber(username)
 	if err := s.session.Save(); err != nil {
 		return LoginResult{}, err
@@ -186,8 +199,18 @@ func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult,
 	}
 
 	// 换账号时必须清掉旧账号的数据缓存，否则两个账号的成绩会混在一起
-	if previous != "" && previous != username {
-		patch.Delete = append(patch.Delete, DataKeys...)
+	if differentOwner || unknownOwner {
+		// Clear unowned legacy data conservatively, and desktop-only remote
+		// caches as well. Keep values freshly acquired for this account; the
+		// shared writer applies Set before Delete.
+		for _, key := range append(append([]string(nil), DataKeys...), model.DesktopCacheKeys()...) {
+			if _, fresh := patch.Set[key]; fresh {
+				continue
+			}
+			if differentOwner || snapshot.HasKey(key) {
+				patch.Delete = append(patch.Delete, key)
+			}
+		}
 	}
 	// 登录成功即清除「会话已失效」标记
 	patch.Delete = append(patch.Delete, KeySessionExpired)
