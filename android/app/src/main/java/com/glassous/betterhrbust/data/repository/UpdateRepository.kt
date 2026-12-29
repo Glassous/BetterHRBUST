@@ -128,11 +128,16 @@ class UpdateRepository(
 
     /**
      * 执行一次更新检测
-     * @param silent 静默检测（启动时）：无更新/失败均不改变界面状态；手动检测时取消忽略记录
+     * @param silent 静默检测（启动时）：无更新清除旧提示，失败保留此前状态；手动检测时取消忽略记录
      */
     suspend fun check(silent: Boolean = false) {
         if (!checkMutex.tryLock()) return
+        val previousState = _state.value
         try {
+            if (silent) {
+                val lastCheck = prefs.preferencesFlow.firstOrNull()?.lastUpdateCheckAt ?: 0L
+                if (isSameDay(lastCheck, System.currentTimeMillis())) return
+            }
             if (!silent) {
                 prefs.setIgnoredUpdateVersion("")
             }
@@ -150,22 +155,21 @@ class UpdateRepository(
                         publishedDate = release.publishedDate
                     )
                     val ignored = prefs.preferencesFlow.firstOrNull()?.ignoredUpdateVersion.orEmpty()
-                    if (!silent || release.version != ignored) {
-                        _showGlobalPrompt.value = true
-                    }
+                    _showGlobalPrompt.value = !silent || release.version != ignored
                 }
-                // 静默检测无更新：保持初始态，避免用户尚未主动查询就看到结果
-                silent -> if (_state.value !is UpdateState.Available) {
-                    _state.value = UpdateState.Idle
+                else -> {
+                    _showGlobalPrompt.value = false
+                    // 静默检测无更新：保持初始态，避免用户尚未主动查询就看到结果
+                    _state.value = if (silent) UpdateState.Idle else UpdateState.UpToDate(currentVersion)
                 }
-                else -> _state.value = UpdateState.UpToDate(currentVersion)
             }
         } catch (e: CancellationException) {
+            _state.value = previousState
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "更新检测失败", e)
             if (silent) {
-                if (_state.value !is UpdateState.Available) _state.value = UpdateState.Idle
+                _state.value = previousState
             } else {
                 _state.value = UpdateState.Error(describeError(e))
             }
@@ -259,7 +263,7 @@ class UpdateRepository(
     }
 
     private fun isSameDay(a: Long, b: Long): Boolean {
-        if (a <= 0L) return false
+        if (a <= 0L || a > b) return false
         val zone = ZoneId.systemDefault()
         val dayA = Instant.ofEpochMilli(a).atZone(zone).toLocalDate()
         val dayB = Instant.ofEpochMilli(b).atZone(zone).toLocalDate()
