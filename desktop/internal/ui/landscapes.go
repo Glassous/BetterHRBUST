@@ -140,10 +140,11 @@ func landscapeDialog(c *ui.Context, s *app.State) {
 						tile.Children(func() {
 							ui.Column(c).FillWidth().Children(func() {
 								if item.ID != "custom" {
+									geometry := localScenicGeometry(tile)
 									ui.Box(c).FillWidth().Height(68).Draw(func(p *ui.Painter, r ui.Rect) {
 										if item.ID == "auto" {
 											spec := s.DashboardSceneSpec()
-											drawScenicLandscape(p, r, spec, theme.ComputeSceneColors(spec), spec.FestivalID != "", 0)
+											geometry.draw(p, r, spec, theme.ComputeSceneColors(spec), spec.FestivalID != "", 0)
 										} else {
 											drawLandscape(p, r, item.ID, .12, 1)
 										}

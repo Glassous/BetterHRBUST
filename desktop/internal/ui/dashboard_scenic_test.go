@@ -12,6 +12,28 @@ import (
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
+func TestScenicGeometryFollowsResize(t *testing.T) {
+	var cache scenicGeometry
+	spec := theme.DashboardSceneSpec{}
+	now := time.Unix(1000, 0)
+	start := cache.get(spec, 900, 320, now)
+	for _, w := range []float32{940, 980, 980, 1030} {
+		now = now.Add(30 * time.Millisecond)
+		if cache.get(spec, w, 320, now) != start {
+			t.Fatal("repeated paints during a resize must reuse the original paths")
+		}
+	}
+	now = now.Add(time.Second)
+	end := cache.get(spec, 1030, 320, now)
+	if end == start || end.key.width != 1030 || cache.get(spec, 1030, 320, now) != end {
+		t.Fatal("expected one rebuild at the final width")
+	}
+	spec.DailySeed++
+	if cache.get(spec, 900, 320, now) == end {
+		t.Fatal("a different scene must not reuse the previous day's paths")
+	}
+}
+
 func TestDashboardScenicIslandDayNightFestivalAndReduceMotion(t *testing.T) {
 	s := newFixtureState(t, true)
 

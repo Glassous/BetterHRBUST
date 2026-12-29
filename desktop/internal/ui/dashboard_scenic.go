@@ -5,7 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/query"
@@ -172,6 +172,7 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 				})
 		}
 		// 上半部分：动态风景画背景（在容器 Draw 中先于子层绘制）+ 问候/标题/日期/同步状态前景
+		geometry := localScenicGeometry(island)
 		ui.Box(c.Key("dash-scenic-hero")).
 			ZIndex(1).
 			FillWidth().
@@ -184,13 +185,13 @@ func buildDashboardScenicIsland(c *ui.Context, s *app.State, th *md3e.Theme, sum
 				preset := d.Layout.Appearance.Seed() != "" && !hasFestival && spec.VacationTheme == ""
 				animate := !preset && spec.MotionEnabled && !p.Preferences().ReduceMotion && p.Visible().H > 0
 				if animate {
-					p.AnimationFrameRate(30)
+					p.AnimationFrame()
 					t = float32(math.Mod(float64(p.Now().UnixNano())/1e9, 3600.0))
 				}
 				if a := d.Layout.Appearance; preset {
 					drawLandscape(p, r, a.Landscape, spec.Sky.Darkness(), spec.Sky.Day())
 				} else {
-					drawScenicLandscape(p, r, spec, ink, hasFestival, t)
+					geometry.draw(p, r, spec, ink, hasFestival, t)
 				}
 			}).
 			Children(func() {
@@ -746,11 +747,51 @@ type scenicRidgeLayer struct {
 	trees ui.Path
 }
 
+// 每个场景只保留一组纹理。树冠的摆动在纹理外做平移，避免反复细分大量圆弧。
+type scenicLight struct {
+	colors theme.SceneColors
+	color  ui.Color
+	glow   float32
+}
+
+type scenicLayer[K comparable] struct {
+	box    ui.Rect
+	key    K
+	canvas *ui.Canvas
+}
+
+func (l *scenicLayer[K]) paint(p *ui.Painter, box ui.Rect, key K, draw func(*ui.Painter)) {
+	if !p.Accelerated() || box.W <= 0 || box.H <= 0 {
+		draw(p)
+		return
+	}
+	scale := min(p.Scale(), 4096/box.W, 2048/box.H)
+	w, h := max(1, int(box.W*scale+0.5)), max(1, int(box.H*scale+0.5))
+	var cw, ch int
+	if l.canvas != nil {
+		cw, ch = l.canvas.Size()
+	}
+	resize := cw != w || ch != h
+	if resize {
+		l.canvas = ui.NewCanvas(w, h)
+	}
+	if resize || l.key != key {
+		l.key = key
+		l.canvas.Draw(p, func(cp *ui.Painter) {
+			transform := ui.Translation(-box.X, -box.Y).Then(ui.Scaling(float32(w)/box.W, float32(h)/box.H))
+			cp.Transform(transform, 0, 0, func() { draw(cp) })
+		})
+	}
+	p.Image(l.canvas.Bitmap(), box, ui.FillBox)
+}
+
 type scenicGeomCache struct {
 	key       scenicCacheKey
 	dots      []scenicSpeck
 	particles []scenicParticle
 	layers    [4]scenicRidgeLayer
+	mountains scenicLayer[scenicLight]
+	foliage   [3]scenicLayer[ui.Color]
 	shore     ui.Path
 	pine      ui.Path
 	frost     ui.Path
@@ -762,27 +803,50 @@ type scenicGeomCache struct {
 	unit      float32
 }
 
-var (
-	scenicGeomMu    sync.Mutex
-	scenicGeomEntry *scenicGeomCache
-)
+// 概览和主题缩略图各自保留路径，避免同时显示时互相挤掉缓存。
+type scenicGeometry struct {
+	current   *scenicGeomCache
+	lastWidth int
+	settleAt  time.Time
+}
 
-func getScenicGeom(spec theme.DashboardSceneSpec, w, h float32) *scenicGeomCache {
+func localScenicGeometry(e ui.Element) *scenicGeometry {
+	return ui.Local(e, "scenic-geometry", func() scenicGeometry { return scenicGeometry{} })
+}
+
+func (cache *scenicGeometry) get(spec theme.DashboardSceneSpec, w, h float32, now time.Time) *scenicGeomCache {
 	key := scenicCacheKey{
 		seed:   spec.DailySeed,
 		season: spec.Season,
 		snow:   spec.SnowEnabled,
-		width:  int(math.Round(float64(w))),
+		width:  max(1, int(math.Round(float64(w)))),
 		height: int(math.Round(float64(h))),
 	}
-	scenicGeomMu.Lock()
-	defer scenicGeomMu.Unlock()
-	if scenicGeomEntry != nil && scenicGeomEntry.key == key {
-		return scenicGeomEntry
+	// 侧栏推挤时沿用同一组山林路径，宽度稳定后再按最终尺寸生成。
+	// 同一帧可能多次调用 Draw，不能用连续两次宽度相同来判断动画结束。
+	if cache.lastWidth != key.width {
+		cache.lastWidth = key.width
+		cache.settleAt = now.Add(80 * time.Millisecond)
 	}
-	g := buildScenicGeom(key, w, h)
-	scenicGeomEntry = g
-	return g
+	if g := cache.current; g != nil {
+		previous := g.key
+		if now.Before(cache.settleAt) {
+			previous.width = key.width
+		}
+		if previous == key {
+			return g
+		}
+	}
+	cache.current = buildScenicGeom(key, float32(key.width), h)
+	return cache.current
+}
+
+func (g *scenicGeomCache) placement(r ui.Rect) ui.Transform {
+	pos := ui.Translation(r.X, r.Y)
+	if int(math.Round(float64(r.W))) == g.key.width {
+		return pos
+	}
+	return ui.Scaling(r.W/float32(g.key.width), 1).Then(pos)
 }
 
 func newSeededRand(seed int64) *rand.Rand {
@@ -1051,9 +1115,12 @@ func computeCelestialLayout(spec theme.DashboardSceneSpec, safeTop, aspect float
 	return scenicSkyLayout{sun: sun, moon: moon}
 }
 
-func drawScenicLandscape(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec, c theme.SceneColors, hasFestival bool, t float32) {
+func (cache *scenicGeometry) draw(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec, c theme.SceneColors, hasFestival bool, t float32) {
 	w, h := r.W, r.H
-	g := getScenicGeom(spec, w, h)
+	g := cache.get(spec, w, h, p.Now())
+	if g.key.width != cache.lastWidth {
+		p.After(cache.settleAt.Sub(p.Now()))
+	}
 	aspect := w / max(h, 1)
 	layout := computeCelestialLayout(spec, 0.22, aspect)
 	source := layout.dominant()
@@ -1077,32 +1144,35 @@ func drawScenicLandscape(p *ui.Painter, r ui.Rect, spec theme.DashboardSceneSpec
 		drawCelestialBodies(p, r, spec, layout, t)
 
 		// 4. 四层远山、松林、冬季山脊积雪与轮廓高光
-		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
-			for layer := 0; layer < 4; layer++ {
-				l := &g.layers[layer]
-				target := c.Middle
-				if layer >= 2 {
-					target = c.Leaves
+		mountainRect := ui.Rect{W: float32(g.key.width), H: float32(g.key.height)}
+		p.Transform(g.placement(r), 0, 0, func() {
+			g.mountains.paint(p, mountainRect, scenicLight{c, source.color, source.glow}, func(p *ui.Painter) {
+				for layer := 0; layer < 4; layer++ {
+					l := &g.layers[layer]
+					target := c.Middle
+					if layer >= 2 {
+						target = c.Leaves
+					}
+					shade := theme.LerpColor(c.Horizon, target, 0.39+float32(layer)*0.16)
+					grad := ui.LinearGradient{
+						Angle: 180,
+						Stops: []ui.GradientStop{
+							{Color: theme.LerpColor(shade, c.Base, 0.17*float32(layer)), At: 0.52},
+							{Color: c.Horizon, At: min(1.0, 1.08-0.05*float32(layer))},
+						},
+					}
+					p.FillPathGradient(&l.ridge, grad)
+					if layer >= 2 {
+						p.FillPathGradient(&l.trees, grad)
+					}
+					if layer < 2 && spec.SnowEnabled {
+						p.FillPath(&l.ice, scenicWhite.Alpha(0.12+0.18*source.glow))
+					}
+					if layer < 2 && source.glow > 0.02 {
+						p.StrokePath(&l.crest, 0.9, source.color.Alpha(0.55*source.glow))
+					}
 				}
-				shade := theme.LerpColor(c.Horizon, target, 0.39+float32(layer)*0.16)
-				grad := ui.LinearGradient{
-					Angle: 180,
-					Stops: []ui.GradientStop{
-						{Color: theme.LerpColor(shade, c.Base, 0.17*float32(layer)), At: 0.52},
-						{Color: c.Horizon, At: min(1.0, 1.08-0.05*float32(layer))},
-					},
-				}
-				p.FillPathGradient(&l.ridge, grad)
-				if layer >= 2 {
-					p.FillPathGradient(&l.trees, grad)
-				}
-				if layer < 2 && spec.SnowEnabled {
-					p.FillPath(&l.ice, scenicWhite.Alpha(0.12+0.18*source.glow))
-				}
-				if layer < 2 && source.glow > 0.02 {
-					p.StrokePath(&l.crest, 0.9, source.color.Alpha(0.55*source.glow))
-				}
-			}
+			})
 		})
 
 		// 5. 湖面反光与动态波纹
@@ -1405,7 +1475,7 @@ func drawScenicShore(p *ui.Painter, r ui.Rect, g *scenicGeomCache, spec theme.Da
 		crownCols = [3]ui.Color{c.Leaves, dark, theme.LerpColor(c.Leaves, c.Horizon, 0.24)}
 	}
 
-	p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
+	p.Transform(g.placement(r), 0, 0, func() {
 		// 非节日时绘制校园教学楼群与钟楼
 		if spec.FestivalID == "" {
 			p.FillPath(&g.campus, theme.LerpColor(c.Middle, c.Base, 0.44))
@@ -1428,7 +1498,15 @@ func drawScenicShore(p *ui.Painter, r ui.Rect, g *scenicGeomCache, spec theme.Da
 			sway := float32(math.Sin(float64(t+float32(i)))) * 0.8
 			col := theme.LerpColor(crownCols[i], c.Base, 0.18+0.44*c.Stars)
 			p.Transform(ui.Translation(sway, 0), 0, 0, func() {
-				p.FillPath(&g.crowns[i], col)
+				layer := &g.foliage[i]
+				if layer.box.W == 0 {
+					box := g.crowns[i].Bounds()
+					if box.W <= 0 || box.H <= 0 {
+						return
+					}
+					layer.box = ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}
+				}
+				layer.paint(p, layer.box, col, func(cp *ui.Painter) { cp.FillPath(&g.crowns[i], col) })
 			})
 		}
 		p.FillPath(&g.pine, dark)
@@ -1438,9 +1516,9 @@ func drawScenicShore(p *ui.Painter, r ui.Rect, g *scenicGeomCache, spec theme.Da
 
 		// 冬季降雪非节日时右下角绘制温馨雪屋与袅袅炊烟
 		if spec.Season == theme.SeasonWinter && spec.FestivalID == "" && spec.SnowEnabled {
-			cx := r.W * 0.89
+			cx := float32(g.key.width) * 0.89
 			cy := r.H * 0.844
-			cw := min(float32(48), r.W*0.12)
+			cw := min(float32(48), float32(g.key.width)*0.12)
 			p.Fill(ui.Rect{X: cx - cw*0.72, Y: cy - 2, W: cw * 1.9, H: 10}, dark, 5)
 			p.Fill(ui.Rect{X: cx - cw*0.63, Y: cy - 2, W: cw * 1.35, H: 4}, ui.Hex("#C9D9F1"), 2)
 			drawCozySnowyCabinDesktop(p, cx, cy, cw, cw*0.73, t)

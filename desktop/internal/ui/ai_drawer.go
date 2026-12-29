@@ -6,6 +6,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/docview"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -24,6 +25,7 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 	hasConversation := len(session.Messages) > 0 || len(session.Proposals) > 0 || s.AI.Streaming
 
 	root := ui.Box(c.Key("ai-sheet-surface")).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface)
+	md := ui.Local(root, aiMarkdownKey{}, func() aiMarkdownCache { return aiMarkdownCache{} })
 	panelAmount := tickAIPanelAmount(c, root, s.AI.PanelOpen, reduceMotion)
 	panelCollapse := clampF32(s.AI.PanelScroll.Y/aiPanelHeaderRange, 0, 1)
 	backdropDepth := panelCollapse * panelAmount
@@ -64,7 +66,7 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 							for i := range session.Messages {
 								msg := &session.Messages[i]
 								messageIDs[msg.ID] = true
-								buildAIMessageItem(c, s, th, msg, i)
+								buildAIMessageItem(c, s, th, md, msg, i)
 								for pi := range session.Proposals {
 									if session.Proposals[pi].MessageID == msg.ID {
 										buildAIProposalCard(c, s, &session.Proposals[pi])
@@ -341,7 +343,7 @@ func buildAIVoiceRecorderCard(c *ui.Context, s *app.State) {
 	})
 }
 
-func buildAIMessageItem(c *ui.Context, s *app.State, th *md3e.Theme, msg *app.ChatMessage, idx int) {
+func buildAIMessageItem(c *ui.Context, s *app.State, th *md3e.Theme, md *aiMarkdownCache, msg *app.ChatMessage, idx int) {
 	cs := th.Colors
 	switch msg.Role {
 	case "user":
@@ -385,10 +387,7 @@ func buildAIMessageItem(c *ui.Context, s *app.State, th *md3e.Theme, msg *app.Ch
 				if strings.TrimSpace(msg.Reasoning) != "" {
 					buildReasoningFold(c, cs, fmt.Sprintf("msg-%d-reason", idx), msg.Reasoning, &msg.ShowReasoning)
 				}
-				docview.Markdown(c.Key("ai-md-"+msg.ID), msg.Content, docview.MarkdownOptions{
-					FontSize: 13,
-					OnLink:   s.OpenExternal,
-				})
+				md.message(c.Key("ai-md-"+msg.ID), s, th, msg.Content)
 			})
 	}
 }
@@ -584,4 +583,41 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 				})
 			}
 		})
+}
+
+type aiMarkdownKey struct{}
+type aiMarkdownCache struct {
+	base  md3e.Theme
+	theme *markdown.Theme
+}
+
+// Share the expensive MD3E syntax palette across ordinary replies. Keep
+// docview's custom code cards and alert renderers for rich replies.
+func (m *aiMarkdownCache) message(c *ui.Context, s *app.State, th *md3e.Theme, src string) {
+	if strings.Contains(src, "```") || strings.Contains(src, "~~~") || strings.Contains(src, "[!") ||
+		strings.HasPrefix(src, "    ") || strings.Contains(src, "\n    ") || strings.Contains(src, "\t") {
+		docview.Markdown(c, src, docview.MarkdownOptions{FontSize: 13, OnLink: s.OpenExternal})
+		return
+	}
+	root := ui.Column(c).AlignSelf(ui.Stretch)
+	opts := ui.Local(root, aiMarkdownKey{}, func() markdown.Options { return markdown.Options{} })
+	opts.Theme = m.themeFor(th)
+	opts.OnLink = s.OpenExternal
+	opts.Reveal = nil
+	if th.ReduceMotion || c.Preferences().ReduceMotion {
+		opts.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
+	}
+	root.Children(func() { markdown.View(c, src, opts) })
+}
+
+func (m *aiMarkdownCache) themeFor(th *md3e.Theme) *markdown.Theme {
+	b := &m.base
+	if m.theme == nil || b.Colors != th.Colors || b.Dark != th.Dark ||
+		b.Contrast != th.Contrast || b.Density != th.Density || b.Typography != th.Typography ||
+		b.TextScale != th.TextScale || b.Font != th.Font || b.MonoFont != th.MonoFont ||
+		b.Warning != th.Warning || b.Success != th.Success {
+		m.base = *th
+		m.theme = docview.MarkdownThemeFor(th, docview.MarkdownThemeOptions{FontSize: 13})
+	}
+	return m.theme
 }

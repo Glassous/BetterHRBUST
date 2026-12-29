@@ -224,7 +224,7 @@ func navFlatIndex(id string) int {
 	return -1
 }
 
-func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
+func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) float32 {
 	cs := th.Colors
 	reduceMotion := th.ReduceMotion || c.Preferences().ReduceMotion
 
@@ -499,7 +499,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 					}
 					group.Children(func() {
 						ui.Column(c).
-							FillWidth().
+							Width(sidebarExpandedWidth-24).
 							Height(24*tClamped).
 							Justify(ui.Center).
 							ClipX().
@@ -554,6 +554,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) {
 		buildSidebarHeader(c, s, cs, fade)
 		buildSidebarFooter(c, s, cs, fade)
 	})
+	return sidebarCollapsedWidth + (sidebarExpandedWidth-sidebarCollapsedWidth)*t
 }
 
 func boolFloatSidebar(b bool) float32 {
@@ -599,7 +600,7 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 				})
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Padding(0, 0, 0, 10).Opacity(fade).ClipX().Children(func() {
+		ui.Column(c).Width(sidebarExpandedWidth-32-40).Shrink(0).Gap(2).Padding(0, 0, 0, 10).Opacity(fade).Children(func() {
 			md3e.TitleText(c, "BetterHRBUST", md3e.TextOptions{
 				Role:       tokens.TitleSmall,
 				Emphasized: true,
@@ -637,18 +638,17 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 
 	guideAnchor(c, s, "nav-"+item.id, row)
 	hovered := row.Hovered()
-	if row.Pressed() {
-		row.Scale(0.98, 0.98).TransformOrigin(0.5, 0.5)
-	} else if lensMag > 0.001 {
-		row.Scale(1+lensMag*0.45, 1+lensMag*0.45).TransformOrigin(0.5, 0.5)
-	}
-
 	iconHover := float32(1)
 	if hovered {
 		iconHover = 1.05
 	}
 	hoverScale := row.AnimateTo("icon-hover", iconHover, ui.Animation{Duration: 200 * time.Millisecond, Ease: sidebarEase})
+	// 缩放带 ClipX 的整行会让 MyGo 每帧在 CPU 上生成贯穿侧栏的裁剪蒙版。
+	// 保持行和文字的裁剪区域不动，只给图标施加放大和按压反馈。
 	iconScale := (1.25 - 0.25*t) * hoverScale * (1 + lensMag)
+	if row.Pressed() {
+		iconScale *= 0.98
+	}
 
 	fgBase := cs.OnSurfaceVariant
 	if hovered {
@@ -679,7 +679,9 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 					item.icon(p, r, fg)
 				})
 			})
-		ui.Column(c).Grow(1).MinWidth(0).Padding(0, 12, 0, 4).Opacity(fade).ClipX().Children(func() {
+		// 按展开态排一次文字，收起过程中由行裁剪，避免每个中间宽度重排所有标签。
+		const labelWidth = sidebarExpandedWidth - 2*12 - 48
+		ui.Column(c).Width(labelWidth).Shrink(0).Padding(0, 12, 0, 4).Opacity(fade).Children(func() {
 			md3e.TextWith(c, item.label, md3e.TextOptions{
 				Role:       tokens.BodyMedium,
 				Emphasized: emphasized,
@@ -772,7 +774,7 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 					Tone:  avatarTone,
 				})
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Padding(0, 0, 0, 8).Opacity(fade).ClipX().Children(func() {
+			ui.Column(c).Width(sidebarExpandedWidth-24-46-12-40).Shrink(0).Gap(1).Padding(0, 0, 0, 8).Opacity(fade).Children(func() {
 				md3e.TextWith(c, displayName, md3e.TextOptions{
 					Role:       tokens.LabelLarge,
 					Emphasized: true,

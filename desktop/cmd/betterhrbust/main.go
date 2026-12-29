@@ -30,7 +30,7 @@ func main() {
 	}
 
 	state := app.New(app.Options{})
-	state.SetBrowserViewBuilder(desktopui.BuildWebViewWindowView(state))
+	state.SetBrowserViewBuilder(atDisplayRate(state, desktopui.BuildWebViewWindowView(state)))
 	// Linux 保持零 WebView 打包，外链继续交给系统默认浏览器。
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		state.OpenInAppFn = state.OpenInAppBrowser
@@ -100,7 +100,7 @@ func main() {
 			TitleBarStyle:     mygo.TitleBarHidden,
 			HideWindowButtons: runtime.GOOS != "darwin",
 			BackgroundColor:   initBgHex,
-			Content:           ui.View(desktopui.BuildView(state)),
+			Content:           ui.View(atDisplayRate(state, desktopui.BuildView(state))),
 		})
 		state.SyncWindowTheme(initTheme)
 		app.EnsureURLProtocol()
@@ -120,6 +120,19 @@ func main() {
 	}
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// atDisplayRate 让原生窗口跟随所在屏幕的刷新节奏。只请求重绘，静止时
+// MyGo 可复用布局和绘制指令，窗口最小化时由宿主暂停调度。
+func atDisplayRate(s *app.State, build func(*ui.Context)) func(*ui.Context) {
+	return func(c *ui.Context) {
+		build(c)
+		if !s.Dashboard.Layout.Appearance.PowerSaving {
+			c.Root().Draw(func(p *ui.Painter, _ ui.Rect) {
+				p.AnimationFrame()
+			})
+		}
 	}
 }
 

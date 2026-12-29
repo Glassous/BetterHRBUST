@@ -667,13 +667,11 @@ func buildLiquidGlassActionMenu(
 		Size(boxW, boxH).
 		ZIndex(60)
 
-	if closed {
-		if reduceTrans {
-			shell.Radius(capsuleH/2).Background(cs.SurfaceContainerHigh).Border(1, cs.OutlineVariant.Alpha(0.5)).Clip()
-		} else {
-			shell.Radius(capsuleH / 2).Material(dashboardDockGlass(th, liquidglass.CapsuleShape())).Clip()
-		}
-	} else if plateOnly {
+	// The drop already describes the closed capsule. Keeping the same shader
+	// active prepares the morph pipeline before the first press.
+	if closed && reduceTrans {
+		shell.Background(cs.SurfaceContainerHigh).Border(1, cs.OutlineVariant.Alpha(0.5))
+	} else if !closed && plateOnly {
 		r := clampF32(frame.radius, 0, min(boxW, boxH)/2)
 		if reduceTrans {
 			shell.Radius(r).Background(cs.SurfaceContainerHigh).Border(1, cs.OutlineVariant.Alpha(0.5)).Clip()
@@ -705,13 +703,23 @@ func buildLiquidGlassActionMenu(
 	}
 
 	// 收起态轻按缩放回弹（0.968）
+	if closed {
+		shell.Radius(capsuleH / 2).Clip()
+	}
 	if closed && shell.Pressed() {
 		shell.Scale(0.968, 0.968).TransformOrigin(0.5, 0.5)
 	}
 
 	shell.Children(func() {
 		// 1. 收起态图标层（跟随 drop 缩放并淡出）
-		if frame.glyphs > 0.01 {
+		if frame.glyphs <= 0.01 {
+			// Keep the original trigger geometry available to accessibility and
+			// guide anchors without intercepting clicks on the expanded rows.
+			ui.Box(c.Key(key+"-glyphs")).Absolute().
+				Left(-bounds.Left-capsuleW/2).Top(-bounds.Top-capsuleH/2).
+				Size(capsuleW, capsuleH).IgnoreInput(true).
+				Children(func() { triggerContent(0) })
+		} else {
 			dc := frame.drop.center()
 			gx := (dc.X - bounds.Left) - capsuleW/2
 			gy := (dc.Y - bounds.Top) - capsuleH/2

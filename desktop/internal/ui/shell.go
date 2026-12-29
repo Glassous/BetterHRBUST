@@ -41,9 +41,10 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	class := md3e.WindowSizeClassOf(c)
 
+	var sidebarW float32
 	md3e.AppShell(c.Key("betterhrbust-shell"), func() {
 		md3e.SideSheet(c.Key("ai-side-sheet"), &s.AISheetOpen, func() {
-			buildMainColumn(c, s, cs)
+			buildMainColumn(c, s, cs, sidebarW)
 		}, func() {
 			buildAIDrawer(c, s)
 		}, md3e.SideSheetOptions{
@@ -59,7 +60,7 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 			buildTitleBar(c, s, class)
 		},
 		Navigation: func() {
-			buildNavigation(c, s, th)
+			sidebarW = buildNavigation(c, s, th)
 		},
 	})
 }
@@ -337,7 +338,7 @@ func buildWindowButtons(c *ui.Context, s *app.State, cs tokens.ColorScheme, barH
 	})
 }
 
-func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) {
+func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) float32 {
 	if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
 		ids := []string{"dashboard", "timetable", "academic", "exams", "portal", "settings"}
 		dests := []md3e.NavigationDestination{
@@ -361,13 +362,21 @@ func buildNavigation(c *ui.Context, s *app.State, th *md3e.Theme) {
 				s.Navigate(ids[i])
 			},
 		})
-		return
+		return 0
 	}
-	buildSidebar(c, s, th)
+	return buildSidebar(c, s, th)
 }
 
-func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface).Children(func() {
+func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme, sidebarW float32) {
+	main := ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(cs.Surface)
+	// Keep layout stable while the rail moves. Native WebViews cannot be
+	// captured in a layer, and the docked sheet owns its own width.
+	w, _ := c.Size()
+	if sidebarW > sidebarCollapsedWidth && sidebarW < sidebarExpandedWidth && !s.AISheetOpen && s.NavID != "nekohub" && w >= 1000 {
+		stable := w - sidebarCollapsedWidth
+		main.Width(stable).Shrink(0).Cache().Scale((w-sidebarW)/stable, 1).TransformOrigin(0, 0)
+	}
+	main.Children(func() {
 		// 会话过期 / 离线提示横幅（登录页本身不重复显示）
 		if s.NavID != "login" && (s.Snapshot.SessionExpired() || (s.Query.Offline() && s.Snapshot.HasData())) {
 			ui.Box(c).FillWidth().Padding(10, 18, 0, 18).Children(func() {
