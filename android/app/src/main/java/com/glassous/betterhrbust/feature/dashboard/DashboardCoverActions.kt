@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 internal class CoverControls {
     var previewMonet by mutableStateOf(false)
     var pending by mutableStateOf<CoverMedia?>(null)
+    var draftGeneration = 0L
     var photo by mutableStateOf<CoverMedia?>(null)
     var previewPlayback by mutableStateOf(CoverPlayback.LOOP)
     var frame by mutableStateOf(IntSize.Zero)
@@ -125,6 +126,7 @@ internal fun DashboardCoverActions(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val latestSelected by rememberUpdatedState(selected)
     var busy by remember { mutableStateOf(false) }
     fun perform(action: suspend () -> Unit) {
         if (busy) return
@@ -144,12 +146,22 @@ internal fun DashboardCoverActions(
         }
     }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) perform {
-            if (controls.pending == null) controls.previewMonet = prefs?.monetEnabled == true
-            store.discardPending(controls.pending)
-            val media = store.open(uri)
-            controls.pending = media
-            controls.previewPlayback = media.playback
+        if (uri != null && latestSelected) perform {
+            val previous = controls.pending
+            val generation = controls.draftGeneration
+            if (previous == null) controls.previewMonet = prefs?.monetEnabled == true
+            replaceCoverDraft(
+                previous = previous,
+                load = { store.open(uri) },
+                discard = store::discardPending,
+                canPublish = {
+                    latestSelected && controls.draftGeneration == generation && controls.pending === previous
+                },
+                publish = { media ->
+                    controls.pending = media
+                    controls.previewPlayback = media.playback
+                }
+            )
         }
     }
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
