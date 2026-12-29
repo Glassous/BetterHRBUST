@@ -68,10 +68,13 @@ class ClassReminderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startPending = false
-        val notification = activeNotification ?: buildFallbackNotification()
+        // startForegroundService may have been queued before the reminder was
+        // stopped. Satisfy the foreground-service deadline with a neutral
+        // notification, never with the stopped course's cached Notification.
+        val notification = desiredState.current()?.notification ?: buildFallbackNotification()
         val promoted = promoteForeground(notification)
         enteredForeground = promoted
-        if (!promoted || !keepAlive || activeCourse == null) {
+        if (!promoted || desiredState.current() == null) {
             shutdownOnMain()
             return START_NOT_STICKY
         }
@@ -119,7 +122,7 @@ class ClassReminderService : Service() {
     private fun restartBoundaryLoop() {
         boundaryJob?.cancel()
         boundaryJob = serviceScope.launch {
-            while (isActive && keepAlive) {
+            while (isActive) {
                 try {
                     val course = activeCourse ?: break
                     val now = LocalDateTime.now()
@@ -164,14 +167,12 @@ class ClassReminderService : Service() {
     companion object {
         private val mainHandler = Handler(Looper.getMainLooper())
 
-        @Volatile
-        private var activeCourse: UpcomingClass? = null
+        // Publish the course and its notification as one immutable desired state.
+        // null means stopped, including before onStartCommand is delivered.
+        private data class ActiveReminder(val course: UpcomingClass, val notification: Notification)
 
-        @Volatile
-        private var activeNotification: Notification? = null
-
-        @Volatile
-        private var keepAlive: Boolean = false
+        private val desiredState = ClassReminderDesiredState<ActiveReminder>()
+        private val activeCourse: UpcomingClass? get() = desiredState.current()?.course
 
         @Volatile
         private var startPending: Boolean = false
@@ -188,40 +189,41 @@ class ClassReminderService : Service() {
         }
 
         fun startOrUpdate(context: Context, upcoming: UpcomingClass, notification: Notification) {
+            desiredState.update(ActiveReminder(upcoming, notification))
             val appContext = context.applicationContext
-            activeCourse = upcoming
-            activeNotification = notification
-            keepAlive = true
-            runOnMain {
-                if (!keepAlive) return@runOnMain
-                val instance = runningInstance
-                if (instance != null && instance.enteredForeground) {
-                    instance.onActiveUpdatedOnMain(notification)
-                    return@runOnMain
-                }
-                if (startPending) return@runOnMain
-                startPending = true
-                runCatching {
-                    ContextCompat.startForegroundService(
-                        appContext,
-                        Intent(appContext, ClassReminderService::class.java)
-                    )
-                }.onFailure {
-                    startPending = false
-                    // 后台受限时静默回退：通知本身已由 NotificationManager 下发，后续整分由精确闹钟与亮屏广播推进
-                    islandLog(appContext, "窗口级前台服务后台启动受限，由精确闹钟兜底：${it.message}")
-                }
-            }
+            runOnMain { reconcileOnMain(appContext) }
         }
 
         fun stop(context: Context) {
-            keepAlive = false
-            activeCourse = null
-            runOnMain {
-                val instance = runningInstance
-                // 若正在等待 onStartCommand 回调，不在进入前台前直接 stopSelf，交由 onStartCommand 首行完成合规闭环
-                if (instance != null && instance.enteredForeground && !startPending) {
-                    instance.shutdownOnMain()
+            desiredState.clear()
+            val appContext = context.applicationContext
+            runOnMain { reconcileOnMain(appContext) }
+        }
+
+        /**
+         * Handler callbacks can execute after a newer course/stop/start request.
+         * Reconcile with the current desired state instead of executing a stale
+         * command captured by the earlier callback.
+         */
+        private fun reconcileOnMain(appContext: Context) {
+            val instance = runningInstance
+            when (val action = desiredState.action(instance?.enteredForeground == true, startPending)) {
+                ClassReminderDesiredState.Action.Wait -> Unit
+                ClassReminderDesiredState.Action.Stop -> instance?.shutdownOnMain()
+                is ClassReminderDesiredState.Action.Update ->
+                    instance?.onActiveUpdatedOnMain(action.reminder.notification)
+                ClassReminderDesiredState.Action.Start -> {
+                    startPending = true
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            appContext,
+                            Intent(appContext, ClassReminderService::class.java)
+                        )
+                    }.onFailure {
+                        startPending = false
+                        // 后台受限时静默回退：通知本身已由 NotificationManager 下发，后续整分由精确闹钟与亮屏广播推进
+                        islandLog(appContext, "窗口级前台服务后台启动受限，由精确闹钟兜底：${it.message}")
+                    }
                 }
             }
         }
