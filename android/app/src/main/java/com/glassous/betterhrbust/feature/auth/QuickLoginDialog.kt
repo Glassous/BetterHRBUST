@@ -70,9 +70,15 @@ fun QuickLoginDialog(
     val prefsManager = remember { app.preferencesManager }
     val atrustClient = remember { app.atrustClient }
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val atrustStatus by atrustClient.statusFlow.collectAsState()
     val savedConnectionMode = prefs?.connectionMode ?: "direct"
-    var activeConnectionMode by remember(savedConnectionMode) { mutableStateOf(savedConnectionMode) }
+    var accessJourney by remember { mutableStateOf(LoginAccessJourney()) }
+    val activeConnectionMode = accessJourney.mode ?: savedConnectionMode
     val isATrustMode = activeConnectionMode == "atrust"
+    val routeTicket = accessJourney.ticket(app.httpClient.currentBaseUrl(), atrustStatus.connected,
+        atrustClient.disconnectEpoch())
+    fun currentRouteTicket() = accessJourney.ticket(app.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
+        atrustClient.disconnectEpoch())
     val coroutineScope = rememberCoroutineScope()
 
     var username by remember { mutableStateOf(prefs?.username.orEmpty()) }
@@ -82,6 +88,7 @@ fun QuickLoginDialog(
     var captchaBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
     var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var challengeTicket by remember { mutableStateOf<LoginAccessJourney.Ticket?>(null) }
     var captchaGeneration by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -93,6 +100,24 @@ fun QuickLoginDialog(
         isCaptchaLoading = false
     }
 
+    fun invalidateCaptcha() {
+        cancelInFlightCaptcha()
+        captchaBitmap = null
+        challengeTicket = null
+        captcha = ""
+    }
+
+    fun selectAccessMode(mode: String) {
+        accessJourney = accessJourney.selecting(mode)
+        invalidateCaptcha()
+        errorMessage = null
+
+    }
+
+    fun commitAccessMode(mode: String) {
+        accessJourney = accessJourney.applied(mode, app.httpClient.currentBaseUrl())
+    }
+
     fun refreshCaptcha(cancelInFlight: Boolean = false) {
         if (isLoading) return
         if (cancelInFlight) {
@@ -100,25 +125,22 @@ fun QuickLoginDialog(
         } else if (isCaptchaLoading) {
             return
         }
-        if (app.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
-            captchaBitmap = null
-            captcha = ""
-            errorMessage = "请先连接校外 aTrust，再获取教务验证码"
-            return
-        }
+        val expectedTicket = currentRouteTicket() ?: return
         val requestGen = ++captchaGeneration
         isCaptchaLoading = true
         captchaBitmap = null
+        challengeTicket = null
         captcha = ""
         captchaJob = coroutineScope.launch {
             try {
                 val bytes = authRepo.getCaptcha()
-                if (requestGen != captchaGeneration) return@launch
+                if (requestGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@launch
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 if (bitmap == null) {
                     errorMessage = "验证码图片无效，请点击重试"
                 } else {
                     captchaBitmap = bitmap
+                    challengeTicket = expectedTicket
                     errorMessage = null
                 }
             } catch (cancelled: CancellationException) {
@@ -142,8 +164,15 @@ fun QuickLoginDialog(
 
     LaunchedEffect(Unit) {
         val snapshot = prefsManager.preferencesFlow.first()
-        app.httpClient.setBaseUrl(snapshot.academicBaseUrl)
-        refreshCaptcha()
+        if (accessJourney.mode == null) {
+            app.httpClient.setBaseUrl(snapshot.academicBaseUrl)
+            commitAccessMode(snapshot.connectionMode)
+        }
+    }
+    LaunchedEffect(routeTicket) {
+        invalidateCaptcha()
+        errorMessage = null
+        if (routeTicket != null && !isLoading) refreshCaptcha()
     }
 
     // 回填「记住密码」凭证，仅在学号匹配时使用
@@ -159,7 +188,8 @@ fun QuickLoginDialog(
     }
 
     fun submit() {
-        if (isLoading) return
+        val submissionTicket = currentRouteTicket()
+        if (!LoginAccessJourney.canSubmit(submissionTicket, challengeTicket, isLoading, isCaptchaLoading)) return
         if (username.isBlank() || password.isBlank()) {
             errorMessage = "请输入学号和密码"
             return
@@ -172,10 +202,20 @@ fun QuickLoginDialog(
             errorMessage = "请先获取验证码"
             return
         }
+        val submitUsername = username.trim()
+        val submitPassword = password
+        val submitCaptcha = captcha.trim()
+        val submitRemember = rememberPassword
         isLoading = true
         errorMessage = null
         coroutineScope.launch {
-            authRepo.login(username.trim(), password, captcha.trim(), rememberPassword).collect { resource ->
+            app.syncManager.isSyncing.first { !it }
+            if (submissionTicket != currentRouteTicket()) {
+                isLoading = false
+                errorMessage = "接入通道已改变，请重新获取验证码"
+                return@launch
+            }
+            authRepo.login(submitUsername, submitPassword, submitCaptcha, submitRemember).collect { resource ->
                 when (resource) {
                     is Resource.Loading -> isLoading = true
                     is Resource.Success -> {
@@ -221,120 +261,111 @@ fun QuickLoginDialog(
 
             ConnectionModeSelector(
                 backdropColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                onModeChanged = { mode ->
-                    activeConnectionMode = mode
-                    errorMessage = null
-                    if (mode == "custom") return@ConnectionModeSelector
-                    cancelInFlightCaptcha()
-                    if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
-                        captchaBitmap = null
-                        captcha = ""
-                    } else {
-                        refreshCaptcha(cancelInFlight = true)
-                    }
-                }
+                selectedModeOverride = activeConnectionMode,
+                compactLogin = true,
+                enabled = !isLoading,
+                onModeSelecting = ::selectAccessMode,
+                onModeApplied = ::commitAccessMode,
             )
+            LoginJourneyStageCard(activeConnectionMode, accessJourney.stage(routeTicket, isLoading), isCaptchaLoading)
 
-            if (isATrustMode) {
-                ATrustConnectionCard(
-                    defaultUsername = username,
-                    onConnected = {
-                        errorMessage = null
-                        refreshCaptcha(cancelInFlight = true)
-                    }
-                )
+            if (isATrustMode && accessJourney.route != null && !isLoading) {
+                ATrustConnectionCard(defaultUsername = username, compactLogin = true)
             }
 
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("学号") },
-                singleLine = true,
-                enabled = !isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .registerInputField(),
-                shape = AppTextFieldShape
-            )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("密码") },
-                singleLine = true,
-                enabled = !isLoading,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .registerInputField(),
-                shape = AppTextFieldShape
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            if (routeTicket != null || isLoading) {
                 OutlinedTextField(
-                    value = captcha,
-                    onValueChange = { captcha = it },
-                    label = { Text("验证码") },
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("学号") },
                     singleLine = true,
                     enabled = !isLoading,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .registerInputField(),
                     shape = AppTextFieldShape
                 )
-                Box(
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("密码") },
+                    singleLine = true,
+                    enabled = !isLoading,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier
-                        .size(width = 100.dp, height = 52.dp)
-                        .clip(AppShapes.InnerCard)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable { refreshCaptcha() },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .registerInputField(),
+                    shape = AppTextFieldShape
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val bitmap = captchaBitmap
-                    when {
-                        isCaptchaLoading -> CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        bitmap != null -> Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "验证码，点击刷新",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        else -> Text(
-                            text = "点击刷新",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    OutlinedTextField(
+                        value = captcha,
+                        onValueChange = { captcha = it },
+                        label = { Text("验证码") },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .weight(1f)
+                            .registerInputField(),
+                        shape = AppTextFieldShape
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 100.dp, height = 52.dp)
+                            .clip(AppShapes.InnerCard)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { refreshCaptcha() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val bitmap = captchaBitmap
+                        when {
+                            isCaptchaLoading -> CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            bitmap != null -> Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "验证码，点击刷新",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            else -> Text(
+                                text = "点击刷新",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = rememberPassword,
-                    onCheckedChange = { rememberPassword = it },
-                    enabled = !isLoading
-                )
-                Text(
-                    text = "记住密码",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = rememberPassword,
+                        onCheckedChange = { rememberPassword = it },
+                        enabled = !isLoading
+                    )
+                    Text(
+                        text = "记住密码",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-            errorMessage?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
+                errorMessage?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
 
+
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -343,21 +374,23 @@ fun QuickLoginDialog(
                 TextButton(onClick = LocalLiquidGlassDialogDismiss.current, enabled = !isLoading) {
                     Text("取消")
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = { submit() },
-                    enabled = !isLoading && captchaBitmap != null,
-                    shape = AppShapes.Pill
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                if (routeTicket != null || isLoading) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { submit() },
+                        enabled = LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
+                        shape = AppShapes.Pill
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text("登录")
                     }
-                    Text("登录")
                 }
             }
         }

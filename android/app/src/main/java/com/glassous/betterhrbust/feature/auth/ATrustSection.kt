@@ -17,7 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +47,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,10 +75,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -135,6 +143,10 @@ fun ConnectionModeSelector(
     backdropColor: Color = MaterialTheme.colorScheme.background,
     selectedModeOverride: String? = null,
     showCustomInputInline: Boolean = true,
+    compactLogin: Boolean = false,
+    enabled: Boolean = true,
+    onModeSelecting: (String) -> Unit = {},
+    onModeApplied: (String) -> Unit = {},
     onModeChanged: (String) -> Unit = {}
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -143,6 +155,8 @@ fun ConnectionModeSelector(
 
     val savedMode = prefs?.connectionMode ?: "direct"
     var showCustomInput by remember(savedMode) { mutableStateOf(savedMode == "custom") }
+    var applying by remember { mutableStateOf(false) }
+    var applyingError by remember { mutableStateOf<String?>(null) }
 
     val selectedTab = selectedModeOverride ?: when {
         showCustomInput -> "custom"
@@ -155,47 +169,81 @@ fun ConnectionModeSelector(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        CompositionLocalProvider(LocalPageContentBackdrop provides segmentBackdrop) {
-            LiquidGlassSegmentedControl(
-                options = listOf(
-                    "direct" to "校园网直连",
-                    "atrust" to "校外 aTrust",
-                    "custom" to "自定义"
-                ),
-                selected = selectedTab,
-                onSelect = { tab ->
-                    when (tab) {
-                        "direct" -> {
-                            showCustomInput = false
-                            app.httpClient.setBaseUrl("")
-                            app.portalRepository.clearCache()
-                            coroutineScope.launch {
-                                app.preferencesManager.setAcademicBaseUrl("")
-                                onModeChanged("direct")
-                            }
-                        }
-                        "atrust" -> {
-                            showCustomInput = false
-                            app.httpClient.setBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
-                            app.portalRepository.clearCache()
-                            coroutineScope.launch {
-                                app.preferencesManager.setAcademicBaseUrl(AcademicHttpClient.ATRUST_BASE_URL)
-                                onModeChanged("atrust")
-                            }
-                        }
-                        "custom" -> {
-                            showCustomInput = true
-                            onModeChanged("custom")
-                        }
+        val modeOptions = listOf(
+            "direct" to "校园网直连",
+            "atrust" to "校外 aTrust",
+            "custom" to "自定义"
+        )
+        val selectMode: (String) -> Unit = select@{ tab ->
+            if (!enabled || applying) return@select
+            applyingError = null
+            onModeSelecting(tab)
+            if (tab == "custom") {
+                showCustomInput = true
+                onModeChanged("custom")
+            } else {
+                showCustomInput = false
+                applying = true
+                val route = if (tab == "atrust") AcademicHttpClient.ATRUST_BASE_URL else ""
+                coroutineScope.launch {
+                    try {
+                        app.preferencesManager.setAcademicBaseUrl(route)
+                        app.httpClient.setBaseUrl(route)
+                        app.portalRepository.clearCache()
+                        onModeApplied(tab)
+                        onModeChanged(tab)
+                    } catch (e: java.io.IOException) {
+                        applyingError = "接入方式未保存，请重新选择。"
+                    } finally {
+                        applying = false
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                liquidGlass = true
-            )
+                }
+            }
         }
-
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // The Gles segments use single-line labels. A full-label menu is easier to use
+            // in narrow login dialogs or with large accessibility text.
+            if (compactLogin && (maxWidth < 265.dp || LocalDensity.current.fontScale > 1.3f)) {
+                var expanded by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    enabled = enabled && !applying,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("接入方式：${modeOptions.firstOrNull { it.first == selectedTab }?.second.orEmpty()} ▾")
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    modeOptions.forEach { (mode, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            expanded = false
+                            selectMode(mode)
+                        })
+                    }
+                }
+            } else {
+                CompositionLocalProvider(LocalPageContentBackdrop provides segmentBackdrop) {
+                    LiquidGlassSegmentedControl(
+                        options = modeOptions,
+                        selected = selectedTab,
+                        onSelect = selectMode,
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (!enabled || applying) Modifier.alpha(.6f).semantics { disabled() } else Modifier
+                        ),
+                        liquidGlass = true
+                    )
+                }
+            }
+        }
+        applyingError?.let { Text(it, color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall) }
         if (showCustomInputInline && selectedTab == "custom") {
-            CustomAcademicUrlInput(onApplied = onModeChanged)
+            CustomAcademicUrlInput(
+                enabled = enabled && !applying,
+                onEditing = { onModeSelecting("custom") },
+                onApplying = { onModeSelecting("custom"); applying = true },
+                onFinishedApplying = { applying = false },
+                onApplied = { mode -> onModeApplied(mode); onModeChanged(mode) }
+            )
         }
     }
 }
@@ -203,6 +251,10 @@ fun ConnectionModeSelector(
 @Composable
 private fun CustomAcademicUrlInput(
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onEditing: () -> Unit = {},
+    onApplying: () -> Unit = {},
+    onFinishedApplying: () -> Unit = {},
     onApplied: (String) -> Unit = {}
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -238,7 +290,9 @@ private fun CustomAcademicUrlInput(
                 onValueChange = {
                     customInput = it
                     customError = null
+                    onEditing()
                 },
+                enabled = enabled,
                 label = { Text("自定义教务根地址") },
                 placeholder = { Text("https://example.edu.cn/academic/") },
                 singleLine = true,
@@ -260,19 +314,27 @@ private fun CustomAcademicUrlInput(
                         customError = "地址格式无效（仅支持不含账号密码的 http/https 地址）"
                         return@Button
                     }
-                    app.httpClient.setBaseUrl(normalized)
-                    app.portalRepository.clearCache()
+                    onApplying()
                     coroutineScope.launch {
-                        app.preferencesManager.setAcademicBaseUrl(normalized)
-                        onApplied(
-                            when {
-                                AcademicHttpClient.isOfficialBase(normalized) -> "direct"
-                                AcademicHttpClient.isATrustBase(normalized) -> "atrust"
-                                else -> "custom"
-                            }
-                        )
+                        try {
+                            app.preferencesManager.setAcademicBaseUrl(normalized)
+                            app.httpClient.setBaseUrl(normalized)
+                            app.portalRepository.clearCache()
+                            onApplied(
+                                when {
+                                    AcademicHttpClient.isOfficialBase(normalized) -> "direct"
+                                    AcademicHttpClient.isATrustBase(normalized) -> "atrust"
+                                    else -> "custom"
+                                }
+                            )
+                        } catch (e: java.io.IOException) {
+                            customError = "地址未保存，请重新应用。"
+                        } finally {
+                            onFinishedApplying()
+                        }
                     }
                 },
+                enabled = enabled,
                 shape = AppShapes.Pill
             ) {
                 Text("应用")
@@ -302,6 +364,7 @@ private fun CustomAcademicUrlInput(
 fun ATrustConnectionCard(
     defaultUsername: String = "",
     modifier: Modifier = Modifier,
+    compactLogin: Boolean = false,
     onConnected: () -> Unit = {}
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -334,6 +397,7 @@ fun ATrustConnectionCard(
     var statusTip by remember { mutableStateOf<String?>(null) }
     var errorTip by remember { mutableStateOf<String?>(null) }
     var showWebLogin by remember { mutableStateOf(false) }
+    var expandConnectionDetails by remember { mutableStateOf(false) }
 
     LaunchedEffect(smsCooldown) {
         if (smsCooldown > 0) {
@@ -401,10 +465,10 @@ fun ATrustConnectionCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -432,7 +496,9 @@ fun ATrustConnectionCard(
                     )
                 }
 
-                if (status.connected) {
+                if (status.connected && compactLogin && !expandConnectionDetails) {
+                    TextButton(onClick = { expandConnectionDetails = true }, enabled = !isBusy) { Text("管理连接") }
+                } else if (status.connected) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = {
@@ -491,14 +557,17 @@ fun ATrustConnectionCard(
                     if (status.username.isNotBlank()) append("账号 ${status.username} · ")
                     append(if (status.hasWebProxyToken) "WebProxy 通票就绪" else "门户会话在线")
                 }
-                Text(
-                    text = statusTip ?: summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (!compactLogin || expandConnectionDetails) {
+                    Text(
+                        text = statusTip ?: summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             } else {
                 Text(
-                    text = "使用学校统一身份认证（CAS）建立校外 WebProxy 通道，认证密码仅单次提交不保存。",
+                    text = if (compactLogin) "统一认证密码仅用于本次连接，不保存。"
+                        else "使用学校统一身份认证（CAS）建立校外 WebProxy 通道，认证密码仅单次提交不保存。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -531,10 +600,10 @@ fun ATrustConnectionCard(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedTextField(
                             value = smsCode,
@@ -546,8 +615,7 @@ fun ATrustConnectionCard(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
                             ),
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = (if (compactLogin) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                 .registerInputField(),
                             shape = AppTextFieldShape
                         )
@@ -593,9 +661,10 @@ fun ATrustConnectionCard(
                         )
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Button(
                             onClick = {
@@ -624,7 +693,7 @@ fun ATrustConnectionCard(
                                 }
                             },
                             enabled = !isBusy && smsCode.isNotBlank(),
-                            modifier = Modifier.weight(1f),
+                            modifier = if (compactLogin) Modifier.fillMaxWidth() else Modifier.weight(1f),
                             shape = AppShapes.Pill
                         ) {
                             if (isBusy) {
@@ -648,7 +717,7 @@ fun ATrustConnectionCard(
                     OutlinedTextField(
                         value = casUsername,
                         onValueChange = { casUsername = it },
-                        label = { Text("统一身份认证学工号") },
+                        label = { Text(if (compactLogin) "统一认证账号" else "统一身份认证学工号") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         enabled = !isBusy,
@@ -664,7 +733,7 @@ fun ATrustConnectionCard(
                     OutlinedTextField(
                         value = casPassword,
                         onValueChange = { casPassword = it },
-                        label = { Text("统一身份认证密码") },
+                        label = { Text(if (compactLogin) "统一认证密码" else "统一身份认证密码") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -688,10 +757,10 @@ fun ATrustConnectionCard(
                     )
 
                     if (pendingChallenge != null && (needCasCaptcha || casCaptchaBytes != null)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             OutlinedTextField(
                                 value = casCaptchaInput,
@@ -699,8 +768,7 @@ fun ATrustConnectionCard(
                                 label = { Text("认证验证码") },
                                 singleLine = true,
                                 enabled = !isBusy,
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = (if (compactLogin) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                     .registerInputField(),
                                 shape = AppTextFieldShape
                             )
@@ -735,9 +803,10 @@ fun ATrustConnectionCard(
                         }
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Button(
                             onClick = {
@@ -773,7 +842,7 @@ fun ATrustConnectionCard(
                                 }
                             },
                             enabled = !isBusy,
-                            modifier = Modifier.weight(1f),
+                            modifier = if (compactLogin) Modifier.fillMaxWidth() else Modifier.weight(1f),
                             shape = AppShapes.Pill
                         ) {
                             if (isBusy) {

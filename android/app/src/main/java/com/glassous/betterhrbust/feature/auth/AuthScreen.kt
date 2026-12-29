@@ -78,8 +78,13 @@ fun AuthScreen(
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val atrustStatus by atrustClient.statusFlow.collectAsState()
     val savedConnectionMode = prefs?.connectionMode ?: "direct"
-    var activeConnectionMode by remember(savedConnectionMode) { mutableStateOf(savedConnectionMode) }
+    var accessJourney by remember { mutableStateOf(LoginAccessJourney()) }
+    val activeConnectionMode = accessJourney.mode ?: savedConnectionMode
     val isATrustMode = activeConnectionMode == "atrust"
+    val routeTicket = accessJourney.ticket(BetterHrbustApp.instance.httpClient.currentBaseUrl(), atrustStatus.connected,
+        atrustClient.disconnectEpoch())
+    fun currentRouteTicket() = accessJourney.ticket(BetterHrbustApp.instance.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
+        atrustClient.disconnectEpoch())
     val appLogoBitmap = remember(context) {
         runCatching {
             context.packageManager.getApplicationIcon(context.packageName)
@@ -102,6 +107,7 @@ fun AuthScreen(
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
     var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var challengeTicket by remember { mutableStateOf<LoginAccessJourney.Ticket?>(null) }
     var captchaGeneration by remember { mutableIntStateOf(0) }
 
     var isLoading by remember { mutableStateOf(false) }
@@ -118,6 +124,24 @@ fun AuthScreen(
         autoFillHint = null
     }
 
+    fun invalidateCaptcha() {
+        cancelInFlightCaptcha()
+        captchaBytes = null
+        challengeTicket = null
+        captcha = ""
+    }
+
+    fun selectAccessMode(mode: String) {
+        accessJourney = accessJourney.selecting(mode)
+        invalidateCaptcha()
+        errorMessage = null
+        captchaErrorMessage = null
+    }
+
+    fun commitAccessMode(mode: String) {
+        accessJourney = accessJourney.applied(mode, BetterHrbustApp.instance.httpClient.currentBaseUrl())
+    }
+
     fun refreshCaptcha(fromUser: Boolean = true, cancelInFlight: Boolean = false) {
         if (fromUser) {
             userInteracted = true
@@ -129,24 +153,21 @@ fun AuthScreen(
         } else if (isCaptchaLoading) {
             return
         }
-        if (BetterHrbustApp.instance.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
-            captchaBytes = null
-            captcha = ""
-            captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
-            return
-        }
+        val expectedTicket = currentRouteTicket() ?: return
         val requestGen = ++captchaGeneration
         isCaptchaLoading = true
         captchaBytes = null
+        challengeTicket = null
         captcha = ""
         captchaJob = coroutineScope.launch {
             try {
                 val bytes = authRepo.getCaptcha()
-                if (requestGen != captchaGeneration) return@launch
+                if (requestGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@launch
                 if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
                     throw java.io.IOException("验证码图片无效，请重新获取")
                 }
                 captchaBytes = bytes
+                challengeTicket = expectedTicket
                 captcha = ""
                 captchaErrorMessage = null
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -157,7 +178,9 @@ fun AuthScreen(
                 }
             } catch (e: Exception) {
                 if (requestGen == captchaGeneration) {
-                    captchaErrorMessage = "暂时无法取得教务验证码，请稍后重试。"
+                    captchaErrorMessage = if (activeConnectionMode == "direct")
+                        "获取验证码失败。请检查校园网；校外可切换到 aTrust。"
+                    else "获取验证码失败，请检查当前接入方式后重试。"
                 }
             } finally {
                 if (requestGen == captchaGeneration) {
@@ -170,18 +193,27 @@ fun AuthScreen(
 
     LaunchedEffect(Unit) {
         val snapshot = prefsManager.preferencesFlow.first()
-        BetterHrbustApp.instance.httpClient.setBaseUrl(snapshot.academicBaseUrl)
-        if (BetterHrbustApp.instance.httpClient.isUsingATrust() && !atrustClient.statusFlow.value.connected) {
-            captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
-            return@LaunchedEffect
+        if (accessJourney.mode == null) {
+            BetterHrbustApp.instance.httpClient.setBaseUrl(snapshot.academicBaseUrl)
+            commitAccessMode(snapshot.connectionMode)
         }
+    }
+    var firstChallengePending by remember { mutableStateOf(true) }
+    LaunchedEffect(routeTicket) {
+        invalidateCaptcha()
+        errorMessage = null
+        captchaErrorMessage = null
+        val expectedTicket = routeTicket ?: return@LaunchedEffect
+        if (isLoading) return@LaunchedEffect
+        val firstChallenge = firstChallengePending
+        firstChallengePending = false
         val aiSettings = runCatching { AiAssistantConfigStore(context).loadSettings() }.getOrNull()
         val canAutoFill = aiSettings != null &&
             aiSettings.autoFillCaptcha &&
             aiSettings.apiKeyConfigured &&
             aiSettings.supportsVision
-        if (!canAutoFill) {
-            refreshCaptcha()
+        if (!firstChallenge || !canAutoFill || userInteracted) {
+            refreshCaptcha(fromUser = false)
         } else {
             val aiGen = ++captchaGeneration
             isCaptchaLoading = true
@@ -191,16 +223,17 @@ fun AuthScreen(
                     context = context,
                     fetchCaptcha = { authRepo.getCaptcha() },
                     verifyCaptcha = { authRepo.checkCaptcha(it) },
-                    shouldStop = { aiGen != captchaGeneration || captcha.isNotEmpty() || userInteracted },
+                    shouldStop = { aiGen != captchaGeneration || currentRouteTicket() != expectedTicket || captcha.isNotEmpty() || userInteracted },
                     onImageReady = { bytes ->
-                        if (aiGen == captchaGeneration && !userInteracted) {
+                        if (aiGen == captchaGeneration && currentRouteTicket() == expectedTicket && !userInteracted) {
                             captchaBytes = bytes
+                            challengeTicket = expectedTicket
                             captchaErrorMessage = null
                             isCaptchaLoading = false
                         }
                     }
                 )
-                if (aiGen != captchaGeneration) return@LaunchedEffect
+                if (aiGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@LaunchedEffect
                 isCaptchaLoading = false
                 if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
                     captcha = outcome.code
@@ -242,7 +275,8 @@ fun AuthScreen(
 
     fun submitLogin() {
         userInteracted = true
-        if (isLoading || isCaptchaLoading) return
+        val submissionTicket = currentRouteTicket()
+        if (!LoginAccessJourney.canSubmit(submissionTicket, challengeTicket, isLoading, isCaptchaLoading)) return
         if (captchaBytes == null) {
             errorMessage = "请先获取验证码"
             return
@@ -256,10 +290,19 @@ fun AuthScreen(
             return
         }
 
+        val submitUsername = username.trim()
+        val submitPassword = password
+        val submitCaptcha = captcha.trim()
+        val submitRemember = rememberPassword
         isLoading = true
         coroutineScope.launch {
             BetterHrbustApp.instance.syncManager.isSyncing.first { !it }
-            authRepo.login(username.trim(), password, captcha.trim(), rememberPassword).collect { resource ->
+            if (submissionTicket != currentRouteTicket()) {
+                isLoading = false
+                errorMessage = "接入通道已改变，请重新获取验证码"
+                return@launch
+            }
+            authRepo.login(submitUsername, submitPassword, submitCaptcha, submitRemember).collect { resource ->
                 when (resource) {
                     is Resource.Loading -> {
                         isLoading = true
@@ -395,288 +438,258 @@ fun AuthScreen(
 
                     ConnectionModeSelector(
                         backdropColor = MaterialTheme.colorScheme.background,
-                        onModeChanged = { mode ->
-                            activeConnectionMode = mode
-                            errorMessage = null
-                            if (mode == "custom") {
-                                return@ConnectionModeSelector
-                            }
-                            cancelInFlightCaptcha()
-                            if (mode == "atrust" && !atrustClient.statusFlow.value.connected) {
-                                captchaBytes = null
-                                captcha = ""
-                                captchaErrorMessage = "请先连接校外 aTrust，再获取教务验证码。"
-                            } else {
-                                captchaErrorMessage = null
-                                refreshCaptcha(fromUser = false, cancelInFlight = true)
-                            }
-                        }
+                        selectedModeOverride = activeConnectionMode,
+                        compactLogin = true,
+                        enabled = !isLoading,
+                        onModeSelecting = ::selectAccessMode,
+                        onModeApplied = ::commitAccessMode,
                     )
+                    LoginJourneyStageCard(activeConnectionMode, accessJourney.stage(routeTicket, isLoading), isCaptchaLoading)
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    if (isATrustMode) {
-                        ATrustConnectionCard(
-                            defaultUsername = username,
-                            onConnected = {
-                                captchaErrorMessage = null
-                                errorMessage = null
-                                refreshCaptcha(fromUser = false, cancelInFlight = true)
-                            }
-                        )
+                    if (isATrustMode && accessJourney.route != null && !isLoading) {
+                        ATrustConnectionCard(defaultUsername = username, compactLogin = true)
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
-                    val showCampusHint = prefs?.studentId.isNullOrBlank() && !isSessionExpired && !isATrustMode
-                    val captchaUnavailable = captchaErrorMessage != null && (!isATrustMode || atrustStatus.connected)
-                    if (isCaptchaLoading) {
-                        Text("正在获取验证码…", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    if (showCampusHint || captchaUnavailable) {
-                        val colors = MaterialTheme.colorScheme
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
-                            color = if (captchaUnavailable) colors.secondaryContainer else colors.surfaceContainerLow,
-                            contentColor = if (captchaUnavailable) colors.onSecondaryContainer else colors.onSurface
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    if (captchaUnavailable) "暂时无法取得教务验证码" else "首次登录需要校园网或校外 aTrust",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    if (captchaUnavailable) captchaErrorMessage ?: "教务服务可能暂时不可用，可切换到上方「校外 aTrust」或检查校园网。"
-                                    else "校内可直接登录；校外请在上方切换到「校外 aTrust」。",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                if (captchaUnavailable) {
-                                    TextButton(
-                                        onClick = { refreshCaptcha() },
-                                        enabled = !isCaptchaLoading && !isLoading
-                                    ) { Text("重试") }
+                    if (routeTicket != null || isLoading) {
+                        if (captchaErrorMessage != null && !isCaptchaLoading) {
+                            val colors = MaterialTheme.colorScheme
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = AppShapes.Card,
+                                color = colors.secondaryContainer,
+                                contentColor = colors.onSecondaryContainer
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(captchaErrorMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                                    TextButton(onClick = { refreshCaptcha() }, enabled = !isLoading) { Text("重试验证码") }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
 
-                    // 会话失效提示：不满足"一周节流"条件时此处仍会展示（仅登录页告知）
-                    if (isSessionExpired) {
-                        val warning = warningBannerColors(LocalDarkTheme.current)
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
-                            color = warning.container,
-                            border = BorderStroke(1.dp, warning.border)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                        // 会话失效提示：不满足"一周节流"条件时此处仍会展示（仅登录页告知）
+                        if (isSessionExpired) {
+                            val warning = warningBannerColors(LocalDarkTheme.current)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = AppShapes.Card,
+                                color = warning.container,
+                                border = BorderStroke(1.dp, warning.border)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = "登录状态已失效",
+                                        color = warning.content,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。",
+                                        color = warning.content,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+
+                        if (errorMessage != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = AppShapes.Card,
+                                color = MaterialTheme.colorScheme.errorContainer
+                            ) {
                                 Text(
-                                    text = "登录状态已失效",
-                                    color = warning.content,
+                                    text = errorMessage!!,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。",
-                                    color = warning.content,
-                                    style = MaterialTheme.typography.bodySmall
+                                    modifier = Modifier.padding(16.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
 
-                    if (errorMessage != null) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Card,
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
-                            Text(
-                                text = errorMessage!!,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-
-                    // Username
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text("学号") },
-                        placeholder = { Text("例如 2401234567") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Default.Person, contentDescription = null)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewOnFocus()
-                            .registerInputField(),
-                        shape = AppTextFieldShape
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Password
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("密码") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Default.Lock, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                Icon(
-                                    imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = null
-                                )
-                            }
-                        },
-                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewOnFocus()
-                            .registerInputField(),
-                        shape = AppTextFieldShape
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Captcha Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewOnFocus(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                        // Username
                         OutlinedTextField(
-                            value = captcha,
-                            onValueChange = { if (it.length <= 4) captcha = it },
-                            label = { Text("验证码") },
-                            placeholder = { Text("4位数字") },
+                            value = username,
+                            enabled = !isLoading,
+                            onValueChange = { username = it },
+                            label = { Text("学号") },
+                            placeholder = { Text("例如 2401234567") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Person, contentDescription = null)
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done
+                                imeAction = ImeAction.Next
                             ),
-                            keyboardActions = KeyboardActions(onDone = {
-                                focusManager.clearFocus()
-                                submitLogin()
-                            }),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
+                                .bringIntoViewOnFocus()
                                 .registerInputField(),
                             shape = AppTextFieldShape
                         )
 
-                        Box(
-                            modifier = Modifier
-                                .width(112.dp)
-                                .height(56.dp)
-                                .clip(AppShapes.InnerCard)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { refreshCaptcha() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isCaptchaLoading) {
-                                CircularWavyProgressIndicator(modifier = Modifier.size(28.dp))
-                            } else if (captchaBytes != null) {
-                                val bitmap = remember(captchaBytes) {
-                                    BitmapFactory.decodeByteArray(captchaBytes, 0, captchaBytes!!.size)
-                                }
-                                if (bitmap != null) {
-                                    Image(
-                                        bitmap = bitmap.asImageBitmap(),
-                                        contentDescription = "验证码",
-                                        modifier = Modifier.fillMaxSize()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Password
+                        OutlinedTextField(
+                            value = password,
+                            enabled = !isLoading,
+                            onValueChange = { password = it },
+                            label = { Text("密码") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Lock, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = null
                                     )
-                                } else {
-                                    Text("解析失败", style = MaterialTheme.typography.bodySmall)
                                 }
-                            } else {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("点击获取", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    if (autoFillHint != null) {
-                        Text(
-                            text = autoFillHint!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth()
+                            },
+                            visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Next
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewOnFocus()
+                                .registerInputField(),
+                            shape = AppTextFieldShape
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
 
-                    // 记住密码：勾选后账号密码保存在本机，下次打开自动填入；取消勾选立即清除
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = rememberPassword,
-                            onCheckedChange = { checked ->
-                                rememberPassword = checked
-                                if (!checked) coroutineScope.launch { prefsManager.clearSavedCredential() }
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "记住密码",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Submit Button
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus()
-                            submitLogin()
-                        },
-                        enabled = !isLoading && !isCaptchaLoading && captchaBytes != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = AppShapes.Pill
-                    ) {
-                        if (isLoading) {
-                            CircularWavyProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
+                        // Captcha Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewOnFocus(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = captcha,
+                                enabled = !isLoading,
+                                onValueChange = { if (it.length <= 4) captcha = it },
+                                label = { Text("验证码") },
+                                placeholder = { Text("4位数字") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    focusManager.clearFocus()
+                                    submitLogin()
+                                }),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .registerInputField(),
+                                shape = AppTextFieldShape
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text("正在登录...")
-                        } else {
-                            Text("登录", fontWeight = FontWeight.SemiBold)
+
+                            Box(
+                                modifier = Modifier
+                                    .width(112.dp)
+                                    .height(56.dp)
+                                    .clip(AppShapes.InnerCard)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable { refreshCaptcha() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isCaptchaLoading) {
+                                    CircularWavyProgressIndicator(modifier = Modifier.size(28.dp))
+                                } else if (captchaBytes != null) {
+                                    val bitmap = remember(captchaBytes) {
+                                        BitmapFactory.decodeByteArray(captchaBytes, 0, captchaBytes!!.size)
+                                    }
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "验证码",
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text("解析失败", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("点击获取", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        if (autoFillHint != null) {
+                            Text(
+                                text = autoFillHint!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+
+                        // 记住密码：勾选后账号密码保存在本机，下次打开自动填入；取消勾选立即清除
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = rememberPassword,
+                                onCheckedChange = { checked ->
+                                    rememberPassword = checked
+                                    if (!checked) coroutineScope.launch { prefsManager.clearSavedCredential() }
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "记住密码",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Submit Button
+                        Button(
+                            onClick = {
+                                focusManager.clearFocus()
+                                submitLogin()
+                            },
+                            enabled = LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = AppShapes.Pill
+                        ) {
+                            if (isLoading) {
+                                CircularWavyProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("正在登录...")
+                            } else {
+                                Text("登录", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
                     }
                 }
             }
