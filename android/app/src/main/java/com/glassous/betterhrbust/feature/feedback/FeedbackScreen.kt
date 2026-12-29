@@ -90,7 +90,7 @@ fun FeedbackScreen(
 
     val contentLength = FeedbackText.codePointLength(content)
     val contentOverflow = contentLength > FeedbackRepository.MAX_CONTENT
-    val contentReady = contentLength in FeedbackRepository.MIN_CONTENT..FeedbackRepository.MAX_CONTENT
+    val contentReady = FeedbackText.codePointLength(content.trim()) >= FeedbackRepository.MIN_CONTENT && !contentOverflow
     val signatureReady = !realNameEnabled ||
         loadedRealName.isNotBlank() || manualName.trim().isNotBlank()
     val canSubmit = contentReady && signatureReady && !submitting
@@ -108,7 +108,10 @@ fun FeedbackScreen(
 
     fun submit() {
         if (submitting) return
-        val length = FeedbackText.codePointLength(content)
+        val submittedContent = content.trim()
+        val trimmedContact = contact.trim()
+        val anonymous = !realNameEnabled
+        val length = FeedbackText.codePointLength(submittedContent)
         if (length !in FeedbackRepository.MIN_CONTENT..FeedbackRepository.MAX_CONTENT) {
             errorMessage =
                 "反馈内容需在 ${FeedbackRepository.MIN_CONTENT} - ${FeedbackRepository.MAX_CONTENT} 字之间"
@@ -127,10 +130,8 @@ fun FeedbackScreen(
         submitting = true
         errorMessage = ""
         coroutineScope.launch {
-            val trimmedContact = contact.trim()
-            val anonymous = !realNameEnabled
             feedbackRepo.submit(
-                content = content,
+                content = submittedContent,
                 contact = trimmedContact,
                 signature = signature,
                 anonymous = anonymous
@@ -352,7 +353,7 @@ private fun SubmittedCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "提交时间 $submittedAt。已保存的字段：反馈正文、提交时间与阅读状态" +
-                        "$submittedSummary。服务器不保存任何可以定位到你本人的身份信息。",
+                        "$submittedSummary。服务器不关联教务账号；你主动填写的姓名、联系方式或正文中的个人信息会随反馈保存。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -408,6 +409,7 @@ private fun FeedbackFormCard(
             OutlinedTextField(
                 value = content,
                 onValueChange = onContentChange,
+                enabled = !submitting,
                 label = { Text("反馈内容") },
                 placeholder = {
                     Text(
@@ -481,7 +483,8 @@ private fun FeedbackFormCard(
                         Spacer(modifier = Modifier.width(12.dp))
                         LiquidGlassSwitch(
                             checked = realNameEnabled,
-                            onCheckedChange = onRealNameChange
+                            onCheckedChange = onRealNameChange,
+                            enabled = !submitting
                         )
                     }
 
@@ -507,6 +510,7 @@ private fun FeedbackFormCard(
                             OutlinedTextField(
                                 value = manualName,
                                 onValueChange = onManualNameChange,
+                                enabled = !submitting,
                                 label = { Text("姓名") },
                                 placeholder = { Text("请输入姓名") },
                                 leadingIcon = {
@@ -525,7 +529,7 @@ private fun FeedbackFormCard(
                             text = if (loadedRealName.isNotBlank()) {
                                 "姓名取自当前教务登录缓存，仅随本条反馈一并提交，不会写入任何账号档案。"
                             } else {
-                                "暂时无法从教务缓存读取姓名，可手动填写；留空将按匿名提交。"
+                                "暂时无法从教务缓存读取姓名，可手动填写，或关闭实名发布。"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -538,6 +542,7 @@ private fun FeedbackFormCard(
             OutlinedTextField(
                 value = contact,
                 onValueChange = onContactChange,
+                enabled = !submitting,
                 label = { Text("联系方式（选填）") },
                 placeholder = { Text("邮箱，手机号，QQ等") },
                 leadingIcon = {
@@ -634,7 +639,7 @@ private fun PrivacyCard() {
             Spacer(modifier = Modifier.height(10.dp))
             PrivacyLine(
                 dotColor = DangerRed,
-                text = "服务器不保存：学号、教务内部 ID、成绩、课表、Cookie 等任何教务数据，也不记录来源 IP 与设备信息。"
+                text = "应用不会自动附带学号、教务内部 ID、成绩、课表、Cookie、来源 IP 或设备信息。"
             )
             Spacer(modifier = Modifier.height(10.dp))
             PrivacyLine(
