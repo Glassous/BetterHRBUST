@@ -34,4 +34,27 @@ class SyncVerificationTest {
         assertFalse(AcademicSyncManager.wasFullyRefreshed(listOf(Resource.Success("旧课表", isOfflineCache = true), Resource.Success("成绩"), 6)))
         assertFalse(AcademicSyncManager.wasFullyRefreshed(listOf(Resource.Error("HTTP 502"), Resource.Success("成绩"), 6)))
     }
+    @Test fun privateRefreshNeedsAtLeastOneVerifiedOwnerWithoutContradiction() {
+        assertFalse(AcademicSyncManager.hasVerifiedRemoteOwner(false, "101", null))
+        assertFalse(AcademicSyncManager.hasVerifiedRemoteOwner(false, "101", ""))
+        assertFalse(AcademicSyncManager.hasVerifiedRemoteOwner(false, "101", "202"))
+        assertFalse(AcademicSyncManager.hasVerifiedRemoteOwner(true, "101", "202"))
+        assertFalse(AcademicSyncManager.hasVerifiedRemoteOwner(true, "", null))
+        assertTrue(AcademicSyncManager.hasVerifiedRemoteOwner(true, "101", null))
+        assertTrue(AcademicSyncManager.hasVerifiedRemoteOwner(false, "101", "101"))
+        assertTrue(AcademicSyncManager.hasVerifiedRemoteOwner(true, "101", "101"))
+    }
+
+    @Test fun completeSyncRequiresFreshSuccessCoverageForEveryRequiredItem() {
+        val required = AcademicSyncManager.Item.entries.toSet()
+        val exams = AcademicSyncManager.Item.EXAMS
+        assertFalse(AcademicSyncManager.fullSyncVerified(required, setOf(exams), emptyMap()))
+        assertFalse(AcademicSyncManager.fullSyncVerified(required, required - exams, emptyMap()))
+        assertFalse(AcademicSyncManager.fullSyncVerified(required, required,
+            mapOf(exams to AcademicSyncManager.Failure("fixture"))))
+        assertTrue(AcademicSyncManager.fullSyncVerified(required, required, emptyMap()))
+        val withoutProfile = required - AcademicSyncManager.Item.PROFILE
+        assertTrue(AcademicSyncManager.fullSyncVerified(withoutProfile, withoutProfile, emptyMap()))
+    }
+
 }

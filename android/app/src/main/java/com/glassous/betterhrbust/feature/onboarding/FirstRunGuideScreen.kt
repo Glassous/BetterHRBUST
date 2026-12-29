@@ -254,6 +254,8 @@ internal fun InitialAcademicSyncScreen(
                         report?.stopped == true -> "同步已取消"
                         report == null -> "教务数据尚未同步"
                         report.successes.isEmpty() -> "本轮同步全部失败"
+                        report.failures.isEmpty() && report.successes.containsAll(Item.entries) -> "教务数据已同步"
+                        report.failures.isEmpty() -> "部分教务数据尚未同步"
                         else -> "部分教务数据同步失败"
                     },
                     style = MaterialTheme.typography.headlineSmall

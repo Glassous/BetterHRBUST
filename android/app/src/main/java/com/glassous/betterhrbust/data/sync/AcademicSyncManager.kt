@@ -63,6 +63,21 @@ class AcademicSyncManager(
             return remoteStudentId == null || remoteStudentId == expected.studentId
         }
 
+        /** 至少一项远端身份核验成功；任何已知的身份矛盾都不能放行。 */
+        internal fun hasVerifiedRemoteOwner(
+            profileVerified: Boolean, expectedStudentId: String, remoteStudentId: String?
+        ): Boolean {
+            val remote = remoteStudentId?.takeIf { it.isNotBlank() }
+            return expectedStudentId.isNotBlank() &&
+                (remote == null || remote == expectedStudentId) &&
+                (profileVerified || remote == expectedStudentId)
+        }
+
+        /** 没有失败并不等于所有项目均已刷新：单项重试的覆盖范围可能不足。 */
+        internal fun fullSyncVerified(
+            required: Set<Item>, successes: Set<Item>, failures: Map<Item, Failure>
+        ): Boolean = required.isNotEmpty() && successes.containsAll(required) && failures.isEmpty()
+
         internal fun wasFullyRefreshed(results: List<Any>): Boolean = results.none {
             it is Resource.Error || (it is Resource.Success<*> && it.isOfflineCache)
         }
@@ -109,6 +124,8 @@ class AcademicSyncManager(
 
     /** App-scoped work survives activity recreation. An explicit retry can narrow the run. */
     fun startAfterLogin(snapshot: AppPreferences, retry: Set<Item>? = null) {
+        // 空重试请求既不是全量同步，也没有任何项目需要发起请求。
+        if (retry?.isEmpty() == true) return
         val expectedEpoch = authRepo.sessionEpoch()
         scope.launch {
             // Login callbacks and activity recreation can reach here from different threads.
@@ -240,9 +257,10 @@ class AcademicSyncManager(
             _isSyncing.value = true
             _lastSyncMessage.value = ""
 
-            val requested = items ?: Item.entries.toSet().filter {
+            val required = Item.entries.toSet().filter {
                 it != Item.PROFILE || snapshot.username.isNotEmpty()
             }.toSet()
+            val requested = items ?: required
             val previous = _report.value?.takeIf { items != null && it.loginAt == snapshot.lastLoginAt }
             _report.value = Report(
                 loginAt = snapshot.lastLoginAt,
@@ -304,8 +322,10 @@ class AcademicSyncManager(
                             requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
                             return@withTimeoutOrNull true
                         }
-                        sessionVerifiedAlive = true
-                        if (authRepo.isSessionExpired.value) {
+                        // 缺失本机学号时，个人档案无法证明它对应当前学生；
+                        // 仍可使用随后返回的内部 studentId 核验。
+                        sessionVerifiedAlive = snapshot.username.isNotBlank()
+                        if (sessionVerifiedAlive && authRepo.isSessionExpired.value) {
                             setExpiry(false)
                         }
                     } catch (vpn: VpnExpiredException) {
@@ -337,11 +357,27 @@ class AcademicSyncManager(
                         null
                     }
                     requireCurrentLogin()
-                    if (!matchesSession(snapshot, prefs.preferencesFlow.firstOrNull(), context?.studentId)) {
+                    val remoteStudentId = context?.studentId?.takeIf { it.isNotBlank() }
+                    if (!matchesSession(snapshot, prefs.preferencesFlow.firstOrNull(), remoteStudentId)) {
                         sessionExpiredDuringRun = true
                         setExpiry(true)
                         requested.forEach { record(it, Resource.Error("教务会话账号已变化，请重新登录")) }
                         return@withTimeoutOrNull true
+                    }
+                    if (!hasVerifiedRemoteOwner(sessionVerifiedAlive, studentId, remoteStudentId)) {
+                        // 两个身份核验入口均未得到可信结果，不能让会话绑定的
+                        // 成绩/考试/培养方案等写入当前学生的缓存键。保留本机数据，
+                        // 不把网络错误冒充新的账号过期状态。
+                        requested.forEach { item ->
+                            record(item, Resource.Error("暂未核验教务账号，已保留本机缓存，请稍后重试"))
+                        }
+                        return@withTimeoutOrNull true
+                    }
+                    if (!sessionVerifiedAlive) {
+                        // 个人档案接口不可用，但内部学生 ID 与当前账号一致，
+                        // 仍能证明本轮会话，不将其他端点普通错误误判为登录失效。
+                        sessionVerifiedAlive = true
+                        if (authRepo.isSessionExpired.value) setExpiry(false)
                     }
                     coroutineScope {
                         requested.map { item ->
@@ -392,13 +428,20 @@ class AcademicSyncManager(
                 }
                 val report = checkNotNull(_report.value)
                 val failures = report.failures
-                val complete = failures.isEmpty()
+                val complete = fullSyncVerified(required, report.successes, failures)
                 if (complete && !sessionExpiredDuringRun) {
                     if (authRepo.isSessionExpired.value) {
                         setExpiry(false)
                     }
                     prefs.setLastFullSyncDate(todayKey(), expected = snapshot)
                     val message = "数据已全部同步"
+                    _lastSyncMessage.value = message
+                    SyncOutcome(success = true, expired = false, message = message)
+                } else if (!sessionExpiredDuringRun && failures.isEmpty() &&
+                    requested.isNotEmpty() && report.successes.containsAll(requested)) {
+                    // 没有此前完整报告的单项重试可以成功，但不能把它
+                    // 伪装成教务全部数据均已更新，也不能写 lastFullSyncDate。
+                    val message = "已同步所选项目，其他项目尚未同步"
                     _lastSyncMessage.value = message
                     SyncOutcome(success = true, expired = false, message = message)
                 } else if (vpnExpiredDuringRun && !sessionExpiredDuringRun) {
