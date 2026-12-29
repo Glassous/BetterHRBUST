@@ -10,6 +10,7 @@ import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.data.repository.AcademicRepository
+import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -81,7 +82,7 @@ class AccountIsolationTest {
                 check(withContext(Dispatchers.IO) { accepted.await(10,TimeUnit.SECONDS) })
                 prefs.saveAuth(b,"202","2026","1")
                 release.countDown()
-                assertTrue("迟到A请求必须取消，不得回退显示A缓存",result.await() is CancellationException)
+                assertTrue("迟到A请求必须作为账号切换丢弃，不得回退显示A缓存",result.await() is AccountSwitchedException)
                 responder.join()
                 assertEquals("Student A",Json.decodeFromString<PersonalInfo>(database.profileDao().getProfile(a).first()!!.json).realName)
             }
