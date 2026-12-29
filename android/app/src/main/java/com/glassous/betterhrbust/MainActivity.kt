@@ -116,9 +116,13 @@ import com.glassous.glescompose.dock.NavigationDockDestination
 import com.glassous.glescompose.dock.NavigationDockLeadingAction
 import com.glassous.glescompose.navigation.SecondaryPageSurface
 import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
+import com.glassous.betterhrbust.core.ui.components.AssistantEdgePolicy
+import com.glassous.betterhrbust.feature.settings.AssistantEdgePeek
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.glassous.glescompose.dock.NavigationDockDefaults
 import com.glassous.glescompose.dock.navigationDockBottomMargin
 import com.glassous.glescompose.dock.navigationDockInset
+import com.glassous.glescompose.dock.navigationDockStartMargin
 import com.glassous.glescompose.dock.navigationDockStartPadding
 import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
 import com.glassous.glescompose.layout.isTabletDevice
@@ -1389,6 +1393,7 @@ private fun MainPagerWithSecondaryHost(
                             activePageModifier = Modifier.revealPane(paneWidth, paneProgress),
                             onChangePaneTab = if (split) ({ closeSecondary() }) else null,
                             guidePage = guidePage,
+                            suppressEdgeAssistant = activeSecondary != null || levelTransitionRunning.any { it },
                             onGuideTabChanged = onGuideTabChanged,
                             onGuideEntryOpened = onGuideEntryOpened,
                             onOpenFirstRunGuide = onOpenFirstRunGuide,
@@ -1686,6 +1691,7 @@ private fun MainPagerWithSecondaryHost(
 @Composable
 internal fun MainPagerScreen(
     guidePage: GuidePage? = null,
+    suppressEdgeAssistant: Boolean = false,
     onGuideTabChanged: (Int) -> Unit,
     onGuideEntryOpened: (GuidePage) -> Unit,
     onOpenSecondary: (route: Any, origin: SecondarySharedOrigin?) -> Unit,
@@ -1868,7 +1874,33 @@ internal fun MainPagerScreen(
     }
 
     // 首帧落位到持久化的折叠态：用户手动展开 / 折叠后写回偏好，冷启动沿用
-    val dockCollapseState = rememberNavigationDockCollapseState(initiallyCollapsed = dockCollapsed)
+    val tabletDockState = rememberNavigationDockCollapseState(initiallyCollapsed = dockCollapsed)
+    val phoneDockState = rememberNavigationDockCollapseState()
+    val dockCollapseState = if (isTablet) tabletDockState else phoneDockState
+    // Gles updates the spring target during a drag. Defer presentation changes until all
+    // fingers leave; the public target also covers cancellation and programmatic collapse.
+    var dockTouchInProgress by remember(dockCollapseState) { mutableStateOf(false) }
+    var collapsedForAssistant by remember(dockCollapseState) { mutableStateOf(dockCollapseState.isCollapsed) }
+    LaunchedEffect(dockCollapseState) {
+        snapshotFlow { dockCollapseState.isCollapsed to dockTouchInProgress }.collect { (target, touching) ->
+            collapsedForAssistant = AssistantEdgePolicy.settledCollapse(collapsedForAssistant, target, touching)
+        }
+    }
+    val observeDockTouch = Modifier.pointerInput(dockCollapseState) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val initial = awaitPointerEvent(PointerEventPass.Initial)
+                    if (initial.changes.any { it.pressed }) dockTouchInProgress = true
+                    // The dock's target is committed at Main; do not read release before that.
+                    val settledEvent = awaitPointerEvent(PointerEventPass.Final)
+                    if (settledEvent.changes.none { it.pressed }) dockTouchInProgress = false
+                }
+            }
+        } finally {
+            dockTouchInProgress = false
+        }
+    }
 
     val dockDestinations = remember {
         TopLevelDestination.entries.map {
@@ -2067,7 +2099,37 @@ internal fun MainPagerScreen(
     val dashboardModalActive = (editingCover || customizingDashboard) && currentTab == 0
     val pagerScrollEnabled = onChangePaneTab == null && guidePage == null && !editingCover && !customizingDashboard
 
-    Box(modifier = containerModifier) {
+    val direction = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val gestureInsets = WindowInsets.systemGestures.asPaddingValues()
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val safeStart = maxOf(gestureInsets.calculateStartPadding(direction), safeInsets.calculateStartPadding(direction))
+    val safeBottom = maxOf(gestureInsets.calculateBottomPadding(), safeInsets.calculateBottomPadding())
+    val keyboard = WindowInsets.ime.getBottom(density) > 0
+    val railStart = navigationDockStartMargin()
+    BoxWithConstraints(modifier = containerModifier) {
+        val edge = AssistantEdgePolicy.place(
+            collapsed = collapsedForAssistant,
+            blocked = suppressEdgeAssistant || guidePage != null || celebrating || dashboardModalActive || keyboard,
+            tablet = isTablet,
+            width = maxWidth.value,
+            height = maxHeight.value,
+            safeStart = safeStart.value,
+            safeBottom = safeBottom.value,
+            dockBottom = dockMargin.value,
+            pageBottomInset = pageBottomInset.value,
+            railStart = railStart.value,
+            dockEdgeMargin = NavigationDockDefaults.EdgeMargin.value,
+            dockInnerPadding = NavigationDockDefaults.BarPadding.value,
+            railWidth = NavigationDockDefaults.CollapsedVerticalBarWidth.value,
+            railHeight = (NavigationDockDefaults.VerticalItemHeight * dockDestinations.size +
+                NavigationDockDefaults.BarPadding * 2).value,
+            shadowRoom = NavigationDockDefaults.ShadowRoom.value,
+            itemCount = dockDestinations.size,
+        )
+        LaunchedEffect(edge != null) {
+            if (edge != null) aiEntryCenterInRoot = null
+        }
         HorizontalPager(
             state = pagerState,
             key = { page -> page },
@@ -2155,13 +2217,16 @@ internal fun MainPagerScreen(
                 )
             ) {
                 NavigationDock(
-                    modifier = Modifier.assistantDockImage(assistantAvatar, aiEntryCenterInRoot),
+                    modifier = observeDockTouch.then(
+                        if (edge == null) Modifier.assistantDockImage(assistantAvatar, aiEntryCenterInRoot)
+                        else Modifier.padding(start = edge.dockExtraStart.dp)
+                    ),
                     destinations = dockDestinations,
                     selectedIndex = currentTab,
                     onSelected = onDockSelected,
-                    collapseState = if (isTablet) dockCollapseState else null,
+                    collapseState = dockCollapseState,
                     vertical = isTablet,
-                    leadingAction = dockLeadingAction,
+                    leadingAction = dockLeadingAction.takeIf { edge == null },
                     bottomMargin = dockMargin,
                     itemDecoration = highlightTab?.let { tab ->
                         { index ->
@@ -2175,16 +2240,25 @@ internal fun MainPagerScreen(
                     },
                     // 仅平板：手动展开 / 折叠后持久化，并停止被自动行为改变（直到下次冷启动）；
                     // 手机端手动折叠保持原有"临时"语义，仍可被页面滚动重新展开
-                    onManualCollapseChange = if (isTablet) {
-                        { collapsed: Boolean ->
-                            dockCollapseState.markUserControlled()
+                    onManualCollapseChange = { collapsed: Boolean ->
+                        if (isTablet) {
+                            tabletDockState.markUserControlled()
                             coroutineScope.launch {
                                 preferencesManager.setNavigationDockCollapsed(collapsed)
                             }
                         }
-                    } else {
-                        null
                     }
+                )
+            }
+            if (edge != null) {
+                AssistantEdgePeek(
+                    avatar = assistantAvatar,
+                    allowMotion = animationsEnabled,
+                    // The normal button keeps its shared element. The independent edge opens the
+                    // same page without borrowing a stale origin from a no-longer-visible button.
+                    onClick = { latestOnOpenNoticeImport(null) },
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .padding(start = edge.start.dp, bottom = edge.bottom.dp)
                 )
             }
         }
