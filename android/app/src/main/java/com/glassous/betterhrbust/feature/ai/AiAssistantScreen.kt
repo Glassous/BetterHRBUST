@@ -55,9 +55,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -418,22 +418,20 @@ private fun AiSuggestions(
 ) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(modifier) {
-        // 窄屏和大字号优先容纳完整文案，平板最多三列。
-        val minColumn = maxOf(136.dp, with(LocalDensity.current) { 128.sp.toDp() })
-        val columns = ((maxWidth - 20.dp) / (minColumn + 12.dp)).toInt().coerceIn(1, 3)
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(columns),
+        val columns = aiWelcomeColumns(maxWidth.value, LocalDensity.current.fontScale)
+        val gap = AI_WELCOME_GAP_DP.dp
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = topContentPadding + 16.dp,
-                bottom = bottomContentPadding + 16.dp
+                start = AI_WELCOME_SIDE_PADDING_DP.dp, end = AI_WELCOME_SIDE_PADDING_DP.dp,
+                top = topContentPadding + gap, bottom = bottomContentPadding + gap
             ),
-            verticalItemSpacing = 12.dp,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(gap),
+            horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
             if (!settings.apiKeyConfigured) {
-                item(key = "settings", span = StaggeredGridItemSpan.FullLine) {
+                item(key = "settings", span = { GridItemSpan(maxLineSpan) }) {
                     TonalSurfaceCard(
                         containerColor = colors.secondaryContainer,
                         contentColor = colors.onSecondaryContainer,
@@ -464,7 +462,7 @@ private fun AiSuggestions(
                 SuggestionCard(
                     icon = Icons.Default.School,
                     title = "学业进度",
-                    subtitle = "查 GPA、学位绩点和已修学分",
+                    subtitle = "绩点与已修学分",
                     tint = colors.primary,
                     highlighted = true,
                     onClick = { onQuickPrompt("帮我查一下现在的必修课 GPA、学位绩点和学分完成进度") }
@@ -474,7 +472,7 @@ private fun AiSuggestions(
                 SuggestionCard(
                     icon = Icons.Default.CalendarMonth,
                     title = "今明课表",
-                    subtitle = "几点上课？在哪间教室？",
+                    subtitle = "上课时间和教室",
                     tint = colors.tertiary,
                     onClick = { onQuickPrompt("今天和明天都有什么课？几点在哪个教室？") }
                 )
@@ -483,7 +481,7 @@ private fun AiSuggestions(
                 SuggestionCard(
                     icon = Icons.AutoMirrored.Filled.EventNote,
                     title = "近期考试",
-                    subtitle = "查考试时间和考场",
+                    subtitle = "考试时间和考场",
                     tint = colors.secondary,
                     onClick = { onQuickPrompt("帮我查一下最近有哪些考试安排、时间和考场") }
                 )
@@ -492,7 +490,7 @@ private fun AiSuggestions(
                 SuggestionCard(
                     icon = Icons.Default.EditCalendar,
                     title = "一句话加课",
-                    subtitle = "本周四下午 1:30 加一节算法课",
+                    subtitle = "用一句话添加课程",
                     tint = colors.tertiary,
                     highlighted = true,
                     onClick = { onQuickPrompt("帮我在本周周四下午1点半的时候加一节算法课") }
@@ -502,7 +500,7 @@ private fun AiSuggestions(
                 SuggestionCard(
                     icon = Icons.Outlined.Image,
                     title = "识别截图",
-                    subtitle = "从通知中提取调课、补课信息",
+                    subtitle = "从通知提取调补课",
                     tint = colors.primary,
                     onClick = onPickImage
                 )
@@ -533,33 +531,38 @@ private fun SuggestionCard(
     val background = defaultTonalCardColor()
     TonalSurfaceCard(
         containerColor = if (highlighted) androidx.compose.ui.graphics.lerp(background, tint, 0.11f) else background,
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         onClick = onClick
     ) {
-        Surface(
-            shape = if (highlighted) AppShapes.CookieBadge else AppShapes.IconTile,
-            color = if (highlighted) tint else tint.copy(alpha = 0.12f),
-            modifier = Modifier.size(if (highlighted) 48.dp else 40.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (highlighted) androidx.compose.material3.contentColorFor(tint) else tint,
-                    modifier = Modifier.size(24.dp)
-                )
+            Surface(
+                shape = if (highlighted) AppShapes.CookieBadge else AppShapes.IconTile,
+                color = if (highlighted) tint else tint.copy(alpha = 0.12f),
+                modifier = Modifier.size(26.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (highlighted) androidx.compose.material3.contentColorFor(tint) else tint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
         }
-        Spacer(Modifier.height(if (highlighted) 28.dp else 16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp),
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 23.sp),
+            style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant
         )
     }
