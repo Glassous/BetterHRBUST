@@ -102,6 +102,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.network.ATrustClient
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
+import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.ExternalLinks
@@ -294,6 +295,7 @@ private fun CustomAcademicUrlInput(
                 isError = customError != null,
                 modifier = Modifier
                     .weight(1f)
+                    .bringIntoViewOnFocus()
                     .registerInputField(),
                 shape = AppTextFieldShape
             )
@@ -625,6 +627,7 @@ fun ATrustConnectionCard(
                                     imeAction = ImeAction.Done
                                 ),
                                 modifier = (if (stackChallenge) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                                    .bringIntoViewOnFocus()
                                     .registerInputField(),
                                 shape = AppTextFieldShape
                             )
@@ -738,6 +741,7 @@ fun ATrustConnectionCard(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocus()
                             .registerInputField(),
                         shape = AppTextFieldShape
                     )
@@ -763,6 +767,7 @@ fun ATrustConnectionCard(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocus()
                             .registerInputField(),
                         shape = AppTextFieldShape
                     )
@@ -782,6 +787,7 @@ fun ATrustConnectionCard(
                                     singleLine = true,
                                     enabled = !isBusy,
                                     modifier = (if (stackChallenge) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                                        .bringIntoViewOnFocus()
                                         .registerInputField(),
                                     shape = AppTextFieldShape
                                 )

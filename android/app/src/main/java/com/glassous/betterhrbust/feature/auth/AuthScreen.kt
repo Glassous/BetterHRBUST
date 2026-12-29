@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -87,16 +86,14 @@ fun AuthScreen(
         atrustClient.disconnectEpoch())
     fun currentRouteTicket() = accessJourney.ticket(BetterHrbustApp.instance.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
         atrustClient.disconnectEpoch())
+    // Login is a brand surface, independent of the user's seasonal launcher alias.
+    // Always use the project's own official adaptive/default icon; text is the safe
+    // fallback if a resource cannot be decoded.
     val appLogoBitmap = remember(context) {
         runCatching {
-            context.packageManager.getApplicationIcon(context.packageName)
-                .toBitmap(width = 168, height = 168)
-                .asImageBitmap()
-        }.getOrElse {
             ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
-                ?.toBitmap(width = 168, height = 168)
-                ?.asImageBitmap()
-        }
+                ?.toBitmap(width = 168, height = 168)?.asImageBitmap()
+        }.getOrNull()
     }
 
     var username by rememberSaveable { mutableStateOf("") }
@@ -447,32 +444,17 @@ fun AuthScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Start
                             ) {
-                                if (appLogoBitmap != null) {
+                                appLogoBitmap?.let { bitmap ->
                                     Image(
-                                        bitmap = appLogoBitmap,
-                                        contentDescription = "BetterHRBUST",
-                                        contentScale = ContentScale.Crop,
+                                        bitmap = bitmap,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .size(if (compactHeading) 42.dp else 56.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(if (compactHeading) 12.dp else 16.dp))
                                     )
-                                } else {
-                                    Surface(
-                                        modifier = Modifier.size(56.dp),
-                                        shape = AppShapes.Pill,
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.School,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(30.dp)
-                                            )
-                                        }
-                                    }
+                                    Spacer(Modifier.width(16.dp))
                                 }
-                                Spacer(modifier = Modifier.width(16.dp))
                                 Text(
                                     text = "BetterHRBUST",
                                     style = when {

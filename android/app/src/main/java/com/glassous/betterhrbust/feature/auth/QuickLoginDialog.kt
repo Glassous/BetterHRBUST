@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -34,10 +35,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.dialog.LiquidGlassDialog
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
+import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.Resource
@@ -81,6 +85,7 @@ fun QuickLoginDialog(
     fun currentRouteTicket() = accessJourney.ticket(app.httpClient.currentBaseUrl(), atrustClient.statusFlow.value.connected,
         atrustClient.disconnectEpoch())
     val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
     var username by remember { mutableStateOf(prefs?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
@@ -314,10 +319,12 @@ fun QuickLoginDialog(
                     value = username,
                     onValueChange = { username = it },
                     label = { Text("学号") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true,
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .registerInputField(),
                     shape = AppTextFieldShape
                 )
@@ -328,21 +335,25 @@ fun QuickLoginDialog(
                     singleLine = true,
                     enabled = !isLoading,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .registerInputField(),
                     shape = AppTextFieldShape
                 )
 
                 Row(
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
                         value = captcha,
-                        onValueChange = { captcha = it },
+                        onValueChange = { if (it.length <= 4) captcha = it },
                         label = { Text("验证码") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus(); submit() }),
                         singleLine = true,
                         enabled = !isLoading,
                         modifier = Modifier
@@ -413,7 +424,7 @@ fun QuickLoginDialog(
                 if (showAcademic) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { submit() },
+                        onClick = { focusManager.clearFocus(); submit() },
                         enabled = !checkingAlternative && !routeSwitching && LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
                         shape = AppShapes.Pill
                     ) {
