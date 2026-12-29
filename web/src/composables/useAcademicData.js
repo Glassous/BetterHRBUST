@@ -314,7 +314,8 @@ async function syncAll({ markManual = false } = {}) {
       ),
       run(
         '公告',
-        () => academicApi.getCalendarInfo(currentWeek.value),
+        // 全量同步应查询教务当前周；带 week 参数会把此前浏览的周次误作当前周。
+        () => academicApi.getCalendarInfo(),
         res => {
           // 学期总周数来自校历（shared 校历数据）；旧导航的 26 不作为当前教学周上限
           if (res.teachingWeeks) {
@@ -389,9 +390,9 @@ async function syncAll({ markManual = false } = {}) {
       message: failures.length === 0 ? '数据已全部同步' : `部分数据同步失败：${failures.join('；')}`
     };
   } finally {
-    // 三条 isCurrent() 早退路径与会话失效路径统一在此复位：
-    // 否则并发会话失效后 syncing 永久为 true，刷新按钮永久禁用
-    syncing.value = false;
+    // 同一代同步无论成功或早退均须复位；账号切换已重置状态，
+    // 此时旧请求的 finally 不得解除新一轮同步的互斥保护。
+    if (generation === cacheGeneration) syncing.value = false;
   }
 }
 
@@ -433,11 +434,13 @@ async function loadNoticesForWeek(week) {
     const res = await academicApi.getCalendarInfo(week);
     if (generation !== cacheGeneration) return [];
     const list = res.notices || [];
-    weekMap[weekKey] = list;
-    writeJson(CACHE_KEYS.noticeWeeks, weekMap);
+    // 等待期间其他周次可能已写缓存；合并最新快照而非请求发起时的旧副本。
+    const latestWeekMap = readJson(CACHE_KEYS.noticeWeeks, {}) || {};
+    latestWeekMap[weekKey] = list;
+    writeJson(CACHE_KEYS.noticeWeeks, latestWeekMap);
     return list;
   } catch (err) {
-    if (isSessionExpiredError(err)) {
+    if (generation === cacheGeneration && isSessionExpiredError(err)) {
       useSession().markSessionExpired({ manual: false });
     }
     throw err;

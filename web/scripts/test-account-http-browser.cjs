@@ -3,8 +3,10 @@ const {createServer} = require('node:http');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
+const {browserTestLaunchOptions} = require('./browser-test-launch.cjs');
 const A='2401234567',B='2407654321';
 const host=process.env.ACCOUNT_TEST_HOST || 'jwzx.hrbust.edu.cn';
+if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error('ACCOUNT_TEST_HOST must be a hostname');
 const sessions = new Map([['initial-a',{owner:A,captcha:true}]]);
 let sequence=0, posts=0, profileReads=0, planReads=0;
 const calendarQueries=[];
@@ -53,7 +55,8 @@ const server=createServer(async(req,res)=>{
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base=`http://${host}:${server.address().port}/academic/`;
- const browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP jwzx.hrbust.edu.cn 127.0.0.1']});
+ const localMapping = `MAP ${host} 127.0.0.1${host === 'jwzx.hrbust.edu.cn' ? '' : ',MAP jwzx.hrbust.edu.cn 127.0.0.1'}`;
+ const browser=await chromium.launch(browserTestLaunchOptions(localMapping));
  try {
   // 先执行修复前的真实请求层，证明旧退出地址导致 A 的会话仍存在。
   const before=await browser.newPage();await before.context().addCookies([{name:'JSESSIONID',value:'initial-a',domain:host,path:'/academic'}]);
@@ -88,9 +91,13 @@ const server=createServer(async(req,res)=>{
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('better_hrbust_cached_profile')).studentNumber),target);
   }
   await switchTo(B,'Student B');await switchTo(A,'Student A');
-  await page.getByTitle(/^手动刷新教务数据/).click();
+  const refreshButton = page.getByRole('button', {name:'同步数据', exact:true});
+  await refreshButton.waitFor(); // 登录后自动同步结束，桌面按钮恢复为“同步数据”
+  const planBeforeRefresh = planReads;
+  await refreshButton.click();
+  await refreshButton.waitFor();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('better_hrbust_cache_program_plan')||'null')?.totalRequiredCredits===160);
-  assert.ok(planReads>0,'完整学分要求应成功查询');
+  assert.ok(planReads>planBeforeRefresh,'手动同步必须再次查询完整学分要求');
   assert.ok(calendarQueries.every(value=>value===null),'全量同步不能把旧选择周次当当前校历周次');
   const themeButton=page.getByRole('button',{name:/切换(浅|深)色模式/});
   const beforeTheme=await page.locator('html').getAttribute('class');
