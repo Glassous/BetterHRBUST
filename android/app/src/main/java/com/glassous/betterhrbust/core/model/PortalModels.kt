@@ -59,6 +59,13 @@ data class PortalDownloadGroup(
     val items: List<PortalListItem> = emptyList()
 )
 
+/** The public download page distinguishes an empty successful column from an unavailable one. */
+@Serializable
+data class PortalDownloadsResult(
+    val groups: List<PortalDownloadGroup> = emptyList(),
+    val failedGroups: List<String> = emptyList()
+)
+
 @Serializable
 data class PortalAttachment(
     val name: String = "",

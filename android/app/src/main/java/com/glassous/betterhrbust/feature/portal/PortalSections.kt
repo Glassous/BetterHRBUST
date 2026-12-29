@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.model.PortalColumnResult
-import com.glassous.betterhrbust.core.model.PortalDownloadGroup
+import com.glassous.betterhrbust.core.model.PortalDownloadsResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.AppSharedOrigin
@@ -242,7 +242,7 @@ internal fun PortalSectionError(message: String, onRetry: () -> Unit) {
 /** 资料下载：按子栏目分区（门户 344 为聚合栏目，需逐子栏目拉取） */
 @Composable
 internal fun PortalDownloadsCard(
-    resource: Resource<List<PortalDownloadGroup>>?,
+    resource: Resource<PortalDownloadsResult>?,
     onRetry: () -> Unit,
     onOpen: (PortalListItem) -> Unit,
     modifier: Modifier = Modifier
@@ -266,10 +266,18 @@ internal fun PortalDownloadsCard(
             is Resource.Error -> PortalSectionError(resource.message, onRetry)
 
             is Resource.Success -> {
-                val groups = resource.data
+                val groups = resource.data.groups
+                val failed = resource.data.failedGroups
+                if (failed.isNotEmpty()) {
+                    PortalSectionError(
+                        message = "部分资料栏目未读取：${failed.joinToString("、")}。已取得的资料仍可打开。",
+                        onRetry = onRetry
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (groups.isEmpty()) {
                     Text(
-                        text = "教务处暂未发布可下载资料",
+                        text = if (failed.isEmpty()) "教务处暂未发布可下载资料" else "已读取的栏目没有返回资料；其余栏目请重试。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

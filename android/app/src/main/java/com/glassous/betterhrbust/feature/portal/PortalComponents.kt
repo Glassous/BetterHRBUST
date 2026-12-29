@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,20 +59,23 @@ import java.util.Locale
  * 「教务动态」带站内搜索；「教务资料」不需要搜索，只保留更新时间与刷新，
  * 通过 [showSearch] 区分，避免两页各写一份几乎相同的头部。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PortalHeroCard(
     title: String,
     subtitle: String,
     updatedText: String,
     onRefresh: () -> Unit,
+    refreshing: Boolean = false,
     modifier: Modifier = Modifier,
     showSearch: Boolean = false,
     searchInput: String = "",
     onSearchChange: (String) -> Unit = {},
     onSearchSubmit: () -> Unit = {},
     searching: Boolean = false,
+    searchEnabled: Boolean = false,
     onClearSearch: () -> Unit = {},
-    pills: @Composable RowScope.() -> Unit = {}
+    pills: @Composable () -> Unit = {}
 ) {
     BentoAccentCard(
         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -91,18 +97,19 @@ internal fun PortalHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
                 }
-                PortalRefreshButton(onClick = onRefresh)
+                PortalRefreshButton(refreshing = refreshing, onClick = onRefresh)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MetricPill(
-                    text = "更新于 $updatedText",
+                    text = if (refreshing) "正在读取栏目" else updatedText,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 MetricPill(
-                    text = "免登录",
+                    text = "无需教务登录",
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -116,11 +123,8 @@ internal fun PortalHeroCard(
                     placeholder = { Text("搜索教务公告关键词") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
-                        when {
-                            searching -> CircularWavyProgressIndicator(modifier = Modifier.size(18.dp))
-                            searchInput.isNotEmpty() -> IconButton(onClick = onClearSearch) {
-                                Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
-                            }
+                        if (searchInput.isNotEmpty()) IconButton(onClick = onClearSearch) {
+                            Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
                         }
                     },
                     singleLine = true,
@@ -135,30 +139,37 @@ internal fun PortalHeroCard(
                         .fillMaxWidth()
                         .registerInputField()
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                FilledTonalButton(onClick = onSearchSubmit, enabled = searchEnabled,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    if (searching) {
+                        CircularWavyProgressIndicator(modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (searching) "正在搜索" else "搜索公告")
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = pills)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) { pills() }
         }
     }
 }
 
 @Composable
-private fun PortalRefreshButton(onClick: () -> Unit) {
+private fun PortalRefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     Surface(
         shape = AppShapes.Pill,
         color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier
-            .size(40.dp)
-            .pressClickable(pressedScale = 0.9f, onClick = onClick)
+            .size(48.dp)
+            .pressClickable(pressedScale = 0.9f, enabled = !refreshing, onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "刷新门户",
-                modifier = Modifier.size(19.dp)
-            )
+            if (refreshing) CircularWavyProgressIndicator(modifier = Modifier.size(20.dp))
+            else Icon(Icons.Outlined.Refresh, contentDescription = "刷新栏目", modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -176,7 +187,7 @@ internal fun PortalQuickPill(
         modifier = Modifier.pressClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -304,6 +315,6 @@ internal fun PortalMailboxCard(
 }
 
 internal fun formatUpdatedAt(stamp: Long): String {
-    if (stamp <= 0L) return "尚未更新"
-    return SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(stamp))
+    if (stamp <= 0L) return "尚未读取"
+    return "读取于 ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(stamp))}"
 }
