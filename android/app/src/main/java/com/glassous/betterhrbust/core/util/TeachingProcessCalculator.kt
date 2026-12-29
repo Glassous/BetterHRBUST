@@ -10,6 +10,7 @@ import com.glassous.betterhrbust.core.model.StagePart
 import com.glassous.betterhrbust.core.model.StageSegment
 import com.glassous.betterhrbust.core.model.StageStatus
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /**
@@ -89,22 +90,28 @@ object TeachingProcessCalculator {
 
     private fun halfLabel(node: StageNode): String = when {
         node.count <= 1 -> ""
-        node.idx == 0 -> "前半"
-        node.idx == 1 -> "后半"
-        else -> "第 ${node.idx + 1} 段"
+        node.count == 2 && node.idx == 0 -> "前半"
+        node.count == 2 && node.idx == 1 -> "后半"
+        else -> "第 ${node.idx + 1}/${node.count} 段"
     }
 
     /** 「第 12–19 周」「第 19 周后半」 */
     fun formatWeekRange(segment: StageSegment): String {
         if (segment.startWeek == segment.endWeek) {
             if (!segment.partial) return "第 ${segment.startWeek} 周"
-            return "第 ${segment.startWeek} 周${halfLabel(segment.start)}"
+            val label = if (segment.start.idx != segment.end.idx) {
+                "第 ${segment.start.idx + 1}–${segment.end.idx + 1}/${segment.start.count} 段"
+            } else halfLabel(segment.start)
+            return "第 ${segment.startWeek} 周$label"
         }
-        if (!segment.partial) return "第 ${segment.startWeek}–${segment.endWeek} 周"
-        if (segment.start.idx > 0) {
-            return "第 ${segment.startWeek}–${segment.endWeek} 周（首周${halfLabel(segment.start)}）"
-        }
-        return "第 ${segment.startWeek}–${segment.endWeek} 周（末周${halfLabel(segment.end)}）"
+        val range = "第 ${segment.startWeek}–${segment.endWeek} 周"
+        if (!segment.partial) return range
+        val notes = listOfNotNull(
+            if (segment.start.idx > 0) "首周${halfLabel(segment.start)}起" else null,
+            if (segment.end.idx < segment.end.count - 1) "末周${halfLabel(segment.end)}止" else null
+        )
+        return if (notes.isEmpty()) range else "$range（${notes.joinToString("，")}）"
+
     }
 
     /**
@@ -125,7 +132,7 @@ object TeachingProcessCalculator {
     private val TRAILING_HALF_NOTE = Regex("（.*）$")
 
     /** 日期 → 教学周序号；不在任何一周内返回 null。 */
-    fun weekIndexOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now()): Int? {
+    fun weekIndexOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int? {
         if (weeks.isEmpty()) return null
         val iso = date.toString()
         return weeks.firstOrNull { iso >= it.monday && iso <= it.sunday }?.week
@@ -136,7 +143,8 @@ object TeachingProcessCalculator {
         val counts = LinkedHashMap<String, StageCount>()
         classes.forEach { item ->
             val cells = decodePattern(patterns.getOrNull(item.patternIndex))
-            val parts = TeachingProcessSymbols.cellParts(cells.getOrNull(week - 1))
+            val cell = cells.getOrNull(week - 1) ?: return@forEach
+            val parts = TeachingProcessSymbols.cellParts(cell)
             val seen = HashSet<String>()
             parts.forEach { part ->
                 if (!seen.add(part.key)) return@forEach
@@ -156,6 +164,9 @@ object TeachingProcessCalculator {
      * 视图顶部用它回答「我现在在什么阶段」。
      */
     fun stageInsights(segments: List<StageSegment>, week: Int, weekCount: Int): StageInsights {
+        if (week !in 1..weekCount) {
+            return StageInsights(null, 0, 0, null, 0, null, 0, 0)
+        }
         val active = if (week > 0) {
             segments.filter { week >= it.startWeek && week <= it.endWeek }
         } else {
@@ -231,9 +242,14 @@ object TeachingProcessCalculator {
     fun weekText(segment: StageSegment): String {
         val count = segment.weekCount
         if (count <= 0f) return ""
-        if (count < 1f) return "半周"
         val whole = count.toInt()
-        return if (count == whole.toFloat()) "$whole 周" else "$whole 周半"
+        val fraction = count - whole
+        return when {
+            fraction == 0f -> "$whole 周"
+            kotlin.math.abs(fraction - 0.5f) < 0.01f -> if (whole == 0) "半周" else "$whole 周半"
+            else -> "约 ${count} 周"
+        }
+
     }
 
     /** 阶段覆盖的日期范围（如 8/31 – 9/06）；周次缺失时返回空串。 */
