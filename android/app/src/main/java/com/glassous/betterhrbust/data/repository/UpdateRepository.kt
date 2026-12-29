@@ -82,7 +82,8 @@ class UpdateRepository(
         val version: String,
         val notes: String,
         val releaseUrl: String,
-        val publishedDate: String
+        val publishedDate: String,
+        val stale: Boolean = false
     )
 
     fun dismissPrompt() {
@@ -138,7 +139,7 @@ class UpdateRepository(
             }
             _state.value = UpdateState.Checking
             val release = fetchLatestRelease()
-            prefs.setLastUpdateCheckAt(System.currentTimeMillis())
+            if (release?.stale != true) prefs.setLastUpdateCheckAt(System.currentTimeMillis())
 
             when {
                 release != null && VersionComparator.isNewer(release.version, currentVersion) -> {
@@ -185,9 +186,13 @@ class UpdateRepository(
             )
         }
 
+        var staleMirror: ReleasePayload? = null
         if (mirrorApiUrl.isNotBlank()) {
             try {
-                fetchFromMirror()?.let { return@withContext it }
+                fetchFromMirror()?.let {
+                    if (!it.stale) return@withContext it
+                    staleMirror = it
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -195,7 +200,18 @@ class UpdateRepository(
             }
         }
 
-        fetchFromGitHub()
+        try {
+            fetchFromGitHub()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            val cached = staleMirror ?: throw e
+            if (VersionComparator.isNewer(cached.version, currentVersion)) {
+                cached.copy(notes = "镜像缓存可能不是最新版本；当前无法连接 GitHub 核对。\n\n" + cached.notes)
+            } else {
+                throw IOException("镜像缓存已过期，暂无法核对最新版本", e)
+            }
+        }
     }
 
     private fun fetchFromMirror(): ReleasePayload? {
@@ -213,7 +229,8 @@ class UpdateRepository(
                 version = parsed.version,
                 notes = parsed.notes,
                 releaseUrl = parsed.downloadUrl,
-                publishedDate = parsed.publishedDate
+                publishedDate = parsed.publishedDate,
+                stale = parsed.stale
             )
         }
     }
@@ -236,10 +253,11 @@ class UpdateRepository(
             }
 
             val payload = response.body?.string().orEmpty()
-            if (payload.isBlank()) return null
+            if (payload.isBlank()) throw IOException("GitHub API 返回空版本信息")
 
             val release = json.decodeFromString<GitHubRelease>(payload)
-            val parsed = MirrorReleaseParser.fromGitHub(release, RELEASES_PAGE) ?: return null
+            val parsed = MirrorReleaseParser.fromGitHub(release, RELEASES_PAGE)
+                ?: throw IOException("GitHub API 未返回有效版本信息")
             return ReleasePayload(
                 version = parsed.version,
                 notes = parsed.notes,
@@ -252,7 +270,7 @@ class UpdateRepository(
     private fun describeError(e: Exception): String {
         val raw = e.message.orEmpty()
         return when {
-            raw.startsWith("请求过于频繁") || raw.startsWith("GitHub API") -> raw
+            raw.startsWith("请求过于频繁") || raw.startsWith("GitHub API") || raw.startsWith("镜像缓存") -> raw
             e is IOException -> "网络连接失败，请检查网络后重试"
             else -> "检查更新失败，请稍后重试"
         }

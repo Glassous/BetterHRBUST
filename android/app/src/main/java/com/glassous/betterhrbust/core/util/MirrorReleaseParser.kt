@@ -3,6 +3,7 @@ package com.glassous.betterhrbust.core.util
 import com.glassous.betterhrbust.core.model.GitHubRelease
 import com.glassous.betterhrbust.core.model.MirrorReleaseEnvelope
 import kotlinx.serialization.json.Json
+import java.net.URI
 
 /** 更新检测解析后的纯数据载荷（与 UpdateRepository 内部结构一一对应，便于纯 JVM 单测）。 */
 data class ParsedReleasePayload(
@@ -10,7 +11,8 @@ data class ParsedReleasePayload(
     val notes: String,
     /** 浏览器下载目标：优先 Android APK 直链（COS 优先 / GitHub 兜底），无附件时回退 Release 页 */
     val downloadUrl: String,
-    val publishedDate: String
+    val publishedDate: String,
+    val stale: Boolean = false
 )
 
 /**
@@ -19,6 +21,20 @@ data class ParsedReleasePayload(
  */
 object MirrorReleaseParser {
     private val json = Json { ignoreUnknownKeys = true }
+
+    private fun safeHttpsUrl(value: String?): String? {
+        val text = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val uri = runCatching { URI(text) }.getOrNull() ?: return null
+        return text.takeIf {
+            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null
+        }
+    }
+
+    private fun expectedApk(name: String, version: String): Boolean =
+        name.equals("BetterHRBUST-$version-android.apk", ignoreCase = true)
+
+    private fun releasePage(url: String, fallback: String): String =
+        safeHttpsUrl(url) ?: safeHttpsUrl(fallback) ?: "https://github.com/Glassous/BetterHRBUST/releases"
 
     /** 解析中转接口响应；code != 0、缺少 data 或版本号无法解析时返回 null（调用方据此回退 GitHub）。 */
     fun parseMirror(body: String, fallbackReleasePage: String): ParsedReleasePayload? {
@@ -32,18 +48,17 @@ object MirrorReleaseParser {
         val version = VersionComparator.normalize(data.version.ifBlank { data.tagName })
         if (version.isEmpty()) return null
 
-        val apkUrl = data.assets.firstOrNull {
-            it.name.lowercase().endsWith("-android.apk") && it.downloadUrl.isNotBlank()
-        }?.downloadUrl ?: data.assets.firstOrNull {
-            it.name.lowercase().endsWith(".apk") && it.downloadUrl.isNotBlank()
-        }?.downloadUrl
+        val apkUrl = data.assets.asSequence()
+            .filter { expectedApk(it.name, version) }
+            .mapNotNull { safeHttpsUrl(it.downloadUrl) ?: safeHttpsUrl(it.githubUrl) }
+            .firstOrNull()
 
         return ParsedReleasePayload(
             version = version,
             notes = data.notes.trim(),
-            downloadUrl = apkUrl?.takeIf { it.isNotBlank() }
-                ?: data.releaseUrl.ifBlank { fallbackReleasePage },
-            publishedDate = data.publishedAt.take(10)
+            downloadUrl = apkUrl ?: releasePage(data.releaseUrl, fallbackReleasePage),
+            publishedDate = data.publishedAt.take(10),
+            stale = data.stale
         )
     }
 
@@ -53,16 +68,15 @@ object MirrorReleaseParser {
         val version = VersionComparator.normalize(release.tagName.ifBlank { release.name })
         if (version.isEmpty()) return null
 
-        val apkUrl = release.assets.firstOrNull {
-            it.name.lowercase().endsWith("-android.apk") && it.browserDownloadUrl.isNotBlank()
-        }?.browserDownloadUrl ?: release.assets.firstOrNull {
-            it.name.lowercase().endsWith(".apk") && it.browserDownloadUrl.isNotBlank()
-        }?.browserDownloadUrl
+        val apkUrl = release.assets.asSequence()
+            .filter { expectedApk(it.name, version) }
+            .mapNotNull { safeHttpsUrl(it.browserDownloadUrl) }
+            .firstOrNull()
 
         return ParsedReleasePayload(
             version = version,
             notes = release.body.trim(),
-            downloadUrl = apkUrl ?: release.htmlUrl.ifBlank { fallbackReleasePage },
+            downloadUrl = apkUrl ?: releasePage(release.htmlUrl, fallbackReleasePage),
             publishedDate = release.publishedAt.take(10)
         )
     }
