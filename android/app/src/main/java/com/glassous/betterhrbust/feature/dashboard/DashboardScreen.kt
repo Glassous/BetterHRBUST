@@ -394,8 +394,9 @@ fun DashboardScreen(
     val screenHeightDp = config.screenHeightDp
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val minHeaderExtraDp = remember(screenHeightDp) {
-        DashboardHeaderHeightDefaults.minExtraDpForScreen(screenHeightDp)
+    val isTabletLayout = screenWidthDp >= 600
+    val minHeaderExtraDp = remember(screenHeightDp, isTabletLayout) {
+        DashboardHeaderHeightDefaults.minExtraDpForScreen(screenHeightDp, isTabletLayout)
     }
     val maxHeaderExtraDp = remember(screenHeightDp) {
         DashboardHeaderHeightDefaults.maxExtraDpForScreen(screenHeightDp)
@@ -471,9 +472,8 @@ fun DashboardScreen(
     var isCoverResizing by remember { mutableStateOf(false) }
     var showThemes by remember { mutableStateOf(false) }
 
-    val isTabletLayout = screenWidthDp >= 600
     val largeText = density.fontScale > 1.2f
-    val minCard = if (largeText) 220.dp else 180.dp
+    val minCard = if (largeText) 320.dp else 264.dp
     val gridCells = remember(isTabletLayout, largeText) {
         if (isTabletLayout) {
             StaggeredGridCells.Adaptive(minSize = minCard)
@@ -485,7 +485,7 @@ fun DashboardScreen(
     val dashboardCardWidthDp = remember(gridWidthDp, isTabletLayout, largeText) {
         val innerWidth = (gridWidthDp - DashboardHorizontalPadding * 2).coerceAtLeast(180.dp)
         val cols = if (isTabletLayout) {
-            ((innerWidth + 12.dp) / (minCard + 12.dp)).toInt().coerceAtLeast(2)
+            ((innerWidth + 12.dp) / (minCard + 12.dp)).toInt().coerceAtLeast(1)
         } else if (largeText) 1 else 2
         ((innerWidth - 12.dp * (cols - 1)) / cols).coerceAtLeast(140.dp)
     }

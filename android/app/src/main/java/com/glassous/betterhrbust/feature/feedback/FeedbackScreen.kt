@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.feedback
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -70,16 +71,16 @@ fun FeedbackScreen(
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
 
     // ---- 表单状态：覆盖层每次重新打开都是干净状态 ----
-    var content by remember { mutableStateOf("") }
-    var contact by remember { mutableStateOf("") }
+    var content by rememberSaveable { mutableStateOf("") }
+    var contact by rememberSaveable { mutableStateOf("") }
     // 实名开关：每次进入页面都从关闭状态开始，必须手动开启（不读取任何历史偏好，与 Web 端一致）
-    var realNameEnabled by remember { mutableStateOf(false) }
-    var manualName by remember { mutableStateOf("") }
+    var realNameEnabled by rememberSaveable { mutableStateOf(false) }
+    var manualName by rememberSaveable { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf(false) }
-    var submittedAt by remember { mutableStateOf("") }
-    var submittedSummary by remember { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf(false) }
+    var submittedAt by rememberSaveable { mutableStateOf("") }
+    var submittedSummary by rememberSaveable { mutableStateOf("") }
 
     // 登录门控：本地保存过教务会话（studentId 非空）且未被标记失效时视为已登录。
     // 会话过期的用户与从未登录的用户走同一张门控卡片，登录成功（sessionExpired 复位）后自动放行。

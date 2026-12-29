@@ -1,9 +1,13 @@
 package com.glassous.betterhrbust.feature.scores
 
+import androidx.compose.runtime.key
+import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
+import com.glassous.betterhrbust.core.ui.components.DetailSurface
+import com.glassous.betterhrbust.core.ui.components.rememberDetailSelection
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,9 +20,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,10 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +47,6 @@ import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
 import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.glescompose.sheet.FloatingBottomSheet
-import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
 import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.LoadingView
@@ -58,8 +56,6 @@ import com.glassous.betterhrbust.core.ui.components.ResponsiveStatGrid
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.betterhrbust.core.ui.components.StatEntry
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
-import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
-import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -69,7 +65,7 @@ import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScoresScreen(
     embedded: Boolean = false,
@@ -98,19 +94,14 @@ fun ScoresScreen(
         else -> null
     })
 
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedSemester by remember { mutableStateOf("全部") } // 全部 或 "2024 春" 形式的学期标签
-    var selectedProperty by remember { mutableStateOf("全部") } // 全部, 必修, 限选, 任选
-    var selectedPassStatus by remember { mutableStateOf("全部") } // 全部, 仅及格, 未通过
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedSemester by rememberSaveable { mutableStateOf("全部") } // 全部 或 "2024 春" 形式的学期标签
+    var selectedProperty by rememberSaveable { mutableStateOf("全部") } // 全部, 必修, 限选, 任选
+    var selectedPassStatus by rememberSaveable { mutableStateOf("全部") } // 全部, 仅及格, 未通过
 
-    var selectedItem by remember { mutableStateOf<ScoreItem?>(null) }
+    var selectedItem by rememberDetailSelection<ScoreItem>()
     var showAlgorithmsDetail by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
-    val navigator = rememberListDetailPaneScaffoldNavigator<ScoreItem>()
-    // 手机：明细用悬浮 bottom sheet；平板保留双栏
-    val isTablet = isTabletDevice()
-    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
-
     /** 读取本地缓存（离线只读，不联网） */
     fun loadCache() {
         val currentPrefs = prefs ?: return
@@ -239,17 +230,28 @@ fun ScoresScreen(
         }
     }
 
-    BackHandler(enabled = isTablet && navigator.canNavigateBack()) {
-        coroutineScope.launch {
-            navigator.navigateBack()
-        }
-    }
-
-    ListDetailPaneScaffold(
-        directive = navigator.scaffoldDirective,
-        value = navigator.scaffoldValue,
-        modifier = modifier.fillMaxSize(),
-        listPane = {
+    AdaptiveDetailLayout(
+        selected = selectedItem != null,
+        modifier = modifier,
+        minMain = 500.dp,
+        detail = { inPane ->
+            selectedItem?.let { item ->
+                key(item) {
+                    DetailSurface(
+                        inPane, "成绩详情", onDismiss = { selectedItem = null },
+                        topInset = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 16.dp
+                    ) { _, top ->
+                        ScoreDetailContent(
+                            item = item,
+                            inSheet = !inPane,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                                .padding(top = top, bottom = 20.dp)
+                        )
+                    }
+                }
+            }
+        },
+        main = {
             AppPullToRefreshBox(
                 isRefreshing = isRefreshing || isSyncing,
                 onRefresh = { refreshAll() },
@@ -258,7 +260,9 @@ fun ScoresScreen(
                 indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current,
                 clipIndicatorAtTopPadding = embedded
             ) {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(400.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
@@ -267,11 +271,11 @@ fun ScoresScreen(
                     )
                 ) {
                     if (!embedded) {
-                        item { PageHeaderTitle("成绩单", emphasized = true) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("成绩单", emphasized = true) }
                     }
 
                     // 学业概览 + 可展开特色算法（M3E Tonal Hero 卡片）
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         BentoAccentCard(
                             modifier = Modifier.guideHighlight(GuidePage.SCORES),
                             containerColor = defaultTonalCardColor(),
@@ -388,7 +392,7 @@ fun ScoresScreen(
                     }
 
                     // 紧凑单行搜索 + 筛选入口
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         val activeFilterCount = listOf(
                             selectedSemester != "全部",
                             selectedProperty != "全部",
@@ -505,7 +509,7 @@ fun ScoresScreen(
                     }
 
                     // Results count
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         AnimatedContent(
                             targetState = filteredScores.size,
                             transitionSpec = {
@@ -524,7 +528,7 @@ fun ScoresScreen(
                     }
 
                     if (filteredScores.isEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyView(
                                 title = "未找到成绩记录",
                                 // 仅当本地确实没有成绩缓存时才提示刷新引导，避免筛选无结果时误报
@@ -540,19 +544,13 @@ fun ScoresScreen(
                             items = filteredScores,
                             key = { it.courseId.ifEmpty { it.courseName } }
                         ) { item ->
-                            // 仅平板分栏视图保留列表选中态；手机端使用弹窗展示详情，不让底层卡片停留在选中高亮色
-                            val isSelected = isTablet && selectedItem == item
+                            val isSelected = selectedItem == item
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem()
                                     .pressClickable(pressedScale = 0.985f) {
                                         selectedItem = item
-                                        if (isTablet) {
-                                            coroutineScope.launch {
-                                                navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, item)
-                                            }
-                                        }
                                     },
                                 shape = AppShapes.BentoCard,
                                 colors = CardDefaults.cardColors(
@@ -648,67 +646,8 @@ fun ScoresScreen(
                     }
                 }
             }
-        },
-        detailPane = {
-            val item = selectedItem ?: navigator.currentDestination?.contentKey
-            Card(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = LocalTopContentInset.current + 16.dp,
-                        bottom = LocalBottomContentInset.current + 16.dp
-                    ),
-                shape = AppShapes.Card,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                if (item != null) {
-                    ScoreDetailContent(
-                        item = item,
-                        onClose = if (navigator.canNavigateBack()) {
-                            { coroutineScope.launch { navigator.navigateBack() } }
-                        } else null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp)
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "选择左侧课程查看详情",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
-            }
         }
     )
-
-    // 手机端：课程明细使用悬浮卡片 bottom sheet（平板仍为双栏 detail pane）
-    if (!isTablet) {
-        selectedItem?.let { item ->
-            FloatingBottomSheet(
-                onDismissRequest = { selectedItem = null },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surface,
-                dragHandle = { FloatingBottomSheetDefaults.DragHandle() },
-                sheetMaxWidth = 640.dp
-            ) {
-                ScoreDetailContent(
-                    item = item,
-                    inSheet = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 20.dp)
-                )
-            }
-        }
-    }
 
     if (showFilterSheet) {
         FloatingBottomSheet(
@@ -824,18 +763,14 @@ fun ScoresScreen(
 @Composable
 private fun ScoreDetailContent(
     item: ScoreItem,
-    modifier: Modifier = Modifier,
-    inSheet: Boolean = false,
-    onClose: (() -> Unit)? = null
+    inSheet: Boolean,
+    modifier: Modifier = Modifier
 ) {
     var contentVisible by remember(item) { mutableStateOf(false) }
     LaunchedEffect(item) { contentVisible = true }
 
-    val topInset = if (inSheet) com.glassous.glescompose.sheet.LocalFloatingSheetTopInset.current else 0.dp
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(top = topInset),
+        modifier = modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DetailSection(visible = contentVisible, index = 0) {
@@ -861,15 +796,7 @@ private fun ScoreDetailContent(
                         color = MaterialTheme.colorScheme.outline
                     )
                 }
-                if (onClose != null) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+
             }
         }
 

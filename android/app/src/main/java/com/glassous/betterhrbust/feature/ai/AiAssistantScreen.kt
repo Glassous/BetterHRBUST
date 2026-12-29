@@ -307,8 +307,8 @@ fun AiAssistantScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 760.dp),
+                        .widthIn(max = 760.dp)
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -1104,8 +1104,8 @@ private fun AiComposerDock(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 760.dp),
+                .widthIn(max = 760.dp)
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // 自研语音录音/转写 UI 浮卡（支持 DeepSeek ASR 波形与原生语音识别状态）

@@ -1,5 +1,10 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
+import com.glassous.betterhrbust.core.ui.components.DetailSurface
+import com.glassous.betterhrbust.core.ui.components.rememberDetailSelection
+import com.glassous.betterhrbust.core.ui.components.LocalDetailOwner
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
@@ -144,6 +149,7 @@ private class TimetableContentActions {
 }
 
 /** 调课弹窗状态。 */
+@kotlinx.serialization.Serializable
 private data class RescheduleDialogState(
     val sourceWeek: Int,
     val targetWeek: Int,
@@ -237,15 +243,15 @@ fun TimetableScreen(
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
     val maxTeachingWeek = prefs?.semesterTeachingWeeks ?: 20
     val currentWeek = (activeTeachingWeek ?: prefs?.currentTeachingWeek ?: 1).coerceIn(1, maxTeachingWeek)
-    var selectedWeek by remember { mutableStateOf(pendingJump?.week?.coerceIn(1, maxTeachingWeek) ?: currentWeek) }
-    var viewMode by remember { mutableStateOf(TimetableViewMode.WEEK) }
-    var sectionMode by remember { mutableStateOf(SectionMode.COMBINE) }
+    var selectedWeek by rememberSaveable { mutableStateOf(pendingJump?.week?.coerceIn(1, maxTeachingWeek) ?: currentWeek) }
+    var viewMode by rememberSaveable { mutableStateOf(TimetableViewMode.WEEK) }
+    var sectionMode by rememberSaveable { mutableStateOf(SectionMode.COMBINE) }
     // 仅显示所选周次实际开设的课程（隐藏「非本周」课程）
-    var onlyCurrentWeek by remember { mutableStateOf(false) }
+    var onlyCurrentWeek by rememberSaveable { mutableStateOf(false) }
     // 周末无课时智能隐藏周六周日（仅展示周一至周五以加宽课程块）
-    var hideEmptyWeekend by remember { mutableStateOf(true) }
+    var hideEmptyWeekend by rememberSaveable { mutableStateOf(true) }
     // 用户是否已在本页调整过「周 / 日」「大节 / 小节」：调整过之后，迟到的偏好值不再回写覆盖
-    var displayModeTouched by remember { mutableStateOf(false) }
+    var displayModeTouched by rememberSaveable { mutableStateOf(false) }
     var showWeekPicker by remember { mutableStateOf(false) }
 
     // 实时时间（每 30 秒更新一次，驱动周视图实时时间线与日视图「上课中 / 即将开始」状态）
@@ -269,9 +275,9 @@ fun TimetableScreen(
     var rescheduleSource by remember { mutableStateOf<TimetableCell?>(null) }
     var rescheduleSourceWeek by remember { mutableIntStateOf(currentWeek) }
     var dragTargetWeek by remember { mutableStateOf<Int?>(null) }
-    var editorDraft by remember { mutableStateOf<CustomCourseEntry?>(null) }
-    var isEditingCustom by remember { mutableStateOf(false) }
-    var rescheduleDialogState by remember { mutableStateOf<RescheduleDialogState?>(null) }
+    var editorDraft by rememberDetailSelection<CustomCourseEntry>()
+    var isEditingCustom by rememberSaveable { mutableStateOf(false) }
+    var rescheduleDialogState by rememberDetailSelection<RescheduleDialogState>()
     val snackbarHostState = remember { SnackbarHostState() }
 
     fun notifyMessage(msg: String) {
@@ -298,10 +304,10 @@ fun TimetableScreen(
         hideEmptyWeekend = loaded.timetableHideEmptyWeekend
     }
 
-    var selectedDay by remember { mutableStateOf(pendingJump?.day?.coerceIn(1, 7) ?: todayDay) }
+    var selectedDay by rememberSaveable { mutableStateOf(pendingJump?.day?.coerceIn(1, 7) ?: todayDay) }
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
-    var autoAdvanceApplied by remember(debugMockMode) { mutableStateOf(false) }
-    var showSemesterTimetable by remember(debugMockMode) { mutableStateOf(false) }
+    var autoAdvanceApplied by rememberSaveable(debugMockMode) { mutableStateOf(false) }
+    var showSemesterTimetable by rememberSaveable(debugMockMode) { mutableStateOf(false) }
 
     val scheduleAdvance = remember(timetableResult, timetableOverrides, exams, activeTeachingWeek, maxTeachingWeek, today, nowMinutes, debugMockMode, semesterScope) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
@@ -318,8 +324,8 @@ fun TimetableScreen(
     }
 
     // 详情底部面板：分别承载已排课程与未排课课程
-    var selectedCourseDetail by remember { mutableStateOf<TimetableCell?>(null) }
-    var selectedUnarrangedDetail by remember { mutableStateOf<UnarrangedCourse?>(null) }
+    var selectedCourseDetail by rememberDetailSelection<TimetableCell>()
+    var selectedUnarrangedDetail by rememberDetailSelection<UnarrangedCourse>()
 
     val isDayView = viewMode == TimetableViewMode.DAY
     val isLessonView = viewMode == TimetableViewMode.LESSON
@@ -432,6 +438,7 @@ fun TimetableScreen(
      * 或在手势进行中抢断（滑动受阻）。
      */
     fun navigateTo(week: Int, day: Int, animate: Boolean = true) {
+        if (selectedWeek != week || selectedDay != day) selectedCourseDetail = null
         selectedWeek = week
         selectedDay = day
         val target = pageOf(viewMode, week.coerceIn(1, maxTeachingWeek), day, maxTeachingWeek)
@@ -450,6 +457,7 @@ fun TimetableScreen(
         if (isLessonView) return@LaunchedEffect
         snapshotFlow { pagerState.currentPage }.collect { page ->
             val week = weekOfPage(viewMode, page)
+            if (week != selectedWeek || (isDayView && dayOfPage(page) != selectedDay)) selectedCourseDetail = null
             if (week != selectedWeek) selectedWeek = week
             if (isDayView) {
                 val day = dayOfPage(page)
@@ -497,6 +505,7 @@ fun TimetableScreen(
     }
 
     fun openCourse(cell: TimetableCell) {
+        selectedUnarrangedDetail = null
         selectedCourseDetail = cell
     }
 
@@ -504,7 +513,7 @@ fun TimetableScreen(
         selectedCourseDetail = null
     }
 
-    BackHandler(enabled = rescheduleMode && selectedCourseDetail == null && selectedUnarrangedDetail == null) {
+    BackHandler(enabled = LocalDetailOwner.current && rescheduleMode && selectedCourseDetail == null && selectedUnarrangedDetail == null) {
         rescheduleMode = false
         rescheduleSource = null
     }
@@ -663,6 +672,8 @@ fun TimetableScreen(
     }
 
     fun enterRescheduleWithCourse(cell: TimetableCell) {
+        closeCourse()
+        selectedUnarrangedDetail = null
         if (cell.isMovedOut || cell.isCancelled) return
         closeCourse()
         rescheduleMode = true
@@ -689,13 +700,18 @@ fun TimetableScreen(
     }
 
     // 教务当前周变化（同步完成后）跟随到新的当前周
+    var lastSyncedWeek by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(prefs?.currentTeachingWeek) {
         val week = prefs?.currentTeachingWeek ?: return@LaunchedEffect
-        if (week != selectedWeek) navigateTo(week, selectedDay)
+        if (week == lastSyncedWeek) return@LaunchedEffect
+        lastSyncedWeek = week
+        if (pendingJump == null && week != selectedWeek) navigateTo(week, selectedDay)
     }
 
     LaunchedEffect(openRequest, prefs?.username) {
         if (openRequest == 0 || prefs == null) return@LaunchedEffect
+        closeCourse()
+        selectedUnarrangedDetail = null
         // 点击组件只定位到今天；绝不沿用上一次浏览留下的分页位置。
         selectedWeek = currentWeek
         selectedDay = todayDay
@@ -880,371 +896,384 @@ fun TimetableScreen(
         }
     }
     contentActions.onMovedOutClick = { cell -> openMovedOutReschedule(cell) }
-    contentActions.onUnarrangedClick = { item -> selectedUnarrangedDetail = item }
+    contentActions.onUnarrangedClick = { item ->
+        closeCourse()
+        selectedUnarrangedDetail = item
+    }
     contentActions.onScheduleUnarranged = { item -> openQuickAddFromUnarranged(item) }
 
     val lessonBackdrop = rememberLayerBackdrop()
 
-    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
-        val sharedScope = this
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(lessonBackdrop)
-            ) {
-                AnimatedVisibility(
-                    visible = !isLessonView,
-                    enter = expandVertically(
-                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
-                    ) + fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
-                    exit = shrinkVertically(
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
-                    ) + fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec)
-                ) {
-                    TimetableControlBar(
-                        viewMode = viewMode,
-                        onViewModeChange = { mode ->
-                            displayModeTouched = true
-                            if (mode == TimetableViewMode.LESSON) {
-                                lessonUserBrowsed = false
-                            }
-                            viewMode = mode
-                            coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
-                        },
-                        sectionMode = sectionMode,
-                        onSectionModeChange = { mode ->
-                            displayModeTouched = true
-                            sectionMode = mode
-                            coroutineScope.launch { prefsManager.setTimetableSectionMode(mode.name) }
-                        },
-                        onlyCurrentWeek = onlyCurrentWeek,
-                        onToggleOnlyCurrentWeek = {
-                            val next = !onlyCurrentWeek
-                            onlyCurrentWeek = next
-                            coroutineScope.launch { prefsManager.setTimetableOnlyCurrentWeek(next) }
-                        },
-                        hideEmptyWeekend = hideEmptyWeekend,
-                        onToggleHideEmptyWeekend = {
-                            val next = !hideEmptyWeekend
-                            hideEmptyWeekend = next
-                            coroutineScope.launch { prefsManager.setTimetableHideEmptyWeekend(next) }
-                        },
-                        rescheduleMode = rescheduleMode,
-                        rescheduleSource = rescheduleSource,
-                        onToggleRescheduleMode = {
-                            if (rescheduleMode) {
-                                rescheduleMode = false
-                                rescheduleSource = null
-                            } else {
-                                closeCourse()
-                                rescheduleSource = null
-                                rescheduleMode = true
-                            }
-                        },
-                        onClearRescheduleSource = { rescheduleSource = null },
-                        onPickTargetFromBanner = {
-                            rescheduleSource?.let { openRescheduleFromDetail(it) }
-                        },
-                        onQuickAdd = { openQuickAdd() },
-                        onImportNotice = onOpenNoticeImport,
-                        cancelledCourses = timetableOverrides.cancelledCourses,
-                        onRestoreCancelled = { cancelledId ->
+    AdaptiveDetailLayout(
+        selected = selectedCourseDetail != null || selectedUnarrangedDetail != null,
+        modifier = modifier,
+        minMain = if (isDayView || isLessonView) 420.dp else 620.dp,
+        detail = { inPane ->
+            val currentDetail = selectedCourseDetail
+            if (currentDetail != null) key(currentDetail) {
+                CourseDetailContent(
+                    inPane = inPane,
+                    cell = currentDetail,
+                    selectedWeek = selectedWeek,
+                    isDark = isDark,
+                    onEditCustom = {
+                        closeCourse()
+                        openEditCustom(currentDetail)
+                    },
+                    onDeleteCustom = {
+                        closeCourse()
+                        coroutineScope.launch {
+                            academicRepo.removeCustomCourse(studentId, currentDetail.id)
+                            syncWidgetsAndReminders()
+                            notifyMessage("已从课表移除")
+                        }
+                    },
+                    onReschedule = {
+                        closeCourse()
+                        openRescheduleFromDetail(currentDetail)
+                    },
+                    onRestoreReschedule = {
+                        closeCourse()
+                        coroutineScope.launch {
+                            academicRepo.removeTimetableReschedule(studentId, currentDetail.rescheduleId)
+                            syncWidgetsAndReminders()
+                            notifyMessage("已还原原排课")
+                        }
+                    },
+                    onHideThisWeek = {
+                        closeCourse()
+                        coroutineScope.launch {
+                            val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
+                            academicRepo.upsertCancelledCourse(
+                                studentId,
+                                com.glassous.betterhrbust.core.model.CancelledCourseEntry(
+                                    id = "",
+                                    week = selectedWeek,
+                                    sourceMatch = match,
+                                    reason = "本周停课"
+                                )
+                            )
+                            syncWidgetsAndReminders()
+                            notifyMessage("已停课第 $selectedWeek 周该节课程")
+                        }
+                    },
+                    onRestoreCancelled = {
+                        val cancelId = currentDetail.cancelledId
+                        closeCourse()
+                        if (cancelId.isNotEmpty()) {
                             coroutineScope.launch {
-                                academicRepo.removeCancelledCourse(studentId, cancelledId)
+                                academicRepo.removeCancelledCourse(studentId, cancelId)
                                 syncWidgetsAndReminders()
-                                notifyMessage("已恢复课程显示")
-                            }
-                        },
-                        selectedWeek = dragTargetWeek ?: selectedWeek,
-                        currentWeek = currentWeek,
-                        selectedWeekStart = selectedWeekStart,
-                        selectedWeekCourseCount = selectedWeekCourseCount,
-                        selectedDayCourseCount = selectedDayCourseCount,
-                        daysWithCourses = daysWithCoursesInSelectedWeek,
-                        onPickWeek = { showWeekPicker = true },
-                        onBackToNow = {
-                            // 周视图与日视图共用同一回归动作：选中周与选中日一并回到当下
-                            navigateTo(currentWeek, todayDay)
-                        },
-                        selectedDay = selectedDay,
-                        todayDay = todayDay,
-                        today = today,
-                        onSelectDay = { day -> navigateTo(selectedWeek, day) },
-                        advanceTag = when {
-                            scheduleAdvance.semesterCoursesFinished && activeTeachingWeek != null -> "本学期已结课 · 假期快乐"
-                            !isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek == scheduleAdvance.nextWeek -> "本周已结束 · 下周"
-                            isDayView && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek == selectedWeek && selectedDay == scheduleAdvance.tomorrowDay -> "今日已结束 · 明日"
-                            else -> null
-                        },
-                        sharedTransitionScope = sharedScope,
-                        animatedVisibilityScope = this@AnimatedVisibility
-                    )
-                }
-
-            if (isLessonView) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val result = timetableResult
-                    val isHolidayMock = debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
-                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY
-                    when {
-                        result == null && !isHolidayMock && (isRefreshing || isSyncing || prefs == null) ->
-                            LoadingView(message = "正在加载课表...")
-                        result == null && !isHolidayMock -> EmptyView(
-                            title = "暂无课表数据",
-                            description = emptyReason.ifEmpty { "请切回周/日视图下拉刷新课表" }
-                        )
-                        lessonEntries.isEmpty() -> EmptyView(
-                            title = "本学期暂无排课",
-                            description = "可点击右上角「+」手动添加实验或自定义课程"
-                        )
-                        else -> TimetableLessonDeck(
-                            entries = lessonEntries,
-                            currentIndex = effectiveLessonIndex,
-                            onIndexChange = { newIndex ->
-                                lessonUserBrowsed = newIndex != safeLessonInitialIndex
-                                lessonIndex = newIndex
-                            },
-                            today = today,
-                            nowMinutes = nowMinutes,
-                            currentWeek = currentWeek,
-                            isDark = isDark,
-                            topSafeInset = LocalTopContentInset.current + 20.dp,
-                            bottomSafeInset = LocalBottomContentInset.current + 6.dp,
-                            controller = lessonDeckController,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            } else {
-                AppPullToRefreshBox(
-                    isRefreshing = isRefreshing || isSyncing,
-                    onRefresh = { refreshAll() },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val result = timetableResult
-                    val hasAnyData = result != null && (
-                        result.cells.isNotEmpty() ||
-                            result.unarranged.isNotEmpty() ||
-                            TimetableOverrides.scopeToSemester(timetableOverrides, semesterScope?.semesterId).customCourses.isNotEmpty()
-                        )
-                    val isHolidayEgg = (prefs != null && result != null ||
-                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
-                        debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) &&
-                        (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
-                        !scheduleAdvance.hasUpcomingExams
-                    when {
-                        result == null && (isRefreshing || isSyncing || prefs == null) -> LoadingView(message = "正在加载课表...")
-                        result == null -> EmptyView(
-                            title = "暂无课表数据",
-                            description = emptyReason.ifEmpty { "请下拉刷新课表" }
-                        )
-                        isHolidayEgg && !showSemesterTimetable -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp, vertical = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Image(
-                                    painter = androidx.compose.ui.res.painterResource(
-                                        id = if (scheduleAdvance.isWinterHoliday) com.glassous.betterhrbust.R.drawable.holiday_winter
-                                        else com.glassous.betterhrbust.R.drawable.holiday_summer
-                                    ),
-                                    contentDescription = if (scheduleAdvance.isWinterHoliday) "寒假快乐" else "暑假快乐",
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                    modifier = Modifier
-                                        .width(240.dp)
-                                        .height(192.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                )
-                                Text(
-                                    text = "假期快乐",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (scheduleAdvance.isWinterHoliday) "去享受寒假吧" else "去享受暑假吧",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                FilledTonalButton(onClick = { showSemesterTimetable = true }) {
-                                    Text("查看本学期课程表")
-                                }
+                                notifyMessage("已恢复课程")
                             }
                         }
-                        !hasAnyData -> EmptyView(
-                            title = "本学期暂无排课",
-                            description = "教务系统尚未返回课程安排，可点击右上角添加实验或下拉重试"
-                        )
-                        else -> TimetableContent(
-                            result = result,
-                            overrides = timetableOverrides,
-                            exams = exams,
-                            currentCourses = currentCourses,
-                            weekForDate = prefs?.let { p -> p::teachingWeekOn },
-                            semesterScope = semesterScope,
-                            semesterWeeks = maxTeachingWeek,
-                            referenceWeek = prefs?.currentWeek ?: 1,
-                            referenceDate = prefs?.currentWeekReferenceDate.orEmpty(),
+                    },
+                    onDismiss = { closeCourse() }
+                )
+            }
+
+            val currentUnarrangedDetail = selectedUnarrangedDetail
+            if (currentUnarrangedDetail != null) key(currentUnarrangedDetail) {
+                UnarrangedDetailContent(
+                    inPane = inPane,
+                    course = currentUnarrangedDetail,
+                    isDark = isDark,
+                    onSchedule = {
+                        selectedUnarrangedDetail = null
+                        openQuickAddFromUnarranged(currentUnarrangedDetail)
+                    },
+                    onDismiss = { selectedUnarrangedDetail = null }
+                )
+            }
+        }
+    ) {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            val sharedScope = this
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(lessonBackdrop)
+                ) {
+                    AnimatedVisibility(
+                        visible = !isLessonView,
+                        enter = expandVertically(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                        ) + fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+                        exit = shrinkVertically(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                        ) + fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec)
+                    ) {
+                        TimetableControlBar(
                             viewMode = viewMode,
-                            pagerState = pagerState,
-                            sectionMode = sectionMode,
-                            onlyCurrentWeek = onlyCurrentWeek,
-                            hideEmptyWeekend = hideEmptyWeekend,
-                            currentWeek = currentWeek,
-                            today = today,
-                            todayDay = todayDay,
-                            autoShiftedNextWeek = if (!isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek) {
-                                scheduleAdvance.nextWeek
-                            } else {
-                                null
+                            onViewModeChange = { mode ->
+                                displayModeTouched = true
+                                if (mode == TimetableViewMode.LESSON) {
+                                    lessonUserBrowsed = false
+                                }
+                                viewMode = mode
+                                coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
                             },
-                            nowMinutes = nowMinutes,
-                            isDark = isDark,
+                            sectionMode = sectionMode,
+                            onSectionModeChange = { mode ->
+                                displayModeTouched = true
+                                sectionMode = mode
+                                coroutineScope.launch { prefsManager.setTimetableSectionMode(mode.name) }
+                            },
+                            onlyCurrentWeek = onlyCurrentWeek,
+                            onToggleOnlyCurrentWeek = {
+                                val next = !onlyCurrentWeek
+                                onlyCurrentWeek = next
+                                coroutineScope.launch { prefsManager.setTimetableOnlyCurrentWeek(next) }
+                            },
+                            hideEmptyWeekend = hideEmptyWeekend,
+                            onToggleHideEmptyWeekend = {
+                                val next = !hideEmptyWeekend
+                                hideEmptyWeekend = next
+                                coroutineScope.launch { prefsManager.setTimetableHideEmptyWeekend(next) }
+                            },
                             rescheduleMode = rescheduleMode,
                             rescheduleSource = rescheduleSource,
-                            rescheduleSourceWeek = rescheduleSourceWeek,
-                            dragTargetWeek = dragTargetWeek,
-                            actions = contentActions
+                            onToggleRescheduleMode = {
+                                if (rescheduleMode) {
+                                    rescheduleMode = false
+                                    rescheduleSource = null
+                                } else {
+                                    closeCourse()
+                                    rescheduleSource = null
+                                    rescheduleMode = true
+                                }
+                            },
+                            onClearRescheduleSource = { rescheduleSource = null },
+                            onPickTargetFromBanner = {
+                                rescheduleSource?.let { openRescheduleFromDetail(it) }
+                            },
+                            onQuickAdd = { openQuickAdd() },
+                            onImportNotice = onOpenNoticeImport,
+                            cancelledCourses = timetableOverrides.cancelledCourses,
+                            onRestoreCancelled = { cancelledId ->
+                                coroutineScope.launch {
+                                    academicRepo.removeCancelledCourse(studentId, cancelledId)
+                                    syncWidgetsAndReminders()
+                                    notifyMessage("已恢复课程显示")
+                                }
+                            },
+                            selectedWeek = dragTargetWeek ?: selectedWeek,
+                            currentWeek = currentWeek,
+                            selectedWeekStart = selectedWeekStart,
+                            selectedWeekCourseCount = selectedWeekCourseCount,
+                            selectedDayCourseCount = selectedDayCourseCount,
+                            daysWithCourses = daysWithCoursesInSelectedWeek,
+                            onPickWeek = { showWeekPicker = true },
+                            onBackToNow = {
+                                // 周视图与日视图共用同一回归动作：选中周与选中日一并回到当下
+                                navigateTo(currentWeek, todayDay)
+                            },
+                            selectedDay = selectedDay,
+                            todayDay = todayDay,
+                            today = today,
+                            onSelectDay = { day -> navigateTo(selectedWeek, day) },
+                            advanceTag = when {
+                                scheduleAdvance.semesterCoursesFinished && activeTeachingWeek != null -> "本学期已结课 · 假期快乐"
+                                !isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek == scheduleAdvance.nextWeek -> "本周已结束 · 下周"
+                                isDayView && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek == selectedWeek && selectedDay == scheduleAdvance.tomorrowDay -> "今日已结束 · 明日"
+                                else -> null
+                            },
+                            sharedTransitionScope = sharedScope,
+                            animatedVisibilityScope = this@AnimatedVisibility
                         )
+                    }
+
+                if (isLessonView) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        val result = timetableResult
+                        val isHolidayMock = debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+                            debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY
+                        when {
+                            result == null && !isHolidayMock && (isRefreshing || isSyncing || prefs == null) ->
+                                LoadingView(message = "正在加载课表...")
+                            result == null && !isHolidayMock -> EmptyView(
+                                title = "暂无课表数据",
+                                description = emptyReason.ifEmpty { "请切回周/日视图下拉刷新课表" }
+                            )
+                            lessonEntries.isEmpty() -> EmptyView(
+                                title = "本学期暂无排课",
+                                description = "可点击右上角「+」手动添加实验或自定义课程"
+                            )
+                            else -> TimetableLessonDeck(
+                                entries = lessonEntries,
+                                currentIndex = effectiveLessonIndex,
+                                onIndexChange = { newIndex ->
+                                    lessonUserBrowsed = newIndex != safeLessonInitialIndex
+                                    lessonIndex = newIndex
+                                },
+                                today = today,
+                                nowMinutes = nowMinutes,
+                                currentWeek = currentWeek,
+                                isDark = isDark,
+                                topSafeInset = LocalTopContentInset.current + 20.dp,
+                                bottomSafeInset = LocalBottomContentInset.current + 6.dp,
+                                controller = lessonDeckController,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                } else {
+                    AppPullToRefreshBox(
+                        isRefreshing = isRefreshing || isSyncing,
+                        onRefresh = { refreshAll() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val result = timetableResult
+                        val hasAnyData = result != null && (
+                            result.cells.isNotEmpty() ||
+                                result.unarranged.isNotEmpty() ||
+                                TimetableOverrides.scopeToSemester(timetableOverrides, semesterScope?.semesterId).customCourses.isNotEmpty()
+                            )
+                        val isHolidayEgg = (prefs != null && result != null ||
+                            debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
+                            debugMockMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) &&
+                            (activeTeachingWeek == null || scheduleAdvance.semesterCoursesFinished) &&
+                            !scheduleAdvance.hasUpcomingExams
+                        when {
+                            result == null && (isRefreshing || isSyncing || prefs == null) -> LoadingView(message = "正在加载课表...")
+                            result == null -> EmptyView(
+                                title = "暂无课表数据",
+                                description = emptyReason.ifEmpty { "请下拉刷新课表" }
+                            )
+                            isHolidayEgg && !showSemesterTimetable -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Image(
+                                        painter = androidx.compose.ui.res.painterResource(
+                                            id = if (scheduleAdvance.isWinterHoliday) com.glassous.betterhrbust.R.drawable.holiday_winter
+                                            else com.glassous.betterhrbust.R.drawable.holiday_summer
+                                        ),
+                                        contentDescription = if (scheduleAdvance.isWinterHoliday) "寒假快乐" else "暑假快乐",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        modifier = Modifier
+                                            .width(240.dp)
+                                            .height(192.dp)
+                                            .clip(RoundedCornerShape(24.dp))
+                                    )
+                                    Text(
+                                        text = "假期快乐",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (scheduleAdvance.isWinterHoliday) "去享受寒假吧" else "去享受暑假吧",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    FilledTonalButton(onClick = { showSemesterTimetable = true }) {
+                                        Text("查看本学期课程表")
+                                    }
+                                }
+                            }
+                            !hasAnyData -> EmptyView(
+                                title = "本学期暂无排课",
+                                description = "教务系统尚未返回课程安排，可点击右上角添加实验或下拉重试"
+                            )
+                            else -> TimetableContent(
+                                result = result,
+                                overrides = timetableOverrides,
+                                exams = exams,
+                                currentCourses = currentCourses,
+                                weekForDate = prefs?.let { p -> p::teachingWeekOn },
+                                semesterScope = semesterScope,
+                                semesterWeeks = maxTeachingWeek,
+                                referenceWeek = prefs?.currentWeek ?: 1,
+                                referenceDate = prefs?.currentWeekReferenceDate.orEmpty(),
+                                viewMode = viewMode,
+                                pagerState = pagerState,
+                                sectionMode = sectionMode,
+                                onlyCurrentWeek = onlyCurrentWeek,
+                                hideEmptyWeekend = hideEmptyWeekend,
+                                currentWeek = currentWeek,
+                                today = today,
+                                todayDay = todayDay,
+                                autoShiftedNextWeek = if (!isDayView && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek) {
+                                    scheduleAdvance.nextWeek
+                                } else {
+                                    null
+                                },
+                                nowMinutes = nowMinutes,
+                                isDark = isDark,
+                                rescheduleMode = rescheduleMode,
+                                rescheduleSource = rescheduleSource,
+                                rescheduleSourceWeek = rescheduleSourceWeek,
+                                dragTargetWeek = dragTargetWeek,
+                                selectedCourse = selectedCourseDetail,
+                                actions = contentActions
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        val backToTargetLabel = remember(lessonEntries, lessonInitialIndex, today, nowMinutes, currentWeek) {
-            val target = lessonEntries.getOrNull(lessonInitialIndex)
-            when (target) {
-                is LessonTimelineEntry.Lesson -> {
-                    val state = LessonTimelineBuilder.temporalStateOf(
-                        lesson = target,
-                        today = today,
-                        now = LocalTime.of((nowMinutes / 60).coerceIn(0, 23), (nowMinutes % 60).coerceIn(0, 59)),
-                        currentWeekFallback = currentWeek
-                    )
-                    if (state == LessonTemporalState.ONGOING) "当前" else "下节课"
+            val backToTargetLabel = remember(lessonEntries, lessonInitialIndex, today, nowMinutes, currentWeek) {
+                val target = lessonEntries.getOrNull(lessonInitialIndex)
+                when (target) {
+                    is LessonTimelineEntry.Lesson -> {
+                        val state = LessonTimelineBuilder.temporalStateOf(
+                            lesson = target,
+                            today = today,
+                            now = LocalTime.of((nowMinutes / 60).coerceIn(0, 23), (nowMinutes % 60).coerceIn(0, 59)),
+                            currentWeekFallback = currentWeek
+                        )
+                        if (state == LessonTemporalState.ONGOING) "当前" else "下节课"
+                    }
+                    else -> "当前"
                 }
-                else -> "当前"
             }
-        }
 
-        // 课视图右上角两行悬浮液态玻璃控制栏：
-        // 第一行：动态「当前 / 下节课」胶囊 + 圆形「+」按钮；
-        // 第二行：「周 / 日 / 课」三按钮切换；
-        // 与周/日视图顶栏对应控件采用同组件共享元素过渡。
-        AnimatedVisibility(
-            visible = isLessonView,
-            enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
-            exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-        ) {
-            LessonFloatingGlassTopBar(
-                backdrop = lessonBackdrop,
-                viewMode = viewMode,
-                onViewModeChange = { mode ->
-                    displayModeTouched = true
-                    viewMode = mode
-                    coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
-                },
-                onQuickAdd = { openQuickAdd() },
-                showBackToCurrent = lessonEntries.isNotEmpty() && effectiveLessonIndex != safeLessonInitialIndex,
-                backToCurrentLabel = backToTargetLabel,
-                onBackToCurrent = { lessonDeckController.animateToIndex(safeLessonInitialIndex) },
-                sharedTransitionScope = sharedScope,
-                animatedVisibilityScope = this@AnimatedVisibility
+            // 课视图右上角两行悬浮液态玻璃控制栏：
+            // 第一行：动态「当前 / 下节课」胶囊 + 圆形「+」按钮；
+            // 第二行：「周 / 日 / 课」三按钮切换；
+            // 与周/日视图顶栏对应控件采用同组件共享元素过渡。
+            AnimatedVisibility(
+                visible = isLessonView,
+                enter = fadeIn(animationSpec = GlesMotion.sharedFadeInSpec),
+                exit = fadeOut(animationSpec = GlesMotion.sharedFadeOutSpec),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+            ) {
+                LessonFloatingGlassTopBar(
+                    backdrop = lessonBackdrop,
+                    viewMode = viewMode,
+                    onViewModeChange = { mode ->
+                        displayModeTouched = true
+                        viewMode = mode
+                        coroutineScope.launch { prefsManager.setTimetableViewMode(mode.name) }
+                    },
+                    onQuickAdd = { openQuickAdd() },
+                    showBackToCurrent = lessonEntries.isNotEmpty() && effectiveLessonIndex != safeLessonInitialIndex,
+                    backToCurrentLabel = backToTargetLabel,
+                    onBackToCurrent = { lessonDeckController.animateToIndex(safeLessonInitialIndex) },
+                    sharedTransitionScope = sharedScope,
+                    animatedVisibilityScope = this@AnimatedVisibility
+                )
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = LocalBottomContentInset.current + 12.dp)
             )
+            }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = LocalBottomContentInset.current + 12.dp)
-        )
-        }
-    }
-
-    val currentDetail = selectedCourseDetail
-    if (currentDetail != null) {
-        CourseDetailBottomSheet(
-            cell = currentDetail,
-            selectedWeek = selectedWeek,
-            isDark = isDark,
-            onEditCustom = {
-                closeCourse()
-                openEditCustom(currentDetail)
-            },
-            onDeleteCustom = {
-                closeCourse()
-                coroutineScope.launch {
-                    academicRepo.removeCustomCourse(studentId, currentDetail.id)
-                    syncWidgetsAndReminders()
-                    notifyMessage("已从课表移除")
-                }
-            },
-            onReschedule = {
-                closeCourse()
-                openRescheduleFromDetail(currentDetail)
-            },
-            onRestoreReschedule = {
-                closeCourse()
-                coroutineScope.launch {
-                    academicRepo.removeTimetableReschedule(studentId, currentDetail.rescheduleId)
-                    syncWidgetsAndReminders()
-                    notifyMessage("已还原原排课")
-                }
-            },
-            onHideThisWeek = {
-                closeCourse()
-                coroutineScope.launch {
-                    val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
-                    academicRepo.upsertCancelledCourse(
-                        studentId,
-                        com.glassous.betterhrbust.core.model.CancelledCourseEntry(
-                            id = "",
-                            week = selectedWeek,
-                            sourceMatch = match,
-                            reason = "本周停课"
-                        )
-                    )
-                    syncWidgetsAndReminders()
-                    notifyMessage("已停课第 $selectedWeek 周该节课程")
-                }
-            },
-            onRestoreCancelled = {
-                val cancelId = currentDetail.cancelledId
-                closeCourse()
-                if (cancelId.isNotEmpty()) {
-                    coroutineScope.launch {
-                        academicRepo.removeCancelledCourse(studentId, cancelId)
-                        syncWidgetsAndReminders()
-                        notifyMessage("已恢复课程")
-                    }
-                }
-            },
-            onDismiss = { closeCourse() }
-        )
-    }
-
-    val currentUnarrangedDetail = selectedUnarrangedDetail
-    if (currentUnarrangedDetail != null) {
-        UnarrangedDetailBottomSheet(
-            course = currentUnarrangedDetail,
-            isDark = isDark,
-            onSchedule = {
-                selectedUnarrangedDetail = null
-                openQuickAddFromUnarranged(currentUnarrangedDetail)
-            },
-            onDismiss = { selectedUnarrangedDetail = null }
-        )
     }
 
     if (showWeekPicker) {
@@ -2513,6 +2542,7 @@ private fun TimetableContent(
     rescheduleSource: TimetableCell?,
     rescheduleSourceWeek: Int,
     dragTargetWeek: Int?,
+    selectedCourse: TimetableCell?,
     actions: TimetableContentActions
 ) {
     val isDayView = viewMode == TimetableViewMode.DAY
@@ -2685,7 +2715,8 @@ private fun TimetableContent(
                     nowMinutes = nowMinutes,
                     sectionMode = sectionMode,
                     isDark = isDark,
-                    dense = true,
+                    dense = (pagerWidth - 72.dp) / visibleDays.size.coerceAtLeast(1) < 88.dp,
+                    selectedCourse = selectedCourse,
                     onCourseClick = onCourseClick,
                     onCourseLongPress = onCourseLongPress,
                     onEnterRescheduleFromDrag = onEnterRescheduleFromDrag,
@@ -2855,7 +2886,8 @@ private fun UnarrangedList(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseDetailBottomSheet(
+private fun CourseDetailContent(
+    inPane: Boolean,
     cell: TimetableCell,
     selectedWeek: Int,
     isDark: Boolean,
@@ -2882,11 +2914,7 @@ private fun CourseDetailBottomSheet(
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = !active)
     }
 
-    FloatingBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
+    DetailSurface(inPane, "课程详情", onDismiss) { sheetMetrics, handleTopInset ->
         val hasBottomActions = !cell.isExam && (cell.isCustomCourse || cell.isRescheduled || cell.isCancelled || active)
         val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
         val infoShape = sheetMetrics.concentricCardShape(
@@ -3158,7 +3186,8 @@ private fun CourseDetailBottomSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnarrangedDetailBottomSheet(
+private fun UnarrangedDetailContent(
+    inPane: Boolean,
     course: UnarrangedCourse,
     isDark: Boolean,
     onSchedule: () -> Unit,
@@ -3176,11 +3205,7 @@ private fun UnarrangedDetailBottomSheet(
         CourseColorPalette.cardColors(key = colorKey, dark = isDark, muted = false)
     }
 
-    FloatingBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
+    DetailSurface(inPane, "课程详情", onDismiss) { sheetMetrics, handleTopInset ->
         val heroShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Top, insetPadding = 20.dp)
         val infoShape = sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Middle, insetPadding = 20.dp)
         Column(

@@ -118,6 +118,30 @@ private fun AcademicHubHeader(
     var pillHeightPx by remember { mutableIntStateOf(0) }
     val archPath = remember { Path() }
 
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
+        Row(
+            modifier = modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(start = 20.dp, end = 16.dp, top = LocalTopContentInset.current + 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("学业", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+            LiquidGlassSegmentedControl(
+                options = listOf(0 to "成绩单", 1 to "考试日程"),
+                selected = activeTab,
+                onSelect = onSubTabChange,
+                modifier = Modifier.widthIn(max = 416.dp).fillMaxWidth(0.72f),
+                liquidGlass = true,
+                itemDecoration = { tab ->
+                    if (tab == activeTab) Modifier.guideHighlight(
+                        if (tab == 0) GuidePage.SCORES else GuidePage.EXAMS, pointer = false
+                    ) else Modifier
+                }
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()

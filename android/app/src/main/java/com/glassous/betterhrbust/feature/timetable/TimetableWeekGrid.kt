@@ -307,6 +307,7 @@ internal fun TimetableGrid(
     isDark: Boolean,
     dense: Boolean,
     onCourseClick: (TimetableCell) -> Unit,
+    selectedCourse: TimetableCell? = null,
     onCourseLongPress: (TimetableCell) -> Unit = {},
     onEnterRescheduleFromDrag: (TimetableCell) -> Unit = {},
     onDragStateChange: (Boolean) -> Unit = {},
@@ -862,7 +863,7 @@ internal fun TimetableGrid(
                                                 cell = cell,
                                                 active = activeThisWeek,
                                                 isDark = isDark,
-                                                dense = dense,
+                                                dense = dense || blockWidth < 80.dp,
                                                 isOngoing = isOngoing,
                                                 nameMaxLines = when {
                                                     compactHeight < 60.dp -> 1
@@ -873,7 +874,7 @@ internal fun TimetableGrid(
                                                 showTeacher = !block.stacked && compactHeight >= 82.dp,
                                                 short = compactHeight < 68.dp,
                                                 rescheduleMode = rescheduleMode,
-                                                selectedForReschedule = isSourceSelected,
+                                                selected = isSourceSelected || (availableWidth >= 620.dp && selectedCourse == cell),
                                                 isBeingDragged = isBeingDragged,
                                                 onClick = {
                                                     if (cell.isMovedOut) {
@@ -1127,7 +1128,7 @@ private fun CourseBlock(
     showTeacher: Boolean,
     short: Boolean,
     rescheduleMode: Boolean,
-    selectedForReschedule: Boolean,
+    selected: Boolean,
     isBeingDragged: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1212,7 +1213,7 @@ private fun CourseBlock(
             .background(colors.container)
             .then(
                 when {
-                    selectedForReschedule -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, blockShape)
+                    selected -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, blockShape)
                     isOngoing -> Modifier.border(1.5.dp, colors.accent, blockShape)
                     else -> Modifier
                 }

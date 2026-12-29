@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust
 
+import com.glassous.betterhrbust.core.ui.components.LocalDetailOwner
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
 import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.content.Intent
@@ -507,7 +510,7 @@ fun MainAppScaffold(
     // 顶部让位：会话过期横幅为悬浮提示，不影响内容布局，内容始终按状态栏让位
     val topContentInset = statusBarInset
     // 平板端导航坞竖排在左侧（见 [MainPagerScreen]），底部无需再为导航坞让位
-    val isTablet = isTabletDevice()
+    val isTablet = useVerticalDock()
     // 底部让位：主界面为底部导航坞让位，其它二级页面、平板端直接让位给系统导航条
     val bottomContentInset = if (isMainScreen && !isTablet) {
         navigationDockInset()
@@ -851,6 +854,14 @@ private const val ReLoginTransitionMillis = 320
 
 /** 次级页面宿主同时承载的最大层级（1 = 二级页面，2 = 二级 + 三级）。 */
 private const val SecondaryHostMaxDepth = 2
+
+// GLES computes its own start inset for tablet devices. Keep dock placement and insets in sync
+// when a tablet window is resized, particularly in short freeform windows.
+@Composable
+private fun useVerticalDock(): Boolean {
+    val window = LocalConfiguration.current
+    return isTabletDevice() && window.screenWidthDp >= 600 && window.screenHeightDp >= 480
+}
 
 /** 二级页面枚举标识（支持配置变更持久化）。 */
 private enum class SecondaryPageId {
@@ -1244,7 +1255,16 @@ private fun MainPagerWithSecondaryHost(
 
     // 下层主页景深缩放与遮罩：动画 State 与预测性返回进度仅在 graphicsLayer / drawWithContent 中读取，
     // 避免二级页进出与拖拽期间每帧触发 MainPagerWithSecondaryHost 与 MainPagerScreen 全量重组。
-    val hasActiveSecondary = activeSecondary != null
+    val windowWidth = LocalConfiguration.current.screenWidthDp.dp
+    val paneDestination = secondaryStack.firstOrNull()?.id
+    val split = guidePage == null && useVerticalDock() && windowWidth >= 1000.dp &&
+        when (paneDestination) {
+            SecondaryPageId.PROFILE, SecondaryPageId.APPEARANCE,
+            SecondaryPageId.WIDGET_STYLE, SecondaryPageId.OPEN_SOURCE_LICENSES -> true
+            else -> false
+        }
+    val paneWidth = if (split) (windowWidth * 0.53f).coerceAtMost(760.dp) else 0.dp
+    val hasActiveSecondary = activeSecondary != null && (!split || secondaryStack.size > 1)
     val baseBackdropDepthState = animateFloatAsState(
         targetValue = if (hasActiveSecondary) 1f else 0f,
         animationSpec = tween(
@@ -1284,8 +1304,10 @@ private fun MainPagerWithSecondaryHost(
         }
     }
 
-    val activeOriginsState = remember {
-        derivedStateOf { secondaryStack.mapNotNull { it.origin }.toSet() }
+    val activeOriginsState = remember(split) {
+        derivedStateOf {
+            secondaryStack.drop(if (split) 1 else 0).mapNotNull { it.origin }.toSet()
+        }
     }
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
@@ -1329,6 +1351,7 @@ private fun MainPagerWithSecondaryHost(
                 // 下层常驻主页
                 Box(
                     modifier = Modifier
+                        .then(if (split) Modifier.padding(end = paneWidth).clipToBounds() else Modifier)
                         .fillMaxSize()
                         .graphicsLayer {
                             val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
@@ -1355,6 +1378,7 @@ private fun MainPagerWithSecondaryHost(
                         LocalSpotlight provides LocalSpotlight.current.takeUnless { hasActiveSecondary }
                     ) {
                         MainPagerScreen(
+                            onChangePaneTab = if (split) ({ closeSecondary() }) else null,
                             guidePage = guidePage,
                             onGuideTabChanged = onGuideTabChanged,
                             onGuideEntryOpened = onGuideEntryOpened,
@@ -1565,7 +1589,11 @@ private fun MainPagerWithSecondaryHost(
 
                             enterAnim togetherWith exitAnim
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = if (split && level == 0) {
+                            Modifier.align(Alignment.CenterEnd).width(paneWidth).fillMaxHeight()
+                                .padding(vertical = 8.dp, horizontal = 8.dp)
+                                .clip(MaterialTheme.shapes.extraLarge)
+                        } else Modifier.fillMaxSize()
                     ) { page ->
                         if (page != null) {
                             val owner = remember(page.sessionKey) {
@@ -1584,12 +1612,13 @@ private fun MainPagerWithSecondaryHost(
                             val isCoveredByUpperLevel = level < secondaryStack.lastIndex
                             CompositionLocalProvider(
                                 LocalBottomContentInset provides navigationBarInset,
+                                LocalDetailOwner provides !isCoveredByUpperLevel,
                                 LocalViewModelStoreOwner provides owner
                             ) {
                                 SecondaryPageSurface(
                                     // 始终保留 page.origin：一级页卡片通过栈级 activeOriginsState 维持已打开状态，
                                     // 二级页被三级页覆盖/恢复时不再卸载和重挂 sharedBounds，彻底消除幽灵转场与卡片遮挡。
-                                    origin = page.origin,
+                                    origin = page.origin.takeUnless { split && level == 0 },
                                     hostLevel = level,
                                     // 只有本次手势归属的页面跟随位移与缩放，通过 lambda 延迟到绘制阶段读取
                                     predictiveProgress = {
@@ -1601,7 +1630,23 @@ private fun MainPagerWithSecondaryHost(
                                     },
                                     modifier = if (isCoveredByUpperLevel) Modifier.blockPointerInput() else Modifier
                                 ) {
-                                    renderPage(page)
+                                    // Keep reading and form pages comfortable on a wide window.
+                                    // Browser, chat and portal pages manage their own viewport.
+                                    val maxWidth = when (page.id) {
+                                        SecondaryPageId.WEB_CONTAINER, SecondaryPageId.NOTICE_IMPORT,
+                                        SecondaryPageId.PORTAL_NEWS, SecondaryPageId.PORTAL_FILES,
+                                        SecondaryPageId.PORTAL_ALL_NOTICES, SecondaryPageId.PORTAL_ALL_NEWS,
+                                        SecondaryPageId.NEKOHUB -> Dp.Infinity
+                                        SecondaryPageId.COURSES, SecondaryPageId.CLASSROOMS,
+                                        SecondaryPageId.PROGRAM, SecondaryPageId.TEACHING_PROCESS,
+                                        SecondaryPageId.COURSE_LIBRARY -> 1080.dp
+                                        else -> 800.dp
+                                    }
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                        Box(Modifier.widthIn(max = maxWidth).fillMaxSize()) {
+                                            renderPage(page)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1644,6 +1689,7 @@ internal fun MainPagerScreen(
     /** 概览页本周结课后直接定位到指定教学周的课表（week, day） */
     onOpenTimetableWeek: (week: Int, day: Int) -> Unit = { _, _ -> },
     onOpenFirstRunGuide: () -> Unit = {},
+    onChangePaneTab: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -1768,7 +1814,7 @@ internal fun MainPagerScreen(
     }
 
     // 平板端：导航坞竖排在左侧，页面内容让位其宽度 + 左侧安全距离（见 pagerModifier）
-    val isTablet = isTabletDevice()
+    val isTablet = useVerticalDock()
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
@@ -1953,8 +1999,10 @@ internal fun MainPagerScreen(
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, AppSharedOrigin.MINE_OPEN_SOURCE) } }
     val onMineAppearance = remember { { latestOnOpenSecondary(AppearanceRoute, AppSharedOrigin.MINE_APPEARANCE) } }
     val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, AppSharedOrigin.MINE_WIDGET_STYLE) } }
+    val closePane by rememberUpdatedState(onChangePaneTab)
     val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
         { index: Int ->
+            closePane?.invoke()
             tabIndex = index
             coroutineScope.launch {
                 if (index == entryTab) moveToGuideTab(index)
@@ -1994,13 +2042,13 @@ internal fun MainPagerScreen(
         // 导览缩短了页面，给导航坞单独留空间，避免盖住高亮控件。
         .then(if (reserveGuideDock) Modifier.padding(top = topInset, bottom = guideDockClearance).clipToBounds() else Modifier)
         // 平板端：内容左让位随折叠进度收缩，折叠后页面可用宽度随之增大
-        .navigationDockStartPadding(dockCollapseState)
+        .navigationDockStartPadding(if (isTablet) dockCollapseState else null)
 
     val dockBackdrop = rememberLayerBackdrop()
     var editingCover by remember { mutableStateOf(false) }
     var customizingDashboard by remember { mutableStateOf(false) }
     val dashboardModalActive = (editingCover || customizingDashboard) && currentTab == 0
-    val pagerScrollEnabled = guidePage == null && !editingCover && !customizingDashboard
+    val pagerScrollEnabled = onChangePaneTab == null && guidePage == null && !editingCover && !customizingDashboard
 
     Box(modifier = containerModifier) {
         HorizontalPager(
@@ -2017,6 +2065,7 @@ internal fun MainPagerScreen(
                 page == (entryTab ?: tourTab) && page == settledTab && !pagerState.isScrollInProgress
             }
             CompositionLocalProvider(
+                LocalDetailOwner provides (page == currentTab && onChangePaneTab == null),
                 LocalGuidePage provides visibleGuide,
                 LocalTopContentInset provides if (reserveGuideDock) 0.dp else topInset,
                 LocalBottomContentInset provides pageBottomInset
@@ -2042,6 +2091,7 @@ internal fun MainPagerScreen(
                         onOpenExamHistory = { latestOnOpenSecondary(ExamHistoryRoute, AppSharedOrigin.EXAM_HISTORY) }
                     )
                     3 -> MineScreen(
+                        closeSettingsPane = onChangePaneTab,
                         guidePage = if (entryTab != null) visibleGuide else guidePage,
                         onAiSettingsOpened = { onGuideEntryOpened(GuidePage.AI) },
                         onOpenFirstRunGuide = onOpenFirstRunGuide,

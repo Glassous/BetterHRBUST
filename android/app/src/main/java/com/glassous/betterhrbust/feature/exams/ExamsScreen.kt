@@ -6,8 +6,7 @@ import com.glassous.betterhrbust.feature.onboarding.guideHighlight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -156,7 +155,9 @@ fun ExamsScreen(
                     description = emptyReason.ifEmpty { "教务系统目前未公布您的考试日程" }
                 )
             } else {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(360.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
@@ -165,11 +166,11 @@ fun ExamsScreen(
                     )
                 ) {
                     if (!embedded) {
-                        item { PageHeaderTitle("考试日程", emphasized = true) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("考试日程", emphasized = true) }
                     }
 
                     // 顶部概览
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = "近期考试 (${upcomingExams.size} 门)",
                             style = MaterialTheme.typography.titleLarge,
@@ -178,7 +179,7 @@ fun ExamsScreen(
                     }
 
                     if (upcomingExams.isEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = AppShapes.BentoCard,
@@ -371,7 +372,7 @@ fun ExamsScreen(
 
                     // 已结束考试降权收纳至底部轻量入口，点击进入二级筛选页（接入共享元素转场）
                     if (finishedExams.isNotEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             SharedCardOriginContainer(
                                 origin = AppSharedOrigin.EXAM_HISTORY,
                                 shape = AppShapes.BentoCard,

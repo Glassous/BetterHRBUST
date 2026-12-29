@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.portal
 
+import com.glassous.betterhrbust.core.ui.components.DetailSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.model.PortalArticle
-import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.MetricPill
 import com.glassous.betterhrbust.core.ui.components.PortalRichText
@@ -45,6 +45,7 @@ import com.glassous.glescompose.motion.pressClickable
  */
 @Composable
 internal fun PortalArticleSheet(
+    inPane: Boolean,
     article: PortalArticle?,
     loading: Boolean,
     error: String,
@@ -52,10 +53,7 @@ internal fun PortalArticleSheet(
     onDismiss: () -> Unit,
     onOpenExternal: (String) -> Unit
 ) {
-    FloatingBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = defaultTonalCardColor()
-    ) {
+    DetailSurface(inPane, "正文", onDismiss, color = defaultTonalCardColor()) { sheetMetrics, handleTopInset ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.timetable
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -46,26 +47,26 @@ internal fun CustomCourseEditorSheet(
 ) {
     val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
-    var category by remember(initialEntry) { mutableStateOf(initialEntry.category.ifBlank { "lab" }) }
-    var courseName by remember(initialEntry) { mutableStateOf(initialEntry.courseName) }
-    var location by remember(initialEntry) { mutableStateOf(initialEntry.location) }
-    var teacher by remember(initialEntry) { mutableStateOf(initialEntry.teacher) }
-    var note by remember(initialEntry) { mutableStateOf(initialEntry.note) }
-    var week by remember(initialEntry) { mutableIntStateOf(initialEntry.week.coerceIn(1, maxTeachingWeek)) }
-    var day by remember(initialEntry) { mutableIntStateOf(initialEntry.day.coerceIn(1, 7)) }
-    var timeMode by remember(initialEntry) { mutableStateOf(initialEntry.timeMode.ifBlank { "slot" }) }
-    var slotType by remember(initialEntry) { mutableStateOf(initialEntry.slotType.ifBlank { "combine" }) }
-    var slotPeriod by remember(initialEntry) { mutableIntStateOf(initialEntry.slotPeriod.coerceAtLeast(1)) }
-    var slotSpan by remember(initialEntry) { mutableIntStateOf(initialEntry.slotSpan.coerceIn(1, 4)) }
+    var category by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.category.ifBlank { "lab" }) }
+    var courseName by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.courseName) }
+    var location by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.location) }
+    var teacher by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.teacher) }
+    var note by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.note) }
+    var week by rememberSaveable(initialEntry) { mutableIntStateOf(initialEntry.week.coerceIn(1, maxTeachingWeek)) }
+    var day by rememberSaveable(initialEntry) { mutableIntStateOf(initialEntry.day.coerceIn(1, 7)) }
+    var timeMode by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.timeMode.ifBlank { "slot" }) }
+    var slotType by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.slotType.ifBlank { "combine" }) }
+    var slotPeriod by rememberSaveable(initialEntry) { mutableIntStateOf(initialEntry.slotPeriod.coerceAtLeast(1)) }
+    var slotSpan by rememberSaveable(initialEntry) { mutableIntStateOf(initialEntry.slotSpan.coerceIn(1, 4)) }
 
     val defaultSlot = remember(initialEntry) {
         val list = if (initialEntry.slotType == "base") BaseSlots else CombineSlots
         list.getOrNull((initialEntry.slotPeriod - 1).coerceIn(0, list.lastIndex)) ?: CombineSlots[0]
     }
-    var startTime by remember(initialEntry) {
+    var startTime by rememberSaveable(initialEntry) {
         mutableStateOf(initialEntry.startTime.ifBlank { defaultSlot.start })
     }
-    var endTime by remember(initialEntry) {
+    var endTime by rememberSaveable(initialEntry) {
         mutableStateOf(initialEntry.endTime.ifBlank { defaultSlot.end })
     }
 
@@ -79,6 +80,7 @@ internal fun CustomCourseEditorSheet(
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -524,18 +526,18 @@ internal fun RescheduleCourseSheet(
     val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
     val slots = slotsOf(sectionMode)
 
-    var targetWeek by remember(sourceMatch, initialTargetWeek) {
+    var targetWeek by rememberSaveable(sourceMatch, initialTargetWeek) {
         mutableIntStateOf(initialTargetWeek.coerceIn(1, maxTeachingWeek))
     }
-    var targetDay by remember(sourceMatch, initialTargetDay) {
+    var targetDay by rememberSaveable(sourceMatch, initialTargetDay) {
         mutableIntStateOf(initialTargetDay.coerceIn(1, 7))
     }
-    var targetPeriod by remember(sourceMatch, initialTargetPeriod, sectionMode) {
+    var targetPeriod by rememberSaveable(sourceMatch, initialTargetPeriod, sectionMode) {
         mutableIntStateOf(initialTargetPeriod.coerceIn(1, slots.size))
     }
-    var location by remember(sourceMatch, initialLocation) { mutableStateOf(initialLocation) }
-    var teacher by remember(sourceMatch, initialTeacher) { mutableStateOf(initialTeacher) }
-    var note by remember(sourceMatch, initialNote) { mutableStateOf(initialNote) }
+    var location by rememberSaveable(sourceMatch, initialLocation) { mutableStateOf(initialLocation) }
+    var teacher by rememberSaveable(sourceMatch, initialTeacher) { mutableStateOf(initialTeacher) }
+    var note by rememberSaveable(sourceMatch, initialNote) { mutableStateOf(initialNote) }
 
     val isPositionValid = TimetableOverrides.isDifferentRescheduleTarget(
         sourceMatch = sourceMatch,
@@ -555,6 +557,7 @@ internal fun RescheduleCourseSheet(
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

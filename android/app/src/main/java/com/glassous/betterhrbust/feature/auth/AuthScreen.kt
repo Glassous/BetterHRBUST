@@ -1,5 +1,10 @@
 package com.glassous.betterhrbust.feature.auth
 
+import com.glassous.betterhrbust.core.datastore.Landscape
+import com.glassous.betterhrbust.feature.dashboard.LandscapeArt
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -78,7 +83,7 @@ fun AuthScreen(
         }
     }
 
-    var username by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
@@ -276,66 +281,92 @@ fun AuthScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            val screenHeight = maxHeight
-            // 整体下移：使组件视觉重心更靠下，呈现更舒展优美的留白与黄金分割比例
-            val goldenTopOffset = (screenHeight * 0.16f).coerceAtLeast(48.dp)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp)
-                    .padding(bottom = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            val wide = maxWidth >= 900.dp && maxHeight >= 480.dp
+            val topSpace = if (wide) 24.dp else (maxHeight * 0.12f).coerceIn(32.dp, 112.dp)
+            Row(
+                Modifier.align(Alignment.Center).widthIn(max = 1080.dp).fillMaxSize()
+                    .padding(horizontal = if (wide) 40.dp else 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Spacer(modifier = Modifier.height(goldenTopOffset))
-
-                // 无外层卡片背景色，直接渲染在页面底色上
+                if (wide) {
+                    Surface(
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 40.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = Color.White,
+                        shape = MaterialTheme.shapes.extraLarge
+                    ) {
+                        val night = LocalDarkTheme.current
+                        LandscapeArt(
+                            prefs?.landscape?.takeIf { it.seed != null } ?: Landscape.MOUNTAIN,
+                            if (night) 0.9f else 0.12f, Modifier.fillMaxSize(), day = 0.55f
+                        )
+                        Column(
+                            Modifier.fillMaxSize()
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))))
+                                .verticalScroll(rememberScrollState()).padding(36.dp),
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            appLogoBitmap?.let {
+                                Image(it, null, Modifier.size(88.dp).clip(MaterialTheme.shapes.large))
+                            }
+                            Spacer(Modifier.height(24.dp))
+                            Text("BetterHRBUST", style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("哈尔滨理工大学 · 教务在线", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Spacer(Modifier.width(48.dp))
+                }
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 440.dp),
+                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().imePadding()
+                        .verticalScroll(rememberScrollState()).padding(top = topSpace, bottom = 32.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    // 图标移至名称左边，与名称一同居左显示；移除副标题
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        if (appLogoBitmap != null) {
-                            Image(
-                                bitmap = appLogoBitmap,
-                                contentDescription = "BetterHRBUST",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                            )
-                        } else {
-                            Surface(
-                                modifier = Modifier.size(56.dp),
-                                shape = AppShapes.Pill,
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.School,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(30.dp)
-                                    )
+                    if (wide) {
+                        Text("登录教务在线", style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold)
+                    } else {
+                        // 图标移至名称左边，与名称一同居左显示；移除副标题
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Start
+                        ) {
+                            if (appLogoBitmap != null) {
+                                Image(
+                                    bitmap = appLogoBitmap,
+                                    contentDescription = "BetterHRBUST",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(56.dp),
+                                    shape = AppShapes.Pill,
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.School,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
                                 }
                             }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Text(
+                                text = "BetterHRBUST",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "BetterHRBUST",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(20.dp))

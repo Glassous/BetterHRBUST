@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.portal
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.PortalArticle
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.model.PortalPager
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -97,35 +97,7 @@ fun PortalAllArticlesScreen(
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    var articleVisible by remember { mutableStateOf(false) }
-    var article by remember { mutableStateOf<PortalArticle?>(null) }
-    var articleLoading by remember { mutableStateOf(false) }
-    var articleError by remember { mutableStateOf("") }
-    var lastArticleId by remember { mutableStateOf("") }
-
-    fun openArticleById(articleId: String) {
-        articleVisible = true
-        article = null
-        articleError = ""
-        articleLoading = true
-        lastArticleId = articleId
-        scope.launch {
-            repository.article(articleId).collect { resource ->
-                when (resource) {
-                    Resource.Loading -> articleLoading = true
-                    is Resource.Success -> {
-                        article = resource.data
-                        articleLoading = false
-                    }
-
-                    is Resource.Error -> {
-                        articleError = resource.message
-                        articleLoading = false
-                    }
-                }
-            }
-        }
-    }
+    var selectedArticle by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun load(targetPage: Int, append: Boolean) {
         if (append) loadingMore = true else loading = true
@@ -164,148 +136,140 @@ fun PortalAllArticlesScreen(
             ExternalLinks.open(context, item.href)
             return
         }
-        openArticleById(item.articleId)
+        selectedArticle = item.articleId
     }
 
-    PageBackdropBox(
-        modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = column.title, onBack = onBack) }
-    ) {
-        LazyColumn(
+    PortalReaderLayout(modifier, selectedArticle, onDismiss = { selectedArticle = null }) {
+        PageBackdropBox(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = pageTopBarTopPadding(),
-                bottom = LocalBottomContentInset.current + 28.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            topBar = { FixedPageTopBar(title = column.title, onBack = onBack) }
         ) {
-            item(key = "summary") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = column.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val total = pager?.total ?: articles.size
-                        Text(
-                            text = if (loading) "正在加载…" else "共 $total 条",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            ExternalLinks.open(
-                                context,
-                                "homepage/info.do?columnId=${column.columnId}"
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = pageTopBarTopPadding(),
+                    bottom = LocalBottomContentInset.current + 28.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "summary") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = column.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val total = pager?.total ?: articles.size
+                            Text(
+                                text = if (loading) "正在加载…" else "共 $total 条",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    ) {
-                        Text(text = "官网", style = MaterialTheme.typography.labelMedium)
-                        Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .padding(start = 4.dp)
-                                .size(14.dp)
-                        )
-                    }
-                }
-            }
-
-            if (error.isNotBlank()) {
-                item(key = "error") {
-                    PortalSectionError(error, onRetry = { load(page, append = articles.isNotEmpty()) })
-                }
-            }
-
-            if (loading && articles.isEmpty()) {
-                item(key = "loading") {
-                    TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
-                        PortalSectionSkeleton()
-                    }
-                }
-            }
-
-            if (!loading && articles.isEmpty() && error.isBlank()) {
-                item(key = "empty") {
-                    TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
-                        Text(
-                            text = "该栏目暂无可展示内容",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            items(articles.size) { index ->
-                val articleItem = articles[index]
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (index > 0) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            thickness = 0.5.dp
-                        )
-                    }
-                    PortalArticleRow(
-                        item = articleItem,
-                        onOpen = { openListItem(articleItem) }
-                    )
-                }
-            }
-
-            if (pager != null && page < (pager?.pageCount ?: 1)) {
-                item(key = "more") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = { load(page + 1, append = true) },
-                            enabled = !loadingMore,
-                            shape = AppShapes.Pill,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (loadingMore) {
-                                CircularWavyProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary
+                        TextButton(
+                            onClick = {
+                                ExternalLinks.open(
+                                    context,
+                                    "homepage/info.do?columnId=${column.columnId}"
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text(text = if (loadingMore) "正在加载" else "加载更多")
+                        ) {
+                            Text(text = "官网", style = MaterialTheme.typography.labelMedium)
+                            Icon(
+                                imageVector = Icons.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(14.dp)
+                            )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "第 $page / ${pager?.pageCount ?: 1} 页",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth()
+                    }
+                }
+
+                if (error.isNotBlank()) {
+                    item(key = "error") {
+                        PortalSectionError(error, onRetry = { load(page, append = articles.isNotEmpty()) })
+                    }
+                }
+
+                if (loading && articles.isEmpty()) {
+                    item(key = "loading") {
+                        TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
+                            PortalSectionSkeleton()
+                        }
+                    }
+                }
+
+                if (!loading && articles.isEmpty() && error.isBlank()) {
+                    item(key = "empty") {
+                        TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
+                            Text(
+                                text = "该栏目暂无可展示内容",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                items(articles.size) { index ->
+                    val articleItem = articles[index]
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                thickness = 0.5.dp
+                            )
+                        }
+                        PortalArticleRow(
+                            item = articleItem,
+                            onOpen = { openListItem(articleItem) }
                         )
                     }
                 }
+
+                if (pager != null && page < (pager?.pageCount ?: 1)) {
+                    item(key = "more") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = { load(page + 1, append = true) },
+                                enabled = !loadingMore,
+                                shape = AppShapes.Pill,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (loadingMore) {
+                                    CircularWavyProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(text = if (loadingMore) "正在加载" else "加载更多")
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "第 $page / ${pager?.pageCount ?: 1} 页",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                item(key = "foot") {
+                    PortalFootnote()
+                }
             }
 
-            item(key = "foot") {
-                PortalFootnote()
-            }
-        }
-
-        if (articleVisible) {
-            PortalArticleSheet(
-                article = article,
-                loading = articleLoading,
-                error = articleError,
-                onRetry = { if (lastArticleId.isNotBlank()) openArticleById(lastArticleId) },
-                onDismiss = { articleVisible = false },
-                onOpenExternal = { url -> ExternalLinks.open(context, url) }
-            )
         }
     }
 }

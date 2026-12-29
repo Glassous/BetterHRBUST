@@ -60,15 +60,34 @@ class NativePreviewTest {
             }
             return null
         }
+        fun findWeekChip(node: android.view.accessibility.AccessibilityNodeInfo?, week: Int): android.view.accessibility.AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.isVisibleToUser && node.text?.toString()?.lineSequence()?.firstOrNull() == week.toString()) return node
+            for (index in 0 until node.childCount) {
+                findWeekChip(node.getChild(index), week)?.let { return it }
+            }
+            return null
+        }
         try {
             val cells=(1..7).flatMap { day->listOf(1,3).mapIndexed { index,section->
                 TimetableCell("$day-$section","COURSE$index",day,section,"第${section}大节",names[(day+index)%names.size],"1","示例楼A-110","教师庚","1-18周","")
             } }
             app.database.profileDao().insert(ProfileEntity(number,Json.encodeToString(PersonalInfo(studentNumber=number,realName="林同学"))))
-            app.database.timetableDao().insert(TimetableEntity(sid,Json.encodeToString(TimetableResult(cells))))
-            app.preferencesManager.saveAuth(number,sid,"2026","1")
+            val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar
+                .semesterOn(LocalDate.now())?.label?.let {
+                    com.glassous.betterhrbust.core.util.SchoolCalendar.semesterIdOf(it)
+                } ?: "2026-2"
+            app.database.timetableDao().insert(TimetableEntity(
+                sid, Json.encodeToString(TimetableResult(cells)), semesterId = semesterId
+            ))
+            app.preferencesManager.saveAuth(number, sid, semesterId.substringBefore("-"), semesterId.substringAfter("-"))
+            app.preferencesManager.updateFirstRunGuideStep(sid, 0, -1)
             app.preferencesManager.setCurrentWeek(6,teachingWeeks=20)
             app.preferencesManager.setLastFullSyncDate(LocalDate.now().toString())
+            val prefs = app.preferencesManager.preferencesFlow.first()
+            val currentWeek = prefs.currentTeachingWeek
+            val weekTitle = "第 $currentWeek 周"
+            val otherWeek = if (currentWeek == 7) 8 else 7
             for(mode in listOf("light","dark")) {
                 app.preferencesManager.setDarkTheme(mode)
                 val intent=Intent(context,MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB,MainActivity.TAB_TIMETABLE)
@@ -76,7 +95,7 @@ class NativePreviewTest {
                     instrumentation.waitForIdleSync();Thread.sleep(800)
                     var root=instrumentation.uiAutomation.rootInActiveWindow
                     val deadline=SystemClock.elapsedRealtime()+30000
-                    while((root?.packageName?.toString()!=context.packageName || findText(root,"第 6 周")==null) && SystemClock.elapsedRealtime()<deadline) {
+                    while((root?.packageName?.toString()!=context.packageName || findText(root,weekTitle)==null || names.none { findText(root, it) != null }) && SystemClock.elapsedRealtime()<deadline) {
                         root?.findAccessibilityNodeInfosByText("Wait")?.firstOrNull()?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                         Thread.sleep(400)
                         root=instrumentation.uiAutomation.rootInActiveWindow
@@ -88,17 +107,34 @@ class NativePreviewTest {
                     }
                     File(directory,"native-ui-$mode.txt").writeText(texts(root))
                     screenshot("android-$mode.png").recycle()
-                    assertTrue("组件跳转应定位第6周: ${texts(root)}",findText(root,"第 6 周")!=null)
+                    assertTrue("组件跳转应定位到$weekTitle: ${texts(root)}",findText(root,weekTitle)!=null)
+                    Thread.sleep(600)
                     val node=names.asSequence().mapNotNull { findText(root,it) }.firstOrNull() ?: error("课表课程未显示")
                     val bounds=android.graphics.Rect();node.getBoundsInScreen(bounds)
                     val before=screenshot("android-$mode.png")
                     val x=(bounds.right-6).coerceIn(0,before.width-1);val y=bounds.centerY().coerceIn(0,before.height-1)
                     val baseline=before.getPixel(x,y);before.recycle()
                     tap(bounds.exactCenterX(),bounds.exactCenterY());Thread.sleep(350)
-                    // 点遮罩关闭详情，然后再次打开/关闭，验证按压反馈不会残留蓝色。
+                    // 宽屏关闭右侧详情，窄屏点击遮罩。重复打开与关闭，验证按压反馈不会残留。
                     repeat(2) {
                         var screen=android.graphics.Rect();scenario.onActivity { it.window.decorView.getGlobalVisibleRect(screen) }
-                        tap(screen.left+12f,screen.exactCenterY());Thread.sleep(400)
+                        val paneDeadline = SystemClock.elapsedRealtime() + 4000
+                        var close = findText(instrumentation.uiAutomation.rootInActiveWindow, "关闭课程详情")
+                        if (screen.width() / context.resources.displayMetrics.density >= 1150) {
+                            while (close == null && SystemClock.elapsedRealtime() < paneDeadline) {
+                                Thread.sleep(100)
+                                close = findText(instrumentation.uiAutomation.rootInActiveWindow, "关闭课程详情")
+                            }
+                            assertNotNull("宽屏应出现课程详情栏", close)
+                        }
+                        if (close != null) {
+                            val closeBounds = android.graphics.Rect()
+                            close.getBoundsInScreen(closeBounds)
+                            tap(closeBounds.exactCenterX(), closeBounds.exactCenterY())
+                        } else {
+                            tap(screen.left+12f, screen.exactCenterY())
+                        }
+                        Thread.sleep(400)
                         val settled=SystemClock.elapsedRealtime()+3000
                         var distance=Int.MAX_VALUE
                         do {
@@ -114,12 +150,21 @@ class NativePreviewTest {
                         if(it==0){tap(bounds.exactCenterX(),bounds.exactCenterY());Thread.sleep(350)}
                     }
                     var live=instrumentation.uiAutomation.rootInActiveWindow
-                    val next=findText(live,"下一周") ?: error("下一周按钮未显示")
-                    val nextBounds=android.graphics.Rect();next.getBoundsInScreen(nextBounds)
-                    tap(nextBounds.exactCenterX(),nextBounds.exactCenterY())
-                    Thread.sleep(500)
+                    val picker = findText(live, weekTitle) ?: error("未显示周次入口")
+                    picker.getBoundsInScreen(bounds)
+                    tap(bounds.exactCenterX(), bounds.exactCenterY())
+                    Thread.sleep(900)
+                    val pickerRoot = instrumentation.uiAutomation.rootInActiveWindow
+                    val expectedCount = if (prefs.calendarWeekCountKnown) "共" else "暂列"
+                    assertNotNull("周次选择应展示学期周数", findText(pickerRoot,
+                        "$expectedCount ${prefs.semesterTeachingWeeks} 周"))
+                    val next = findWeekChip(pickerRoot, otherWeek)
+                        ?: error("未找到周次 $otherWeek，当前界面 ${texts(instrumentation.uiAutomation.rootInActiveWindow)}")
+                    next.getBoundsInScreen(bounds)
+                    tap(bounds.exactCenterX(), bounds.exactCenterY())
+                    Thread.sleep(1200)
                     live=instrumentation.uiAutomation.rootInActiveWindow
-                    assertNotNull("应能浏览第7周",findText(live,"第 7 周"))
+                    assertNotNull("应能切换周次",findText(live,"第 $otherWeek 周"))
                     scenario.onActivity { it.startActivity(Intent(it,MainActivity::class.java)
                         .putExtra(MainActivity.EXTRA_OPEN_TAB,MainActivity.TAB_TIMETABLE)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }
@@ -127,12 +172,8 @@ class NativePreviewTest {
                     do {
                         Thread.sleep(150)
                         live=instrumentation.uiAutomation.rootInActiveWindow
-                    } while(findText(live,"第 6 周")==null && SystemClock.elapsedRealtime()<returnDeadline)
-                    assertNotNull("已有实例再次从组件进入也必须恢复第6周",findText(live,"第 6 周"))
-                    val week=findText(live,"第 6 周")!!
-                    val weekBounds=android.graphics.Rect();week.getBoundsInScreen(weekBounds)
-                    tap(weekBounds.exactCenterX(),weekBounds.exactCenterY());Thread.sleep(500)
-                    assertNotNull("周次选择应按官方校历列19周",findText(instrumentation.uiAutomation.rootInActiveWindow,"共 19 周"))
+                    } while(findText(live,weekTitle)==null && SystemClock.elapsedRealtime()<returnDeadline)
+                    assertNotNull("已有实例再次从组件进入也必须恢复到$weekTitle",findText(live,weekTitle))
                 }
             }
         } finally {

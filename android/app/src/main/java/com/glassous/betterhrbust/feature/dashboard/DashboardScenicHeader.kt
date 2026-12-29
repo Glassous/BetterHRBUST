@@ -121,20 +121,24 @@ internal fun DashboardScenicHeader(
     val visible by remember(progress) { derivedStateOf { progress.value < 1f } }
     val activeMedia = editor?.media ?: cover
     val isTransparentCover = activeMedia?.isTransparent == true
+    val window = LocalConfiguration.current
+    val insetHeader = window.screenWidthDp >= 600
     val scenicStatusBar = LocalScenicStatusBar.current
     val behindStatusBar by remember(progress, isTransparentCover) {
         derivedStateOf { !isTransparentCover && progress.value < .76f }
     }
-    if (isSelected && behindStatusBar && scenicStatusBar != null) {
+    if (!insetHeader && isSelected && behindStatusBar && scenicStatusBar != null) {
         LifecycleResumeEffect(scenicStatusBar) {
             scenicStatusBar.value = true
             onPauseOrDispose { scenicStatusBar.value = false }
         }
     }
     val time = sceneClock(cover == null && spec.landscape.seed == null && visible && isSelected && spec.motionEnabled)
-    val baseTarget = (LocalConfiguration.current.screenHeightDp * .6f).dp.coerceAtLeast(320.dp)
+    val baseTarget = DashboardHeaderHeightDefaults.baseHeight(
+        window.screenHeightDp, window.screenWidthDp >= 600
+    ).dp
     val target = baseTarget + extraHeightDp
-    val inset = LocalTopContentInset.current
+    val inset = if (insetHeader) 0.dp else LocalTopContentInset.current
     var textBottom by remember { mutableIntStateOf(0) }
     val ink = remember(spec) { sceneColors(spec) }
     val frame = controls.frame
@@ -178,9 +182,11 @@ internal fun DashboardScenicHeader(
     CompositionLocalProvider(LocalContentColor provides headerContentColor) {
         val photoBackdrop = if (cover != null) rememberLayerBackdrop() else null
         Box(
-            Modifier.fillMaxWidth().layout { measurable, constraints ->
+            Modifier.fillMaxWidth()
+                .padding(top = if (insetHeader) LocalTopContentInset.current + 12.dp else 0.dp)
+                .layout { measurable, constraints ->
                 // Only the first full-span item draws through both grid gutters.
-                val gutter = DashboardHorizontalPadding.roundToPx()
+                val gutter = if (insetHeader) 0 else DashboardHorizontalPadding.roundToPx()
                 val child = measurable.measure(constraints.offset(horizontal = gutter * 2))
                 layout(child.width - gutter * 2, child.height) { child.place(-gutter, 0) }
             }.onSizeChanged {
@@ -188,7 +194,7 @@ internal fun DashboardScenicHeader(
                 controls.frame = it
             }
                 .graphicsLayer { alpha = progress.value.fade(.65f, 1f) }
-                .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                .clip(if (insetHeader) MaterialTheme.shapes.extraLarge else RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
                 .background(if (isTransparentCover) Color.Transparent else courseBase)
         ) {
             if (activeMedia != null && photoBackdrop != null) {

@@ -188,12 +188,16 @@ internal object DashboardHeaderHeightDefaults {
     const val MinExtraDp: Float = -240f
     const val MaxExtraDp: Float = 112f
 
+    fun baseHeight(screenHeightDp: Int, wide: Boolean): Float =
+        if (wide) (screenHeightDp * 0.44f).coerceIn(340f, 480f)
+        else (screenHeightDp * 0.6f).coerceAtLeast(320f)
+
     /**
      * 按当前屏幕高度计算可缩小的下限（负值 dp），保证收缩后预设风景与文字/课表预告仍完整可辨。
      */
-    fun minExtraDpForScreen(screenHeightDp: Int): Float {
+    fun minExtraDpForScreen(screenHeightDp: Int, wide: Boolean = false): Float {
         if (screenHeightDp <= 0) return MinExtraDp
-        val baseTarget = (screenHeightDp * 0.6f).coerceAtLeast(320f)
+        val baseTarget = baseHeight(screenHeightDp, wide)
         return maxOf(MinExtraDp, MinTargetHeightDp - baseTarget).coerceAtMost(DefaultExtraDp)
     }
 
