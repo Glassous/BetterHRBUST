@@ -31,11 +31,13 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 「上课提示」核心协调器：所有设备统一调度，数据全部来自本地 DataStore 偏好与 Room 课表缓存，不触发联网。
@@ -59,8 +61,11 @@ object ClassReminderTicker {
     @Volatile
     private var screenReceiverRegistered = false
 
-    @Volatile
-    private var latestSnapshot: Snapshot? = null
+    private val latestSnapshot = AtomicReference<Snapshot?>(null)
+
+    // Accessed under evalMutex: the owner/schedule of the last evaluated alarm
+    // and notification, even when no course is currently in its reminder window.
+    private var lastEvaluatedKey: ClassReminderSourceKey? = null
 
     /** 上一次成功下发的课程标识（课程名 + 开始时刻）与显示分钟数 */
     @Volatile
@@ -95,7 +100,7 @@ object ClassReminderTicker {
                 combine(reminderSource(app), mockCourse) { snapshot, mock ->
                     snapshot.copy(mock = mock)
                 }.collect { snapshot ->
-                    latestSnapshot = snapshot
+                    latestSnapshot.set(snapshot)
                     evaluateOnce(app, forceReschedule = false)
                 }
             } catch (cancelled: CancellationException) {
@@ -129,9 +134,38 @@ object ClassReminderTicker {
         val app = context.applicationContext as? BetterHrbustApp ?: return
         evalMutex.withLock {
             try {
-                val snapshot = latestSnapshot ?: loadSnapshotFromStorage(app).also {
-                    latestSnapshot = it
+                val prefs = app.preferencesManager.preferencesFlow.first()
+                val expected = prefs.reminderSourceKey()
+                val previous = lastEvaluatedKey
+                if (previous != null && previous != expected) {
+                    clearStaleReminder(app, "提醒账号或课表配置已变化")
                 }
+                val cached = latestSnapshot.get()
+                // On account/semester changes the observer announces the new key
+                // before waiting for Room. Do not display the previous cache or
+                // briefly publish an empty schedule on ordinary cold startup.
+                if (!forceReschedule && cached?.loading == true &&
+                    cached.prefs.reminderSourceKey() == expected && mockCourse.value == null
+                ) return@withLock
+
+                val snapshot = verifiedReminderSnapshot(
+                    expectedPrefs = prefs,
+                    cached = cached?.takeUnless { it.loading },
+                    forceRefresh = forceReschedule,
+                    prefsKey = { it.reminderSourceKey() },
+                    snapshotKey = { it.prefs.reminderSourceKey() },
+                    readCurrentPrefs = { app.preferencesManager.preferencesFlow.first() },
+                    load = { loadSnapshotFromStorage(app, it) }
+                )
+                if (snapshot == null) {
+                    clearStaleReminder(app, "读取提醒数据期间账号或配置已变化")
+                    return@withLock
+                }
+                // Keep a verified explicit refresh until the observer publishes
+                // again. Do not overwrite any newer observer emission that arrived
+                // while this storage read was suspended.
+                latestSnapshot.compareAndSet(cached, snapshot)
+                lastEvaluatedKey = expected
                 evaluateLocked(app, snapshot, forceReschedule)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -193,8 +227,7 @@ object ClassReminderTicker {
         }
     }
 
-    private suspend fun loadSnapshotFromStorage(app: BetterHrbustApp): Snapshot {
-        val prefs = app.preferencesManager.preferencesFlow.first()
+    private suspend fun loadSnapshotFromStorage(app: BetterHrbustApp, prefs: AppPreferences): Snapshot {
         val (cells, overrides, exams) = if (!prefs.classIslandReminder || prefs.studentId.isBlank()) {
             Triple(emptyList<TimetableCell>(), TimetableOverridesPayload(), emptyList<ExamItem>())
         } else {
@@ -210,15 +243,7 @@ object ClassReminderTicker {
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun reminderSource(app: BetterHrbustApp): Flow<Snapshot> =
         app.preferencesManager.preferencesFlow
-            .distinctUntilChanged { old, new ->
-                old.classIslandReminder == new.classIslandReminder &&
-                    old.studentId == new.studentId &&
-                    old.year == new.year &&
-                    old.term == new.term &&
-                    old.currentWeek == new.currentWeek &&
-                    old.currentWeekReferenceDate == new.currentWeekReferenceDate &&
-                    old.semesterTeachingWeeks == new.semesterTeachingWeeks
-            }
+            .distinctUntilChanged { old, new -> old.reminderSourceKey() == new.reminderSourceKey() }
             .flatMapLatest { prefs ->
                 if (!prefs.classIslandReminder || prefs.studentId.isBlank()) {
                     flowOf(Snapshot(prefs, emptyList()))
@@ -234,6 +259,10 @@ object ClassReminderTicker {
                             decodeOverrides(overrideEntity),
                             decodeExams(examEntity)
                         )
+                    }.onStart {
+                        // Immediately invalidate the prior owner's scheduled
+                        // alarm/notification rather than waiting for three DAO emissions.
+                        emit(Snapshot(prefs, emptyList(), loading = true))
                     }
                 }
             }
@@ -272,8 +301,9 @@ object ClassReminderTicker {
         if (mock != null) {
             if (mock.start.isAfter(now)) {
                 val nextBoundary = UpcomingClassResolver.nextActiveBoundary(mock, now)
+                if (!stillCurrent(app, snapshot.prefs.reminderSourceKey())) return
                 ClassReminderScheduler.schedule(app, nextBoundary, force = forceReschedule)
-                publishActiveCourse(app, mock, now, logTier = false)
+                publishActiveCourse(app, mock, now, logTier = false, expected = snapshot.prefs.reminderSourceKey())
                 return
             } else {
                 // 模拟课已到点：清空模拟态并继续交由真实课表判定下一次唤醒
@@ -311,6 +341,7 @@ object ClassReminderTicker {
             exams = snapshot.exams,
             semesterScope = semesterScope
         )
+        if (!stillCurrent(app, snapshot.prefs.reminderSourceKey())) return
         ClassReminderScheduler.schedule(app, nextWakeup, force = forceReschedule)
 
         if (upcoming == null) {
@@ -318,15 +349,17 @@ object ClassReminderTicker {
             return
         }
 
-        publishActiveCourse(app, upcoming, now, logTier = true)
+        publishActiveCourse(app, upcoming, now, logTier = true, expected = snapshot.prefs.reminderSourceKey())
     }
 
     private suspend fun publishActiveCourse(
         app: BetterHrbustApp,
         upcoming: UpcomingClass,
         now: LocalDateTime,
-        logTier: Boolean
+        logTier: Boolean,
+        expected: ClassReminderSourceKey
     ) {
+        if (!stillCurrent(app, expected)) return
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
         val courseKey = "${upcoming.courseName}|${upcoming.start}|${upcoming.location}|${upcoming.teacher}|${upcoming.sectionLabel}"
         val isFirstForCourse = lastCourseKey != courseKey
@@ -342,6 +375,9 @@ object ClassReminderTicker {
             null
         }
 
+        // Debug presentation-tier detection can suspend on IO; recheck the
+        // owner and reminder settings before using the previously chosen course.
+        if (!stillCurrent(app, expected)) return
         val notification = ClassIslandNotifier.post(
             context = app,
             upcoming = upcoming,
@@ -365,6 +401,23 @@ object ClassReminderTicker {
             lastMinutes = null
             lastNotification = null
         }
+    }
+
+    private fun AppPreferences.reminderSourceKey() = ClassReminderSourceKey(
+        username, studentId, lastLoginAt, year, term, classIslandReminder,
+        currentWeek, currentWeekReferenceDate, semesterTeachingWeeks
+    )
+
+    private fun clearStaleReminder(app: BetterHrbustApp, reason: String) {
+        lastEvaluatedKey = null
+        ClassReminderScheduler.cancel(app)
+        hide(app, reason)
+    }
+
+    private suspend fun stillCurrent(app: BetterHrbustApp, expected: ClassReminderSourceKey): Boolean {
+        if (app.preferencesManager.preferencesFlow.first().reminderSourceKey() == expected) return true
+        clearStaleReminder(app, "提醒下发前账号或配置已变化")
+        return false
     }
 
     private fun hide(context: Context, reason: String) {
@@ -396,6 +449,7 @@ object ClassReminderTicker {
         val overrides: TimetableOverridesPayload = TimetableOverridesPayload(),
         val exams: List<ExamItem> = emptyList(),
         /** 调试用模拟课（非空时代替真实课表） */
-        val mock: UpcomingClass? = null
+        val mock: UpcomingClass? = null,
+        val loading: Boolean = false
     )
 }
