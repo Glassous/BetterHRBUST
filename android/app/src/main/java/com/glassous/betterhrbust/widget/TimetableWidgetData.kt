@@ -12,6 +12,7 @@ import com.glassous.betterhrbust.core.util.LessonTimelineEntry
 import com.glassous.betterhrbust.core.util.SchoolCalendar
 import com.glassous.betterhrbust.core.util.TeachingWeek
 import com.glassous.betterhrbust.core.util.TimetableOverrides
+import com.glassous.betterhrbust.core.util.CourseSchedule
 import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import com.glassous.betterhrbust.feature.timetable.MaxTeachingWeek
 import com.glassous.betterhrbust.feature.timetable.SectionMode
@@ -452,13 +453,17 @@ internal object TimetableWidgetLoader {
     }
 }
 
+/** 窄版按真实安排而非节次行选择课程，待定考试可与同一占位行的实际课程共存。 */
+internal fun TimetableWidgetData.remainingNarrowCells(): List<Pair<Int, WidgetCell>> =
+    todayRows.flatMap { slot -> slot.cells.map { slot.section to it } }
+        .filter { (_, cell) ->
+            cell.activeInWeek && (isDayShiftedToTomorrow || !CourseSchedule.hasEnded(cell.course, updatedAt))
+        }
+        .sortedBy { (_, cell) -> TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first ?: LocalTime.MAX }
+
 /** 该课次是否已经下课（优先采用自定义时间，供页脚「今天已上 x/y 节」使用）。 */
-private fun finishedBy(cell: TimetableCell, now: LocalTime): Boolean {
-    val end = TimetableOverrides.effectiveTimeRangeOf(cell)?.second
-        ?: CombineSlots.getOrNull(cell.sectionIndex - 1)?.let { LocalTime.parse(it.end) }
-        ?: return false
-    return !now.isBefore(end)
-}
+private fun finishedBy(cell: TimetableCell, now: LocalTime): Boolean =
+    CourseSchedule.hasEnded(cell, now)
 
 /** 课程配色主键（与 App 内课表色块 / 详情卡片同一口径）。 */
 internal fun colorKeyOf(cell: TimetableCell): String = CourseColorPalette.keyOf(

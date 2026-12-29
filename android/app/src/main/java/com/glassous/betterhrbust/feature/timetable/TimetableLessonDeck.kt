@@ -95,7 +95,6 @@ import kotlin.math.sign
 import kotlin.math.sin
 
 private val LessonDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
-private val LessonTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val DeckCardShape = RoundedCornerShape(34.dp)
 
 @Immutable
@@ -659,7 +658,7 @@ private fun LessonCourseCard(
     ).joinToString(" · ")
 
     val timeRangeText = remember(lesson.startTime, lesson.endTime) {
-        "${lesson.startTime.format(LessonTimeFormatter)} - ${lesson.endTime.format(LessonTimeFormatter)}"
+        lesson.displayTimeRange()
     }
     val sectionDesc = remember(cell) {
         when {

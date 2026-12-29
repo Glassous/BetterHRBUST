@@ -1284,7 +1284,7 @@ private fun CourseBlock(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (dense && cell.customTimeText.isNotEmpty()) {
+                text = if ((dense || (cell.isExam && TimetableOverrides.effectiveTimeRangeOf(cell) == null)) && cell.customTimeText.isNotEmpty()) {
                     "${cell.customTimeText} · ${cell.location.ifEmpty { "待定" }}"
                 } else {
                     cell.location.ifEmpty { "待定" }

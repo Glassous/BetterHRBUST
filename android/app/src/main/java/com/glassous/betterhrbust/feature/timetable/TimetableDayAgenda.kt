@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.parser.AcademicParsers
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.OrganicIconBadge
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
@@ -51,6 +52,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val AgendaMonthDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
+private val AgendaTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val AgendaCardShape = RoundedCornerShape(20.dp)
 private val AgendaMovedOutDashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
 
@@ -80,7 +82,8 @@ internal fun TimetableDayAgenda(
     val dayCells = remember(cells, day, selectedWeek) {
         cells.filter { it.day == day }
             .sortedWith(
-                compareBy<TimetableCell> { it.sectionIndex }
+                compareBy<TimetableCell> { agendaStartMinutes(it) ?: Int.MAX_VALUE }
+                    .thenBy { it.sectionIndex }
                     .thenByDescending { AcademicParsers.isCourseActiveInWeek(it.weeks, selectedWeek) }
                     .thenBy { it.isMovedOut }
             )
@@ -93,16 +96,9 @@ internal fun TimetableDayAgenda(
         dayCells.count { !it.isMovedOut } - activeCells.size
     }
 
-    val nextUpcomingSection = remember(activeCells, isToday, nowMinutes) {
+    val nextUpcomingStart = remember(activeCells, isToday, nowMinutes) {
         if (!isToday) return@remember null
-        activeCells
-            .map { it.sectionIndex }
-            .distinct()
-            .sorted()
-            .firstOrNull { sec ->
-                val slot = CombineSlots.getOrNull(sec - 1) ?: return@firstOrNull false
-                nowMinutes < parseSlotMinutes(slot.start)
-            }
+        activeCells.mapNotNull(::agendaStartMinutes).filter { it > nowMinutes }.minOrNull()
     }
 
     val dateLabel = remember(date, day) {
@@ -170,6 +166,8 @@ internal fun TimetableDayAgenda(
                     activeCells.isEmpty() && inactiveCount == 0 -> "全天空闲，适合自习或休息"
                     activeCells.isEmpty() -> "本周无课（含 $inactiveCount 节非本周课程）"
                     inactiveCount > 0 -> "共 ${activeCells.size} 节本周课程 · 另有 $inactiveCount 节非本周"
+                    activeCells.any { it.isExam && TimetableOverrides.effectiveTimeRangeOf(it) == null } ->
+                        "共 ${activeCells.size} 项安排 · 含时间待定考试"
                     else -> "共 ${activeCells.size} 节课程 · 约 ${activeCells.size * 2} 学时"
                 }
                 Text(
@@ -186,7 +184,7 @@ internal fun TimetableDayAgenda(
                     .clip(AppShapes.Pill)
                     .clickable {
                         val nextEmpty = (1..CombineSlots.size).firstOrNull { sec ->
-                            activeCells.none { it.sectionIndex == sec }
+                            activeCells.none { it.sectionIndex == sec && TimetableOverrides.effectiveTimeRangeOf(it) != null }
                         } ?: 1
                         onQuickAdd(day, nextEmpty)
                     }
@@ -280,10 +278,10 @@ internal fun TimetableDayAgenda(
                 dayCells.forEachIndexed { index, cell ->
                     val active = !cell.isCancelled && AcademicParsers.isCourseActiveInWeek(cell.weeks, selectedWeek)
                     val timeStatus = if (isToday && active && !cell.isMovedOut) {
-                        resolveCourseTimeStatus(
-                            sectionIndex = cell.sectionIndex,
+                        resolveAgendaCourseTimeStatus(
+                            cell = cell,
                             nowMinutes = nowMinutes,
-                            nextUpcomingSection = nextUpcomingSection
+                            nextUpcomingStart = nextUpcomingStart
                         )
                     } else {
                         CourseTimeStatus.NONE
@@ -339,17 +337,10 @@ private fun DayAgendaTimelineRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
-    val slot = CombineSlots.getOrNull(cell.sectionIndex - 1)
-    val startText = if (cell.customTimeText.contains("-")) {
-        cell.customTimeText.substringBefore("-").trim()
-    } else {
-        slot?.start ?: "—"
-    }
-    val endText = if (cell.customTimeText.contains("-")) {
-        cell.customTimeText.substringAfter("-").trim()
-    } else {
-        slot?.end ?: ""
-    }
+    val range = TimetableOverrides.effectiveTimeRangeOf(cell)
+    val pendingExam = cell.isExam && range == null
+    val startText = range?.first?.format(AgendaTimeFormatter) ?: if (pendingExam) "待定" else "—"
+    val endText = range?.second?.format(AgendaTimeFormatter).orEmpty()
 
     val dotColor = when (timeStatus) {
         CourseTimeStatus.ONGOING -> MaterialTheme.colorScheme.primary
@@ -395,7 +386,7 @@ private fun DayAgendaTimelineRow(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "第${cell.sectionIndex}大节",
+                text = if (cell.isExam) "考试" else "第${cell.sectionIndex}大节",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
             )

@@ -140,6 +140,7 @@ import com.glassous.betterhrbust.widget.WidgetWeekRow
 import com.glassous.betterhrbust.widget.allocateRowHeights
 import com.glassous.betterhrbust.widget.blockTextLayout
 import com.glassous.betterhrbust.widget.needsTagLine
+import com.glassous.betterhrbust.widget.remainingNarrowCells
 import com.glassous.betterhrbust.widget.toWidgetStyleContext
 import com.glassous.betterhrbust.widget.widgetRootPadding
 import com.glassous.betterhrbust.widget.widgetTagOf
@@ -1276,17 +1277,7 @@ private fun DayNarrowWidgetReplica(
 
         val contentHeight = (size.height - padding * 2).coerceAtLeast(40.dp)
         val listHeight = (contentHeight - 16.dp - 14.dp - 12.dp).coerceAtLeast(24.dp)
-        val remaining = if (data.isDayShiftedToTomorrow) {
-            data.todayRows.filter { slot -> slot.cells.any { it.activeInWeek } }
-        } else {
-            data.todayRows.filter { slot ->
-                slot.cells.any { cell ->
-                    cell.activeInWeek &&
-                        TimetableOverrides.effectiveTimeRangeOf(cell.course)?.second?.isAfter(data.updatedAt) == true
-                }
-            }
-        }
-        val shown = remaining.take(3)
+        val shown = data.remainingNarrowCells().take(3)
         val rowHeight = if (shown.isEmpty()) 0.dp else (listHeight / shown.size).coerceAtMost(46.dp)
 
         Row(
@@ -1337,11 +1328,10 @@ private fun DayNarrowWidgetReplica(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                shown.forEach { slot ->
-                    val cell = slot.cells.firstOrNull { it.activeInWeek } ?: slot.cells.first()
+                shown.forEach { (section, cell) ->
                     val start = TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first
                         ?.let { "%02d:%02d".format(it.hour, it.minute) }
-                        ?: CombineSlots.getOrNull(slot.section - 1)?.start
+                        ?: if (cell.course.isExam) "时间待定" else CombineSlots.getOrNull(section - 1)?.start
                     val badge = widgetTagOf(cell, strings)
                     val sub = listOfNotNull(start, cell.course.location.ifBlank { "地点待定" }).joinToString(" · ")
                     val rawContainer = if (dark) cell.colors.containerNight else cell.colors.containerDay
@@ -1935,7 +1925,7 @@ private fun LessonWidgetReplica(
                         val dayStr = DayNames.getOrElse((cell.day - 1).coerceIn(0, DayNames.lastIndex)) { "周一" }
                         val dateStr = entry.date?.format(PreviewDateFormat)
                         val metaDate = listOfNotNull("第${entry.week}周", dayStr, dateStr).joinToString(" · ")
-                        val timeStr = "${entry.startTime.format(PreviewTimeFormat)}-${entry.endTime.format(PreviewTimeFormat)}"
+                        val timeStr = entry.displayTimeRange("-")
                         val locTeacher = listOf(cell.location, cell.teacher).filter { it.isNotBlank() }.joinToString(" · ")
 
                         Column(
