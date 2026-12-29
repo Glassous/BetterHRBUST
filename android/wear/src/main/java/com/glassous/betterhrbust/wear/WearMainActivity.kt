@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.wear
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.glassous.betterhrbust.wear.data.WatchSnapshotStore
+import com.glassous.betterhrbust.wear.notify.WearClassReminderManager
 import com.glassous.betterhrbust.wear.sync.PhoneSyncRequester
 import com.glassous.betterhrbust.wear.ui.BetterHrbustWearTheme
 import com.glassous.betterhrbust.wear.ui.WearHomeScreen
@@ -21,6 +24,12 @@ import kotlinx.coroutines.launch
 class WearMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WearClassReminderManager.ensureChannel(applicationContext)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !WearClassReminderManager.hasNotificationPermission(applicationContext)
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_POST_NOTIFICATIONS)
+        }
         WatchSnapshotStore.load(applicationContext)
 
         setContent {
@@ -66,5 +75,9 @@ class WearMainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    companion object {
+        private const val REQUEST_POST_NOTIFICATIONS = 1001
     }
 }

@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WatchFace width="450" height="450" clipShape="CIRCLE">
+    <Metadata key="CLOCK_TYPE" value="DIGITAL" />
+    <Metadata key="PREVIEW_TIME" value="09:05:00" />
+
+    <Scene backgroundColor="#FF000000">
+        <!-- 顶部日期与星期：轻盈斜体衬线字 -->
+        <PartText x="85" y="18" width="280" height="28">
+            <Text align="CENTER" ellipsis="TRUE">
+                <Font family="serif" size="20" weight="NORMAL" slant="ITALIC" color="#FF9FC2FF">
+                    <Template>%s/%s · %s<Parameter expression="[MONTH_Z]" /><Parameter expression="[DAY_Z]" /><Parameter expression="[DAY_OF_WEEK_S]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- 背景主角第 1 行：超大号衬线小时（略微错落景深） -->
+        <DigitalClock x="20" y="28" width="410" height="168">
+            <TimeText x="0" y="0" width="410" height="168" format="hh" hourFormat="24" align="CENTER">
+                <Font family="serif" size="164" weight="SEMI_BOLD" color="#FFF7F9FC" />
+            </TimeText>
+        </DigitalClock>
+
+        <!-- 背景主角第 2 行：超大号衬线分钟（下缘轻压入课程卡片后方营造景深） -->
+        <DigitalClock x="20" y="148" width="410" height="168">
+            <TimeText x="0" y="0" width="410" height="168" format="mm" align="CENTER">
+                <Font family="serif" size="164" weight="SEMI_BOLD" color="#FFD6E4FF" />
+            </TimeText>
+        </DigitalClock>
+
+        <!-- 前景景深层 · 槽位 1：本节课 / 下节课（居左两行卡片） -->
+        <ComplicationSlot
+            slotId="10"
+            name="current_class"
+            displayName="本节/下节课"
+            x="64"
+            y="272"
+            width="322"
+            height="72"
+            supportedTypes="LONG_TEXT SHORT_TEXT EMPTY">
+            <DefaultProviderPolicy
+                primaryProvider="com.glassous.betterhrbust/com.glassous.betterhrbust.wear.complication.NextClassComplicationService"
+                primaryProviderType="LONG_TEXT"
+                defaultSystemProvider="NEXT_EVENT"
+                defaultSystemProviderType="LONG_TEXT" />
+            <BoundingRoundBox x="0" y="0" width="322" height="72" cornerRadius="18" />
+
+            <Complication type="LONG_TEXT">
+                <PartDraw x="0" y="0" width="322" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="40" />
+                    <RoundRectangle x="0" y="0" width="322" height="72" cornerRadius="18">
+                        <Fill color="#EA132238" />
+                    </RoundRectangle>
+                </PartDraw>
+                <PartDraw x="0" y="12" width="5" height="48">
+                    <Variant mode="AMBIENT" target="alpha" value="85" />
+                    <RoundRectangle x="0" y="0" width="5" height="48" cornerRadius="3">
+                        <Fill color="#FF8FB8FF" />
+                    </RoundRectangle>
+                </PartDraw>
+                <PartText x="18" y="8" width="290" height="28">
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFFFFFFF">
+                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="18" y="37" width="290" height="26">
+                    <Text align="START" maxLines="1" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="16" weight="NORMAL" color="#FFB8C7DE">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="322" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="40" />
+                    <RoundRectangle x="0" y="0" width="322" height="72" cornerRadius="18">
+                        <Fill color="#EA132238" />
+                    </RoundRectangle>
+                </PartDraw>
+                <PartDraw x="0" y="12" width="5" height="48">
+                    <RoundRectangle x="0" y="0" width="5" height="48" cornerRadius="3">
+                        <Fill color="#FF8FB8FF" />
+                    </RoundRectangle>
+                </PartDraw>
+                <PartText x="18" y="8" width="290" height="28">
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFFFFFFF">
+                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="18" y="37" width="290" height="26">
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="16" color="#FFB8C7DE">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- 槽位 2：下节课预告（紧凑靠下） -->
+        <ComplicationSlot
+            slotId="11"
+            name="followup_class"
+            displayName="下节课预告"
+            x="76"
+            y="349"
+            width="298"
+            height="24"
+            supportedTypes="LONG_TEXT SHORT_TEXT EMPTY">
+            <DefaultProviderPolicy
+                primaryProvider="com.glassous.betterhrbust/com.glassous.betterhrbust.wear.complication.FollowupClassComplicationService"
+                primaryProviderType="LONG_TEXT"
+                defaultSystemProvider="DAY_AND_DATE"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <BoundingBox x="0" y="0" width="298" height="24" />
+
+            <Complication type="LONG_TEXT">
+                <PartText x="0" y="0" width="298" height="24">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" color="#FF8F9FB8">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="298" height="24">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" color="#FF8F9FB8">
+                            <Template>%s %s<Parameter expression="[COMPLICATION.TITLE]" /><Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- 槽位 3：下次考试（紧凑靠下） -->
+        <ComplicationSlot
+            slotId="12"
+            name="next_exam"
+            displayName="下次考试"
+            x="92"
+            y="374"
+            width="266"
+            height="24"
+            supportedTypes="LONG_TEXT SHORT_TEXT EMPTY">
+            <DefaultProviderPolicy
+                primaryProvider="com.glassous.betterhrbust/com.glassous.betterhrbust.wear.complication.NextExamComplicationService"
+                primaryProviderType="LONG_TEXT"
+                defaultSystemProvider="WATCH_BATTERY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <BoundingBox x="0" y="0" width="266" height="24" />
+
+            <Complication type="LONG_TEXT">
+                <PartText x="0" y="0" width="266" height="24">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" weight="MEDIUM" color="#FFFFC97A">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="266" height="24">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" weight="MEDIUM" color="#FFFFC97A">
+                            <Template>%s %s<Parameter expression="[COMPLICATION.TITLE]" /><Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

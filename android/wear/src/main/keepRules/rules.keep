@@ -2,6 +2,7 @@
 -keep class com.glassous.betterhrbust.wear.sync.** { *; }
 -keep class com.glassous.betterhrbust.wear.tile.** { *; }
 -keep class com.glassous.betterhrbust.wear.complication.** { *; }
+-keep class com.glassous.betterhrbust.wear.notify.** { *; }
 -keep class com.glassous.betterhrbust.wear.contract.** { *; }
 
 -keepclassmembers @kotlinx.serialization.Serializable class * {

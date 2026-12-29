@@ -120,7 +120,7 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.material)
     implementation(libs.androidx.wear.protolayout.expression)
 
-    // WatchFace Complications
+    // WatchFace Complications（供 WFF 专属表盘与系统表盘读取）
     implementation(libs.androidx.wear.watchface.complications.data.source.ktx)
 
     // Serialization

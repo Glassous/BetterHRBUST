@@ -71,21 +71,24 @@ class NextClassComplicationService : SuspendingComplicationDataSourceService() {
     }
 
     private fun buildLongText(status: NextClassStatus, tapAction: PendingIntent): LongTextComplicationData {
-        val line = when (status) {
+        val (title, body) = when (status) {
             is NextClassStatus.Ongoing ->
-                "${status.course.name} · 剩${WatchScheduleEvaluator.formatMinutesCompact(status.remainingMinutes)} · ${status.course.location}"
+                status.course.name to
+                    "剩${WatchScheduleEvaluator.formatMinutesCompact(status.remainingMinutes)} · ${status.course.location}"
             is NextClassStatus.Upcoming ->
-                "${status.course.name} · ${WatchScheduleEvaluator.startTimeText(status.course)} · ${status.course.location}"
+                status.course.name to
+                    "${WatchScheduleEvaluator.startTimeText(status.course)} · ${status.course.location}"
             is NextClassStatus.FinishedToday ->
-                status.tomorrowFirst?.let { "今日已完 · 明天 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" }
-                    ?: "今日课程已结束"
-            is NextClassStatus.Holiday -> status.label
-            is NextClassStatus.Empty -> status.message
+                "今日已下课" to
+                    (status.tomorrowFirst?.let { "明 ${WatchScheduleEvaluator.startTimeText(it)} ${it.name}" } ?: "明天无课")
+            is NextClassStatus.Holiday -> status.label to "祝你假期愉快"
+            is NextClassStatus.Empty -> "暂无课表" to status.message
         }
         return LongTextComplicationData.Builder(
-            text = PlainComplicationText.Builder(line).build(),
-            contentDescription = PlainComplicationText.Builder(line).build()
+            text = PlainComplicationText.Builder(body).build(),
+            contentDescription = PlainComplicationText.Builder("$title $body").build()
         )
+            .setTitle(PlainComplicationText.Builder(title).build())
             .setTapAction(tapAction)
             .build()
     }

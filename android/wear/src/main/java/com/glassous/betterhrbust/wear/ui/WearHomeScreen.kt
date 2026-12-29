@@ -147,7 +147,8 @@ fun WearHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
                             onClick = onRequestSync,
@@ -164,11 +165,11 @@ fun WearHomeScreen(
                             )
                         }
                         if (!syncStatusText.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = syncStatusText,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )

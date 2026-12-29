@@ -4,8 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import com.glassous.betterhrbust.wear.complication.FollowupClassComplicationService
 import com.glassous.betterhrbust.wear.complication.NextClassComplicationService
+import com.glassous.betterhrbust.wear.complication.NextExamComplicationService
 import com.glassous.betterhrbust.wear.contract.WatchSnapshot
+import com.glassous.betterhrbust.wear.notify.WearClassReminderManager
 import com.glassous.betterhrbust.wear.tile.NextClassTileService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +66,18 @@ object WatchSnapshotStore {
             loaded = true
         }
         requestSurfacesUpdate(appContext)
+        runCatching { WearClassReminderManager.scheduleForSnapshot(appContext, snapshot) }
+    }
+
+    fun clear(context: Context) {
+        val appContext = context.applicationContext
+        synchronized(this) {
+            File(appContext.filesDir, FILE_NAME).delete()
+            _snapshotFlow.value = null
+            loaded = true
+        }
+        requestSurfacesUpdate(appContext)
+        runCatching { WearClassReminderManager.cancelAll(appContext) }
     }
 
     fun requestSurfacesUpdate(context: Context) {
@@ -70,11 +85,17 @@ object WatchSnapshotStore {
         runCatching {
             TileService.getUpdater(appContext).requestUpdate(NextClassTileService::class.java)
         }
-        runCatching {
-            ComplicationDataSourceUpdateRequester.create(
-                appContext,
-                ComponentName(appContext, NextClassComplicationService::class.java)
-            ).requestUpdateAll()
+        listOf(
+            NextClassComplicationService::class.java,
+            FollowupClassComplicationService::class.java,
+            NextExamComplicationService::class.java
+        ).forEach { serviceClass ->
+            runCatching {
+                ComplicationDataSourceUpdateRequester.create(
+                    appContext,
+                    ComponentName(appContext, serviceClass)
+                ).requestUpdateAll()
+            }
         }
     }
 }

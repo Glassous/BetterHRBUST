@@ -3,10 +3,15 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_wear_launcher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/wear_app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">
@@ -18,6 +23,8 @@
         <activity
             android:name=".WearMainActivity"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:label="@string/wear_app_name"
             android:taskAffinity=""
             android:theme="@android:style/Theme.DeviceDefault">
@@ -51,10 +58,10 @@
             </intent-filter>
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/ic_wear_launcher" />
+                android:resource="@mipmap/ic_launcher_round" />
         </service>
 
-        <!-- 表盘复杂功能：下一节课 -->
+        <!-- 表盘复杂功能 1：本节课 / 下节课 -->
         <service
             android:name=".complication.NextClassComplicationService"
             android:exported="true"
@@ -70,6 +77,53 @@
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="900" />
         </service>
+
+        <!-- 表盘复杂功能 2：下节课预告 -->
+        <service
+            android:name=".complication.FollowupClassComplicationService"
+            android:exported="true"
+            android:label="@string/complication_followup_class_label"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="900" />
+        </service>
+
+        <!-- 表盘复杂功能 3：下次考试 -->
+        <service
+            android:name=".complication.NextExamComplicationService"
+            android:exported="true"
+            android:label="@string/complication_next_exam_label"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="1800" />
+        </service>
+
+        <!-- 上课提醒闹钟与开机/跨天重排 -->
+        <receiver
+            android:name=".notify.WearClassReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.glassous.betterhrbust.wear.ACTION_CLASS_REMINDER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

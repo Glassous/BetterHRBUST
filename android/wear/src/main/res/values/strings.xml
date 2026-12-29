@@ -2,5 +2,8 @@
 <resources>
     <string name="wear_app_name">BetterHRBUST</string>
     <string name="tile_next_class_label">下一节课</string>
-    <string name="complication_next_class_label">下节课</string>
+    <string name="complication_next_class_label">本节/下节课</string>
+    <string name="complication_followup_class_label">下节课预告</string>
+    <string name="complication_next_exam_label">下次考试</string>
+    <string name="watch_face_label">BetterHRBUST 课表</string>
 </resources>
