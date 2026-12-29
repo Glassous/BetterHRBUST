@@ -124,4 +124,56 @@ class ExamAgendaPolicyTest {
         assertTrue(ExamAgendaPolicy.stackHeader(260f,1.6f))
         assertFalse(ExamAgendaPolicy.stackHeader(400f,1.0f))
     }
+
+    @Test fun dashboardUsesActualFutureDateEvenWhenCacheHasNoCountdown() {
+        val e = exam("X", "2026-12-24 08:10--09:50", stale = null, oldUpcoming = true)
+        // Former dashboard fallback converted this null to 0 ("今天").
+        assertEquals(0, e.countdownDays ?: 0)
+        val agenda = present("2026-12-17T08:00:00", e)
+        val focus = ExamAgendaPolicy.dashboardFocus(agenda) { true }
+        assertEquals("7 天后", focus?.statusLabel)
+        assertEquals("2026-12-24 08:10–09:50", focus?.timeLabel)
+        assertEquals("示例楼 A210", focus?.locationLabel)
+    }
+
+    @Test fun dashboardPrefersScheduledWorkButDoesNotHideUnknownOrOtherScope() {
+        val now = "2026-12-17T08:00:00"
+        val agenda = present(now,
+            exam("pending", "待定", stale = null, oldUpcoming = true),
+            exam("later", "2027-01-05 10:10--11:50"),
+            exam("soon", "2026-12-24 08:10--09:50"),
+            exam("history", "2026-12-01 08:10--09:50"))
+        assertEquals("soon", ExamAgendaPolicy.dashboardFocus(agenda) { true }?.exam?.courseId)
+        assertEquals("later", ExamAgendaPolicy.dashboardFocus(agenda) { it.year == 2027 }?.exam?.courseId)
+        assertEquals("soon", ExamAgendaPolicy.dashboardFocus(agenda) { false }?.exam?.courseId)
+        val unknownOnly = agenda.filter { it.exam.courseId in setOf("history", "pending") }
+        assertEquals("时间待定", ExamAgendaPolicy.dashboardFocus(unknownOnly) { true }?.statusLabel)
+        assertNull(ExamAgendaPolicy.dashboardFocus(agenda.filter { it.finished }) { true })
+    }
+
+    @Test fun mascotRequiresKnownFutureStartWithinThreeDays() {
+        val now = LocalDateTime.parse("2026-12-17T08:00:00")
+        fun eligible(time: String): Boolean = ExamAgendaPolicy.confirmedSoon(
+            present(now.toString(), exam("X", time)).single(), now)
+        assertTrue(eligible("2026-12-20 08:00--09:50"))
+        assertFalse(eligible("2026-12-20 08:01--09:50"))
+        assertTrue(eligible("2026-12-17 08:01--09:50"))
+        assertFalse(eligible("2026-12-17 08:00--09:50"))
+        assertFalse(eligible("2026-12-17 07:30--09:50"))
+        assertFalse(eligible("2026-12-16 08:00--09:50"))
+        assertFalse(eligible("2026-12-18"))
+        assertFalse(eligible("待定"))
+        assertFalse(eligible("2026-12-18 10:00--09:00"))
+        assertFalse(ExamAgendaPolicy.confirmedSoon(null, now))
+    }
+
+    @Test fun dashboardDistinguishesUnavailableReadingEmptyAndStaleCache() {
+        assertEquals("登录后同步", ExamAgendaPolicy.dashboardEmptyLabel(false, false, false))
+        assertEquals("正在读取", ExamAgendaPolicy.dashboardEmptyLabel(true, false, false))
+        assertEquals("尚未同步", ExamAgendaPolicy.dashboardEmptyLabel(true, false, true))
+        assertEquals("正在同步", ExamAgendaPolicy.dashboardEmptyLabel(true, false, true, syncPending = true))
+        assertEquals("登录后同步", ExamAgendaPolicy.dashboardEmptyLabel(false, false, true, syncPending = true))
+        assertEquals("暂无待考安排", ExamAgendaPolicy.dashboardEmptyLabel(true, true, false))
+        assertEquals("本机暂无待考", ExamAgendaPolicy.dashboardEmptyLabel(true, true, true))
+    }
 }

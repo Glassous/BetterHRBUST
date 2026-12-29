@@ -4,6 +4,7 @@ import com.glassous.betterhrbust.core.model.ExamItem
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+import java.time.Duration
 
 /** Presentation uses real parsed dates, not cached countdown fields. */
 internal data class ExamTiming(
@@ -20,6 +21,7 @@ internal data class ExamAgendaItem(
     val phase: ExamPhase,
     val countdownDays: Int?,
     val sortTime: LocalDateTime?,
+    val exactStart: LocalDateTime?,
     val timeLabel: String?,
     val locationLabel: String,
     val primaryDetail: String?,
@@ -44,6 +46,32 @@ internal object ExamAgendaPolicy {
 
     fun stackHeader(innerWidthDp: Float, fontScale: Float): Boolean =
         innerWidthDp < STACK_HEADER_BELOW_DP || fontScale >= STACK_HEADER_AT_FONT_SCALE
+
+    // Dashboard should prefer a real scheduled exam in the current academic
+    // scope, but undated records still exist and must not masquerade as today.
+    fun dashboardFocus(items: List<ExamAgendaItem>, inScope: (LocalDate) -> Boolean): ExamAgendaItem? =
+        items.firstOrNull { !it.finished && it.sortTime?.toLocalDate()?.let(inScope) == true }
+            // A future date outside the currently mapped semester is still a
+            // real announced exam. Do not claim that there are no records.
+            ?: items.firstOrNull { !it.finished && it.sortTime != null }
+            ?: items.firstOrNull { it.phase == ExamPhase.UNSCHEDULED }
+
+    fun confirmedSoon(item: ExamAgendaItem?, now: LocalDateTime): Boolean {
+        val start = item?.exactStart ?: return false
+        return !item.finished && start.isAfter(now) && Duration.between(now, start) <= Duration.ofHours(72)
+    }
+
+    fun dashboardEmptyLabel(
+        accountPresent: Boolean, cacheLoaded: Boolean, refreshFailed: Boolean, syncPending: Boolean = false
+    ): String =
+        when {
+            !accountPresent -> "登录后同步"
+            !cacheLoaded && syncPending -> "正在同步"
+            !cacheLoaded && refreshFailed -> "尚未同步"
+            !cacheLoaded -> "正在读取"
+            refreshFailed -> "本机暂无待考"
+            else -> "暂无待考安排"
+        }
 
     fun overviewHeading(items: List<ExamAgendaItem>, cachedWarning: Boolean): String {
         val remaining = items.count { !it.finished }
@@ -93,6 +121,7 @@ internal object ExamAgendaPolicy {
                 phase = phase,
                 countdownDays = days,
                 sortTime = if (exact) start else parsed?.date?.atTime(23, 59),
+                exactStart = if (exact) start else null,
                 timeLabel = timeLabel,
                 locationLabel = exam.location.trim().ifEmpty { "考场待定" },
                 primaryDetail = primary,
