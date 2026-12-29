@@ -1,71 +1,53 @@
 package com.glassous.betterhrbust.feature.scores
 
-import androidx.compose.animation.animateColorAsState
 import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
 import com.glassous.betterhrbust.core.ui.components.DetailSurface
-import com.glassous.betterhrbust.core.ui.components.rememberDetailSelection
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
-import com.glassous.betterhrbust.core.model.ScoreStats
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
-import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
-import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
-import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.glescompose.sheet.LocalFloatingSheetMetrics
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
-import com.glassous.betterhrbust.core.ui.components.ResponsiveStatGrid
-import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
-import com.glassous.betterhrbust.core.ui.components.StatEntry
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScoresScreen(
     embedded: Boolean = false,
@@ -79,83 +61,79 @@ fun ScoresScreen(
     val syncManager = remember { app.syncManager }
     val coroutineScope = rememberCoroutineScope()
 
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
+    val account = prefs?.studentId
+    val loginAt = prefs?.lastLoginAt
     val isSyncing by syncManager.isSyncing.collectAsState()
-    var isRefreshing by remember { mutableStateOf(false) }
-    var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
-    var cacheError by remember { mutableStateOf("") }
+    var isRefreshing by remember(account, loginAt) { mutableStateOf(false) }
+    var scoreResult by remember(account, loginAt) { mutableStateOf<ScoreResult?>(null) }
+    var cacheError by remember(account, loginAt) { mutableStateOf("") }
+    var reload by remember(account, loginAt) { mutableIntStateOf(0) }
     val syncReport by syncManager.report.collectAsState()
-    val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
-        ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.SCORES)
+    val syncFailure = syncReport?.takeIf { it.loginAt == loginAt }
+        ?.failures?.get(AcademicSyncManager.Item.SCORES)
     val emptyReason = syncFailure?.reason ?: cacheError
+    val refreshing = isRefreshing || isSyncing
     GuideHint(GuidePage.SCORES, when {
-        isRefreshing || isSyncing -> "正在同步教务数据…"
-        emptyReason.isNotBlank() -> "成绩读取失败，可下拉重试。"
+        refreshing -> "正在同步教务数据…"
+        emptyReason.isNotBlank() -> "成绩读取失败，可重试。"
         else -> null
     })
 
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedSemester by rememberSaveable { mutableStateOf("全部") } // 全部 或 "2024 春" 形式的学期标签
-    var selectedProperty by rememberSaveable { mutableStateOf("全部") } // 全部, 必修, 限选, 任选
-    var selectedPassStatus by rememberSaveable { mutableStateOf("全部") } // 全部, 仅及格, 未通过
+    var searchQuery by rememberSaveable(account, loginAt) { mutableStateOf("") }
+    var selectedSemester by rememberSaveable(account, loginAt) { mutableStateOf(ScorePresentation.ALL) }
+    var selectedProperty by rememberSaveable(account, loginAt) { mutableStateOf(ScorePresentation.ALL) }
+    var selectedPassStatus by rememberSaveable(account, loginAt) { mutableStateOf(ScorePresentation.ALL) }
+    // Only retain a course identity, never a detached record from an old login.
+    var selectedCourseKey by rememberSaveable(account, loginAt) { mutableStateOf<String?>(null) }
+    var showAlgorithmsDetail by remember(account, loginAt) { mutableStateOf(false) }
+    var showFilterSheet by remember(account, loginAt) { mutableStateOf(false) }
 
-    var selectedItem by rememberDetailSelection<ScoreItem>()
-    var showAlgorithmsDetail by remember { mutableStateOf(false) }
-    var showFilterSheet by remember { mutableStateOf(false) }
-    /** 读取本地缓存（离线只读，不联网） */
-    fun loadCache() {
-        val currentPrefs = prefs ?: return
-        coroutineScope.launch {
-            try {
-                academicRepo.getScores(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                    when (res) {
-                        is Resource.Success -> {
-                            scoreResult = res.data
-                            cacheError = ""
-                        }
-                        is Resource.Error -> cacheError = res.message
-                        else -> Unit
-                    }
-                }
-            } catch (switched: AccountSwitchedException) {
-                // 账号已切换：旧页面缓存读取作废，新页面会自行加载
-            }
-        }
+    fun clearFilters() {
+        searchQuery = ""
+        selectedSemester = ScorePresentation.ALL
+        selectedProperty = ScorePresentation.ALL
+        selectedPassStatus = ScorePresentation.ALL
     }
 
-    /** 手动全量刷新：会话失效时要求重新登录 */
     fun refreshAll() {
-        val snapshot = prefs
-        if (snapshot != null && syncFailure != null && !authRepo.isSessionExpired.value) {
-            syncManager.startAfterLogin(snapshot, setOf(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.SCORES))
+        if (refreshing) return
+        val snapshot = prefs ?: return
+        if (syncFailure != null && !authRepo.isSessionExpired.value) {
+            syncManager.startAfterLogin(snapshot, setOf(AcademicSyncManager.Item.SCORES))
             return
         }
         coroutineScope.launch {
             isRefreshing = true
             try {
                 val outcome = syncManager.syncAll(manual = true)
-                if (outcome.expired) {
-                    authRepo.markSessionExpired(true)
-                } else {
-                    loadCache()
-                }
+                if (outcome.expired) authRepo.markSessionExpired(true) else reload++
             } finally {
                 isRefreshing = false
             }
         }
     }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate) {
-        if (prefs != null && prefs!!.studentId.isNotEmpty()) {
-            loadCache()
-        }
+    LaunchedEffect(account, loginAt, prefs?.lastFullSyncDate, reload) {
+        val currentId = account.orEmpty()
+        if (currentId.isEmpty()) return@LaunchedEffect
+        try {
+            academicRepo.getScores(currentId, cacheOnly = true).collect { res ->
+                when (res) {
+                    is Resource.Success -> {
+                        scoreResult = res.data
+                        cacheError = ""
+                    }
+                    is Resource.Error -> cacheError = res.message
+                    else -> Unit
+                }
+            }
+        } catch (_: AccountSwitchedException) { }
     }
 
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncing) {
-        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
-            loadCache()
-        }
+    var wasSyncing by remember(account, loginAt) { mutableStateOf(false) }
+    LaunchedEffect(isSyncing, account, loginAt) {
+        if (wasSyncing && !isSyncing && !account.isNullOrBlank()) reload++
         wasSyncing = isSyncing
     }
 
@@ -167,36 +145,8 @@ fun ScoresScreen(
         scoreResult?.scores?.let { GpaCalculator.buildStatsFromDeduped(dedupedScores, it.size) }
     }
 
-    // 数值刷新时滚动过渡，避免直接跳变
-    val animatedGpa by animateFloatAsState(
-        targetValue = (stats?.gpa ?: 0.0).toFloat(),
-        animationSpec = tween(GlesMotion.SmoothMillis),
-        label = "gpa"
-    )
-    val animatedAvg by animateFloatAsState(
-        targetValue = (stats?.weightedAvg ?: 0.0).toFloat(),
-        animationSpec = tween(GlesMotion.SmoothMillis),
-        label = "avg"
-    )
-    val animatedEarned by animateFloatAsState(
-        targetValue = (stats?.earnedCredits ?: 0.0).toFloat(),
-        animationSpec = tween(GlesMotion.SmoothMillis),
-        label = "earnedCredits"
-    )
-    val animatedTotal by animateFloatAsState(
-        targetValue = (stats?.totalCredits ?: 0.0).toFloat(),
-        animationSpec = tween(GlesMotion.SmoothMillis),
-        label = "totalCredits"
-    )
-    val animatedFailed by animateIntAsState(
-        targetValue = stats?.failedCount ?: 0,
-        animationSpec = tween(GlesMotion.SmoothMillis),
-        label = "failedCount"
-    )
-
-    // 键规则与 GpaCalculator.courseKey 保持一致（courseId 为空时回退 courseName）
     val recordCountMap = remember(dedupedScores) {
-        dedupedScores.associate { it.item.courseId.ifEmpty { it.item.courseName } to it.recordCount }
+        dedupedScores.associate { ScorePresentation.key(it.item) to it.recordCount }
     }
 
     // 学期筛选项：各学期按时间先后倒序（最新在前），排序口径与 Web 端 semesterSortKey 一致
@@ -208,27 +158,21 @@ fun ScoresScreen(
             .map { GpaCalculator.semesterLabel(it.year, it.term) }
     }
 
-    // 数据变化（切换账号 / 重新同步）后，若所选学期已不存在则回退到"全部"
-    LaunchedEffect(semesterOptions) {
-        if (selectedSemester != "全部" && selectedSemester !in semesterOptions) {
-            selectedSemester = "全部"
-        }
-    }
+    val selectedItem = scoreItems.firstOrNull { ScorePresentation.key(it) == selectedCourseKey }
+    val overview = remember(scoreItems, stats) { ScorePresentation.overview(scoreItems, stats) }
 
-    val filteredScores = remember(scoreItems, searchQuery, selectedSemester, selectedProperty, selectedPassStatus) {
-        val noQuery = searchQuery.isBlank()
-        scoreItems.filter { item ->
-            val matchQuery = noQuery || item.courseName.contains(searchQuery, ignoreCase = true) || item.courseId.contains(searchQuery, ignoreCase = true)
-            val matchSemester = selectedSemester == "全部" || GpaCalculator.semesterLabel(item.year, item.term) == selectedSemester
-            val matchProp = selectedProperty == "全部" || item.property.contains(selectedProperty)
-            val matchPass = when (selectedPassStatus) {
-                "仅及格" -> item.passed
-                "未通过" -> !item.passed
-                else -> true
-            }
-            matchQuery && matchSemester && matchProp && matchPass
+    LaunchedEffect(semesterOptions, scoreResult) {
+        if (scoreResult != null && selectedSemester != ScorePresentation.ALL && selectedSemester !in semesterOptions) {
+            selectedSemester = ScorePresentation.ALL
         }
+        if (scoreResult != null && selectedItem == null) selectedCourseKey = null
     }
+    val filteredScores = remember(scoreItems, searchQuery, selectedSemester, selectedProperty, selectedPassStatus) {
+        ScorePresentation.filter(scoreItems, searchQuery, selectedSemester, selectedProperty, selectedPassStatus)
+    }
+    val activeFilters = listOf(selectedSemester, selectedProperty, selectedPassStatus)
+        .filter { it != ScorePresentation.ALL }
+    val hasFilters = activeFilters.isNotEmpty() || searchQuery.isNotBlank()
 
     AdaptiveDetailLayout(
         selection = selectedItem,
@@ -236,7 +180,7 @@ fun ScoresScreen(
         minMain = 500.dp,
         detail = { item, inPane ->
             DetailSurface(
-                inPane, "成绩详情", onDismiss = { selectedItem = null },
+                inPane, "成绩详情", onDismiss = { selectedCourseKey = null },
                 topInset = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 16.dp
             ) { _, top ->
                 ScoreDetailContent(
@@ -270,381 +214,135 @@ fun ScoresScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("成绩单", emphasized = true) }
                     }
 
-                    // 学业概览 + 可展开特色算法（M3E Tonal Hero 卡片）
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        BentoAccentCard(
-                            modifier = Modifier.guideHighlight(GuidePage.SCORES),
-                            containerColor = defaultTonalCardColor(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = AppShapes.Hero,
-                            decorShape = AppShapes.CookieBadge,
-                            decorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
-                            decorSize = 110.dp,
-                            decorAlignment = Alignment.TopEnd,
-                            decorOffsetX = 28.dp,
-                            decorOffsetY = (-24).dp,
-                            contentPadding = PaddingValues(20.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "学业概览",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    TextButton(
-                                        onClick = { showAlgorithmsDetail = !showAlgorithmsDetail },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (showAlgorithmsDetail) "收起算法" else "特色算法详情",
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                        Icon(
-                                            imageVector = if (showAlgorithmsDetail) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                ResponsiveStatGrid(
-                                    entries = listOf(
-                                        StatEntry(
-                                            label = "GPA",
-                                            value = String.format("%.2f", animatedGpa),
-                                            valueColor = MaterialTheme.colorScheme.primary
-                                        ),
-                                        StatEntry(
-                                            label = "均分",
-                                            value = String.format("%.1f", animatedAvg),
-                                            valueColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        StatEntry(
-                                            label = "学分",
-                                            value = "${trimCredit(animatedEarned)}/${trimCredit(animatedTotal)}"
-                                        ),
-                                        StatEntry(
-                                            label = "挂科",
-                                            value = "$animatedFailed",
-                                            valueColor = if (animatedFailed > 0) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                        )
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = GpaCalculator.EARNED_CREDITS_NOTE,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                AnimatedVisibility(visible = showAlgorithmsDetail) {
-                                    Column(modifier = Modifier.padding(top = 14.dp)) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text(
-                                            text = GpaCalculator.STATS_SCOPE_NOTE,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        FeatureAlgorithmRow(
-                                            title = "① 学位证算法",
-                                            value = stats?.degree?.gpa?.let { String.format("%.2f", it) } ?: "--",
-                                            qualified = stats?.degree?.qualified == true,
-                                            detail = stats?.degree?.let {
-                                                "门槛 ${it.threshold} · E 类最高 1 门 + 剩余 A–E 类最高 1 门"
-                                            } ?: "暂无数据"
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        FeatureAlgorithmRow(
-                                            title = "② 推免资格自检",
-                                            value = stats?.recommend?.let { "${it.retakeCount}/${it.retakeLimit}" } ?: "--",
-                                            qualified = stats?.recommend?.retakeWithinLimit == true,
-                                            statusText = stats?.recommend?.let { if (it.retakeWithinLimit) "良好" else "超过上限 / 需注意" } ?: "暂无数据",
-                                            detail = stats?.recommend?.let {
-                                                "补考 + 重修累计，上限 ${it.retakeLimit} 门 · " + if (it.courseCount == 0) "暂无必修成绩记录" else if (it.allPassed) "必修成绩全部合格" else "仍有未合格的必修成绩"
-                                            } ?: "暂无数据"
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        FeatureAlgorithmRow(
-                                            title = "③ 学业风险预警",
-                                            value = stats?.risk?.label ?: "--",
-                                            qualified = stats?.risk?.level == "none",
-                                            detail = stats?.risk?.description ?: "暂无数据"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 紧凑单行搜索 + 筛选入口
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        val activeFilterCount = listOf(
-                            selectedSemester != "全部",
-                            selectedProperty != "全部",
-                            selectedPassStatus != "全部"
-                        ).count { it }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = { Text("搜索课程名或课号...") },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                    trailingIcon = {
-                                        if (searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { searchQuery = "" }) {
-                                                Icon(Icons.Default.Close, contentDescription = null)
-                                            }
-                                        }
-                                    },
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = defaultTonalCardColor(),
-                                        unfocusedContainerColor = defaultTonalCardColor(),
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .registerInputField(),
-                                    shape = AppTextFieldShape
-                                )
-
-                                BadgedBox(
-                                    badge = {
-                                        if (activeFilterCount > 0) {
-                                            Badge { Text("$activeFilterCount") }
-                                        }
-                                    }
-                                ) {
-                                    FilledTonalIconButton(
-                                        onClick = { showFilterSheet = true },
-                                        modifier = Modifier.size(52.dp).guideHighlight(GuidePage.SCORES),
-                                        shape = AppShapes.InnerCard
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Tune,
-                                            contentDescription = "筛选成绩"
-                                        )
-                                    }
-                                }
-                            }
-
-                            val chipColors = FilterChipDefaults.filterChipColors(
-                                containerColor = defaultTonalCardColor()
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedSemester != "全部",
-                                        onClick = { showFilterSheet = true },
-                                        label = { Text(if (selectedSemester == "全部") "学期: 全部" else selectedSemester) },
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                        colors = chipColors,
-                                        shape = AppShapes.Pill
-                                    )
-                                }
-                                item {
-                                    val propOptions = listOf("全部", "必修", "限选", "任选")
-                                    FilterChip(
-                                        selected = selectedProperty != "全部",
-                                        onClick = {
-                                            val next = (propOptions.indexOf(selectedProperty) + 1) % propOptions.size
-                                            selectedProperty = propOptions[next]
-                                        },
-                                        label = { Text(if (selectedProperty == "全部") "性质: 全部" else selectedProperty) },
-                                        colors = chipColors,
-                                        shape = AppShapes.Pill
-                                    )
-                                }
-                                item {
-                                    val statusOptions = listOf("全部", "仅及格", "未通过")
-                                    FilterChip(
-                                        selected = selectedPassStatus != "全部",
-                                        onClick = {
-                                            val next = (statusOptions.indexOf(selectedPassStatus) + 1) % statusOptions.size
-                                            selectedPassStatus = statusOptions[next]
-                                        },
-                                        label = { Text(if (selectedPassStatus == "全部") "状态: 全部" else selectedPassStatus) },
-                                        colors = chipColors,
-                                        shape = AppShapes.Pill
-                                    )
-                                }
-                                if (activeFilterCount > 0) {
-                                    item {
-                                        AssistChip(
-                                            onClick = {
-                                                selectedSemester = "全部"
-                                                selectedProperty = "全部"
-                                                selectedPassStatus = "全部"
-                                            },
-                                            label = { Text("重置") },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = defaultTonalCardColor()
-                                            ),
-                                            shape = AppShapes.Pill
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Results count
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        AnimatedContent(
-                            targetState = filteredScores.size,
-                            transitionSpec = {
-                                (fadeIn(tween(GlesMotion.SmoothMillis)) +
-                                    slideInVertically(tween(GlesMotion.SmoothMillis)) { it / 2 })
-                                    .togetherWith(fadeOut(tween(120)))
-                            },
-                            label = "resultCount"
-                        ) { count ->
-                            Text(
-                                text = "$count 门课程",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    if (filteredScores.isEmpty()) {
+                    if (scoreItems.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            EmptyView(
-                                title = "未找到成绩记录",
-                                // 仅当本地确实没有成绩缓存时才提示刷新引导，避免筛选无结果时误报
-                                description = if (dedupedScores.isEmpty() && emptyReason.isNotEmpty()) {
-                                    emptyReason
-                                } else {
-                                    "请尝试更换筛选条件"
-                                }
+                            ScoreStateCard(
+                                title = ScorePresentation.emptyTitle(
+                                    accountPresent = !account.isNullOrBlank(),
+                                    cacheLoaded = scoreResult != null,
+                                    failed = emptyReason.isNotBlank(),
+                                    syncing = refreshing,
+                                    filtered = false
+                                ),
+                                detail = emptyReason.takeIf { it.isNotBlank() },
+                                busy = refreshing || (scoreResult == null && emptyReason.isBlank() && !account.isNullOrBlank()),
+                                action = if (!account.isNullOrBlank() && !refreshing && emptyReason.isNotBlank()) "重试同步" else null,
+                                onAction = { refreshAll() },
+                                modifier = Modifier.guideHighlight(GuidePage.SCORES)
                             )
                         }
                     } else {
-                        items(
-                            items = filteredScores,
-                            key = { it.courseId.ifEmpty { it.courseName } }
-                        ) { item ->
-                            val isSelected = selectedItem == item
-                            val selectionColor by animateColorAsState(
-                                if (isSelected) MaterialTheme.colorScheme.primaryContainer else defaultTonalCardColor(),
-                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                label = "scoreSelection"
+                        if (emptyReason.isNotBlank()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                ScoreStateCard("显示本机成绩", emptyReason, refreshing,
+                                    if (refreshing) null else "重试同步", { refreshAll() })
+                            }
+                        }
+
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            ScoreOverviewCard(
+                                overview = overview,
+                                stats = stats,
+                                expanded = showAlgorithmsDetail,
+                                onToggle = { showAlgorithmsDetail = !showAlgorithmsDetail },
+                                modifier = Modifier.guideHighlight(GuidePage.SCORES)
                             )
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem()
-                                    .pressClickable(pressedScale = 0.985f) {
-                                        selectedItem = item
-                                    },
-                                shape = AppShapes.BentoCard,
-                                colors = CardDefaults.cardColors(containerColor = selectionColor)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = item.courseName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            AnimatedVisibility(
-                                                visible = !item.passed,
-                                                enter = fadeIn(tween(GlesMotion.SmoothMillis)) +
-                                                    scaleIn(initialScale = 0.85f)
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Surface(
-                                                        shape = AppShapes.Pill,
-                                                        color = MaterialTheme.colorScheme.errorContainer
-                                                    ) {
-                                                        Text(
-                                                            text = "未通过",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onErrorContainer,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        )
-                                                    }
+                        }
+
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    val search: @Composable (Modifier) -> Unit = { fieldModifier ->
+                                        OutlinedTextField(
+                                            value = searchQuery,
+                                            onValueChange = { searchQuery = it },
+                                            placeholder = { Text("搜索课程") },
+                                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "搜索课程名或课号") },
+                                            trailingIcon = {
+                                                if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) {
+                                                    Icon(Icons.Default.Close, contentDescription = "清除搜索")
                                                 }
-                                            }
-                                            val recordCount =
-                                                recordCountMap[item.courseId.ifEmpty { item.courseName }] ?: 1
-                                            AnimatedVisibility(
-                                                visible = recordCount > 1,
-                                                enter = fadeIn(tween(GlesMotion.SmoothMillis)) +
-                                                    scaleIn(initialScale = 0.85f)
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Surface(
-                                                        shape = AppShapes.Pill,
-                                                        color = MaterialTheme.colorScheme.secondaryContainer
-                                                    ) {
-                                                        Text(
-                                                            text = "补考/重修已合并",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "${GpaCalculator.semesterLabel(item.year, item.term)} • ${item.property} • ${item.credit} 学分",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = defaultTonalCardColor(),
+                                                unfocusedContainerColor = defaultTonalCardColor()
+                                            ),
+                                            modifier = fieldModifier.registerInputField(),
+                                            shape = AppTextFieldShape
                                         )
                                     }
-
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    // 仅不及格课程标红：60–69 分正常显示，避免把刚及格的成绩误读为风险
-                                    Surface(
-                                        shape = AppShapes.Pill,
-                                        color = if (!item.passed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = item.score,
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (!item.passed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                        )
+                                    val filterButton: @Composable () -> Unit = {
+                                        FilledTonalButton(
+                                            onClick = { showFilterSheet = true },
+                                            modifier = Modifier.heightIn(min = 52.dp).guideHighlight(GuidePage.SCORES),
+                                            shape = AppShapes.InnerCard,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (activeFilters.isEmpty()) "筛选" else "筛选 (${activeFilters.size})")
+                                        }
+                                    }
+                                    if (maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            search(Modifier.fillMaxWidth())
+                                            filterButton()
+                                        }
+                                    } else {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            search(Modifier.weight(1f))
+                                            filterButton()
+                                        }
                                     }
                                 }
+                                // Active values are always visible and open the real chooser.
+                                // No hidden horizontal scrolling or surprise cycling.
+                                if (activeFilters.isNotEmpty()) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        activeFilters.forEach { filter ->
+                                            FilterChip(selected = true, onClick = { showFilterSheet = true },
+                                                label = { Text(filter) }, shape = AppShapes.Pill)
+                                        }
+                                        AssistChip(onClick = { clearFilters() }, label = { Text("清除") }, shape = AppShapes.Pill)
+                                    }
+                                }
+                                Text(
+                                    if (hasFilters) "找到 ${filteredScores.size} 门课程" else "${scoreItems.size} 门课程",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (filteredScores.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                ScoreStateCard(
+                                    title = ScorePresentation.emptyTitle(true, true, false, false, filtered = true),
+                                    detail = null, busy = false, action = "清除筛选",
+                                    onAction = { clearFilters() }
+                                )
+                            }
+                        } else {
+                            items(items = filteredScores, key = { ScorePresentation.key(it) }) { item ->
+                                ScoreCourseCard(
+                                    item,
+                                    recordCountMap[ScorePresentation.key(item)] ?: 1,
+                                    selected = selectedItem == item,
+                                    modifier = Modifier.animateItem(),
+                                    onClick = { selectedCourseKey = ScorePresentation.key(item) }
+                                )
                             }
                         }
                     }
+
                 }
             }
         }
     )
 
-    if (showFilterSheet) {
+    if (showFilterSheet && scoreItems.isNotEmpty()) {
         FloatingBottomSheet(
             onDismissRequest = { showFilterSheet = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -668,11 +366,7 @@ fun ScoresScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     TextButton(
-                        onClick = {
-                            selectedSemester = "全部"
-                            selectedProperty = "全部"
-                            selectedPassStatus = "全部"
-                        }
+                        onClick = { clearFilters() }
                     ) {
                         Text("全部重置")
                     }
@@ -713,14 +407,12 @@ fun ScoresScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    val propOptions = listOf("全部", "必修", "限选", "任选")
-                    LiquidGlassSegmentedControl(
-                        options = propOptions.map { it to it },
-                        selected = selectedProperty,
-                        onSelect = { selectedProperty = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        liquidGlass = false
-                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScorePresentation.propertyOptions.forEach { value ->
+                            FilterChip(selected = selectedProperty == value,
+                                onClick = { selectedProperty = value }, label = { Text(value) }, shape = AppShapes.Pill)
+                        }
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -729,14 +421,12 @@ fun ScoresScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    val statusOptions = listOf("全部", "仅及格", "未通过")
-                    LiquidGlassSegmentedControl(
-                        options = statusOptions.map { it to it },
-                        selected = selectedPassStatus,
-                        onSelect = { selectedPassStatus = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        liquidGlass = false
-                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScorePresentation.passOptions.forEach { value ->
+                            FilterChip(selected = selectedPassStatus == value,
+                                onClick = { selectedPassStatus = value }, label = { Text(value) }, shape = AppShapes.Pill)
+                        }
+                    }
                 }
 
                 Button(
@@ -769,50 +459,32 @@ private fun ScoreDetailContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DetailSection(visible = contentVisible, index = 0) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "课程成绩明细",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = item.courseName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${item.courseId} · ${item.courseSeq}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.courseName, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                val identity = listOf(item.courseId, item.courseSeq).filter { it.isNotBlank() }.joinToString(" · ")
+                if (identity.isNotEmpty()) Text(identity, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         DetailSection(visible = contentVisible, index = 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScoreMetricTile(
-                    label = "总评分数",
-                    value = item.score,
-                    highlighted = true,
-                    modifier = Modifier.weight(1f)
-                )
-                ScoreMetricTile(
-                    label = "学分",
-                    value = "${item.credit}",
-                    modifier = Modifier.weight(1f)
-                )
-                ScoreMetricTile(
-                    label = "学时",
-                    value = "${item.hours}",
-                    modifier = Modifier.weight(1f)
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val metrics = listOf("总评分数" to ScorePresentation.displayScore(item),
+                    "学分" to ScorePresentation.credit(item.credit), "学时" to item.hours.toString())
+                val scale = LocalDensity.current.fontScale
+                val columns = if (maxWidth >= 300.dp && scale < 1.3f) 3 else
+                    if (maxWidth >= 200.dp && scale < 1.5f) 2 else 1
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    metrics.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { (label, value) ->
+                                ScoreMetricTile(label,value,Modifier.weight(1f), highlighted = label == "总评分数")
+                            }
+                            repeat(columns-row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
             }
         }
 
@@ -844,8 +516,9 @@ private fun ScoreDetailContent(
             ) {
                 ScoreDetailRow(
                     label = "及格状态",
-                    value = if (item.passed) "及格 (${item.passMark})" else "未通过 (${item.passMark})",
-                    valueColor = if (item.passed) Color.Unspecified else MaterialTheme.colorScheme.error
+                    value = ScorePresentation.detailStatus(item),
+                    valueColor = if (ScorePresentation.phase(item) == ScorePhase.FAILED)
+                        MaterialTheme.colorScheme.error else Color.Unspecified
                 )
                 ScoreDetailRow("备注", item.remark.ifEmpty { "无" })
             }
@@ -906,8 +579,7 @@ private fun ScoreMetricTile(
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1
+                }
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -939,7 +611,7 @@ private fun DetailGroup(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.outline
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(12.dp))
             Column(
@@ -960,7 +632,7 @@ private fun ScoreDetailRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
@@ -973,53 +645,5 @@ private fun ScoreDetailRow(
                 valueColor
             }
         )
-    }
-}
-
-/** 学分显示去掉无意义的 “.0” */
-private fun trimCredit(value: Float): String =
-    if (value % 1f == 0f) value.toInt().toString() else String.format("%.1f", value)
-
-/** 特色算法条目：标题 + 关键指标 + 达标状态 + 说明 */
-@Composable
-private fun FeatureAlgorithmRow(
-    title: String,
-    value: String,
-    qualified: Boolean,
-    detail: String,
-    statusText: String? = null
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (qualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
-            Text(
-                text = statusText ?: if (qualified) "达标 / 符合" else "未达标 / 需注意",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
     }
 }
