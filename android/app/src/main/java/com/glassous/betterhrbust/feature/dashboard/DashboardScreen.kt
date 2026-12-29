@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.model.CreditsProgress
 import com.glassous.betterhrbust.core.model.CurriculumPlanResult
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.model.NoticeItem
@@ -131,7 +130,8 @@ import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.FestivalThemes
 import com.glassous.betterhrbust.core.util.DebugWinterSnowMock
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
-import com.glassous.betterhrbust.core.util.GpaCalculator
+import com.glassous.betterhrbust.core.util.curriculumCreditSummary
+import com.glassous.betterhrbust.core.util.CurriculumCreditSummary
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
@@ -279,12 +279,7 @@ fun DashboardScreen(
     }
 
     val creditsProgress = remember(scoreResult, curriculumPlan) {
-        if (curriculumPlan == null && scoreResult == null) null
-        else GpaCalculator.computeCreditsProgress(
-            scores = scoreResult?.scores.orEmpty(),
-            groups = curriculumPlan?.groups.orEmpty(),
-            planTotalCredits = curriculumPlan?.totalRequiredCredits
-        )
+        curriculumCreditSummary(curriculumPlan, scoreResult)
     }
 
     val clock by produceState(initialValue = LocalDateTime.now()) {
@@ -802,7 +797,6 @@ fun DashboardScreen(
             )
             DashboardCardId.CREDITS -> CreditsProgressBentoCard(
                 creditsProgress = creditsProgress,
-                stats = stats,
                 sharedOrigin = if (interactive) AppSharedOrigin.DASHBOARD_PROGRAM else null,
                 onClick = guardClick {
                     onNavigate(ProgramRoute, AppSharedOrigin.DASHBOARD_PROGRAM)
@@ -1503,14 +1497,13 @@ private fun ExamCountdownBentoCard(
 
 @Composable
 private fun CreditsProgressBentoCard(
-    creditsProgress: CreditsProgress?,
-    stats: ScoreStats?,
+    creditsProgress: CurriculumCreditSummary,
     sharedOrigin: SecondarySharedOrigin? = null,
     onClick: () -> Unit
 ) {
-    val earned = creditsProgress?.earnedTotal ?: stats?.earnedCredits
-    val required = creditsProgress?.requiredTotal
-    val percent = creditsProgress?.completionPercent
+    val earned = creditsProgress.earnedCredits
+    val required = creditsProgress.requiredCredits
+    val percent = creditsProgress.completionPercent
 
     val cardContent: @Composable (Modifier) -> Unit = { titleModifier ->
         TonalSurfaceCard(onClick = onClick) {
@@ -1569,7 +1562,14 @@ private fun CreditsProgressBentoCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "已完成 $percent%",
+                    text = "学分比例 $percent%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (earned == null) "成绩待同步" else "方案要求待同步",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

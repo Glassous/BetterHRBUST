@@ -660,7 +660,8 @@ class AcademicRepository(
                     val cached = json.decodeFromString<CurriculumPlanResult>(localEntity.json)
                     if (isValidPlan(cached)) {
                         requireCurrentSession(session)
-                        emit(Resource.Success(cached, isOfflineCache = true))
+                        emit(Resource.Success(cached, isOfflineCache = true,
+                            refreshError = java.io.IOException("学校未返回培养方案学分要求，请稍后重试")))
                         return@flow
                     }
                 }
