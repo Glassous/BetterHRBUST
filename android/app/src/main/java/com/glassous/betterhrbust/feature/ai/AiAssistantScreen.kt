@@ -207,7 +207,7 @@ fun AiAssistantScreen(
 
     val voiceController = rememberVoiceInputController(
         useDeepSeekAsr = vm.settings.isDeepSeekOfficial && vm.settings.apiKeyConfigured,
-        readApiKey = { vm.readApiKey() },
+        readApiKey = { vm.readApiKey(AiAssistantSettings.DEFAULT_BASE_URL) },
         onFinalText = { spoken, action ->
             voiceNoticeTip = ""
             val current = vm.inputText.trim()
@@ -1626,7 +1626,8 @@ fun AiSettingsBottomSheet(
     settings: AiAssistantSettings,
     showLoginAssist: Boolean = false,
     highlightApiKey: Boolean = false,
-    readApiKey: () -> String = { "" },
+    readApiKey: (String) -> String = { "" },
+    hasApiKey: (String) -> Boolean = { false },
     onDismiss: () -> Unit,
     onSave: SaveAiSettings
 ) {
@@ -1639,6 +1640,7 @@ fun AiSettingsBottomSheet(
             showLoginAssist = showLoginAssist,
             highlightApiKey = highlightApiKey,
             readApiKey = readApiKey,
+            hasApiKey = hasApiKey,
             dismiss = { dismiss() },
             onSave = onSave,
             topInset = handleTopInset + 4.dp,
@@ -1651,7 +1653,8 @@ fun AiSettingsBottomSheet(
 @Composable
 internal fun AiSettingsForm(
     settings: AiAssistantSettings,
-    readApiKey: () -> String,
+    readApiKey: (String) -> String,
+    hasApiKey: (String) -> Boolean,
     dismiss: () -> Unit,
     onSave: SaveAiSettings,
     showLoginAssist: Boolean = false,
@@ -1668,10 +1671,16 @@ internal fun AiSettingsForm(
     var silentLogin by remember { mutableStateOf(settings.silentLogin) }
     var showSilentLoginConfirm by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(!settings.isDeepSeekOfficial) }
-    val aiEnabled = settings.apiKeyConfigured || keyInput.isNotBlank()
+    val draftScope = remember(baseUrlInput) { aiCredentialScope(baseUrlInput) }
+    val draftConfigured = remember(draftScope, settings) {
+        draftScope?.let { hasApiKey(it.endpoint) } == true
+    }
+    val canClearCurrent = settings.apiKeyConfigured && aiCredentialScope(settings.baseUrl)?.identity == draftScope?.identity
+    val aiEnabled = draftScope != null && (draftConfigured || keyInput.isNotBlank())
     val testScope = androidx.compose.runtime.rememberCoroutineScope()
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var credentialDraftRevision by remember { mutableStateOf(0) }
     val visionSupported = remember(baseUrlInput, settings.model) {
         settings.copy(baseUrl = baseUrlInput).supportsVision
     }
@@ -1714,10 +1723,12 @@ internal fun AiSettingsForm(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AI 模型设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (settings.apiKeyConfigured) {
-                            "API Key 已加密存于本机 Keystore（不参与云备份）"
+                        text = if (draftConfigured) {
+                            "当前接口的 API Key 已加密保存在本机"
+                        } else if (settings.needsLegacyKeyReentry) {
+                            "旧版密钥未记录所属接口，请重新填写一次"
                         } else {
-                            "填入你的 DeepSeek API Key 即可开始使用"
+                            "填写当前接口对应的 API Key"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1728,10 +1739,14 @@ internal fun AiSettingsForm(
 
         OutlinedTextField(
             value = keyInput,
-            onValueChange = { keyInput = it.take(256) },
+            onValueChange = {
+                keyInput = it.take(256)
+                credentialDraftRevision++
+                testResult = null
+            },
             singleLine = true,
             label = {
-                Text(if (settings.apiKeyConfigured) "更换 DeepSeek API Key（留空保持不变）" else "DeepSeek API Key")
+                Text(if (draftConfigured) "更换 API Key（留空保持不变）" else "API Key")
             },
             placeholder = { Text("sk-...") },
             visualTransformation = PasswordVisualTransformation(),
@@ -1846,10 +1861,24 @@ internal fun AiSettingsForm(
         if (showAdvanced) {
             OutlinedTextField(
                 value = baseUrlInput,
-                onValueChange = { baseUrlInput = it.take(300) },
+                onValueChange = {
+                    val next = it.take(300)
+                    if (aiCredentialScope(baseUrlInput)?.identity != aiCredentialScope(next)?.identity) {
+                        // Explicitly entered secrets belong to the endpoint being edited.
+                        keyInput = ""
+                        testResult = null
+                    }
+                    if (baseUrlInput != next) credentialDraftRevision++
+                    baseUrlInput = next
+                },
                 singleLine = true,
                 label = { Text("接口地址（OpenAI 兼容）") },
-                supportingText = { Text("默认 ${AiAssistantSettings.DEFAULT_BASE_URL}") },
+                isError = draftScope == null,
+                supportingText = {
+                    Text(if (draftScope == null) "请输入有效的 HTTP 或 HTTPS 接口地址"
+                        else if (draftScope.endpoint.startsWith("http://")) "HTTP 未加密，请仅用于可信本地服务"
+                        else "默认 ${AiAssistantSettings.DEFAULT_BASE_URL}")
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1859,24 +1888,35 @@ internal fun AiSettingsForm(
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedButton(
-            enabled = aiEnabled && !testing,
+            enabled = aiEnabled && !testing && keyInput.trim().all { it.code in 33..126 },
             onClick = {
+                val endpoint = draftScope?.endpoint ?: return@OutlinedButton
+                val testSettings = settings.copy(baseUrl = endpoint)
+                val testedRevision = credentialDraftRevision
+                val testKey = keyInput.trim().ifBlank { readApiKey(endpoint) }
+                if (testKey.isBlank()) {
+                    testResult = "未读取到当前接口的密钥，请重新填写"
+                    return@OutlinedButton
+                }
                 testing = true
                 testResult = null
                 testScope.launch {
                     try {
-                        val key = keyInput.trim().ifBlank(readApiKey)
                         val result = DeepSeekAssistantClient().complete(
-                            settings.copy(baseUrl = baseUrlInput.trim().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }),
-                            key,
+                            testSettings,
+                            testKey,
                             listOf(WireMessage(role = "user", text = "Reply OK.")),
                             kotlinx.serialization.json.JsonArray(emptyList())
                         )
-                        testResult = if (result.content.isNotBlank()) "连接成功" else "接口未返回有效回复"
+                        if (credentialDraftRevision == testedRevision && aiCredentialScope(baseUrlInput)?.endpoint == endpoint) {
+                            testResult = if (result.content.isNotBlank()) "连接成功" else "接口未返回有效回复"
+                        }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        testResult = "连接失败，请检查接口地址、密钥和网络"
+                        if (credentialDraftRevision == testedRevision && aiCredentialScope(baseUrlInput)?.endpoint == endpoint) {
+                            testResult = "连接失败，请检查接口地址、密钥和网络"
+                        }
                     } finally {
                         testing = false
                     }
@@ -1897,20 +1937,15 @@ internal fun AiSettingsForm(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (settings.apiKeyConfigured) {
+                if (canClearCurrent) {
                     OutlinedButton(
                         modifier = Modifier.height(44.dp),
+                        enabled = !testing,
                         onClick = {
-                            onSave(
-                                "",
-                                true,
-                                baseUrlInput,
-                                AiAssistantSettings.DEFAULT_MODEL,
-                                sendProfile,
-                                autoFillCaptcha,
-                                silentLogin
-                            )
-                            dismiss()
+                            runCatching {
+                                onSave("", true, settings.baseUrl, settings.model, settings.sendMaskedProfile,
+                                    settings.autoFillCaptcha, settings.silentLogin)
+                            }.onSuccess { dismiss() }.onFailure { testResult = "清除失败，请重试" }
                         }
                     ) {
                         Text("清除密钥", maxLines = 1, softWrap = false)
@@ -1925,17 +1960,11 @@ internal fun AiSettingsForm(
                 }
                 Button(
                     modifier = Modifier.height(44.dp),
+                    enabled = draftScope != null && !testing && keyInput.trim().all { it.code in 33..126 },
                     onClick = {
-                        onSave(
-                            keyInput,
-                            false,
-                            baseUrlInput,
-                            AiAssistantSettings.DEFAULT_MODEL,
-                            sendProfile,
-                            autoFillCaptcha,
-                            silentLogin
-                        )
-                        dismiss()
+                        runCatching {
+                            onSave(keyInput, false, baseUrlInput, settings.model, sendProfile, autoFillCaptcha, silentLogin)
+                        }.onSuccess { dismiss() }.onFailure { testResult = "保存失败，请检查密钥格式后重试" }
                     }
                 ) {
                     Text("保存设置", maxLines = 1, softWrap = false)

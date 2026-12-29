@@ -366,13 +366,14 @@ internal fun MineScreen(
             settings = aiSettings,
             showLoginAssist = true,
             highlightApiKey = guidePage == GuidePage.AI && !aiSettings.apiKeyConfigured,
-            readApiKey = { aiConfigStore.readApiKey() },
+            readApiKey = aiConfigStore::readApiKey,
+            hasApiKey = aiConfigStore::hasApiKey,
             onDismiss = { showAiSettingsSheet = false },
             onSave = { apiKey, clearKey, baseUrl, model, sendProfile, autoFillCaptcha, silentLogin ->
                 if (clearKey) {
-                    aiConfigStore.clearApiKey()
+                    aiConfigStore.clearApiKey(baseUrl)
                 } else if (apiKey.isNotBlank()) {
-                    aiConfigStore.saveApiKey(apiKey.trim())
+                    aiConfigStore.saveApiKey(apiKey.trim(), baseUrl)
                 }
                 aiSettings = aiConfigStore.savePreferences(
                     baseUrl = baseUrl,

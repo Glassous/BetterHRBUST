@@ -137,9 +137,9 @@ class AiAssistantViewModel : ViewModel() {
         silentLogin: Boolean = settings.silentLogin
     ) {
         if (clearKey) {
-            configStore.clearApiKey()
+            configStore.clearApiKey(baseUrl)
         } else if (apiKeyInput.isNotBlank()) {
-            configStore.saveApiKey(apiKeyInput.trim())
+            configStore.saveApiKey(apiKeyInput.trim(), baseUrl)
         }
         settings = configStore.savePreferences(
             baseUrl = baseUrl,
@@ -219,7 +219,9 @@ class AiAssistantViewModel : ViewModel() {
         return settings
     }
 
-    fun readApiKey(): String = configStore.readApiKey()
+    fun readApiKey(endpoint: String): String = configStore.readApiKey(endpoint)
+
+    fun hasApiKey(endpoint: String): Boolean = configStore.hasApiKey(endpoint)
 
     fun loadHistorySession(sessionId: String) {
         if (isResponding) {
@@ -264,7 +266,7 @@ class AiAssistantViewModel : ViewModel() {
 
         val latestSettings = configStore.loadSettings()
         settings = latestSettings
-        val apiKey = configStore.readApiKey()
+        val apiKey = configStore.readApiKey(latestSettings.baseUrl)
         if (apiKey.isBlank()) {
             messages = messages + AiChatMessage.Error(
                 message = "尚未配置 DeepSeek API Key，请先点击下方按钮完成配置。",

@@ -1,9 +1,5 @@
 package com.glassous.betterhrbust.feature.timetable
 
-import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.AtomicFile
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
@@ -22,70 +18,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.io.File
 import java.io.IOException
-import java.security.KeyStore
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlin.coroutines.resumeWithException
-
-/** 密文留在 noBackupFilesDir，密钥由本机 Android Keystore 管理。 */
-internal class NoticeKeyStore(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "deepseek-notices.key"))
-    private val alias = "betterhrbust.deepseek.notices"
-    val configured get() = file.baseFile.exists()
-    fun clear() = file.delete()
-
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-            init(
-                KeyGenParameterSpec.Builder(
-                    alias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build()
-            )
-            generateKey()
-        }
-    }
-
-    fun save(value: String) {
-        val trimmed = value.trim()
-        require(trimmed.isNotBlank() && trimmed.all { it.code in 33..126 }) { "请检查 API Key 格式" }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val bytes = cipher.iv + cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
-        val out = file.startWrite()
-        try {
-            out.write(bytes)
-            file.finishWrite(out)
-        } catch (e: IOException) {
-            file.failWrite(out)
-            throw e
-        }
-    }
-
-    fun read(): String {
-        check(configured) { "请先设置 DeepSeek API Key" }
-        return try {
-            val bytes = file.readFully()
-            check(bytes.size > 12) { "密文长度异常" }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-            String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
-        } catch (e: Exception) {
-            throw IllegalStateException("密钥读取失败，请在设置中重新保存", e)
-        }
-    }
-}
 
 /**
  * DeepSeek 官方多模态通知提取客户端：

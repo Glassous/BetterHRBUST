@@ -308,6 +308,7 @@ private fun AiPanelPages(
                     PanelPage.Settings -> AiSettingsForm(
                         settings = vm.settings,
                         readApiKey = vm::readApiKey,
+                        hasApiKey = vm::hasApiKey,
                         dismiss = dismiss,
                         onSave = vm::saveSettings,
                         bottomInset = 12.dp + scrollBottomInset
