@@ -131,4 +131,31 @@ class ExamTimePendingRegressionTest {
         assertEquals(listOf("timed", "pending"), plan(LocalTime.of(12, 0)))
         assertEquals(listOf("pending"), plan(LocalTime.of(22, 0)))
     }
+
+    private fun assertNoSpecificReminder(text: String) {
+        val exams = listOf(exam("pending", text))
+        assertNull(text, UpcomingClassResolver.resolve(emptyList(), monday, 1,
+            LocalTime.of(8, 15), exams = exams, semesterScope = scope))
+        // Retain existing low-frequency daily check but do not arm any fabricated exam boundary.
+        assertEquals(text, monday.plusDays(1).atTime(0, 5),
+            UpcomingClassResolver.nextReminderWakeup(emptyList(), monday.atTime(7, 0),
+                ::weekOf, exams = exams, semesterScope = scope))
+    }
+
+    @Test fun invalidEndNeverSchedulesPreciseReminder() = assertNoSpecificReminder("2026-09-07 08:30--25:00")
+    @Test fun reversedRangeNeverSchedulesPreciseReminder() = assertNoSpecificReminder("2026-09-07 08:30-08:00")
+    @Test fun zeroLengthRangeNeverSchedulesPreciseReminder() = assertNoSpecificReminder("2026-09-07 08:30-08:30")
+    @Test fun dateOnlyNeverSchedulesPreciseReminder() = assertNoSpecificReminder("2026-09-07")
+
+    @Test fun validExamKeepsActualReminderWindowAndEnd() {
+        val exams = listOf(exam("real", "2026-09-07 08:30-09:40"))
+        val upcoming = UpcomingClassResolver.resolve(emptyList(), monday, 1, LocalTime.of(8, 15),
+            exams = exams, semesterScope = scope)
+        assertEquals(monday.atTime(8, 30), upcoming?.start)
+        assertEquals(monday.atTime(9, 40), upcoming?.end)
+        assertEquals(monday.atTime(8, 0), UpcomingClassResolver.nextReminderWakeup(emptyList(),
+            monday.atTime(7, 0), ::weekOf, exams = exams, semesterScope = scope))
+        assertNull(UpcomingClassResolver.resolve(emptyList(), monday, 1, LocalTime.of(8, 30),
+            exams = exams, semesterScope = scope))
+    }
 }
