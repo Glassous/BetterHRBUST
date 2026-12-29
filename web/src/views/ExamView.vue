@@ -19,7 +19,7 @@
       </div>
 
       <!-- 临近考试倒计时 -->
-      <UiCard title="临近考试倒计时雷达" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-5 sm:p-6'">
+      <UiCard title="临近考试倒计时雷达" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-3 sm:p-6'">
         <div v-if="loading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
           <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
           正在加载考试日程...
@@ -30,102 +30,51 @@
           <span>当前暂无近期考试安排，请关注教务在线通知。</span>
         </div>
 
-        <div v-else class="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(300px,368px))] gap-4 sm:gap-5">
-          <div
+        <TransitionGroup v-else name="exam-radar" tag="div" class="exam-radar-grid">
+          <article
             v-for="ex in upcomingExams"
             :key="ex.courseId + ex.courseName + ex.time"
-            :class="[
-              'relative overflow-hidden min-h-[148px] rounded-[var(--app-shape-bento)] transition-all duration-200',
-              ex.countdownDays <= 3
-                ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                : 'bg-[var(--md-sys-color-surface-container-high)]/70 border border-[var(--app-color-outline-hairline)] text-[var(--md-sys-color-on-surface)]'
-            ]"
+            class="exam-radar-card"
+            :class="{
+              'exam-radar-card--today': !ex.timeUnknown && ex.countdownDays <= 0,
+              'exam-radar-card--soon': !ex.timeUnknown && ex.countdownDays > 0 && ex.countdownDays <= 3
+            }"
           >
-            <!-- 复刻 Android 端：加大 9 瓣曲奇齿轮并向外偏移裁切，内置大号倒计时数字 -->
-            <div
-              aria-hidden="true"
-              :class="[
-                'pointer-events-none absolute w-[148px] h-[148px] flex items-center justify-center select-none',
-                gearOnLeft(ex) ? '-left-[40px] pl-[40px]' : '-right-[40px] pr-[40px]',
-                gearOnTop(ex) ? '-top-[28px] pt-[28px]' : '-bottom-[28px] pb-[28px]'
-              ]"
-            >
-              <UiOrganicShape
-                name="cookie"
-                :class="[
-                  'absolute inset-0 w-full h-full',
-                  ex.countdownDays <= 3
-                    ? 'text-[var(--md-sys-color-error)] opacity-20'
-                    : 'text-[var(--md-sys-color-primary-container)] opacity-80'
-                ]"
-              />
-              <div
-                :class="[
-                  'relative z-10 flex flex-col items-center justify-center',
-                  ex.countdownDays <= 3
-                    ? 'text-[var(--md-sys-color-error)]'
-                    : 'text-[var(--md-sys-color-on-primary-container)]'
-                ]"
-              >
-                <span v-if="ex.timeUnknown" class="text-[14px] font-bold">
-                  {{ ex.property || '待考' }}
-                </span>
-                <span v-else-if="ex.countdownDays <= 0" class="text-[26px] font-extrabold leading-none">
-                  今天
-                </span>
+            <!-- 主信息单独排版，日期与考场占整张卡片的宽度，不再被大号装饰挤压。 -->
+            <h4 class="exam-radar-title">{{ ex.courseName }}</h4>
+            <div class="exam-radar-countdown">
+              <UiOrganicShape name="cookie" custom-class="exam-radar-countdown-shape" />
+              <div class="exam-radar-countdown-content">
+                <span v-if="ex.timeUnknown" class="exam-radar-countdown-word">待定</span>
+                <span v-else-if="ex.countdownDays <= 0" class="exam-radar-countdown-word">今天</span>
                 <template v-else>
-                  <span class="text-[36px] leading-[38px] font-extrabold num-tabular">
-                    {{ ex.countdownDays }}
-                  </span>
-                  <span class="text-[12px] font-semibold opacity-85">天后</span>
+                  <span class="exam-radar-countdown-number num-tabular">{{ ex.countdownDays }}</span>
+                  <span class="exam-radar-countdown-unit">天后</span>
                 </template>
               </div>
             </div>
 
-            <div
-              :class="[
-                'relative z-10 h-full flex flex-col justify-start py-[16px] text-left items-start',
-                gearOnLeft(ex) ? 'pl-[116px] pr-[18px]' : 'pl-[18px] pr-[116px]'
-              ]"
-            >
-              <h4 class="text-[17px] font-bold leading-snug line-clamp-2">{{ ex.courseName }}</h4>
-
-              <div class="mt-2.5 space-y-1.5 text-[13px] opacity-90 flex flex-col items-start">
-                <div class="flex items-center gap-1.5 num-tabular">
-                  <Icon
-                    name="clock"
-                    :customClass="[
-                      'w-4 h-4 shrink-0',
-                      ex.countdownDays <= 3 ? '' : 'text-[var(--md-sys-color-primary)]'
-                    ].join(' ')"
-                  />
-                  <span>{{ ex.time || '时间待定' }}</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <Icon
-                    name="map-pin"
-                    :customClass="[
-                      'w-4 h-4 shrink-0',
-                      ex.countdownDays <= 3 ? '' : 'text-[var(--md-sys-color-primary)]'
-                    ].join(' ')"
-                  />
-                  <span class="font-medium">{{ ex.location || '考场待定' }}</span>
-                </div>
-                <div
-                  v-if="ex.property || ex.courseId"
-                  class="text-[12px] opacity-72 num-tabular"
-                >
-                  {{ [ex.property, ex.courseId].filter(Boolean).join(' · ') }}
-                </div>
-                <div class="pt-0.5">
-                  <UiButton size="sm" variant="secondary" @click="exportExamIcs(ex)">
-                    加到日历
-                  </UiButton>
-                </div>
+            <div class="exam-radar-details">
+              <div class="exam-radar-detail">
+                <Icon name="clock" custom-class="w-4 h-4 shrink-0 exam-radar-detail-icon" />
+                <span class="num-tabular">{{ ex.time || '时间待定' }}<span v-if="ex.phase === 'date-only'" class="exam-radar-meta"> · 时刻待定</span></span>
+              </div>
+              <div class="exam-radar-detail">
+                <Icon name="map-pin" custom-class="w-4 h-4 shrink-0 exam-radar-detail-icon" />
+                <span class="font-medium">{{ ex.location || '考场待定' }}</span>
               </div>
             </div>
-          </div>
-        </div>
+            <div class="exam-radar-footer">
+              <span v-if="ex.property || ex.courseId" class="exam-radar-meta num-tabular">
+                {{ [ex.property, ex.courseId].filter(Boolean).join(' · ') }}
+              </span>
+              <UiButton size="sm" variant="secondary" custom-class="exam-radar-action" @click="exportExamIcs(ex)">
+                <template #prefix><Icon name="calendar" custom-class="exam-radar-action-icon w-4 h-4" /></template>
+                加到日历
+              </UiButton>
+            </div>
+          </article>
+        </TransitionGroup>
       </UiCard>
 
       <!-- 全部考试日程列表 -->
@@ -188,7 +137,6 @@
 import { ref, computed } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
-import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
@@ -247,25 +195,6 @@ const upcomingExams = computed(() => {
   return exams.value.filter(e => e.isUpcoming);
 });
 
-function gearCornerOf(ex) {
-  const str = `${ex.courseId || ''}_${ex.courseName || ''}_${ex.time || ''}`;
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (Math.imul(31, hash) + str.charCodeAt(i)) | 0;
-  }
-  return (hash & 0x7fffffff) % 4;
-}
-
-function gearOnLeft(ex) {
-  const c = gearCornerOf(ex);
-  return c === 0 || c === 2;
-}
-
-function gearOnTop(ex) {
-  const c = gearCornerOf(ex);
-  return c === 0 || c === 1;
-}
-
 const filteredExams = computed(() => {
   if (examFilter.value === 'upcoming') return exams.value.filter(e => e.isUpcoming);
   if (examFilter.value === 'finished') return exams.value.filter(e => !e.isUpcoming);
@@ -301,3 +230,199 @@ async function exportExamIcs(ex) {
   }
 }
 </script>
+
+<style scoped>
+/* 按内容区实际宽度，而不是整个窗口宽度排 1/2/3 列；宽屏不留固定宽度空洞。 */
+.exam-radar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
+  gap: 16px;
+}
+
+.exam-radar-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: 'title countdown' 'details details' 'footer footer';
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--app-color-outline-hairline);
+  border-radius: var(--app-shape-bento);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  --radar-accent: var(--md-sys-color-primary);
+  --radar-shape: var(--md-sys-color-primary-container);
+  --radar-countdown-text: var(--md-sys-color-on-primary-container);
+  transition: border-color var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized);
+}
+
+.exam-radar-card--today {
+  background: var(--app-color-warning-container);
+  border-color: var(--app-color-warning-border);
+}
+
+.exam-radar-card--today,
+.exam-radar-card--soon {
+  --radar-accent: var(--app-color-warning);
+  --radar-shape: var(--app-color-warning-container);
+  --radar-countdown-text: var(--app-color-warning);
+}
+
+/* 今天的卡片已有暖色背景；计时徽章加一层语义色而不是用错误色铺满卡片。 */
+.exam-radar-card--today .exam-radar-countdown-shape {
+  color: color-mix(in srgb, var(--radar-accent) 20%, var(--radar-shape));
+}
+
+.exam-radar-card:focus-within {
+  border-color: var(--radar-accent);
+}
+
+.exam-radar-title {
+  grid-area: title;
+  align-self: center;
+  min-width: 0;
+  font-size: var(--md-sys-typescale-title-large-size);
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exam-radar-countdown {
+  grid-area: countdown;
+  position: relative;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+}
+
+.exam-radar-countdown-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--radar-shape);
+}
+
+.exam-radar-countdown-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--radar-countdown-text);
+}
+
+.exam-radar-countdown-word {
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.exam-radar-countdown-number {
+  font-size: var(--md-sys-typescale-headline-medium-size);
+  line-height: 1;
+  font-weight: 700;
+}
+
+.exam-radar-countdown-unit {
+  font-size: var(--md-sys-typescale-label-medium-size);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.exam-radar-details {
+  grid-area: details;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  align-self: start;
+}
+
+.exam-radar-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.exam-radar-detail-icon {
+  margin-top: 2px;
+  color: var(--radar-accent);
+}
+
+.exam-radar-footer {
+  grid-area: footer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-color-outline-hairline);
+}
+
+.exam-radar-meta {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--md-sys-typescale-label-medium-size);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.exam-radar-action {
+  margin-inline-start: auto;
+}
+
+.exam-radar-action-icon {
+  transition: transform var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized);
+}
+
+.exam-radar-action:focus-visible .exam-radar-action-icon,
+.exam-radar-action:hover .exam-radar-action-icon {
+  transform: translateY(-2px);
+}
+
+/* 同步/时间状态变化时，让新增、消失和重新排序的卡片保持空间连续。 */
+.exam-radar-move,
+.exam-radar-enter-active,
+.exam-radar-leave-active {
+  transition: transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized),
+              opacity var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized);
+}
+
+.exam-radar-enter-from,
+.exam-radar-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (max-width: 639px) {
+  .exam-radar-grid { gap: 12px; }
+  .exam-radar-card { padding: 14px; gap: 8px; }
+  .exam-radar-countdown { width: 60px; height: 60px; }
+  .exam-radar-title { font-size: var(--md-sys-typescale-title-medium-size); }
+  .exam-radar-details { gap: 4px; }
+  .exam-radar-footer { padding-top: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-radar-card,
+  .exam-radar-action-icon,
+  .exam-radar-move,
+  .exam-radar-enter-active,
+  .exam-radar-leave-active {
+    transition: none;
+  }
+  .exam-radar-action:focus-visible .exam-radar-action-icon,
+  .exam-radar-action:hover .exam-radar-action-icon {
+    transform: none;
+  }
+}
+</style>

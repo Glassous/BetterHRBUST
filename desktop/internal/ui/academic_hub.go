@@ -625,7 +625,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			return
 		}
 
-		// 对齐上游 ExamView.vue（6f59b53）：2-3 列 MD3E 9 瓣曲奇倒计时 Bento 卡片
+		// 保留 MD3E 曲奇倒计时；收窄可读性不足的三栏布局，允许长文字换行。
 		md3e.BentoGrid(c.Key("exams-bento-grid"), func() {
 			for i, item := range filtered {
 				itemCopy := item
@@ -652,8 +652,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					iconCol = cs.OnSurfaceVariant
 				}
 
-				countBig := "待考"
-				countSub := nonEmptyText(itemCopy.Exam.Property, "")
+				countBig, countSub := "待定", ""
 				if isFinished {
 					countBig = "已考"
 					countSub = "已结束"
@@ -665,13 +664,17 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						countBig = fmt.Sprintf("%d", days)
 						countSub = "天后"
 					}
-				} else if itemCopy.Status != "" {
-					countBig = itemCopy.Status
 				}
 
 				theme.BentoAccentCard(c.Key(fmt.Sprintf("exam-card-%d", i)), func() {
-					ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
-						// 左侧/右侧 9 瓣曲奇大号倒计时徽章
+					// 窄内容区或放大字号时，让时间和地点占满卡片宽度，避免徽章挤压正文。
+					stacked := md3e.ContentSizeClassOf(c) == md3e.WindowCompact || th.EffectiveTextScale() > 1.2
+					buttonSize := tokens.SizeS
+					if stacked {
+						buttonSize = tokens.SizeM
+					}
+					renderCountdown := func() {
+						// 保留现有 9 瓣曲奇倒计时徽章。
 						poly := theme.OrganicPolygon(theme.OrganicCookie9Sided)
 						cBg, cFg := cookieBg, cookieFg
 						ui.Box(c).Size(78, 78).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -698,62 +701,79 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 								}
 							})
 						})
-
-						// 主信息区：科目名、时间、地点、属性/课程号 + 单场导出日历
-						ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-							md3e.TitleText(c, itemCopy.Exam.CourseName, md3e.TextOptions{
-								Role:       tokens.TitleSmall,
-								Emphasized: true,
-								Color:      cardFg,
-								MaxLines:   2,
+					}
+					renderTitle := func() {
+						md3e.TitleText(c, itemCopy.Exam.CourseName, md3e.TextOptions{
+							Role:       tokens.TitleMedium,
+							Emphasized: true,
+							Color:      cardFg,
+						})
+					}
+					renderDetails := func() {
+						// 图标与第一行文字居中，对多行正文不再整体垂直居中。
+						iconTop := max(float32(0), (md3e.TypeStyleOf(c, tokens.BodyMedium).LineHeight-14)/2)
+						ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Start).Children(func() {
+							col := iconCol
+							ui.Box(c).Size(14, 14).Shrink(0).Margin(iconTop, 0, 0, 0).Draw(func(p *ui.Painter, r ui.Rect) {
+								symbols.Schedule.Draw(p, r, col)
 							})
-							ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-								col := iconCol
-								ui.Box(c).Size(14, 14).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-									symbols.Schedule.Draw(p, r, col)
-								})
-								md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Time, "时间待定"), md3e.TextOptions{
-									Role:        tokens.BodySmall,
-									Color:       cardFg.Alpha(0.88),
+							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Time, "时间待定"), md3e.TextOptions{
+								Role:        tokens.BodyMedium,
+								Color:       cardFg.Alpha(0.88),
+								TabularNums: true,
+							}).Grow(1).MinWidth(0)
+						})
+						ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Start).Children(func() {
+							col := iconCol
+							ui.Box(c).Size(14, 14).Shrink(0).Margin(iconTop, 0, 0, 0).Draw(func(p *ui.Painter, r ui.Rect) {
+								symbols.NearMe.Draw(p, r, col)
+							})
+							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Location, "考场待定"), md3e.TextOptions{
+								Role:       tokens.BodyMedium,
+								Emphasized: true,
+								Color:      cardFg.Alpha(0.92),
+							}).Grow(1).MinWidth(0)
+						})
+						ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
+							meta := strings.Trim(strings.Join([]string{itemCopy.Exam.Property, itemCopy.Exam.CourseID}, " · "), " ·")
+							if meta != "" {
+								md3e.LabelText(c, meta, md3e.TextOptions{
+									Role:        tokens.LabelSmall,
+									Color:       cardFg.Alpha(0.72),
 									TabularNums: true,
 									MaxLines:    1,
 								})
-							})
-							ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-								col := iconCol
-								ui.Box(c).Size(14, 14).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-									symbols.NearMe.Draw(p, r, col)
-								})
-								md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Location, "考场待定"), md3e.TextOptions{
-									Role:       tokens.BodySmall,
-									Emphasized: true,
-									Color:      cardFg.Alpha(0.92),
-									MaxLines:   1,
-								})
-							})
-							ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
-								meta := strings.Trim(strings.Join([]string{itemCopy.Exam.Property, itemCopy.Exam.CourseID}, " · "), " ·")
-								if meta != "" {
-									md3e.LabelText(c, meta, md3e.TextOptions{
-										Role:        tokens.LabelSmall,
-										Color:       cardFg.Alpha(0.72),
-										TabularNums: true,
-										MaxLines:    1,
-									})
+							}
+							if !isFinished {
+								if md3e.Button(c.Key(fmt.Sprintf("exam-ics-%d", i)), "加到日历", md3e.ButtonOptions{
+									Variant:     md3e.ButtonTonal,
+									Size:        buttonSize,
+									LeadingIcon: symbols.Download.Draw,
+									Disabled:    s.ExportingCalendar,
+									Label:       "加到日历：" + itemCopy.Exam.CourseName,
+								}).Clicked() {
+									s.ExportExamCalendar([]query.ExamWithStatus{itemCopy})
 								}
-								if !isFinished {
-									if md3e.Button(c.Key(fmt.Sprintf("exam-ics-%d", i)), "加到日历", md3e.ButtonOptions{
-										Variant:     md3e.ButtonTonal,
-										Size:        tokens.SizeXS,
-										LeadingIcon: symbols.Download.Draw,
-										Disabled:    s.ExportingCalendar,
-									}).Clicked() {
-										s.ExportExamCalendar([]query.ExamWithStatus{itemCopy})
-									}
-								}
+							}
+						})
+					}
+					if stacked {
+						ui.Column(c).FillWidth().Gap(8).Children(func() {
+							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+								renderCountdown()
+								ui.Column(c).Grow(1).MinWidth(0).Children(renderTitle)
+							})
+							renderDetails()
+						})
+					} else {
+						ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
+							renderCountdown()
+							ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+								renderTitle()
+								renderDetails()
 							})
 						})
-					})
+					}
 				}, theme.BentoAccentCardOptions{
 					ContainerColor: cardBg,
 					ContentColor:   cardFg,
@@ -766,8 +786,8 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			}
 		}, md3e.BentoGridOptions{
 			CompactColumns:  1,
-			MediumColumns:   2,
-			ExpandedColumns: 3,
+			MediumColumns:   1,
+			ExpandedColumns: 2,
 			Gap:             14,
 			Label:           "考试安排卡片网格",
 		})
