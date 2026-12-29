@@ -1109,7 +1109,10 @@ object AcademicParsers {
             .orEmpty()
         val week = Regex("第\\s*(\\d+)\\s*周").find(heading)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val dayMatch = Regex("(周[一二三四五六日])\\s*[（(]\\s*(\\d{1,2}-\\d{1,2})\\s*[)）]").find(heading)
-        val day = dayMatch?.groupValues?.get(1)
+        val weekdayText = dayMatch?.groupValues?.get(1)
+            ?: Regex("第\\s*\\d+\\s*周[\\s,，、]*(?:周|星期)([一二三四五六日])")
+                .find(heading)?.groupValues?.get(1)?.let { "周$it" }
+        val day = weekdayText
             ?.let { CLASSROOM_WEEKDAY_TEXTS.indexOf(it) + 1 }
             ?.takeIf { it > 0 } ?: fallbackDay
         val date = dayMatch?.groupValues?.get(2).orEmpty()
@@ -1128,10 +1131,23 @@ object AcademicParsers {
     /**
      * 解析按周查询（roomschedule_week.jsdo）的整楼占用
      * @param fallbackDay 页面标题未标明星期时使用的兜底值
+     * @param expectedWeek 请求的教学周；指定时校验响应中明确标明的周次和星期
      */
-    fun parseClassroomDaySchedule(html: String, fallbackDay: Int = 0): ClassroomDaySchedule {
+    fun parseClassroomDaySchedule(
+        html: String,
+        fallbackDay: Int = 0,
+        expectedWeek: Int? = null
+    ): ClassroomDaySchedule {
         val doc = Jsoup.parse(stripHtmlComments(html))
         val heading = parseScheduleHeading(doc, fallbackDay)
+        if (expectedWeek != null) {
+            require(heading.week == 0 || heading.week == expectedWeek) {
+                "教务返回第${heading.week}周，与所选第${expectedWeek}周不一致，请重试"
+            }
+            require(fallbackDay == 0 || heading.day == fallbackDay) {
+                "教务返回${CLASSROOM_WEEKDAY_TEXTS[heading.day - 1]}，与所选日期不一致，请重试"
+            }
+        }
 
         val rooms = mutableListOf<ClassroomRoom>()
         val table = doc.selectFirst("table.infolist_tab")
