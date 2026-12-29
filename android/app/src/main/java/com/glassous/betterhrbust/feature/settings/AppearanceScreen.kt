@@ -21,6 +21,7 @@ import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalRadiusScale
 import com.glassous.betterhrbust.feature.dashboard.LandscapeArt
+import com.glassous.glescompose.glass.LiquidGlassSlider
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
@@ -149,7 +150,13 @@ internal fun AppearanceSlider(
     commit: (() -> Unit)? = null,
     change: (Float) -> Unit
 ) {
-    val state = remember(range) { SliderState(value, 0, range) }
-    state.value = value
-    Slider(state, change, Modifier.semantics { contentDescription = label }, onValueChangeFinished = commit)
+    LiquidGlassSlider(
+        value = value,
+        onValueChange = change,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = label },
+        valueRange = range,
+        onValueChangeFinished = commit,
+    )
 }
