@@ -54,6 +54,7 @@ internal fun AssistantEdgePeek(
     avatar: AssistantAvatar?,
     safeStart: Float,
     allowMotion: Boolean,
+    artworkHeight: Float = AssistantEdgePolicy.PreferredArtworkHeight,
     peekRequested: Boolean = false,
     revealForContext: Boolean = false,
     onClick: () -> Unit,
@@ -102,9 +103,10 @@ internal fun AssistantEdgePeek(
     val speak = if (avatar == null) painterResource(R.drawable.assistant_edge_speak) else null
     val custom = remember(avatar) { avatar?.let { BitmapPainter(it.bitmap) } }
     val colors = MaterialTheme.colorScheme
+    val visualHeight = if (avatar == null) artworkHeight else AssistantEdgePolicy.Height
     Box(
         modifier = modifier
-            .size((safeStart + AssistantEdgePolicy.Width).dp, AssistantEdgePolicy.Height.dp)
+            .size((safeStart + AssistantEdgePolicy.Width).dp, visualHeight.dp)
             .clipToBounds(),
     ) {
         // Transparent illustrations share the same hand and baseline. In an RTL layout
@@ -124,13 +126,13 @@ internal fun AssistantEdgePeek(
                     } else with(custom) { draw(Size(side, side), alpha = entrance) }
                 }
             } else {
-                val frame = AssistantEdgePolicy.nativeFrame(safeStart, progress, speech, entrance)
-                val height = AssistantEdgePolicy.Height.dp.toPx()
+                val frame = AssistantEdgePolicy.nativeFrame(safeStart, progress, speech, entrance, visualHeight)
+                val height = visualHeight.dp.toPx()
                 // Anchor the fingers to the physical start edge, not to the transparent hitbox.
                 fun drawPose(painter: androidx.compose.ui.graphics.painter.Painter?,
                              pose: AssistantEdgePolicy.Pose, alpha: Float) {
                     if (painter == null || alpha <= 0f) return
-                    val width = (pose.width * frame.scaleX).dp.toPx()
+                    val width = (pose.widthAt(visualHeight) * frame.scaleX).dp.toPx()
                     val ltr = direction == LayoutDirection.Ltr
                     val x = if (ltr) frame.x.dp.toPx() else size.width - width - frame.x.dp.toPx()
                     translate(left = x, top = frame.y.dp.toPx()) {
@@ -148,7 +150,7 @@ internal fun AssistantEdgePeek(
         // The part drawn inside the system gesture strip is purely decorative. The actual
         // click/keyboard/accessibility target starts beyond it and stays 54 x 54 dp.
         Box(
-            Modifier.align(Alignment.CenterEnd)
+            Modifier.align(Alignment.TopEnd)
                 .size(AssistantEdgePolicy.Width.dp, AssistantEdgePolicy.Height.dp)
                 .testTag("assistant_edge_peek")
                 .then(if (focused) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier)

@@ -77,9 +77,10 @@ class AssistantEdgePolicyTest {
     @Test fun nativeIdleReachesWindowEdgeAndRemainsTapVisible() {
         for (start in listOf(14f,18f,24f,28f,30f)) {
             assertTrue(AssistantEdgePolicy.canShowNativePose(start))
-            val idle = AssistantEdgePolicy.nativeFrame(start,0f,0f)
+            val art = AssistantEdgePolicy.artwork(start,30f)
+            val idle = AssistantEdgePolicy.nativeFrame(start,0f,0f,artworkHeight=art.height)
             assertTrue(idle.x <= 0f)
-            assertTrue(idle.x + AssistantEdgePolicy.Pose.IDLE.width * idle.scaleX >= start + 12f - .01f)
+            assertTrue(idle.x + AssistantEdgePolicy.Pose.IDLE.widthAt(art.height) * idle.scaleX >= start + 12f - .01f)
             assertEquals(1f,idle.idleAlpha,.01f)
             assertEquals(0f,idle.waveAlpha,.01f)
             assertEquals(0f,idle.speakAlpha,.01f)
@@ -107,10 +108,29 @@ class AssistantEdgePolicyTest {
             for (a in listOf(frame.idleAlpha,frame.waveAlpha,frame.speakAlpha)) assertTrue(a in 0f..1f)
             assertEquals(.8f,frame.idleAlpha+frame.waveAlpha+frame.speakAlpha,.001f)
             assertTrue(frame.x + AssistantEdgePolicy.Pose.SPEAK.width * frame.scaleX <= start + AssistantEdgePolicy.Width)
-            assertTrue(frame.y >= 0f)
+            assertEquals(0f,frame.y,.001f)
         }
         val hidden = AssistantEdgePolicy.nativeFrame(24f,0f,0f,0f)
         assertEquals(0f, hidden.idleAlpha+hidden.waveAlpha+hidden.speakAlpha,.01f)
+    }
+
+    @Test fun roundedHemAlwaysFitsAndOnlyDecorativeMarginExtends() {
+        // Same physical 54dp click strip before and after the additional artwork.
+        for (bottom in listOf(6f,10f,24f,30f,42f)) for (start in listOf(14f,18f,24f,28f,30f)) {
+            val art = AssistantEdgePolicy.artwork(start,bottom)
+            assertTrue(art.height in 54f..68f)
+            assertTrue(art.extraBottom in 0f..bottom)
+            assertEquals(844f-bottom-54f,844f-(bottom-art.extraBottom)-art.height,.001f)
+            for (t in -5..105) {
+                val f = AssistantEdgePolicy.nativeFrame(start,t/100f,.5f,.6f,art.height)
+                assertEquals(0f,f.y,.001f)
+                assertTrue(f.y+art.height <= art.height+.001f)
+                assertTrue(f.x + AssistantEdgePolicy.Pose.SPEAK.widthAt(art.height)*f.scaleX <= start+54f+.001f)
+            }
+        }
+        val normal=AssistantEdgePolicy.artwork(24f,30f)
+        assertEquals(64f,normal.height,.01f)
+        assertEquals(10f,normal.extraBottom,.01f)
     }
 
     @Test fun actualModeChangesHaveOneEntryOrTheOtherNeverAnEmptyLane() {

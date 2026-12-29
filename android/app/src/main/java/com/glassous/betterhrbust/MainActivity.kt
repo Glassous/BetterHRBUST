@@ -2252,16 +2252,19 @@ internal fun MainPagerScreen(
                 )
             }
             if (edge != null) {
+                val artwork = AssistantEdgePolicy.artwork(edge.start, edge.bottom)
+                val decorativeExtra = if (assistantAvatar == null) artwork.extraBottom else 0f
                 AssistantEdgePeek(
                     avatar = assistantAvatar,
                     safeStart = edge.start,
                     allowMotion = animationsEnabled,
+                    artworkHeight = artwork.height,
                     peekRequested = dockTouchInProgress && !dockCollapseState.isCollapsed,
                     // The normal button keeps its shared element. The independent edge opens the
                     // same page without borrowing a stale origin from a no-longer-visible button.
                     onClick = { latestOnOpenNoticeImport(null) },
                     modifier = Modifier.align(Alignment.BottomStart)
-                        .padding(bottom = edge.bottom.dp)
+                        .padding(bottom = (edge.bottom - decorativeExtra).dp)
                 )
             }
         }

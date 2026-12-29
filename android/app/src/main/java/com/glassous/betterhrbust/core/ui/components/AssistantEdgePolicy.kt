@@ -18,14 +18,30 @@ internal object AssistantEdgePolicy {
      * On tablets the edge lives below the vertical rail in the left gutter, never over the pager.
      * Returning null retains the original, accessible dock action instead of hiding the assistant.
      */
-    // These widths are the actual transparent resource widths, all sharing a 216px upper-body height.
+    // Natural, complete transparent silhouettes. Their common 256px baseline is retained.
+    const val PreferredArtworkHeight = 64f
+    private const val MaxArtworkHeight = 68f
     enum class Pose(val pixelWidth: Int) {
-        IDLE(176), WAVE(184), SPEAK(220);
-        val width: Float get() = pixelWidth * Height / 216f
+        IDLE(169), WAVE(178), SPEAK(200);
+        val width: Float get() = widthAt(PreferredArtworkHeight)
+        fun widthAt(height: Float): Float = pixelWidth * height / 256f
     }
 
     const val MinVisibleNativeArtwork = 12f
-    fun canShowNativePose(start: Float): Boolean = Pose.IDLE.width * .96f >= start + MinVisibleNativeArtwork
+    data class NativeArtwork(val height: Float, val extraBottom: Float)
+    /**
+     * Give the complete garment hem room in the existing dock's bottom margin. This area is
+     * decorative only. The 54dp target stays exactly beside the navigation dock.
+     */
+    fun artwork(start: Float, dockBottom: Float): NativeArtwork {
+        val needed = (start + MinVisibleNativeArtwork) * 256f / (Pose.IDLE.pixelWidth * .96f)
+        val desired = maxOf(PreferredArtworkHeight, needed)
+        val widthLimit = (start + Width) * 256f / Pose.SPEAK.pixelWidth
+        val height = minOf(desired, MaxArtworkHeight, Height + dockBottom.coerceAtLeast(0f), widthLimit)
+        return NativeArtwork(height, (height - Height).coerceAtLeast(0f))
+    }
+    fun canShowNativePose(start: Float, dockBottom: Float = 30f): Boolean =
+        Pose.IDLE.widthAt(artwork(start, dockBottom).height) * .96f + .001f >= start + MinVisibleNativeArtwork
 
     data class NativeFrame(val x: Float, val y: Float, val scaleX: Float, val idleAlpha: Float, val waveAlpha: Float, val speakAlpha: Float)
     /**
@@ -33,16 +49,18 @@ internal object AssistantEdgePolicy {
      * and speak illustrations have the same grip and bottom baseline. Small displacement and
      * a brief pose blend make the gesture organic, instead of sliding a square portrait.
      */
-    fun nativeFrame(start: Float, progress: Float, speech: Float, entrance: Float = 1f): NativeFrame {
+    fun nativeFrame(start: Float, progress: Float, speech: Float, entrance: Float = 1f,
+                    artworkHeight: Float = PreferredArtworkHeight): NativeFrame {
         val t = progress.coerceIn(0f, 1f)
-        val tucked = maxOf(-1f, start + MinVisibleNativeArtwork - Pose.IDLE.width * .96f).coerceAtMost(0f)
+        val tucked = maxOf(-1f, start + MinVisibleNativeArtwork - Pose.IDLE.widthAt(artworkHeight) * .96f).coerceAtMost(0f)
         val blend = ((t - .24f) / .44f).coerceIn(0f, 1f)
         val smoothBlend = blend * blend * (3f - 2f * blend)
         val speaking = speech.coerceIn(0f, 1f)
         val entry = entrance.coerceIn(0f, 1f)
         return NativeFrame(
             x = tucked * (1f - t) - (1f - entry) * 3f,
-            y = (1f - t) * 1.5f + (1f - entry) * 3f,
+            // The lower contour may never move out of its allocated height.
+            y = 0f,
             scaleX = .96f + .04f * t,
             idleAlpha = (1f - smoothBlend) * entry,
             waveAlpha = smoothBlend * (1f - speaking) * entry,
@@ -77,9 +95,9 @@ internal object AssistantEdgePolicy {
         val start = maxOf(14f, safeStart + 4f, if (tablet) railStart else 0f)
         // Large gesture/cutout insets would put the tucked original pose entirely outside
         // its reliable touch area; the original dock action is preferable on those devices.
-        if (defaultMascot && !canShowNativePose(start)) return null
+        val bottom = if (tablet) maxOf(dockBottom, safeBottom + Separation) else dockBottom
+        if (defaultMascot && !canShowNativePose(start, bottom)) return null
         if (tablet) {
-            val bottom = maxOf(dockBottom, safeBottom + Separation)
             val railBottom = shadowRoom +
                 ((height - shadowRoom - dockBottom).coerceAtLeast(0f) + railHeight) / 2f
             if (start + Width > railStart + railWidth || height - bottom - Height < railBottom + Separation) {
