@@ -158,7 +158,7 @@ object ClassReminderTicker {
     fun isMockEnabled(): Boolean = mockCourse.value != null
 
     private fun buildMockCourse(): UpcomingClass {
-        val start = LocalDateTime.now().plusMinutes(MOCK_MINUTES)
+        val start = ClassReminderClock.now().plusMinutes(MOCK_MINUTES)
         return UpcomingClass(
             courseName = "模拟课程（上课提示）",
             location = "教1-302",
@@ -256,7 +256,7 @@ object ClassReminderTicker {
     private fun decodeExams(entity: ExamEntity?): List<ExamItem> {
         val raw = entity?.json ?: return emptyList()
         return runCatching {
-            AcademicParsers.refreshExamCountdown(json.decodeFromString<List<ExamItem>>(raw))
+            AcademicParsers.refreshExamCountdown(json.decodeFromString<List<ExamItem>>(raw), now = ClassReminderClock.now())
         }.getOrDefault(emptyList())
     }
 
@@ -265,7 +265,7 @@ object ClassReminderTicker {
         snapshot: Snapshot,
         forceReschedule: Boolean
     ) {
-        val now = LocalDateTime.now()
+        val now = ClassReminderClock.now()
 
         // 1. 调试模拟课程优先于真实课表
         val mock = snapshot.mock

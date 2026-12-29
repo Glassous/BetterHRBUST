@@ -22,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Duration
-import java.time.LocalDateTime
 
 /**
  * 仅在「课前 20 分钟提醒窗口内」存活的轻量前台服务（`specialUse`）。
@@ -122,7 +121,7 @@ class ClassReminderService : Service() {
             while (isActive && keepAlive) {
                 try {
                     val course = activeCourse ?: break
-                    val now = LocalDateTime.now()
+                    val now = ClassReminderClock.now()
                     if (!course.start.isAfter(now)) {
                         ClassReminderTicker.evaluateOnce(applicationContext, forceReschedule = true)
                         break
