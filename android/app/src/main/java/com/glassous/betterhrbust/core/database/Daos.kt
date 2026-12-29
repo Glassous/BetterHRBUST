@@ -142,14 +142,20 @@ interface AiChatSessionDao {
     @Query("SELECT * FROM ai_chat_sessions WHERE studentId = :studentId ORDER BY updatedAt DESC")
     suspend fun getSessionsOnce(studentId: String): List<AiChatSessionEntity>
 
-    @Query("SELECT * FROM ai_chat_sessions WHERE id = :id LIMIT 1")
-    suspend fun getSession(id: String): AiChatSessionEntity?
+    @Query("SELECT * FROM ai_chat_sessions WHERE id = :id AND studentId = :studentId LIMIT 1")
+    suspend fun getSession(id: String, studentId: String): AiChatSessionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: AiChatSessionEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(entity: AiChatSessionEntity): Long
 
-    @Query("DELETE FROM ai_chat_sessions WHERE id = :id")
-    suspend fun deleteById(id: String)
+    @Query("UPDATE ai_chat_sessions SET title = :title, messagesJson = :messagesJson, wireHistoryJson = :wireHistoryJson, turnCount = :turnCount, updatedAt = :updatedAt WHERE id = :id AND studentId = :studentId AND updatedAt <= :updatedAt")
+    suspend fun updateOwned(
+        id: String, studentId: String, title: String, messagesJson: String,
+        wireHistoryJson: String, turnCount: Int, updatedAt: Long
+    ): Int
+
+    @Query("DELETE FROM ai_chat_sessions WHERE id = :id AND studentId = :studentId")
+    suspend fun deleteById(id: String, studentId: String)
 
     @Query("DELETE FROM ai_chat_sessions WHERE studentId = :studentId")
     suspend fun clearForStudent(studentId: String)
