@@ -50,8 +50,8 @@ internal fun chooseAiRequestPolicy(text: String, hasImage: Boolean): AiRequestPo
             if (query.contains("进度")) add("query_overview")
         }
         if (listOf("成绩构成", "成绩分成", "考核", "平时占", "实验占", "期末占", "在修", "已修课程").any(query::contains)) add("query_my_courses")
-        if (listOf("课表", "有什么课", "有啥课", "上课地点", "几节课", "什么时候上课").any(query::contains)) add("query_timetable")
-        if (listOf("考试", "考场", "开考").any(query::contains) &&
+        if (listOf("课表", "有什么课", "有啥课", "上课地点", "几节课", "什么时候上课", "下节课", "下一节课", "有课吗", "几点上课", "在哪上课").any(query::contains)) add("query_timetable")
+        if (listOf("考试", "考场", "开考", "考什么", "几点考", "有考吗", "考几门").any(query::contains) &&
             (personalPlanning || !listOf("复习", "题目", "出题").any(query::contains))) add("query_exams")
         if (listOf("公告", "通知公告").any(query::contains)) add("query_notices")
         if (listOf("我的学籍", "我的专业", "我的班级", "我的学院").any(query::contains)) add("query_profile")

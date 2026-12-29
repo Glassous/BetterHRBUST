@@ -18,7 +18,9 @@ import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
+import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.util.SchoolCalendar
+import com.glassous.betterhrbust.core.util.TeachingWeek
 import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import kotlinx.coroutines.CancellationException
@@ -548,25 +550,28 @@ class AiAssistantViewModel : ViewModel() {
         val repo = app.academicRepository
         val campusNow = ZonedDateTime.now(ZoneId.of("Asia/Shanghai")).toLocalDateTime()
         val today = campusNow.toLocalDate()
-        val maxWeeks = prefs.semesterTeachingWeeks.coerceIn(1, 26)
-        val firstMonday = AiAssistantToolset.resolveSemesterFirstMonday(
-            today = today,
-            currentWeek = prefs.currentWeek,
-            referenceDate = prefs.currentWeekReferenceDate,
-            maxTeachingWeeks = maxWeeks
-        )
-        val currentWeek = if (firstMonday != null) {
-            val w = (java.time.temporal.ChronoUnit.DAYS.between(firstMonday, today) / 7 + 1).toInt()
-            if (w in 1..maxWeeks) w else prefs.currentWeek.coerceIn(1, maxWeeks)
-        } else {
-            prefs.currentWeek.coerceIn(1, maxWeeks)
+        val semesterScope = prefs.currentSemesterScope()
+        val maxWeeks = (semesterScope?.teachingWeeks ?: prefs.semesterTeachingWeeks).coerceIn(1, 26)
+        val firstMonday = semesterScope?.startDate ?: when {
+            prefs.year.isBlank() -> AiAssistantToolset.resolveSemesterFirstMonday(
+                today, prefs.currentWeek, prefs.currentWeekReferenceDate, maxWeeks
+            )
+            prefs.currentSemesterId != null -> TeachingWeek.mondayForWeek(
+                referenceWeek = prefs.currentWeek, referenceDate = prefs.currentWeekReferenceDate,
+                selectedWeek = 1, maxWeeks = maxWeeks
+            )
+            else -> null
         }
-        val semesterName = SchoolCalendar.semesterOn(today)?.label
-            ?: listOf(prefs.year, if (prefs.term == "1") "春" else if (prefs.term == "2") "秋" else prefs.term)
-                .filter { it.isNotBlank() }
-                .joinToString(" ")
+        val currentWeek = prefs.teachingWeekOn(today)?.takeIf { it in 1..maxWeeks }
+            ?: semesterScope?.teachingWeeks?.coerceIn(1, maxWeeks)
+            ?: prefs.currentWeek.coerceIn(1, maxWeeks)
+        val semesterName = SchoolCalendar.semesterFor(prefs.year, prefs.term)?.label
+            ?: prefs.currentSemesterId?.let { id -> id.substringBefore('-') + if (id.endsWith("-1")) " 春" else " 秋" }
+            ?: if (prefs.year.isBlank()) SchoolCalendar.semesterOn(today)?.label.orEmpty() else ""
         val lastSyncText = if (prefs.lastLoginAt > 0L) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(prefs.lastLoginAt))
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Shanghai")
+            }.format(Date(prefs.lastLoginAt))
         } else "本地缓存"
 
         val sid = prefs.studentId
@@ -580,7 +585,7 @@ class AiAssistantViewModel : ViewModel() {
             val currentCoursesDef = async { repo.getCachedCurrentCoursesOnce(sid) }
             val profileDef = async { repo.getCachedProfileOnce(uname) }
             val noticesDef = async { repo.getCachedNoticesOnce() }
-            val semesterScope = prefs.currentSemesterScope()
+            val rawExams = examsDef.await()
             AcademicAssistantSnapshot(
                 studentId = sid,
                 username = uname,
@@ -594,7 +599,7 @@ class AiAssistantViewModel : ViewModel() {
                 timetable = timetableDef.await(),
                 overrides = TimetableOverrides.scopeToSemester(overridesDef.await(), semesterScope?.semesterId),
                 scores = scoresDef.await(),
-                exams = examsDef.await()?.let { records ->
+                exams = rawExams?.let { records ->
                     if (semesterScope == null) records else TimetableOverrides.filterExamsForSemester(records, semesterScope)
                 },
                 curriculum = curriculumDef.await(),
@@ -602,7 +607,10 @@ class AiAssistantViewModel : ViewModel() {
                 profile = profileDef.await(),
                 notices = noticesDef.await(),
                 semesterScope = semesterScope,
-                campusNow = campusNow
+                campusNow = campusNow,
+                unknownScopedExamDateCount = if (semesterScope != null) rawExams.orEmpty().count {
+                    AcademicParsers.parseExamDateTime(it.time) == null
+                } else 0
             )
         }
     }

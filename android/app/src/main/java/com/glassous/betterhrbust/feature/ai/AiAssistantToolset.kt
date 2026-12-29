@@ -63,7 +63,9 @@ data class AcademicAssistantSnapshot(
     val notices: List<NoticeItem>,
     val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null,
     // The runtime supplies campus-local time; date-only synthetic fixtures remain deterministic.
-    val campusNow: LocalDateTime = today.atStartOfDay()
+    val campusNow: LocalDateTime = today.atStartOfDay(),
+    // Unknown dates were excluded by the selected-semester filter; retain their uncertainty.
+    val unknownScopedExamDateCount: Int = 0
 )
 
 data class ToolExecutionResult(
@@ -109,8 +111,8 @@ object AiAssistantToolset {
             name = "query_timetable",
             description = "查询指定教学周、指定日期、指定星期或按课程名搜索全学期课表（含临时调课、新增自定义课、已停课记录及未排课课程）。在执行调课、删课、停课或还原前必须先调用本工具获取准确 cellId/customCourseId/rescheduleId。",
             properties = buildJsonObject {
-                put("week", intProp("教学周 1..26；与 date 都缺省时默认当前周"))
-                put("date", strProp("按具体日期查询，格式 YYYY-MM-DD（自动换算教学周与星期）"))
+                put("week", intProp("教学周，必须在当前学期范围；与 date 都缺省时才默认当前周"))
+                put("date", strProp("按完整日期 YYYY-MM-DD 查询，仅当前学期教学日；不得与 week/day 矛盾"))
                 put("day", intProp("星期几 1=周一 .. 7=周日，可选"))
                 put("course_keyword", strProp("按课程名/教师/地点关键字搜索全学期排课，可选"))
             }
@@ -128,10 +130,11 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_exams",
-            description = "查询考试日期、开考/结束时间、考场。按学校当前时间判断未开始、正在考、已结束；问下场考试使用 next_only=true，问某一门使用课程名。",
+            description = "查询考试日期、开考/结束时间、考场。按学校当前时间判断未开始、正在考、已结束；问今天/某日须传 date，只问下场考试使用 next_only=true，问某一门使用课程名。",
             properties = buildJsonObject {
                 put("course_keyword", strProp("按课程名关键字筛选，可选"))
-                put("upcoming_only", boolProp("true 看尚未结束考试；false 查询全部含历史，缺省 true"))
+                put("date", strProp("只查询该完整日期（YYYY-MM-DD）的考试，可选"))
+                put("upcoming_only", boolProp("true 看尚未结束考试；false 含已结束；按指定日期或课程默认含已结束"))
                 put("next_only", boolProp("true 仅返回时间最近、尚未开考的下一场"))
             }
         ))
@@ -263,31 +266,35 @@ object AiAssistantToolset {
 
     private fun handleOverview(args: JsonObject, snap: AcademicAssistantSnapshot): ToolExecutionResult {
         val examWindow = (args.intArg("exam_days") ?: 14).coerceIn(1, 365)
-        val todayDay = snap.today.dayOfWeek.value
-        val tomorrow = snap.today.plusDays(1)
+        val today = snap.campusNow.toLocalDate()
+        val tomorrow = today.plusDays(1)
+        val todayWeekDay = dateToWeekDay(today, snap)
         val tomorrowWeekDay = dateToWeekDay(tomorrow, snap)
 
-        val todayCourses = effectiveActiveCells(snap, snap.currentWeek)
-            .filter { it.day == todayDay }
-            .sortedBy { it.sectionIndex }
-        val tomorrowCourses = if (tomorrowWeekDay != null) {
-            effectiveActiveCells(snap, tomorrowWeekDay.first)
-                .filter { it.day == tomorrowWeekDay.second }
-                .sortedBy { it.sectionIndex }
-        } else {
-            emptyList()
+        fun coursesOn(day: Pair<Int, Int>?): List<TimetableCell> =
+            day?.let { (week, weekday) ->
+                effectiveActiveCells(snap, week).filter { it.day == weekday }
+                    .sortedWith(compareBy<TimetableCell> { TimetableOverrides.effectiveTimeRangeOf(it)?.first ?: java.time.LocalTime.MAX }
+                        .thenBy { it.sectionIndex })
+            }.orEmpty()
+        fun timetableState(day: Pair<Int, Int>?): String = when {
+            snap.timetable == null -> "cache_missing"
+            day == null -> "outside_teaching_days"
+            else -> "known"
         }
+        val todayCourses = coursesOn(todayWeekDay)
+        val tomorrowCourses = coursesOn(tomorrowWeekDay)
 
         val stats = snap.scores?.takeIf { it.isNotEmpty() }?.let { GpaCalculator.buildStats(it) }
         val upcomingExams = orderedExams(snap.exams.orEmpty(), snap.campusNow).filter { exam ->
             examStatus(exam, snap.campusNow).isUnfinished &&
-                parseExamDate(exam.time)?.let { ChronoUnit.DAYS.between(snap.today, it) in 0..examWindow } == true
+                parseExamDate(exam.time)?.let { ChronoUnit.DAYS.between(today, it) in 0..examWindow } == true
         }.take(10)
 
         val out = buildJsonObject {
             put("ok", true)
-            put("today", snap.today.format(isoDate))
-            put("weekday", AiAssistantPrompt.weekdayCn(snap.today.dayOfWeek))
+            put("today", today.format(isoDate))
+            put("weekday", AiAssistantPrompt.weekdayCn(today.dayOfWeek))
             put("semester", snap.semesterName)
             put("currentWeek", snap.currentWeek)
             put("maxTeachingWeeks", snap.maxTeachingWeeks)
@@ -301,15 +308,25 @@ object AiAssistantToolset {
             } else {
                 put("statsNote", "本地暂无成绩缓存")
             }
-            put("todayCourses", buildJsonArray { todayCourses.forEach { add(cellToJson(it)) } })
+            put("todayTimetableState", timetableState(todayWeekDay))
+            put("todayCourses", buildJsonArray { todayCourses.forEach { add(cellToJson(it, dateOverride = today)) } })
             put("tomorrowDate", tomorrow.format(isoDate))
             put("tomorrowWeekday", AiAssistantPrompt.weekdayCn(tomorrow.dayOfWeek))
-            put("tomorrowCourses", buildJsonArray { tomorrowCourses.forEach { add(cellToJson(it)) } })
+            put("tomorrowTimetableState", timetableState(tomorrowWeekDay))
+            put("tomorrowCourses", buildJsonArray { tomorrowCourses.forEach { add(cellToJson(it, dateOverride = tomorrow)) } })
             put("upcomingExams", buildJsonArray { upcomingExams.forEach { add(examToJson(it, snap.campusNow)) } })
+            put("unknownExamDateCount", snap.exams.orEmpty().count {
+                AcademicParsers.parseExamDateTime(it.time) == null
+            } + snap.unknownScopedExamDateCount)
+            put("unknownExamTimeCount", snap.exams.orEmpty().count {
+                examStatus(it, snap.campusNow) != AiExamStatus.Ended &&
+                    confirmedExamRange(AcademicParsers.parseExamDateTime(it.time)) == null
+            } + snap.unknownScopedExamDateCount)
         }
         return ToolExecutionResult(
             jsonOutput = out.toString(),
-            displaySummary = "今日 ${todayCourses.size} 节课 · 近期 ${upcomingExams.size} 场考试"
+            displaySummary = (if (timetableState(todayWeekDay) == "known") "今日 ${todayCourses.size} 节课"
+                else if (snap.timetable == null) "暂无课表缓存" else "今日不在当前教学周") + " · 近期 ${upcomingExams.size} 场考试"
         )
     }
 
@@ -322,26 +339,57 @@ object AiAssistantToolset {
             )
 
         val keyword = args.strArg("course_keyword").orEmpty().trim()
-        val dateArg = args.strArg("date")?.let { parseFlexibleDate(it, snap.today) }
+        fun invalid(message: String) = ToolExecutionResult(errorJson(message), "无法确定查询日期或教学周", isError = true)
+        val requestedDate = args.strArg("date")
+        val dateArg = if ("date" in args) {
+            parseExplicitQueryDate(requestedDate) ?: return invalid("请输入完整有效的查询日期（YYYY-MM-DD）")
+        } else null
         val weekFromDate = dateArg?.let { dateToWeekDay(it, snap) }
-        val targetWeek = args.intArg("week")?.coerceIn(1, snap.maxTeachingWeeks)
-            ?: weekFromDate?.first
-            ?: snap.currentWeek
-        val filterDay = args.intArg("day")?.coerceIn(1, 7) ?: weekFromDate?.second
+        if (dateArg != null && weekFromDate == null) {
+            return invalid(if (snap.firstMonday == null && snap.semesterScope == null) "本地尚未确定当前学期的起始日期，请同步或校准教学周"
+                else "$dateArg 不在当前缓存学期的教学日内，请核对学期或日期")
+        }
+        val explicitWeek = args.intArg("week")
+        val explicitDay = args.intArg("day")
+        if ("week" in args && (explicitWeek == null || explicitWeek !in 1..snap.maxTeachingWeeks)) {
+            return invalid("教学周必须在 1..${snap.maxTeachingWeeks} 范围内")
+        }
+        if ("day" in args && (explicitDay == null || explicitDay !in 1..7)) {
+            return invalid("星期必须在 1..7 范围内")
+        }
+        if (weekFromDate != null && (explicitWeek != null && explicitWeek != weekFromDate.first ||
+                explicitDay != null && explicitDay != weekFromDate.second)) {
+            return invalid("查询日期与所给教学周或星期不一致，请核对后重试")
+        }
+        val filterDay = weekFromDate?.second ?: explicitDay
+        val semesterSearch = keyword.isNotBlank() && explicitWeek == null && explicitDay == null && dateArg == null
+        if (!semesterSearch && dateArg == null && explicitWeek == null && snap.semesterScope != null &&
+            dateToWeekDay(snap.campusNow.toLocalDate(), snap) == null) {
+            return invalid("今天不在当前缓存学期的教学日内，请指定要查询的教学周或日期")
+        }
+        val targetWeek = weekFromDate?.first ?: explicitWeek ?: snap.currentWeek
+        if (targetWeek !in 1..snap.maxTeachingWeeks) return invalid("本地尚未确定有效的当前教学周")
+        if (filterDay != null && snap.semesterScope != null) {
+            val requested = snap.semesterScope.startDate.plusWeeks((targetWeek - 1).toLong()).plusDays((filterDay - 1).toLong())
+            if (dateToWeekDay(requested, snap) != (targetWeek to filterDay)) {
+                return invalid("$requested 不在当前缓存学期的教学日内，请核对学期或日期")
+            }
+        }
+        val scopedOverrides = TimetableOverrides.scopeToSemester(snap.overrides, snap.semesterScope?.semesterId)
 
-        if (keyword.isNotBlank() && args.intArg("week") == null && dateArg == null) {
+        if (semesterSearch) {
             val q = normalizeCourseName(keyword)
             val matchedRaw = rawTable.cells.filter {
                 normalizeCourseName(it.courseName).contains(q) ||
                     it.teacher.contains(keyword, ignoreCase = true) ||
                     it.location.contains(keyword, ignoreCase = true)
             }.take(MAX_RECORDS)
-            val matchedCustom = snap.overrides.customCourses.filter {
+            val matchedCustom = scopedOverrides.customCourses.filter {
                 normalizeCourseName(it.courseName).contains(q) ||
                     it.teacher.contains(keyword, ignoreCase = true) ||
                     it.location.contains(keyword, ignoreCase = true)
             }.take(20)
-            val matchedResched = snap.overrides.reschedules.filter {
+            val matchedResched = scopedOverrides.reschedules.filter {
                 normalizeCourseName(it.sourceMatch.courseName).contains(q)
             }.take(20)
             val matchedUnarranged = rawTable.unarranged.filter {
@@ -385,7 +433,10 @@ object AiAssistantToolset {
             overrides = snap.overrides,
             semesterScope = snap.semesterScope
         )
-        val active = allWeekCells.filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, targetWeek) }
+        val active = allWeekCells.filter {
+            !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, targetWeek) &&
+                (snap.semesterScope == null || weekDayToDate(targetWeek, it.day, snap)?.let { date -> dateToWeekDay(date, snap) == (targetWeek to it.day) } == true)
+        }
             .let { list -> if (filterDay != null) list.filter { it.day == filterDay } else list }
             .let { list ->
                 if (keyword.isBlank()) list
@@ -398,22 +449,30 @@ object AiAssistantToolset {
                     }
                 }
             }
-            .sortedWith(compareBy<TimetableCell> { it.day }.thenBy { it.sectionIndex })
+            .sortedWith(compareBy<TimetableCell> { it.day }.thenBy { TimetableOverrides.effectiveTimeRangeOf(it)?.first ?: java.time.LocalTime.MAX }.thenBy { it.sectionIndex })
 
-        val weekCancelled = snap.overrides.cancelledCourses.filter { it.week == targetWeek }
-        val weekReschedules = snap.overrides.reschedules.filter {
-            it.week == targetWeek || TimetableOverrides.effectiveTargetWeek(it) == targetWeek
+        val weekCancelled = scopedOverrides.cancelledCourses.filter {
+            it.week == targetWeek && (filterDay == null || it.sourceMatch.originDay == filterDay)
         }
-        val weekDateRange = snap.firstMonday?.plusWeeks((targetWeek - 1).toLong())?.let { mon ->
-            "${mon.format(isoDate)} ~ ${mon.plusDays(6).format(isoDate)}"
+        val weekReschedules = scopedOverrides.reschedules.filter {
+            (it.week == targetWeek && (filterDay == null || it.sourceMatch.originDay == filterDay)) ||
+                (TimetableOverrides.effectiveTargetWeek(it) == targetWeek && (filterDay == null || it.targetDay == filterDay))
+        }
+        val weekDateRange = (snap.semesterScope?.startDate ?: snap.firstMonday)?.plusWeeks((targetWeek - 1).toLong())?.let { mon ->
+            val end = snap.semesterScope?.teachingEndDate?.let { minOf(it, mon.plusDays(6)) } ?: mon.plusDays(6)
+            mon.format(isoDate) + " ~ " + end.format(isoDate)
         }.orEmpty()
 
         val out = buildJsonObject {
             put("ok", true)
             put("week", targetWeek)
+            if (snap.firstMonday == null && snap.semesterScope == null) put("dateMappingStatus", "unverified")
             if (weekDateRange.isNotBlank()) put("weekDateRange", weekDateRange)
             if (filterDay != null) put("day", filterDay)
-            put("courses", buildJsonArray { active.forEach { add(cellToJson(it, weekOverride = targetWeek)) } })
+            if (dateArg != null) put("date", dateArg.format(isoDate))
+            put("courses", buildJsonArray { active.forEach {
+                add(cellToJson(it, weekOverride = targetWeek, dateOverride = weekDayToDate(targetWeek, it.day, snap)))
+            } })
             put("reschedulesInWeek", buildJsonArray { weekReschedules.forEach { add(rescheduleToJson(it)) } })
             put("cancelledInWeek", buildJsonArray {
                 weekCancelled.forEach { c ->
@@ -522,13 +581,22 @@ object AiAssistantToolset {
                 isError = true
             )
         val keyword = args.strArg("course_keyword").orEmpty().trim()
-        val upcomingOnly = args.boolArg("upcoming_only") ?: keyword.isBlank()
+        val date = if ("date" in args) {
+            parseExplicitQueryDate(args.strArg("date")) ?: return ToolExecutionResult(
+                errorJson("请输入完整有效的考试查询日期（YYYY-MM-DD）"), "考试日期无效", isError = true)
+        } else null
+        val upcomingOnly = args.boolArg("upcoming_only") ?: (keyword.isBlank() && date == null)
         val nextOnly = args.boolArg("next_only") == true
         var list = orderedExams(exams, snap.campusNow)
         if (keyword.isNotBlank()) list = list.filter { it.courseName.contains(keyword, ignoreCase = true) }
+        val hiddenUnknown = if (keyword.isBlank()) snap.unknownScopedExamDateCount else 0
+        val unknownDateCount = list.count { AcademicParsers.parseExamDateTime(it.time) == null } + hiddenUnknown
+        if (date != null) list = list.filter { AcademicParsers.parseExamDateTime(it.time)?.date == date }
+        val unknownTimeCount = list.count { examStatus(it, snap.campusNow) != AiExamStatus.Ended &&
+            confirmedExamRange(AcademicParsers.parseExamDateTime(it.time)) == null } + if (date == null) hiddenUnknown else 0
         if (nextOnly) {
             list = list.filter { examStatus(it, snap.campusNow) == AiExamStatus.Upcoming &&
-                AcademicParsers.parseExamDateTime(it.time)?.start != null }.take(1)
+                confirmedExamRange(AcademicParsers.parseExamDateTime(it.time)) != null }.take(1)
         } else if (upcomingOnly) {
             list = list.filter { examStatus(it, snap.campusNow).isUnfinished }
         }
@@ -539,7 +607,9 @@ object AiAssistantToolset {
             put("timezone", "Asia/Shanghai")
             put("lastSyncText", snap.lastSyncText)
             put("total", list.size)
-            put("unknownTimeCount", exams.count { examStatus(it, snap.campusNow) != AiExamStatus.Ended && AcademicParsers.parseExamDateTime(it.time)?.start == null })
+            put("unknownTimeCount", unknownTimeCount)
+            put("unknownDateCount", unknownDateCount)
+            if (date != null) put("date", date.format(isoDate))
             put("exams", buildJsonArray { shown.forEach { add(examToJson(it, snap.campusNow)) } })
         }
         return ToolExecutionResult(
@@ -1436,7 +1506,18 @@ object AiAssistantToolset {
         return null
     }
 
+    internal fun parseExplicitQueryDate(raw: String?): LocalDate? {
+        val text = raw?.trim().orEmpty()
+        if (!Regex("^[0-9]{4}[-./年]").containsMatchIn(text)) return null
+        return parseFlexibleDate(text, LocalDate.of(2000, 1, 1))
+    }
+
     internal fun dateToWeekDay(date: LocalDate, snap: AcademicAssistantSnapshot): Pair<Int, Int>? {
+        snap.semesterScope?.let { scope ->
+            val week = scope.teachingWeekOn(date) ?: return null
+            if (week !in 1..snap.maxTeachingWeeks) return null
+            return week to date.dayOfWeek.value
+        }
         val monday = snap.firstMonday ?: return null
         val days = ChronoUnit.DAYS.between(monday, date).toInt()
         if (days < 0) return null
@@ -1446,7 +1527,7 @@ object AiAssistantToolset {
     }
 
     internal fun weekDayToDate(week: Int, day: Int, snap: AcademicAssistantSnapshot): LocalDate? {
-        val monday = snap.firstMonday ?: return null
+        val monday = snap.semesterScope?.startDate ?: snap.firstMonday ?: return null
         return monday.plusWeeks((week - 1).toLong()).plusDays((day - 1).toLong())
     }
 
@@ -1473,7 +1554,7 @@ object AiAssistantToolset {
             sectionMode = SectionMode.COMBINE,
             overrides = snap.overrides,
             semesterScope = snap.semesterScope
-        ).filter { !it.isMovedOut && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
+        ).filter { !it.isMovedOut && !it.isCancelled && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
     }
 
     private fun cellOverlapsSlot(cell: TimetableCell, slot: ResolvedAddSlot): Boolean {
@@ -1553,21 +1634,27 @@ object AiAssistantToolset {
 
     private enum class AiExamStatus(val wire: String, val isUnfinished: Boolean) {
         Upcoming("未开始", true), Ongoing("正在考试", true), Ended("已结束", false),
-        TodayUnknown("今日时间待定", true), Unknown("时间待定", false)
+        FutureUnknown("日期已定，时间待定", true), TodayUnknown("今日时间待定", false),
+        Unknown("日期待定", false)
+    }
+
+    /** A partial, impossible or inverted time range is not a confirmed start/end. */
+    private fun confirmedExamRange(parsed: AcademicParsers.ParsedExamDateTime?): Pair<LocalDateTime, LocalDateTime>? {
+        val start = parsed?.start ?: return null
+        val end = parsed.end ?: return null
+        return if (end.isAfter(start)) start to end else null
     }
 
     private fun examStatus(e: ExamItem, now: LocalDateTime): AiExamStatus {
         val parsed = AcademicParsers.parseExamDateTime(e.time) ?: return AiExamStatus.Unknown
         val today = now.toLocalDate()
-        if (parsed.start != null && parsed.end != null && !parsed.end.isAfter(parsed.start)) {
-            return if (parsed.date == today) AiExamStatus.TodayUnknown else AiExamStatus.Unknown
-        }
+        val range = confirmedExamRange(parsed)
         if (parsed.date.isBefore(today)) return AiExamStatus.Ended
-        if (parsed.date.isAfter(today)) return AiExamStatus.Upcoming
-        if (parsed.end != null && !parsed.end.isAfter(now)) return AiExamStatus.Ended
-        if (parsed.start != null && parsed.start.isAfter(now)) return AiExamStatus.Upcoming
-        if (parsed.start != null && parsed.end != null) return AiExamStatus.Ongoing
-        return AiExamStatus.TodayUnknown
+        if (parsed.date.isAfter(today)) return if (range == null) AiExamStatus.FutureUnknown else AiExamStatus.Upcoming
+        if (range == null) return AiExamStatus.TodayUnknown
+        if (!range.second.isAfter(now)) return AiExamStatus.Ended
+        if (range.first.isAfter(now)) return AiExamStatus.Upcoming
+        return AiExamStatus.Ongoing
     }
 
     private fun orderedExams(exams: List<ExamItem>, now: LocalDateTime): List<ExamItem> =
@@ -1575,7 +1662,7 @@ object AiAssistantToolset {
             if (examStatus(it, now).isUnfinished) 0 else if (examStatus(it, now) == AiExamStatus.Ended) 1 else 2
         }.thenBy {
             val parsed = AcademicParsers.parseExamDateTime(it.time)
-            parsed?.start ?: parsed?.date?.atTime(23, 59) ?: LocalDateTime.MAX
+            confirmedExamRange(parsed)?.first ?: parsed?.date?.atTime(23, 59) ?: LocalDateTime.MAX
         }.thenBy { it.courseName })
 
     private fun buildStatsJson(stats: com.glassous.betterhrbust.core.model.ScoreStats): JsonObject = buildJsonObject {
@@ -1596,14 +1683,19 @@ object AiAssistantToolset {
         put("scopeNote", GpaCalculator.STATS_SCOPE_NOTE)
     }
 
-    private fun cellToJson(cell: TimetableCell, weekOverride: Int? = null): JsonObject = buildJsonObject {
+    private fun cellToJson(cell: TimetableCell, weekOverride: Int? = null, dateOverride: LocalDate? = null): JsonObject = buildJsonObject {
         put("cellId", cell.id)
         if (weekOverride != null) put("week", weekOverride)
+        if (dateOverride != null) put("date", dateOverride.format(isoDate))
         put("day", cell.day)
         put("weekday", AiAssistantPrompt.weekdayCn(cell.day))
         put("combineSection", cell.sectionIndex)
         val slot = CombineSlots.getOrNull(cell.sectionIndex - 1)
         put("time", cell.customTimeText.ifBlank { slot?.let { slotRangeText(it) }.orEmpty() })
+        TimetableOverrides.effectiveTimeRangeOf(cell)?.let { (start, end) ->
+            put("startTime", start.format(DateTimeFormatter.ofPattern("HH:mm")))
+            put("endTime", end.format(DateTimeFormatter.ofPattern("HH:mm")))
+        }
         put("courseName", cell.courseName)
         put("location", cell.location)
         put("teacher", cell.teacher)
@@ -1633,18 +1725,27 @@ object AiAssistantToolset {
 
     private fun examToJson(e: ExamItem, now: LocalDateTime): JsonObject = buildJsonObject {
         put("courseName", e.courseName)
-        put("time", e.time)
         put("location", e.location)
         put("property", e.property)
         val parsed = AcademicParsers.parseExamDateTime(e.time)
+        val range = confirmedExamRange(parsed)
         val status = examStatus(e, now)
         put("status", status.wire)
         put("isUpcoming", status.isUnfinished)
+        put("timeConfirmed", range != null)
         if (parsed != null) {
             put("date", parsed.date.toString())
             put("daysFromToday", ChronoUnit.DAYS.between(now.toLocalDate(), parsed.date).toInt())
-            parsed.start?.let { put("startTime", it.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))) }
-            parsed.end?.let { put("endTime", it.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))) }
+        }
+        if (range != null) {
+            val start = range.first.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+            val end = range.second.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+            put("startTime", start)
+            put("endTime", end)
+            put("time", range.first.toLocalDate().toString() + " " + start + "–" + end)
+        } else {
+            // Do not put misleading invalid source time into the model's prompt.
+            put("time", parsed?.date?.toString()?.plus(" 时间待定") ?: "日期待定")
         }
     }
 
