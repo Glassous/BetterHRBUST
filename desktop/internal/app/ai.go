@@ -626,10 +626,10 @@ func (s *State) SendAIMessage(prompt string) {
 
 // SolveLoginCaptcha 使用 core/llm.SolveCaptcha 异步识别当前验证码图片并自动填充。
 func (s *State) SolveLoginCaptcha() {
-	if s.Login.SolvingCaptcha {
+	if s.Login.SolvingCaptcha || s.ConnectionChangeLocked() {
 		return
 	}
-	if len(s.Login.CaptchaBytes) == 0 {
+	if !s.LoginCaptchaReady() {
 		s.Login.Error = "请先加载验证码图片"
 		return
 	}
@@ -643,6 +643,9 @@ func (s *State) SolveLoginCaptcha() {
 	}
 
 	imgCopy := append([]byte(nil), s.Login.CaptchaBytes...)
+	seq, typed := s.Login.captchaSeq, s.Login.Captcha
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	s.Login.solveCancel = cancel
 	s.Login.SolvingCaptcha = true
 	s.Login.Error = ""
 	s.Login.StatusText = "AI 正在识别验证码…"
@@ -655,21 +658,26 @@ func (s *State) SolveLoginCaptcha() {
 		25*time.Second,
 	)
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	s.runAsync(func() {
 		defer cancel()
 		code, err := llm.SolveCaptcha(ctx, client, imgCopy)
 		s.Dispatch(func() {
+			if seq != s.Login.captchaSeq {
+				return
+			}
+			s.Login.solveCancel = nil
 			s.Login.SolvingCaptcha = false
 			s.Login.StatusText = ""
 			if err != nil {
 				s.Login.Error = "AI 识别验证码失败：" + err.Error()
 				return
 			}
-			s.Login.Captcha = code
-			s.Toast("AI 已自动识别验证码：" + code)
+			if s.Login.Captcha == typed {
+				s.Login.Captcha = code
+				s.Toast("验证码已识别，请核对后登录")
+			}
 		})
-	}()
+	})
 }
 
 // silentLoginReady 判断静默登录所需的最小配置。
@@ -690,7 +698,7 @@ func (s *State) silentLoginReady() bool {
 // 仅当开启静默登录、AI 视觉配置可用、存在已保存账号密码且当前会话不可用时触发。
 // 最多尝试 5 次，失败不弹窗打扰用户；成功后自动全量同步并刷新界面。
 func (s *State) TrySilentLogin() {
-	if s.DisableIO || !s.Config.LLM.SilentLogin {
+	if s.DisableIO || !s.Config.LLM.SilentLogin || s.ConnectionChangeLocked() || s.NavID == "login" || s.QuickLoginOpen || !s.LoginTransportReady() {
 		return
 	}
 	username, password, ok := s.Campus.SavedCredential(s.Snapshot)

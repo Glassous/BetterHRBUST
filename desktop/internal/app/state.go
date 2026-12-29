@@ -96,22 +96,36 @@ type Options struct {
 
 // LoginFormState 持有登录页的表单与异步状态。
 type LoginFormState struct {
-	Username       string
-	Password       string
-	ShowPassword   bool
-	Captcha        string
-	Remember       bool
-	CustomBaseURL  string
-	ShowAdvanced   bool
-	CaptchaBytes   []byte
-	CaptchaBitmap  *ui.Bitmap
-	CaptchaLoading bool
-	CaptchaError   string
-	SolvingCaptcha bool
-	Submitting     bool
-	SyncingAfter   bool
-	Error          string
-	StatusText     string
+	Username              string
+	Password              string
+	ShowPassword          bool
+	Captcha               string
+	Remember              bool
+	CustomBaseURL         string
+	ShowAdvanced          bool
+	ShowConnectionDetails bool
+	PendingCustomBase     bool
+	CaptchaBase           string
+	CaptchaAttempted      bool
+	captchaSeq            uint64
+	captchaCancel         context.CancelFunc
+	solveCancel           context.CancelFunc
+	loginCancel           context.CancelFunc
+	LoggingOut            bool
+	SyncRetry             bool
+	SyncIssue             string
+	SyncProgressDone      int
+	SyncProgressTotal     int
+	AuthenticatedAccount  string
+	CaptchaBytes          []byte
+	CaptchaBitmap         *ui.Bitmap
+	CaptchaLoading        bool
+	CaptchaError          string
+	SolvingCaptcha        bool
+	Submitting            bool
+	SyncingAfter          bool
+	Error                 string
+	StatusText            string
 }
 
 // TimetableUIState 持有课程表页面的筛选与视图状态。
@@ -983,8 +997,8 @@ func (s *State) Navigate(navID string) {
 		s.EnsureNekoHubWebView()
 		s.injectNekoHubBridge()
 	}
-	if navID == "login" && len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading && !s.DisableIO {
-		s.RefreshCaptcha()
+	if navID == "login" {
+		s.EnsureLoginCaptcha()
 	}
 }
 
@@ -1169,6 +1183,9 @@ func (s *State) ApplyAcademicBase(raw string, persist bool) error {
 		return err
 	}
 	changed := s.Campus.BaseURL() != base
+	if changed && s.ConnectionChangeLocked() {
+		return errors.New("当前正在认证或同步，请等待结束再切换接入方式")
+	}
 
 	if persist && !s.DisableIO && changed {
 		// WriteDesktopAcademicBase 内部对官方/空地址自动删键重置。
@@ -1193,7 +1210,12 @@ func (s *State) ApplyAcademicBase(raw string, persist bool) error {
 		return err
 	}
 	s.Login.CustomBaseURL = base
+	s.Login.PendingCustomBase = false
 	if changed {
+		s.Login.ShowPassword = false
+		s.Login.SyncRetry = false
+		s.Login.SyncIssue = ""
+		s.Login.AuthenticatedAccount = ""
 		s.resetCampusPages()
 		s.deleteDesktopCaches()
 		s.Portal.LoadedKey = ""
@@ -1204,151 +1226,16 @@ func (s *State) ApplyAcademicBase(raw string, persist bool) error {
 		resetLoad(&s.Portal.Search)
 		s.Portal.ActiveArticle = nil
 		s.Portal.DetailOpen = false
-		s.Login.CaptchaBytes, s.Login.CaptchaBitmap = nil, nil
-		s.Login.Captcha = ""
-		s.Login.CaptchaError = ""
+		s.invalidateLoginCaptcha()
 		s.Browser.SyncAcademicSession()
 	}
 	s.syncSettingsDraftFromConfig()
 	return nil
 }
 
-// RefreshCaptcha 异步从教务系统拉取新验证码图片并解码为位图。
-func (s *State) RefreshCaptcha() {
-	if s.Login.CaptchaLoading {
-		return
-	}
-	if err := s.ApplyAcademicBase(s.Login.CustomBaseURL, true); err != nil {
-		s.Login.CaptchaError = err.Error()
-		return
-	}
-	if s.Config.UsingATrust() && s.Campus.BaseURL() != campus.ATrustBaseURL {
-		_ = s.Campus.SetBaseURL(campus.ATrustBaseURL)
-	}
-	s.Login.CaptchaLoading = true
-	s.Login.CaptchaError = ""
-	s.Login.Captcha = ""
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		raw, err := s.Campus.Captcha(ctx)
-		var bmp *ui.Bitmap
-		var decodeErr error
-		if err == nil {
-			bmp, decodeErr = ui.DecodeBitmap(raw)
-		}
-		s.Dispatch(func() {
-			s.Login.CaptchaLoading = false
-			if err != nil {
-				if errors.Is(err, campus.ErrVPNExpired) {
-					s.ATrust.Connected = false
-					s.Login.CaptchaError = "校园 VPN（aTrust）未连接或已过期，请先在上方完成 aTrust 认证"
-				} else {
-					s.Login.CaptchaError = err.Error()
-				}
-				return
-			}
-			if decodeErr != nil {
-				s.Login.CaptchaError = "验证码图片解码失败：" + decodeErr.Error()
-				return
-			}
-			s.Login.CaptchaBytes = raw
-			s.Login.CaptchaBitmap = bmp
-			s.Login.CaptchaError = ""
-			if s.Config.LLM.AutoFillCaptcha && s.CanUseAI() {
-				s.SolveLoginCaptcha()
-			}
-		})
-	}()
-}
-
-// SubmitLogin 异步执行教务登录，成功后自动触发全量数据同步。
-func (s *State) SubmitLogin() {
-	if s.Login.Submitting {
-		return
-	}
-	if err := s.ApplyAcademicBase(s.Login.CustomBaseURL, true); err != nil {
-		s.Login.Error = "教务地址无效：" + err.Error()
-		return
-	}
-	req := campus.LoginRequest{
-		Username: strings.TrimSpace(s.Login.Username),
-		Password: strings.TrimSpace(s.Login.Password),
-		Captcha:  strings.TrimSpace(s.Login.Captcha),
-		Remember: s.Login.Remember,
-	}
-	if req.Username == "" || req.Password == "" || req.Captcha == "" {
-		s.Login.Error = "请完整填写学号、密码和验证码"
-		return
-	}
-
-	s.resetCampusPages()
-	s.Login.Submitting = true
-	s.Login.SyncingAfter = false
-	s.Login.Error = ""
-	s.Login.StatusText = "正在验证教务登录…"
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		res, err := s.Campus.Login(ctx, req)
-		if err != nil {
-			s.Dispatch(func() {
-				s.Login.Submitting = false
-				s.Login.StatusText = ""
-				if errors.Is(err, campus.ErrVPNExpired) {
-					s.ATrust.Connected = false
-					s.Login.Error = "校园 VPN（aTrust）未连接或已过期，请先重新连接 aTrust"
-					return
-				}
-				s.Login.Error = err.Error()
-				s.RefreshCaptcha()
-			})
-			return
-		}
-		s.Dispatch(func() {
-			s.Login.SyncingAfter = true
-			s.Login.StatusText = "登录成功，正在全量同步课表与成绩…"
-			s.ReloadSnapshot()
-			s.Browser.SyncAcademicSession()
-		})
-		syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer syncCancel()
-		syncRes, syncErr := s.Campus.Sync(syncCtx, campus.SyncOptions{Account: res.StudentNumber})
-		s.Dispatch(func() {
-			s.Login.Submitting = false
-			s.Login.SyncingAfter = false
-			s.Login.StatusText = ""
-			s.Login.Captcha = ""
-			s.ReloadSnapshot()
-			if syncErr != nil {
-				s.Toast("登录成功，但部分同步失败：" + syncErr.Error())
-			} else if len(syncRes.Failures) > 0 {
-				s.Toast("同步完成（部分项告警）：" + strings.Join(syncRes.Failures, "；"))
-			} else {
-				s.Toast("登录并同步完成")
-			}
-			s.QuickLoginOpen = false
-			s.QuickLoginPrompted = false
-			s.Classroom.QuickLoginOpen = false
-			s.Classroom.QuickLoginPrompted = false
-			if s.NavID == "login" {
-				s.Navigate("dashboard")
-				if syncErr == nil && s.Snapshot.Account() == res.StudentNumber && (len(syncRes.Failures) == 0 || s.Snapshot.HasData()) {
-					s.RestoreGuide(true)
-				}
-			} else {
-				s.refreshCurrentPageAfterLogin()
-			}
-			s.ResumePendingOAuth()
-		})
-	}()
-}
-
 // TriggerSync 异步执行一次全量同步。
 func (s *State) TriggerSync() {
-	if s.Syncing {
+	if s.ConnectionChangeLocked() {
 		return
 	}
 	s.Syncing = true
@@ -1401,12 +1288,20 @@ func (s *State) TriggerSync() {
 
 // Logout 结束教务会话（保留本地缓存可供离线浏览）。
 func (s *State) Logout() {
+	if s.ConnectionChangeLocked() {
+		return
+	}
+	s.Login.LoggingOut = true
+	s.Login.SyncRetry = false
+	s.Login.AuthenticatedAccount = ""
+	s.invalidateLoginCaptcha()
 	s.resetCampusPages()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		err := s.Campus.Logout(ctx)
 		s.Dispatch(func() {
+			s.Login.LoggingOut = false
 			s.ReloadSnapshot()
 			s.Browser.ClearAcademicSession()
 			if err != nil {

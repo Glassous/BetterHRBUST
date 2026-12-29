@@ -2,292 +2,266 @@ package ui
 
 import (
 	"github.com/Glassous/BetterHRBUST/core/campus"
-	"github.com/egoist/mygo/ui"
-	md3e "github.com/imicola/mygo-md3e"
-	"github.com/imicola/mygo-md3e/shape"
-	"github.com/imicola/mygo-md3e/symbols"
-	"github.com/imicola/mygo-md3e/tokens"
-
+	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/app"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
+	"github.com/egoist/mygo/ui"
+	md3e "github.com/imicola/mygo-md3e"
+	"github.com/imicola/mygo-md3e/symbols"
+	"github.com/imicola/mygo-md3e/tokens"
 )
 
 func buildLoginView(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
-
+	s.EnsureLoginCaptcha()
 	pageContainer(c, &s.LoginScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-			ui.Column(c).MaxWidth(580).FillWidth().Gap(16).Children(func() {
-				// 品牌 Hero 卡片
-				theme.BentoAccentCard(c.Key("login-brand-hero"), func() {
-					ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
-						if bmp := assets.AppLogoBitmap(); bmp != nil {
-							md3e.Image(c.Key("login-brand-logo"), bmp, md3e.ImageOptions{
-								Width:  54,
-								Height: 54,
-								Fit:    ui.Contain,
-								Radius: theme.RadiusLarge,
-								Label:  "BetterHRBUST 图标",
-							})
-						} else {
-							theme.OrganicIconBadge(c, symbols.WorkspacePremium.Draw, theme.OrganicIconBadgeOptions{
-								Shape:          theme.OrganicSoftBurst,
-								Size:           54,
-								ContainerColor: cs.Primary,
-								IconColor:      cs.OnPrimary,
-							})
-						}
-						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-							md3e.TextWith(c, "BetterHRBUST 原生桌面端", md3e.TextOptions{
-								Role:       tokens.HeadlineSmall,
-								Emphasized: true,
-								Color:      cs.OnPrimaryContainer,
-							})
-							md3e.TextWith(c, "登录哈尔滨理工大学教务在线，离线加密存储并自动全量同步课表、成绩与考试。", md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.OnPrimaryContainer.Alpha(0.84),
-							})
-						})
+			ui.Column(c).MaxWidth(560).FillWidth().MinWidth(0).Gap(14).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+					if bmp := assets.AppLogoBitmap(); bmp != nil {
+						md3e.Image(c.Key("login-brand-logo"), bmp, md3e.ImageOptions{Width: 48, Height: 48, Fit: ui.Contain, Label: "BetterHRBUST"})
+					}
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						md3e.HeadlineText(c, "登录教务在线", md3e.TextOptions{Role: tokens.HeadlineSmall, Emphasized: true, Color: cs.OnSurface})
+						md3e.BodyText(c, "BetterHRBUST", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 					})
-				}, theme.BentoAccentCardOptions{
-					ContainerColor: cs.PrimaryContainer,
-					ContentColor:   cs.OnPrimaryContainer,
-					Shape:          theme.OrganicSoftBurst,
-					Corner:         shape.CornerTopRight,
-					Padding:        20,
-					Radius:         theme.RadiusCard,
 				})
 
-				// 登录表单卡片
-				theme.TonalSurfaceCard(c.Key("login-form-card"), func() {
-					ui.Column(c).FillWidth().Gap(14).Children(func() {
-						theme.TextInput(c, "login-username", &s.Login.Username, theme.TextInputOptions{
-							Label:       "学号",
-							Placeholder: "请输入 10 位学号",
-							LeadingIcon: symbols.Person.Draw,
-							Disabled:    s.Login.Submitting,
-						})
+				buildLoginConnection(c, s)
 
-						eyeIcon := symbols.Visibility.Draw
-						eyeLabel := "显示密码"
-						if s.Login.ShowPassword {
-							eyeIcon = symbols.VisibilityOff.Draw
-							eyeLabel = "隐藏密码"
-						}
-						theme.TextInput(c, "login-password", &s.Login.Password, theme.TextInputOptions{
-							Label:         "教务密码",
-							Placeholder:   "请输入教务系统密码",
-							LeadingIcon:   symbols.Lock.Draw,
-							TrailingIcon:  eyeIcon,
-							TrailingLabel: eyeLabel,
-							Password:      !s.Login.ShowPassword,
-							Disabled:      s.Login.Submitting,
-							OnTrailing: func() {
-								s.Login.ShowPassword = !s.Login.ShowPassword
-							},
-						})
-
-						// 验证码输入 + 图片预览 + AI 自动识码
-						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-							tf := theme.TextInput(c, "login-captcha", &s.Login.Captcha, theme.TextInputOptions{
-								Label:       "验证码",
-								Placeholder: "4 位数字",
-								Disabled:    s.Login.Submitting,
-								OnSubmitted: func(_ string) {
-									s.SubmitLogin()
-								},
-							})
-							tf.Grow(1)
-
-							// 验证码图片点击刷新
-							md3e.Card(c.Key("login-captcha-box"), func() {
-								ui.Box(c).Size(108, 44).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-									switch {
-									case s.Login.CaptchaLoading:
-										md3e.TextWith(c, "加载中…", md3e.TextOptions{
-											Role:  tokens.LabelSmall,
-											Color: cs.OnSurfaceVariant,
-										})
-									case s.Login.CaptchaBitmap != nil:
-										md3e.Image(c.Key("login-captcha-img"), s.Login.CaptchaBitmap, md3e.ImageOptions{
-											Width:  104,
-											Height: 40,
-											Fit:    ui.Contain,
-											NoFade: true,
-											Label:  "验证码图片，点击刷新",
-										})
-									default:
-										md3e.TextWith(c, "点击获取", md3e.TextOptions{
-											Role:  tokens.LabelSmall,
-											Color: cs.Primary,
-										})
-									}
-								})
-							}, md3e.CardOptions{
-								Variant:        md3e.CardOutlined,
-								ContainerColor: cs.SurfaceContainerLow,
-								Padding:        2,
-								Radius:         theme.RadiusMedium,
-								Label:          "刷新验证码图片",
-								OnClick: func() {
-									s.RefreshCaptcha()
-								},
-							})
-						})
-
-						if s.Login.CaptchaError != "" {
-							md3e.TextWith(c, s.Login.CaptchaError, md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.Error,
-							})
-						}
-
-						// 记住密码 + AI 识码 + 高级地址开关
-						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							md3e.Checkbox(c.Key("login-remember"), &s.Login.Remember, md3e.CheckboxOptions{
-								Label:    "记住账号与密码（共享本地缓存）",
-								Disabled: s.Login.Submitting,
-							})
-							ui.Box(c).Grow(1)
-							aiSolveLabel := "AI 自动识码"
-							if s.Login.SolvingCaptcha {
-								aiSolveLabel = "识码中…"
-							}
-							if md3e.Button(c.Key("login-ai-captcha"), aiSolveLabel, md3e.ButtonOptions{
-								Variant:     md3e.ButtonTonal,
-								Size:        tokens.SizeXS,
-								LeadingIcon: symbols.AutoAwesome.Draw,
-								Disabled:    s.Login.Submitting || s.Login.SolvingCaptcha || len(s.Login.CaptchaBytes) == 0,
-							}).Clicked() {
-								s.SolveLoginCaptcha()
-							}
-						})
-
-						// 接入方式（校园网直连 / 校外 aTrust / 自定义地址）+ 高级教务地址折叠开关
-						ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-							renderConnectionModeButtons(c, s, "login")
-							ui.Box(c).Grow(1)
-							advIcon := symbols.ExpandMore.Draw
-							if s.Login.ShowAdvanced {
-								advIcon = symbols.ExpandLess.Draw
-							}
-							if md3e.Button(c.Key("login-advanced-toggle"), "教务地址与备用入口", md3e.ButtonOptions{
-								Variant:      md3e.ButtonText,
-								Size:         tokens.SizeXS,
-								TrailingIcon: advIcon,
-							}).Clicked() {
-								s.Login.ShowAdvanced = !s.Login.ShowAdvanced
-							}
-						})
-
-						if s.Config.UsingATrust() {
-							buildATrustPanel(c, s, "login")
-						}
-
-						if s.Login.ShowAdvanced {
-							ui.Column(c).FillWidth().Gap(8).Background(cs.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(12).Children(func() {
-								theme.TextInput(c, "login-base-url", &s.Login.CustomBaseURL, theme.TextInputOptions{
-									Label:          "教务在线地址（支持内网 / 反向代理）",
-									Placeholder:    campus.OfficialBaseURL,
-									SupportingText: "示例：http://jwzx.hrbust.edu.cn/academic/ 或自建代理地址",
-								})
-								ui.Row(c).Gap(8).Children(func() {
-									if md3e.Button(c.Key("login-preset-official"), "恢复官方默认", md3e.ButtonOptions{
-										Variant: md3e.ButtonOutlined,
-										Size:    tokens.SizeXS,
-									}).Clicked() {
-										s.Login.CustomBaseURL = campus.OfficialBaseURL
-										if err := s.ApplyAcademicBase(campus.OfficialBaseURL, true); err != nil {
-											s.Login.CaptchaError = err.Error()
-										} else {
-											s.RefreshCaptcha()
-										}
-									}
-									if md3e.Button(c.Key("login-apply-base"), "应用并刷新验证码", md3e.ButtonOptions{
-										Variant: md3e.ButtonTonal,
-										Size:    tokens.SizeXS,
-									}).Clicked() {
-										s.RefreshCaptcha()
-									}
-								})
-							})
-						}
-
-						if s.Login.Error != "" {
-							ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Padding(10, 12, 10, 12).Children(func() {
-								md3e.TextWith(c, s.Login.Error, md3e.TextOptions{
-									Role:  tokens.BodySmall,
-									Color: cs.OnErrorContainer,
-								})
-							})
-						}
-
-						if s.Login.Submitting {
-							ui.Column(c).FillWidth().Gap(6).Children(func() {
-								md3e.LinearWavyProgress(c.Key("login-progress"), -1, md3e.ProgressOptions{
-									Label: "登录同步进度",
-								})
-								if s.Login.StatusText != "" {
-									md3e.TextWith(c, s.Login.StatusText, md3e.TextOptions{
-										Role:  tokens.LabelMedium,
-										Color: cs.Primary,
-									})
-								}
-							})
-						}
-
-						// 主操作按钮
-						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-							submitText := "登录并同步教务数据"
-							if s.Login.SyncingAfter {
-								submitText = "正在全量同步…"
+				if s.LoginTransportReady() {
+					theme.TonalSurfaceCard(c.Key("login-academic-step"), func() {
+						ui.Column(c).FillWidth().Gap(12).Children(func() {
+							if s.Login.SyncingAfter || s.Login.SyncRetry {
+								md3e.TitleText(c, "同步教务数据", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								buildLoginSyncStatus(c, s, "login")
 							} else if s.Login.Submitting {
-								submitText = "登录验证中…"
-							}
-							submitBtn := md3e.Button(c.Key("login-submit-btn"), submitText, md3e.ButtonOptions{
-								Variant:     md3e.ButtonFilled,
-								Size:        tokens.SizeM,
-								LeadingIcon: symbols.VpnKey.Draw,
-								Disabled:    s.Login.Submitting,
-							})
-							submitBtn.Grow(1)
-							if submitBtn.Clicked() {
-								s.SubmitLogin()
-							}
-
-							if s.Snapshot.HasData() {
-								if md3e.Button(c.Key("login-offline-btn"), "离线浏览缓存", md3e.ButtonOptions{
-									Variant: md3e.ButtonOutlined,
-									Size:    tokens.SizeM,
-								}).Clicked() {
-									s.Navigate("dashboard")
-								}
+								md3e.TitleText(c, "验证教务账号", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								buildLoginSyncStatus(c, s, "login")
+							} else {
+								md3e.TitleText(c, "教务账号", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								buildLoginAcademicFields(c, s, "login")
+								buildLoginPrimaryAction(c, s, "login")
 							}
 						})
+					}, theme.TonalSurfaceCardOptions{Padding: 16, Radius: theme.RadiusCard})
+				}
 
-						ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-							md3e.TextWith(c, "共享数据目录："+s.DataDir, md3e.TextOptions{
-								Role:     tokens.LabelSmall,
-								Color:    cs.OnSurfaceVariant,
-								MaxLines: 1,
-								Truncate: md3e.TruncateMiddle,
-							})
-							if md3e.Button(c.Key("login-open-official"), "浏览器访问教务网", md3e.ButtonOptions{
-								Variant:      md3e.ButtonText,
-								Size:         tokens.SizeXS,
-								TrailingIcon: symbols.OpenInNew.Draw,
-							}).Clicked() {
-								s.OpenExternal(s.Config.EffectiveAcademicBase())
+				if !s.Login.Submitting && !s.Login.SyncRetry {
+					ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+						if s.Snapshot.HasData() {
+							if md3e.Button(c.Key("login-offline-btn"), "离线浏览缓存", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeS}).Clicked() {
+								s.Navigate("dashboard")
 							}
-						})
+						}
+						if md3e.Button(c.Key("login-open-official"), "浏览器访问教务网", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
+							s.OpenExternal(s.Config.EffectiveAcademicBase())
+						}
 					})
-				}, theme.TonalSurfaceCardOptions{
-					Padding: 22,
-					Radius:  theme.RadiusCard,
-				})
+				}
 			})
 		})
 	})
+}
+
+// A connection is a means of reaching the academic site, not a second login
+// form or a question about the user's physical location. Show the actual
+// selected transport in a compact strip and expose choices on request.
+func buildLoginConnection(c *ui.Context, s *app.State) {
+	cs := md3e.CurrentTheme(c).Colors
+	mode := s.ConnectionMode()
+	label := "校园网直连"
+	icon := symbols.Lan.Draw
+	if s.Config.UsingATrust() {
+		label, icon = "aTrust", symbols.VpnKey.Draw
+	} else if mode == config.ConnectionModeCustom || s.Login.PendingCustomBase {
+		label, icon = "自定义教务地址", symbols.Tune.Draw
+	}
+	activeATrust := s.Config.UsingATrust() && !s.Login.PendingCustomBase
+	needsGateway := activeATrust && !s.LoginTransportReady()
+	theme.TonalSurfaceCard(c.Key("login-connection-step"), func() {
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Box(c).Size(22, 22).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { icon(p, r, cs.Primary) })
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					md3e.TitleText(c, label, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+					if activeATrust && s.ATrust.Checking {
+						md3e.LabelText(c, "正在检查连接…", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+					} else if activeATrust && s.LoginTransportReady() {
+						md3e.LabelText(c, "已连接", md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
+					} else if activeATrust && s.ATrust.HasPortal {
+						md3e.LabelText(c, "等待完成连接", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+					} else if !activeATrust && s.Login.CaptchaLoading {
+						md3e.LabelText(c, "正在访问教务…", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+					} else if !activeATrust && s.LoginCaptchaReady() {
+						md3e.LabelText(c, "教务可访问", md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
+					}
+				})
+				action := "连接选项"
+				if s.Login.ShowConnectionDetails {
+					action = "收起选项"
+				}
+				if md3e.Button(c.Key("login-connection-details"), action, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+					s.Login.ShowConnectionDetails = !s.Login.ShowConnectionDetails
+				}
+			})
+			if s.Login.ShowConnectionDetails {
+				buildConnectionModeRow(c, s, "login")
+				if activeATrust && s.LoginTransportReady() {
+					buildLoginConnectedActions(c, s)
+				}
+			}
+			if s.Login.PendingCustomBase || (s.Login.ShowAdvanced && mode == config.ConnectionModeCustom) {
+				buildLoginAddress(c, s)
+			} else if needsGateway {
+				buildATrustPanel(c, s, "login")
+			} else if !activeATrust && s.Login.CaptchaError != "" && !s.Login.Submitting {
+				ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+					md3e.BodyText(c, "教务暂不可访问？", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+					if md3e.Button(c.Key("login-use-atrust"), "使用 aTrust 连接", md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS}).Clicked() {
+						s.SetConnectionMode(config.ConnectionModeATrust)
+					}
+				})
+			}
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 12, Radius: theme.RadiusCard})
+}
+
+func buildLoginConnectedActions(c *ui.Context, s *app.State) {
+	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+		if md3e.Button(c.Key("login-atrust-check"), "检查连接", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeXS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+			s.CheckATrustOnline()
+		}
+		if md3e.Button(c.Key("login-atrust-disconnect"), "断开 aTrust", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeXS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+			s.DisconnectATrust()
+		}
+	})
+	if s.ATrust.Error != "" {
+		md3e.BodyText(c, s.ATrust.Error, md3e.TextOptions{Role: tokens.BodySmall, Color: md3e.CurrentTheme(c).Colors.Error})
+	}
+}
+
+func buildLoginAddress(c *ui.Context, s *app.State) {
+	theme.TextInput(c, "login-base-url", &s.Login.CustomBaseURL, theme.TextInputOptions{Label: "自定义教务地址", Placeholder: campus.OfficialBaseURL, Disabled: s.ConnectionChangeLocked()})
+	if s.Login.CaptchaError != "" {
+		md3e.BodyText(c, s.Login.CaptchaError, md3e.TextOptions{Role: tokens.BodySmall, Color: md3e.CurrentTheme(c).Colors.Error})
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+		if md3e.Button(c.Key("login-apply-base"), "应用地址", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+			s.ApplyLoginCustomAddress()
+		}
+		if md3e.Button(c.Key("login-preset-official"), "恢复官方地址", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+			s.SetConnectionMode(config.ConnectionModeDirect)
+		}
+	})
+}
+
+func buildLoginAcademicFields(c *ui.Context, s *app.State, prefix string) {
+	th := md3e.CurrentTheme(c)
+	cs := th.Colors
+	theme.TextInput(c, prefix+"-username", &s.Login.Username, theme.TextInputOptions{Label: "学号", Placeholder: "教务学号", LeadingIcon: symbols.Person.Draw, Disabled: s.Login.Submitting})
+	eyeIcon, eyeLabel := symbols.Visibility.Draw, "显示密码"
+	if s.Login.ShowPassword {
+		eyeIcon, eyeLabel = symbols.VisibilityOff.Draw, "隐藏密码"
+	}
+	theme.TextInput(c, prefix+"-password", &s.Login.Password, theme.TextInputOptions{
+		Label: "教务密码", LeadingIcon: symbols.Lock.Draw, TrailingIcon: eyeIcon, TrailingLabel: eyeLabel,
+		Password: !s.Login.ShowPassword, Disabled: s.Login.Submitting,
+		OnTrailing: func() {
+			if !s.Login.Submitting {
+				s.Login.ShowPassword = !s.Login.ShowPassword
+			}
+		},
+	})
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
+		theme.TextInput(c, prefix+"-captcha", &s.Login.Captcha, theme.TextInputOptions{Label: "教务验证码", Placeholder: "右侧图片字符", Disabled: !s.LoginCaptchaReady() || s.Login.Submitting, OnSubmitted: func(string) { s.SubmitLogin() }}).Grow(1).MinWidth(0)
+		md3e.Card(c.Key(prefix+"-captcha-box"), func() {
+			ui.Box(c).Size(104, 44).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				if s.Login.CaptchaLoading {
+					md3e.LabelText(c, "获取中…", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+				} else if s.Login.CaptchaBitmap != nil {
+					md3e.Image(c.Key(prefix+"-captcha-img"), s.Login.CaptchaBitmap, md3e.ImageOptions{Width: 100, Height: 40, Fit: ui.Contain, NoFade: true, Label: "教务验证码图片"})
+				} else {
+					md3e.LabelText(c, "获取验证码", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.Primary})
+				}
+			})
+		}, md3e.CardOptions{Variant: md3e.CardOutlined, ContainerColor: cs.SurfaceContainerLow, Padding: 2, Radius: theme.RadiusMedium, Label: "刷新验证码图片",
+			OnClick: func() {
+				if !s.Login.Submitting && !s.Login.CaptchaLoading {
+					s.RefreshCaptcha()
+				}
+			}})
+	})
+	if s.Login.CaptchaLoading {
+		if md3e.Button(c.Key(prefix+"-captcha-cancel"), "取消获取", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS}).Clicked() {
+			s.CancelLoginCaptcha()
+		}
+	}
+	if s.Login.CaptchaError != "" {
+		md3e.BodyText(c, s.Login.CaptchaError, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.Error})
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+		md3e.Checkbox(c.Key(prefix+"-remember"), &s.Login.Remember, md3e.CheckboxOptions{Label: "记住密码（本机）", Disabled: s.Login.Submitting})
+		if s.CanUseAI() {
+			label := "AI 识码"
+			if s.Login.SolvingCaptcha {
+				label = "识码中…"
+			}
+			if md3e.Button(c.Key(prefix+"-ai-captcha"), label, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, LeadingIcon: symbols.AutoAwesome.Draw, Disabled: !s.LoginCaptchaReady() || s.Login.SolvingCaptcha || s.Login.Submitting}).Clicked() {
+				s.SolveLoginCaptcha()
+			}
+		}
+	})
+	if s.Login.Error != "" {
+		md3e.BodyText(c, s.Login.Error, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.Error})
+	}
+}
+
+func buildLoginPrimaryAction(c *ui.Context, s *app.State, prefix string) {
+	if s.Login.Submitting {
+		buildLoginSyncStatus(c, s, prefix)
+		return
+	}
+	btn := md3e.Button(c.Key(prefix+"-submit-btn"), "登录并同步", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeM, Disabled: !s.LoginCanSubmit()})
+	btn.FillWidth()
+	if btn.Clicked() {
+		s.SubmitLogin()
+	}
+}
+
+func buildLoginSyncStatus(c *ui.Context, s *app.State, prefix string) {
+	cs := md3e.CurrentTheme(c).Colors
+	if s.Login.Submitting {
+		progress := float64(-1)
+		if s.Login.SyncingAfter && s.Login.SyncProgressTotal > 0 && s.Login.SyncProgressDone < s.Login.SyncProgressTotal {
+			progress = float64(s.Login.SyncProgressDone) / float64(s.Login.SyncProgressTotal)
+		}
+		md3e.LinearWavyProgress(c.Key(prefix+"-progress"), progress, md3e.ProgressOptions{Label: "当前登录或同步进度"})
+		md3e.BodyText(c, s.Login.StatusText, md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurface})
+		if md3e.Button(c.Key(prefix+"-cancel-operation"), "取消", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS}).Clicked() {
+			s.CancelLoginOperation()
+		}
+		return
+	}
+	if s.Login.SyncRetry {
+		md3e.BodyText(c, "教务已登录，同步未完成。", md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurface})
+		if s.Login.SyncIssue != "" {
+			md3e.BodyText(c, s.Login.SyncIssue, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.Error})
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+			if md3e.Button(c.Key(prefix+"-retry-sync"), "重试同步", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked() || !s.LoginTransportReady()}).Clicked() {
+				s.RetryLoginSync()
+			}
+			if s.Snapshot.HasData() && s.Snapshot.Account() == s.Login.AuthenticatedAccount {
+				if md3e.Button(c.Key(prefix+"-continue-cache"), "使用已同步数据", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeS}).Clicked() {
+					s.ContinueLoginWithCache()
+				}
+			}
+			if md3e.Button(c.Key(prefix+"-restart-login"), "重新登录", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS}).Clicked() {
+				s.RestartLoginAfterSync()
+			}
+		})
+	}
 }

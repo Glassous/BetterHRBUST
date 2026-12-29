@@ -623,102 +623,35 @@ func buildQuickLoginDialog(c *ui.Context, s *app.State) {
 	if !s.QuickLoginOpen {
 		return
 	}
-	th := md3e.CurrentTheme(c)
-	colors := th.Colors
-
+	s.EnsureLoginCaptcha()
 	theme.AlertDialog(c.Key("classroom-quick-login-dialog"), &s.QuickLoginOpen, md3e.AlertDialogOptions{
-		Headline:       "登录教务在线",
-		SupportingText: "当前未登录或会话已过期，请登录后继续查询或提交。",
-		DismissOnScrim: true,
-		Width:          440,
+		Headline: "登录教务在线", Width: 440, DismissOnScrim: !s.Login.Submitting,
 		Content: func() ui.Element {
-			return ui.Column(c).FillWidth().Gap(12).Children(func() {
-				if s.Login.Error != "" {
-					theme.FeedbackBanner(c, "classroom-login-err", theme.StatusDanger, "登录失败", s.Login.Error)
-				}
-				if s.Login.Submitting && s.Login.StatusText != "" {
-					theme.FeedbackBanner(c, "classroom-login-status", theme.StatusInfo, "正在登录", s.Login.StatusText)
-				}
-				theme.TextInput(c, "classroom-login-user", &s.Login.Username, theme.TextInputOptions{
-					Label:       "学号",
-					Placeholder: "请输入教务在线学号",
-					LeadingIcon: symbols.Person.Draw,
-					Disabled:    s.Login.Submitting,
-				})
-				theme.TextInput(c, "classroom-login-pass", &s.Login.Password, theme.TextInputOptions{
-					Label:       "密码",
-					Placeholder: "请输入教务在线密码",
-					LeadingIcon: symbols.Lock.Draw,
-					Password:    true,
-					Disabled:    s.Login.Submitting,
-				})
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.End).Children(func() {
-					theme.TextInput(c, "classroom-login-captcha", &s.Login.Captcha, theme.TextInputOptions{
-						Label:       "验证码",
-						Placeholder: "右侧图片字符",
-						LeadingIcon: symbols.VerifiedUser.Draw,
-						Disabled:    s.Login.Submitting,
-						OnSubmitted: func(string) {
-							s.SubmitLogin()
-						},
-					}).Grow(1)
-
-					capBox := ui.Box(c.Key("classroom-login-cap-box")).
-						Size(112, 44).
-						Shrink(0).
-						Radius(12).
-						Background(colors.SurfaceContainerHigh).
-						Border(1, colors.OutlineVariant).
-						Justify(ui.Center).
-						AlignItems(ui.Center).
-						Label("点击刷新验证码")
-					capBox.Children(func() {
-						if s.Login.CaptchaLoading {
-							md3e.LabelText(c, "加载中…", md3e.TextOptions{Role: tokens.LabelSmall, Color: colors.OnSurfaceVariant})
-						} else if s.Login.CaptchaBitmap != nil {
-							ui.Image(c.Key("classroom-login-cap-img"), s.Login.CaptchaBitmap).Size(104, 38)
-						} else {
-							md3e.LabelText(c, "点击获取", md3e.TextOptions{Role: tokens.LabelSmall, Color: colors.OnSurfaceVariant})
-						}
-					})
-					if capBox.Clicked() && !s.Login.Submitting {
-						s.RefreshCaptcha()
+			return ui.Column(c).FillWidth().Gap(10).Children(func() {
+				if !s.LoginTransportReady() {
+					md3e.BodyText(c, "先完成校园网接入。", md3e.TextOptions{Role: tokens.BodyMedium})
+					if md3e.Button(c.Key("quick-login-connection"), "前往登录页", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS}).Clicked() {
+						s.QuickLoginOpen = false
+						s.Classroom.QuickLoginOpen = false
+						s.Navigate("login")
 					}
-				})
-				if s.CanUseAI() {
-					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-						aiLabel := "AI 自动识码"
-						if s.Login.SolvingCaptcha {
-							aiLabel = "AI 识码中…"
-						}
-						if md3e.Button(c.Key("classroom-login-ai-cap"), aiLabel, md3e.ButtonOptions{
-							Variant:     md3e.ButtonTonal,
-							Size:        tokens.SizeXS,
-							LeadingIcon: symbols.AutoAwesome.Draw,
-							Disabled:    s.Login.SolvingCaptcha || len(s.Login.CaptchaBytes) == 0 || s.Login.Submitting,
-						}).Clicked() {
-							s.SolveLoginCaptcha()
-						}
-						if s.Config.LLM.AutoFillCaptcha {
-							md3e.LabelText(c, "已开启刷新后自动识码", md3e.TextOptions{
-								Role:  tokens.LabelSmall,
-								Color: colors.OnSurfaceVariant,
-							})
-						}
-					})
+				} else if s.Login.SyncRetry || s.Login.SyncingAfter {
+					buildLoginSyncStatus(c, s, "classroom-login")
+				} else {
+					buildLoginAcademicFields(c, s, "classroom-login")
+					buildLoginPrimaryAction(c, s, "classroom-login")
 				}
 			})
 		},
-		Dismiss: &md3e.DialogAction{
-			Label: "取消",
-		},
-		Confirm: &md3e.DialogAction{
-			Label: "登录",
-			OnClick: func() {
-				s.SubmitLogin()
-			},
-		},
+		Dismiss: &md3e.DialogAction{Label: "关闭", OnClick: func() {
+			if s.Login.Submitting {
+				s.CancelLoginOperation()
+			}
+		}},
 	})
+	if !s.QuickLoginOpen && s.Login.Submitting {
+		s.CancelLoginOperation()
+	}
 	s.Classroom.QuickLoginOpen = s.QuickLoginOpen
 }
 

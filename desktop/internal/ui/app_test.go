@@ -241,7 +241,7 @@ func TestLoginFormAndStateTransitions(t *testing.T) {
 	s.Navigate("login")
 	tt := ui.NewTester(BuildView(s), 1100, 760)
 
-	if !tt.HasText("BetterHRBUST 原生桌面端") || !tt.HasText("登录并同步教务数据") {
+	if !tt.HasText("连接选项") || !tt.HasText("登录并同步") || !tt.HasText("离线浏览缓存") {
 		t.Fatalf("login screen did not render expected elements")
 	}
 
@@ -257,21 +257,31 @@ func TestLoginFormAndStateTransitions(t *testing.T) {
 	}
 
 	// 展开备用教务地址面板
-	if err := tt.Click("教务地址与备用入口"); err != nil {
+	if err := tt.Click("连接选项"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("自定义地址"); err != nil {
 		t.Fatalf("click advanced toggle: %v", err)
 	}
-	if !s.Login.ShowAdvanced || !tt.HasText("恢复官方默认") {
+	if !s.Login.ShowAdvanced || !tt.HasText("恢复官方地址") || tt.HasText("教务账号") {
 		t.Fatalf("expected advanced academic URL panel to open")
 	}
 
 	// 表单缺验证码提交给出清晰校验提示
+	if err := tt.Click("恢复官方地址"); err != nil {
+		t.Fatal(err)
+	}
 	s.Login.Username = "2023010101"
 	s.Login.Password = "secret"
 	s.Login.Captcha = ""
 	tt.Frame()
-	if err := tt.Click("登录并同步教务数据"); err != nil {
-		t.Fatalf("click submit login: %v", err)
+	if s.LoginCanSubmit() {
+		t.Fatal("missing captcha must leave submit disabled")
 	}
+	// Guard the real action too, e.g. if Enter reaches it.
+	s.SubmitLogin()
+	tt.Frame()
 	if !strings.Contains(s.Login.Error, "验证码") {
 		t.Fatalf("expected validation error about captcha, got %q", s.Login.Error)
 	}
