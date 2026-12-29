@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 class AuthRepository(
@@ -36,6 +38,15 @@ class AuthRepository(
 
     private var preparedLoginAccount: String? = null
     private val sessionGeneration = java.util.concurrent.atomic.AtomicLong()
+    // Room and DataStore are separate stores. Older auth operations must not
+    // publish after a later login or explicit logout has committed.
+    private val identityCommit = Mutex()
+
+    private fun requireCurrentAuthAttempt(attempt: Long) {
+        if (sessionGeneration.get() != attempt) {
+            throw IOException("登录或退出操作已被更新的账号操作取代")
+        }
+    }
 
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
@@ -302,19 +313,24 @@ class AuthRepository(
         captcha: String,
         rememberPassword: Boolean = false
     ): Flow<Resource<StudentContext>> = flow {
-        sessionGeneration.incrementAndGet()
+        val attempt = synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         emit(Resource.Loading)
         try {
             val previous = prefs.preferencesFlow.firstOrNull()
+            requireCurrentAuthAttempt(attempt)
             if (needsAccountPreparation(previous?.username, preparedLoginAccount, username, client.hasActiveSession())) {
                 client.logout()
-                preparedLoginAccount = username
-                _isSessionExpired.value = true
-                prefs.setSessionState(expired = true)
+                identityCommit.withLock {
+                    requireCurrentAuthAttempt(attempt)
+                    preparedLoginAccount = username
+                    _isSessionExpired.value = true
+                    prefs.setSessionState(expired = true, expected = previous)
+                }
                 emit(Resource.Error("账号已切换，请填写新验证码后登录"))
                 return@flow
             }
             val responseHtml = client.login(username, password, captcha)
+            requireCurrentAuthAttempt(attempt)
             if (AcademicParsers.isLoginPage(responseHtml)) {
                 val errorReason = AcademicParsers.parseLoginFailureReason(responseHtml)
                 emit(Resource.Error(errorReason))
@@ -322,60 +338,79 @@ class AuthRepository(
             }
 
             val profile = fetchPersonalInfo()
+            requireCurrentAuthAttempt(attempt)
             if (profile.studentNumber.trim() != username.trim()) {
                 client.logout()
+                requireCurrentAuthAttempt(attempt)
                 emit(Resource.Error("教务返回的账号与输入学号不一致，请刷新验证码重新登录"))
                 return@flow
             }
             val studentContext = fetchStudentContext()
+            requireCurrentAuthAttempt(attempt)
 
-            val isSameStudent = !previous?.studentId.isNullOrEmpty() &&
-                previous?.studentId == studentContext.studentId
-            database.withTransaction {
-                if (!isSameStudent) {
-                    database.timetableDao().clear(studentContext.studentId)
-                    database.timetableOverrideDao().clear(studentContext.studentId)
-                    database.scoreDao().clear(studentContext.studentId)
-                    database.examDao().clear(studentContext.studentId)
-                    database.curriculumDao().clear(studentContext.studentId)
-                    database.currentCoursesDao().clear(studentContext.studentId)
-                }
-                if (studentContext.courses.isNotEmpty()) {
-                    val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(
-                        studentContext.year,
-                        studentContext.term
-                    ).orEmpty()
-                    database.currentCoursesDao().insert(
-                        CurrentCoursesEntity(
-                            studentId = studentContext.studentId,
-                            json = kotlinx.serialization.json.Json.encodeToString(studentContext.courses),
-                            semesterId = semesterId
+            identityCommit.withLock {
+                requireCurrentAuthAttempt(attempt)
+                val isSameStudent = !previous?.studentId.isNullOrEmpty() &&
+                    previous?.studentId == studentContext.studentId
+                database.withTransaction {
+                    requireCurrentAuthAttempt(attempt)
+                    if (!isSameStudent) {
+                        database.timetableDao().clear(studentContext.studentId)
+                        database.timetableOverrideDao().clear(studentContext.studentId)
+                        database.scoreDao().clear(studentContext.studentId)
+                        database.examDao().clear(studentContext.studentId)
+                        database.curriculumDao().clear(studentContext.studentId)
+                        database.currentCoursesDao().clear(studentContext.studentId)
+                    }
+                    if (studentContext.courses.isNotEmpty()) {
+                        val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(
+                            studentContext.year,
+                            studentContext.term
+                        ).orEmpty()
+                        database.currentCoursesDao().insert(
+                            CurrentCoursesEntity(
+                                studentId = studentContext.studentId,
+                                json = kotlinx.serialization.json.Json.encodeToString(studentContext.courses),
+                                semesterId = semesterId
+                            )
                         )
-                    )
+                    }
+                    database.profileDao().insert(ProfileEntity(studentNumber = username, json = kotlinx.serialization.json.Json.encodeToString(profile)))
+                    requireCurrentAuthAttempt(attempt)
                 }
-                database.profileDao().insert(ProfileEntity(studentNumber = username, json = kotlinx.serialization.json.Json.encodeToString(profile)))
+                // 发布新账号后，登录页会被卸载。将会话提交和同步派发一起完成。
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    requireCurrentAuthAttempt(attempt)
+                    val saved = prefs.saveAuthIfCurrent(
+                        username = username,
+                        studentId = studentContext.studentId,
+                        year = studentContext.year,
+                        term = studentContext.term,
+                        realName = profile.realName,
+                        isCurrent = { sessionGeneration.get() == attempt }
+                    )
+                    if (!saved) requireCurrentAuthAttempt(attempt)
+                    requireCurrentAuthAttempt(attempt)
+                    if (rememberPassword) prefs.setSavedCredential(username, password)
+                    else prefs.clearSavedCredential()
+                    synchronized(promptLock) {
+                        requireCurrentAuthAttempt(attempt)
+                        preparedLoginAccount = null
+                        _isSessionExpired.value = false
+                        _shouldPromptReLogin.value = false
+                        _sessionPromptDismissed.value = false
+                        pendingManualPrompt = false
+                        promptDecided = false
+                    }
+                    val committed = prefs.preferencesFlow.firstOrNull()
+                    synchronized(promptLock) {
+                        requireCurrentAuthAttempt(attempt)
+                        committed?.takeIf { it.studentId == studentContext.studentId && it.username == username }
+                            ?.let { onLoginCommitted?.invoke(it) }
+                    }
+                }
             }
-            // 发布新账号后，登录页会被卸载。将会话提交和同步派发一起完成。
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                prefs.saveAuth(
-                    username = username,
-                    studentId = studentContext.studentId,
-                    year = studentContext.year,
-                    term = studentContext.term,
-                    realName = profile.realName
-                )
-                if (rememberPassword) prefs.setSavedCredential(username, password)
-                else prefs.clearSavedCredential()
-                preparedLoginAccount = null
-                _isSessionExpired.value = false
-                _shouldPromptReLogin.value = false
-                _sessionPromptDismissed.value = false
-                pendingManualPrompt = false
-                promptDecided = false
-                prefs.preferencesFlow.firstOrNull()
-                    ?.takeIf { it.studentId == studentContext.studentId && it.username == username }
-                    ?.let { onLoginCommitted?.invoke(it) }
-            }
+            requireCurrentAuthAttempt(attempt)
             emit(Resource.Success(studentContext))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -385,37 +420,48 @@ class AuthRepository(
     }
 
     fun logout(): Flow<Resource<Unit>> = flow {
-        sessionGeneration.incrementAndGet()
+        val attempt = synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         preparedLoginAccount = null
         emit(Resource.Loading)
-        _isSessionExpired.value = false
-        _shouldPromptReLogin.value = false
-        _sessionPromptDismissed.value = false
-        pendingManualPrompt = false
-        promptDecided = false
-        // clearSession() 会一并清理 lastLoginAt / lastPromptAt / lastFullSyncDate
-        prefs.setSessionState(expired = false)
-        val studentId = prefs.preferencesFlow.firstOrNull()?.studentId ?: ""
         try {
             client.logout()
         } catch (_: Exception) {
             // 登出请求失败不影响本地清理
         }
-        try {
-            if (studentId.isNotEmpty()) {
-                database.timetableDao().clear(studentId)
-                database.timetableOverrideDao().clear(studentId)
-                database.scoreDao().clear(studentId)
-                database.examDao().clear(studentId)
-                database.curriculumDao().clear(studentId)
-                database.currentCoursesDao().clear(studentId)
-            }
-            database.profileDao().clearAll()
-            database.noticeDao().clearAll()
-        } catch (_: Exception) {
-            // 本地缓存清理失败不阻塞登出
+        if (sessionGeneration.get() != attempt) {
+            emit(Resource.Error("退出操作已被更新的账号操作取代"))
+            return@flow
         }
-        prefs.clearSession()
-        emit(Resource.Success(Unit))
+        val committed = identityCommit.withLock {
+            if (sessionGeneration.get() != attempt) return@withLock false
+            val studentId = prefs.preferencesFlow.firstOrNull()?.studentId.orEmpty()
+            try {
+                if (studentId.isNotEmpty()) {
+                    database.timetableDao().clear(studentId)
+                    database.timetableOverrideDao().clear(studentId)
+                    database.scoreDao().clear(studentId)
+                    database.examDao().clear(studentId)
+                    database.curriculumDao().clear(studentId)
+                    database.currentCoursesDao().clear(studentId)
+                }
+                database.profileDao().clearAll()
+                database.noticeDao().clearAll()
+            } catch (_: Exception) {
+                // 本地缓存清理失败不阻塞登出
+            }
+            if (sessionGeneration.get() != attempt) return@withLock false
+            prefs.clearSession()
+            synchronized(promptLock) {
+                if (sessionGeneration.get() != attempt) return@withLock false
+                _isSessionExpired.value = false
+                _shouldPromptReLogin.value = false
+                _sessionPromptDismissed.value = false
+                pendingManualPrompt = false
+                promptDecided = false
+            }
+            true
+        }
+        if (committed && sessionGeneration.get() == attempt) emit(Resource.Success(Unit))
+        else emit(Resource.Error("退出操作已被更新的账号操作取代"))
     }
 }
