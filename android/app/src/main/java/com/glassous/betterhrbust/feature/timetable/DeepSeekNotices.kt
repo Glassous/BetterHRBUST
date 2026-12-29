@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import com.glassous.betterhrbust.feature.ai.noticeExtractionPolicy
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
@@ -91,7 +90,7 @@ internal class NoticeKeyStore(context: Context) {
 /**
  * DeepSeek 官方多模态通知提取客户端：
  * - 端点：`https://api.deepseek.com/chat/completions`
- * - 模型：`deepseek-flash`（多模态与 JSON 输出；按通知复杂度选择思考模式）
+ * - 模型：`deepseek-flash`（官方原生支持多模态 `image_url`、`response_format: json_object`、`thinking: disabled`）
  * - 隐私约束：绝不记录密钥、通知正文、学生信息或图像到日志；仅发送用户明确提交的文本/裁剪图与发布日期。
  */
 internal class DeepSeekNotices(private val client: OkHttpClient = noticeClient) {
@@ -105,7 +104,7 @@ internal class DeepSeekNotices(private val client: OkHttpClient = noticeClient) 
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
-            .callTimeout(180, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
             .build()
 
         private val prompt = """
@@ -158,13 +157,11 @@ internal class DeepSeekNotices(private val client: OkHttpClient = noticeClient) 
                 })
             }
         }
-        val policy = noticeExtractionPolicy(!imageJpeg.isNullOrBlank(), cleanNotice.length)
         val body = buildJsonObject {
             put("model", "deepseek-flash")
-            put("max_tokens", policy.maxTokens)
-            putJsonObject("thinking") { put("type", if (policy.reasoningEffort != null) "enabled" else "disabled") }
-            if (policy.reasoningEffort != null) put("reasoning_effort", policy.reasoningEffort)
-            else put("temperature", 0)
+            put("max_tokens", 1400)
+            put("temperature", 0)
+            putJsonObject("thinking") { put("type", "disabled") }
             putJsonObject("response_format") { put("type", "json_object") }
             putJsonArray("messages") {
                 add(buildJsonObject { put("role", "system"); put("content", prompt) })
@@ -178,7 +175,6 @@ internal class DeepSeekNotices(private val client: OkHttpClient = noticeClient) 
             .build()
         return suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
-            call.timeout().timeout(policy.timeoutSeconds, TimeUnit.SECONDS)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

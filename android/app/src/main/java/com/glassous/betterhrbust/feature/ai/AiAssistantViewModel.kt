@@ -35,14 +35,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -93,7 +89,6 @@ class AiAssistantViewModel : ViewModel() {
     private val turnGate = AiHistoryRequestGate()
     private val imageGate = AiHistoryRequestGate()
     private var lastPersistTime = 0L
-    private var academicContext: AiAcademicContext? = null
 
     init {
         refreshSettingsAndWelcome()
@@ -296,9 +291,6 @@ class AiAssistantViewModel : ViewModel() {
         sendMessage()
     }
 
-    fun canAnswerLocalAcademicInput(): Boolean =
-        pendingBitmap == null && looksLikeLocalAcademicQuestion(inputText, academicContext)
-
     fun sendMessage() {
         if (isResponding || isDecodingImage) return
         val text = inputText.trim()
@@ -306,12 +298,10 @@ class AiAssistantViewModel : ViewModel() {
         val cropRange = pendingCropRange
         if (text.isBlank() && imageBmp == null) return
 
-        val mayBeLocal = imageBmp == null && looksLikeLocalAcademicQuestion(text, academicContext)
-        val previousAcademicContext = academicContext
         val latestSettings = configStore.loadSettings()
         settings = latestSettings
-        val apiKey = if (mayBeLocal) "" else runCatching { configStore.readApiKey() }.getOrDefault("")
-        if (!mayBeLocal && apiKey.isBlank()) {
+        val apiKey = runCatching { configStore.readApiKey() }.getOrDefault("")
+        if (apiKey.isBlank()) {
             messages = messages + AiChatMessage.Error(
                 message = "未读取到 API Key，请打开设置填写或重新保存。",
                 showSettingsAction = true
@@ -367,48 +357,14 @@ class AiAssistantViewModel : ViewModel() {
                     }
                 } else null
 
-                val snapshot = loadSnapshot().copy(sendMaskedProfile = latestSettings.sendMaskedProfile)
+                val snapshot = loadSnapshot()
                 if (!turnGate.accepts(turn, boundStudentId) || snapshot.studentId != turn.owner) {
                     throw CancellationException("Account or turn changed")
                 }
-                val local = if (mayBeLocal) answerAiAcademicQuestion(text, snapshot, previousAcademicContext) else null
-                if (local != null) {
-                    academicContext = local.context
-                    if (turnWire.isEmpty()) turnWire.add(WireMessage(role = "system", text = buildSystemPrompt(snapshot)))
-                    else turnWire[0] = WireMessage(role = "system", text = buildSystemPrompt(snapshot))
-                    turnWire.add(WireMessage(role = "user", text = text))
-                    turnWire.add(WireMessage(role = "assistant", text = local.text))
-                    wireHistory = turnWire
-                    updateAssistant(assistantId) {
-                        val traces = local.toolName?.let { name ->
-                            listOf(ToolCallTrace(toolName = name, label = AiAssistantToolset.toolDisplayName(name),
-                                summary = "本地缓存", isRunning = false))
-                        }.orEmpty()
-                        it.copy(markdown = local.text, toolTraces = traces, isLoading = false)
-                    }
-                    try {
-                        persistCurrentSessionIfReady(turn)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        if (turnGate.accepts(turn, boundStudentId)) transientToast = "回复已完成，历史保存失败"
-                    }
-                    return@launch
-                }
-                academicContext = null
-                val requestKey = if (mayBeLocal) runCatching { configStore.readApiKey() }.getOrDefault("") else apiKey
-                if (requestKey.isBlank()) {
-                    inputText = text
-                    messages = messages.filterNot { it.id == assistantId || it.id == userMsg.id } +
-                        AiChatMessage.Error(message = "此问题需要 AI 接口，请先设置 API Key。", showSettingsAction = true)
-                    return@launch
-                }
-
-                val requestPolicy = chooseAiRequestPolicy(text, imageBmp != null)
                 if (turnWire.isEmpty()) {
-                    turnWire.add(WireMessage(role = "system", text = buildSystemPrompt(snapshot, requestPolicy.kind)))
+                    turnWire.add(WireMessage(role = "system", text = buildSystemPrompt(snapshot)))
                 } else {
-                    turnWire[0] = WireMessage(role = "system", text = buildSystemPrompt(snapshot, requestPolicy.kind))
+                    turnWire[0] = WireMessage(role = "system", text = buildSystemPrompt(snapshot))
                 }
 
                 // 清理更早历史轮次里的 base64 图片，节省流量与 token
@@ -427,29 +383,21 @@ class AiAssistantViewModel : ViewModel() {
                     )
                 )
 
-                val toolDefs = selectedAiTools(AiAssistantToolset.buildToolDefinitions(latestSettings.sendMaskedProfile), requestPolicy)
-                val allowedNames = toolDefs.mapNotNull { it.jsonObject["function"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }.toSet()
-                val maxRounds = if (toolDefs.isEmpty()) 0 else requestPolicy.maxToolRounds
-                val toolResults = mutableMapOf<String, ToolExecutionResult>()
-                var forceFinal = false
-                val needsProtocolReasoning = officialAiReasoningEffort(latestSettings, requestPolicy) != null && toolDefs.isNotEmpty()
+                val toolDefs = AiAssistantToolset.buildToolDefinitions(latestSettings.sendMaskedProfile)
+                val maxRounds = 8
                 val collectedProposals = mutableListOf<TimetableActionProposal>()
                 val traces = mutableListOf<ToolCallTrace>()
                 var finalText = ""
 
-                for (round in 0..maxRounds) {
+                for (round in 1..maxRounds) {
                     if (!turnGate.accepts(turn, boundStudentId)) return@launch
-                    val finalRequest = forceFinal || round == maxRounds
-                    val roundPolicy = requestPolicy.copy(forceFinal = finalRequest,
-                        requireTool = round == 0 && requestPolicy.requiresToolForFacts && !finalRequest)
                     val roundStreamBuffer = StringBuilder()
                     var lastStreamFlushAt = 0L
-                    val result = transport.completePlannedStreaming(
+                    val result = transport.completeStreaming(
                         settings = latestSettings,
-                        apiKey = requestKey,
+                        apiKey = apiKey,
                         messages = turnWire,
                         tools = toolDefs,
-                        policy = roundPolicy,
                         onTextDelta = { delta ->
                             roundStreamBuffer.append(delta)
                             val now = System.currentTimeMillis()
@@ -457,56 +405,27 @@ class AiAssistantViewModel : ViewModel() {
                                 lastStreamFlushAt = now
                                 val snapshotText = roundStreamBuffer.toString()
                                 withContext(Dispatchers.Main.immediate) {
-                                    if (turnGate.accepts(turn, boundStudentId) &&
-                                        (!requestPolicy.requiresToolForFacts || toolResults.isNotEmpty())
-                                    ) updateAssistant(assistantId) { it.copy(markdown = snapshotText) }
+                                    if (turnGate.accepts(turn, boundStudentId)) {
+                                        updateAssistant(assistantId) { it.copy(markdown = snapshotText) }
+                                    }
                                 }
                             }
                         }
                     )
 
                     if (!turnGate.accepts(turn, boundStudentId)) return@launch
-                    if (result.finishReason in setOf("length", "content_filter")) {
-                        finalText = if (result.finishReason == "length")
-                            (if (requestPolicy.requiresToolForFacts && toolResults.isEmpty()) "" else result.content.trim() + "\n") +
-                                "本轮达到回复长度上限，未执行未完整返回的工具调用。"
-                        else "当前接口未返回完整回答，请尝试更具体的问题。"
-                        break
-                    }
-                    if (result.toolCalls.isEmpty()) {
-                        finalText = when {
-                            requestPolicy.requiresToolForFacts && toolResults.isEmpty() ->
-                                "本轮未取得需要的本地数据，请重新指定要查询的课程或项目。"
-                            requestPolicy.requiresToolForFacts && toolResults.values.all { it.isError } ->
-                                toolResults.values.mapNotNull { runCatching {
-                                    json.parseToJsonElement(it.jsonOutput).jsonObject["error"]?.jsonPrimitive?.contentOrNull
-                                }.getOrNull() }.distinct().joinToString("；").ifBlank { "本地暂时无法查询该数据，请同步后重试。" }
-                            else -> result.content.trim()
-                        }
-                        turnWire.add(WireMessage(role = "assistant", text = finalText))
-                        break
-                    }
-                    if (finalRequest) {
-                        finalText = result.content.takeIf { it.isNotBlank() }
-                            ?: "本轮已达到工具调用上限，请把剩余需求拆小一步再试。"
-                        break
-                    }
-                    if (result.toolCalls.size > 12) {
-                        finalText = "本次接口返回过多工具操作，请将需求拆成几项处理。"
-                        break
-                    }
-                    if (result.toolCalls.any { it.id.isBlank() } || result.toolCalls.map { it.id }.distinct().size != result.toolCalls.size) {
-                        finalText = "接口返回的工具编号不完整，请重试本轮。"
-                        break
-                    }
-                    if (needsProtocolReasoning && result.providerReasoning == null) {
-                        finalText = "当前接口未返回继续思考所需的协议字段，无法安全完成本轮，请重试。"
-                        break
-                    }
                     turnWire.add(
-                        WireMessage(role = "assistant", text = result.content, toolCalls = result.toolCalls,
-                            providerReasoning = result.providerReasoning.takeIf { needsProtocolReasoning })
+                        WireMessage(
+                            role = "assistant",
+                            text = result.content,
+                            toolCalls = result.toolCalls
+                        )
                     )
+
+                    if (result.toolCalls.isEmpty()) {
+                        finalText = result.content.trim()
+                        break
+                    }
 
                     // 工具调用轮次如有少量过渡文本先清空，避免下一轮最终回复流式输出时拼接闪烁
                     if (roundStreamBuffer.isNotEmpty()) {
@@ -514,11 +433,10 @@ class AiAssistantViewModel : ViewModel() {
                     }
 
                     // 每轮工具调用都读取最新快照，确保实时反映课表状态
-                    val freshSnapshot = loadSnapshot().copy(sendMaskedProfile = latestSettings.sendMaskedProfile)
+                    val freshSnapshot = loadSnapshot()
                     if (!turnGate.accepts(turn, boundStudentId) || freshSnapshot.studentId != turn.owner) {
                         throw CancellationException("Account or turn changed")
                     }
-                    var newExecutions = 0
                     for (call in result.toolCalls) {
                         val trace = ToolCallTrace(
                             toolName = call.name,
@@ -531,34 +449,26 @@ class AiAssistantViewModel : ViewModel() {
                         }
 
                         val argsObj = parseToolArgs(call.argumentsJson)
-                        val key = argsObj?.let { aiToolCallKey(call.name, it) }
-                        val cached = key?.let(toolResults::get)
-                        val exec = when {
-                            call.name !in allowedNames -> ToolExecutionResult(
-                                jsonOutput = """{"ok":false,"error":"本轮未开放该工具"}""",
-                                displaySummary = "该工具不适用于本轮", isError = true
-                            )
-                            argsObj == null -> ToolExecutionResult(
-                                jsonOutput = """{"ok":false,"error":"工具参数不是合法 JSON"}""",
-                                displaySummary = "参数解析失败", isError = true
-                            )
-                            cached != null -> cached
-                            toolResults.size >= 12 -> ToolExecutionResult(
-                                jsonOutput = """{"ok":false,"error":"本轮工具数量已达上限，请汇总已有结果或请用户拆分任务"}""",
-                                displaySummary = "本轮工具数量已达上限", isError = true
-                            )
-                            else -> withContext(Dispatchers.Default) {
+                        val exec = if (argsObj != null) {
+                            withContext(Dispatchers.Default) {
                                 AiAssistantToolset.invoke(call.name, argsObj, freshSnapshot)
-                            }.also { value ->
-                                if (key != null) toolResults[key] = value
-                                newExecutions++
                             }
+                        } else {
+                            ToolExecutionResult(
+                                jsonOutput = buildJsonObject {
+                                    put("ok", false)
+                                    put("error", "工具参数不是合法 JSON")
+                                }.toString(),
+                                displaySummary = "参数解析失败",
+                                isError = true
+                            )
                         }
+
                         if (!turnGate.accepts(turn, boundStudentId)) return@launch
-                        if (exec.proposal != null && cached == null) {
+                        if (exec.proposal != null) {
                             collectedProposals.add(exec.proposal)
                             val coalesced = AiAssistantToolset.coalesceProposals(collectedProposals)
-                            if (coalesced != collectedProposals) {
+                            if (coalesced.size != collectedProposals.size || coalesced != collectedProposals) {
                                 collectedProposals.clear()
                                 collectedProposals.addAll(coalesced)
                             }
@@ -566,7 +476,7 @@ class AiAssistantViewModel : ViewModel() {
                         val idx = traces.indexOfFirst { it.id == trace.id }
                         if (idx >= 0) {
                             traces[idx] = trace.copy(
-                                summary = if (cached != null) "复用本轮查询" else exec.displaySummary,
+                                summary = exec.displaySummary,
                                 isRunning = false,
                                 isError = exec.isError
                             )
@@ -584,7 +494,15 @@ class AiAssistantViewModel : ViewModel() {
                         )
                     }
 
-                    if (newExecutions == 0 || toolResults.size >= 12) forceFinal = true
+                    if (round == maxRounds) {
+                        finalText = result.content.ifBlank {
+                            if (collectedProposals.isNotEmpty()) {
+                                "已为你准备好上方的课表变更确认卡片，请核对后点击「确认」。"
+                            } else {
+                                "本轮查询步骤较多已达到上限，请把需求拆小一步再试试。"
+                            }
+                        }
+                    }
                 }
 
                 // 当轮完成后把本次 user 消息里的 base64 也折叠，避免下一轮继续重传
@@ -600,13 +518,8 @@ class AiAssistantViewModel : ViewModel() {
                 // A tool-limited round must end at a valid assistant boundary.
                 if (turnWire.lastOrNull()?.role != "assistant" || turnWire.lastOrNull()?.toolCalls?.isNotEmpty() == true) {
                     turnWire.add(WireMessage(role = "assistant", text = displayReply))
-                } else if (turnWire.last().text.isBlank()) {
-                    turnWire[turnWire.lastIndex] = WireMessage(role = "assistant", text = displayReply)
                 }
-                // Provider reasoning is only carried while this request round is active.
-                wireHistory = DeepSeekAssistantClient.prepareOutgoingMessages(
-                    turnWire.map(WireMessage::withoutReasoning)
-                ).toMutableList()
+                wireHistory = turnWire
                 updateAssistant(assistantId) {
                     it.copy(
                         markdown = displayReply,
@@ -814,8 +727,7 @@ class AiAssistantViewModel : ViewModel() {
     private suspend fun loadSnapshot(): AcademicAssistantSnapshot = withContext(Dispatchers.IO) {
         val prefs = app.preferencesManager.preferencesFlow.first()
         val repo = app.academicRepository
-        val campusNow = ZonedDateTime.now(ZoneId.of("Asia/Shanghai")).toLocalDateTime()
-        val today = campusNow.toLocalDate()
+        val today = LocalDate.now()
         val maxWeeks = prefs.semesterTeachingWeeks.coerceIn(1, 26)
         val firstMonday = AiAssistantToolset.resolveSemesterFirstMonday(
             today = today,
@@ -862,20 +774,17 @@ class AiAssistantViewModel : ViewModel() {
                 timetable = timetableDef.await(),
                 overrides = TimetableOverrides.scopeToSemester(overridesDef.await(), semesterScope?.semesterId),
                 scores = scoresDef.await(),
-                exams = examsDef.await()?.let { records ->
-                    if (semesterScope == null) records else TimetableOverrides.filterExamsForSemester(records, semesterScope)
-                },
+                exams = TimetableOverrides.filterExamsForSemester(examsDef.await().orEmpty(), semesterScope),
                 curriculum = curriculumDef.await(),
                 currentCourses = currentCoursesDef.await(),
                 profile = profileDef.await(),
                 notices = noticesDef.await(),
-                semesterScope = semesterScope,
-                campusNow = campusNow
+                semesterScope = semesterScope
             )
         }
     }
 
-    private fun buildSystemPrompt(snap: AcademicAssistantSnapshot, taskKind: AiTaskKind = AiTaskKind.Balanced): String =
+    private fun buildSystemPrompt(snap: AcademicAssistantSnapshot): String =
         AiAssistantPrompt.buildSystemPrompt(
             today = snap.today,
             currentWeek = snap.currentWeek,
@@ -883,9 +792,7 @@ class AiAssistantViewModel : ViewModel() {
             semesterName = snap.semesterName,
             firstMonday = snap.firstMonday,
             studentClass = snap.profile?.className.orEmpty(),
-            sendMaskedProfile = snap.sendMaskedProfile,
-            campusNow = snap.campusNow,
-            taskKind = taskKind
+            sendMaskedProfile = snap.sendMaskedProfile
         )
 
     private fun parseToolArgs(raw: String): JsonObject? {
@@ -974,7 +881,6 @@ class AiAssistantViewModel : ViewModel() {
         historyGate.invalidate()
         turnGate.invalidate()
         imageGate.invalidate()
-        academicContext = null
         isDecodingImage = false
         activeJob?.cancel()
         activeJob = null

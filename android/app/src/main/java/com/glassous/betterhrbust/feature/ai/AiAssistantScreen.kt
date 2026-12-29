@@ -402,7 +402,7 @@ fun AiAssistantScreen(
                 onSend = {
                     voiceNoticeTip = ""
                     stopVoiceInput()
-                    if (!vm.settings.apiKeyConfigured && !vm.canAnswerLocalAcademicInput()) openSettings() else vm.sendMessage()
+                    if (!vm.settings.apiKeyConfigured) openSettings() else vm.sendMessage()
                 },
                 onStop = { vm.stopGeneration() }
             )

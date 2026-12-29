@@ -38,10 +38,6 @@ internal fun planAiEntry(
     }
     val hasDraft = draft.isNotBlank() || hasImage
     val prefill = query?.takeUnless { hasDraft }
-    if (!configured && entry == AiEntry.Exams) {
-        return if (hasDraft) AiEntryPlan(AiEntryRoute.Compose, note = "已保留当前草稿")
-            else AiEntryPlan(AiEntryRoute.SendQuery, prefill)
-    }
     if (!configured) return AiEntryPlan(AiEntryRoute.Configure, prefill)
     if (entry == AiEntry.Image && !supportsVision) {
         return AiEntryPlan(AiEntryRoute.Configure, note = "当前模型不支持图片输入")
