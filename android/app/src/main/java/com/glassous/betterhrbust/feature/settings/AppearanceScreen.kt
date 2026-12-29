@@ -3,6 +3,8 @@ package com.glassous.betterhrbust.feature.settings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -13,10 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.datastore.InterfacePalette
 import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalRadiusScale
@@ -50,6 +54,12 @@ internal fun AppearanceScreen(onBack: () -> Unit) {
                 .padding(top = pageTopBarTopPadding(), bottom = LocalBottomContentInset.current + 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            InterfacePaletteCard(prefs.interfacePalette) { palette ->
+                scope.launch {
+                    try { manager.setInterfacePalette(palette) }
+                    catch (_: java.io.IOException) { Toast.makeText(app, "配色未保存，请重试", Toast.LENGTH_SHORT).show() }
+                }
+            }
             CompositionLocalProvider(
                 LocalRadiusScale provides radius,
                 LocalDensity provides Density(device.density, systemScale * font)
@@ -113,7 +123,7 @@ internal fun AppearanceScreen(onBack: () -> Unit) {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, title = { Text("恢复默认外观？") },
-        text = { Text("恢复自动风景、默认字号、圆角、助手头像与名称，关闭节能模式。自定义封面及裁切位置会保留。") },
+        text = { Text("恢复默认界面配色、自动风景、默认字号、圆角、助手头像与名称，关闭节能模式。自定义封面及裁切位置会保留。") },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },
         confirmButton = { TextButton(onClick = {
             scope.launch {
@@ -123,6 +133,38 @@ internal fun AppearanceScreen(onBack: () -> Unit) {
             }
         }) { Text("恢复默认") } }
     )
+}
+
+@Composable
+private fun InterfacePaletteCard(selected: InterfacePalette, onSelect: (InterfacePalette) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = AppShapes.Card, color = colors.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("界面配色", style = MaterialTheme.typography.titleMedium)
+            Text("改变课表、学业、我的等页面，浅色和深色都生效。概览封面和桌面小组件的设置不变。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                InterfacePalette.entries.forEach { item ->
+                    val active = selected == item
+                    Row(Modifier.fillMaxWidth().clip(AppShapes.InnerCard)
+                        .background(if (active) colors.secondaryContainer else Color.Transparent)
+                        .selectable(selected = active, role = Role.RadioButton, onClick = { if (!active) onSelect(item) })
+                        .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(16.dp).background(Color(item.sample), CircleShape))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.label, color = if (active) colors.onSecondaryContainer else colors.onSurface)
+                            if (item == InterfacePalette.DEFAULT) Text("默认；开启概览取色时随封面",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                        }
+                        RadioButton(selected = active, onClick = null)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

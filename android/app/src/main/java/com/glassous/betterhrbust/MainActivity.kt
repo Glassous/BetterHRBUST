@@ -171,6 +171,7 @@ import com.glassous.betterhrbust.feature.settings.AppearanceScreen
 import com.glassous.betterhrbust.feature.settings.LocalAssistantAvatar
 import com.glassous.betterhrbust.feature.settings.rememberAssistantAvatar
 import com.glassous.betterhrbust.feature.settings.assistantDockImage
+import com.glassous.betterhrbust.core.datastore.InterfacePalette
 import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.feature.settings.OpenSourceLicensesScreen
 import com.glassous.betterhrbust.feature.settings.WidgetStyleSettingsScreen
@@ -263,6 +264,7 @@ class MainActivity : ComponentActivity() {
             val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
             BetterHRBUSTTheme(
                 darkTheme = useDarkTheme,
+                interfacePalette = prefs?.interfacePalette ?: InterfacePalette.DEFAULT,
                 coverSeed = prefs?.let { settings ->
                     if (settings.landscape == Landscape.CUSTOM) settings.coverSeed.takeIf { settings.monetEnabled }
                     else settings.landscape.seed.takeIf { settings.landscapeMonet }

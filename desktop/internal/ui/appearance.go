@@ -104,7 +104,7 @@ func buildAppearanceView(c *ui.Context, s *app.State) {
 		s.SaveAppearance()
 	}
 	theme.AlertDialog(c.Key("appearance-confirm"), &s.ConfirmAppearanceReset, md3e.AlertDialogOptions{
-		Headline: "恢复默认外观？", SupportingText: "恢复自动风景、默认字号、圆角、助手头像与名称，关闭节能模式。保留封面及裁切位置。", DismissOnScrim: true,
+		Headline: "恢复默认外观？", SupportingText: "恢复原有界面配色、自动风景、默认字号、圆角、助手头像与名称，关闭节能模式。保留封面及裁切位置。", DismissOnScrim: true,
 		Confirm: &md3e.DialogAction{Label: "恢复默认", OnClick: s.ResetAppearance}, Dismiss: &md3e.DialogAction{Label: "取消"},
 	})
 }

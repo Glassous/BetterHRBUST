@@ -70,6 +70,7 @@ data class AppPreferences(
     val powerSavingMode: Boolean = false,
     val fontScale: Float = 1f,
     val radiusScale: Float = 1f,
+    val interfacePalette: InterfacePalette = InterfacePalette.DEFAULT,
     val landscape: Landscape = Landscape.AUTO,
     val landscapeMonet: Boolean = false,
     val avatarFile: String? = null,
@@ -186,6 +187,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_NAVIGATION_DOCK_COLLAPSED = booleanPreferencesKey("navigation_dock_collapsed")
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
         private val KEY_RADIUS_SCALE = floatPreferencesKey("radius_scale")
+        private val KEY_INTERFACE_PALETTE = stringPreferencesKey("interface_palette")
         private val KEY_LANDSCAPE = stringPreferencesKey("landscape")
         private val KEY_LANDSCAPE_MONET = booleanPreferencesKey("landscape_monet")
         private val KEY_AVATAR = stringPreferencesKey("assistant_avatar")
@@ -278,6 +280,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: "",
             navigationDockCollapsed = prefs[KEY_NAVIGATION_DOCK_COLLAPSED] ?: false,
             fontScale = prefs[KEY_FONT_SCALE]?.takeIf { it in .75f..1.5f } ?: 1f,
+            interfacePalette = InterfacePalette.resolve(prefs[KEY_INTERFACE_PALETTE]),
             radiusScale = prefs[KEY_RADIUS_SCALE]?.takeIf { it in 0f..2f } ?: 1f,
             landscape = Landscape.resolve(prefs[KEY_LANDSCAPE], prefs[KEY_COVER] != null),
             landscapeMonet = prefs[KEY_LANDSCAPE_MONET] ?: false,
@@ -604,6 +607,13 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         store.edit { it[if (font) KEY_FONT_SCALE else KEY_RADIUS_SCALE] = scale }
     }
 
+    suspend fun setInterfacePalette(palette: InterfacePalette) {
+        store.edit { prefs ->
+            if (palette == InterfacePalette.DEFAULT) prefs.remove(KEY_INTERFACE_PALETTE)
+            else prefs[KEY_INTERFACE_PALETTE] = palette.key
+        }
+    }
+
     suspend fun setLandscape(landscape: Landscape) {
         store.edit { it[KEY_LANDSCAPE] = landscape.name }
     }
@@ -640,6 +650,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             if (resetAll) {
                 it.remove(KEY_FONT_SCALE)
                 it.remove(KEY_RADIUS_SCALE)
+                it.remove(KEY_INTERFACE_PALETTE)
                 it.remove(KEY_POWER_SAVING_MODE)
                 it.remove(KEY_LANDSCAPE_MONET)
                 it.remove(KEY_ASSISTANT_NAME)

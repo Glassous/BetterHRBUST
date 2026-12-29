@@ -411,6 +411,8 @@ type ThemeConfig struct {
 	Source       ColorSource
 	Seed         ui.Color
 	Variant      tokens.Variant
+	// InterfacePalette opts into softer, neutral-chroma surfaces with matching glass controls.
+	InterfacePalette bool
 }
 
 // Shapes 返回与 Android Shapes.kt 8 档完全对齐的 MD3E 圆角刻度。
@@ -592,6 +594,14 @@ func BuildThemeWithConfig(cfg ThemeConfig) *md3e.Theme {
 		OnWarning:          onWarn,
 		WarningContainer:   warnPal.Container,
 		OnWarningContainer: warnPal.Content,
+	}
+
+	// Only explicit interface presets opt into the neutral surface style,
+	// palette-aware glass controls and the new seeded high-contrast path.
+	// Preserve the exact legacy factory for saved brand/Monet/system/cover settings.
+	if cfg.InterfacePalette && source != ColorSourceBrand {
+		opts.SurfaceStyle = tokens.SurfaceNeutral
+		return md3e.ThemeFromSeed(seed, opts)
 	}
 
 	var baseScheme tokens.ColorScheme

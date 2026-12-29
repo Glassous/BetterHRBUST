@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/draw"
@@ -29,6 +30,7 @@ type Appearance struct {
 	Radius            float64 `json:"radius"`
 	PowerSaving       bool    `json:"power_saving,omitempty"`
 	ReduceMotion      bool    `json:"reduce_motion,omitempty"`
+	InterfacePalette  string  `json:"interface_palette,omitempty"` // Empty: preserve the existing brand, system or Monet configuration.
 	Landscape         string  `json:"landscape,omitempty"`
 	LandscapeMonet    bool    `json:"landscape_monet,omitempty"`
 	AssistantName     string  `json:"assistant_name,omitempty"`
@@ -71,6 +73,9 @@ func (a Appearance) normalized(hasCover bool) Appearance {
 	}
 	if a.Seed() == "" && !(a.Landscape == "custom" && hasCover) {
 		a.Landscape = "auto"
+	}
+	if _, ok := theme.InterfacePaletteByID(a.InterfacePalette); !ok {
+		a.InterfacePalette = ""
 	}
 	a.AssistantName = strings.TrimSpace(a.AssistantName)
 	return a
