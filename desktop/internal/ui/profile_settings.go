@@ -200,6 +200,97 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.SettingsScroll, func() {
 		md3e.TextWith(c, "设置", md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
 
+		// 保留原卡片和入口；展开内容区域双列，紧凑区域单列。
+		md3e.BentoGrid(c.Key("settings-start-grid"), func() {
+			// 功能导览独立卡片：入口放在设置首屏。
+			theme.TonalSurfaceCard(c.Key("settings-guide-card"), func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						theme.OrganicIconBadge(c, symbols.Explore.Draw, theme.OrganicIconBadgeOptions{
+							Shape:          theme.OrganicClover4Leaf,
+							Size:           42,
+							ContainerColor: cs.SecondaryContainer,
+							IconColor:      cs.OnSecondaryContainer,
+						})
+						ui.Column(c).Gap(3).Children(func() {
+							md3e.TextWith(c, "功能导览", md3e.TextOptions{
+								Role:       tokens.TitleMedium,
+								Emphasized: true,
+							})
+							md3e.BodyText(c, "分步了解顶栏同步、课表、成绩、考试、校园工具与 AI 助手", md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
+							md3e.BodyText(c, "可随时重看，选配功能不必全部开启", md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
+						})
+					})
+					if md3e.Button(c.Key("settings-guide"), "开始导览", md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Explore.Draw,
+						Disabled:    s.Guide.Active,
+					}).Clicked() {
+						s.StartGuide(true)
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+			// AI 助手独立入口，与教务连接配置分开。
+			guideArea := theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
+							Shape:          theme.OrganicSoftBurst,
+							Size:           42,
+							ContainerColor: cs.PrimaryContainer,
+							IconColor:      cs.OnPrimaryContainer,
+						})
+						ui.Column(c).Gap(3).Children(func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+								md3e.TextWith(c, "AI 学业助手设置", md3e.TextOptions{
+									Role:       tokens.TitleMedium,
+									Emphasized: true,
+								})
+								tone := theme.StatusWarning
+								text := "未就绪"
+								if s.CanUseAI() {
+									tone, text = theme.StatusSuccess, "已就绪"
+								}
+								theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
+							})
+							modelSummary := nonEmptyText(s.Settings.AIModel, "未指定模型")
+							md3e.BodyText(c, "OpenAI 兼容接口 · 当前模型："+modelSummary, md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
+							md3e.BodyText(c, "接口地址、模型、密钥、连接测试与出网说明", md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
+						})
+					})
+					if md3e.Button(c.Key("settings-open-ai-dialog"), "配置 AI 助手", md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Tune.Draw,
+					}).Clicked() {
+						s.Settings.ShowAPIKey = false
+						s.Settings.AIDialogOpen = true
+					}
+				})
+			}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+			guideAnchor(c, s, "assistant", guideArea)
+		}, md3e.BentoGridOptions{
+			CompactColumns:  1,
+			MediumColumns:   1,
+			ExpandedColumns: 2,
+			Gap:             16,
+			Label:           "功能导览与 AI 学业助手",
+		})
+
 		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
@@ -244,38 +335,6 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					s.Navigate("appearance")
 				}
 
-			})
-		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-
-		// 1.5 功能导览独立卡片（位于外观与主题下方）
-		theme.TonalSurfaceCard(c.Key("settings-guide-card"), func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					theme.OrganicIconBadge(c, symbols.Explore.Draw, theme.OrganicIconBadgeOptions{
-						Shape:          theme.OrganicClover4Leaf,
-						Size:           42,
-						ContainerColor: cs.SecondaryContainer,
-						IconColor:      cs.OnSecondaryContainer,
-					})
-					ui.Column(c).Gap(3).Children(func() {
-						md3e.TextWith(c, "功能导览", md3e.TextOptions{
-							Role:       tokens.TitleMedium,
-							Emphasized: true,
-						})
-						md3e.BodyText(c, "分步了解顶栏同步、课表、成绩、考试、校园工具与 AI 助手", md3e.TextOptions{
-							Role:  tokens.BodySmall,
-							Color: cs.OnSurfaceVariant,
-						})
-					})
-				})
-				if md3e.Button(c.Key("settings-guide"), "开始导览", md3e.ButtonOptions{
-					Variant:     md3e.ButtonTonal,
-					Size:        tokens.SizeS,
-					LeadingIcon: symbols.Explore.Draw,
-					Disabled:    s.Guide.Active,
-				}).Clicked() {
-					s.StartGuide(true)
-				}
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
 
@@ -354,47 +413,6 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				})
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-
-		// 3. AI 助手设置项入口卡片（点击打开超大弹窗）
-		guideArea := theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
-						Shape:          theme.OrganicSoftBurst,
-						Size:           42,
-						ContainerColor: cs.PrimaryContainer,
-						IconColor:      cs.OnPrimaryContainer,
-					})
-					ui.Column(c).Gap(3).Children(func() {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-							md3e.TextWith(c, "AI 学业助手设置", md3e.TextOptions{
-								Role:       tokens.TitleMedium,
-								Emphasized: true,
-							})
-							tone := theme.StatusWarning
-							text := "未就绪"
-							if s.CanUseAI() {
-								tone, text = theme.StatusSuccess, "已就绪"
-							}
-							theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
-						})
-						modelSummary := nonEmptyText(s.Settings.AIModel, "未指定模型")
-						md3e.BodyText(c, "OpenAI 兼容接口 · 当前模型："+modelSummary, md3e.TextOptions{
-							Role:  tokens.BodySmall,
-							Color: cs.OnSurfaceVariant,
-						})
-					})
-				})
-				if md3e.Button(c.Key("settings-open-ai-dialog"), "配置 AI 助手", md3e.ButtonOptions{
-					Variant:     md3e.ButtonTonal,
-					Size:        tokens.SizeS,
-					LeadingIcon: symbols.Tune.Draw,
-				}).Clicked() {
-					s.Settings.AIDialogOpen = true
-				}
-			})
-		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-		guideAnchor(c, s, "assistant", guideArea)
 
 		buildSettingsCLI(c, s)
 		buildSettingsServices(c, s)
@@ -511,6 +529,9 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 					}
 				})
 
+				md3e.LabelText(c, "模型与连接", md3e.TextOptions{
+					Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant,
+				})
 				theme.TextInput(c, "settings-ai-base", &s.Settings.AIBaseURL, theme.TextInputOptions{
 					Label:       "接口地址（Base URL，含 /v1）",
 					Placeholder: "https://api.deepseek.com/v1",
@@ -535,12 +556,13 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 					keyLabel = "隐藏密钥"
 				}
 				theme.TextInput(c, "settings-ai-key", &s.Settings.AIAPIKey, theme.TextInputOptions{
-					Label:         "API Key（同步保存至本地 0600 权限 ai-config.json）",
-					Placeholder:   "sk-...",
-					LeadingIcon:   symbols.VpnKey.Draw,
-					TrailingIcon:  keyIcon,
-					TrailingLabel: keyLabel,
-					Password:      !s.Settings.ShowAPIKey,
+					Label:          "API Key（本机保存）",
+					SupportingText: "共享配置 ai-config.json 使用 0600 权限。",
+					Placeholder:    "sk-...",
+					LeadingIcon:    symbols.VpnKey.Draw,
+					TrailingIcon:   keyIcon,
+					TrailingLabel:  keyLabel,
+					Password:       !s.Settings.ShowAPIKey,
 					OnTrailing: func() {
 						s.Settings.ShowAPIKey = !s.Settings.ShowAPIKey
 					},
@@ -549,6 +571,43 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 					},
 				})
 
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+					testLabel := "测试 AI 连接"
+					if s.Settings.TestingAI {
+						testLabel = "测试中…"
+					}
+					if md3e.Button(c.Key("settings-test-ai-btn"), testLabel, md3e.ButtonOptions{
+						Variant:     md3e.ButtonTonal,
+						Size:        tokens.SizeS,
+						LeadingIcon: symbols.Bolt.Draw,
+						Disabled:    s.Settings.TestingAI,
+					}).Clicked() {
+						s.TestAIConnection()
+					}
+					if md3e.Button(c.Key("settings-ai-clear-key"), "清除 API Key", md3e.ButtonOptions{
+						Variant: md3e.ButtonText,
+						Size:    tokens.SizeS,
+					}).Clicked() {
+						s.ClearAIKey()
+					}
+				})
+				if s.Settings.AITestMessage != "" {
+					msgCol := cs.Error
+					if s.Settings.AITestOK {
+						msgCol = theme.SuccessColorsFor(th).Accent
+					}
+					md3e.TextWith(c, s.Settings.AITestMessage, md3e.TextOptions{
+						Role:  tokens.BodySmall,
+						Color: msgCol,
+					})
+				}
+				md3e.BodyText(c, "AI 就绪且使用 DeepSeek 官方接口时，可在对话区使用语音输入。", md3e.TextOptions{
+					Role: tokens.BodySmall, Color: cs.OnSurfaceVariant,
+				})
+
+				md3e.LabelText(c, "对话参数", md3e.TextOptions{
+					Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant,
+				})
 				temperatureOptions := []float64{0.1, 0.3, 0.7, 1.0}
 				temperatureIdx := 1
 				for i, value := range temperatureOptions {
@@ -620,6 +679,9 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 					})
 				})
 
+				md3e.LabelText(c, "学籍与登录辅助", md3e.TextOptions{
+					Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant,
+				})
 				prevSendProfile := s.Settings.AISendProfile
 				theme.LiquidGlassSwitch(c.Key("settings-ai-send-profile"), &s.Settings.AISendProfile, md3e.SwitchOptions{
 					Label: "发送学籍（证件号与手机号仍强制打码）",
@@ -643,24 +705,6 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				}
 
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-					testLabel := "测试 AI 连接"
-					if s.Settings.TestingAI {
-						testLabel = "测试中…"
-					}
-					if md3e.Button(c.Key("settings-test-ai-btn"), testLabel, md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Bolt.Draw,
-						Disabled:    s.Settings.TestingAI,
-					}).Clicked() {
-						s.TestAIConnection()
-					}
-					if md3e.Button(c.Key("settings-ai-clear-key"), "清除 API Key", md3e.ButtonOptions{
-						Variant: md3e.ButtonText,
-						Size:    tokens.SizeS,
-					}).Clicked() {
-						s.ClearAIKey()
-					}
 					if md3e.Button(c.Key("settings-ai-reset"), "恢复默认", md3e.ButtonOptions{
 						Variant: md3e.ButtonText,
 						Size:    tokens.SizeS,
@@ -680,16 +724,6 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 					Color: cs.OnSurfaceVariant,
 				})
 
-				if s.Settings.AITestMessage != "" {
-					msgCol := cs.Error
-					if s.Settings.AITestOK {
-						msgCol = theme.SuccessColorsFor(th).Accent
-					}
-					md3e.TextWith(c, s.Settings.AITestMessage, md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: msgCol,
-					})
-				}
 			})
 		},
 		Confirm: &md3e.DialogAction{

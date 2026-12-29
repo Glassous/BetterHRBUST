@@ -110,10 +110,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-// Item positions in the settings list below.
-private const val ACADEMIC_TOOLS_INDEX = 3
-private const val ACCOUNT_SETTINGS_INDEX = 5
-
 @Composable
 internal fun MineScreen(
     closeSettingsPane: (() -> Unit)? = null,
@@ -306,24 +302,14 @@ internal fun MineScreen(
         if (guidePage == null && previousTarget == GuidePage.PRIVACY.name) {
             settingsList.scrollToItem(0)
         }
-        when (guidePage) {
-            GuidePage.WIDGET, GuidePage.WIDGET_UPDATE, GuidePage.PRIVACY -> {
-                if (settingsList.firstVisibleItemIndex != ACCOUNT_SETTINGS_INDEX) {
-                    if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
-                        settingsList.scrollToItem(ACCOUNT_SETTINGS_INDEX)
-                    } else {
-                        settingsList.animateScrollToItem(ACCOUNT_SETTINGS_INDEX)
-                    }
-                }
-            }
-            GuidePage.EVALUATION, GuidePage.AI -> {
+        MineSection.forGuide(guidePage)?.let { section ->
+            if (settingsList.firstVisibleItemIndex != section.ordinal) {
                 if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
-                    settingsList.scrollToItem(ACADEMIC_TOOLS_INDEX)
+                    settingsList.scrollToItem(section.ordinal)
                 } else {
-                    settingsList.animateScrollToItem(ACADEMIC_TOOLS_INDEX)
+                    settingsList.animateScrollToItem(section.ordinal)
                 }
             }
-            else -> Unit
         }
         val targetRow = when (guidePage) {
             GuidePage.WIDGET -> widgetRow
@@ -539,7 +525,7 @@ internal fun MineScreen(
                 )
             ) {
                 // 标题行
-                item(key = "title", span = StaggeredGridItemSpan.FullLine) {
+                item(key = MineSection.TITLE.key, span = StaggeredGridItemSpan.FullLine) {
                     Row(
                         modifier = Modifier.animateItem().fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -566,7 +552,7 @@ internal fun MineScreen(
                 }
 
                 // 1. 个人学籍头卡（M3E 有机形状头像 + 柔和星芒底纹）
-                item(key = "profile") {
+                item(key = MineSection.PROFILE.key) {
                     SharedCardOriginContainer(
                         modifier = Modifier.animateItem(),
                         origin = AppSharedOrigin.MINE_PROFILE,
@@ -665,8 +651,73 @@ internal fun MineScreen(
                     }
                 }
 
+                // 帮助与配置入口靠前，方便首次使用后的再次发现。
+                item(key = MineSection.HELP.key) {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        MineSectionLabel("帮助与导览")
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            MineActionRow(
+                                icon = Icons.Outlined.LibraryBooks,
+                                title = "功能导览",
+                                subtitle = "快速了解应用主要功能",
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenFirstRunGuide
+                            )
+                            MineActionRow(
+                                icon = Icons.Outlined.Feedback,
+                                title = "意见反馈",
+                                subtitle = "提交使用中遇到的问题、建议或数据偏差",
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
+                                onClick = onFeedback
+                            )
+                        }
+                    }
+                }
+
+                item(key = MineSection.AI.key) {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        MineSectionLabel("AI 学业助手")
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            MineActionRow(
+                                icon = Icons.Default.AutoAwesome,
+                                title = "AI 模型设置",
+                                subtitle = if (aiSettings.apiKeyConfigured) {
+                                    "已配置 ${aiSettings.model} · 接口、密钥、连接测试"
+                                } else {
+                                    "未配置 · DeepSeek 或兼容接口、密钥与连接测试"
+                                },
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.bringIntoViewRequester(aiSettingsRow)
+                                    .guideHighlight(GuidePage.AI),
+                                onClick = {
+                                    showAiSettingsSheet = true
+                                    onAiSettingsOpened()
+                                }
+                            )
+                            Text(
+                                text = "密钥保存在本机；使用 AI 时，相关输入会发送到所选服务。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
                 // 2. 教务公告卡片（门户 columnId=354）：展示最新 2 条，点击进详情，全部进门户公告列表
-                item(key = "notices") {
+                item(key = MineSection.NOTICES.key) {
                     SharedCardOriginContainer(
                         modifier = Modifier.animateItem(),
                         origin = AppSharedOrigin.MINE_NOTICES,
@@ -776,7 +827,7 @@ internal fun MineScreen(
                 }
 
                 // 3. 教务与学习工具
-                item(key = "tools") {
+                item(key = MineSection.TOOLS.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("教务工具")
                         TonalSurfaceCard(
@@ -840,29 +891,12 @@ internal fun MineScreen(
                                 sharedOrigin = AppSharedOrigin.MINE_NATIVE_ENTRIES,
                                 onClick = onNativeEntries
                             )
-                            MineActionRow(
-                                icon = Icons.Default.AutoAwesome,
-                                title = "AI 模型设置",
-                                subtitle = if (aiSettings.apiKeyConfigured) {
-                                    "已配置 ${aiSettings.model} · 用于 AI 助手对话与通知调课识别"
-                                } else {
-                                    "未配置 · 填入 DeepSeek API Key 后即可使用 AI 助手"
-                                },
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.bringIntoViewRequester(aiSettingsRow)
-                                    .guideHighlight(GuidePage.AI),
-                                onClick = {
-                                    showAiSettingsSheet = true
-                                    onAiSettingsOpened()
-                                }
-                            )
                         }
                     }
                 }
 
                 // 4. 外观与提醒
-                item(key = "appearance") {
+                item(key = MineSection.APPEARANCE.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("外观与提醒")
                         TonalSurfaceCard(
@@ -1043,12 +1077,10 @@ internal fun MineScreen(
                     }
                 }
 
-                // 5. 账号与数据
-                item(key = "account") {
+                // 桌面组件与系统权限独立于账号、缓存。
+                item(key = MineSection.WIDGETS.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.guideHighlight(GuidePage.PRIVACY, pointer = false)) {
-                            MineSectionLabel("账号与数据")
-                        }
+                        MineSectionLabel("桌面小组件")
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -1121,6 +1153,23 @@ internal fun MineScreen(
                                         }
                                     }
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // 5. 账号与数据
+                item(key = MineSection.ACCOUNT.key) {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.guideHighlight(GuidePage.PRIVACY, pointer = false)) {
+                            MineSectionLabel("账号与数据")
+                        }
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 MineActionRow(
                                     icon = Icons.Default.DeleteOutline,
                                     title = "清理离线缓存",
@@ -1128,15 +1177,6 @@ internal fun MineScreen(
                                     modifier = Modifier.bringIntoViewRequester(clearCacheRow)
                                         .guideHighlight(GuidePage.PRIVACY, pointer = false),
                                     onClick = { showClearCacheDialog = true }
-                                )
-                                MineActionRow(
-                                    icon = Icons.Outlined.Feedback,
-                                    title = "意见反馈",
-                                    subtitle = "提交使用中遇到的问题、建议或数据偏差",
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
-                                    onClick = onFeedback
                                 )
                                 MineActionRow(
                                     icon = Icons.Default.VpnLock,
@@ -1173,7 +1213,7 @@ internal fun MineScreen(
                 }
 
                 // 6. 关于与更新
-                item(key = "about") {
+                item(key = MineSection.ABOUT.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         MineSectionLabel("关于与更新")
                         val available = updateState as? UpdateState.Available
@@ -1296,15 +1336,6 @@ internal fun MineScreen(
                                     }
                                 }
                             }
-
-                            MineActionRow(
-                                icon = Icons.Outlined.LibraryBooks,
-                                title = "功能导览",
-                                subtitle = "快速了解应用主要功能",
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onOpenFirstRunGuide
-                            )
 
                             if (debugBuild) {
                                 Row(
