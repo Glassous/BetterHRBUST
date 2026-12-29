@@ -201,7 +201,12 @@ class AiAssistantViewModel : ViewModel() {
                 msg.copy(
                     isLoading = false,
                     markdown = msg.markdown.ifBlank { "已停止本次生成。" },
-                    toolTraces = msg.toolTraces.map { it.copy(isRunning = false) }
+                    toolTraces = msg.toolTraces.map { it.copy(isRunning = false) },
+                    proposals = msg.proposals.map { proposal ->
+                        if (proposal.status == ProposalStatus.PENDING || proposal.status == ProposalStatus.FAILED) {
+                            proposal.withStatus(ProposalStatus.DISMISSED, "生成已停止，未保存方案")
+                        } else proposal
+                    }
                 )
             } else msg
         }
@@ -251,6 +256,8 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun sendQuickPrompt(text: String) {
+        // A shortcut cannot silently replace an unfinished draft or attach a pending screenshot.
+        if (isResponding || isDecodingImage || inputText.isNotBlank() || pendingBitmap != null) return
         inputText = text
         sendMessage()
     }
@@ -264,17 +271,17 @@ class AiAssistantViewModel : ViewModel() {
 
         val latestSettings = configStore.loadSettings()
         settings = latestSettings
-        val apiKey = configStore.readApiKey()
+        val apiKey = runCatching { configStore.readApiKey() }.getOrDefault("")
         if (apiKey.isBlank()) {
             messages = messages + AiChatMessage.Error(
-                message = "尚未配置 DeepSeek API Key，请先点击下方按钮完成配置。",
+                message = "未读取到 API Key，请打开设置填写或重新保存。",
                 showSettingsAction = true
             )
             return
         }
         if (imageBmp != null && !latestSettings.supportsVision) {
             messages = messages + AiChatMessage.Error(
-                message = "当前模型 ${latestSettings.model} 不支持图片输入，请在右上角设置切换为 deepseek-flash。",
+                message = "当前模型 ${latestSettings.model} 不支持图片输入，请打开设置选择支持图片的模型。",
                 showSettingsAction = true
             )
             return
@@ -491,15 +498,21 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun selectMoveCandidate(messageId: String, proposalId: String, cell: TimetableCell) {
+        val assistant = messages.firstOrNull { it.id == messageId } as? AiChatMessage.Assistant ?: return
+        if (assistant.isLoading) return
         updateProposal(messageId, proposalId) { prop ->
-            if (prop is TimetableActionProposal.MoveCourse) {
+            if (prop is TimetableActionProposal.MoveCourse &&
+                (prop.status == ProposalStatus.PENDING || prop.status == ProposalStatus.FAILED) &&
+                prop.candidates.any { it.id == cell.id }
+            ) {
                 val srcSummary = "第 ${prop.sourceWeek} 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · 第 ${cell.sectionIndex} 大节 · ${cell.location.ifBlank { "待定教室" }}"
                 prop.copy(
                     courseName = cell.courseName,
                     sourceCell = cell,
                     sourceSummary = srcSummary,
-                    location = prop.location.ifBlank { cell.location },
-                    teacher = prop.teacher.ifBlank { cell.teacher },
+                    status = ProposalStatus.PENDING,
+                    statusMessage = "",
+                    targetSummary = moveTargetWithLocation(prop.targetSummary, resolveMoveField(prop.location, cell.location)),
                     isRoomOnlyChange = prop.targetWeek == prop.sourceWeek &&
                         prop.targetDay == cell.day &&
                         prop.targetSectionMode == "combine" &&
@@ -519,11 +532,15 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun confirmProposal(messageId: String, proposalId: String) {
-        val currentProp = findProposal(messageId, proposalId) ?: return
-        if (currentProp.status != ProposalStatus.PENDING && currentProp.status != ProposalStatus.FAILED) return
-        if (currentProp is TimetableActionProposal.MoveCourse && currentProp.sourceCell == null) {
-            updateProposal(messageId, proposalId) {
-                it.withStatus(ProposalStatus.FAILED, "请先在上方点选具体要调整的原课程")
+        val assistant = messages.firstOrNull { it.id == messageId } as? AiChatMessage.Assistant ?: return
+        val currentProp = assistant.proposals.firstOrNull { it.id == proposalId } ?: return
+        val pending = currentProp.status == ProposalStatus.PENDING || currentProp.status == ProposalStatus.FAILED
+        val hasSource = currentProp !is TimetableActionProposal.MoveCourse || currentProp.sourceCell != null
+        if (!proposalCanConfirm(assistant.isLoading, pending, hasSource)) {
+            if (!assistant.isLoading && pending && !hasSource) {
+                updateProposal(messageId, proposalId) {
+                    it.withStatus(ProposalStatus.FAILED, "请先在上方点选具体要调整的原课程")
+                }
             }
             return
         }
@@ -581,8 +598,8 @@ class AiAssistantViewModel : ViewModel() {
                                     targetSectionMode = currentProp.targetSectionMode,
                                     targetCombineSection = currentProp.targetCombineSection,
                                     targetBaseSection = currentProp.targetBaseSection,
-                                    location = currentProp.location,
-                                    teacher = currentProp.teacher,
+                                    location = resolveMoveField(currentProp.location, cell.location),
+                                    teacher = resolveMoveField(currentProp.teacher, cell.teacher),
                                     note = currentProp.note
                                 )
                             )
@@ -803,6 +820,7 @@ class AiAssistantViewModel : ViewModel() {
         currentSessionCreatedAt = null
         wireHistory.clear()
         messages = emptyList()
+        inputText = ""
         replacePendingBitmap(null)
         ownedThumbnails.forEach { if (!it.isRecycled) it.recycle() }
         ownedThumbnails.clear()
