@@ -383,15 +383,17 @@ func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
 	}
 
 	out.Blank()
-	if len(data.Groups) == 0 {
+	groups := data.CourseGroups()
+	if len(groups) == 0 {
 		out.Line("未匹配到培养方案课组。")
 	} else {
-		table := NewTable("课组", "属性", "已修/要求学分", "通过/要求门数", "候选课程").
-			RightAlign(2, 3, 4).MaxWidth(0, 28)
-		for _, g := range data.Groups {
-			creditsText := fmt.Sprintf("%s / %s", academic.FormatCredits(g.EarnedCredits), academic.FormatCredits(g.RequiredCredits))
-			coursesText := fmt.Sprintf("%d / %d", g.PassedCourses, g.RequiredCourses)
-			table.Push(g.Name, fallback(g.Property, "-"), creditsText, coursesText, fmt.Sprintf("%d", len(g.Courses)))
+		table := NewTable("课组", "方案要求", "按已公布成绩核对").MaxWidth(0, 28)
+		for _, g := range groups {
+			note := "暂无已公布成绩可核对"
+			if checked, ok := data.GroupGaps[academic.PlanGroupKey(g)]; ok {
+				note = checked.Label()
+			}
+			table.Push(g.Name, academic.PlanGroupRequirementLabel(g), note)
 		}
 		table.Render(out)
 	}

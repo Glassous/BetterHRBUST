@@ -397,9 +397,22 @@ func (s *Service) Exams(options Options) ExamsData {
 
 // PlanData 是培养方案载荷。
 type PlanData struct {
-	Groups               []model.PlanGroup        `json:"groups"`
-	Progress             academic.CreditsProgress `json:"progress"`
-	TotalRequiredCredits *float64                 `json:"totalRequiredCredits"`
+	GroupGaps            map[string]academic.PlanGroupGap `json:"groupGaps,omitempty"`
+	Groups               []model.PlanGroup                `json:"groups"`
+	Progress             academic.CreditsProgress         `json:"progress"`
+	TotalRequiredCredits *float64                         `json:"totalRequiredCredits"`
+}
+
+// CourseGroups excludes the school's total rows from the interactive group list.
+// Groups remains the unmodified public query payload for JSON consumers.
+func (data PlanData) CourseGroups() []model.PlanGroup {
+	groups := make([]model.PlanGroup, 0, len(data.Groups))
+	for _, g := range data.Groups {
+		if !academic.IsPlanSummaryGroup(g) {
+			groups = append(groups, g)
+		}
+	}
+	return groups
 }
 
 // Plan 组装培养方案数据。
@@ -422,7 +435,7 @@ func (s *Service) Plan(options Options) PlanData {
 	progress := academic.ComputeCreditsProgress(
 		s.Snapshot.Scores(), groups, plan.TotalRequiredCredits, academic.EarnedCreditsRequiredOnly)
 
-	return PlanData{Groups: filtered, Progress: progress, TotalRequiredCredits: plan.TotalRequiredCredits}
+	return PlanData{Groups: filtered, Progress: progress, GroupGaps: academic.ComparePlanGroups(groups, s.Snapshot.Scores(), s.Snapshot.Profile().Major), TotalRequiredCredits: plan.TotalRequiredCredits}
 }
 
 // filterGroupCourses 在按课组名筛选时保留全部候选课程；

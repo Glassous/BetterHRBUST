@@ -543,7 +543,7 @@ export function parseCurriculumPlan(html) {
   const groups = [];
 
   // 从下拉选项或表格中提取课组学分要求
-  const select = doc.querySelector('select#syt12') || doc.querySelector('select[name="syt"]');
+  const select = doc.querySelector('select#syt12, select[id^="syt"], select[name="syt"]');
   if (select) {
     select.querySelectorAll('option').forEach(opt => {
       const text = opt.textContent.trim();
@@ -564,40 +564,46 @@ export function parseCurriculumPlan(html) {
     });
   }
 
-  // 提取课程明细
-  const detailTable = doc.querySelector('table#output_ctx') || doc.querySelector('table.output_ctx');
-  if (detailTable) {
-    const rows = detailTable.querySelectorAll('tr');
-    let currentGroupName = '';
-
-    rows.forEach(tr => {
-      const th = tr.querySelector('th');
-      if (th && th.textContent.includes('课组')) {
-        currentGroupName = th.textContent.replace(/.*课组[：:]\s*/, '').trim();
-      }
-
-      const tds = tr.querySelectorAll('td');
-      if (tds.length >= 7) {
-        const cCode = tds[1]?.textContent.trim();
-        const cName = tds[2]?.textContent.trim();
-        const cCredit = parseFloat(tds[3]?.textContent.trim()) || 0;
-        const cHours = parseInt(tds[4]?.textContent.trim(), 10) || 0;
-        const cProp = tds[5]?.textContent.trim() || '';
-
-        if (cCode && cName && !isNaN(cCredit)) {
-          const group = groups.find(g => g.name === currentGroupName) || groups[0];
-          if (group) {
-            group.courses.push({
-              code: cCode,
-              name: cName,
-              credit: cCredit,
-              hours: cHours,
-              property: cProp
-            });
-          }
+  // 教务按课组 ID 归属课程；同名课组只在名称唯一时可直接匹配。
+  const detail = doc.querySelector('table#output_ctx, table.output_ctx');
+  if (detail) {
+    let currentGroup = '';
+    let cols = { code:1, name:2, credit:3, hours:4, property:5, group:-1 };
+    const seen = new Map();
+    for (const tr of detail.querySelectorAll('tr')) {
+      const heads = [...tr.querySelectorAll('th')].map(c => c.textContent.trim());
+      if (heads.length) {
+        if (heads.some(h => /课程号|课程代码|课程名/.test(h))) {
+          const index = p => heads.findIndex(h => p.test(h));
+          cols = {code:index(/课程号|课程代码/), name:index(/课程名/), credit:index(/^学分$/),
+            hours:index(/学时/), group:index(/^课组$/), property:index(/课组要求|选课属性|课程属性/)};
+        } else if (heads.length === 1 && /课组[：:]/.test(heads[0])) {
+          currentGroup = heads[0].replace(/.*课组[：:]\s*/,'').trim();
         }
+        continue;
       }
-    });
+      const cells = [...tr.querySelectorAll('td')];
+      const value = i => cells[i]?.textContent.trim() || '';
+      const code=value(cols.code), name=value(cols.name), creditText=value(cols.credit), credit=Number(creditText);
+      if (!code || !name || !creditText || !Number.isFinite(credit) || credit<0) continue;
+      const groupCell=cells[cols.group], href=groupCell?.querySelector('a[href]')?.getAttribute('href') || '';
+      const id=href.match(/[?&]sgid=([^&#]+)/)?.[1] || '', groupName=value(cols.group) || currentGroup;
+      const sameName = g => g.name.replace(/\s/g,'') === groupName.replace(/\s/g,'');
+      let hits=id ? groups.filter(g => g.id === id) : groupName ? groups.filter(sameName) : [];
+      if (hits.length !== 1) {
+        const fallback = groupName || (id ? '课组 '+id : '未归类课程');
+        const unknown = groups.find(g=>g.requirementsKnown===false && (g.id || g.name)===(id || fallback));
+        const group=unknown || {id:id || '',name:fallback,property:value(cols.property),requiredCredits:0,requiredCourses:0,requirementsKnown:false,earnedCredits:0,passedCourses:0,courses:[]};
+        if (!unknown) groups.push(group);
+        hits=[group];
+      }
+      if (hits.length!==1) continue;
+      const group=hits[0], identity=JSON.stringify([code,name,credit]);
+      if (!seen.has(group)) seen.set(group,new Set());
+      if (seen.get(group).has(identity)) continue;
+      seen.get(group).add(identity);
+      group.courses.push({code,name,credit,hours:parseInt(value(cols.hours),10)||0,property:value(cols.property)});
+    }
   }
 
   return {

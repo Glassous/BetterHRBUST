@@ -2,9 +2,9 @@ package ui
 
 import (
 	"fmt"
-	"github.com/Glassous/BetterHRBUST/core/academic"
 	"strings"
 
+	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
@@ -21,7 +21,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 	data := s.Query.Plan(query.Options{Group: s.PlanCourses.PlanQuery})
 	prog := data.Progress
-	passedCodes, passedNames := passedPlanCourses(s)
+	passedCodes := passedPlanCourses(s)
 
 	pageContainer(c, &s.PlanScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
@@ -78,33 +78,19 @@ func buildPlanView(c *ui.Context, s *app.State) {
 		})
 
 		// 课组进度列表
-		if len(data.Groups) == 0 {
+		groups := data.CourseGroups()
+		if len(groups) == 0 {
 			theme.TonalSurfaceCard(c.Key("plan-empty"), func() {
 				emptyHint(c, cs, "暂无培养方案数据，请登录并同步后查看")
 			})
 			return
 		}
 
-		// 以 CategoryProgress 为每个课组补充准确完成度与选课要求。
-		earnedByGroup := make(map[string]float64, len(prog.Categories))
-		categoryByGroup := make(map[string]academic.CategoryProgress, len(prog.Categories))
-		for _, cat := range prog.Categories {
-			earnedByGroup[cat.Name] = cat.Earned
-			categoryByGroup[cat.Name] = cat
-		}
-
-		for i, grp := range data.Groups {
-			earned := grp.EarnedCredits
-			if v, ok := earnedByGroup[grp.Name]; ok && v > 0 {
-				earned = v
-			}
-			required := grp.RequiredCredits
-			if cat, ok := categoryByGroup[grp.Name]; ok && cat.Required > 0 {
-				required = cat.Required
-			}
-			ratio := 0.0
-			if required > 0 {
-				ratio = earned / required
+		for i, grp := range groups {
+			row, ok := data.GroupGaps[academic.PlanGroupKey(grp)]
+			note := "暂无已公布成绩可核对"
+			if ok {
+				note = row.Label()
 			}
 			theme.TonalSurfaceCard(c.Key(fmt.Sprintf("plan-grp-%d", i)), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
@@ -122,43 +108,10 @@ func buildPlanView(c *ui.Context, s *app.State) {
 								})
 							}
 						})
-						md3e.TextWith(c, fmt.Sprintf("%s / %s 学分", app.FormatCredits(earned), app.FormatCredits(required)), md3e.TextOptions{
-							Role:        tokens.LabelLarge,
-							Emphasized:  true,
-							Color:       cs.Primary,
-							TabularNums: true,
-						})
 					})
-
-					md3e.LinearProgress(c.Key(fmt.Sprintf("plan-grp-bar-%d", i)), ratio, md3e.ProgressOptions{
-						Label: grp.Name + "学分进度",
-					})
-
-					reqText := fmt.Sprintf("要求修读 %s 学分", app.FormatCredits(required))
-					if cat, ok := categoryByGroup[grp.Name]; ok {
-						if cat.ElectiveCandidates != nil {
-							if *cat.ElectiveCandidates > 0 {
-								reqText += fmt.Sprintf(" · %d 选 4", *cat.ElectiveCandidates)
-							} else {
-								reqText += " · 需选 4 门"
-							}
-						} else if cat.RequiredCourses != nil && *cat.RequiredCourses > 0 {
-							reqText += fmt.Sprintf(" · 需修 %d 门", *cat.RequiredCourses)
-						}
-					}
-					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
-						md3e.LabelText(c, reqText, md3e.TextOptions{
-							Role:        tokens.LabelSmall,
-							Color:       cs.OnSurfaceVariant,
-							TabularNums: true,
-						})
-						md3e.LabelText(c, fmt.Sprintf("已获通过 %s 学分", app.FormatCredits(earned)), md3e.TextOptions{
-							Role:        tokens.LabelSmall,
-							Color:       cs.OnSurfaceVariant,
-							TabularNums: true,
-						})
-					})
-
+					md3e.BodyText(c, note, md3e.TextOptions{Role: tokens.BodyMedium, Emphasized: true})
+					requirement := "课组要求：" + academic.PlanGroupRequirementLabel(grp)
+					md3e.LabelText(c, requirement, md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
 					if len(grp.Courses) > 0 {
 						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 							limit := min(len(grp.Courses), 18)
@@ -186,7 +139,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 						if s.PlanCourses.ExpandedGroups == nil {
 							s.PlanCourses.ExpandedGroups = map[string]bool{}
 						}
-						expanded := s.PlanCourses.ExpandedGroups[grp.Name]
+						expanded := s.PlanCourses.ExpandedGroups[academic.PlanGroupKey(grp)]
 						expandLabel := fmt.Sprintf("查看课组内课程（%d 门）", len(grp.Courses))
 						if expanded {
 							expandLabel = "收起课组课程明细"
@@ -195,13 +148,13 @@ func buildPlanView(c *ui.Context, s *app.State) {
 							Variant: md3e.ButtonText,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
-							s.PlanCourses.ExpandedGroups[grp.Name] = !expanded
+							s.PlanCourses.ExpandedGroups[academic.PlanGroupKey(grp)] = !expanded
 						}
 
 						if expanded {
 							ui.Column(c).FillWidth().Gap(6).Children(func() {
 								for j, course := range grp.Courses {
-									passed := passedCodes[strings.TrimSpace(course.Code)] || passedNames[strings.TrimSpace(course.Name)]
+									passed := passedCodes[strings.TrimSpace(course.Code)]
 									meta := course.Code
 									if course.Property != "" {
 										if meta != "" {
@@ -239,7 +192,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 											if passed {
 												theme.StatusPill(c, "已通过", theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
 											} else {
-												theme.StatusPill(c, "未修/未过", theme.StatusNeutral, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+												theme.StatusPill(c, "暂无通过记录", theme.StatusNeutral, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
 											}
 										})
 								}
@@ -456,20 +409,17 @@ func buildCourseDirectory(s *app.State) []courseDirectoryItem {
 	return items
 }
 
-func passedPlanCourses(s *app.State) (map[string]bool, map[string]bool) {
-	codes, names := map[string]bool{}, map[string]bool{}
-	for _, record := range academic.Dedupe(s.Snapshot.Scores()) {
-		if !record.Passed {
+func passedPlanCourses(s *app.State) map[string]bool {
+	codes := map[string]bool{}
+	for _, record := range s.Snapshot.Scores() {
+		if !record.Passed || !academic.PublishedPlanScore(record) {
 			continue
 		}
 		if code := strings.TrimSpace(record.CourseID); code != "" {
 			codes[code] = true
 		}
-		if name := strings.TrimSpace(record.CourseName); name != "" {
-			names[name] = true
-		}
 	}
-	return codes, names
+	return codes
 }
 
 func courseDirectoryKey(id, name string) string {

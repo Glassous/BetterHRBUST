@@ -284,6 +284,7 @@ struct CurriculumGroup: Codable, Equatable, Identifiable {
     var requiredCredits: Double
     var requiredCourses: Int
     var courses: [PlanCourseDetail]
+    var requirementsKnown: Bool? = nil
 }
 
 struct CurriculumPlanResult: Codable, Equatable {

@@ -34,6 +34,8 @@ import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.core.util.PlanGroupGaps
+import com.glassous.betterhrbust.core.util.VerifiedGroupGap
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
@@ -45,6 +47,12 @@ fun ProgramScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val owner by BetterHrbustApp.instance.preferencesManager.preferencesFlow.collectAsState(initial=null)
+    key(owner?.studentId,owner?.lastLoginAt) { ProgramScreenForOwner(onBack,modifier) }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProgramScreenForOwner(onBack:()->Unit, modifier:Modifier) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
     val authRepo = remember { app.authRepository }
@@ -142,27 +150,17 @@ fun ProgramScreen(
         )
     }
 
-    val earnedByCategory: Map<String, CreditCategory> = remember(creditsProgress) {
-        creditsProgress?.categories?.associateBy { it.name } ?: emptyMap()
-    }
+    val displayGroups = remember(groups) { groups.filterNot(PlanGroupGaps::isSummary).distinctBy(PlanGroupGaps::key) }
     val groupNameSet = remember(groups) { groups.map { it.name }.toSet() }
     val extraCategories = remember(creditsProgress, groupNameSet) {
         creditsProgress?.categories?.filter { it.name !in groupNameSet } ?: emptyList()
     }
 
-    val passedKeys = remember(scoreResult) {
-        val codes = mutableSetOf<String>()
-        val names = mutableSetOf<String>()
-        scoreResult?.scores
-            ?.let { GpaCalculator.dedupeScores(it) }
-            ?.forEach { deduped ->
-                val item = deduped.item
-                if (item.passed && !item.pending) {
-                    if (item.courseId.isNotBlank()) codes.add(item.courseId.trim())
-                    if (item.courseName.isNotBlank()) names.add(item.courseName.trim())
-                }
-            }
-        codes to names
+    val passedCodes = remember(scoreResult) { scoreResult?.scores.orEmpty()
+        .filter {it.passed && PlanGroupGaps.published(it) && it.courseId.isNotBlank()}
+        .map { it.courseId.trim() }.toSet() }
+    val checkedGroups = remember(planResult, scoreResult, profile?.major) {
+        PlanGroupGaps.compare(groups, scoreResult?.scores.orEmpty(), profile?.major.orEmpty())
     }
 
     // 固定顶栏：标题与返回按钮不随内容滚动；空态保持可滚动以便下拉刷新生效
@@ -311,17 +309,17 @@ fun ProgramScreen(
 
                     item {
                         Text(
-                            text = "课组要求（${groups.size}）",
+                            text = "课组要求（${displayGroups.size}）",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
 
-                    items(groups, key = { it.id.ifBlank { it.name } }) { group ->
+                    items(displayGroups, key = { it.id.ifBlank { it.name } }) { group ->
                         CurriculumGroupCard(
                             group = group,
-                            earned = earnedByCategory[group.name],
-                            passedKeys = passedKeys
+                            gap = checkedGroups[PlanGroupGaps.key(group)],
+                            passedCodes = passedCodes
                         )
                     }
 
@@ -337,27 +335,18 @@ fun ProgramScreen(
 }
 
 @Composable
-fun CurriculumGroupCard(
+internal fun CurriculumGroupCard(
     group: CurriculumGroup,
-    earned: CreditCategory? = null,
-    passedKeys: Pair<Set<String>, Set<String>> = emptySet<String>() to emptySet()
+    gap: VerifiedGroupGap?,
+    passedCodes: Set<String>
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    val earnedCredits = earned?.earned ?: 0.0
-    val requiredCredits = earned?.required ?: group.requiredCredits
-    val qualified = requiredCredits > 0 && earnedCredits >= requiredCredits
-    val statusText = when {
-        qualified -> "已达标"
-        requiredCredits > 0 -> "修读中"
-        else -> "未设要求"
+    var expanded by remember(group.id,group.name) { mutableStateOf(false) }
+    val qualified = gap?.state=="met"
+    val statusText = when (gap?.state) {
+        "met" -> "课组达标"
+        "gap" -> "修读中"
+        else -> "待核对"
     }
-    val progress = if (requiredCredits > 0) {
-        (earnedCredits / requiredCredits).toFloat().coerceIn(0f, 1f)
-    } else {
-        if (earnedCredits > 0) 1f else 0f
-    }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = AppShapes.Card,
@@ -414,13 +403,15 @@ fun CurriculumGroupCard(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    val courseReqText = if (GpaCalculator.isProfessionalElectiveGroup(group) && group.courses.isNotEmpty()) {
-                        "${group.courses.size} 选 4"
-                    } else {
-                        "${GpaCalculator.planGroupRequiredCourses(group)} 门"
-                    }
-                    Text(
-                        text = "要求 ${trimCredits(requiredCredits)} 学分 · $courseReqText",
+                    val codes = group.courses.map { it.code.trim() }
+                    val candidates = codes.toSet().size
+                    val courseReqText = if (group.requirementsKnown == false) "" else listOfNotNull(
+                        group.requiredCredits.takeIf{it>0}?.let { java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()+" 学分" },
+                        group.requiredCourses.takeIf { it > 0 }?.let { n ->
+                            if (GpaCalculator.isProfessionalElectiveGroup(group) && codes.none { it.isEmpty() } && candidates > n) "$candidates 选 $n" else "$n 门"
+                        }
+                    ).joinToString(" · ")
+                    Text(text = if(courseReqText.isBlank()) "教务方案未列明学分或门数要求" else "课组要求：$courseReqText",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -437,43 +428,8 @@ fun CurriculumGroupCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 已获 / 要求 学分对照（与概览页同口径）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "学分进度",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${trimCredits(earnedCredits)} / ${trimCredits(requiredCredits)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (qualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearWavyProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = if (qualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
-
-            if (GpaCalculator.EARNED_CREDITS_REQUIRED_ONLY &&
-                (GpaCalculator.resolveProperty(group.property) == "limited" ||
-                    GpaCalculator.resolveProperty(group.property) == "elective")
-            ) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "选修类课程学分不计入已获得学分",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
+            Text(gap?.label() ?: "暂无已公布成绩可核对",style=MaterialTheme.typography.bodyMedium,
+                fontWeight=FontWeight.Medium,color=MaterialTheme.colorScheme.onSurface)
             if (group.courses.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
@@ -501,7 +457,7 @@ fun CurriculumGroupCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for (c in group.courses) {
-                        val isPassed = isCoursePassed(c, passedKeys)
+                        val isPassed = c.code.isNotBlank() && c.code.trim() in passedCodes
                         Surface(
                             shape = AppShapes.InnerCard,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -546,7 +502,7 @@ fun CurriculumGroupCard(
                                         }
                                     ) {
                                         Text(
-                                            text = if (isPassed) "已通过" else "未修/未过",
+                                            text = if (isPassed) "已通过" else "暂无通过记录",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (isPassed) {
                                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -601,16 +557,6 @@ private fun ExtraCategoryCard(category: CreditCategory) {
             )
         }
     }
-}
-
-private fun isCoursePassed(
-    course: PlanCourseDetail,
-    passedKeys: Pair<Set<String>, Set<String>>
-): Boolean {
-    val (codes, names) = passedKeys
-    if (course.code.isNotBlank() && course.code.trim() in codes) return true
-    if (course.name.isNotBlank() && course.name.trim() in names) return true
-    return false
 }
 
 private fun trimCredits(value: Double): String =

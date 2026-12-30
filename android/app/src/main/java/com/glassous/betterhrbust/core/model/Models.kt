@@ -351,7 +351,9 @@ data class CurriculumGroup(
     val requiredCourses: Int,
     val earnedCredits: Double = 0.0,
     val passedCourses: Int = 0,
-    val courses: List<PlanCourseDetail> = emptyList()
+    val courses: List<PlanCourseDetail> = emptyList(),
+    // Null denotes a legacy cache without source-availability metadata.
+    val requirementsKnown: Boolean? = null
 )
 
 @Serializable

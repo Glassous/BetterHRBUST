@@ -365,7 +365,10 @@ enum AcademicParsers {
                 }
                 let tds = (try? tr.select("td").array()) ?? []
                 if tds.count < 4 { continue }
-                let groupName = colGroup < tds.count ? text(tds, colGroup) : currentGroup
+                let rowName = (0..<tds.count).contains(colGroup) ? text(tds, colGroup) : ""
+                let groupName = rowName.isEmpty ? currentGroup : rowName
+                let href = (0..<tds.count).contains(colGroup) ? ((try? tds[colGroup].select("a[href]").first()?.attr("href")) ?? "") : ""
+                let sgid = href.captureGroups(#"[?&]sgid=([^&#]+)"#)?.first ?? ""
                 let course = PlanCourseDetail(
                     code: text(tds, colCode),
                     name: text(tds, colName),
@@ -373,10 +376,21 @@ enum AcademicParsers {
                     hours: Int(text(tds, colHours)) ?? 0,
                     property: ""
                 )
-                if let idx = groups.firstIndex(where: { $0.name == groupName || $0.id == groupName }) {
-                    groups[idx].courses.append(course)
-                } else if !groupName.isEmpty {
-                    groups.append(CurriculumGroup(id: groupName, name: groupName, property: "必修", requiredCredits: 0, requiredCourses: 0, courses: [course]))
+                guard !course.code.isEmpty, !course.name.isEmpty else { continue }
+                let matches = groups.indices.filter { index in
+                    if !sgid.isEmpty { return groups[index].id == sgid }
+                    return !groupName.isEmpty && groups[index].name.filter { !$0.isWhitespace } == groupName.filter { !$0.isWhitespace }
+                }
+                if matches.count == 1 {
+                    groups[matches[0]].courses.append(course)
+                } else {
+                    let label = groupName.isEmpty ? (sgid.isEmpty ? "未归类课程" : "课组 " + sgid) : groupName
+                    let key = sgid.isEmpty ? label : sgid
+                    if let i=groups.firstIndex(where: { $0.requirementsKnown == false && ($0.id.isEmpty ? $0.name : $0.id) == key }) {
+                        groups[i].courses.append(course)
+                    } else {
+                        groups.append(CurriculumGroup(id: sgid, name: label, property: "", requiredCredits: 0, requiredCourses: 0, courses: [course], requirementsKnown: false))
+                    }
                 }
             }
         }

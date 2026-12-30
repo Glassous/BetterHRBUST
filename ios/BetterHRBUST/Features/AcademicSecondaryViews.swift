@@ -8,13 +8,8 @@ struct ProgramView: View {
     @State private var expandedIds: Set<String> = []
 
     private var passedKeys: Set<String> {
-        let deduped = GpaCalculator.dedupeScores(app.scores)
-        var keys = Set<String>()
-        for entry in deduped where entry.item.passed && !entry.item.pending {
-            if !entry.item.courseId.isEmpty { keys.insert(entry.item.courseId) }
-            keys.insert(entry.item.courseName)
-        }
-        return keys
+        Set(app.scores.filter { $0.passed && PlanGroupGaps.published($0) && !$0.courseId.isEmpty }
+            .map { $0.courseId.trimmingCharacters(in:.whitespacesAndNewlines) })
     }
 
     private var extraCategories: [CreditCategory] {
@@ -24,6 +19,7 @@ struct ProgramView: View {
 
     var body: some View {
         ScrollView {
+            let checks = PlanGroupGaps.compare(app.curriculum.groups, app.scores, major: app.profile.major)
             VStack(alignment: .leading, spacing: 14) {
                 if app.curriculum.groups.isEmpty {
                     GlassCard(padding: 24) {
@@ -52,8 +48,8 @@ struct ProgramView: View {
                         columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 340, spacing: 12),
                         spacing: 12
                     ) {
-                        ForEach(app.curriculum.groups) { group in
-                            groupCard(group)
+                        ForEach(Array(app.curriculum.groups.enumerated()).filter { !PlanGroupGaps.isSummary($0.element) }, id: \.offset) { _, group in
+                            groupCard(group, gap: checks[PlanGroupGaps.key(group)])
                         }
                     }
 
@@ -119,13 +115,10 @@ struct ProgramView: View {
         }
     }
 
-    private func groupCard(_ group: CurriculumGroup) -> some View {
-        let cat = app.credits.categories.first { $0.name == group.name }
-        let earned = cat?.earned ?? 0
-        let required = group.requiredCredits
-        let statusText: String = required > 0 ? (earned >= required ? "已达标" : "修读中") : "未设要求"
-        let statusColor: Color = required > 0 ? (earned >= required ? AppTheme.emerald : .orange) : .secondary
-        let isExpanded = expandedIds.contains(group.id)
+    private func groupCard(_ group: CurriculumGroup, gap: VerifiedGroupGap?) -> some View {
+        let statusText = gap?.state == "met" ? "课组达标" : (gap?.state == "gap" ? "修读中" : "待核对")
+        let statusColor: Color = gap?.state == "met" ? AppTheme.emerald : .secondary
+        let isExpanded = expandedIds.contains(PlanGroupGaps.key(group))
 
         return GlassCard(padding: 16, cornerRadius: 20) {
             VStack(alignment: .leading, spacing: 10) {
@@ -140,8 +133,8 @@ struct ProgramView: View {
                     Spacer()
                     if !group.courses.isEmpty {
                         Button {
-                            if isExpanded { expandedIds.remove(group.id) }
-                            else { expandedIds.insert(group.id) }
+                            if isExpanded { expandedIds.remove(PlanGroupGaps.key(group)) }
+                            else { expandedIds.insert(PlanGroupGaps.key(group)) }
                         } label: {
                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                 .font(.caption.weight(.bold))
@@ -151,32 +144,22 @@ struct ProgramView: View {
                     }
                 }
 
-                let requirementText: String = {
-                    if GpaCalculator.isProfessionalElectiveGroup(group) {
-                        return "要求 \(formatCleanNumber(required)) 学分 · \(group.courses.count) 选 4"
-                    }
-                    return "要求 \(formatCleanNumber(required)) 学分 · \(group.requiredCourses) 门"
-                }()
-                Text(requirementText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if required > 0 {
-                    HStack {
-                        Text("学分进度").font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(formatCleanNumber(earned)) / \(formatCleanNumber(required))")
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                    }
-                    ProgressView(value: min(required, earned), total: max(1, required))
-                        .tint(earned >= required ? AppTheme.emerald : AppTheme.brand)
-                }
+                Text(gap?.label ?? "暂无已公布成绩可核对")
+                    .font(.subheadline.weight(.semibold))
+                let codes = group.courses.map { $0.code.trimmingCharacters(in: .whitespacesAndNewlines) }
+                let candidates = Set(codes).count
+                let showChoice = GpaCalculator.isProfessionalElectiveGroup(group) && !codes.contains("") && candidates > group.requiredCourses
+                let count = showChoice ? "\(candidates) 选 \(group.requiredCourses)" : "\(group.requiredCourses) 门"
+                let targets: [String] = group.requirementsKnown == false ? [] : [group.requiredCredits > 0 ? "\(formatCleanNumber(group.requiredCredits)) 学分" : nil,
+                               group.requiredCourses > 0 ? count : nil].compactMap { $0 }
+                Text(targets.isEmpty ? "教务方案未列明学分或门数要求" : "课组要求：" + targets.joined(separator:" · "))
+                    .font(.caption).foregroundStyle(.secondary)
 
                 if isExpanded && !group.courses.isEmpty {
                     Divider()
                     VStack(spacing: 8) {
                         ForEach(group.courses) { course in
-                            let passed = passedKeys.contains(course.code) || passedKeys.contains(course.name)
+                            let passed = !course.code.isEmpty && passedKeys.contains(course.code.trimmingCharacters(in:.whitespacesAndNewlines))
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(course.name).font(.subheadline.weight(.medium))
@@ -188,7 +171,7 @@ struct ProgramView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text("\(formatCleanNumber(course.credit)) 学分")
                                         .font(.caption.weight(.semibold))
-                                    StatusPill(text: passed ? "已通过" : "未修/未过", color: passed ? AppTheme.emerald : .secondary)
+                                    StatusPill(text: passed ? "已通过" : (course.code.isEmpty ? "待核对课号" : "暂无通过记录"), color: passed ? AppTheme.emerald : .secondary)
                                 }
                             }
                             .padding(8)
@@ -197,7 +180,7 @@ struct ProgramView: View {
                     }
                 } else if !group.courses.isEmpty {
                     Button(isExpanded ? "收起课组内课程" : "查看课组内课程（\(group.courses.count) 门）") {
-                        expandedIds.insert(group.id)
+                        expandedIds.insert(PlanGroupGaps.key(group))
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppTheme.brand)
