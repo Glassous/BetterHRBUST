@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,12 +25,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +42,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,6 +73,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -215,10 +222,32 @@ fun WidgetStyleSettingsScreen(
 
     var selectedKind by remember { mutableStateOf(WidgetKind.WEEK) }
     var adjustCoverMode by remember { mutableStateOf(false) }
-    var transforms by remember { mutableStateOf(WidgetCoverTransformStore.getAll(context)) }
+    val previewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(adjustCoverMode, selectedKind) {
+        if (adjustCoverMode) previewRequester.bringIntoView()
+    }
+    val initialTransforms = remember { WidgetCoverTransformStore.getAll(context) }
+    var transforms by remember { mutableStateOf(initialTransforms) }
+    var savedTransforms by remember { mutableStateOf(initialTransforms) }
+    var savedMode by remember { mutableStateOf(WidgetStyleMode.parse(prefs?.widgetStyleMode)) }
+    LaunchedEffect(prefs?.widgetStyleMode) {
+        savedMode = WidgetStyleMode.parse(prefs?.widgetStyleMode)
+    }
+    val changed = hasWidgetStyleChanges(savedMode, selectedMode, savedTransforms, transforms, isStaticCover)
     val currentTransform = transforms[selectedKind] ?: WidgetCoverTransform.Default
 
     var busy by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        when (widgetStyleBackAction(busy, adjustCoverMode, changed)) {
+            WidgetStyleBackAction.WAIT -> Unit
+            WidgetStyleBackAction.FINISH_ADJUSTMENT -> adjustCoverMode = false
+            WidgetStyleBackAction.ASK_DISCARD -> confirmDiscard = true
+            WidgetStyleBackAction.LEAVE -> onBack()
+        }
+    }
+    BackHandler(enabled = busy || adjustCoverMode || changed, onBack = requestBack)
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(coverFile, isStaticCover) {
         coverBitmap = if (isStaticCover) {
@@ -257,18 +286,29 @@ fun WidgetStyleSettingsScreen(
     }
 
     val applyChanges: () -> Unit = {
-        if (!busy) {
+        if (!busy && prefs != null) {
+            val modeToSave = selectedMode
+            val transformsToSave = transforms
+            adjustCoverMode = false
             busy = true
             scope.launch {
+                var stored = false
                 try {
-                    prefsManager.setWidgetStyleMode(selectedMode.key)
-                    WidgetCoverTransformStore.setAll(context, transforms)
+                    prefsManager.setWidgetStyleMode(modeToSave.key)
+                    WidgetCoverTransformStore.setAll(context, transformsToSave)
+                    savedMode = modeToSave
+                    savedTransforms = transformsToSave
+                    stored = true
                     TimetableWidgetUpdater.refreshAllWidgets(context)
                     Toast.makeText(context, "已应用小部件样式", Toast.LENGTH_SHORT).show()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    Toast.makeText(context, "应用失败，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (stored) "样式已保存，桌面刷新失败，可再次应用重试" else "保存失败，请重试",
+                        Toast.LENGTH_LONG
+                    ).show()
                 } finally {
                     busy = false
                 }
@@ -276,24 +316,32 @@ fun WidgetStyleSettingsScreen(
         }
     }
     val restoreDefault: () -> Unit = {
-        if (!busy) {
+        if (!busy && prefs != null) {
             useMonet = false
             useCover = false
             adjustCoverMode = false
             transforms = WidgetKind.entries.associateWith { WidgetCoverTransform.Default }
             busy = true
             scope.launch {
+                var stored = false
                 try {
                     prefsManager.setWidgetStyleMode(WidgetStyleMode.DEFAULT.key)
                     WidgetStyleOverrideStore.clearAll(context)
                     WidgetCoverTransformStore.clearAll(context)
+                    savedMode = WidgetStyleMode.DEFAULT
+                    savedTransforms = WidgetKind.entries.associateWith { WidgetCoverTransform.Default }
                     reloadToken += 1
+                    stored = true
                     TimetableWidgetUpdater.refreshAllWidgets(context)
                     Toast.makeText(context, "已恢复默认样式", Toast.LENGTH_SHORT).show()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    Toast.makeText(context, "恢复默认失败，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (stored) "已恢复默认，桌面刷新失败，可再次应用重试" else "恢复默认失败，请重试",
+                        Toast.LENGTH_LONG
+                    ).show()
                 } finally {
                     busy = false
                 }
@@ -303,17 +351,22 @@ fun WidgetStyleSettingsScreen(
 
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "桌面小部件样式", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = "桌面小部件样式", onBack = requestBack) }
     ) {
+        Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val viewportHeight = maxHeight.value
+        val topInset = pageTopBarTopPadding()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            userScrollEnabled = !adjustCoverMode,
+            // Only the preview's transform overlay consumes its own drags.
+            // Outside it, the list must remain scrollable even on short screens.
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(
-                top = pageTopBarTopPadding(),
-                bottom = LocalBottomContentInset.current + 32.dp
+                top = topInset,
+                bottom = 16.dp
             )
         ) {
             if (isDynamicCover) {
@@ -412,7 +465,11 @@ fun WidgetStyleSettingsScreen(
                                     }
                                 )
                                 Text(
-                                    text = "提取当前封面的莫奈主题色同步至全部 4 个小部件",
+                                    text = when {
+                                        !hasCoverFile -> "在概览页设置封面后，可启用莫奈配色；静态图片还可作为小部件背景。"
+                                        !canEnableMonet -> "当前封面没有可用的主题色，可在概览页重新设置封面。"
+                                        else -> "提取当前封面的莫奈主题色，同步到小部件。"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -462,7 +519,7 @@ fun WidgetStyleSettingsScreen(
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // 4 个小部件切换条
+                        // 切换小部件预览形态
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -485,27 +542,22 @@ fun WidgetStyleSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // 1:1 真实数据复刻预览容器
-                        Box(
+                        // 1:1 真实数据复刻预览容器；空间紧张时等比缩小，
+                        // 保留完整的课表画框，而不是让它进入底部操作区。
+                        BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
-                            val previewModifier = when (selectedKind) {
-                                WidgetKind.WEEK, WidgetKind.DAY_WIDE -> Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1.0f)
-                                WidgetKind.DAY_NARROW -> Modifier
-                                    .width(196.dp)
-                                    .aspectRatio(0.68f)
-                                WidgetKind.LESSON -> Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(2.0f)
-                                WidgetKind.DUAL_DAY -> Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1.38f)
-                            }
+                            val safeWidth = widgetStylePreviewWidth(
+                                maxWidth.value, viewportHeight, topInset.value,
+                                LocalDensity.current.fontScale, selectedKind
+                            )
+                            val previewModifier = Modifier
+                                .width(safeWidth.dp)
+                                .aspectRatio(selectedKind.defaultAspectRatio)
                             Box(
                                 modifier = previewModifier
+                                    .bringIntoViewRequester(previewRequester)
                                     .clip(RoundedCornerShape(WidgetRootCorner))
                                     .then(
                                         if (adjustCoverMode && canAdjustCover) {
@@ -545,6 +597,7 @@ fun WidgetStyleSettingsScreen(
                                 FilterChip(
                                     selected = adjustCoverMode,
                                     onClick = { adjustCoverMode = !adjustCoverMode },
+                                    enabled = !busy,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Outlined.OpenWith,
@@ -557,7 +610,7 @@ fun WidgetStyleSettingsScreen(
                                     }
                                 )
                                 TextButton(
-                                    enabled = !currentTransform.isDefault,
+                                    enabled = !busy && !currentTransform.isDefault,
                                     onClick = {
                                         transforms = transforms + (selectedKind to WidgetCoverTransform.Default)
                                     }
@@ -572,30 +625,6 @@ fun WidgetStyleSettingsScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = applyChanges,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("应用并保存", fontSize = 13.sp)
-                    }
-                    OutlinedButton(
-                        onClick = restoreDefault,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("恢复默认", fontSize = 13.sp)
                     }
                 }
             }
@@ -628,7 +657,9 @@ fun WidgetStyleSettingsScreen(
                 WidgetOverrideRow(
                     entry = entry,
                     allowCoverOptions = isStaticCover,
+                    enabled = !busy,
                     onSelected = { override ->
+                        if (busy) return@WidgetOverrideRow
                         WidgetStyleOverrideStore.set(context, entry.id, override)
                         widgetEntries = widgetEntries.map {
                             if (it.id == entry.id) it.copy(override = override) else it
@@ -636,6 +667,106 @@ fun WidgetStyleSettingsScreen(
                         scope.launch { TimetableWidgetUpdater.refreshAllWidgets(context) }
                     }
                 )
+            }
+        }
+        }
+            WidgetStyleActionBar(
+                changed = changed,
+                adjusting = adjustCoverMode,
+                busy = busy,
+                ready = prefs != null,
+                onApply = applyChanges,
+                onRestore = { confirmRestore = true },
+                onFinishAdjustment = { adjustCoverMode = false }
+            )
+        }
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("尚未应用修改") },
+            text = { Text("返回后，未保存的全局样式和封面位置修改将丢失。已单独应用的小部件样式不会撤销。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onBack() }) { Text("放弃修改") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
+            }
+        )
+    }
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("恢复全部默认样式？") },
+            text = { Text("将恢复全局默认样式，清除各小部件的单独样式和封面位置，并放弃尚未应用的修改。不会移除桌面小部件。") },
+            confirmButton = {
+                TextButton(onClick = { confirmRestore = false; restoreDefault() }) {
+                    Text("确认恢复", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WidgetStyleActionBar(
+    changed: Boolean,
+    adjusting: Boolean,
+    busy: Boolean,
+    ready: Boolean,
+    onApply: () -> Unit,
+    onRestore: () -> Unit,
+    onFinishAdjustment: () -> Unit
+) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().padding(
+                    start = 16.dp, end = 16.dp, top = 8.dp,
+                    bottom = LocalBottomContentInset.current + 8.dp
+                )
+            ) {
+                // maxWidth excludes the horizontal padding above.
+                val stacked = stackWidgetStyleActions(maxWidth.value + 32f, LocalDensity.current.fontScale)
+                val status = when {
+                    busy -> "正在应用…"
+                    !ready -> "正在读取已保存的样式"
+                    adjusting -> if (changed) "封面调整中 · 修改尚未应用" else "封面调整中"
+                    changed -> "全局样式有未应用的修改"
+                    else -> "全局样式已保存"
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(status, style = MaterialTheme.typography.labelMedium,
+                        color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    val actionsEnabled = ready && !busy
+                    val secondaryAction = if (adjusting) onFinishAdjustment else onRestore
+                    val secondaryLabel = if (adjusting) "完成调整" else "恢复默认"
+                    if (stacked) {
+                        Button(onClick = onApply, enabled = actionsEnabled,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("应用并保存")
+                        }
+                        TextButton(onClick = secondaryAction, enabled = actionsEnabled,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(secondaryLabel)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onApply, enabled = actionsEnabled,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                Text("应用并保存")
+                            }
+                            OutlinedButton(onClick = secondaryAction, enabled = actionsEnabled,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                Text(secondaryLabel)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -656,9 +787,11 @@ private fun WidgetStyleSectionLabel(text: String) {
 private fun WidgetOverrideRow(
     entry: WidgetEntry,
     allowCoverOptions: Boolean,
+    enabled: Boolean,
     onSelected: (WidgetStyleOverride) -> Unit
 ) {
     var expanded by remember(entry.id) { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
     val cardColor = defaultTonalCardColor()
     val availableOverrides = remember(allowCoverOptions) {
         if (allowCoverOptions) {
@@ -684,9 +817,7 @@ private fun WidgetOverrideRow(
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = entry.subtitle,
@@ -697,18 +828,20 @@ private fun WidgetOverrideRow(
             Box {
                 OutlinedButton(
                     onClick = { expanded = true },
+                    enabled = enabled,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Text(entry.override.label, fontSize = 12.sp)
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
                     availableOverrides.forEach { option ->
                         DropdownMenuItem(
                             text = { Text(option.label) },
                             trailingIcon = if (entry.override == option) {
                                 { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             } else null,
+                            enabled = enabled,
                             onClick = {
                                 expanded = false
                                 onSelected(option)
