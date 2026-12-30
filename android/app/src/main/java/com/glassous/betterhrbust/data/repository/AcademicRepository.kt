@@ -352,33 +352,163 @@ class AcademicRepository(
         }
     }
 
-    /**
-     * 拉取考试列表：主接口「全部考试」优先，为空时回退「近期考试」接口
-     * （后者只返回 7 天内考试，编码也不同，见 docs/api/05-exam.md）
-     */
-    private suspend fun fetchExamList(): List<ExamItem> {
+    private data class ExamFetch(
+        val records: List<ExamItem>,
+        val complete: Boolean,
+        val incompleteReason: Throwable? = null
+    )
+
+    private fun examRecordKey(exam: ExamItem): List<String> = listOf(
+        exam.courseId, exam.courseName, exam.time, exam.location, exam.property
+    ).map { it.trim().replace(Regex("\\s+"), " ") }
+
+    private suspend fun fetchExamList(
+        session: com.glassous.betterhrbust.core.datastore.AppPreferences?
+    ): ExamFetch {
+        val gathered = mutableListOf<ExamItem>()
+        val pageSignatures = mutableSetOf<Map<List<String>, Int>>()
+        val seenPageKeys = mutableSetOf<List<String>>()
+        fun signature(records: List<ExamItem>) = records.groupingBy(::examRecordKey).eachCount()
+        val primaryFailure: Exception
         try {
-            val html = client.get(
-                "manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100",
-                preferredCharset = CharsetDecoderHelper.UTF_8
-            )
-            val parsed = AcademicParsers.parseExams(html)
-            if (parsed.isNotEmpty()) return parsed
-        } catch (e: SessionExpiredException) {
-            throw e
-        } catch (e: com.glassous.betterhrbust.core.network.VpnExpiredException) {
-            throw e
-        } catch (e: com.glassous.betterhrbust.core.network.AcademicAccessDeniedException) {
-            throw e
+            suspend fun read(page: Int): AcademicParsers.ExamPage {
+                requireCurrentSession(session)
+                val html = client.get(
+                    "manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100&pagingPageVLID=$page" +
+                        "&sortColumnVLID=executionPlan.course.pcourseid&sortDirectionVLID=-1",
+                    preferredCharset = CharsetDecoderHelper.UTF_8
+                )
+                requireCurrentSession(session)
+                AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
+                return AcademicParsers.parseExamPage(html)
+                    ?: throw java.io.IOException("教务全部考试页结构无法识别")
+            }
+
+            val first = read(1)
+            gathered += first.exams
+            pageSignatures += signature(first.exams)
+            seenPageKeys += first.exams.map(::examRecordKey)
+            if (first.exams.isEmpty() && first.pagination == null) {
+                return ExamFetch(emptyList(), complete = true)
+            }
+            val scope = first.pagination
+                ?: throw java.io.IOException("全部考试未返回可核验的分页信息")
+            if (scope.total == 0) {
+                if (gathered.isNotEmpty() || scope.current !in 0..1 || scope.pages !in 0..1) {
+                    throw java.io.IOException("全部考试零记录与页面内容不一致")
+                }
+                return ExamFetch(emptyList(), true)
+            }
+            if (scope.current != 1 || scope.pages !in 1..100 || scope.total !in 1..10_000 ||
+                gathered.isEmpty() || gathered.size > scope.total || scope.pages > scope.total) {
+                throw java.io.IOException("全部考试分页信息与记录不一致")
+            }
+            for (number in 2..scope.pages) {
+                val page = read(number)
+                val metadata = page.pagination
+                if (metadata == null || metadata.current != number || metadata.total != scope.total ||
+                    metadata.pages != scope.pages || page.exams.isEmpty()) {
+                    throw java.io.IOException("全部考试分页在读取过程中发生变化")
+                }
+                val keys = page.exams.map(::examRecordKey)
+                if (!pageSignatures.add(signature(page.exams)) || keys.any { it in seenPageKeys }) {
+                    throw java.io.IOException("全部考试返回重复或重叠分页")
+                }
+                seenPageKeys += keys
+                if (gathered.size + page.exams.size > scope.total) {
+                    throw java.io.IOException("全部考试返回记录超过了声明总数")
+                }
+                gathered += page.exams
+            }
+            if (gathered.size != scope.total) {
+                throw java.io.IOException("全部考试记录数与声明总数不一致")
+            }
+            return ExamFetch(gathered, true)
+        } catch (expired: SessionExpiredException) {
+            throw expired
+        } catch (expired: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+            throw expired
+        } catch (denied: com.glassous.betterhrbust.core.network.AcademicAccessDeniedException) {
+            throw denied
         } catch (switched: AccountSwitchedException) {
             throw switched
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            // 主接口异常时继续尝试备用接口
+        } catch (e: Exception) {
+            primaryFailure = e
         }
-        val fallbackHtml = client.get("student/exam/index.jsdo", preferredCharset = CharsetDecoderHelper.GBK)
-        return AcademicParsers.parseExams(fallbackHtml)
+
+        // The secondary endpoint is only the upcoming seven-day window.
+        // It can contribute valid rows, never establish complete history.
+        try {
+            requireCurrentSession(session)
+            val html = client.get("student/exam/index.jsdo", preferredCharset = CharsetDecoderHelper.GBK)
+            requireCurrentSession(session)
+            AcademicParsers.parseUrupErrorMessage(html)?.let { throw java.io.IOException(it) }
+            val recent = AcademicParsers.parseExamPage(html)
+                ?: throw java.io.IOException("近期考试页结构无法识别")
+            gathered += recent.exams
+        } catch (expired: SessionExpiredException) {
+            throw expired
+        } catch (expired: com.glassous.betterhrbust.core.network.VpnExpiredException) {
+            throw expired
+        } catch (denied: com.glassous.betterhrbust.core.network.AcademicAccessDeniedException) {
+            throw denied
+        } catch (switched: AccountSwitchedException) {
+            throw switched
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            if (gathered.isEmpty()) throw java.io.IOException("未取得可核验的考试记录，请重试", primaryFailure)
+        }
+        return ExamFetch(
+            gathered.distinctBy(::examRecordKey),
+            false,
+            java.io.IOException("仅取得部分考试记录，完整历史尚未同步", primaryFailure)
+        )
+    }
+
+    private fun examCacheWarning(entity: ExamEntity): Throwable? = when (entity.historyComplete) {
+        true -> null
+        false -> java.io.IOException("本机仅有部分考试记录，完整历史尚未同步")
+        null -> java.io.IOException("本机旧版考试缓存完整性待核验，请重新同步")
+    }
+
+    private fun decodeExamHistory(entity: ExamEntity): List<ExamItem> =
+        AcademicParsers.refreshExamCountdown(json.decodeFromString<List<ExamItem>>(entity.json))
+
+    /** Complete replacements and partial merges use the same serialized owner-checked transaction. */
+    private suspend fun commitExamHistory(
+        studentId: String,
+        session: com.glassous.betterhrbust.core.datastore.AppPreferences?,
+        fetched: ExamFetch
+    ): List<ExamItem>? = database.withTransaction {
+        requireCurrentSession(session)
+        if (fetched.complete) {
+            val exams = AcademicParsers.refreshExamCountdown(fetched.records)
+            database.examDao().insert(
+                ExamEntity(studentId = studentId, json = json.encodeToString(exams), historyComplete = true)
+            )
+            requireCurrentSession(session)
+            return@withTransaction exams
+        }
+
+        // Reread after entering Room's write queue. A partial response must
+        // not overwrite a better snapshot written while this request was running.
+        val latest = database.examDao().getExamsOnce(studentId)
+        val existing = latest?.let { runCatching { decodeExamHistory(it) }.getOrNull() }
+        val known = existing.orEmpty().mapTo(HashSet()) { examRecordKey(it) }
+        val additions = fetched.records.filter { known.add(examRecordKey(it)) }
+        if (additions.isEmpty()) {
+            requireCurrentSession(session)
+            return@withTransaction existing
+        }
+        val merged = AcademicParsers.refreshExamCountdown(existing.orEmpty() + additions)
+        database.examDao().insert(
+            ExamEntity(studentId = studentId, json = json.encodeToString(merged), historyComplete = false)
+        )
+        requireCurrentSession(session)
+        merged
     }
 
     fun getExams(
@@ -393,13 +523,9 @@ class AcademicRepository(
         val localEntity = database.examDao().getExams(studentId).firstOrNull()
         if (localEntity != null && !forceRefresh) {
             try {
-                // 缓存可能已落库数天，倒计时必须按当前日期重算
-                val cached = AcademicParsers.refreshExamCountdown(
-                    json.decodeFromString<List<ExamItem>>(localEntity.json)
-                )
+                val cached = decodeExamHistory(localEntity)
                 requireCurrentSession(session)
-                emit(Resource.Success(cached, isOfflineCache = true))
-                // 离线只读模式：命中缓存后不再联网
+                emit(Resource.Success(cached, isOfflineCache = true, refreshError = examCacheWarning(localEntity)))
                 if (cacheOnly) return@flow
             } catch (switched: AccountSwitchedException) {
                 throw switched
@@ -407,55 +533,35 @@ class AcademicRepository(
                 throw cancelled
             } catch (_: Exception) {}
         }
-
         if (cacheOnly) {
+            requireCurrentSession(session)
             emit(Resource.Error("本地暂无考试缓存，请在顶部刷新数据"))
             return@flow
         }
 
         try {
-            val parsed = fetchExamList()
-
-            // 远端返回空（教务未发布 / 解析异常）时保留既有缓存，
-            // 避免一次空结果把已持久化的考试数据永久覆盖为空
-            if (parsed.isEmpty() && localEntity != null) {
-                val cached = AcademicParsers.refreshExamCountdown(
-                    json.decodeFromString<List<ExamItem>>(localEntity.json)
-                )
-                if (cached.isNotEmpty()) {
-                    requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true))
-                    return@flow
-                }
-            }
-
-            val encoded = json.encodeToString(parsed)
-            writeCurrentCache(session) {
-                database.examDao().insert(ExamEntity(studentId = studentId, json = encoded))
-            }
-
+            val fetched = fetchExamList(session)
+            val cached = commitExamHistory(studentId, session, fetched)
             requireCurrentSession(session)
-            emit(Resource.Success(parsed, isOfflineCache = false))
+            if (cached == null) {
+                emit(Resource.Error("未取得完整考试历史，请稍后重试", fetched.incompleteReason))
+            } else {
+                emit(Resource.Success(cached, isOfflineCache = !fetched.complete, refreshError = fetched.incompleteReason))
+            }
         } catch (switched: AccountSwitchedException) {
             throw switched
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            if (localEntity != null) {
-                try {
-                    val cached = AcademicParsers.refreshExamCountdown(
-                        json.decodeFromString<List<ExamItem>>(localEntity.json)
-                    )
-                    requireCurrentSession(session)
-                    emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
-                    return@flow
-                } catch (switched: AccountSwitchedException) {
-                    throw switched
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {}
+            requireCurrentSession(session)
+            val current = database.examDao().getExamsOnce(studentId)
+            val cached = current?.let { runCatching { decodeExamHistory(it) }.getOrNull() }
+            requireCurrentSession(session)
+            if (cached != null) {
+                emit(Resource.Success(cached, isOfflineCache = true, refreshError = e))
+            } else {
+                emit(Resource.Error(e.message ?: "获取考试失败", e))
             }
-            emit(Resource.Error(e.message ?: "获取考试安排失败", e))
         }
     }
 
@@ -1061,11 +1167,18 @@ class AcademicRepository(
         return runCatching { json.decodeFromString<ScoreResult>(entity.json) }.getOrNull()
     }
 
-    suspend fun getCachedExamsOnce(studentId: String): List<ExamItem>? {
+    data class CachedExamHistory(val records: List<ExamItem>, val historyComplete: Boolean?)
+
+    suspend fun getCachedExamHistoryOnce(studentId: String): CachedExamHistory? {
         if (studentId.isBlank()) return null
         val entity = database.examDao().getExamsOnce(studentId) ?: return null
-        return runCatching { json.decodeFromString<List<ExamItem>>(entity.json) }.getOrNull()
+        return runCatching {
+            CachedExamHistory(json.decodeFromString<List<ExamItem>>(entity.json), entity.historyComplete)
+        }.getOrNull()
     }
+
+    suspend fun getCachedExamsOnce(studentId: String): List<ExamItem>? =
+        getCachedExamHistoryOnce(studentId)?.records
 
     suspend fun getCachedCurriculumOnce(studentId: String): CurriculumPlanResult? {
         if (studentId.isBlank()) return null

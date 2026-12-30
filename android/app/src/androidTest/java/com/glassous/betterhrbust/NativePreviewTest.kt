@@ -296,7 +296,7 @@ class NativePreviewTest {
         )
         app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells)), semesterId = activeSemesterId))
         app.database.scoreDao().insert(ScoreEntity(sid, Json.encodeToString(ScoreResult(scores = scores))))
-        app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams)))
+        app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams), historyComplete = true))
         app.database.curriculumDao().insert(CurriculumPlanEntity(sid, Json.encodeToString(plan)))
         app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses), semesterId = activeSemesterId))
         app.database.noticeDao().insertAll(
@@ -432,7 +432,7 @@ class NativePreviewTest {
             )
             app.database.timetableDao().insert(TimetableEntity(sid, Json.encodeToString(TimetableResult(cells))))
             app.database.scoreDao().insert(ScoreEntity(sid, Json.encodeToString(ScoreResult(scores = scores))))
-            app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams)))
+            app.database.examDao().insert(ExamEntity(sid, Json.encodeToString(exams), historyComplete = true))
             app.database.curriculumDao().insert(CurriculumPlanEntity(sid, Json.encodeToString(plan)))
             app.database.currentCoursesDao().insert(CurrentCoursesEntity(sid, Json.encodeToString(currentCourses)))
             app.database.noticeDao().insertAll(

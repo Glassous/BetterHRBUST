@@ -22,7 +22,9 @@ data class ScoreEntity(
 data class ExamEntity(
     @PrimaryKey val studentId: String,
     val json: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** null = legacy data with unknown coverage, false = partial refresh, true = all pages verified. */
+    val historyComplete: Boolean? = null
 )
 
 @Entity(tableName = "profile_cache")
