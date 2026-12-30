@@ -854,7 +854,8 @@ object AcademicParsers {
                                 property = m.groupValues[2].trim().ifEmpty { "必修" },
                                 requiredCredits = m.groupValues[3].toDoubleOrNull() ?: 0.0,
                                 requiredCourses = m.groupValues[4].toIntOrNull() ?: 0,
-                                courses = emptyList()
+                                courses = emptyList(),
+                                requirementsKnown = true
                             )
                         )
                     }
@@ -867,9 +868,11 @@ object AcademicParsers {
                 groups.firstOrNull { it.id == sgid }?.let { return it }
             }
             if (groupName.isNotEmpty()) {
-                groups.firstOrNull { it.name == groupName }?.let { return it }
                 val normalized = groupName.replace(Regex("\\s+"), "")
-                groups.firstOrNull { it.name.replace(Regex("\\s+"), "") == normalized }?.let { return it }
+                return groups.filter {
+                    it.name.replace(Regex("\\s+"), "") == normalized &&
+                        (sgid.isBlank() || it.id.isBlank())
+                }.singleOrNull()
             }
             return null
         }
@@ -923,24 +926,33 @@ object AcademicParsers {
                     .orEmpty()
 
                 if (cCode.isEmpty() || cName.isEmpty()) continue
-                var targetGroup = findTargetGroup(sgid, rowGroupName)
-                if (targetGroup == null && groups.isEmpty() && rowGroupName.isNotEmpty()) {
-                    // 兜底：若部分年级页面未渲染选课下拉框，则按行内「课组」列兜底构建课组
-                    val fallbackKey = sgid.ifBlank { rowGroupName }
-                    val rowProp = tds.getOrNull(colProp)?.text()?.trim().orEmpty().ifEmpty { "必修" }
-                    targetGroup = CurriculumGroup(
-                        id = sgid,
-                        name = rowGroupName,
-                        property = rowProp,
-                        requiredCredits = 0.0,
-                        requiredCourses = 0,
-                        courses = emptyList()
-                    )
-                    groupCoursesByKey[fallbackKey] = mutableListOf()
-                    seenCourseKeysByGroup[fallbackKey] = mutableSetOf()
-                    groups.add(targetGroup)
-                }
-                val resolvedGroup = targetGroup ?: groups.firstOrNull() ?: continue
+                val targetGroup = findTargetGroup(sgid, rowGroupName)
+                    ?: run {
+                        // A table without dropdowns can contain multiple groups.
+                        // Preserve each explicit source group and leave its
+                        // requirements unknown instead of assigning to the first.
+                        val fallbackName = rowGroupName.ifBlank {
+                            if (sgid.isBlank()) "未归类课程" else "课组 $sgid"
+                        }
+                        val rowProp = tds.getOrNull(colProp)?.text()?.trim().orEmpty()
+                        val key = sgid.ifBlank { fallbackName }
+                        groups.firstOrNull { it.id.ifBlank { it.name } == key }
+                            ?: CurriculumGroup(
+                                id = sgid,
+                                name = fallbackName,
+                                property = rowProp,
+                                requiredCredits = 0.0,
+                                requiredCourses = 0,
+                                courses = emptyList(),
+                                requirementsKnown = false
+                            ).also {
+                                groupCoursesByKey[key] = mutableListOf()
+                                seenCourseKeysByGroup[key] = mutableSetOf()
+                                groups.add(it)
+                            }
+                    }
+                val resolvedGroup = targetGroup
+
                 val cProp = tds.getOrNull(colProp)?.text()?.trim().orEmpty().ifEmpty { resolvedGroup.property }
 
                 val groupKey = resolvedGroup.id.ifBlank { resolvedGroup.name }

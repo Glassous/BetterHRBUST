@@ -4,6 +4,7 @@ import com.glassous.betterhrbust.core.model.CreditCategory
 import com.glassous.betterhrbust.core.model.CreditsProgress
 import com.glassous.betterhrbust.core.model.CurriculumGroup
 import com.glassous.betterhrbust.core.model.DedupedScore
+import com.glassous.betterhrbust.core.model.PlanCourseDetail
 import com.glassous.betterhrbust.core.model.DegreeStats
 import com.glassous.betterhrbust.core.model.EarlyGradStats
 import com.glassous.betterhrbust.core.model.RecommendStats
@@ -394,6 +395,39 @@ object GpaCalculator {
     fun planGroupRequiredCourses(group: CurriculumGroup): Int =
         if (isProfessionalElectiveGroup(group)) 4 else group.requiredCourses
 
+    /** Known course identifiers take precedence over a coinciding course name. */
+    fun courseMatchesPlan(score: ScoreItem, course: PlanCourseDetail): Boolean {
+        val scoreCode = score.courseId.trim()
+        val planCode = course.code.trim()
+        if (scoreCode.isNotEmpty() && planCode.isNotEmpty()) return scoreCode == planCode
+        return score.courseName.isNotBlank() && score.courseName.trim() == course.name.trim()
+    }
+
+    private fun groupKey(group: CurriculumGroup): String = group.id.ifBlank { group.name }
+
+    internal fun choosePlanGroup(score: ScoreItem, groups: List<CurriculumGroup>): CurriculumGroup? {
+        val code = score.courseId.trim()
+        val namedGroup = score.courseGroup.trim()
+        val exactCode = if (code.isBlank()) emptyList() else groups.filter { g ->
+            g.courses.any { it.code.trim() == code }
+        }
+        val nameFallback = groups.filter { g -> g.courses.any { courseMatchesPlan(score, it) } }
+        val candidates = exactCode.ifEmpty { nameFallback }
+        if (candidates.isNotEmpty()) {
+            return candidates.singleOrNull()
+                ?: candidates.singleOrNull { namedGroup.isNotBlank() && it.name.trim() == namedGroup }
+        }
+        // Course group text is supplied by the actual score record. Keep the
+        // legacy alias fallback only when it identifies one unique group.
+        if (namedGroup.isEmpty()) return null
+        groups.singleOrNull { it.name.trim() == namedGroup }?.let { return it }
+        return groups.filter { g ->
+            val name = g.name.trim()
+            name.isNotEmpty() && (name.contains(namedGroup) || namedGroup.contains(name) ||
+                (name.length >= 3 && namedGroup.length >= 3 && name.take(3) == namedGroup.take(3)))
+        }.singleOrNull()
+    }
+
     /**
      * 计算培养方案课组学分完成度（概览页与培养方案页共用，保证两侧口径一致）
      */
@@ -403,8 +437,9 @@ object GpaCalculator {
         requiredOnly: Boolean = EARNED_CREDITS_REQUIRED_ONLY,
         planTotalCredits: Double? = null
     ): CreditsProgress {
-        val deduped = dedupeScores(scores)
-        val eligible = deduped
+        // A pending or deferred attempt is not an earned credit and must
+        // not displace an older completed, passing attempt.
+        val eligible = dedupeScores(scores.filterNot { it.pending })
             .map { it.item }
             .filter { it.passed && (!requiredOnly || isRequired(it.property)) }
 
@@ -412,29 +447,23 @@ object GpaCalculator {
         val categories = mutableListOf<CreditCategory>()
 
         if (groups.isNotEmpty()) {
-            groups.distinctBy { it.id.ifBlank { it.name } }.forEach { g ->
-                var earned = 0.0
-                eligible.forEach { s ->
-                    val key = courseKey(s)
-                    if (matched.contains(key)) return@forEach
-                    val inGroup = g.courses.any { it.code == s.courseId || it.name == s.courseName }
-                    val groupName = s.courseGroup
-                    val nameMatch = groupName.isNotEmpty() && (
-                        g.name.contains(groupName) ||
-                            groupName.contains(g.name) ||
-                            (g.name.length >= 3 && groupName.length >= 3 && g.name.take(3) == groupName.take(3))
-                        )
-                    if (inGroup || nameMatch) {
-                        earned += s.credit
-                        matched.add(key)
-                    }
-                }
+            val uniqueGroups = groups.distinctBy(::groupKey)
+            val earnedByGroup = mutableMapOf<String, Double>()
+            eligible.forEach { score ->
+                val target = choosePlanGroup(score, uniqueGroups) ?: return@forEach
+                val key = groupKey(target)
+                earnedByGroup[key] = earnedByGroup.getOrDefault(key, 0.0) + score.credit
+                matched.add(courseKey(score))
+            }
+            uniqueGroups.forEach { group ->
+                val key = groupKey(group)
                 categories.add(
                     CreditCategory(
-                        name = g.name,
-                        property = g.property,
-                        required = round1(planGroupRequiredCredits(g)),
-                        earned = round1(earned)
+                        name = group.name,
+                        property = group.property,
+                        required = round1(planGroupRequiredCredits(group)),
+                        earned = round1(earnedByGroup.getOrDefault(key, 0.0)),
+                        groupKey = key
                     )
                 )
             }
@@ -467,7 +496,7 @@ object GpaCalculator {
         if (leftover > 0) {
             categories.add(
                 CreditCategory(
-                    name = if (groups.isNotEmpty()) "方案外课程（通识选修 / 实践拓展）" else "其它课程",
+                    name = if (groups.isNotEmpty()) "未归入培养方案课组" else "其它课程",
                     property = "任选",
                     required = 0.0,
                     earned = round1(leftover)

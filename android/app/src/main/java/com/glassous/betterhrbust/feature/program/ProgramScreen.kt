@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -16,318 +14,220 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.CreditCategory
-import com.glassous.betterhrbust.core.model.CreditsProgress
-import com.glassous.betterhrbust.core.model.CurriculumGroup
 import com.glassous.betterhrbust.core.model.CurriculumPlanResult
 import com.glassous.betterhrbust.core.model.PersonalInfo
-import com.glassous.betterhrbust.core.model.PlanCourseDetail
 import com.glassous.betterhrbust.core.model.ScoreResult
-import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.betterhrbust.core.ui.components.EmptyView
-import com.glassous.glescompose.topbar.FixedPageTopBar
-import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
-import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.GpaCalculator
+import com.glassous.betterhrbust.core.util.PlanCourseStatus
+import com.glassous.betterhrbust.core.util.ProgramGroupPresentation
+import com.glassous.betterhrbust.core.util.ProgramPresentation
+import com.glassous.betterhrbust.core.util.programPresentation
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
-import kotlinx.coroutines.launch
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
+import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.topbar.PageBackdropBox
+import com.glassous.glescompose.topbar.pageTopBarTopPadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgramScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun ProgramScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val app = remember { BetterHrbustApp.instance }
     val academicRepo = remember { app.academicRepository }
-    val authRepo = remember { app.authRepository }
     val prefsManager = remember { app.preferencesManager }
     val syncManager = remember { app.syncManager }
-    val coroutineScope = rememberCoroutineScope()
-
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
+    val account = prefs?.studentId
+    val loginAt = prefs?.lastLoginAt
+    val username = prefs?.username
     val isSyncing by syncManager.isSyncing.collectAsState()
-    var isRefreshing by remember { mutableStateOf(false) }
-    var planResult by remember { mutableStateOf<CurriculumPlanResult?>(null) }
-    var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
-    var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    var cacheError by remember { mutableStateOf("") }
-    var syncError by remember { mutableStateOf("") }
+    val syncReport by syncManager.report.collectAsState()
+    val report = syncReport?.takeIf { it.loginAt == loginAt }
 
-    /** 读取本地缓存（离线只读，不联网） */
-    fun loadCache() {
-        val currentPrefs = prefs ?: return
-        coroutineScope.launch {
-            try {
-                academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                    when (res) {
-                        is Resource.Success -> {
-                            planResult = res.data
-                            cacheError = ""
-                            syncError = ""
-                        }
-                        is Resource.Error -> {
-                            planResult = null
-                            cacheError = res.message
-                        }
-                        else -> Unit
-                    }
+    var plan by remember(account, loginAt) { mutableStateOf<CurriculumPlanResult?>(null) }
+    var scores by remember(account, loginAt) { mutableStateOf<ScoreResult?>(null) }
+    var profile by remember(account, loginAt, username) { mutableStateOf<PersonalInfo?>(null) }
+    var planError by remember(account, loginAt) { mutableStateOf("") }
+    var scoreError by remember(account, loginAt) { mutableStateOf("") }
+    var planReading by remember(account, loginAt) { mutableStateOf(true) }
+    var scoreReading by remember(account, loginAt) { mutableStateOf(true) }
+    var reload by remember(account, loginAt) { mutableIntStateOf(0) }
+
+    LaunchedEffect(account, loginAt, prefs?.lastFullSyncDate, reload) {
+        if (account.isNullOrBlank()) { planReading = false; return@LaunchedEffect }
+        planReading = true
+        try {
+            academicRepo.getCurriculumPlan(account, cacheOnly = true).collect { result ->
+                when (result) {
+                    is Resource.Success -> { plan = result.data; planError = "" }
+                    is Resource.Error -> planError = result.message
+                    Resource.Loading -> Unit
                 }
-                academicRepo.getScores(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                    if (res is Resource.Success) scoreResult = res.data
-                }
-                if (currentPrefs.username.isNotEmpty()) {
-                    academicRepo.getPersonalInfo(currentPrefs.username, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) profile = res.data
-                    }
-                }
-            } catch (switched: AccountSwitchedException) {
-                // 账号已切换：旧页面缓存读取作废，新页面会自行加载
             }
+        } catch (_: AccountSwitchedException) {
+            // The next owner has independent remembered state and loading jobs.
+        } finally {
+            planReading = false
         }
     }
-
-    /** 手动全量刷新：会话失效时要求重新登录 */
-    fun refreshAll() {
-        coroutineScope.launch {
-            isRefreshing = true
-            syncError = ""
-            try {
-                val outcome = syncManager.syncAll(manual = true)
-                if (outcome.expired) {
-                    authRepo.markSessionExpired(true)
-                } else if (!outcome.skipped) {
-                    if (!outcome.success && outcome.message.isNotBlank()) {
-                        syncError = outcome.message
-                    }
-                    loadCache()
+    LaunchedEffect(account, loginAt, prefs?.lastFullSyncDate, reload) {
+        if (account.isNullOrBlank()) { scoreReading = false; return@LaunchedEffect }
+        scoreReading = true
+        try {
+            academicRepo.getScores(account, cacheOnly = true).collect { result ->
+                when (result) {
+                    is Resource.Success -> { scores = result.data; scoreError = "" }
+                    is Resource.Error -> scoreError = result.message
+                    Resource.Loading -> Unit
                 }
-            } finally {
-                isRefreshing = false
             }
+        } catch (_: AccountSwitchedException) {
+        } finally {
+            scoreReading = false
         }
     }
-
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate) {
-        if (prefs != null && prefs!!.studentId.isNotEmpty()) {
-            loadCache()
+    LaunchedEffect(account, loginAt, username, reload) {
+        if (username.isNullOrBlank() || account.isNullOrBlank()) return@LaunchedEffect
+        try {
+            academicRepo.getPersonalInfo(username, cacheOnly = true).collect {
+                if (it is Resource.Success) profile = it.data
+            }
+        } catch (_: AccountSwitchedException) {
         }
     }
-
-    // 任意后台/手动同步完成时自动重读缓存，避免 lastFullSyncDate 未变化时页面不刷新
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncing) {
-        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
-            loadCache()
-        }
+    var wasSyncing by remember(account, loginAt) { mutableStateOf(false) }
+    LaunchedEffect(isSyncing, account, loginAt) {
+        if (wasSyncing && !isSyncing && !account.isNullOrBlank()) reload++
         wasSyncing = isSyncing
     }
-
-    val groups = planResult?.groups ?: emptyList()
-
-    // 与概览页共用同一口径：即使成绩尚未同步，也根据培养方案展示总要求学分
-    val creditsProgress: CreditsProgress? = remember(scoreResult, planResult) {
-        if (planResult == null && scoreResult == null) null
-        else GpaCalculator.computeCreditsProgress(
-            scores = scoreResult?.scores.orEmpty(),
-            groups = groups,
-            planTotalCredits = planResult?.totalRequiredCredits
-        )
+    val planFailure = report?.failures?.get(AcademicSyncManager.Item.CURRICULUM)?.reason.orEmpty()
+        .ifBlank { planError }
+    val scoreFailure = report?.failures?.get(AcademicSyncManager.Item.SCORES)?.reason.orEmpty()
+        .ifBlank { scoreError }
+    val presentation = remember(plan, scores) { programPresentation(plan, scores) }
+    val partialPlan = plan != null && (presentation.requiredCredits == null ||
+        presentation.groups.isEmpty() ||
+        presentation.groups.any { it.requiredCredits == null || it.requiredCourses == null })
+    fun refresh() {
+        if (isSyncing) return
+        val snapshot = prefs ?: return
+        if (snapshot.studentId.isBlank()) return
+        val affected = buildSet {
+            if (plan == null || partialPlan || planFailure.isNotBlank()) add(AcademicSyncManager.Item.CURRICULUM)
+            if (scores == null || scoreFailure.isNotBlank()) add(AcademicSyncManager.Item.SCORES)
+        }
+        syncManager.startAfterLogin(snapshot, affected.ifEmpty {
+            setOf(AcademicSyncManager.Item.CURRICULUM, AcademicSyncManager.Item.SCORES)
+        })
     }
 
-    val earnedByCategory: Map<String, CreditCategory> = remember(creditsProgress) {
-        creditsProgress?.categories?.associateBy { it.name } ?: emptyMap()
-    }
-    val groupNameSet = remember(groups) { groups.map { it.name }.toSet() }
-    val extraCategories = remember(creditsProgress, groupNameSet) {
-        creditsProgress?.categories?.filter { it.name !in groupNameSet } ?: emptyList()
-    }
-
-    val passedKeys = remember(scoreResult) {
-        val codes = mutableSetOf<String>()
-        val names = mutableSetOf<String>()
-        scoreResult?.scores
-            ?.let { GpaCalculator.dedupeScores(it) }
-            ?.forEach { deduped ->
-                val item = deduped.item
-                if (item.passed && !item.pending) {
-                    if (item.courseId.isNotBlank()) codes.add(item.courseId.trim())
-                    if (item.courseName.isNotBlank()) names.add(item.courseName.trim())
-                }
-            }
-        codes to names
-    }
-
-    // 固定顶栏：标题与返回按钮不随内容滚动；空态保持可滚动以便下拉刷新生效
-    val listState = rememberLazyListState()
+    val hasData = plan != null || scores != null
+    val initialLoading = !hasData && (planReading || scoreReading || isSyncing)
+    val cachedFailure = (plan != null && planFailure.isNotBlank()) ||
+        (scores != null && scoreFailure.isNotBlank())
+    val incomplete = plan == null || scores == null || cachedFailure || partialPlan
+    val listState = key(account, loginAt) { rememberLazyListState() }
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
         topBar = { FixedPageTopBar(title = "培养方案", onBack = onBack) }
     ) {
         AppPullToRefreshBox(
-            isRefreshing = isRefreshing || isSyncing,
-            onRefresh = { refreshAll() },
+            isRefreshing = isSyncing,
+            onRefresh = { refresh() },
             clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
-            if (groups.isEmpty() && (isRefreshing || isSyncing)) {
-                LoadingView(
-                    message = "正在获取培养方案...",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = pageTopBarTopPadding())
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    top = pageTopBarTopPadding(),
+                    bottom = LocalBottomContentInset.current + 24.dp
                 )
-            } else if (groups.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            top = pageTopBarTopPadding(),
-                            bottom = LocalBottomContentInset.current + 24.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    EmptyView(
-                        title = "暂无培养方案数据",
-                        description = syncError.ifEmpty { cacheError }.ifEmpty { "请下拉刷新或点击下方按钮同步培养方案" },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FilledTonalButton(
-                        onClick = { refreshAll() },
-                        shape = AppShapes.Pill
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("立即同步")
-                    }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(
-                        top = pageTopBarTopPadding(),
-                        bottom = LocalBottomContentInset.current + 24.dp
-                    )
-                ) {
-                    // Summary Card
+            ) {
+                if (initialLoading) {
+                    item { LoadingView(message = "正在读取培养方案与成绩…", modifier = Modifier.fillMaxWidth().height(200.dp)) }
+                } else if (!hasData) {
                     item {
-                        val earnedText = trimCredits(creditsProgress?.earnedTotal ?: 0.0)
-                        val requiredText = creditsProgress?.requiredTotal?.takeIf { it > 0 }
-                            ?.let { "${trimCredits(it)} 学分" } ?: "待同步"
-                        val majorSummary = remember(profile) {
-                            val p = profile ?: return@remember ""
-                            val grade = p.grade.trim().replace(Regex("(?:\\s*级)+$"), "")
-                                .takeIf { it.isNotEmpty() }?.let { "${it}级" } ?: ""
-                            listOfNotNull(
-                                p.college.takeIf { it.isNotBlank() },
-                                p.major.takeIf { it.isNotBlank() }
-                            ).joinToString(" · ") + if (grade.isNotEmpty()) " ($grade)" else ""
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.Hero,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(22.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "毕业学分进度",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "$earnedText / $requiredText",
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    }
-                                    Text(
-                                        text = "${creditsProgress?.completionPercent ?: 0}%",
-                                        style = MaterialTheme.typography.displaySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                if (majorSummary.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = majorSummary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(16.dp))
-                                // MD3E 波浪进度：把「学分完成度」做成页面的一个高光时刻
-                                LinearWavyProgressIndicator(
-                                    progress = {
-                                        ((creditsProgress?.completionPercent ?: 0) / 100f)
-                                            .coerceIn(0f, 1f)
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.14f)
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = GpaCalculator.EARNED_CREDITS_NOTE,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
-                                )
+                        EmptyView(
+                            title = if (account.isNullOrBlank()) "请先登录教务" else "培养方案待同步",
+                            description = listOf(planFailure, scoreFailure).filter {
+                                it.isNotBlank() && !it.startsWith("本地暂无")
+                            }.distinct().joinToString("；").ifBlank { "同步培养方案与成绩后，即可查看学分要求。" },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!account.isNullOrBlank()) {
+                            FilledTonalButton(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), shape = AppShapes.Pill) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp)); Text("立即同步")
                             }
                         }
                     }
-
-                    item {
-                        Text(
-                            text = "课组要求（${groups.size}）",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                } else {
+                    if (incomplete) {
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                shape = AppShapes.Card, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        if (cachedFailure) "更新失败 · 当前为本机记录"
+                                        else if (isSyncing || planReading || scoreReading) "正在读取其余数据"
+                                        else if (partialPlan && scores != null) "教务课组要求尚未返回完整"
+                                        else "培养方案与成绩尚未同步完整",
+                                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (plan == null) Text("培养方案：${sourceMessage(planFailure)}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    else if (planFailure.isNotBlank()) Text("培养方案：$planFailure",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    if (scores == null) Text("成绩单：${sourceMessage(scoreFailure)}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    else if (scoreFailure.isNotBlank()) Text("成绩单：$scoreFailure",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    if (!isSyncing && !planReading && !scoreReading) TextButton(onClick = { refresh() }) {
+                                        Text("同步缺失数据")
+                                    }
+                                }
+                            }
+                        }
                     }
-
-                    items(groups, key = { it.id.ifBlank { it.name } }) { group ->
-                        CurriculumGroupCard(
-                            group = group,
-                            earned = earnedByCategory[group.name],
-                            passedKeys = passedKeys
-                        )
+                    item { ProgramSummary(presentation, profile) }
+                    if (presentation.groups.isNotEmpty()) {
+                        item {
+                            Text("课组要求（${presentation.groups.size}）",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                        }
+                        items(presentation.groups, key = { "group_" + it.group.id.ifBlank { it.group.name } }) {
+                            CurriculumGroupCard(it)
+                        }
+                    } else if (plan != null) {
+                        item {
+                            Text("教务尚未返回课组明细，可重新同步。", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                        }
                     }
-
-                    if (extraCategories.isNotEmpty()) {
-                        items(extraCategories, key = { "extra_${it.name}" }) { extra ->
-                            ExtraCategoryCard(category = extra)
+                    if (presentation.extraCategories.isNotEmpty()) {
+                        item {
+                            Text(if (plan == null) "成绩单课组" else "未归入方案课组",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 4.dp))
+                        }
+                        items(presentation.extraCategories, key = { "extra_${it.name}" }) {
+                            ExtraCategoryCard(it)
                         }
                     }
                 }
@@ -337,281 +237,140 @@ fun ProgramScreen(
 }
 
 @Composable
-fun CurriculumGroupCard(
-    group: CurriculumGroup,
-    earned: CreditCategory? = null,
-    passedKeys: Pair<Set<String>, Set<String>> = emptySet<String>() to emptySet()
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    val earnedCredits = earned?.earned ?: 0.0
-    val requiredCredits = earned?.required ?: group.requiredCredits
-    val qualified = requiredCredits > 0 && earnedCredits >= requiredCredits
-    val statusText = when {
-        qualified -> "已达标"
-        requiredCredits > 0 -> "修读中"
-        else -> "未设要求"
-    }
-    val progress = if (requiredCredits > 0) {
-        (earnedCredits / requiredCredits).toFloat().coerceIn(0f, 1f)
-    } else {
-        if (earnedCredits > 0) 1f else 0f
-    }
-
+internal fun ProgramSummary(presentation: ProgramPresentation, profile: PersonalInfo?) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        modifier = Modifier.fillMaxWidth(), shape = AppShapes.Hero,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("培养方案学分", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            val major = profile?.let { listOf(it.college, it.major).filter(String::isNotBlank).joinToString(" · ") }.orEmpty()
+            val grade = profile?.grade?.trim()?.replace(Regex("(?:\\s*级)+$"), "")?.takeIf { it.isNotEmpty() }?.let { "$it 级" }
+            if (major.isNotBlank() || grade != null) Text(listOfNotNull(major.takeIf(String::isNotBlank), grade).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProgramMetric("已获学分", presentation.earnedCredits, Modifier.weight(1f))
+                ProgramMetric("方案总要求", presentation.requiredCredits, Modifier.weight(1f))
+            }
+            presentation.completionPercent?.let { percent ->
+                Text("学分比例 $percent%", style = MaterialTheme.typography.titleSmall)
+                LinearWavyProgressIndicator(progress = { (percent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.14f))
+            }
+            if (presentation.earnedCredits != null) Text(GpaCalculator.EARNED_CREDITS_NOTE, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun ProgramMetric(label: String, credits: Double?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(credits?.let(::trimCredits) ?: "待同步", fontWeight = FontWeight.SemiBold,
+            style = if (credits != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CurriculumGroupCard(presentation: ProgramGroupPresentation) {
+    val group = presentation.group
+    var expanded by remember(group.id, group.name) { mutableStateOf(false) }
+    val fraction = presentation.fraction
+    Card(modifier = Modifier.fillMaxWidth(), shape = AppShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = group.courses.isNotEmpty()) { expanded = !expanded },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth()
+                    .clickable(enabled = group.courses.isNotEmpty(), role = Role.Button) { expanded = !expanded }
+                    .semantics { if (group.courses.isNotEmpty()) stateDescription = if (expanded) "已展开" else "已收起" }
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = group.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Surface(
-                            shape = AppShapes.Pill,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = group.property,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (group.property.isNotBlank()) ProgramBadge(group.property)
+                        if (presentation.requiredCredits != null && presentation.earnedCredits != null) {
+                            ProgramBadge(presentation.status, good = presentation.creditQualified)
                         }
-                        Surface(
-                            shape = AppShapes.Pill,
-                            color = if (qualified) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            }
-                        ) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (qualified) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                        if (group.courses.isNotEmpty()) Text("${group.courses.size} 门课程",
+                            modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val courseReqText = if (GpaCalculator.isProfessionalElectiveGroup(group) && group.courses.isNotEmpty()) {
-                        "${group.courses.size} 选 4"
-                    } else {
-                        "${GpaCalculator.planGroupRequiredCourses(group)} 门"
-                    }
-                    Text(
-                        text = "要求 ${trimCredits(requiredCredits)} 学分 · $courseReqText",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-
-                if (group.courses.isNotEmpty()) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "收起" else "展开",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 已获 / 要求 学分对照（与概览页同口径）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "学分进度",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${trimCredits(earnedCredits)} / ${trimCredits(requiredCredits)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (qualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                if (group.courses.isNotEmpty()) Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "收起课程" else "展开课程",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearWavyProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = if (qualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
-
-            if (GpaCalculator.EARNED_CREDITS_REQUIRED_ONLY &&
-                (GpaCalculator.resolveProperty(group.property) == "limited" ||
-                    GpaCalculator.resolveProperty(group.property) == "elective")
-            ) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "选修类课程学分不计入已获得学分",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            val requirement = listOfNotNull(
+                presentation.requiredCredits?.let { "${trimCredits(it)} 学分" },
+                presentation.requiredCourses?.let { "$it 门" }
+            ).joinToString(" · ")
+            Text(if (requirement.isBlank()) "课组要求待同步" else "要求 $requirement",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val earned = presentation.earnedCredits
+            Text(if (earned != null) "已获 ${trimCredits(earned)} 学分" else "已获学分待同步",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            if (fraction != null) {
+                LinearWavyProgressIndicator(
+                    progress = { fraction }, modifier = Modifier.fillMaxWidth(),
+                    color = if (presentation.creditQualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }
-
-            if (group.courses.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { expanded = !expanded }
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (expanded) "收起课组内课程" else "查看课组内课程（${group.courses.size} 门）",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
             AnimatedVisibility(visible = expanded && group.courses.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    for (c in group.courses) {
-                        val isPassed = isCoursePassed(c, passedKeys)
-                        Surface(
-                            shape = AppShapes.InnerCard,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = c.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    val metaParts = buildList {
-                                        if (c.code.isNotBlank()) add(c.code)
-                                        if (c.property.isNotBlank()) add(c.property)
-                                        if (c.hours > 0) add("${c.hours} 学时")
-                                    }
-                                    Text(
-                                        text = metaParts.joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "${trimCredits(c.credit)} 学分",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Surface(
-                                        shape = AppShapes.Pill,
-                                        color = if (isPassed) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        }
-                                    ) {
-                                        Text(
-                                            text = if (isPassed) "已通过" else "未修/未过",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isPassed) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.courses.forEach { course ->
+                        val status = presentation.courseStatuses[course] ?: PlanCourseStatus.UNKNOWN
+                        Surface(shape = AppShapes.InnerCard, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(course.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                val meta = listOfNotNull(course.code.takeIf(String::isNotBlank),
+                                    course.property.takeIf(String::isNotBlank),
+                                    if (course.hours > 0) "${course.hours} 学时" else null,
+                                    "${trimCredits(course.credit)} 学分").joinToString(" · ")
+                                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                ProgramBadge(status.label, good = status == PlanCourseStatus.PASSED,
+                                    bad = status == PlanCourseStatus.FAILED)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProgramBadge(label: String, good: Boolean = false, bad: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = AppShapes.Pill,
+        color = when { good -> colors.primaryContainer; bad -> colors.errorContainer; else -> colors.surfaceContainerHighest },
+        contentColor = when { good -> colors.onPrimaryContainer; bad -> colors.onErrorContainer; else -> colors.onSurfaceVariant }) {
+        Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
     }
 }
 
 @Composable
 private fun ExtraCategoryCard(category: CreditCategory) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = category.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = category.property.ifBlank { "任选" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = "${trimCredits(category.earned)} 学分",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
+    Card(modifier = Modifier.fillMaxWidth(), shape = AppShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(category.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text("${trimCredits(category.earned)} 学分", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
-private fun isCoursePassed(
-    course: PlanCourseDetail,
-    passedKeys: Pair<Set<String>, Set<String>>
-): Boolean {
-    val (codes, names) = passedKeys
-    if (course.code.isNotBlank() && course.code.trim() in codes) return true
-    if (course.name.isNotBlank() && course.name.trim() in names) return true
-    return false
-}
-
 private fun trimCredits(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+
+private fun sourceMessage(message: String): String =
+    message.takeUnless { it.isBlank() || it.startsWith("本地暂无") } ?: "待同步"
