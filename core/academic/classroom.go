@@ -134,9 +134,13 @@ func NormalizeClassroomOccupancy(occupancy []ClassroomOccupancy, opts ClassroomS
 		if start < 1 {
 			start = 1
 		}
-		end := item.Start + rawSpan - 1
-		if end > sectionCount {
-			end = sectionCount
+		if start > sectionCount {
+			continue
+		}
+		// Clamp before adding to avoid overflow on an unusually large span.
+		end := sectionCount
+		if item.Start <= sectionCount-(rawSpan-1) {
+			end = item.Start + (rawSpan - 1)
 		}
 		if end < start {
 			continue
@@ -195,26 +199,28 @@ func NormalizeClassroomOccupancy(occupancy []ClassroomOccupancy, opts ClassroomS
 	return result
 }
 
-func scanFreeDay(occupied map[string]bool, day, sectionCount, minSpan int) []ClassroomFreeRange {
+// scanFreeDay consumes sorted, clipped, non-overlapping occupied ranges.
+// Each gap can be emitted directly without creating a string key per section.
+func scanFreeDay(normalized []ClassroomOccupancy, day, sectionCount, minSpan int) []ClassroomFreeRange {
 	var slots []ClassroomFreeRange
-	start := 0
-	for section := 1; section <= sectionCount+1; section++ {
-		isFree := section <= sectionCount && !occupied[OccupancyKey(day, section)]
-		if isFree && start == 0 {
-			start = section
-		} else if !isFree && start != 0 {
-			span := section - start
-			if span >= minSpan {
-				slots = append(slots, ClassroomFreeRange{
-					Day:   day,
-					Start: start,
-					End:   section - 1,
-					Span:  span,
-				})
-			}
-			start = 0
+	cursor := 1
+	addGap := func(end int) {
+		span := end - cursor + 1
+		if span >= minSpan {
+			slots = append(slots, ClassroomFreeRange{Day: day, Start: cursor, End: end, Span: span})
 		}
 	}
+	for _, item := range normalized {
+		if item.Day < day {
+			continue
+		}
+		if item.Day > day {
+			break
+		}
+		addGap(item.Start - 1)
+		cursor = item.Start + item.Span
+	}
+	addGap(sectionCount)
 	return slots
 }
 
@@ -228,8 +234,7 @@ func ClassroomDayFreeRanges(occupancy []ClassroomOccupancy, day int, opts Classr
 		DayCount:     ClassroomDayCount,
 		SectionCount: sectionCount,
 	})
-	occupied := ExpandClassroomOccupancy(normalized)
-	return scanFreeDay(occupied, day, sectionCount, minSpan)
+	return scanFreeDay(normalized, day, sectionCount, minSpan)
 }
 
 // FindClassroomFreeSlots 计算整周内长度 >= MinSpan（缺省 2）的连续空闲时段。
@@ -239,10 +244,13 @@ func FindClassroomFreeSlots(occupancy []ClassroomOccupancy, opts ClassroomSchedu
 		DayCount:     dayCount,
 		SectionCount: sectionCount,
 	})
-	occupied := ExpandClassroomOccupancy(normalized)
+	return findNormalizedFreeSlots(normalized, dayCount, sectionCount, minSpan)
+}
+
+func findNormalizedFreeSlots(normalized []ClassroomOccupancy, dayCount, sectionCount, minSpan int) []ClassroomFreeRange {
 	var slots []ClassroomFreeRange
 	for day := 1; day <= dayCount; day++ {
-		slots = append(slots, scanFreeDay(occupied, day, sectionCount, minSpan)...)
+		slots = append(slots, scanFreeDay(normalized, day, sectionCount, minSpan)...)
 	}
 	return slots
 }
@@ -254,17 +262,19 @@ func BuildClassroomDaySegments(occupancy []ClassroomOccupancy, opts ClassroomSch
 		DayCount:     dayCount,
 		SectionCount: sectionCount,
 	})
-	byDay := make(map[int][]ClassroomOccupancy, dayCount)
-	for _, item := range normalized {
-		byDay[item.Day] = append(byDay[item.Day], item)
-	}
+	return buildNormalizedDaySegments(normalized, dayCount, sectionCount)
+}
 
+func buildNormalizedDaySegments(normalized []ClassroomOccupancy, dayCount, sectionCount int) [][]ClassroomDaySegment {
 	matrix := make([][]ClassroomDaySegment, dayCount)
+	next := 0
 	for index := 0; index < dayCount; index++ {
 		day := index + 1
 		segments := make([]ClassroomDaySegment, 0, 4)
 		cursor := 1
-		for _, item := range byDay[day] {
+		for next < len(normalized) && normalized[next].Day == day {
+			item := normalized[next]
+			next++
 			if item.Start > cursor {
 				segments = append(segments, ClassroomDaySegment{
 					Section: cursor,
@@ -294,7 +304,15 @@ func BuildClassroomDaySegments(occupancy []ClassroomOccupancy, opts ClassroomSch
 
 // CountOccupiedSections 返回教室在范围内的已占用小节总数。
 func CountOccupiedSections(occupancy []ClassroomOccupancy, opts ClassroomScheduleOptions) int {
-	return len(ExpandClassroomOccupancy(NormalizeClassroomOccupancy(occupancy, opts)))
+	return countNormalizedOccupiedSections(NormalizeClassroomOccupancy(occupancy, opts))
+}
+
+func countNormalizedOccupiedSections(normalized []ClassroomOccupancy) int {
+	count := 0
+	for _, item := range normalized {
+		count += item.Span
+	}
+	return count
 }
 
 // FormatFreeSlot 将单个空闲区间格式化为「周一 3-4 节」或「周日 9 节」。
@@ -323,47 +341,27 @@ func FormatFreeSlot(slot ClassroomFreeRange) string {
 // SummarizeClassrooms 为教室列表补充占用矩阵、空闲时段与占用计数。
 func SummarizeClassrooms(rooms []ClassroomRoom, opts ClassroomScheduleOptions) []ClassroomRoomSummary {
 	dayCount, sectionCount, minSpan := resolveClassroomRange(opts, ClassroomMinFreeSpan)
-	resolved := ClassroomScheduleOptions{
-		DayCount:     dayCount,
-		SectionCount: sectionCount,
-		MinSpan:      minSpan,
-	}
-	out := make([]ClassroomRoomSummary, 0, len(rooms))
-	for _, room := range rooms {
-		normalized := NormalizeClassroomOccupancy(room.Occupancy, resolved)
-		freeSlots := FindClassroomFreeSlots(normalized, resolved)
-		labels := make([]string, 0, len(freeSlots))
-		freeSpan := 0
-		for _, slot := range freeSlots {
-			labels = append(labels, FormatFreeSlot(slot))
-			freeSpan += slot.Span
-		}
-		roomCopy := room
-		roomCopy.Occupancy = normalized
-		out = append(out, ClassroomRoomSummary{
-			ClassroomRoom:  roomCopy,
-			Days:           BuildClassroomDaySegments(normalized, resolved),
-			FreeSlots:      freeSlots,
-			FreeSlotLabels: labels,
-			FreeSpan:       freeSpan,
-			OccupiedCount:  CountOccupiedSections(normalized, resolved),
-		})
-	}
-	return out
+	return summarizeClassrooms(rooms, dayCount, sectionCount, minSpan, false, 0)
 }
 
 // SummarizeDayClassrooms 仅针对单个星期汇总教室占用与空闲时段（避免将未查询日算作全天空闲）。
 func SummarizeDayClassrooms(rooms []ClassroomRoom, day int, opts ClassroomScheduleOptions) []ClassroomRoomSummary {
 	_, sectionCount, minSpan := resolveClassroomRange(opts, 1)
-	resolved := ClassroomScheduleOptions{
-		DayCount:     ClassroomDayCount,
-		SectionCount: sectionCount,
-		MinSpan:      minSpan,
-	}
+	return summarizeClassrooms(rooms, ClassroomDayCount, sectionCount, minSpan, true, day)
+}
+
+func summarizeClassrooms(rooms []ClassroomRoom, dayCount, sectionCount, minSpan int, singleDay bool, day int) []ClassroomRoomSummary {
+	resolved := ClassroomScheduleOptions{DayCount: dayCount, SectionCount: sectionCount, MinSpan: minSpan}
 	out := make([]ClassroomRoomSummary, 0, len(rooms))
 	for _, room := range rooms {
+		// Normalize once per room; all three views consume the same clipped intervals.
 		normalized := NormalizeClassroomOccupancy(room.Occupancy, resolved)
-		freeSlots := ClassroomDayFreeRanges(normalized, day, resolved)
+		var freeSlots []ClassroomFreeRange
+		if !singleDay {
+			freeSlots = findNormalizedFreeSlots(normalized, dayCount, sectionCount, minSpan)
+		} else if day >= 1 && day <= dayCount {
+			freeSlots = scanFreeDay(normalized, day, sectionCount, minSpan)
+		}
 		labels := make([]string, 0, len(freeSlots))
 		freeSpan := 0
 		for _, slot := range freeSlots {
@@ -374,11 +372,11 @@ func SummarizeDayClassrooms(rooms []ClassroomRoom, day int, opts ClassroomSchedu
 		roomCopy.Occupancy = normalized
 		out = append(out, ClassroomRoomSummary{
 			ClassroomRoom:  roomCopy,
-			Days:           BuildClassroomDaySegments(normalized, resolved),
+			Days:           buildNormalizedDaySegments(normalized, dayCount, sectionCount),
 			FreeSlots:      freeSlots,
 			FreeSlotLabels: labels,
 			FreeSpan:       freeSpan,
-			OccupiedCount:  CountOccupiedSections(normalized, resolved),
+			OccupiedCount:  countNormalizedOccupiedSections(normalized),
 		})
 	}
 	return out
