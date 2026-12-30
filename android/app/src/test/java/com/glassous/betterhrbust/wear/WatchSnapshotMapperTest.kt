@@ -73,4 +73,37 @@ class WatchSnapshotMapperTest {
         val mapped = WatchSnapshotMapper.fromWidgetSnapshot(snapshot)
         assertEquals(WatchSnapshot.HOLIDAY_WINTER, mapped.holidayState)
     }
+
+    @Test
+    fun `shared campus snapshot never converts a pending exam to a fake epoch`() {
+        val date=LocalDate.of(2026,12,29)
+        val original=WidgetCourse("旧占位考试","D301","08:00–10:00",false,tag="考试")
+        val exact=WidgetCourse("准确课程","D301","10:10–11:50",false)
+        val unknown=WidgetCourse("待定考试","考场待定","时间待定",false,tag="考试")
+        val snapshot=WidgetSnapshot(
+            prefs=AppPreferences(),date=date,time=LocalTime.of(8,0),week=16,
+            today=listOf(original),tomorrow=emptyList(),tomorrowUnknown=false,
+            dayAfterTomorrow=emptyList(),dayAfterTomorrowUnknown=false,
+            semesterCoursesFinished=false,hasUpcomingExams=true,isWinterHoliday=false,message="",
+            dualToday=listOf(exact,unknown),dualTomorrowUnknown=true
+        )
+        val mapped=WatchSnapshotMapper.fromWidgetSnapshot(snapshot)
+        assertEquals(listOf("准确课程","待定考试"),mapped.today.map{it.name})
+        assertEquals(date.atTime(10,10).atZone(ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli(),
+            mapped.today.first().startEpochMs)
+        assertEquals(null,mapped.today.last().startEpochMs)
+        assertEquals(null,mapped.today.last().endEpochMs)
+        assertEquals(true,mapped.tomorrowUnknown)
+    }
+
+    @Test
+    fun `semester finished with missing exam cache is not declared winter holiday`() {
+        val snapshot=WidgetSnapshot(
+            prefs=AppPreferences(),date=LocalDate.of(2027,1,20),time=LocalTime.of(10,0),
+            week=null,today=emptyList(),tomorrow=emptyList(),tomorrowUnknown=false,
+            dayAfterTomorrow=emptyList(),dayAfterTomorrowUnknown=false,semesterCoursesFinished=true,
+            hasUpcomingExams=false,isWinterHoliday=true,message="",dualExamsLoaded=false
+        )
+        assertEquals(WatchSnapshot.HOLIDAY_FINISHED,WatchSnapshotMapper.fromWidgetSnapshot(snapshot).holidayState)
+    }
 }

@@ -7,32 +7,10 @@ import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import java.time.LocalDate
 import java.time.LocalTime
 
-data class WidgetCourse(
-    val name: String,
-    val location: String,
-    val time: String,
-    val ongoing: Boolean,
-    val colorKey: String = name,
-    val tag: String = "",
-    /** 本教学周已停课：不再计入「今日剩余 / 已上进度」，仅在完整日列表中以「停课」标签保留。 */
-    val cancelled: Boolean = false
-)
-
-/** 数据与布局解耦；只读已验证账号的离线课表，不在桌面后台请求教务。 */
-data class WidgetDayProgress(val remaining: List<WidgetCourse>,val completed: Int,val total: Int)
-
 object TimetableWidgetModel {
     /** 停课课程不参与「剩余 / 已上 / 总数」统计：本周这节课并不上。 */
-    fun progress(courses: List<WidgetCourse>, now: LocalTime): WidgetDayProgress {
-        val effective = courses.filterNot { it.cancelled }
-        val remaining = effective.filter { course ->
-            val endStr = course.time.substringAfter("–", "")
-            val end = if (endStr.isBlank()) null else runCatching { LocalTime.parse(endStr) }.getOrNull()
-            // 时间待定的考试视为尚未结束，不触发提前翻页至明日
-            end == null || now.isBefore(end)
-        }
-        return WidgetDayProgress(remaining, effective.size - remaining.size, effective.size)
-    }
+    fun progress(courses: List<WidgetCourse>, now: LocalTime): WidgetDayProgress =
+        DualDayAgendaPolicy.progress(courses, now)
 
     fun teachingWeek(referenceWeek: Int, referenceDate: String, today: LocalDate): Int? =
         com.glassous.betterhrbust.core.util.TeachingWeek.resolve(referenceWeek, referenceDate, today)

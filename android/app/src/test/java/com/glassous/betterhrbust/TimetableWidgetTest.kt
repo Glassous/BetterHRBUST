@@ -57,7 +57,7 @@ class TimetableWidgetTest {
     @Test fun refreshScheduleMovesToNextEndAndThenMidnight() {
         val date=LocalDate.parse("2026-10-10")
         val courses=listOf(com.glassous.betterhrbust.widget.WidgetCourse("A","D510","08:10–09:50",false),com.glassous.betterhrbust.widget.WidgetCourse("B","D501","10:10–11:50",false))
-        assertEquals(date.atTime(11,50),com.glassous.betterhrbust.widget.WidgetRefreshScheduler.nextUpdate(date,LocalTime.parse("09:50"),courses))
+        assertEquals(date.atTime(10,10),com.glassous.betterhrbust.widget.WidgetRefreshScheduler.nextUpdate(date,LocalTime.parse("09:50"),courses))
         assertEquals(date.plusDays(1).atStartOfDay(),com.glassous.betterhrbust.widget.WidgetRefreshScheduler.nextUpdate(date,LocalTime.parse("11:50"),courses))
     }
 
@@ -269,7 +269,7 @@ class TimetableWidgetTest {
 
         // 课程边界闹钟不为已停课的课程排程
         assertEquals(
-            date.atTime(11, 50),
+            date.atTime(10, 10),
             com.glassous.betterhrbust.widget.WidgetRefreshScheduler.nextUpdate(date, LocalTime.parse("08:30"), courses)
         )
 

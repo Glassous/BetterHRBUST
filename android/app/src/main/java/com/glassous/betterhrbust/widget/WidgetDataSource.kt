@@ -17,7 +17,10 @@ import com.glassous.betterhrbust.feature.timetable.SectionMode
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+
+internal fun AppPreferences.widgetOwnerIdentity()=WidgetOwnerIdentity(studentId,username,lastLoginAt)
 
 data class WidgetSnapshot(
     val prefs: AppPreferences,
@@ -34,9 +37,23 @@ data class WidgetSnapshot(
     val isWinterHoliday: Boolean,
     val message: String,
     val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList(),
-    val examOverlap:WatchExamOverlap? = null
+    val examOverlap:WatchExamOverlap? = null,
+    // Dual-day agenda uses actual exam times rather than the timetable's visual
+    // placeholder anchors for unscheduled exam times.
+    val dualToday: List<WidgetCourse> = today,
+    val dualTomorrow: List<WidgetCourse> = tomorrow,
+    val dualAfterTomorrow: List<WidgetCourse> = dayAfterTomorrow,
+    val dualTodayUnknown: Boolean = message.isNotBlank() && message != "假期快乐",
+    val dualTomorrowUnknown: Boolean = tomorrowUnknown,
+    val dualAfterTomorrowUnknown: Boolean = dayAfterTomorrowUnknown,
+    val dualExamsLoaded: Boolean = true,
+    val dualUndatedExams: Int = 0
 ) {
-    val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams
+    val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams && dualExamsLoaded && !dualTodayUnknown
+    internal fun dualPlan(width: Int,height: Int,fontScale: Float,allowShift: Boolean,clock:LocalTime=time): DualDayAgenda =
+        DualDayAgendaPolicy.build(date,clock,week,dualToday,dualTomorrow,dualAfterTomorrow,
+            dualTodayUnknown,dualTomorrowUnknown,dualAfterTomorrowUnknown,message,
+            semesterCoursesFinished,hasUpcomingExams,dualExamsLoaded,dualUndatedExams,allowShift,width,height,fontScale)
 }
 
 /** Provider 与旧版 Android 列表服务读取同一份已核验的离线缓存。 */
@@ -45,7 +62,9 @@ object WidgetDataSource {
     suspend fun load(context: Context): WidgetSnapshot? {
         val app=context.applicationContext as BetterHrbustApp
         val prefs=app.preferencesManager.preferencesFlow.first()
-        val date=LocalDate.now();val time=LocalTime.now()
+        val now = LocalDateTime.now(DualDayAgendaPolicy.academicZone)
+        val date = now.toLocalDate()
+        val time = now.toLocalTime()
         val debugMode=com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
         if (debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY ||
             debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.SUMMER_HOLIDAY) {
@@ -79,7 +98,13 @@ object WidgetDataSource {
         val overrides=overrideEntity?.let { runCatching { json.decodeFromString<TimetableOverridesPayload>(it.json) }.getOrNull() } ?: TimetableOverridesPayload()
         val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
         val examEntity=if(verified)app.database.examDao().getExams(prefs.studentId).first() else null
-        val exams=examEntity?.let { runCatching { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json)) }.getOrNull() }.orEmpty()
+        val examCache = examEntity?.let {
+            runCatching { json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json) }.getOrNull()
+        }
+        val examProjection = DualDayAgendaPolicy.projectExams(examCache.orEmpty(),now) { raw ->
+            AcademicParsers.parseExamDateTime(raw)?.let { WidgetExamTiming(it.date,it.start,it.end) }
+        }
+        val exams = AcademicParsers.refreshExamCountdown(examCache.orEmpty())
         val nextWeek=prefs.teachingWeekOn(date.plusDays(1))
         val afterTomorrowDate=date.plusDays(2)
         val afterTomorrowWeek=prefs.teachingWeekOn(afterTomorrowDate)
@@ -98,6 +123,7 @@ object WidgetDataSource {
         CourseColorPalette.register(buildList {
             for (cell in table?.cells.orEmpty()) add(colorKeyOf(cell))
             for (cells in weeks.values) for (cell in cells) add(colorKeyOf(cell))
+            for (rows in examProjection.byDate.values) for (exam in rows) add(exam.colorKey)
         })
         val today=if(week!=null && table!=null && debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE)TimetableWidgetModel.dayCourses(todayCells,week,date,time) else emptyList()
         var tomorrow=if(nextWeek!=null && table!=null)TimetableWidgetModel.dayCourses(tomorrowCells,nextWeek,date.plusDays(1)) else emptyList()
@@ -129,16 +155,27 @@ object WidgetDataSource {
             semesterScope = semesterScope
         ) else null
         val current=app.preferencesManager.preferencesFlow.first()
-        if(current.username!=prefs.username || current.studentId!=prefs.studentId || current.lastLoginAt!=prefs.lastLoginAt)return null
+        if(!prefs.widgetOwnerIdentity().matches(current.widgetOwnerIdentity()))return null
+        fun knownNoTeaching(day: LocalDate): Boolean =
+            semesterScope?.let { it.containsDate(day) && day.isAfter(it.teachingEndDate) } == true
+        fun unknown(day:LocalDate, teachingWeek:Int?):Boolean =
+            !verified || table==null || (teachingWeek==null && !knownNoTeaching(day))
+        val hasExams = examProjection.activeExams.isNotEmpty()
         val message=when {
             prefs.studentId.isBlank()->"打开应用登录"
             !verified->"打开应用核验账号"
             table==null->"打开课表同步数据"
-            week==null && com.glassous.betterhrbust.core.util.SchoolCalendar.semesterOn(date)!=null->"假期快乐"
-            week==null->"打开应用同步教学周"
+            week==null && knownNoTeaching(date) && !hasExams && examCache!=null->"假期快乐"
+            week==null && !knownNoTeaching(date)->"打开应用同步教学周"
             else->""
         }
-        val hasExams=com.glassous.betterhrbust.core.util.ScheduleAdvance.hasUpcomingExams(exams, semesterScope)
+        fun dualRows(day:LocalDate, teachingWeek:Int?, cells:List<TimetableCell>, original:List<WidgetCourse>):List<WidgetCourse> {
+            val projected = if (debugMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE) original
+                else if (teachingWeek!=null && table!=null) TimetableWidgetModel.dayCourses(
+                    cells.filterNot { it.isExam }, teachingWeek, day, if(day==date) time else null
+                ) else emptyList()
+            return DualDayAgendaPolicy.sorted(projected+examProjection.byDate[day].orEmpty())
+        }
         val winter=com.glassous.betterhrbust.core.util.ScheduleAdvance.isWinterOn(date)
         return WidgetSnapshot(
             prefs = prefs,
@@ -150,17 +187,25 @@ object WidgetDataSource {
             tomorrowUnknown = nextWeek==null,
             dayAfterTomorrow = dayAfterTomorrow,
             dayAfterTomorrowUnknown = afterTomorrowWeek==null,
-            semesterCoursesFinished = advance?.semesterCoursesFinished == true,
+            semesterCoursesFinished = advance?.semesterCoursesFinished == true || knownNoTeaching(date),
             hasUpcomingExams = hasExams,
             isWinterHoliday = winter,
             message = message,
-            upcomingExams = exams.filter { it.isUpcoming },
+            upcomingExams = examProjection.activeExams,
             examOverlap = if (examEntity != null && !prefs.sessionExpired && !app.syncManager.isSyncing.value) {
                 val failed = app.syncManager.report.value?.failures?.containsKey(AcademicSyncManager.Item.EXAMS) == true
                 ExamRoomReminder.overlap(exams, examEntity.updatedAt, failed, System.currentTimeMillis())?.let {
                     WatchExamOverlap(it.label, examEntity.updatedAt, it.until)
                 }
-            } else null
+            } else null,
+            dualToday = dualRows(date,week,todayCells,today),
+            dualTomorrow = dualRows(date.plusDays(1),nextWeek,tomorrowCells,tomorrow),
+            dualAfterTomorrow = dualRows(afterTomorrowDate,afterTomorrowWeek,afterTomorrowCells,dayAfterTomorrow),
+            dualTodayUnknown = unknown(date,week),
+            dualTomorrowUnknown = unknown(date.plusDays(1),nextWeek),
+            dualAfterTomorrowUnknown = unknown(afterTomorrowDate,afterTomorrowWeek),
+            dualExamsLoaded = examCache != null,
+            dualUndatedExams = examProjection.undatedCount
         )
     }
 }
