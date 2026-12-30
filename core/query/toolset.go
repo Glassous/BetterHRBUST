@@ -72,7 +72,7 @@ func (t *Toolset) Definitions() []Tool {
 			`{"type":"object","properties":{"days":{"type":"integer","description":"回看窗口天数，默认 7"},"all":{"type":"boolean","description":"true 返回全部考试"},"course":{"type":"string","description":"课程名关键字"}},"additionalProperties":false}`),
 		functionTool("query_plan",
 			"查询培养方案：各课组的要求学分、已获学分与完成度，以及总学分进度。",
-			`{"type":"object","properties":{"group":{"type":"string","description":"课组名关键字"}},"additionalProperties":false}`),
+			`{"type":"object","properties":{"group":{"type":"string","description":"课组、课程名、课程号或课组属性关键字"}},"additionalProperties":false}`),
 		functionTool("query_notices",
 			"查询教学公告。可按教学周或关键字过滤。注意公告本身没有发布日期，不要编造。",
 			`{"type":"object","properties":{"week":{"type":"integer","description":"教学周"},"query":{"type":"string","description":"标题或正文关键字"},"limit":{"type":"integer","description":"最多返回条数，默认 10"}},"additionalProperties":false}`),
@@ -170,7 +170,7 @@ func (t *Toolset) Invoke(ctx context.Context, name string, args json.RawMessage)
 		return service.wrap(data, len(data.Exams), false), nil
 	case "query_plan":
 		data := service.Plan(options)
-		return service.wrap(compactPlan(data), 0, false), nil
+		return service.wrap(compactPlan(data), len(data.Groups), data.Filter != "" && len(data.Groups) > MaxToolRecords), nil
 	case "query_notices":
 		data := service.Notices(options)
 		return service.wrap(data, data.Total, len(data.Notices) < data.Total), nil

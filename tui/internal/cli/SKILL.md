@@ -53,7 +53,7 @@ which betterhrbust-cli BetterHRBUSTCLI
 | `timetable [--week N] [--day N] [--today] [--date YYYY-MM-DD] [--base] [--course 关键字]` | 课程表；`--today` 今日剩余课程，`--date` 指定某一天，`--base` 小节课表 |
 | `scores [--year 2025] [--term 秋] [--course 关键字] [--property 必修\|限选\|任选\|其他] [--failed] [--merged]` | 成绩列表 + 必修课口径 GPA / 学分 / 挂科统计；`--merged` 输出去重合并后的课程清单 |
 | `exams [--all] [--days N] [--course 关键字]` | 考试日程；默认近期（未来 + 过去 7 天），`--days N` 调整窗口，`--all` 全部 |
-| `plan [--group 关键字]` | 培养方案各课组学分完成度；`--group` 只看名称匹配的课组 |
+| `plan [--group 关键字]` | 培养方案各课组学分完成度；`--group` 可搜课组、课组属性、课名或课程号 |
 | `notices [--week N] [--query 关键字] [--limit N]` | 教学公告；可按关键字过滤、限制条数 |
 | `profile` | 学籍档案（证件号、手机号默认打码） |
 | `courses [--query 关键字] [--limit N]` | 本学期课程名录 |

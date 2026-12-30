@@ -397,6 +397,7 @@ func (s *Service) Exams(options Options) ExamsData {
 
 // PlanData 是培养方案载荷。
 type PlanData struct {
+	Filter               string                   `json:"-"` // display context, never changes degree totals
 	Groups               []model.PlanGroup        `json:"groups"`
 	Progress             academic.CreditsProgress `json:"progress"`
 	TotalRequiredCredits *float64                 `json:"totalRequiredCredits"`
@@ -412,27 +413,26 @@ func (s *Service) Plan(options Options) PlanData {
 	keyword := strings.TrimSpace(options.Group)
 	filtered := make([]model.PlanGroup, 0, len(groups))
 	for _, group := range groups {
-		if keyword != "" && !containsFold(group.Name, keyword) &&
-			!containsFold(group.Property, keyword) {
-			continue
+		next, ok := filterGroupCourses(group, keyword)
+		if ok {
+			filtered = append(filtered, next)
 		}
-		filtered = append(filtered, filterGroupCourses(group, keyword))
 	}
 	// 学分进度始终按完整方案计算，不受 --group 筛选影响。
 	progress := academic.ComputeCreditsProgress(
 		s.Snapshot.Scores(), groups, plan.TotalRequiredCredits, academic.EarnedCreditsRequiredOnly)
 
-	return PlanData{Groups: filtered, Progress: progress, TotalRequiredCredits: plan.TotalRequiredCredits}
+	return PlanData{Filter: keyword, Groups: filtered, Progress: progress, TotalRequiredCredits: plan.TotalRequiredCredits}
 }
 
 // filterGroupCourses 在按课组名筛选时保留全部候选课程；
 // 按课程关键字筛选时只保留命中课程，避免把无关候选一起显示。
-func filterGroupCourses(group model.PlanGroup, keyword string) model.PlanGroup {
-	if keyword == "" || containsFold(group.Name, keyword) {
+func filterGroupCourses(group model.PlanGroup, keyword string) (model.PlanGroup, bool) {
+	if keyword == "" || containsFold(group.Name, keyword) || containsFold(group.Property, keyword) {
 		if group.Courses == nil {
 			group.Courses = []model.PlanCourse{}
 		}
-		return group
+		return group, true
 	}
 	kept := make([]model.PlanCourse, 0, len(group.Courses))
 	for _, course := range group.Courses {
@@ -441,7 +441,7 @@ func filterGroupCourses(group model.PlanGroup, keyword string) model.PlanGroup {
 		}
 	}
 	group.Courses = kept
-	return group
+	return group, len(kept) > 0
 }
 
 // NoticesData 是公告载荷。

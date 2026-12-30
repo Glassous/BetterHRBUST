@@ -427,7 +427,7 @@ func PrintHelp(out *Printer, mode EntryMode) {
 	out.Line("  --all                     考试：显示全部（含已结束）")
 	out.Line("  --query <关键字>          公告 / 课程名录：按关键字过滤")
 	out.Line("  --limit <N>               公告 / 课程名录：最多输出 N 条")
-	out.Line("  --group <关键字>          培养方案：只看名称匹配的课组")
+	out.Line("  --group <关键字>          培养方案：可搜课组、课组属性、课名或课程号")
 	out.Line("  --strict                  check：存在注意项时也返回非零退出码")
 	out.Line("  --scope <auto|user|machine> path：指定维护当前用户或全部用户 PATH")
 	out.Line("  --dir <路径>              path：指定目标目录（默认当前程序所在目录）")

@@ -96,13 +96,24 @@ func compactScores(data ScoresData, limit int) ScoresData {
 
 // compactPlan 投影培养方案：课组的候选课程可能上百门，只保留计数与前若干门。
 func compactPlan(data PlanData) map[string]any {
-	groups := make([]map[string]any, 0, len(data.Groups))
-	for _, group := range data.Groups {
+	remaining := MaxToolRecords
+	visible := data.Groups
+	if data.Filter != "" && len(visible) > MaxToolRecords {
+		visible = visible[:MaxToolRecords]
+	}
+	groups := make([]map[string]any, 0, len(visible))
+	for _, group := range visible {
+		limit := MaxToolRecords
+		if data.Filter != "" {
+			limit = remaining
+		}
 		courses := group.Courses
-		truncated := false
-		if len(courses) > MaxToolRecords {
-			courses = courses[:MaxToolRecords]
-			truncated = true
+		truncated := len(courses) > limit
+		if truncated {
+			courses = courses[:limit]
+		}
+		if data.Filter != "" {
+			remaining -= len(courses)
 		}
 		groups = append(groups, map[string]any{
 			"id":              group.ID,
@@ -117,9 +128,14 @@ func compactPlan(data PlanData) map[string]any {
 			"truncated":       truncated,
 		})
 	}
+	progress := data.Progress
+	// Keep whole-plan totals, not unrelated group names.
+	if data.Filter != "" {
+		progress.Categories = nil
+	}
 	return map[string]any{
 		"groups":               groups,
-		"progress":             data.Progress,
+		"progress":             progress,
 		"totalRequiredCredits": data.TotalRequiredCredits,
 	}
 }

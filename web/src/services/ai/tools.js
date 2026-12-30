@@ -12,6 +12,7 @@
 
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useSession } from '@/composables/useSession.js';
+import { searchPlanCourses } from '@/utils/planCourseSearch.js';
 import { buildAcademicStats, computeCreditsProgress, dedupeScores, isCountedCourse } from '@/services/academic/stats.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
@@ -312,12 +313,12 @@ export function buildToolset(options = {}) {
       type: 'function',
       function: {
         name: 'query_plan',
-        description: '查询培养方案各课组的学分完成度，可按课组名筛选。',
+        description: '查询培养方案各课组的学分完成度，可按课组、课组属性、课名或课程号筛选。',
         parameters: {
           type: 'object',
           additionalProperties: false,
           properties: {
-            group: { type: 'string', description: '课组名关键字' }
+            group: { type: 'string', description: '课组、课组属性、课名或课程号关键字' }
           }
         }
       }
@@ -537,26 +538,34 @@ export function buildToolset(options = {}) {
         return wrap(payload, ctx, payload.total);
       }
       case 'query_plan': {
-        const groups = (ctx.plan?.groups || []).filter(group =>
-          input.group
-            ? String(group.name || '').toLowerCase().includes(String(input.group).toLowerCase())
-            : true
-        );
-        const progress = computeCreditsProgress(ctx.scores, groups);
-        const capped = limit(groups);
+        const allGroups = ctx.plan?.groups || [];
+        const matches = searchPlanCourses(allGroups, input.group);
+        const progress = computeCreditsProgress(ctx.scores, allGroups, { planTotalCredits: ctx.plan?.totalRequiredCredits });
+        const capped = limit(matches);
+        const keyword = String(input.group || '').trim();
+        let remainingCourseRows = MAX_TOOL_RECORDS;
         return wrap(
           {
             completionPercent: progress.completionPercent,
             earnedTotal: progress.earnedTotal,
             requiredTotal: progress.requiredTotal,
-            groups: capped.records.map(group => ({
-              name: group.name || '',
-              property: group.property || '',
-              requiredCredits: Number(group.requiredCredits) || 0,
-              earnedCredits: Number(group.earnedCredits) || 0,
-              requiredCourses: Number(group.requiredCourses) || 0,
-              passedCourses: Number(group.passedCourses) || 0
-            })),
+            groups: capped.records.map(({ group, courses }) => {
+              const picked = keyword ? courses.slice(0, remainingCourseRows) : [];
+              remainingCourseRows -= picked.length;
+              return {
+                name: group.name || '',
+                property: group.property || '',
+                requiredCredits: Number(group.requiredCredits) || 0,
+                earnedCredits: Number(group.earnedCredits) || 0,
+                requiredCourses: Number(group.requiredCourses) || 0,
+                passedCourses: Number(group.passedCourses) || 0,
+                ...(keyword ? {
+                  courseCount: courses.length,
+                  courses: picked.map(c => ({ name: c.name, code: c.code })),
+                  coursesTruncated: picked.length < courses.length
+                } : {})
+              };
+            }),
             total: capped.total,
             truncated: capped.truncated
           },

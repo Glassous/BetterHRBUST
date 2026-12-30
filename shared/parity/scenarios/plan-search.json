@@ -1,0 +1,188 @@
+{
+  "groups": [
+    {
+      "id": "G1",
+      "name": "专业必修",
+      "property": "必修",
+      "requiredCredits": 3,
+      "requiredCourses": 1,
+      "courses": [
+        {
+          "code": "CS207",
+          "name": "数据库原理",
+          "credit": 3,
+          "hours": 48,
+          "property": "必修"
+        },
+        {
+          "code": "Cs302",
+          "name": "操作系统",
+          "credit": 3,
+          "hours": 48,
+          "property": "必修"
+        }
+      ]
+    },
+    {
+      "id": "G2",
+      "name": "专业选修",
+      "property": "限选",
+      "requiredCredits": 3,
+      "requiredCourses": 1,
+      "courses": [
+        {
+          "code": "cs207L",
+          "name": "数据库实验",
+          "credit": 3,
+          "hours": 48,
+          "property": "限选"
+        },
+        {
+          "code": "Z001",
+          "name": "系统实训",
+          "credit": 3,
+          "hours": 48,
+          "property": "限选"
+        }
+      ]
+    },
+    {
+      "id": "G3",
+      "name": "专业选修",
+      "property": "限选",
+      "requiredCredits": 3,
+      "requiredCourses": 1,
+      "courses": [
+        {
+          "code": "X301",
+          "name": "数据库原理",
+          "credit": 3,
+          "hours": 48,
+          "property": "限选"
+        }
+      ]
+    },
+    {
+      "id": "G4",
+      "name": "素养教育",
+      "property": "任选",
+      "requiredCredits": 3,
+      "requiredCourses": 1,
+      "courses": []
+    }
+  ],
+  "cases": [
+    {
+      "keyword": "",
+      "rows": {
+        "G1": [
+          "CS207",
+          "Cs302"
+        ],
+        "G2": [
+          "cs207L",
+          "Z001"
+        ],
+        "G3": [
+          "X301"
+        ],
+        "G4": []
+      }
+    },
+    {
+      "keyword": "  ",
+      "rows": {
+        "G1": [
+          "CS207",
+          "Cs302"
+        ],
+        "G2": [
+          "cs207L",
+          "Z001"
+        ],
+        "G3": [
+          "X301"
+        ],
+        "G4": []
+      }
+    },
+    {
+      "keyword": "数据库",
+      "rows": {
+        "G1": [
+          "CS207"
+        ],
+        "G2": [
+          "cs207L"
+        ],
+        "G3": [
+          "X301"
+        ]
+      }
+    },
+    {
+      "keyword": "数据库原理",
+      "rows": {
+        "G1": [
+          "CS207"
+        ],
+        "G3": [
+          "X301"
+        ]
+      }
+    },
+    {
+      "keyword": " cs207 ",
+      "rows": {
+        "G1": [
+          "CS207"
+        ],
+        "G2": [
+          "cs207L"
+        ]
+      }
+    },
+    {
+      "keyword": "CS207L",
+      "rows": {
+        "G2": [
+          "cs207L"
+        ]
+      }
+    },
+    {
+      "keyword": "专业选修",
+      "rows": {
+        "G2": [
+          "cs207L",
+          "Z001"
+        ],
+        "G3": [
+          "X301"
+        ]
+      }
+    },
+    {
+      "keyword": "限选",
+      "rows": {
+        "G2": [
+          "cs207L",
+          "Z001"
+        ],
+        "G3": [
+          "X301"
+        ]
+      }
+    },
+    {
+      "keyword": "任选",
+      "rows": {
+        "G4": []
+      }
+    },
+    {
+      "keyword": "不存在",
+      "rows": {}
+    }
+  ]
+}

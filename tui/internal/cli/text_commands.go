@@ -371,7 +371,7 @@ func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
 		)},
 	}, 12)
 
-	if len(data.Progress.Categories) > 0 {
+	if data.Filter == "" && len(data.Progress.Categories) > 0 {
 		out.Blank()
 		out.Line("分类汇总：")
 		table := NewTable("分类", "已修学分", "要求学分", "进度").Indent(2).RightAlign(1, 2)
@@ -383,6 +383,25 @@ func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
 	}
 
 	out.Blank()
+	if data.Filter != "" {
+		if len(data.Groups) == 0 {
+			out.Line("没有匹配的课组或课程。")
+		} else {
+			out.Line("培养方案检索：" + data.Filter)
+			table := NewTable("所属课组", "课程号", "课程名").Indent(2)
+			for _, g := range data.Groups {
+				if len(g.Courses) == 0 {
+					table.Push(g.Name, "—", "课组未列课程")
+				}
+				for _, c := range g.Courses {
+					table.Push(g.Name, fallback(c.Code, "—"), fallback(c.Name, "未命名课程"))
+				}
+			}
+			table.Render(out)
+		}
+		renderFooter(out, service)
+		return
+	}
 	if len(data.Groups) == 0 {
 		out.Line("未匹配到培养方案课组。")
 	} else {

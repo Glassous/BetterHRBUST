@@ -14,6 +14,7 @@ import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.betterhrbust.core.model.TimetableResult
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.util.ClassNameMatcher
+import com.glassous.betterhrbust.core.util.searchPlanCourses
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.core.util.SchoolCalendar
 import com.glassous.betterhrbust.core.util.TeachingWeek
@@ -135,7 +136,7 @@ object AiAssistantToolset {
             name = "query_curriculum_and_credits",
             description = "查询培养方案各课组学分完成进度（已获学分 / 要求学分 / 完成百分比及课组明细）。",
             properties = buildJsonObject {
-                put("group_keyword", strProp("按课组名称筛选，可选"))
+                put("group_keyword", strProp("按课组、课组属性、课程名或课程号筛选，可选"))
             }
         ))
         add(fnTool(
@@ -561,15 +562,36 @@ object AiAssistantToolset {
             planTotalCredits = plan?.totalRequiredCredits
         )
         val keyword = args.strArg("group_keyword").orEmpty().trim()
-        val categories = progress.categories.let { list ->
-            if (keyword.isBlank()) list else list.filter { it.name.contains(keyword, ignoreCase = true) }
-        }
+        val groups = plan?.groups.orEmpty()
+        val hits = if (keyword.isEmpty()) emptyList() else searchPlanCourses(groups, keyword)
+        val names = groups.groupingBy { it.name }.eachCount()
+        val uniqueMatches = hits.map { it.group.name }.filter { names[it] == 1 }.toSet()
+        val categories = if (keyword.isEmpty()) progress.categories else progress.categories.filter { it.name in uniqueMatches || (it.name !in names && it.name.contains(keyword, true)) }
         val out = buildJsonObject {
             put("ok", true)
             put("lastSyncText", snap.lastSyncText)
             put("earnedTotal", progress.earnedTotal)
             put("requiredTotal", progress.requiredTotal)
             put("completionPercent", progress.completionPercent)
+            if (keyword.isNotEmpty()) {
+                var remaining = MAX_RECORDS
+                put("matchCount", hits.size)
+                put("matchesTruncated", hits.size > MAX_RECORDS)
+                put("matches",buildJsonArray {
+                    hits.take(MAX_RECORDS).forEach { hit ->
+                        val shown = hit.courses.take(remaining)
+                        remaining -= shown.size
+                        add(buildJsonObject {
+                            put("group", hit.group.name)
+                            put("courseCount", hit.courses.size)
+                            put("coursesTruncated", shown.size < hit.courses.size)
+                            put("courses",buildJsonArray {
+                                shown.forEach { course -> add(buildJsonObject { put("name",course.name);put("code",course.code) }) }
+                            })
+                        })
+                    }
+                })
+            }
             put("categories", buildJsonArray {
                 categories.forEach { cat ->
                     add(buildJsonObject {

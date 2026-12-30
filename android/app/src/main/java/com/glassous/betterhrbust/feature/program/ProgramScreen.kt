@@ -34,6 +34,7 @@ import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
 import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
+import com.glassous.betterhrbust.core.util.searchPlanCourses
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
@@ -131,6 +132,9 @@ fun ProgramScreen(
     }
 
     val groups = planResult?.groups ?: emptyList()
+    var planQuery by remember(prefs?.studentId) { mutableStateOf("") }
+    val searching = planQuery.isNotBlank()
+    val matches = remember(groups, planQuery) { if (searching) searchPlanCourses(groups, planQuery) else emptyList() }
 
     // 与概览页共用同一口径：即使成绩尚未同步，也根据培养方案展示总要求学分
     val creditsProgress: CreditsProgress? = remember(scoreResult, planResult) {
@@ -309,25 +313,28 @@ fun ProgramScreen(
                         }
                     }
 
-                    item {
-                        Text(
-                            text = "课组要求（${groups.size}）",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    item(key = "plan_search_field") { PlanSearchField(planQuery) { planQuery = it } }
+                    if (searching) planSearchResults(matches) else {
+                        item {
+                            Text(
+                                text = "课组要求（${groups.size}）",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
 
-                    items(groups, key = { it.id.ifBlank { it.name } }) { group ->
-                        CurriculumGroupCard(
-                            group = group,
-                            earned = earnedByCategory[group.name],
-                            passedKeys = passedKeys
-                        )
-                    }
+                        items(groups, key = { it.id.ifBlank { it.name } }) { group ->
+                            CurriculumGroupCard(
+                                group = group,
+                                earned = earnedByCategory[group.name],
+                                passedKeys = passedKeys
+                            )
+                        }
 
-                    if (extraCategories.isNotEmpty()) {
-                        items(extraCategories, key = { "extra_${it.name}" }) { extra ->
-                            ExtraCategoryCard(category = extra)
+                        if (extraCategories.isNotEmpty()) {
+                            items(extraCategories, key = { "extra_${it.name}" }) { extra ->
+                                ExtraCategoryCard(category = extra)
+                            }
                         }
                     }
                 }
