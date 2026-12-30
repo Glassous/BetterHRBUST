@@ -348,7 +348,7 @@ const visibleCards = computed(() => activeOrder.value.filter(id => !activeHidden
 const showGreeting = computed(() => !activeHidden.value.has('greeting'));
 const showCourses = computed(() => !activeHidden.value.has('courses'));
 
-const stats = computed(() => buildAcademicStats(scores.value));
+const stats = computed(() => buildAcademicStats(scores.value, { profile: userProfile }));
 
 // 与"培养方案与学分"页共用同一函数，保证两页数据完全一致
 const creditsProgress = computed(() =>
