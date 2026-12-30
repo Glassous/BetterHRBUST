@@ -8,6 +8,7 @@
  * 4. 手动刷新时若会话已失效，则要求用户重新登录（交由 useSession 的节流判定处理）。
  */
 
+import { semesterOn } from '@/utils/schoolCalendar.js';
 import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { useSession } from '@/composables/useSession.js';
@@ -155,8 +156,13 @@ loadCache();
 // Only expose a verified current scope; never show the last student's or last term's changes.
 const currentJournal = computed(() => {
   const { studentId, studentNumber, currentSemester } = useSession();
+  const journal = officialJournal.value;
+  if (!usableJournal(journal)) return null;
   const scope = officialScope(studentNumber.value, studentId.value, currentSemester.yearId, currentSemester.termId);
-  return usableJournal(officialJournal.value) && officialJournal.value.scope === scope ? officialJournal.value : null;
+  if (scope) return journal.scope === scope ? journal : null;
+  const samePeriod = journal.calendarLabel ? journal.calendarLabel === semesterOn()?.label : journal.date === todayKey();
+  return !currentSemester.yearId && !currentSemester.termId && samePeriod &&
+    journal.account === studentNumber.value && journal.sid === studentId.value ? journal : null;
 });
 const officialChanges = computed(() => {
   const journal = currentJournal.value;
@@ -410,8 +416,8 @@ async function syncAll({ markManual = false } = {}) {
       const scope = officialScope(account, verifiedSid, yearId, termId);
       const journal = advanceOfficialJournal(officialJournal.value, scope, combineResponse.cells);
       if (journal !== officialJournal.value) {
-        officialJournal.value = journal;
-        writeJson(CACHE_KEYS.officialChanges, journal);
+        officialJournal.value = {...journal, account, sid:verifiedSid, calendarLabel:semesterOn()?.label || '', date:todayKey()};
+        writeJson(CACHE_KEYS.officialChanges, officialJournal.value);
       }
     }
 

@@ -33,12 +33,12 @@ try {
     const {academicApi:api}=await import('/src/services/academic/api.js');
     const {parseTimetable}=await import('/src/services/academic/parser.js');
     const s=useSession(), data=useAcademicData();
-    let account='sample-a', sid='a', term='1',room='A310', missing=false,fail=false,emptyBase=false,missingId=false;
+    let account='sample-a', sid='a', term='1',room='A310', missing=false,fail=false,emptyBase=false,missingId=false,examples=false;
     const html=(mode)=> {
       const count=(mode==='BASE'?12:6) - (missing?1:0);
       return '<table id="timetable">'+Array.from({length:count},(_,r)=>
         '<tr class="infolist_hr_common"><th>节</th>'+Array.from({length:7},(_,d)=>
-          '<td id="'+(d+1)+'-'+(4367+r)+'">'+(d===0&&r===0&&!(mode==='BASE'&&emptyBase)?'&lt;&lt;算法&gt;&gt;;2<br>'+room+'<br>教师甲<br>1-16周<br>讲课':'')+'</td>').join('')+'</tr>').join('')+'</table>';
+          '<td id="'+(d+1)+'-'+(4367+r)+'">'+(d===0&&r===0&&!(mode==='BASE'&&emptyBase)?'&lt;&lt;算法&gt;&gt;;2<br>'+room+'<br>教师甲<br>1-16周<br>讲课': examples&&r===1&&d<5?'&lt;&lt;软件体系结构与设计模式（实验课程）'+(d+1)+'&gt;&gt;;'+(d+3)+'<br>西区新教学楼A10'+(d+1)+'<br>教师乙<br>2-12周(双)<br>讲课':'')+'</td>').join('')+'</tr>').join('')+'</table>';
     };
     const parse=(mode)=>parseTimetable(html(mode),mode);
     Object.assign(api,{
@@ -51,6 +51,7 @@ try {
     });
     window.flow={data,async sync(){return (await data.refreshAll()).success;},room(value){room=value;},
       emptyBase(value){emptyBase=value;},missingId(value){missingId=value;},
+      examples(value){examples=value;},
       missing(value){missing=value;},fail(value){fail=value;},term(value){term=value;},
       switchAccount(){account='sample-b';sid='b';s.studentNumber.value=account;s.studentId.value=sid;},
       overlay(){ data.upsertTimetableReschedule({week:3,targetWeek:3,targetDay:3,targetCombineSection:2,location:'C111',
@@ -81,6 +82,22 @@ try {
   assert.equal(await sync(),true);
   await panel.getByRole('button',{name:'撤销已读'}).click(); assert.match(await summary.innerText(),/未读/);
   assert.equal(await page.evaluate(()=>flow.data.timetableReschedules.value.length),1);
+  await page.evaluate(()=>flow.examples(true)); await sync();
+  await page.waitForFunction(()=>document.querySelector('.changes li')&&document.querySelectorAll('.changes li').length===6);
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:900});
+    for(const theme of ['light','dark']){
+      await page.evaluate(async t=>{ const {useTheme}=await import('/src/composables/useTheme.js'); useTheme().setTheme(t); },theme);
+      await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+      await summary.scrollIntoViewIfNeeded();
+      assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+      assert.ok(await panel.evaluate(el=>Array.from(el.querySelectorAll('li,dd')).every(n=>n.scrollWidth<=n.clientWidth+1)));
+      const colors=await panel.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el.querySelector('dd')).color]);
+      assert.ok(colors.every(c=>c.startsWith('rgb')));
+      if(process.env.VISUAL_CHECK_DIR) await panel.screenshot({path:process.env.VISUAL_CHECK_DIR+'/'+width+'-'+theme+'.png',animations:'disabled'});
+      console.log('布局检查',width,theme,colors.join(' / '));
+    }
+  }
   await page.evaluate(()=>{flow.term('2');flow.room('X101');}); await sync();
   assert.equal(await summary.count(),0);
   await page.evaluate(()=>{flow.switchAccount();flow.room('Y102');}); await sync();

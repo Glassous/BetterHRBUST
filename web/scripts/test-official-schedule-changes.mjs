@@ -53,6 +53,6 @@ test('本地调课、停课只提示对应周次和来源；不匹配同名其�
   const base={week:3,targetWeek:4,targetDay:2,targetCombineSection:3,location:'B101',
     sourceMatch:{courseName:'算法',courseSeq:'2',originTeacher:'教师甲',originDay:1,originCombineSection:1,originLocation:'A310'}};
   const moves=[base,{...base,week:2},{...base,sourceMatch:{...base.sourceMatch,courseSeq:'7'}}]; const before=JSON.stringify(moves);
-  const notes=localScheduleNotes(change,moves,[base]); assert.equal(notes.length,2); assert.match(notes[0],/第4周周二第3大节.*B101/);
+  const notes=localScheduleNotes(change,moves,[base]); assert.equal(notes.length,2); assert.match(notes[0],/第4周 周二第3大节.*B101/);
   assert.equal(JSON.stringify(moves),before);
 });

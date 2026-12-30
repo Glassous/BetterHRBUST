@@ -104,7 +104,7 @@ export function localScheduleNotes(change, moves, cancellations) {
       (!s.originLocation || txt(s.originLocation) === row.location) && isCourseActiveInWeek(row, rec.week);
   };
   return [
-    ...moves.filter(match).map(r => `第${r.week}周你已调至第${r.targetWeek || r.week}周${TIMETABLE_DAY_NAMES[r.targetDay - 1]}第${r.targetSectionMode === 'base' ? r.targetBaseSection + '小节' : r.targetCombineSection + '大节'}${r.location ? ' · ' + r.location : ''}`),
-    ...cancellations.filter(match).map(r => `第${r.week}周你已标记为停课`)
+    ...moves.filter(match).map(r => `第${r.week}周已调到${r.targetWeek && r.targetWeek !== r.week ? "第" + r.targetWeek + "周 " : ""}${TIMETABLE_DAY_NAMES[r.targetDay - 1]}第${r.targetSectionMode === 'base' ? r.targetBaseSection + '小节' : r.targetCombineSection + '大节'}${r.location ? ' · ' + r.location : ''}`),
+    ...cancellations.filter(match).map(r => `第${r.week}周已标记为停课`)
   ];
 }
