@@ -38,7 +38,7 @@ export function factsFromScores(raw, profile) {
     pendingCourseCount: pendingCount,
     degree: { ...original.degree, gpa: eligibleDegree ? original.degree.gpa : null,
       gpaAvailable: eligibleDegree, allPassed: degreeAllPassed,
-      qualified: eligibleDegree ? original.degree.qualified : null },
+      qualified: degreeAllPassed === null ? null : (eligibleDegree ? original.degree.qualified : null) },
     recommend: original.recommend.policy ? {
       ...original.recommend,
       gpa: null,

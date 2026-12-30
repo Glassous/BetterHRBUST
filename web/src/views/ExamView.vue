@@ -165,11 +165,13 @@ const exams = computed(() => {
     let countdownDays = null;
     let isUpcoming = true;
     let timeUnknown = true;
+    let phase = '';
     let sortKey = Number.MAX_SAFE_INTEGER;
 
     const parsed = parseExamDateTime(e.time);
     if (parsed) {
       timeUnknown = false;
+      phase = parsed.start ? 'timed' : 'date-only';
       countdownDays = Math.round((parsed.date.getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
       isUpcoming = countdownDays > 0 || (countdownDays === 0 && (!parsed.end || parsed.end.getTime() >= now.getTime()));
       sortKey = (parsed.start || new Date(parsed.date.getFullYear(), parsed.date.getMonth(), parsed.date.getDate(), 23, 59)).getTime();
@@ -180,6 +182,7 @@ const exams = computed(() => {
       countdownDays: countdownDays !== null ? countdownDays : 0,
       isUpcoming,
       timeUnknown,
+      phase,
       _sortKey: sortKey
     };
   });

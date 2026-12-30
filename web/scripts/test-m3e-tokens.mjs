@@ -147,7 +147,13 @@ console.log('\n[m3e] 令牌引用完整性');
 const RUNTIME_VARS = new Set([
   '--course-h',
   '--stage-h',
-  '--m3-wave-amp'
+  '--m3-wave-amp',
+  '--radar-accent',
+  '--radar-shape',
+  '--radar-countdown-text',
+  '--tail-x',
+  '--tail-height',
+  '--rise'
 ]);
 const files = [...walk(SRC), join(ROOT, 'index.html')];
 const undefinedRefs = new Map();

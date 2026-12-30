@@ -7,7 +7,7 @@
           clearable
           aria-label="课程关键词"
           :placeholder="keywordType === 'pcourseid' ? '课程号，如 A01' : '课程名称，如高等数学'"
-          class="col-span-2 sm:col-span-1"
+          custom-class="col-span-2 sm:col-span-1"
           @enter="submit"
         >
           <template #prefix>
