@@ -779,7 +779,7 @@ class AcademicRepository(
                 emit(Resource.Error(it))
                 return@flow
             }
-            emit(Resource.Success(AcademicParsers.parseClassroomDaySchedule(html, day)))
+            emit(Resource.Success(AcademicParsers.parseClassroomDaySchedule(html, day, expectedWeek = week)))
         } catch (switched: AccountSwitchedException) {
             throw switched
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
