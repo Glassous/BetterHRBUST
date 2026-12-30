@@ -350,7 +350,10 @@ async function login({ username, password, captcha, remember = true }) {
     const ctx = await academicApi.getStudentContext();
     if (generation !== authGeneration) throw new Error('登录请求已失效，请重新登录');
     if (!ctx.studentId) throw new Error('教务未返回学生标识，请重试');
-    clearRegisteredDataCaches();
+    clearRegisteredDataCaches({ preserveOfficialSchedule:
+      String(userProfile.studentNumber || '').trim() === username &&
+      studentId.value === ctx.studentId
+    });
     resetProfile();
     Object.assign(userProfile, profile, profileStatusFields(profile), { studentNumber: username, internalId: ctx.studentId });
     studentNumber.value = username;
