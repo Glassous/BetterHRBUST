@@ -25,6 +25,7 @@ var GuideSteps = [...]GuideStep{
 }
 
 const guideKey = "desktop.guide.v1"
+const guideAwaitSync = "await-sync"
 
 type GuideState struct {
 	Active, Replay, Reveal bool
@@ -41,6 +42,14 @@ func (s *State) RestoreGuide(afterLogin bool) {
 	}
 	id, ok, err := s.Writer.ReadKey(guideKey)
 	if err != nil || id == "done" {
+		return
+	}
+	// A verified first login may have been followed by a failed/interrupted
+	// sync. Do not cover the app until the login or a retry has usable data.
+	if id == guideAwaitSync {
+		if afterLogin {
+			s.StartGuide(false)
+		}
 		return
 	}
 	if !ok {
@@ -106,5 +115,32 @@ func (s *State) EndGuide() {
 		s.Navigate("settings")
 	} else {
 		s.Navigate("dashboard")
+	}
+}
+
+// prepareGuideAfterVerifiedLogin preserves first-run intent before the
+// initial network sync. Ordinary refreshes never create this marker.
+func (s *State) prepareGuideAfterVerifiedLogin() {
+	if s.DisableIO || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() || s.OAuth.PendingReq != nil || s.NekoHub.PendingReq != nil {
+		return
+	}
+	if _, ok, err := s.Writer.ReadKey(guideKey); err != nil || ok {
+		return
+	}
+	if _, err := s.Writer.Apply(store.Patch{Set: map[string]string{guideKey: guideAwaitSync}}); err != nil {
+		s.Toast("导览进度未能保存")
+	}
+}
+
+// resumeGuideAfterSuccessfulSync is called only after a usable sync result.
+// It must not restart an active walkthrough, a completed one or a legacy
+// installation which has no pending first-login marker.
+func (s *State) resumeGuideAfterSuccessfulSync(account string) {
+	if s.DisableIO || s.Guide.Active || account == "" || account != s.Snapshot.Account() {
+		return
+	}
+	id, ok, err := s.Writer.ReadKey(guideKey)
+	if err == nil && ok && id == guideAwaitSync {
+		s.RestoreGuide(true)
 	}
 }

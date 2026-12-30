@@ -48,4 +48,17 @@ class GuideProgressTest {
             GuidePage.entries.map { it.name }
         )
     }
+
+    @Test fun unknownPersistedStepCannotPreventManualReplay() {
+        assertTrue(GuideProgress.isPending(GuidePage.entries.lastIndex))
+        assertFalse(GuideProgress.isPending(GuidePage.entries.size))
+        assertFalse(GuideProgress.isPending(Int.MAX_VALUE))
+    }
+
+    @Test fun missingOrOffscreenTargetDoesNotTrapTouchNavigation() {
+        assertFalse(GuideProgress.shouldBlockSpotlight(blocking = true, hasVisibleTarget = false))
+        assertTrue(GuideProgress.shouldBlockSpotlight(blocking = true, hasVisibleTarget = true))
+        assertFalse(GuideProgress.shouldBlockSpotlight(blocking = false, hasVisibleTarget = true))
+        assertFalse(GuideProgress.shouldBlockSpotlight(blocking = false, hasVisibleTarget = false))
+    }
 }

@@ -514,16 +514,14 @@ fun DashboardScreen(
     val activeHiddenItems = if (isCustomizing) draftHiddenItems else savedHiddenItems
     val showHeaderGreeting = DashboardHiddenItems.isHeaderGreetingVisible(activeHiddenItems)
     val showHeaderCourses = DashboardHiddenItems.isHeaderCoursesVisible(activeHiddenItems)
-    val visibleCards = remember(activeCardOrder, activeHiddenItems, latestNotice != null) {
-        activeCardOrder.filter {
-            it.key !in activeHiddenItems && (it != DashboardCardId.NOTICE || latestNotice != null)
-        }
-    }
     val guideNekoHub = LocalGuidePage.current == GuidePage.NEKOHUB
-    LaunchedEffect(guideNekoHub, visibleCards) {
-        if (guideNekoHub) {
-            val nekoPos = visibleCards.indexOf(DashboardCardId.NEKOHUB)
-            val nekoHubIndex = if (nekoPos >= 0) 1 + nekoPos else 10
+    val revealNekoHub = guideNekoHub && !isCustomizing
+    val visibleCards = remember(activeCardOrder, activeHiddenItems, latestNotice != null, revealNekoHub) {
+        DashboardCardId.visibleOrder(activeCardOrder, activeHiddenItems, latestNotice != null, revealNekoHub)
+    }
+    LaunchedEffect(revealNekoHub, visibleCards) {
+        if (revealNekoHub) {
+            val nekoHubIndex = DashboardCardId.nekoHubGridIndex(visibleCards) ?: return@LaunchedEffect
             if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
                 gridState.scrollToItem(nekoHubIndex)
             } else {

@@ -704,7 +704,9 @@ fun MainAppScaffold(
                 }
             }
 
-            if (spotlight?.blocking == true) SpotlightShield(spotlight, Modifier.matchParentSize())
+            if (spotlight != null && GuideProgress.shouldBlockSpotlight(spotlight.blocking, spotlight.targets.isNotEmpty())) {
+                SpotlightShield(spotlight, Modifier.matchParentSize())
+            }
 
             // 会话已过期提示：悬浮在内容之上（不参与布局测量），出现 / 收起时其它区域不位移；
             // 按声明顺序位于内容之上、重新登录覆盖层之下；注入 bannerBackdrop 以支持液态玻璃采样

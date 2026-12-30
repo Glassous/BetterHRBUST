@@ -5,7 +5,12 @@ import com.glassous.betterhrbust.navigation.TopLevelDestination
 internal object GuideProgress {
     const val COMPLETE = -1
 
-    fun isPending(step: Int?): Boolean = step != null && step >= 0
+    fun isPending(step: Int?): Boolean = step != null && step in GuidePage.entries.indices
+
+    // If an animated or scrollable target is not positioned yet, don't intercept
+    // the whole page: the user must still be able to reach the real control.
+    fun shouldBlockSpotlight(blocking: Boolean, hasVisibleTarget: Boolean): Boolean =
+        blocking && hasVisibleTarget
 
     fun needsInitialSync(step: Int?, date: String, accepted: Boolean, running: Boolean): Boolean =
         step == 0 && !accepted && (date.isBlank() || running)

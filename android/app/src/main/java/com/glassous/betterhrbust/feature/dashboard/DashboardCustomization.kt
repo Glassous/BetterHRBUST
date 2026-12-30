@@ -102,6 +102,19 @@ internal enum class DashboardCardId(val key: String) {
             return without
         }
 
+        /** Reveal the real community card during its tour step without changing saved layout. */
+        fun visibleOrder(
+            order: List<DashboardCardId>, hidden: Set<String>,
+            hasLatestNotice: Boolean, guideNekoHub: Boolean
+        ): List<DashboardCardId> = order.filter {
+            (it.key !in hidden || (guideNekoHub && it == NEKOHUB)) &&
+                (it != NOTICE || hasLatestNotice)
+        }
+
+        /** The grid's first item is its scenic header. A missing card has no scroll target. */
+        fun nekoHubGridIndex(visible: List<DashboardCardId>): Int? =
+            visible.indexOf(NEKOHUB).takeIf { it >= 0 }?.plus(1)
+
         fun fromKey(key: String): DashboardCardId? = byKey[key]
     }
 }

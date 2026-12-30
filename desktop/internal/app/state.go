@@ -1311,6 +1311,9 @@ func (s *State) SubmitLogin() {
 			s.Login.SyncingAfter = true
 			s.Login.StatusText = "登录成功，正在全量同步课表与成绩…"
 			s.ReloadSnapshot()
+			if s.NavID == "login" && s.Snapshot.Account() == res.StudentNumber {
+				s.prepareGuideAfterVerifiedLogin()
+			}
 			s.Browser.SyncAcademicSession()
 		})
 		syncCtx, syncCancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -1353,13 +1356,14 @@ func (s *State) TriggerSync() {
 	}
 	s.Syncing = true
 	s.SyncError = ""
+	account := s.Snapshot.Account()
 	if s.Config.UsingATrust() && s.Campus.BaseURL() != campus.ATrustBaseURL {
 		_ = s.Campus.SetBaseURL(campus.ATrustBaseURL)
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		res, err := s.Campus.Sync(ctx, campus.SyncOptions{Account: s.Snapshot.Account()})
+		res, err := s.Campus.Sync(ctx, campus.SyncOptions{Account: account})
 		s.Dispatch(func() {
 			s.Syncing = false
 			s.ReloadSnapshot()
@@ -1391,10 +1395,14 @@ func (s *State) TriggerSync() {
 			if len(res.Failures) > 0 {
 				s.LastSyncNote = "同步完成，部分失败：" + strings.Join(res.Failures, "；")
 				s.Toast(s.LastSyncNote)
+				if s.Snapshot.HasData() {
+					s.resumeGuideAfterSuccessfulSync(account)
+				}
 				return
 			}
 			s.LastSyncNote = "已更新至最新教务数据"
 			s.Toast("教务数据同步成功")
+			s.resumeGuideAfterSuccessfulSync(account)
 		})
 	}()
 }
