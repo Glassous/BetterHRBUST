@@ -16,6 +16,7 @@
 		46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */ = {isa = PBXBuildFile; fileRef = 3F411411AFF81EAB0582B0F3 /* teaching-process.json */; };
 		6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */; };
 		70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337022EE34C137FFE0F786A2 /* GpaCalculator.swift */; };
+		322701622701000000000001 /* ExamRoomReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 322701622701000000000002 /* ExamRoomReminder.swift */; };
 		7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2B1D633B6FD8827BC6D4D02 /* AppState.swift */; };
 		76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6024312260281BFC1EA77608 /* SecondaryViews.swift */; };
 		78703151221DF5557A883835 /* ATrustClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F45EF7293350349DE737A0B /* ATrustClient.swift */; };
@@ -51,6 +52,7 @@
 		1F45EF7293350349DE737A0B /* ATrustClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATrustClient.swift; sourceTree = "<group>"; };
 		22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "school-calendar.json"; sourceTree = "<group>"; };
 		337022EE34C137FFE0F786A2 /* GpaCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpaCalculator.swift; sourceTree = "<group>"; };
+		322701622701000000000002 /* ExamRoomReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamRoomReminder.swift; sourceTree = "<group>"; };
 		3F411411AFF81EAB0582B0F3 /* teaching-process.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "teaching-process.json"; sourceTree = "<group>"; };
 		4E2CCD70B01B11E5D14B9540 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
 		4EA617C629DA45D3E0022E09 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
 				C5320D1326509FA7B2853FAD /* Charset.swift */,
 				337022EE34C137FFE0F786A2 /* GpaCalculator.swift */,
+				322701622701000000000002 /* ExamRoomReminder.swift */,
 				6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */,
 				4E2CCD70B01B11E5D14B9540 /* MockData.swift */,
 				012C29EB3BC69C1D6C00B0D0 /* Models.swift */,
@@ -270,6 +273,7 @@
 				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,
 				BC730158C75041F72D49142F /* DashboardView.swift in Sources */,
 				70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */,
+				322701622701000000000001 /* ExamRoomReminder.swift in Sources */,
 				F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */,
 				A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */,
 				B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */,

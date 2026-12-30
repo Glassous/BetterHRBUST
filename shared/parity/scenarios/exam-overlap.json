@@ -1,0 +1,431 @@
+{
+  "now": "2026-12-30T16:00:00+08:00",
+  "cases": [
+    {
+      "title": "overlapping intervals from two records",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：12月30日 17:30–18:30 重叠"
+    },
+    {
+      "title": "input order reversed",
+      "rows": [
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        },
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：12月30日 17:30–18:30 重叠"
+    },
+    {
+      "title": "touching but not intersecting",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30 18:30~19:20",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "contained interval",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30 17:30--18:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：12月30日 17:30–18:00 重叠"
+    },
+    {
+      "title": "same course no duplicate exam alert",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "操作系统",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "same ID with variant name",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "A",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "date only is not a conflict",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "unrecognised time",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "待定",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "invalid time range",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30 17:30--17:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "same time different day",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-31 17:00--19:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "started first still actionable",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 15:30--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：12月30日 17:30–18:30 重叠"
+    },
+    {
+      "title": "both started already",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 14:30--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30 15:00--18:30",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "stale success",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 73,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "partial failure",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": true,
+      "expected": ""
+    },
+    {
+      "title": "clock rollback",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": -1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "names with no course identifiers",
+      "rows": [
+        {
+          "courseId": "",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "",
+          "courseName": "数据库",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：12月30日 17:30–18:30 重叠"
+    },
+    {
+      "title": "no name",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "",
+          "time": "2026年12月30日 17：30～19：00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "cross year equal intervals",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2027-01-01 08:00--09:10",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2027-01-01 08:00--09:10",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、数据库：1月1日 08:00–09:10 重叠"
+    },
+    {
+      "title": "outside seven campus days",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2027-01-06 08:00--09:10",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2027-01-06 08:00--09:10",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "invalid civic day",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-32 08:00--09:10",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-32 08:00--09:10",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": ""
+    },
+    {
+      "title": "earliest actual intersection wins",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "操作系统",
+          "time": "2026-12-30 17:00--18:30",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "数据库",
+          "time": "2026-12-30 17:50--19:00",
+          "location": ""
+        },
+        {
+          "courseId": "C",
+          "courseName": "网络",
+          "time": "2026-12-30 17:15--17:40",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": "操作系统、网络：12月30日 17:15–17:40 重叠"
+    }
+  ]
+}

@@ -850,6 +850,9 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 				})
 			}
 		})
+		if s.SidebarExpanded && fade >= 0.95 {
+			buildMascotSpeech(c, s, aiBtn, true)
+		}
 		if aiBtn.Clicked() {
 			wasOpen := s.AISheetOpen
 			s.AISheetOpen = !wasOpen

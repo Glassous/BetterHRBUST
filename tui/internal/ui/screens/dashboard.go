@@ -3,6 +3,7 @@ package screens
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -529,7 +530,23 @@ func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
 		}
 	}
 
+	footer := ""
+	if svc := s.deps.Service; svc != nil && svc.Snapshot != nil && svc.Snapshot.LoggedIn() && !svc.Snapshot.SessionExpired() {
+		clk := svc.Clock
+		loc := clk.Location
+		if loc == nil {
+			loc = time.Local
+		}
+		at := time.Date(clk.Today.Year, time.Month(clk.Today.Month), clk.Today.Day, clk.MinuteOfDay/60, clk.MinuteOfDay%60, 0, 0, loc)
+		rows, meta := svc.Snapshot.Exams(), svc.Snapshot.SyncMeta()
+		if match := academic.UpcomingExamOverlap(rows, meta, at); match != nil {
+			footer = fmt.Sprintf("考试重叠 %s–%s · 回车核对", match.Start.Format("15:04"), match.End.Format("15:04"))
+		} else if academic.HasExamWithoutRoom(rows, meta, at) {
+			footer = "有场考试未给考场 · 回车核对"
+		}
+	}
 	return components.Card{
+		Footer:   footer,
 		Icon:     th.Glyphs.Icons.Exams,
 		Title:    "近期考试",
 		Subtitle: fmt.Sprintf("%d 场", len(s.data.UpcomingExams)),

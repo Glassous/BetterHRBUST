@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/tokens"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/query"
@@ -66,6 +68,11 @@ func buildExamsView(c *ui.Context, s *app.State) {
 			})
 		})
 
+		if s.Snapshot != nil && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.Syncing {
+			if overlap := academic.UpcomingExamOverlap(s.Snapshot.Exams(), s.Snapshot.SyncMeta(), time.Now()); overlap != nil {
+				theme.FeedbackBanner(c, "exam-overlap", theme.StatusWarning, "两场考试时间重叠", overlap.Label())
+			}
+		}
 		buildExamsTab(c, s, th)
 	})
 }

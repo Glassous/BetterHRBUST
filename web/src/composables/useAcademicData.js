@@ -776,6 +776,7 @@ export function useAcademicData() {
     needsDailySync,
     lastSyncText,
     examHistoryIncomplete,
+    syncMeta,
     syncing,
     syncError,
 

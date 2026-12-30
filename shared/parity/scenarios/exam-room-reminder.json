@@ -1,0 +1,199 @@
+{
+  "now": "2026-12-30T16:00:00+08:00",
+  "cases": [
+    {
+      "title": "future nearby",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": true
+    },
+    {
+      "title": "blocked by known room",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        },
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": "H407"
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "distinct courses",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        },
+        {
+          "courseId": "B",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": "H407"
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": true
+    },
+    {
+      "title": "already started",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 16:00--17:10",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "date only today",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "date only tomorrow",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-31",
+          "location": "待通知"
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": true
+    },
+    {
+      "title": "other dates",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2027-01-01",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "stale",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 73,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "clock rollback",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        }
+      ],
+      "ageHours": -2,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "failed sync",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": true,
+      "expected": false
+    },
+    {
+      "title": "meaningful room begins with pending",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-12-30 17:00--18:00",
+          "location": "待通知楼 A310"
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "invalid dates",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "2026-11-31",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "title": "unconfirmed time",
+      "rows": [
+        {
+          "courseId": "A",
+          "courseName": "课程甲",
+          "time": "待定",
+          "location": ""
+        }
+      ],
+      "ageHours": 1,
+      "failed": false,
+      "expected": false
+    }
+  ]
+}

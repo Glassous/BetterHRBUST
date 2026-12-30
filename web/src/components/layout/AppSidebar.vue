@@ -157,6 +157,8 @@
       </div>
     </div>
 
+    <slot name="mascot-hint" />
+
     <!-- Bottom User Area：用户身份 + AI 入口 -->
     <div class="p-3 shrink-0 flex items-center gap-1.5 overflow-hidden">
       <button
@@ -195,6 +197,7 @@
       <!-- AI 对话入口：与用户身份同一行，位于名称右侧；折叠时随文字一起淡出并收起宽度 -->
       <button
         type="button"
+        data-bth-mascot-trigger
         :aria-label="aiOpen ? '关闭 AI 对话' : '打开 AI 对话'"
         :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
         :aria-hidden="isCollapsedState ? 'true' : undefined"

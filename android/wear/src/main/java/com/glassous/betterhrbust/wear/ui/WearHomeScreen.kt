@@ -135,6 +135,11 @@ fun WearHomeScreen(
                             )
                         }
                     }
+                    snapshot.examOverlap?.takeIf { it.visibleAt(nowEpochMs) }?.let { overlap ->
+                        item(key = "exam_overlap") {
+                            Text(overlap.label, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                     items(
                         items = displaySnapshot.upcomingExams.take(5),
                         key = { "exam_${it.courseName}_${it.timeText}" }
