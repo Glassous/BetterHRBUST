@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust.data.repository
 
+import androidx.room.withTransaction
+
 import com.glassous.betterhrbust.core.database.*
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.*
@@ -39,6 +41,17 @@ class AcademicRepository(
         }
     }
 
+    /** A pre-check alone is insufficient: the actual DAO write may wait in
+     * Room's transaction queue. Recheck after entering and before committing. */
+    private suspend fun writeCurrentCache(
+        snapshot: com.glassous.betterhrbust.core.datastore.AppPreferences?,
+        write: suspend () -> Unit
+    ) = database.withTransaction {
+        requireCurrentSession(snapshot)
+        write()
+        requireCurrentSession(snapshot)
+    }
+
     /**
      * 本学期课程列表（用于补齐课表学分，并同步落库供「我的课程名录」离线使用）。
      *
@@ -60,13 +73,15 @@ class AcademicRepository(
                     requireCurrentSession(session)
                     val semesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(ctx.year, ctx.term)
                         ?: session.currentSemesterId.orEmpty()
-                    database.currentCoursesDao().insert(
-                        CurrentCoursesEntity(
-                            studentId = studentId,
-                            json = json.encodeToString(courses),
-                            semesterId = semesterId
+                    writeCurrentCache(session) {
+                        database.currentCoursesDao().insert(
+                            CurrentCoursesEntity(
+                                studentId = studentId,
+                                json = json.encodeToString(courses),
+                                semesterId = semesterId
+                            )
                         )
-                    )
+                    }
                 }
                 courses
             }
@@ -136,10 +151,11 @@ class AcademicRepository(
             val encoded = json.encodeToString(parsed)
             val fetchedSemesterId = com.glassous.betterhrbust.core.util.SchoolCalendar.normalizeSemesterId(parsedCtx.year, parsedCtx.term)
                 ?: expectedSemesterId.orEmpty()
-            requireCurrentSession(session)
-            database.currentCoursesDao().insert(
-                CurrentCoursesEntity(studentId = studentId, json = encoded, semesterId = fetchedSemesterId)
-            )
+            writeCurrentCache(session) {
+                database.currentCoursesDao().insert(
+                    CurrentCoursesEntity(studentId = studentId, json = encoded, semesterId = fetchedSemesterId)
+                )
+            }
 
             requireCurrentSession(session)
             emit(Resource.Success(parsed, isOfflineCache = false))
@@ -227,10 +243,11 @@ class AcademicRepository(
 
             // Cache to database
             val encoded = json.encodeToString(enriched)
-            requireCurrentSession(session)
-            database.timetableDao().insert(
-                TimetableEntity(studentId = studentId, json = encoded, semesterId = expectedSemesterId.orEmpty())
-            )
+            writeCurrentCache(session) {
+                database.timetableDao().insert(
+                    TimetableEntity(studentId = studentId, json = encoded, semesterId = expectedSemesterId.orEmpty())
+                )
+            }
 
             requireCurrentSession(session)
             emit(Resource.Success(enriched, isOfflineCache = false))
@@ -308,8 +325,9 @@ class AcademicRepository(
             }
 
             val encoded = json.encodeToString(parsed)
-            requireCurrentSession(session)
-            database.scoreDao().insert(ScoreEntity(studentId = studentId, json = encoded))
+            writeCurrentCache(session) {
+                database.scoreDao().insert(ScoreEntity(studentId = studentId, json = encoded))
+            }
 
             requireCurrentSession(session)
             emit(Resource.Success(parsed, isOfflineCache = false))
@@ -412,8 +430,9 @@ class AcademicRepository(
             }
 
             val encoded = json.encodeToString(parsed)
-            requireCurrentSession(session)
-            database.examDao().insert(ExamEntity(studentId = studentId, json = encoded))
+            writeCurrentCache(session) {
+                database.examDao().insert(ExamEntity(studentId = studentId, json = encoded))
+            }
 
             requireCurrentSession(session)
             emit(Resource.Success(parsed, isOfflineCache = false))
@@ -477,8 +496,9 @@ class AcademicRepository(
             require(parsed.studentNumber.trim() == studentNumber.trim()) { "教务档案账号与当前登录账号不一致，已拒绝保存" }
 
             val encoded = json.encodeToString(parsed)
-            requireCurrentSession(session)
-            database.profileDao().insert(ProfileEntity(studentNumber = studentNumber, json = encoded))
+            writeCurrentCache(session) {
+                database.profileDao().insert(ProfileEntity(studentNumber = studentNumber, json = encoded))
+            }
             // 姓名落到 DataStore，缓存被清理后概览页仍能正确显示
             if (parsed.realName.isNotBlank() && prefs.preferencesFlow.firstOrNull()?.username == studentNumber) {
                 requireCurrentSession(session)
@@ -670,8 +690,9 @@ class AcademicRepository(
             }
 
             val encoded = json.encodeToString(parsed)
-            requireCurrentSession(session)
-            database.curriculumDao().insert(CurriculumPlanEntity(studentId = studentId, json = encoded))
+            writeCurrentCache(session) {
+                database.curriculumDao().insert(CurriculumPlanEntity(studentId = studentId, json = encoded))
+            }
 
             requireCurrentSession(session)
             emit(Resource.Success(parsed, isOfflineCache = false))
