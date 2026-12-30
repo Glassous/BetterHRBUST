@@ -70,8 +70,7 @@ final class ATrustClient: ObservableObject {
     private let redirectDelegate = NoRedirectSessionDelegate()
     private let session: URLSession
 
-    init() {
-        let config = URLSessionConfiguration.ephemeral
+    init(configuration config: URLSessionConfiguration = .ephemeral) {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         session = URLSession(configuration: config, delegate: redirectDelegate, delegateQueue: nil)
@@ -230,7 +229,8 @@ final class ATrustClient: ObservableObject {
     }
 
     func hasWebProxyToken() -> Bool {
-        !(cookies.value("sdp_user_token") ?? "").isEmpty
+        guard let url = URL(string: Self.webProxyBase) else { return false }
+        return cookies.matchingCookies(for: url).contains { $0.name == "sdp_user_token" && !$0.value.isEmpty }
     }
 
     func snapshotLocalStatus() {
@@ -503,37 +503,59 @@ final class ATrustClient: ObservableObject {
             status = ATrustStatus(connected: false, message: "校外 aTrust 未连接")
             return false
         }
+        // 门户在线不是教务 WebProxy 在线。已有通票也必须实际探测一次。
+        var portalOnline = false
+        var portalError: Error?
         do {
             let url = URL(string: "\(Self.portalBase)/passport/v1/public/authConfig?needTicket=1&mod=1&\(Self.clientQuery)")!
             let (data, http, _) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
-            let text = String(data: data, encoding: .utf8) ?? ""
-            var online = http.statusCode == 200 && (text.contains("\"isLogin\":true") || text.contains("\"isLogin\":1"))
-            if !online {
-                // 兼容 authConfig 返回 401 或未带 isLogin 的场景，以独立 onlineInfo 接口为准。
+            portalOnline = Self.portalFlag(data, http: http, key: "isLogin")
+            if !portalOnline {
                 let onlineUrl = URL(string: "\(Self.portalBase)/passport/v1/user/onlineInfo?\(Self.clientQuery)")!
                 let (onData, onHttp, _) = try await follow(url: onlineUrl, method: "GET", body: nil, contentType: nil)
-                let onText = String(data: onData, encoding: .utf8) ?? ""
-                online = onHttp.statusCode == 200 && (onText.contains("\"isOnline\":true") || onText.contains("\"isOnline\":1"))
-            }
-            if online {
-                if !hasWebProxyToken() {
-                    try await ensureWebProxyToken()
+                portalOnline = Self.portalFlag(onData, http: onHttp, key: "isOnline")
+                if !portalOnline && !Self.portalResponded(data,http:http) && !Self.portalResponded(onData,http:onHttp) {
+                    portalError = AcademicError.message("统一认证状态接口暂不可用")
                 }
-                snapshotLocalStatus()
-                return status.connected
             }
-            if hasWebProxyToken() {
+        } catch { portalError = error }
+        if portalOnline || hasWebProxyToken() {
+            do {
                 try await ensureWebProxyToken()
                 snapshotLocalStatus()
                 return status.connected
+            } catch AcademicError.vpnExpired(_) {
+                cookies.discard("sdp_user_token")
+                status = ATrustStatus(connected: false, message: "未能取得教务通票，请重试连接")
+                return false
+            } catch {
+                status = ATrustStatus(connected: false, message: "暂无法检查教务通道：\(error.localizedDescription)")
+                return false
             }
-            markDisconnected("校外 aTrust 会话已过期，请重新连接")
-            return false
-        } catch {
-            markDisconnected("校外 aTrust 会话已过期，请重新连接")
-            return false
         }
+        if let portalError {
+            status = ATrustStatus(connected: false, message: "暂无法检查 aTrust 门户：\(portalError.localizedDescription)")
+        } else {
+            markDisconnected("校外 aTrust 会话已过期，请重新连接")
+        }
+        return false
     }
+
+    private static func portalResponded(_ data: Data, http: HTTPURLResponse) -> Bool {
+        if [401, 403].contains(http.statusCode) { return true }
+        return http.statusCode == 200 && (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+    }
+
+    private static func portalFlag(_ data: Data, http: HTTPURLResponse, key: String) -> Bool {
+        guard http.statusCode == 200,
+              let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let code = payload["code"] as? Int, code == 0,
+              let values = payload["data"] as? [String: Any] else { return false }
+        if let value = values[key] as? String { return value == "1" || value == "true" }
+        if let value = values[key] as? NSNumber { return value.doubleValue == 1 }
+        return false
+    }
+
 
     func logout() async {
         #if DEBUG
@@ -887,33 +909,51 @@ final class ATrustClient: ObservableObject {
     }
 
     private func ensureWebProxyToken() async throws {
-        let candidates = [
-            Self.webProxyBase,
-            "http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/"
-        ]
-        var lastError: Error?
-        for raw in candidates {
-            guard let url = URL(string: raw) else { continue }
+        let academic = URL(string: Self.webProxyBase)!
+        var root = URLComponents(url: academic, resolvingAgainstBaseURL: false)!
+        root.path = "/"
+        let candidates = [academic, root.url!]
+        var lastError: Error = AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        for (index, url) in candidates.enumerated() {
             do {
-                let (data, http, finalUrl) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
-                let html = String(data: data, encoding: .utf8) ?? ""
-                if Self.isATrustLoginRedirect(finalUrl) || Self.isATrustPortalUrl(finalUrl) || Self.looksLikeATrustPortalHtml(html) {
-                    lastError = AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
-                    continue
-                }
-                if hasWebProxyToken() { return }
-                if http.statusCode >= 400 {
-                    lastError = AcademicError.message("无法取得教务通票")
-                    continue
-                }
+                try await probeWebProxy(url)
+                // 根入口只负责补换通票，不代表 /academic/ 已恢复。
+                if index != 0 { try await probeWebProxy(academic) }
+                return
+            } catch AcademicError.vpnExpired(let message) {
+                lastError = AcademicError.vpnExpired(message)
             } catch {
-                lastError = error
+                // 暂时网络错误不删除可重试的会话。
+                throw error
             }
         }
-        if hasWebProxyToken() { return }
-        markDisconnected()
-        throw lastError ?? AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        throw lastError
     }
+
+    private func probeWebProxy(_ url: URL) async throws {
+        let (data, http, finalUrl) = try await follow(url: url, method: "GET", body: nil, contentType: nil)
+        let html = String(data: data, encoding: .utf8) ?? ""
+        if Self.isATrustLoginRedirect(finalUrl) || Self.isATrustPortalUrl(finalUrl) ||
+            Self.looksLikeATrustPortalHtml(html) || [401, 403].contains(http.statusCode) {
+            throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        }
+        if [301, 302, 303, 307, 308].contains(http.statusCode) {
+            // 部分部署签发通票后跳回真正的校内教务页面，无需从校外再访问该内网域名。
+            guard let loc = http.value(forHTTPHeaderField: "Location"),
+                  let target = URL(string: loc, relativeTo: finalUrl)?.absoluteURL,
+                  target.host?.lowercased() == "jwzx.hrbust.edu.cn",
+                  ["/academic/", "/homepage/"].contains(where: { target.path.lowercased().hasPrefix($0) }),
+                  hasWebProxyToken() else {
+                throw AcademicError.vpnExpired("无法取得教务通票")
+            }
+            return
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw AcademicError.message("通过 aTrust 访问教务异常（HTTP \(http.statusCode)）")
+        }
+        guard hasWebProxyToken() else { throw AcademicError.vpnExpired("无法取得教务通票") }
+    }
+
 
     private func rawRequest(
         url: URL,

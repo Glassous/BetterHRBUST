@@ -427,7 +427,7 @@ class ATrustClient(
 
     fun snapshotLocalStatus(detail: String = ""): ATrustStatus {
         val hasPortal = cookieJar.hasPortalSession(portalHost)
-        val hasProxy = cookieJar.hasWebProxyToken(webProxyHost)
+        val hasProxy = cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl())
         // 仅在持有有效 sdp_user_token 通票时视为已连接，避免上次未完成/失败连接残留的 sid 误报“已连接”
         return ATrustStatus(
             connected = hasProxy,
@@ -1278,7 +1278,7 @@ class ATrustClient(
 
     /** 沿泛域名教务入口自动跟进 `/controller/v1/public/verify` 换取或续签 `sdp_user_token`。 */
     suspend fun ensureWebProxyToken(): Boolean = withContext(Dispatchers.IO) {
-        ensureWebProxyTokenBlocking()
+        ensureWebProxyTokenBlocking().also { if (it) refreshLocalStatus() }
     }
 
     private fun ensureWebProxyTokenBlocking(): Boolean {
@@ -1297,9 +1297,11 @@ class ATrustClient(
         for ((idx, entryUrl) in candidates.withIndex()) {
             try {
                 val hasToken = followWebProxyEntryBlocking(entryUrl)
-                if (hasToken || idx == candidates.lastIndex) {
-                    return hasToken
+                if (hasToken) {
+                    // 根入口补换通票后必须返回教务入口再次确认。
+                    return if (idx == 0) true else followWebProxyEntryBlocking(webProxyBase)
                 }
+                if (idx == candidates.lastIndex) return false
             } catch (e: VpnExpiredException) {
                 lastException = e
                 if (idx == candidates.lastIndex) throw e
@@ -1334,11 +1336,12 @@ class ATrustClient(
                 ) {
                     // 部分部署在签发 sdp_user_token 后会 302 指向原始校内域名（如 jwzx.hrbust.edu.cn）；
                     // 此时 WebProxy 通票已落盘，直接视为就绪即可，无需再外跳。
-                    if (cookieJar.hasWebProxyToken(webProxyHost)) {
-                        refreshLocalStatus()
+                    if (host == "jwzx.hrbust.edu.cn" &&
+                        (resolved.encodedPath.startsWith("/academic/") || resolved.encodedPath.startsWith("/homepage/")) &&
+                        cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl())) {
                         return true
                     }
-                    throw IOException("代理跳转到未知域名（$host）")
+                    throw VpnExpiredException("代理跳转到未知域名（$host）")
                 }
                 current = resolved.toString()
             } else {
@@ -1357,12 +1360,18 @@ class ATrustClient(
                     markDisconnected()
                     throw VpnExpiredException()
                 }
-                if (!cookieJar.hasAnyGatewaySession(portalHost, webProxyHost)) {
+                if (resp.code == 401 || resp.code == 403) {
                     markDisconnected()
                     throw VpnExpiredException()
                 }
-                refreshLocalStatus()
-                return cookieJar.hasWebProxyToken(webProxyHost)
+                if (resp.code !in 200..299) {
+                    throw IOException("通过 aTrust 访问教务异常（HTTP ${resp.code}）")
+                }
+                if (!(cookieJar.hasPortalSession(portalHost) || cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl()))) {
+                    markDisconnected()
+                    throw VpnExpiredException()
+                }
+                return cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl())
             }
         }
         markDisconnected()
@@ -1371,7 +1380,7 @@ class ATrustClient(
 
     /** 检查当前保存的 aTrust 会话是否仍在线（始终携带 `mod=1`，绝不重置会话）。 */
     suspend fun checkOnline(): ATrustStatus = withContext(Dispatchers.IO) {
-        if (!cookieJar.hasAnyGatewaySession(portalHost, webProxyHost)) {
+        if (!(cookieJar.hasPortalSession(portalHost) || cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl()))) {
             val off = ATrustStatus(connected = false, username = cookieJar.username(), detail = "未连接校外 aTrust")
             _statusFlow.value = off
             return@withContext off
@@ -1400,6 +1409,7 @@ class ATrustClient(
             null
         }
         var isLogin = isTruthyLogin(cfgData?.get("isLogin"))
+        var portalResponded = cfgData != null || resp?.code in listOf(401, 403)
 
         // 无论 authConfig?needTicket=1&mod=1 返回 401 还是未带 isLogin=true，
         // 均以官方独立的 /passport/v1/user/onlineInfo（HAR 实测无需 x-csrf-token）作为在线判定依据。
@@ -1419,38 +1429,45 @@ class ATrustClient(
                     }
                 )
             }.getOrNull()
+            if (onlineResp?.code in listOf(401, 403)) portalResponded = true
             if (onlineResp != null && onlineResp.code == 200) {
                 isLogin = runCatching {
                     val onObj = json.parseToJsonElement(onlineResp.body.toString(Charsets.UTF_8)).jsonObject
                     val onCode = onObj["code"]?.jsonPrimitive?.intOrNull ?: -1
+                    portalResponded = true
                     val onFlag = isTruthyLogin(onObj.objOrNull("data")?.get("isOnline"))
                     onCode == 0 && onFlag
                 }.getOrDefault(false)
             }
         }
 
-        if (isLogin) {
-            if (!cookieJar.hasWebProxyToken(webProxyHost)) {
-                try {
-                    ensureWebProxyTokenBlocking()
-                } catch (_: VpnExpiredException) {
-                    cookieJar.clearCookies()
-                    val off = ATrustStatus(connected = false, username = cookieJar.username(), detail = "aTrust 会话已过期")
-                    _statusFlow.value = off
-                    return@withContext off
+        if (isLogin || cookieJar.hasWebProxyTokenFor(webProxyBase.toHttpUrl())) {
+            try {
+                // 门户在线或本地保存通票都不能代替实时教务代理检查。
+                if (ensureWebProxyTokenBlocking()) {
+                    return@withContext refreshLocalStatus("校园 VPN（aTrust）在线")
                 }
+            } catch (_: VpnExpiredException) {
+                // 明确拒绝通票：保留门户认证供下一次重新换票。
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val unavailable = snapshotLocalStatus("暂无法检查教务通道：${error.message.orEmpty()}")
+                    .copy(connected = false)
+                _statusFlow.value = unavailable
+                return@withContext unavailable
             }
-            val online = refreshLocalStatus("校园 VPN（aTrust）在线")
-            return@withContext online
+            cookieJar.discardWebProxyToken()
+            val unavailable = snapshotLocalStatus("未能取得教务通票，请重试连接").copy(connected = false)
+            _statusFlow.value = unavailable
+            return@withContext unavailable
         }
 
-        if (cookieJar.hasWebProxyToken(webProxyHost)) {
-            val ok = runCatching { ensureWebProxyTokenBlocking() }.isSuccess
-            if (ok) {
-                return@withContext refreshLocalStatus("校园 VPN（aTrust）在线")
-            }
+        if (!portalResponded) {
+            val unavailable = snapshotLocalStatus("暂无法检查 aTrust 门户，请稍后重试").copy(connected = false)
+            _statusFlow.value = unavailable
+            return@withContext unavailable
         }
-
         cookieJar.clearCookies()
         val expired = ATrustStatus(
             connected = false,

@@ -135,34 +135,15 @@ class BetterHrbustApp : Application() {
                     }
                 }
         }
-        // 冷启动核验：若处于 aTrust 模式但缺少有效 sdp_user_token 或在线检查失败，
-        // 自动清理残留网关 Cookie 并切回「校园网直连」，避免误显“已连接”或刷新走失效代理。
+        // 冷启动只核验用户选择的接入方式；通道暂时不可用不删除配置或门户认证。
         widgetScope.launch(Dispatchers.IO) {
             val initialPrefs = preferencesManager.preferencesFlow.first()
             httpClient.setBaseUrl(initialPrefs.academicBaseUrl)
             if (initialPrefs.connectionMode == "atrust") {
                 atrustCookieJar.awaitLoaded()
-                val startEpoch = atrustClient.disconnectEpoch()
-                if (!atrustCookieJar.hasWebProxyToken()) {
-                    if (atrustClient.disconnectEpoch() == startEpoch && !atrustClient.statusFlow.value.connected) {
-                        atrustCookieJar.clearCookies()
-                        atrustClient.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
-                        httpClient.setBaseUrl("")
-                        preferencesManager.setAcademicBaseUrl("")
-                        portalRepository.clearCache()
-                    }
-                } else {
-                    val checked = runCatching { atrustClient.checkOnline() }.getOrNull()
-                    if (checked?.connected != true &&
-                        atrustClient.disconnectEpoch() == startEpoch &&
-                        !atrustClient.statusFlow.value.connected
-                    ) {
-                        atrustCookieJar.clearCookies()
-                        atrustClient.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
-                        httpClient.setBaseUrl("")
-                        preferencesManager.setAcademicBaseUrl("")
-                        portalRepository.clearCache()
-                    }
+                // 等待 Cookie 加载时用户可能已经切换连接方式。
+                if (preferencesManager.preferencesFlow.first().connectionMode == "atrust") {
+                    atrustClient.checkOnline()
                 }
             }
         }

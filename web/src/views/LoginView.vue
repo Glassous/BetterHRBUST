@@ -56,6 +56,13 @@
           <span class="flex-1">{{ errorMessage }}</span>
         </div>
 
+        <ATrustPanel
+          v-if="!isUserscript"
+          :default-username="form.username"
+          @connected="refreshCaptcha"
+          @mode-changed="refreshCaptcha"
+        />
+
         <!-- Login Form -->
         <form @submit.prevent="handleLoginSubmit" class="space-y-4.5">
           <!-- Student Number -->
@@ -198,6 +205,8 @@ import UiButton from '@/components/ui/UiButton.vue';
 import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/HRBUST.png';
+import ATrustPanel from '@/components/auth/ATrustPanel.vue';
+import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
 import { academicApi } from '@/services/academic/api.js';

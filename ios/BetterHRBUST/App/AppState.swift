@@ -141,23 +141,13 @@ final class AppState: ObservableObject {
         http.setBaseUrl(resolvedBaseUrl())
     }
 
-    /// 冷启动核验：若处于 aTrust 模式但缺少有效 sdp_user_token 或在线检查失败，
-    /// 自动清理残留网关 Cookie 并切回校园网直连，避免误显“已连接”。
+    /// 冷启动只检查已选择的通道。连接失败不能替用户切回校园网或注销统一认证。
     func verifyATrustOnStartup() async {
         #if DEBUG
         if isDemoMode { return }
         #endif
         guard connectionMode == .atrust else { return }
-        if !atrust.hasWebProxyToken() {
-            atrust.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
-            applyConnectionMode(.direct)
-            return
-        }
-        let online = await atrust.checkOnline()
-        if !online {
-            atrust.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
-            applyConnectionMode(.direct)
-        }
+        _ = await atrust.checkOnline()
     }
 
     func applyLaunchArguments() {
