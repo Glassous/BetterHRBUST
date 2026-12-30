@@ -465,7 +465,9 @@ private val PresetLandscapes = listOf(
     Landscape.MOUNTAIN,
     Landscape.FOREST,
     Landscape.CITY,
-    Landscape.STARS
+    Landscape.STARS,
+    Landscape.AURORA,
+    Landscape.MEADOW
 )
 
 /**
