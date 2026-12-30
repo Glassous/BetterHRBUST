@@ -1086,12 +1086,12 @@ class AcademicRepository(
         return entry
     }
 
-    suspend fun removeTimetableReschedule(studentId: String, rescheduleId: String) {
+    suspend fun removeTimetableReschedule(studentId: String, rescheduleId: String, semesterId: String? = null) {
         if (rescheduleId.isBlank()) return
         val current = getTimetableOverridesSnapshot(studentId)
         saveTimetableOverrides(
             studentId,
-            current.copy(reschedules = current.reschedules.filterNot { it.id == rescheduleId })
+            com.glassous.betterhrbust.core.util.TimetableOverrides.removeReschedule(current, rescheduleId, semesterId)
         )
     }
 
@@ -1112,12 +1112,12 @@ class AcademicRepository(
         return entry
     }
 
-    suspend fun removeCustomCourse(studentId: String, customCourseId: String) {
+    suspend fun removeCustomCourse(studentId: String, customCourseId: String, semesterId: String? = null) {
         if (customCourseId.isBlank()) return
         val current = getTimetableOverridesSnapshot(studentId)
         saveTimetableOverrides(
             studentId,
-            current.copy(customCourses = current.customCourses.filterNot { it.id == customCourseId })
+            com.glassous.betterhrbust.core.util.TimetableOverrides.removeCustomCourse(current, customCourseId, semesterId)
         )
     }
 
@@ -1144,12 +1144,12 @@ class AcademicRepository(
         return entry
     }
 
-    suspend fun removeCancelledCourse(studentId: String, cancelledId: String) {
+    suspend fun removeCancelledCourse(studentId: String, cancelledId: String, semesterId: String? = null) {
         if (cancelledId.isBlank()) return
         val current = getTimetableOverridesSnapshot(studentId)
         saveTimetableOverrides(
             studentId,
-            current.copy(cancelledCourses = current.cancelledCourses.filterNot { it.id == cancelledId })
+            com.glassous.betterhrbust.core.util.TimetableOverrides.removeCancelledCourse(current, cancelledId, semesterId)
         )
     }
 }

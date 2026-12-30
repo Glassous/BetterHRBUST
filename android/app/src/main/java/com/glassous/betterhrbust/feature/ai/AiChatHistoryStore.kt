@@ -79,7 +79,8 @@ private sealed interface StoredProposal {
         val conflictWarning: String = "",
         val duplicateWarning: String = "",
         val status: ProposalStatus = ProposalStatus.PENDING,
-        val statusMessage: String = ""
+        val statusMessage: String = "",
+        val semesterId: String = ""
     ) : StoredProposal
 
     @Serializable
@@ -105,7 +106,8 @@ private sealed interface StoredProposal {
         val classNotice: String = "",
         val conflictWarning: String = "",
         val status: ProposalStatus = ProposalStatus.PENDING,
-        val statusMessage: String = ""
+        val statusMessage: String = "",
+        val semesterId: String = ""
     ) : StoredProposal
 
     @Serializable
@@ -122,7 +124,8 @@ private sealed interface StoredProposal {
         val sourceMatch: RescheduleSourceMatch? = null,
         val reason: String = "",
         val status: ProposalStatus = ProposalStatus.PENDING,
-        val statusMessage: String = ""
+        val statusMessage: String = "",
+        val semesterId: String = ""
     ) : StoredProposal
 }
 
@@ -338,7 +341,7 @@ private fun StoredChatMessage.toDomain(): AiChatMessage = when (this) {
                 isError = it.isError
             )
         },
-        proposals = proposals.map { it.toDomain() },
+        proposals = proposals.map { it.toDomain().safeAfterHistoryLoad() },
         isLoading = false
     )
 }
@@ -364,7 +367,8 @@ private fun TimetableActionProposal.toStored(): StoredProposal = when (this) {
         conflictWarning = conflictWarning,
         duplicateWarning = duplicateWarning,
         status = if (status == ProposalStatus.EXECUTING) ProposalStatus.PENDING else status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
     is TimetableActionProposal.MoveCourse -> StoredProposal.MoveCourse(
         id = id,
@@ -387,7 +391,8 @@ private fun TimetableActionProposal.toStored(): StoredProposal = when (this) {
         classNotice = classNotice,
         conflictWarning = conflictWarning,
         status = if (status == ProposalStatus.EXECUTING) ProposalStatus.PENDING else status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
     is TimetableActionProposal.DeleteOrRestore -> StoredProposal.DeleteOrRestore(
         id = id,
@@ -401,7 +406,8 @@ private fun TimetableActionProposal.toStored(): StoredProposal = when (this) {
         sourceMatch = sourceMatch,
         reason = reason,
         status = if (status == ProposalStatus.EXECUTING) ProposalStatus.PENDING else status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
 }
 
@@ -426,7 +432,8 @@ private fun StoredProposal.toDomain(): TimetableActionProposal = when (this) {
         conflictWarning = conflictWarning,
         duplicateWarning = duplicateWarning,
         status = status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
     is StoredProposal.MoveCourse -> TimetableActionProposal.MoveCourse(
         id = id,
@@ -449,7 +456,8 @@ private fun StoredProposal.toDomain(): TimetableActionProposal = when (this) {
         classNotice = classNotice,
         conflictWarning = conflictWarning,
         status = status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
     is StoredProposal.DeleteOrRestore -> TimetableActionProposal.DeleteOrRestore(
         id = id,
@@ -463,6 +471,7 @@ private fun StoredProposal.toDomain(): TimetableActionProposal = when (this) {
         sourceMatch = sourceMatch,
         reason = reason,
         status = status,
-        statusMessage = statusMessage
+        statusMessage = statusMessage,
+        semesterId = semesterId
     )
 }

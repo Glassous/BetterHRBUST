@@ -293,6 +293,16 @@ object TimetableOverrides {
         return true
     }
 
+    /** A caller with a frozen semester may only remove the record in that semester. */
+    fun removeCustomCourse(payload: TimetableOverridesPayload, id: String, semesterId: String? = null): TimetableOverridesPayload =
+        payload.copy(customCourses = payload.customCourses.filterNot { it.id == id && (semesterId == null || it.semesterId == semesterId) })
+
+    fun removeReschedule(payload: TimetableOverridesPayload, id: String, semesterId: String? = null): TimetableOverridesPayload =
+        payload.copy(reschedules = payload.reschedules.filterNot { it.id == id && (semesterId == null || it.semesterId == semesterId) })
+
+    fun removeCancelledCourse(payload: TimetableOverridesPayload, id: String, semesterId: String? = null): TimetableOverridesPayload =
+        payload.copy(cancelledCourses = payload.cancelledCourses.filterNot { it.id == id && (semesterId == null || it.semesterId == semesterId) })
+
     /**
      * 仅保留属于指定学期的本地覆盖记录（未标记学期的旧记录或其它学期记录不参与投影，但保留在持久化存储中）。
      */

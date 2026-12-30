@@ -66,6 +66,7 @@ sealed interface TimetableActionProposal {
     val id: String
     val status: ProposalStatus
     val statusMessage: String
+    val semesterId: String
     val jumpWeek: Int
     val jumpDay: Int
 
@@ -91,7 +92,8 @@ sealed interface TimetableActionProposal {
         val conflictWarning: String = "",
         val duplicateWarning: String = "",
         override val status: ProposalStatus = ProposalStatus.PENDING,
-        override val statusMessage: String = ""
+        override val statusMessage: String = "",
+        override val semesterId: String = ""
     ) : TimetableActionProposal {
         override val jumpWeek: Int get() = weeks.firstOrNull() ?: 1
         override val jumpDay: Int get() = day
@@ -120,7 +122,8 @@ sealed interface TimetableActionProposal {
         val classNotice: String = "",
         val conflictWarning: String = "",
         override val status: ProposalStatus = ProposalStatus.PENDING,
-        override val statusMessage: String = ""
+        override val statusMessage: String = "",
+        override val semesterId: String = ""
     ) : TimetableActionProposal {
         override val jumpWeek: Int get() = targetWeek
         override val jumpDay: Int get() = targetDay
@@ -140,7 +143,8 @@ sealed interface TimetableActionProposal {
         val sourceMatch: RescheduleSourceMatch? = null,
         val reason: String = "",
         override val status: ProposalStatus = ProposalStatus.PENDING,
-        override val statusMessage: String = ""
+        override val statusMessage: String = "",
+        override val semesterId: String = ""
     ) : TimetableActionProposal {
         override val jumpWeek: Int get() = week
         override val jumpDay: Int get() = day
