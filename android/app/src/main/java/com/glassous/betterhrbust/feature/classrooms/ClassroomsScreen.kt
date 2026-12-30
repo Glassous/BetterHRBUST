@@ -37,6 +37,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
+import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.model.ClassroomDaySchedule
 import com.glassous.betterhrbust.core.model.ClassroomOccupancy
 import com.glassous.betterhrbust.core.model.ClassroomRoom
@@ -56,7 +57,9 @@ import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -109,178 +112,258 @@ fun ClassroomsScreen(
     var weekProgress by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
 
+    val queryGate = remember { ClassroomQueryGate() }
+    var activeDayQuery by remember { mutableStateOf<ClassroomDayQuery?>(null) }
+    var displayedOwner by remember { mutableStateOf<ClassroomQueryOwner?>(null) }
+    var retryTarget by remember { mutableStateOf(ClassroomRetry.OPTIONS) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    fun ownerOf(snapshot: AppPreferences?) = snapshot?.takeIf { it.username.isNotBlank() && it.studentId.isNotBlank() }?.let {
+        ClassroomQueryOwner(it.username, it.studentId, it.lastLoginAt)
+    }
+    fun currentOwner() = ownerOf(prefs)
+    val owner = currentOwner()
+    fun currentScope() = ClassroomQueryScope(selectedArea, selectedBuilding, selectedWeek)
+    fun current(ticket: ClassroomQueryGate.Ticket) =
+        queryGate.isCurrentFor(ticket, currentOwner(), ownerOf(prefsManager.latest))
+    suspend fun currentAfterNetwork(ticket: ClassroomQueryGate.Ticket): Boolean =
+        queryGate.isCurrentFor(ticket, currentOwner(), ownerOf(prefsManager.preferencesFlow.first()))
+    fun setError(message: String, retry: ClassroomRetry) {
+        retryTarget = retry
+        error = message
+    }
     var searchQuery by remember { mutableStateOf("") }
     var onlyFree by remember { mutableStateOf(false) }
     var minSpan by remember { mutableIntStateOf(2) }
     var visibleLimit by remember { mutableIntStateOf(40) }
 
     fun resetDayCache() {
+        queryGate.invalidate(ClassroomQueryLane.DAY, ClassroomQueryLane.WEEK)
+        activeDayQuery = null
+        isLoadingSchedule = false
+        isWeekLoading = false
         daySchedules.clear()
+        schedule = null
         weekLoaded = false
         weekProgress = 0
+        visibleLimit = 40
         dataVersion++
     }
 
-    /**
-     * 所有查询的统一闸门：
-     *  - 会话失效 → 标记失效并原地弹出快捷登录卡片，不发起请求
-     *  - 请求过程中发现会话失效（SessionExpiredException）→ 同样弹卡片
-     */
-    suspend fun <T> guardedCall(block: suspend () -> Resource<T>): Resource<T>? {
+    fun resetPage() {
+        queryGate.invalidate(ClassroomQueryLane.OPTIONS)
+        isLoadingOptions = false
+        selectedArea = ""
+        selectedBuilding = ""
+        selectedWeek = 0
+        areas = emptyList()
+        buildings = emptyList()
+        weeks = emptyList()
+        days = emptyList()
+        resetDayCache()
+        error = ""
+    }
+
+    /** A superseded request cannot show errors or session prompts for the new selection. */
+    suspend fun <T> guardedCall(
+        ticket: ClassroomQueryGate.Ticket,
+        retry: ClassroomRetry,
+        block: suspend () -> Resource<T>
+    ): Resource<T>? {
+        if (!currentAfterNetwork(ticket)) return null
         if (authRepo.isSessionExpired.value) {
             showLoginDialog = true
             return null
         }
         return try {
-            block()
+            val result = block()
+            if (currentAfterNetwork(ticket)) result else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
+        } catch (_: AccountSwitchedException) {
+            null
         } catch (expired: SessionExpiredException) {
-            authRepo.markSessionExpired(true)
-            showLoginDialog = true
+            if (currentAfterNetwork(ticket)) {
+                showLoginDialog = true
+            }
             null
         } catch (e: Exception) {
-            error = e.message ?: "查询失败，请检查网络后重试"
+            if (currentAfterNetwork(ticket)) setError(e.message ?: "查询失败，请检查网络后重试", retry)
             null
         }
     }
 
     suspend fun queryDay() {
-        val building = selectedBuilding
-        if (building.isBlank() || selectedWeek <= 0) return
-        if (daySchedules[selectedDay] != null) {
-            schedule = daySchedules[selectedDay]
+        val request = ClassroomDayQuery(currentScope(), selectedDay)
+        if (request.scope.building.isBlank() || request.scope.week <= 0 || currentOwner() == null) return
+        if (isLoadingSchedule && activeDayQuery == request) return
+
+        // Even a cache hit supersedes an older in-flight day request.
+        val ticket = queryGate.begin(ClassroomQueryLane.DAY, currentOwner())
+        activeDayQuery = request
+        error = ""
+        schedule = daySchedules[request.day]
+        if (schedule != null) {
+            isLoadingSchedule = false
+            activeDayQuery = null
+            dataVersion++
             return
         }
-        if (isLoadingSchedule) return
+
         isLoadingSchedule = true
-        error = ""
-        val result = guardedCall {
-            academicRepo.getClassroomDaySchedule(selectedArea, building, selectedWeek, selectedDay).last()
-        }
-        when (result) {
-            is Resource.Success -> {
-                schedule = result.data
-                daySchedules[selectedDay] = result.data
-                dataVersion++
+        try {
+            val result = guardedCall(ticket, ClassroomRetry.DAY) {
+                academicRepo.getClassroomDaySchedule(
+                    request.scope.area, request.scope.building, request.scope.week, request.day
+                ).last()
             }
-            is Resource.Error -> error = result.message
-            else -> Unit
+            if (!current(ticket) || currentScope() != request.scope || selectedDay != request.day) return
+            when (result) {
+                is Resource.Success -> {
+                    daySchedules[request.day] = result.data
+                    schedule = result.data
+                    dataVersion++
+                }
+                is Resource.Error -> {
+                    val alreadyLoaded = daySchedules[request.day]
+                    if (alreadyLoaded == null) {
+                        setError(result.message, ClassroomRetry.DAY)
+                    } else {
+                        schedule = alreadyLoaded
+                        dataVersion++
+                    }
+                }
+                else -> Unit
+            }
+        } finally {
+            if (current(ticket)) {
+                isLoadingSchedule = false
+                activeDayQuery = null
+            }
         }
-        isLoadingSchedule = false
     }
 
     suspend fun selectArea(aid: String) {
+        if (currentOwner() == null) return
+        val ticket = queryGate.begin(ClassroomQueryLane.OPTIONS, currentOwner())
         selectedArea = aid
         selectedBuilding = ""
         buildings = emptyList()
-        schedule = null
         resetDayCache()
         error = ""
         isLoadingOptions = true
-        val result = guardedCall { academicRepo.getClassroomBuildings(aid).last() }
-        when (result) {
-            is Resource.Success -> {
-                buildings = result.data.buildings
-                // 默认教学楼（需与当前教学区一致）优先，其次第一个
-                val preferred = prefs
-                    ?.takeIf { it.classroomDefaultAreaId == aid }
-                    ?.classroomDefaultBuildingId
-                selectedBuilding = ClassroomScheduleLogic.pickBuildingId(
-                    buildings.map { it.id },
-                    preferred
-                )
+        try {
+            val result = guardedCall(ticket, ClassroomRetry.AREA) { academicRepo.getClassroomBuildings(aid).last() }
+            if (!current(ticket) || selectedArea != aid) return
+            when (result) {
+                is Resource.Success -> {
+                    buildings = result.data.buildings
+                    val preferred = prefs
+                        ?.takeIf { it.classroomDefaultAreaId == aid }
+                        ?.classroomDefaultBuildingId
+                    selectedBuilding = ClassroomScheduleLogic.pickBuildingId(
+                        buildings.map { it.id }, preferred
+                    )
+                }
+                is Resource.Error -> setError(result.message, ClassroomRetry.AREA)
+                else -> Unit
             }
-            is Resource.Error -> error = result.message
-            else -> Unit
+        } finally {
+            if (current(ticket)) isLoadingOptions = false
         }
-        isLoadingOptions = false
-        if (selectedBuilding.isNotBlank()) queryDay()
+        if (current(ticket) && selectedArea == aid && selectedBuilding.isNotBlank()) queryDay()
     }
 
     suspend fun loadOptions() {
-        if (isLoadingOptions) return
+        if (isLoadingOptions || currentOwner() == null) return
+        val ticket = queryGate.begin(ClassroomQueryLane.OPTIONS, currentOwner())
         isLoadingOptions = true
         error = ""
-        val result = guardedCall { academicRepo.getClassroomQueryOptions().last() }
-        when (result) {
-            is Resource.Success -> {
-                val options = result.data
-                areas = options.areas
-                weeks = options.weeks.mapNotNull { it.id.toIntOrNull() }.filter { it in 1..26 }
-                    .ifEmpty { (1..26).toList() }
-                days = options.days.mapNotNull { it.id.toIntOrNull() }.filter { it in 1..7 }
-                    .ifEmpty { (1..7).toList() }
-                selectedWeek = (prefs?.currentTeachingWeek ?: weeks.first()).coerceIn(weeks.first(), weeks.last())
-
-                // 默认教学楼所在教学区优先，其次第一个教学区
-                val defaultArea = prefs?.classroomDefaultAreaId.orEmpty()
-                val areaId = if (defaultArea.isNotBlank() && areas.any { it.id == defaultArea }) {
-                    defaultArea
-                } else {
-                    areas.firstOrNull()?.id.orEmpty()
+        var areaId = ""
+        try {
+            val result = guardedCall(ticket, ClassroomRetry.OPTIONS) { academicRepo.getClassroomQueryOptions().last() }
+            if (!current(ticket)) return
+            when (result) {
+                is Resource.Success -> {
+                    val options = result.data
+                    areas = options.areas
+                    weeks = options.weeks.mapNotNull { it.id.toIntOrNull() }.filter { it in 1..26 }
+                        .distinct().sorted().ifEmpty { (1..26).toList() }
+                    days = options.days.mapNotNull { it.id.toIntOrNull() }.filter { it in 1..7 }
+                        .distinct().sorted().ifEmpty { (1..7).toList() }
+                    val requestedWeek = prefs?.currentTeachingWeek ?: weeks.first()
+                    selectedWeek = weeks.minByOrNull { kotlin.math.abs(it - requestedWeek) } ?: weeks.first()
+                    val defaultArea = prefs?.classroomDefaultAreaId.orEmpty()
+                    areaId = defaultArea.takeIf { preferred -> areas.any { it.id == preferred } }
+                        ?: areas.firstOrNull()?.id.orEmpty()
                 }
-                isLoadingOptions = false
-                if (areaId.isNotBlank()) selectArea(areaId)
+                is Resource.Error -> setError(result.message, ClassroomRetry.OPTIONS)
+                else -> Unit
             }
-            is Resource.Error -> {
-                error = result.message
-                isLoadingOptions = false
-            }
-            else -> isLoadingOptions = false
+        } finally {
+            if (current(ticket)) isLoadingOptions = false
         }
+        if (current(ticket) && areaId.isNotBlank()) selectArea(areaId)
     }
 
     suspend fun loadWeek() {
-        if (isWeekLoading || selectedBuilding.isBlank() || selectedWeek <= 0) return
+        val scope = currentScope()
+        if (isWeekLoading || scope.building.isBlank() || scope.week <= 0 || currentOwner() == null) return
+        val ticket = queryGate.begin(ClassroomQueryLane.WEEK, currentOwner())
         isWeekLoading = true
         weekProgress = 0
         error = ""
-        for (day in 1..7) {
-            if (daySchedules[day] == null) {
-                val result = guardedCall {
-                    academicRepo
-                        .getClassroomDaySchedule(selectedArea, selectedBuilding, selectedWeek, day)
-                        .last()
-                }
-                when (result) {
-                    is Resource.Success -> daySchedules[day] = result.data
-                    is Resource.Error -> {
-                        error = result.message
-                        isWeekLoading = false
-                        return
+        try {
+            for (day in 1..7) {
+                if (!current(ticket) || currentScope() != scope) return
+                if (daySchedules[day] == null) {
+                    val result = guardedCall(ticket, ClassroomRetry.WEEK) {
+                        academicRepo.getClassroomDaySchedule(scope.area, scope.building, scope.week, day).last()
                     }
-                    else -> {
-                        // 会话失效或网络异常：中断整周加载
-                        if (daySchedules[day] == null) {
-                            isWeekLoading = false
-                            return
+                    if (!current(ticket) || currentScope() != scope) return
+                    when (result) {
+                        is Resource.Success -> {
+                            daySchedules[day] = result.data
+                            if (day == selectedDay) schedule = result.data
+                            dataVersion++
                         }
+                        is Resource.Error -> {
+                            if (daySchedules[day] == null) {
+                                setError(result.message, ClassroomRetry.WEEK)
+                                return
+                            }
+                        }
+                        else -> if (daySchedules[day] == null) return
                     }
                 }
+                weekProgress = day
             }
-            weekProgress = day
+            if (!current(ticket) || currentScope() != scope) return
+            weekLoaded = (1..7).all(daySchedules::containsKey)
+            schedule = daySchedules[selectedDay]
+            dataVersion++
+        } finally {
+            if (current(ticket)) isWeekLoading = false
         }
-        weekLoaded = daySchedules.size == 7
-        schedule = daySchedules[selectedDay] ?: schedule
-        dataVersion++
-        isWeekLoading = false
     }
 
     /** 设置 / 取消默认教学楼 */
     fun toggleDefaultBuilding() {
         val snapshot = prefs ?: return
         if (selectedArea.isBlank() || selectedBuilding.isBlank()) return
-        val buildingName = buildings.firstOrNull { it.id == selectedBuilding }?.name.orEmpty()
+        val selection = currentScope()
+        val ownerAtClick = currentOwner()
+        val buildingName = buildings.firstOrNull { it.id == selection.building }?.name.orEmpty()
         coroutineScope.launch {
-            val isDefault = snapshot.classroomDefaultAreaId == selectedArea &&
-                snapshot.classroomDefaultBuildingId == selectedBuilding
+            if (ownerAtClick == null || ownerAtClick != currentOwner() ||
+                ownerAtClick != ownerOf(prefsManager.preferencesFlow.first())) return@launch
+            val isDefault = snapshot.classroomDefaultAreaId == selection.area &&
+                snapshot.classroomDefaultBuildingId == selection.building
             if (isDefault) {
                 prefsManager.clearClassroomDefaultBuilding(snapshot)
             } else {
                 prefsManager.setClassroomDefaultBuilding(
-                    selectedArea,
-                    selectedBuilding,
+                    selection.area,
+                    selection.building,
                     buildingName,
                     snapshot
                 )
@@ -289,13 +372,17 @@ fun ClassroomsScreen(
     }
 
     // 进入页面先检查登录状态：已失效则不发请求，直接提供原地登录
-    LaunchedEffect(prefs, sessionExpired) {
+    LaunchedEffect(owner, sessionExpired, prefs?.sessionExpired, reloadKey) {
         val snapshot = prefs ?: return@LaunchedEffect
-        if (areas.isNotEmpty() || error.isNotBlank() || showLoginDialog) return@LaunchedEffect
-        if (sessionExpired || snapshot.sessionExpired) {
-            isLoadingOptions = false
+        if (displayedOwner != owner) {
+            displayedOwner = owner
+            resetPage()
+            showLoginDialog = false
+        }
+        if (sessionExpired || snapshot.sessionExpired || owner == null) {
+            resetPage()
             showLoginDialog = true
-        } else {
+        } else if (areas.isEmpty() && error.isBlank() && !showLoginDialog) {
             loadOptions()
         }
     }
@@ -417,13 +504,21 @@ fun ClassroomsScreen(
                         coroutineScope.launch { queryDay() }
                     },
                     onDaySelected = { day ->
-                        selectedDay = day
-                        coroutineScope.launch { queryDay() }
+                        if (selectedDay != day) {
+                            queryGate.invalidate(ClassroomQueryLane.DAY)
+                            activeDayQuery = null
+                            isLoadingSchedule = false
+                            selectedDay = day
+                            schedule = daySchedules[day]
+                            dataVersion++
+                            coroutineScope.launch { queryDay() }
+                        }
                     },
                     onQuery = { coroutineScope.launch { queryDay() } },
                     onToday = {
-                        selectedWeek = (prefs?.currentTeachingWeek ?: selectedWeek)
-                            .coerceIn(weeks.firstOrNull() ?: 1, weeks.lastOrNull() ?: 26)
+                        val requestedWeek = prefs?.currentTeachingWeek ?: selectedWeek
+                        selectedWeek = weeks.minByOrNull { kotlin.math.abs(it - requestedWeek) }
+                            ?: requestedWeek.coerceIn(1, 26)
                         selectedDay = LocalDate.now().dayOfWeek.value
                         schedule = null
                         resetDayCache()
@@ -437,7 +532,16 @@ fun ClassroomsScreen(
                 item {
                     ErrorView(
                         message = error,
-                        onRetry = { coroutineScope.launch { loadOptions() } },
+                        onRetry = {
+                            coroutineScope.launch {
+                                when (retryTarget) {
+                                    ClassroomRetry.OPTIONS -> loadOptions()
+                                    ClassroomRetry.AREA -> selectArea(selectedArea)
+                                    ClassroomRetry.DAY -> queryDay()
+                                    ClassroomRetry.WEEK -> loadWeek()
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -594,8 +698,8 @@ fun ClassroomsScreen(
                 onDismiss = { showLoginDialog = false },
                 onSuccess = {
                     showLoginDialog = false
-                    error = ""
-                    coroutineScope.launch { loadOptions() }
+                    resetPage()
+                    reloadKey++
                 }
             )
         }
