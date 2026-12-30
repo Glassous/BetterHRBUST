@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ECA110A52630B700F14C0002 /* ExamCalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */; };
 		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
 		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
 		CE60B426EE234E998436394B /* FeedbackSubmission.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */; };
@@ -44,6 +45,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamCalendarExport.swift; sourceTree = "<group>"; };
 		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackSubmission.swift; sourceTree = "<group>"; };
 		0246391E68C5C430C9400AE3 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
@@ -160,6 +162,7 @@
 			children = (
 				E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */,
 				02D80F29E229A46290C8C490 /* AcademicParsers.swift */,
+				ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */,
 				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
 				C5320D1326509FA7B2853FAD /* Charset.swift */,
 				337022EE34C137FFE0F786A2 /* GpaCalculator.swift */,
@@ -264,6 +267,7 @@
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
 				E710DE6B8BFE7F4BAA3F19A2 /* GradeForecastCard.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
+				ECA110A52630B700F14C0002 /* ExamCalendarExport.swift in Sources */,
 				F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */,
 				B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */,
 				409BC75E2B1749F11D9862A3 /* AIAssistantView.swift in Sources */,

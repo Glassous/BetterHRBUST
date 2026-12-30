@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct AcademicHubView: View {
     @EnvironmentObject var app: AppState
@@ -567,6 +568,7 @@ struct ExamsView: View {
                         }
                     }
                 } else {
+                    ExamCalendarShareButton(exams: app.upcomingExams, label: "导出近期考试日历")
                     LazyVGrid(
                         columns: AdaptiveLayout.gridColumns(isRegular: isRegular, minWidth: 320, spacing: 12),
                         spacing: 12
@@ -723,6 +725,9 @@ struct ExamHistoryView: View {
                     }
                 }
 
+                if !items.isEmpty {
+                    ExamCalendarShareButton(exams: items, label: "导出筛选结果到日历")
+                }
                 if items.isEmpty {
                     ContentUnavailableView("暂无考试记录", systemImage: "exclamationmark.circle")
                         .padding(.top, 36)
@@ -810,4 +815,69 @@ private struct RecommendConditionView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
+}
+
+
+/// The user chooses where to send the generated calendar file in the system share sheet.
+private struct ExamCalendarShareButton: View {
+    let exams: [ExamItem]
+    let label: String
+    @State private var shareFile: ExamCalendarFile?
+    @State private var failure = false
+
+    private var records: [ExamCalendarExport.Exam] {
+        exams.map { .init(courseName: $0.courseName, time: $0.time, location: $0.location, property: $0.property) }
+    }
+
+    var body: some View {
+        let valid = records.compactMap(ExamCalendarExport.event).count
+        VStack(alignment: .leading, spacing: 5) {
+            Button {
+                do {
+                    let result = ExamCalendarExport.build(records)
+                    guard result.exported > 0 else { return }
+                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("BetterHRBUST-calendar-\(UUID().uuidString)", isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    let url = directory.appendingPathComponent("考试日历.ics")
+                    try Data(result.calendar.utf8).write(to: url, options: .atomic)
+                    shareFile = ExamCalendarFile(url: url)
+                } catch {
+                    failure = true
+                }
+            } label: {
+                Label("\(label) · \(valid) 场", systemImage: "calendar.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(valid == 0)
+            if valid < exams.count {
+                Text("\(exams.count - valid) 场缺少有效考试日期或时间，暂不导出")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .sheet(item: $shareFile) { file in
+            ExamCalendarActivity(file: file.url)
+        }
+        .alert("未能导出日历文件", isPresented: $failure) {
+            Button("确定", role: .cancel) {}
+        }
+    }
+}
+
+private struct ExamCalendarFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+private struct ExamCalendarActivity: UIViewControllerRepresentable {
+    let file: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        return controller
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
