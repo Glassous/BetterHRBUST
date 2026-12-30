@@ -114,14 +114,15 @@ object WidgetDataSource {
         }
         val advance=if(table!=null) com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells=table.cells,
-            overrides=overrides,
+            overrides=scopedOverrides,
             exams=exams,
             currentWeek=week,
             semesterTeachingWeeks=prefs.semesterTeachingWeeks,
             today=date,
             now=time,
             weekForDate = prefs::teachingWeekOn,
-            currentWeekCells = todayCells
+            currentWeekCells = todayCells,
+            semesterScope = semesterScope
         ) else null
         val current=app.preferencesManager.preferencesFlow.first()
         if(current.username!=prefs.username || current.studentId!=prefs.studentId || current.lastLoginAt!=prefs.lastLoginAt)return null
@@ -133,7 +134,7 @@ object WidgetDataSource {
             week==null->"打开应用同步教学周"
             else->""
         }
-        val hasExams=com.glassous.betterhrbust.core.util.ScheduleAdvance.hasUpcomingExams(exams)
+        val hasExams=com.glassous.betterhrbust.core.util.ScheduleAdvance.hasUpcomingExams(exams, semesterScope)
         val winter=com.glassous.betterhrbust.core.util.ScheduleAdvance.isWinterOn(date)
         return WidgetSnapshot(
             prefs = prefs,

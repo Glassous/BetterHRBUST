@@ -240,7 +240,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(
                 R.id.widget_heading,
                 when {
-                    semesterCoursesFinished && message.isEmpty() -> if (nextOnly) "下一节课 · 假期快乐" else if (singleDay) "今日课表 · 假期快乐" else "双日课表 · 假期快乐"
+                    isHolidayEgg && message.isEmpty() -> if (nextOnly) "下一节课 · 假期快乐" else if (singleDay) "今日课表 · 假期快乐" else "双日课表 · 假期快乐"
+                    semesterCoursesFinished && hasUpcomingExams && message.isEmpty() -> if (nextOnly) "下一节课 · 考试周" else if (singleDay) "今日课表 · 考试周" else "双日课表 · 考试周"
                     nextOnly && remaining.isEmpty() && nextFallback.isNotEmpty() -> "下一节课 · 明日"
                     nextOnly -> "下一节课"
                     singleDay && shiftToTomorrow -> "明日课表 · 今日已结束"
@@ -366,11 +367,12 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             }
             val open=Intent(context,MainActivity::class.java).putExtra(OPEN_TIMETABLE,true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             fun column(viewId: Int, emptyId: Int, titleId: Int, detailId: Int, items: List<WidgetCourse>, day: Int, unknown: Boolean) {
-                val rows=if(message.isEmpty() && !unknown && !semesterCoursesFinished) items.map { courseRow(context,it,nextOnly) } else emptyList()
+                val rows=if(message.isEmpty() && !unknown && !isHolidayEgg) items.map { courseRow(context,it,nextOnly) } else emptyList()
                 views.setEmptyView(viewId,emptyId)
                 views.setTextViewText(titleId, when {
                     message.isNotEmpty()->message
-                    semesterCoursesFinished->"假期快乐"
+                    isHolidayEgg->"假期快乐"
+                    semesterCoursesFinished && hasUpcomingExams -> "课程已结束"
                     unknown->"教学周待同步"
                     day == 0 && featured != null -> "之后没有课"
                     day==0 && !shiftToTomorrow && completed>0->"今天的课已上完"
@@ -378,7 +380,8 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 })
                 views.setTextViewText(detailId, when {
                     message.isNotEmpty() || unknown -> "点击打开课表"
-                    semesterCoursesFinished -> "本学期课程已全部结束"
+                    isHolidayEgg -> "本学期课程已全部结束"
+                    semesterCoursesFinished && hasUpcomingExams -> "本学期仍有待考科目"
                     day == 0 && featured != null -> "剩余时间自由安排"
                     else -> "自由安排的一天"
                 })

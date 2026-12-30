@@ -206,8 +206,8 @@ private fun DayWidgetContent(
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
                 WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size, palette = palette)
-            data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
+            data.isSemesterFinished && !data.hasTodayCourses ->
+                WidgetEmptyState("课程已结束", "本学期仍有待考科目", palette = palette)
             !data.hasTodayCourses ->
                 WidgetEmptyState(
                     if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty,
@@ -412,8 +412,8 @@ private fun NarrowDayContent(
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
                 WidgetHolidayEggNarrow(isWinter = data.isWinterHoliday, size = size, palette = palette)
-            data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
+            data.isSemesterFinished && !data.hasTodayCourses ->
+                WidgetEmptyState("课程已结束", "本学期仍有待考科目", palette = palette)
             !data.hasTodayCourses ->
                 WidgetEmptyState(
                     if (data.isDayShiftedToTomorrow) "明日无课" else strings.dayEmpty,

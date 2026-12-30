@@ -362,6 +362,10 @@ object ClassReminderTicker {
         expected: ClassReminderSourceKey
     ) {
         if (!stillCurrent(app, expected)) return
+        if (!upcoming.start.isAfter(now)) {
+            hide(app, "已到开始时间")
+            return
+        }
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
         val courseKey = "${upcoming.courseName}|${upcoming.start}|${upcoming.location}|${upcoming.teacher}|${upcoming.sectionLabel}"
         val isFirstForCourse = lastCourseKey != courseKey
@@ -397,6 +401,7 @@ object ClassReminderTicker {
             lastNotification = notification
             staleClearedOnBoot = true
             hideLogged = false
+            ClassReminderScheduler.scheduleDismiss(app, upcoming.start, force = isFirstForCourse)
             ClassReminderService.startOrUpdate(app, upcoming, notification)
             if (tier != null) {
                 islandLog(app, "上课提示已下发，呈现方式：${tier.label}")
@@ -428,6 +433,7 @@ object ClassReminderTicker {
     }
 
     private fun hide(context: Context, reason: String) {
+        ClassReminderScheduler.cancelDismiss(context)
         ClassReminderService.stop(context)
         if (lastCourseKey == null && staleClearedOnBoot) {
             if (!hideLogged) {

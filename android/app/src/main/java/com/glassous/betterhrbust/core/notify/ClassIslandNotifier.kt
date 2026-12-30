@@ -86,6 +86,13 @@ object ClassIslandNotifier {
             return null
         }
 
+        val remainingMs = Duration.between(now, upcoming.start).toMillis()
+        if (remainingMs <= 0L) {
+            islandLog(context, "课程或考试已开始，不再发送提醒：${upcoming.courseName}")
+            cancel(context)
+            return null
+        }
+
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
         val title = if (upcoming.isExam) "$minutes 分钟后开考" else "$minutes 分钟后上课"
         // 展开态保留完整教室原文，胶囊右侧使用去除括号备注的精简教室名
@@ -116,16 +123,16 @@ object ClassIslandNotifier {
             countdownNumber = minutes.toString(),
             countdownUnit = "分",
             room = compactRoom,
-            timeoutMinutes = (minutes + 1).toInt(),
-            islandTimeoutSeconds = (Duration.between(now, upcoming.start).seconds + 60).coerceAtLeast(60).toInt(),
+            timeoutMinutes = minutes.toInt().coerceAtLeast(1),
+            islandTimeoutSeconds = Duration.between(now, upcoming.start).seconds.coerceAtLeast(1L).toInt(),
             firstFloat = firstFloat
         )
 
         val contentIntent = contentIntent(context)
         val islandParam = HyperIslandParams.build(text)
         val startMillis = ClassReminderClock.epochMillis(upcoming.start)
-        // 极端情况下进程被强杀后的系统兜底：超时后自动移除，绝不留下僵尸通知
-        val timeoutAfter = (Duration.between(now, upcoming.start).toMillis() + 60_000L).coerceAtLeast(60_000L)
+        // 极端情况下进程被强杀后的系统兜底：在开课/开考时刻自动移除，绝不留下过点僵尸通知
+        val timeoutAfter = remainingMs.coerceAtLeast(1_000L)
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             // 超级岛折叠态胶囊左侧槽位固定读取 smallIcon：传入透明底纯白单行「X分」动态图标
@@ -173,6 +180,13 @@ object ClassIslandNotifier {
         firstFloat: Boolean = false
     ): Notification? {
         val notification = buildNotification(context, upcoming, now, firstFloat) ?: return null
+        val remainingMs = Duration.between(now, upcoming.start).toMillis()
+        if (remainingMs <= 0L) {
+            islandLog(context, "课程或考试已开始，不再发送提醒：${upcoming.courseName}")
+            cancel(context)
+            return null
+        }
+
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
         val manager = NotificationManagerCompat.from(context)
         return runCatching {

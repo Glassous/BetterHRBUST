@@ -15,7 +15,7 @@ class CourseCatalogIntegrityTest {
     private fun score(id:String="C01",name:String="计算机基础",year:String="2026",term:String="秋",
         grade:String="88",passed:Boolean=true,pending:Boolean=false,seq:String="1",prop:String="必修")=
         ScoreItem(year,term,id,name,seq,"专业课",grade,3.0,48,prop,"","正常考试",
-            if(passed)"及格"else "不及格",passed,pending)
+            if(passed)"及格" else "不及格",passed,pending)
 
     @Test fun realHtmlTableRowsWithSameCourseIdButDistinctOfferingSurvive() {
         fun row(seq:String,teacher:String,place:String)="""

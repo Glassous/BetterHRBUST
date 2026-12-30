@@ -17,6 +17,10 @@ class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in AcceptedActions) return
         val appContext = context.applicationContext
+        if (intent.action == ClassReminderScheduler.ACTION_REMINDER_DISMISS) {
+            ClassReminderService.stop(appContext)
+            ClassIslandNotifier.cancel(appContext)
+        }
         val pendingResult = goAsync()
         val wakeLock = runCatching {
             appContext.getSystemService(PowerManager::class.java)
@@ -36,6 +40,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
     private companion object {
         val AcceptedActions = setOf(
             ClassReminderScheduler.ACTION_REMINDER_TICK,
+            ClassReminderScheduler.ACTION_REMINDER_DISMISS,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,

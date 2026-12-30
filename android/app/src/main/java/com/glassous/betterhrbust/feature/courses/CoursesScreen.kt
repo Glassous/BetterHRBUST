@@ -161,7 +161,7 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
                             messages=availability.notices()+listOf(currentFailure,historyFailure)
                                 .filter{it.isNotBlank()&&!it.startsWith("本地暂无")}.distinct(),
                             busy=refreshing,
-                            action=if(!refreshing && (currentFailure.isNotBlank()||historyFailure.isNotBlank()))"重试同步"else null,
+                            action=if(!refreshing && (currentFailure.isNotBlank()||historyFailure.isNotBlank()))"重试同步" else null,
                             onAction={refreshAll()}
                         )
                     }
@@ -173,7 +173,7 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
                             title=title,
                             messages=listOf(currentFailure,historyFailure).filter{it.isNotBlank()}.distinct(),
                             busy=refreshing||availability.reading,
-                            action=if(!refreshing&&!account.isNullOrBlank()&&(currentFailure.isNotBlank()||historyFailure.isNotBlank()))"同步课程"else null,
+                            action=if(!refreshing&&!account.isNullOrBlank()&&(currentFailure.isNotBlank()||historyFailure.isNotBlank()))"同步课程" else null,
                             onAction={refreshAll()}
                         )
                     }
@@ -208,7 +208,7 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
                                 messages=if(notLoaded)listOf(currentFailure).filter{it.isNotBlank()}else emptyList(),
                                 busy=notLoaded&&(refreshing||currentFailure.isBlank()),
                                 action=if(notLoaded&&!refreshing&&currentFailure.isNotBlank())"同步本学期"
-                                    else if(!notLoaded)"清除筛选"else null,
+                                    else if(!notLoaded)"清除筛选" else null,
                                 onAction={if(notLoaded)refreshAll()else clearFilters()}
                             )
                         }
@@ -265,7 +265,7 @@ internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
                     color=colors.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterVertically))
             }
             val meta=listOfNotNull(course.semester.takeIf{it.isNotBlank()},CourseCatalogPresentation.groupCredit(course),
-                if(course.hours>0) (if(course.isCurrent)"历史参考 "else "")+"${course.hours} 学时" else null)
+                if(course.hours>0) (if(course.isCurrent)"历史参考 " else "")+"${course.hours} 学时" else null)
             if(meta.isNotEmpty())Text(meta.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
             if(course.isCurrent) {
                 if(course.teacher.isNotBlank())Text(course.teacher,style=MaterialTheme.typography.bodyMedium,
@@ -293,7 +293,7 @@ internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier) {
     Column(modifier,verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text(MyCourseCatalog.displayName(course),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
         val meta=listOfNotNull(course.id.takeIf{it.isNotBlank()},CourseCatalogPresentation.groupCredit(course),
-            course.group.takeIf{it.isNotEmpty()}?.let{if(course.isCurrent)"历史课组 $it"else it})
+            course.group.takeIf{it.isNotEmpty()}?.let{if(course.isCurrent)"历史课组 $it" else it})
         if(meta.isNotEmpty())Text(meta.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         if(!course.isCurrent&&course.latestScore.isNotBlank()) {
             Text((if(course.attempts.size>1)"汇总成绩：" else "总评：")+course.latestScore,
@@ -314,7 +314,7 @@ internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier) {
 private fun OfferingDetails(row:CurrentCourseItem,catalogName:String) {
     TonalSurfaceCard(contentPadding=PaddingValues(14.dp)){
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(if(row.courseSeq.isNotBlank())"课序 ${row.courseSeq}"else "课程序号待核对",
+            Text(if(row.courseSeq.isNotBlank())"课序 ${row.courseSeq}" else "课程序号待核对",
                 fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
             if(row.courseName.isNotBlank()&&row.courseName!=catalogName)CourseInfo("课程名称",row.courseName)
             CourseInfo("任课教师",row.teacher.ifBlank{"待公布"})
@@ -339,7 +339,7 @@ private fun HistoricalAttemptDetails(attempt:ScoreItem,catalogName:String) {
                     modifier=Modifier.align(Alignment.CenterVertically))
                 Text(attempt.score.ifBlank{"—"},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,
                     color=if(attempt.pending)colors.onSurfaceVariant else if(!attempt.passed)colors.error else colors.primary)
-                MetricPill(if(attempt.pending)"待确定"else if(attempt.passed)"已通过"else "未通过",
+                MetricPill(if(attempt.pending)"待确定" else if(attempt.passed)"已通过" else "未通过",
                     if(!attempt.pending&&!attempt.passed)colors.errorContainer else colors.secondaryContainer,
                     if(!attempt.pending&&!attempt.passed)colors.onErrorContainer else colors.onSecondaryContainer,
                     modifier=Modifier.align(Alignment.CenterVertically))

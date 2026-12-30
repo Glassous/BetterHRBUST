@@ -138,8 +138,8 @@ private fun WeekWidgetContent(
                 WidgetEmptyState(strings.noSessionTitle, strings.noSessionHint, palette = palette)
             data.isHolidayEgg ->
                 WidgetHolidayEggWide(isWinter = data.isWinterHoliday, size = size, palette = palette)
-            data.isSemesterFinished ->
-                WidgetEmptyState("假期快乐", "本学期课程已全部结束", palette = palette)
+            data.isSemesterFinished && !data.hasWeekCourses ->
+                WidgetEmptyState("课程已结束", "本学期仍有待考科目", palette = palette)
             !data.hasWeekCourses -> WidgetEmptyState(strings.weekEmpty, palette = palette)
             else -> WeekGrid(data = data, strings = strings, size = size, palette = palette)
         }

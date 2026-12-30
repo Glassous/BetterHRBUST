@@ -40,6 +40,11 @@ class ClassReminderService : Service() {
 
     private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            val course = activeCourse
+            if (course != null && !course.start.isAfter(ClassReminderClock.now())) {
+                ClassIslandNotifier.cancel(applicationContext)
+                stop(applicationContext)
+            }
             ClassReminderTicker.refreshAsync(applicationContext, forceReschedule = false)
         }
     }
@@ -70,10 +75,12 @@ class ClassReminderService : Service() {
         // startForegroundService may have been queued before the reminder was
         // stopped. Satisfy the foreground-service deadline with a neutral
         // notification, never with the stopped course's cached Notification.
-        val notification = desiredState.current()?.notification ?: buildFallbackNotification()
+        val current = desiredState.current()
+        val notification = current?.notification ?: buildFallbackNotification()
         val promoted = promoteForeground(notification)
         enteredForeground = promoted
-        if (!promoted || desiredState.current() == null) {
+        if (!promoted || current == null || !current.course.start.isAfter(ClassReminderClock.now())) {
+            ClassIslandNotifier.cancel(this)
             shutdownOnMain()
             return START_NOT_STICKY
         }
@@ -196,6 +203,7 @@ class ClassReminderService : Service() {
         fun stop(context: Context) {
             desiredState.clear()
             val appContext = context.applicationContext
+            ClassIslandNotifier.cancel(appContext)
             runOnMain { reconcileOnMain(appContext) }
         }
 

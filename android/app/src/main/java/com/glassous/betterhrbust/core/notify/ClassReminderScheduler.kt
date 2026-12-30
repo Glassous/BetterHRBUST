@@ -15,9 +15,12 @@ import java.time.LocalDateTime
  */
 object ClassReminderScheduler {
     const val ACTION_REMINDER_TICK = "com.glassous.betterhrbust.action.CLASS_REMINDER_TICK"
+    const val ACTION_REMINDER_DISMISS = "com.glassous.betterhrbust.action.CLASS_REMINDER_DISMISS"
     private const val REQUEST_CODE = 20261115
+    private const val REQUEST_CODE_DISMISS = 20261116
 
     private val registration = ClassReminderAlarmRegistration()
+    private val dismissRegistration = ClassReminderAlarmRegistration()
 
     fun schedule(context: Context, target: LocalDateTime?, force: Boolean = false) {
         if (target == null) {
@@ -59,6 +62,47 @@ object ClassReminderScheduler {
         }
     }
 
+    /** 注册开课/开考时刻的独立到点取消闹钟：到达开始时间立即收起通知并停止前台服务。 */
+    fun scheduleDismiss(context: Context, start: LocalDateTime?, force: Boolean = false) {
+        if (start == null) {
+            cancelDismiss(context)
+            return
+        }
+        val appContext = context.applicationContext
+        val manager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+        val nowMillis = System.currentTimeMillis()
+        val targetMillis = ClassReminderClock.epochMillis(start)
+            .coerceAtLeast(nowMillis + 250L)
+
+        val result = dismissRegistration.schedule(targetMillis, exactAllowed, force) { exact ->
+            val pending = dismissPendingIntent(appContext)
+            if (exact) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMillis, pending)
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMillis, pending)
+            }
+        }
+        when (result) {
+            ClassReminderAlarmRegistration.Result.Unchanged -> Unit
+            is ClassReminderAlarmRegistration.Result.Registered ->
+                islandLog(appContext, "已注册到点收起闹钟：$start（精确=${result.exact}）")
+            is ClassReminderAlarmRegistration.Result.Failed ->
+                islandLog(appContext, "未能注册到点收起闹钟：${result.cause.message}")
+        }
+    }
+
+    fun cancelDismiss(context: Context) {
+        val appContext = context.applicationContext
+        dismissRegistration.cancel {
+            runCatching {
+                appContext.getSystemService(AlarmManager::class.java)?.cancel(dismissPendingIntent(appContext))
+            }.onFailure {
+                islandLog(appContext, "取消到点收起闹钟失败：${it.message}")
+            }
+        }
+    }
+
     private fun pendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, ClassReminderReceiver::class.java).apply {
             action = ACTION_REMINDER_TICK
@@ -66,6 +110,18 @@ object ClassReminderScheduler {
         return PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun dismissPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, ClassReminderReceiver::class.java).apply {
+            action = ACTION_REMINDER_DISMISS
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_DISMISS,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
