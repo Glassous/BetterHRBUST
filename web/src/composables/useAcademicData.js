@@ -12,6 +12,7 @@ import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { useSession } from '@/composables/useSession.js';
 import { registerDataCacheCleaner, clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
+import { officialScope, advanceOfficialJournal, diffOfficialRows, usableJournal, localScheduleNotes } from '@/utils/officialScheduleChanges.js';
 import { registerCourseColors } from '@/utils/courseColors.js';
 import { splitCourseCellFields } from '@/utils/courseCell.js';
 import {
@@ -28,6 +29,7 @@ const CACHE_KEYS = {
   plan: 'better_hrbust_cache_program_plan',
   timetableCombine: 'better_hrbust_cache_timetable',
   timetableBase: 'better_hrbust_cache_timetable_base',
+  officialChanges: 'better_hrbust_cache_official_changes_v1',
   timetableReschedules: 'better_hrbust_cache_timetable_reschedules',
   timetableCustomCourses: 'better_hrbust_cache_timetable_custom',
   timetableCancelledCourses: 'better_hrbust_cache_timetable_cancelled',
@@ -95,6 +97,7 @@ const yearOptions = ref([]);
 const plan = ref({ groups: [] });
 const timetableCombine = ref({ cells: [], unarranged: [] });
 const timetableBase = ref({ cells: [], unarranged: [] });
+const officialJournal = ref(null);
 const timetableReschedules = ref([]);
 const timetableCustomCourses = ref([]);
 const timetableCancelledCourses = ref([]);
@@ -117,6 +120,7 @@ function loadCache() {
   plan.value = readJson(CACHE_KEYS.plan, { groups: [] }) || { groups: [] };
   timetableCombine.value = normalizeTimetable(readJson(CACHE_KEYS.timetableCombine, { cells: [], unarranged: [] }));
   timetableBase.value = normalizeTimetable(readJson(CACHE_KEYS.timetableBase, { cells: [], unarranged: [] }));
+  officialJournal.value = readJson(CACHE_KEYS.officialChanges, null);
   const rawReschedules = readJson(CACHE_KEYS.timetableReschedules, []);
   timetableReschedules.value = Array.isArray(rawReschedules)
     ? rawReschedules.filter(Boolean).map(normalizeTimetableReschedule)
@@ -147,6 +151,25 @@ function loadCache() {
 }
 
 loadCache();
+
+// Only expose a verified current scope; never show the last student's or last term's changes.
+const currentJournal = computed(() => {
+  const { studentId, studentNumber, currentSemester } = useSession();
+  const scope = officialScope(studentNumber.value, studentId.value, currentSemester.yearId, currentSemester.termId);
+  return usableJournal(officialJournal.value) && officialJournal.value.scope === scope ? officialJournal.value : null;
+});
+const officialChanges = computed(() => {
+  const journal = currentJournal.value;
+  return journal ? diffOfficialRows(journal.reference, journal.latest).map(change => ({
+    ...change, notes: localScheduleNotes(change, timetableReschedules.value, timetableCancelledCourses.value)
+  })) : [];
+});
+const officialChangesRead = computed(() => !!currentJournal.value?.read);
+function setChangesRead(read) {
+  if (!currentJournal.value) return;
+  officialJournal.value = { ...currentJournal.value, read: !!read };
+  writeJson(CACHE_KEYS.officialChanges, officialJournal.value);
+}
 
 function persistMeta() {
   writeJson(CACHE_KEYS.meta, {
@@ -233,13 +256,15 @@ async function syncAll({ markManual = false } = {}) {
     if (String(profile.studentNumber || '').trim() !== account) return accountChanged();
 
     // 先取上下文：内部学生 ID 与当前学年学期是课表请求的必要参数
+    let verifiedSid = '';
     let yearId = '';
     let termId = '';
     try {
       const ctx = await academicApi.getStudentContext();
       if (!isCurrent()) return { success: false, expired: false, message: '账号已切换，旧同步结果已丢弃' };
       if (expectedStudentId && ctx.studentId && ctx.studentId !== expectedStudentId) return accountChanged();
-      if (ctx.studentId) studentId.value = ctx.studentId;
+      verifiedSid = ctx.studentId || '';
+      if (verifiedSid) studentId.value = verifiedSid;
       yearId = ctx.year || '';
       termId = ctx.term || '';
       if (ctx.courses) {
@@ -330,12 +355,14 @@ async function syncAll({ markManual = false } = {}) {
     ];
 
     // 课表：大节 (COMBINE) 与小节 (BASE) 各缓存一份，供课表页切换视图时离线使用
+    let combineResponse, baseResponse;
     if (sid && yearId && termId) {
       tasks.push(
         run(
           '课表(大节)',
           () => academicApi.getTimetable({ studentId: sid, yearId, termId, sectionType: 'COMBINE' }),
           res => {
+            combineResponse = res;
             timetableCombine.value = { cells: res.cells || [], unarranged: res.unarranged || [] };
             registerCourseColors(timetableCombine.value.cells);
             writeJson(CACHE_KEYS.timetableCombine, timetableCombine.value);
@@ -347,6 +374,7 @@ async function syncAll({ markManual = false } = {}) {
           '课表(小节)',
           () => academicApi.getTimetable({ studentId: sid, yearId, termId, sectionType: 'BASE' }),
           res => {
+            baseResponse = res;
             timetableBase.value = { cells: res.cells || [], unarranged: res.unarranged || [] };
             registerCourseColors(timetableBase.value.cells);
             writeJson(CACHE_KEYS.timetableBase, timetableBase.value);
@@ -376,6 +404,16 @@ async function syncAll({ markManual = false } = {}) {
     }
 
     for (const apply of applyResults) apply();
+    if (!failures.length && verifiedSid && combineResponse?.completeGrid && baseResponse?.completeGrid &&
+        Array.isArray(combineResponse.cells) && Array.isArray(baseResponse.cells) &&
+        Boolean(combineResponse.cells.length) === Boolean(baseResponse.cells.length)) {
+      const scope = officialScope(account, verifiedSid, yearId, termId);
+      const journal = advanceOfficialJournal(officialJournal.value, scope, combineResponse.cells);
+      if (journal !== officialJournal.value) {
+        officialJournal.value = journal;
+        writeJson(CACHE_KEYS.officialChanges, journal);
+      }
+    }
 
     syncMeta.lastSyncAt = Date.now();
     syncMeta.lastSyncDate = todayKey();
@@ -528,6 +566,7 @@ function removeTimetableCancelledCourse(id) {
 /** 清空全部本地数据缓存（退出登录 / 切换账号时调用） */
 function clearDataCache() {
   ++cacheGeneration;
+  officialJournal.value = null;
   syncing.value = false;
   Object.values(CACHE_KEYS).forEach(key => {
     try {
@@ -559,6 +598,7 @@ registerDataCacheCleaner(clearDataCache);
 export function useAcademicData() {
   return {
     // 数据态
+    officialChanges, officialChangesRead, setChangesRead,
     scores,
     yearOptions,
     plan,

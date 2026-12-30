@@ -149,7 +149,7 @@ export const academicApi = {
     );
     assertNoAcademicError(res.html);
     if (!hasTimetableGrid(res.html)) throw new Error('教务课表结构无法识别，已保留本地课表');
-    return parseTimetable(res.html);
+    return parseTimetable(res.html, sectionType);
   },
 
   /**

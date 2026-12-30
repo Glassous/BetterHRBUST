@@ -331,14 +331,22 @@ export function parseScores(html) {
 /**
  * 解析课程表（/academic/manager/coursearrange/showTimetable.do）
  */
-export function parseTimetable(html) {
+export function parseTimetable(html, sectionType) {
   const doc = createDom(html);
   const table = doc.querySelector('table#timetable');
   const cells = [];
   const unarranged = [];
 
+  let completeGrid = false;
   if (table) {
     const rows = table.querySelectorAll('tr.infolist_hr_common');
+    const count = sectionType === 'COMBINE' ? 6 : sectionType === 'BASE' ? 12 : 0;
+    // A partial table can still render useful cells, but is not evidence that missing classes were removed.
+    completeGrid = count > 0 && rows.length === count && Array.from(rows).every(row => {
+      const days = Array.from(row.querySelectorAll('td'));
+      return days.length === 7 && days.every((cell, day) =>
+        cell.getAttribute('id')?.split('-')[0] === String(day + 1));
+    });
     rows.forEach((tr, rowIndex) => {
       const th = tr.querySelector('th');
       const sectionLabel = th
@@ -423,10 +431,7 @@ export function parseTimetable(html) {
     }
   }
 
-  return {
-    cells,
-    unarranged
-  };
+  return { cells, unarranged, completeGrid };
 }
 
 export function hasTimetableGrid(html) {

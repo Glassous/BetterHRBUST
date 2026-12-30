@@ -297,6 +297,7 @@
           <span v-else>点击课程块查看详情与调课 · 悬停或轻点网格「+」可快捷添加实验与课程</span>
         </div>
       </UiCard>
+      <OfficialScheduleChanges :changes="officialChanges" :read="officialChangesRead" @set-read="setChangesRead" />
 
       <!-- 加载状态 -->
       <div v-if="loading" class="p-16 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] text-center text-xs text-[var(--app-color-on-surface-muted)]">
@@ -666,6 +667,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, useId, nextTick } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import OfficialScheduleChanges from '@/components/timetable/OfficialScheduleChanges.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
@@ -701,6 +703,7 @@ defineEmits(['navigate']);
 
 const { isLoggedIn, isSessionExpired, currentWeek, semesterTeachingWeeks, calendarWeekCountKnown, isSchoolHoliday, openLoginModal } = useSession();
 const {
+  officialChanges, officialChangesRead, setChangesRead,
   timetableCombine,
   timetableBase,
   timetableReschedules,
