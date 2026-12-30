@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import java.time.LocalDateTime
-import java.time.ZoneId
 
 /**
  * 上课提示的系统闹钟调度器。
@@ -29,9 +28,7 @@ object ClassReminderScheduler {
         val manager = appContext.getSystemService(AlarmManager::class.java) ?: return
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
         val nowMillis = System.currentTimeMillis()
-        val targetMillis = target.atZone(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val targetMillis = ClassReminderClock.epochMillis(target)
             .coerceAtLeast(nowMillis + 1_000L)
 
         val result = registration.schedule(targetMillis, exactAllowed, force) { exact ->

@@ -15,7 +15,6 @@ import com.glassous.betterhrbust.MainActivity
 import com.glassous.betterhrbust.R
 import java.time.Duration
 import java.time.LocalDateTime
-import java.time.ZoneId
 
 /**
  * 上课提示通知（常驻 + 倒计时），形态由系统按设备能力逐级增强：
@@ -116,7 +115,7 @@ object ClassIslandNotifier {
 
         val contentIntent = contentIntent(context)
         val islandParam = HyperIslandParams.build(text)
-        val startMillis = upcoming.start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val startMillis = ClassReminderClock.epochMillis(upcoming.start)
         // 极端情况下进程被强杀后的系统兜底：超时后自动移除，绝不留下僵尸通知
         val timeoutAfter = (Duration.between(now, upcoming.start).toMillis() + 60_000L).coerceAtLeast(60_000L)
 
