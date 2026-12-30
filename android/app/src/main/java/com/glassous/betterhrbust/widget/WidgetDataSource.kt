@@ -30,7 +30,8 @@ data class WidgetSnapshot(
     val hasUpcomingExams: Boolean,
     val isWinterHoliday: Boolean,
     val message: String,
-    val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList()
+    val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList(),
+    val examHistoryComplete: Boolean = false
 ) {
     val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams
 }
@@ -58,7 +59,8 @@ object WidgetDataSource {
                 semesterCoursesFinished = true,
                 hasUpcomingExams = false,
                 isWinterHoliday = debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY,
-                message = ""
+                message = "",
+                examHistoryComplete = true
             )
         }
         val week=prefs.teachingWeekOn(date)
@@ -75,7 +77,9 @@ object WidgetDataSource {
         val overrides=overrideEntity?.let { runCatching { json.decodeFromString<TimetableOverridesPayload>(it.json) }.getOrNull() } ?: TimetableOverridesPayload()
         val scopedOverrides = TimetableOverrides.scopeToSemester(overrides, semesterScope?.semesterId)
         val examEntity=if(verified)app.database.examDao().getExams(prefs.studentId).first() else null
-        val exams=examEntity?.let { runCatching { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json)) }.getOrNull() }.orEmpty()
+        val decodedExams=examEntity?.let { runCatching { AcademicParsers.refreshExamCountdown(json.decodeFromString<List<com.glassous.betterhrbust.core.model.ExamItem>>(it.json)) }.getOrNull() }
+        val exams=decodedExams.orEmpty()
+        val examHistoryComplete=decodedExams!=null && examEntity?.historyComplete==true
         val nextWeek=prefs.teachingWeekOn(date.plusDays(1))
         val afterTomorrowDate=date.plusDays(2)
         val afterTomorrowWeek=prefs.teachingWeekOn(afterTomorrowDate)
@@ -149,7 +153,8 @@ object WidgetDataSource {
             hasUpcomingExams = hasExams,
             isWinterHoliday = winter,
             message = message,
-            upcomingExams = exams.filter { it.isUpcoming }
+            upcomingExams = exams.filter { it.isUpcoming },
+            examHistoryComplete = examHistoryComplete
         )
     }
 }

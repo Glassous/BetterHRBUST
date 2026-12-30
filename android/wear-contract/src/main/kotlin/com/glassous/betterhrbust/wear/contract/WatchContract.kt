@@ -28,7 +28,9 @@ data class WatchSnapshot(
     /** none | finished | winter | summer */
     val holidayState: String = HOLIDAY_NONE,
     val message: String = "",
-    val summary: WatchSummary? = null
+    val summary: WatchSummary? = null,
+    /** Older phones omit this field: lack of synchronization is not a verified empty exam list. */
+    val examHistoryComplete: Boolean = false
 ) {
     companion object {
         const val HOLIDAY_NONE = "none"

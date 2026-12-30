@@ -66,11 +66,29 @@ class WatchSnapshotMapperTest {
             dayAfterTomorrow = emptyList(),
             dayAfterTomorrowUnknown = false,
             semesterCoursesFinished = true,
+            examHistoryComplete = true,
             hasUpcomingExams = false,
             isWinterHoliday = true,
             message = ""
         )
         val mapped = WatchSnapshotMapper.fromWidgetSnapshot(snapshot)
         assertEquals(WatchSnapshot.HOLIDAY_WINTER, mapped.holidayState)
+    }
+
+    @Test
+    fun `incomplete exam cache never proves a holiday`() {
+        val snapshot = WidgetSnapshot(
+            prefs = AppPreferences(), date = LocalDate.of(2027, 1, 20), time = LocalTime.NOON,
+            week = null, today = emptyList(), tomorrow = emptyList(), tomorrowUnknown = false,
+            dayAfterTomorrow = emptyList(), dayAfterTomorrowUnknown = false,
+            semesterCoursesFinished = true, hasUpcomingExams = false,
+            isWinterHoliday = true, message = ""
+        )
+        val mapped = WatchSnapshotMapper.fromWidgetSnapshot(snapshot)
+        assertEquals(false, mapped.examHistoryComplete)
+        assertEquals(WatchSnapshot.HOLIDAY_FINISHED, mapped.holidayState)
+        val complete = WatchSnapshotMapper.fromWidgetSnapshot(snapshot.copy(examHistoryComplete = true))
+        assertEquals(true, complete.examHistoryComplete)
+        assertEquals(WatchSnapshot.HOLIDAY_WINTER, complete.holidayState)
     }
 }

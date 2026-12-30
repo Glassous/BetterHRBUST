@@ -53,7 +53,7 @@ class NextExamComplicationService : SuspendingComplicationDataSourceService() {
                     }
                     "考·${WatchScheduleEvaluator.shortCourseName(exam.courseName, 2)}" to d
                 } else {
-                    "考试" to "无"
+                    "考试" to WatchScheduleEvaluator.examEmptyLabel(snapshot, compact = true)
                 }
                 ShortTextComplicationData.Builder(
                     text = PlainComplicationText.Builder(text).build(),
@@ -70,7 +70,7 @@ class NextExamComplicationService : SuspendingComplicationDataSourceService() {
                     }
                     "考 · ${WatchScheduleEvaluator.shortCourseName(exam.courseName, 6)}$d"
                 } else {
-                    "暂无近期考试"
+                    WatchScheduleEvaluator.examEmptyLabel(snapshot)
                 }
                 LongTextComplicationData.Builder(
                     text = PlainComplicationText.Builder(line).build(),

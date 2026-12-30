@@ -40,7 +40,7 @@ class WatchScheduleEvaluatorTest {
 
     @Test
     fun `returns holiday when winter holiday`() {
-        val snapshot = WatchSnapshot(holidayState = WatchSnapshot.HOLIDAY_WINTER)
+        val snapshot = WatchSnapshot(holidayState = WatchSnapshot.HOLIDAY_WINTER, examHistoryComplete = true)
         val status = WatchScheduleEvaluator.evaluateNextClass(snapshot, 0L)
         assertEquals(NextClassStatus.Holiday("寒假快乐"), status)
     }

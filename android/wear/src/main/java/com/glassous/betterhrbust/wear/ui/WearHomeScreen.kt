@@ -142,6 +142,19 @@ fun WearHomeScreen(
                     }
                 }
 
+                if (snapshot != null && snapshot.dateIso.isNotBlank() && !WatchScheduleEvaluator.examHistoryKnown(snapshot)) {
+                    item(key = "exam_sync_state") {
+                        Text(
+                            text = if (snapshot.upcomingExams.isEmpty()) WatchScheduleEvaluator.examEmptyLabel(snapshot)
+                            else "仅显示本机已知考试",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                        )
+                    }
+                }
+
                 item(key = "sync_action") {
                     Column(
                         modifier = Modifier

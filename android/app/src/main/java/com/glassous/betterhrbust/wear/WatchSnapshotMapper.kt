@@ -22,9 +22,9 @@ object WatchSnapshotMapper {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): WatchSnapshot {
         val holidayState = when {
-            snapshot.semesterCoursesFinished && !snapshot.hasUpcomingExams && snapshot.isWinterHoliday ->
+            snapshot.semesterCoursesFinished && snapshot.examHistoryComplete && !snapshot.hasUpcomingExams && snapshot.isWinterHoliday ->
                 WatchSnapshot.HOLIDAY_WINTER
-            snapshot.semesterCoursesFinished && !snapshot.hasUpcomingExams ->
+            snapshot.semesterCoursesFinished && snapshot.examHistoryComplete && !snapshot.hasUpcomingExams ->
                 WatchSnapshot.HOLIDAY_SUMMER
             snapshot.semesterCoursesFinished ->
                 WatchSnapshot.HOLIDAY_FINISHED
@@ -42,7 +42,8 @@ object WatchSnapshotMapper {
             tomorrowUnknown = snapshot.tomorrowUnknown,
             upcomingExams = snapshot.upcomingExams.toWatchExams(),
             holidayState = holidayState,
-            message = snapshot.message
+            message = snapshot.message,
+            examHistoryComplete = snapshot.examHistoryComplete
         )
     }
 

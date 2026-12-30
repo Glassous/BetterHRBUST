@@ -2,6 +2,9 @@ package com.glassous.betterhrbust.wear.data
 
 import com.glassous.betterhrbust.wear.contract.WatchCourse
 import com.glassous.betterhrbust.wear.contract.WatchSnapshot
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 sealed class NextClassStatus {
     data class Ongoing(
@@ -21,15 +24,26 @@ sealed class NextClassStatus {
 }
 
 object WatchScheduleEvaluator {
+    fun examHistoryKnown(snapshot: WatchSnapshot?, nowEpochMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
+        snapshot?.examHistoryComplete == true &&
+            runCatching { LocalDate.parse(snapshot.dateIso) }.getOrNull() == Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
+
+    fun examEmptyLabel(snapshot: WatchSnapshot?, compact: Boolean = false, nowEpochMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()): String =
+        if (examHistoryKnown(snapshot, nowEpochMs, zoneId)) {
+            if (compact) "无" else "暂无近期考试"
+        } else {
+            if (compact) "待同步" else "考试待同步"
+        }
+
     fun evaluateNextClass(snapshot: WatchSnapshot?, nowEpochMs: Long): NextClassStatus {
         if (snapshot == null) {
             return NextClassStatus.Empty("请打开手机端同步课表")
         }
         if (snapshot.holidayState == WatchSnapshot.HOLIDAY_WINTER) {
-            return NextClassStatus.Holiday("寒假快乐")
+            return NextClassStatus.Holiday(if (snapshot.examHistoryComplete) "寒假快乐" else "本学期课程已结束")
         }
         if (snapshot.holidayState == WatchSnapshot.HOLIDAY_SUMMER) {
-            return NextClassStatus.Holiday("暑假快乐")
+            return NextClassStatus.Holiday(if (snapshot.examHistoryComplete) "暑假快乐" else "本学期课程已结束")
         }
         if (snapshot.holidayState == WatchSnapshot.HOLIDAY_FINISHED) {
             return NextClassStatus.Holiday("本学期课程已结束")
