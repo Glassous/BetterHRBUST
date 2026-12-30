@@ -4,24 +4,12 @@ import { gsap } from 'gsap'
 import { Flip } from 'gsap/Flip'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
-  ANDROID_APK,
-  DESKTOP_ALL,
   GITHUB_REPO,
   IOS_DOCS_HASH,
-  LINUX_ARM64_DEB,
-  LINUX_ARM64_RPM,
-  LINUX_DEB,
-  LINUX_RPM,
-  MACOS_APP_ZIP,
-  MACOS_DMG,
-  MACOS_PKG,
   RELEASES,
-  USERSCRIPT,
-  WINDOWS_ARM64_PORTABLE,
-  WINDOWS_ARM64_SETUP,
-  WINDOWS_PORTABLE,
-  WINDOWS_SETUP
+  USERSCRIPT
 } from './links.js'
+import { releaseAsset, releasePageUrl, releaseStatus } from './release-service.js'
 
 gsap.registerPlugin(ScrollTrigger, Flip)
 
@@ -60,7 +48,7 @@ const showToc = ref(false)
 const tocOpen = ref(false)
 const taglineRevealed = ref(false)
 
-const version = computed(() => release.value?.tag_name || 'v2.2.0（即将发布）')
+const versionStatus = computed(() => releaseStatus(release.value, releaseSource.value))
 
 const iosGallery = computed(() => {
   const mode = dark.value ? 'dark' : 'light'
@@ -190,12 +178,11 @@ const platforms = [
     requirement: 'Windows 10 / 11 (x64 / ARM64)',
     primaryLabel: '下载安装版',
     pattern: /windows-setup\.exe$/i,
-    fallbackHref: WINDOWS_SETUP,
     subLinks: [
-      { label: '便携版 ZIP', pattern: /windows-portable\.zip$/i, fallback: WINDOWS_PORTABLE },
-      { label: 'ARM64 安装版', pattern: /windows-arm64-setup\.exe$/i, fallback: WINDOWS_ARM64_SETUP },
-      { label: 'ARM64 便携版', pattern: /windows-arm64-portable\.zip$/i, fallback: WINDOWS_ARM64_PORTABLE },
-      { label: '全平台整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
+      { label: '便携版 ZIP', pattern: /windows-portable\.zip$/i },
+      { label: 'ARM64 安装版', pattern: /windows-arm64-setup\.exe$/i },
+      { label: 'ARM64 便携版', pattern: /windows-arm64-portable\.zip$/i },
+      { label: '全平台整合包', pattern: /desktop-all\.zip$/i }
     ]
   },
   {
@@ -206,12 +193,11 @@ const platforms = [
     requirement: 'Debian / Ubuntu / Fedora / openSUSE · x86_64 / ARM64',
     primaryLabel: '下载全平台整合包',
     pattern: /desktop-all\.zip$/i,
-    fallbackHref: DESKTOP_ALL,
     subLinks: [
-      { label: '.deb 安装包', pattern: /linux-amd64\.deb$/i, fallback: LINUX_DEB },
-      { label: '.rpm 安装包', pattern: /linux-x86_64\.rpm$/i, fallback: LINUX_RPM },
-      { label: 'ARM64 .deb', pattern: /linux-arm64\.deb$/i, fallback: LINUX_ARM64_DEB },
-      { label: 'ARM64 .rpm', pattern: /linux-aarch64\.rpm$/i, fallback: LINUX_ARM64_RPM }
+      { label: '.deb 安装包', pattern: /linux-amd64\.deb$/i },
+      { label: '.rpm 安装包', pattern: /linux-x86_64\.rpm$/i },
+      { label: 'ARM64 .deb', pattern: /linux-arm64\.deb$/i },
+      { label: 'ARM64 .rpm', pattern: /linux-aarch64\.rpm$/i }
     ]
   },
   {
@@ -222,11 +208,10 @@ const platforms = [
     requirement: 'macOS 12+ · Apple Silicon',
     primaryLabel: '下载 pkg 安装包',
     pattern: /macos-arm64\.pkg$/i,
-    fallbackHref: MACOS_PKG,
     subLinks: [
-      { label: 'DMG 磁盘映像', pattern: /macos-arm64\.dmg$/i, fallback: MACOS_DMG },
-      { label: '.app.zip', pattern: /macos-arm64\.app\.zip$/i, fallback: MACOS_APP_ZIP },
-      { label: '全平台整合包', pattern: /desktop-all\.zip$/i, fallback: DESKTOP_ALL }
+      { label: 'DMG 磁盘映像', pattern: /macos-arm64\.dmg$/i },
+      { label: '.app.zip', pattern: /macos-arm64\.app\.zip$/i },
+      { label: '全平台整合包', pattern: /desktop-all\.zip$/i }
     ]
   },
   {
@@ -236,8 +221,7 @@ const platforms = [
     description: 'Kotlin + Compose 原生实现，支持实况上课提示、桌面小组件与对话式 AI 助手。',
     requirement: 'Android 11 及以上',
     primaryLabel: '下载 Android',
-    pattern: /android.*\.apk$/i,
-    fallbackHref: ANDROID_APK,
+    pattern: /-android\.apk$/i,
     subLinks: []
   },
   {
@@ -290,23 +274,30 @@ const faqs = [
   }
 ]
 
-function resolveAssetUrl(pattern, fallback) {
-  const matched = release.value?.assets?.find((item) => pattern.test(item.name))
-  if (matched?.browser_download_url) return matched.browser_download_url
-  if (!release.value) return fallback
-  // 已拿到最新版本但该附件未在列表中：回退到该版本的 Release 页面，避免链接 404
-  return release.value.html_url || fallback
+function resolveAssetUrl(pattern) {
+  return releaseAsset(release.value, pattern)?.browser_download_url || releasePageUrl(release.value)
 }
 
 function downloadPrimary(platform) {
   if (platform.key === 'userscript') return USERSCRIPT
   if (platform.isInternalDoc) return platform.href
   if (platform.isRepoDoc) return platform.fallbackHref
-  return resolveAssetUrl(platform.pattern, platform.fallbackHref || `${RELEASES}/latest`)
+  return resolveAssetUrl(platform.pattern)
+}
+
+function downloadLabel(platform) {
+  if (platform.key === 'userscript' || platform.isRepoDoc || releaseAsset(release.value, platform.pattern)) {
+    return platform.primaryLabel
+  }
+  return '查看发布页（' + platform.primaryLabel + '）'
 }
 
 function downloadSub(link) {
-  return resolveAssetUrl(link.pattern, link.fallback)
+  return resolveAssetUrl(link.pattern)
+}
+
+function subLabel(link) {
+  return releaseAsset(release.value, link.pattern) ? link.label : link.label + '（查看发布页）'
 }
 
 function toggleTheme() {
@@ -1117,7 +1108,7 @@ onUnmounted(() => {
     <section id="downloads" class="download-section section-container">
       <span class="eyebrow">从这里开始</span>
       <h2>选一个你习惯的方式。</h2>
-      <p class="section-subtitle">{{ version }} · {{ releaseSource === 'mirror' ? '经国内加速通道分发，源站为 GitHub Release' : 'macOS 与 iOS 将随 v2.2.0 Release 同步发布' }}</p>
+      <p class="section-subtitle">{{ versionStatus }}</p>
 
       <div class="download-grid">
         <article v-for="platform in platforms" :key="platform.key" class="download-card">
@@ -1151,7 +1142,7 @@ onUnmounted(() => {
               target="_blank"
               rel="noopener"
             >
-              {{ platform.primaryLabel }} ↗
+              {{ downloadLabel(platform) }} ↗
             </a>
             <div v-if="platform.subLinks.length" class="download-sub-links">
               <a
@@ -1162,7 +1153,7 @@ onUnmounted(() => {
                 target="_blank"
                 rel="noopener"
               >
-                {{ sub.label }}
+                {{ subLabel(sub) }}
               </a>
             </div>
           </div>

@@ -8,7 +8,7 @@ import { fetchLatestReleaseInfo } from './release-service.js'
 const hash = ref(typeof window !== 'undefined' ? window.location.hash : '')
 const dark = ref(false)
 const release = ref(null)
-const releaseSource = ref('fallback')
+const releaseSource = ref('loading')
 
 const isIosDocs = computed(() => hash.value.startsWith(IOS_DOCS_HASH))
 
@@ -40,9 +40,11 @@ onMounted(async () => {
     if (result?.release) {
       release.value = result.release
       releaseSource.value = result.source
+    } else {
+      releaseSource.value = 'fallback'
     }
   } catch {
-    /* 中转与 GitHub API 均不可用时保留基于 v2.2.0 的兜底链接。 */
+    releaseSource.value = 'fallback'
   }
 })
 
