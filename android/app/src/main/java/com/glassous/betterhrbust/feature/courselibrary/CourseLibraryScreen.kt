@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,11 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.model.CourseSearchItem
+import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -63,9 +63,9 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.glescompose.motion.pressClickable
 import com.glassous.betterhrbust.core.util.ExternalLinks
+import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 /**
  * 课程库检索（`manager/querycourse/course_list.jsdo`）。
@@ -80,46 +80,86 @@ fun CourseLibraryScreen(
 ) {
     val context = LocalContext.current
     val secondaryNavigator = LocalSecondaryPageNavigator.current
-    val repository = remember { BetterHrbustApp.instance.academicRepository }
-    val authRepo = remember { BetterHrbustApp.instance.authRepository }
-    val scope = rememberCoroutineScope()
+    val app = remember { BetterHrbustApp.instance }
+    val repository = remember { app.academicRepository }
+    val authRepo = remember { app.authRepository }
+    val prefsManager = remember { app.preferencesManager }
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
+    val expired by authRepo.isSessionExpired.collectAsState()
+    val owner = prefs.lookupOwner()
 
-    var fieldIndex by remember { mutableStateOf(0) }
-    var keyword by remember { mutableStateOf("") }
-    var resource by remember { mutableStateOf<Resource<List<CourseSearchItem>>?>(null) }
-    var searched by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<CourseSearchItem?>(null) }
+    var fieldIndex by remember(owner?.username, owner?.studentId) { mutableStateOf(0) }
+    var keyword by remember(owner?.username, owner?.studentId) { mutableStateOf("") }
+    var lookup by remember(owner) { mutableStateOf(CourseLookupState()) }
+    var selected by remember(owner, lookup.ticket) { mutableStateOf<CourseSearchItem?>(null) }
     var showLoginDialog by remember { mutableStateOf(false) }
+    var pendingLogin by remember { mutableStateOf<PendingCourseLookup?>(null) }
+    var blankError by remember(owner?.studentId) { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        if (authRepo.isSessionExpired.value) {
-            showLoginDialog = true
+    fun start(query: CourseLookupQuery, openLoginOnFailure: Boolean = true): Boolean {
+        val currentOwner = prefsManager.latest.lookupOwner()
+        // Ignore a tap on the old composition while account preferences change.
+        if (currentOwner != owner) return false
+        if (currentOwner == null || authRepo.isSessionExpired.value || prefs?.sessionExpired == true) {
+            if (openLoginOnFailure) {
+                if (currentOwner != null) lookup = lookup.waitForLogin(currentOwner, query)
+                pendingLogin = PendingCourseLookup(currentOwner, query)
+                showLoginDialog = true
+            }
+            return false
         }
+        lookup = lookup.begin(currentOwner, query)
+        return true
     }
 
     fun submit() {
-        val text = keyword.trim()
-        if (text.isEmpty()) {
-            resource = Resource.Error("请输入课程名或课程号")
-            searched = true
-            return
-        }
-        if (authRepo.isSessionExpired.value) {
-            showLoginDialog = true
-            return
-        }
-        searched = true
-        scope.launch {
-            try {
-                repository.searchCourses(text, byCourseCode = fieldIndex == 1).collect { resource = it }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: SessionExpiredException) {
-                authRepo.markSessionExpired(true)
-                showLoginDialog = true
-            } catch (e: Exception) {
-                resource = Resource.Error(e.message ?: "课程库查询失败")
+        val query = CourseLookupQuery.fromDraft(keyword, fieldIndex == 1)
+        blankError = query == null
+        if (query != null) start(query)
+    }
+
+    LaunchedEffect(Unit) {
+        if (authRepo.isSessionExpired.value) showLoginDialog = true
+    }
+
+    // Always resume the actual failed query after a same-account login, once
+    // the new login epoch is observable. Never replay another account's draft.
+    LaunchedEffect(owner, expired, prefs?.sessionExpired, pendingLogin) {
+        val pending = pendingLogin ?: return@LaunchedEffect
+        when (pending.decision(owner, expired || prefs?.sessionExpired == true)) {
+            ResumeLookup.RESUME -> {
+                if (start(pending.query, openLoginOnFailure = false)) pendingLogin = null
             }
+            ResumeLookup.DROP -> pendingLogin = null
+            ResumeLookup.WAIT -> Unit
+        }
+    }
+
+    // Changing a query or leaving the page cancels the collection. The ticket
+    // check also discards results from a transport that finishes after cancel.
+    LaunchedEffect(owner, lookup.ticket) {
+        val ticket = lookup.ticket ?: return@LaunchedEffect
+        val snapshot = prefs ?: return@LaunchedEffect
+        if (ticket.owner != snapshot.lookupOwner() || lookup.resource != Resource.Loading) return@LaunchedEffect
+        fun accept(result: Resource<List<CourseSearchItem>>): Boolean {
+            if (lookup.ticket != ticket || prefsManager.latest.lookupOwner() != ticket.owner) return false
+            lookup = lookup.accept(ticket, ticket.owner, result)
+            return true
+        }
+        try {
+            repository.searchCourses(ticket.query.text, ticket.query.byCourseCode, expectedLogin = snapshot)
+                .collect { accept(it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: AccountSwitchedException) {
+            accept(Resource.Error("登录状态已变化，请重新查询"))
+        } catch (_: SessionExpiredException) {
+            if (accept(Resource.Error("登录状态已失效，请重新登录"))) {
+                pendingLogin = PendingCourseLookup(ticket.owner, ticket.query)
+                showLoginDialog = true
+            }
+        } catch (e: Exception) {
+            accept(Resource.Error(e.message ?: "课程库查询失败"))
         }
     }
 
@@ -137,23 +177,10 @@ fun CourseLibraryScreen(
                 top = pageTopBarTopPadding(),
                 bottom = LocalBottomContentInset.current + 28.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "query") {
                 TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
-                    Text(
-                        text = "课程库检索",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "查询全校开设课程：课程号、课程名、学分、学时与开课院系",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                     LiquidGlassSegmentedControl(
                         options = listOf(0 to "按课程名", 1 to "按课程号"),
                         selected = fieldIndex,
@@ -164,7 +191,9 @@ fun CourseLibraryScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = keyword,
-                        onValueChange = { keyword = it },
+                        onValueChange = { keyword = it; blankError = false },
+                        isError = blankError,
+                        supportingText = if (blankError) ({ Text("请输入课程名或课程号") }) else null,
                         placeholder = {
                             Text(if (fieldIndex == 1) "输入课程号，例如 A01" else "输入课程名，例如 高等数学")
                         },
@@ -181,16 +210,10 @@ fun CourseLibraryScreen(
                     Button(
                         onClick = { submit() },
                         shape = AppShapes.Pill,
-                        enabled = resource !is Resource.Loading,
+                        enabled = lookup.resource != Resource.Loading ||
+                            lookup.ticket?.query != CourseLookupQuery.fromDraft(keyword, fieldIndex == 1),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (resource is Resource.Loading) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
                         Text(text = "查询")
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -225,74 +248,56 @@ fun CourseLibraryScreen(
                 }
             }
 
-            if (searched) {
-                item(key = "result") {
-                    TonalSurfaceCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "检索结果",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        when (val current = resource) {
-                            null, Resource.Loading -> Text(
-                                text = "正在查询课程库…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 14.dp)
+            val ticket = lookup.ticket
+            if (ticket != null) {
+                val current = lookup.resource
+                item(key = "result-heading") {
+                    Text(
+                        text = ticket.query.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    when (current) {
+                        null, Resource.Loading -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)
+                            ) {
+                                CircularWavyProgressIndicator(modifier = Modifier.size(20.dp))
+                                Text("正在查询课程库…", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        is Resource.Error -> TonalSurfaceCard(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                current.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
                             )
-
-                            is Resource.Error -> Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                                Text(
-                                    text = current.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                TextButton(onClick = { submit() }) {
-                                    Text(text = "重试", style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-
-                            is Resource.Success -> {
-                                val items = current.data
-                                if (items.isEmpty()) {
-                                    Text(
-                                        text = "没有匹配的课程，试试课程号或更短的关键词。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 14.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = "共 ${items.size} 门课程",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    items.forEachIndexed { index, item ->
-                                        if (index > 0) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                                thickness = 0.5.dp
-                                            )
-                                        }
-                                        CourseRow(item = item, onClick = { selected = item })
-                                    }
-                                }
-                            }
+                            TextButton(onClick = { start(ticket.query) }) { Text("重试此查询") }
+                        }
+                        is Resource.Success -> Text(
+                            text = if (current.data.isEmpty()) "没有匹配的课程，试试更短的关键词。"
+                                else "本次返回 ${current.data.size} 门课程",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 5.dp, end = 4.dp)
+                        )
+                    }
+                }
+                if (current is Resource.Success) {
+                    itemsIndexed(current.data, key = { index, _ -> "result-${ticket.sequence}-$index" }) { _, course ->
+                        TonalSurfaceCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
+                            CourseRow(item = course, onClick = { selected = course })
                         }
                     }
                 }
             }
 
-            item(key = "foot") {
-                Text(
-                    text = "课程库只提供基础信息；任课教师、教学班与教学记录以教务原站为准。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
         }
 
         selected?.let { course ->
@@ -313,11 +318,14 @@ fun CourseLibraryScreen(
         }
         if (showLoginDialog) {
             QuickLoginDialog(
-                subtitle = "登录状态已失效，登录后继续检索全校课程库",
-                onDismiss = { showLoginDialog = false },
+                subtitle = "登录教务后即可继续查询课程库",
+                onDismiss = {
+                    showLoginDialog = false
+                    pendingLogin = null
+                },
                 onSuccess = {
                     showLoginDialog = false
-                    if (keyword.isNotBlank()) submit()
+                    pendingLogin = pendingLogin?.copy(loginSucceeded = true)
                 }
             )
         }
@@ -334,34 +342,32 @@ private fun CourseRow(item: CourseSearchItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = item.courseName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = item.courseId,
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary
+            )
+            val details = listOfNotNull(
+                if (item.creditKnown) "${formatCredit(item.credit)} 学分" else null,
+                if (item.hours > 0) "${item.hours} 学时" else null,
+                item.department.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
+            if (details.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = item.courseId,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = item.courseName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = buildString {
-                    append("${formatCredit(item.credit)} 学分")
-                    if (item.hours > 0) append(" · ${item.hours} 学时")
-                    if (item.department.isNotBlank()) append(" · ${item.department}")
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
         Icon(
             imageVector = Icons.Outlined.ChevronRight,
@@ -390,16 +396,10 @@ private fun CourseInfoSheet(
                 .padding(top = handleTopInset, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "课程信息",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
             Column {
                 Text(
                     text = course.courseName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -412,7 +412,7 @@ private fun CourseInfoSheet(
             }
 
             val fields = listOf(
-                "学分" to formatCredit(course.credit),
+                "学分" to if (course.creditKnown) formatCredit(course.credit) else "—",
                 "总学时" to if (course.hours > 0) course.hours.toString() else "—",
                 "开课院系" to course.department.ifBlank { "—" },
                 "考核方式" to course.examWay.ifBlank { "—" },
@@ -473,3 +473,8 @@ private fun CourseInfoSheet(
 
 private fun formatCredit(credit: Double): String =
     if (credit % 1.0 == 0.0) credit.toInt().toString() else String.format("%.1f", credit)
+
+
+private fun AppPreferences?.lookupOwner(): CourseLookupOwner? =
+    this?.takeIf { it.studentId.isNotBlank() }
+        ?.let { CourseLookupOwner(it.username, it.studentId, it.lastLoginAt) }

@@ -431,7 +431,8 @@ data class CourseSearchItem(
     val department: String,
     val examWay: String = "",
     val teacher: String = "",
-    val isCurrent: Boolean = false
+    val isCurrent: Boolean = false,
+    val creditKnown: Boolean = true
 )
 
 @Serializable

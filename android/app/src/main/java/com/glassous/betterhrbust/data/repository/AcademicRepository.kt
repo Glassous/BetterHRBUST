@@ -8,6 +8,7 @@ import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -814,53 +815,18 @@ class AcademicRepository(
      */
     fun searchCourses(
         keyword: String,
-        byCourseCode: Boolean = false
+        byCourseCode: Boolean = false,
+        expectedLogin: com.glassous.betterhrbust.core.datastore.AppPreferences? = null
     ): Flow<Resource<List<CourseSearchItem>>> = flow {
-        emit(Resource.Loading)
-        try {
-            val form = mapOf(
-                "depid" to "1",
-                "depname" to "哈尔滨理工大学",
-                "trgroup" to "-2",
-                "trgroupname" to "全部",
-                "keyword" to if (byCourseCode) "pcourseid" else "coursename",
-                "keywordname" to if (byCourseCode) "课程号" else "课程名",
-                "keyvalue" to keyword,
-                "roomsort" to "-2",
-                "roomsortname" to "全部",
-                "emanner" to "-2",
-                "emannername" to "全部",
-                "emode" to "-2",
-                "emodename" to "全部",
-                "status" to "-2",
-                "statusname" to "全部",
-                "orderby" to "0",
-                "orderseq" to "0"
-            )
-            val html = client.post(
+        val session = expectedLogin ?: prefs.preferencesFlow.firstOrNull()
+        emitAll(courseLibraryRequest(keyword, byCourseCode, { requireCurrentSession(session) }) { form ->
+            client.post(
                 "manager/querycourse/course_list.jsdo",
                 formBody = form,
                 preferredCharset = CharsetDecoderHelper.GBK,
                 encodeFormWithGbk = true
             )
-            if (AcademicParsers.isLoginPage(html)) {
-                throw SessionExpiredException("会话已过期，请重新登录")
-            }
-            AcademicParsers.parseUrupErrorMessage(html)?.let {
-                emit(Resource.Error(it))
-                return@flow
-            }
-            val list = AcademicParsers.parseCourseList(html)
-            emit(Resource.Success(list))
-        } catch (switched: AccountSwitchedException) {
-            throw switched
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (expired: SessionExpiredException) {
-            throw expired
-        } catch (e: Exception) {
-            emit(Resource.Error(e.message ?: "课程检索失败", e))
-        }
+        })
     }
 
     fun getNotices(

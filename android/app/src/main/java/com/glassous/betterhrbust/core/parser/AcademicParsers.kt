@@ -1182,51 +1182,60 @@ object AcademicParsers {
         )
     }
 
+    /**
+     * An empty, recognized course table is a successful empty result. An
+     * unrelated page (even one using the same CSS class) is a failed lookup.
+     */
     fun parseCourseList(html: String): List<CourseSearchItem> {
-        val doc: Document = Jsoup.parse(stripHtmlComments(html))
-        val list = mutableListOf<CourseSearchItem>()
-
-        val table = doc.selectFirst("table.datalist")
-            ?: doc.selectFirst("table.infolist_tab")
-            ?: doc.selectFirst("table.classicLook0")
-            ?: doc.select("table").firstOrNull { t ->
-                t.select("tr").any { it.select("td").size >= 4 && !it.className().contains("PagingTag") }
-            }
-        if (table != null) {
-            val rows = table.select("tr")
-            val headerIdx = rows.indexOfFirst { it.select("th").isNotEmpty() }
-            if (headerIdx >= 0) {
-                val headers = rows[headerIdx].select("th").map { it.text().trim() }
-                val colCode = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }.let { if (it >= 0) it else 0 }
-                val colName = headers.indexOfFirst { it.contains("课程名") }.let { if (it >= 0) it else 1 }
-                val colCredit = headers.indexOfFirst { it.contains("学分") }.let { if (it >= 0) it else 2 }
-                val colHours = headers.indexOfFirst { it.contains("总学时") || it.contains("学时") }.let { if (it >= 0) it else 3 }
-                val colDep = headers.indexOfFirst { it.contains("院系") || it.contains("系所") || it.contains("部门") }.let { if (it >= 0) it else 4 }
-                val colExam = headers.indexOfFirst { it.contains("考核") || it.contains("考试方式") }.let { if (it >= 0) it else 5 }
-
-                for (i in headerIdx + 1 until rows.size) {
-                    val tr = rows[i]
-                    if (tr.className().contains("PagingTag")) continue
-                    val tds = tr.select("td")
-                    if (tds.size >= 4) {
-                        val courseId = tds.getOrNull(colCode)?.text()?.trim().orEmpty()
-                        val courseName = tds.getOrNull(colName)?.text()?.trim().orEmpty()
-                        if (courseId.isEmpty() && courseName.isEmpty()) continue
-                        list.add(
-                            CourseSearchItem(
-                                courseId = courseId,
-                                courseName = courseName,
-                                credit = tds.getOrNull(colCredit)?.text()?.trim()?.toDoubleOrNull() ?: 0.0,
-                                hours = tds.getOrNull(colHours)?.text()?.trim()?.toIntOrNull() ?: 0,
-                                department = tds.getOrNull(colDep)?.text()?.trim().orEmpty(),
-                                examWay = tds.getOrNull(colExam)?.text()?.trim().orEmpty()
-                            )
-                        )
+        val doc = Jsoup.parse(stripHtmlComments(html))
+        for (table in doc.select("table")) {
+            val rows = directRows(table)
+            for ((headerIdx, headerRow) in rows.withIndex()) {
+                val cells = directCells(headerRow)
+                if (cells.isEmpty() || cells.any { it.tagName() != "th" }) continue
+                val headers = cells.map { it.text().trim() }
+                val colCode = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }
+                val colName = headers.indexOfFirst { it.contains("课程名") }
+                if (colCode < 0 || colName < 0) continue
+                val colCredit = headers.indexOfFirst { it.contains("学分") }
+                val colHours = headers.indexOfFirst { it.contains("总学时") || it.contains("学时") }
+                val colDep = headers.indexOfFirst { it.contains("院系") || it.contains("系所") || it.contains("部门") }
+                val colExam = headers.indexOfFirst { it.contains("考核") || it.contains("考试方式") }
+                val colTeacher = headers.indexOfFirst { it.contains("任课") || it.contains("教师") }
+                val list = mutableListOf<CourseSearchItem>()
+                for (row in rows.drop(headerIdx + 1)) {
+                    if (row.className().contains("PagingTag")) continue
+                    val data = directCells(row)
+                    if (data.isEmpty() || data.all { it.tagName() == "th" || it.text().isBlank() }) continue
+                    // A nonempty row without both identifier and name is not
+                    // evidence of zero matches (it may be a failed response).
+                    if (data.size <= maxOf(colCode, colName)) {
+                        throw IllegalArgumentException("课程库返回了无法读取的记录，请重试或打开教务原站")
                     }
+                    fun cell(index: Int): String = data.getOrNull(index)?.text()?.trim().orEmpty()
+                    val courseId = cell(colCode)
+                    val courseName = cell(colName)
+                    if (courseId.isEmpty() || courseName.isEmpty()) {
+                        throw IllegalArgumentException("课程库返回了不完整的记录，请重试或打开教务原站")
+                    }
+                    val credit = cell(colCredit).toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                    list.add(
+                        CourseSearchItem(
+                            courseId = courseId,
+                            courseName = courseName,
+                            credit = credit ?: 0.0,
+                            hours = cell(colHours).toIntOrNull() ?: 0,
+                            department = cell(colDep),
+                            examWay = cell(colExam),
+                            teacher = cell(colTeacher),
+                            creditKnown = credit != null
+                        )
+                    )
                 }
+                return list
             }
         }
-        return list
+        throw IllegalArgumentException("教务没有返回课程列表，请重试或打开教务原站")
     }
 
     fun parseCalendarInfo(html: String): CalendarInfo {
