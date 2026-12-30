@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/Glassous/BetterHRBUST/core/model"
 )
@@ -49,6 +50,19 @@ func examIcsAt(day time.Time, clock string) (time.Time, bool) {
 	return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, examSchoolZone), true
 }
 
+// examUID follows the Web/native event identity. Use a civil date at UTC midnight
+// for date-only events and UTF-16 units for the same hash across all clients.
+func examUID(summary string, start time.Time, kind IcsTimeKind) string {
+	if kind == IcsDate {
+		start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	}
+	hash := uint32(5381)
+	for _, unit := range utf16.Encode([]rune(fmt.Sprintf("%s|%d", summary, start.UnixMilli()))) {
+		hash = hash*33 + uint32(unit)
+	}
+	return strconv.FormatUint(uint64(hash), 36) + "@betterhrbust"
+}
+
 // BuildExamIcsEvent 只写入教务提供的时间；考试钟点始终按学校时区解读。
 // 保留第二个参数以兼容现有调用方，设备时区不应改变考试安排。
 func BuildExamIcsEvent(exam model.ExamRecord, _ *time.Location) (IcsEvent, bool) {
@@ -66,6 +80,7 @@ func BuildExamIcsEvent(exam model.ExamRecord, _ *time.Location) (IcsEvent, bool)
 		event.Kind = IcsDate
 		event.Start = day
 		event.Summary += "（时间待定）"
+		event.UID = examUID(event.Summary, event.Start, event.Kind)
 		return event, true
 	}
 	first := tail
@@ -78,6 +93,7 @@ func BuildExamIcsEvent(exam model.ExamRecord, _ *time.Location) (IcsEvent, bool)
 		return IcsEvent{}, false
 	}
 	event.Kind = IcsInstant
+	event.UID = examUID(event.Summary, event.Start, event.Kind)
 	event.AlarmMinutes = 30
 	if sep == nil {
 		return event, true

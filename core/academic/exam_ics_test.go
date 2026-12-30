@@ -58,3 +58,26 @@ func TestExamIcsAcrossDeviceZones(t *testing.T) {
 		})
 	}
 }
+
+func TestExamIcsUIDMatchesAcrossDevicesAndClients(t *testing.T) {
+	raw, err := os.ReadFile("../../shared/testdata/exam-ics-uid.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ CourseName, Time, UID string }
+	if err = json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		ev, ok := BuildExamIcsEvent(model.ExamRecord{CourseName: c.CourseName, Time: c.Time}, time.UTC)
+		if !ok {
+			t.Fatal(c)
+		}
+		for _, stamp := range []time.Time{time.Unix(0, 0), time.Unix(3, 0)} {
+			ics := BuildIcsCalendar([]IcsEvent{ev}, "", stamp)
+			if !strings.Contains(ics, "UID:"+c.UID+"\r\n") {
+				t.Errorf("%s, %s: expected UID %s", c.CourseName, c.Time, c.UID)
+			}
+		}
+	}
+}

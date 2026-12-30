@@ -20,3 +20,11 @@ for (const c of cases) {
     if (timed) assert.ok(lines.indexOf(c.start) < lines.indexOf('BEGIN:VALARM'));
   });
 }
+
+const uidVectors=JSON.parse(readFileSync(new URL('../../shared/testdata/exam-ics-uid.json',import.meta.url),'utf8'));
+test('UID is stable and interoperable between clients',()=>{
+  for(const c of uidVectors) {
+    const event=buildExamIcsEvent(c);
+    for(let i=0;i<2;i++)assert.ok(buildIcsCalendar([event]).split('\r\n').includes('UID:'+c.uid),c.courseName+' '+c.time);
+  }
+});
