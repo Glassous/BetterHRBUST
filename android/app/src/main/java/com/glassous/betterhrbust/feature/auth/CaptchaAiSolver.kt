@@ -84,7 +84,7 @@ object CaptchaAiSolver {
         val store = AiAssistantConfigStore(context)
         val settings = runCatching { store.loadSettings() }.getOrNull() ?: return RetryOutcome(null, null)
         if (!settings.apiKeyConfigured || !settings.supportsVision) return RetryOutcome(null, null)
-        val apiKey = runCatching { store.readApiKey() }.getOrDefault("")
+        val apiKey = runCatching { store.readApiKey(settings.baseUrl) }.getOrDefault("")
         if (apiKey.isBlank()) return RetryOutcome(null, null)
 
         var lastBytes: ByteArray? = null

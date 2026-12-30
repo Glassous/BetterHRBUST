@@ -328,7 +328,7 @@ class AuthRepository(
         val store = AiAssistantConfigStore(context)
         val settings = runCatching { store.loadSettings() }.getOrNull() ?: return false
         if (!settings.silentLogin || !settings.apiKeyConfigured || !settings.supportsVision) return false
-        val apiKey = runCatching { store.readApiKey() }.getOrDefault("")
+        val apiKey = runCatching { store.readApiKey(settings.baseUrl) }.getOrDefault("")
         if (apiKey.isBlank()) return false
 
         val snapshot = prefs.preferencesFlow.firstOrNull() ?: return false

@@ -287,6 +287,12 @@ fun rememberVoiceInputController(
     }
 
     fun submitWavToDeepSeek(wavFile: File, action: VoiceFinishAction) {
+        if (!latestUseDeepSeek) {
+            cleanupTempWav(wavFile)
+            pendingAction = VoiceFinishAction.INSERT
+            latestOnError("AI 接口或密钥已修改，请重新开始录音")
+            return
+        }
         val apiKey = latestReadApiKey().trim()
         if (apiKey.isBlank()) {
             cleanupTempWav(wavFile)

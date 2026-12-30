@@ -132,6 +132,10 @@ internal fun NoticeKeyDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (store.needsLegacyReentry && !store.configured) {
+                    Text("旧版密钥未记录所属接口，请重新填写官方 DeepSeek 密钥。",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = value,
                     onValueChange = {

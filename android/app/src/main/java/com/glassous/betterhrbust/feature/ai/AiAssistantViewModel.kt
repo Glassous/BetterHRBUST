@@ -93,7 +93,6 @@ class AiAssistantViewModel : ViewModel() {
     private var lastPersistTime = 0L
 
     init {
-<<<<<<< HEAD
         refreshSettingsAndWelcome()
         // Observe owner changes even while the assistant stays open.
         viewModelScope.launch {
@@ -107,8 +106,9 @@ class AiAssistantViewModel : ViewModel() {
                     boundStudentId = studentId
                     historySessions = emptyList()
                     ensureHistoryObserved(studentId)
-=======
-        refreshSettingsAndWelcome(deferForTransition = true)
+                }
+            }
+        }
         viewModelScope.launch {
             app.preferencesManager.preferencesFlow.map { it.currentSemesterId.orEmpty() }.distinctUntilChanged().collect { semesterId ->
                 val previous = activeSemesterId
@@ -116,7 +116,6 @@ class AiAssistantViewModel : ViewModel() {
                 if (previous != semesterId && isResponding) {
                     stopGeneration()
                     transientToast = "学期已切换，请按当前课表重新提问"
->>>>>>> pr-merge-113
                 }
             }
         }
@@ -161,9 +160,9 @@ class AiAssistantViewModel : ViewModel() {
         silentLogin: Boolean = settings.silentLogin
     ) {
         if (clearKey) {
-            configStore.clearApiKey()
+            configStore.clearApiKey(baseUrl)
         } else if (apiKeyInput.isNotBlank()) {
-            configStore.saveApiKey(apiKeyInput.trim())
+            configStore.saveApiKey(apiKeyInput.trim(), baseUrl)
         }
         settings = configStore.savePreferences(
             baseUrl = baseUrl,
@@ -249,7 +248,9 @@ class AiAssistantViewModel : ViewModel() {
         return settings
     }
 
-    fun readApiKey(): String = configStore.readApiKey()
+    fun readApiKey(endpoint: String): String = configStore.readApiKey(endpoint)
+
+    fun hasApiKey(endpoint: String): Boolean = configStore.hasApiKey(endpoint)
 
     fun loadHistorySession(sessionId: String) {
         val ticket = historyGate.begin(boundStudentId) ?: return
@@ -313,7 +314,7 @@ class AiAssistantViewModel : ViewModel() {
 
         val latestSettings = configStore.loadSettings()
         settings = latestSettings
-        val apiKey = runCatching { configStore.readApiKey() }.getOrDefault("")
+        val apiKey = configStore.readApiKey(latestSettings.baseUrl)
         if (apiKey.isBlank()) {
             messages = messages + AiChatMessage.Error(
                 message = "未读取到 API Key，请打开设置填写或重新保存。",
@@ -575,14 +576,11 @@ class AiAssistantViewModel : ViewModel() {
         val assistant = messages.firstOrNull { it.id == messageId } as? AiChatMessage.Assistant ?: return
         if (assistant.isLoading) return
         updateProposal(messageId, proposalId) { prop ->
-<<<<<<< HEAD
             if (prop is TimetableActionProposal.MoveCourse &&
+                aiProposalSemesterMatches(prop.semesterId, activeSemesterId) &&
                 (prop.status == ProposalStatus.PENDING || prop.status == ProposalStatus.FAILED) &&
                 prop.candidates.any { it.id == cell.id }
             ) {
-=======
-            if (prop is TimetableActionProposal.MoveCourse && aiProposalSemesterMatches(prop.semesterId, activeSemesterId)) {
->>>>>>> pr-merge-113
                 val srcSummary = "第 ${prop.sourceWeek} 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · 第 ${cell.sectionIndex} 大节 · ${cell.location.ifBlank { "待定教室" }}"
                 prop.copy(
                     courseName = cell.courseName,
