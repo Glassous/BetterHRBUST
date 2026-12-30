@@ -1,5 +1,7 @@
 package model
 
+import "math"
+
 // 本文件把「map[string]any → 结构体」的转换显式写出来。
 //
 // 不用 `encoding/json` 的结构体标签直接反序列化，原因有二：
@@ -121,13 +123,19 @@ func DecodePlan(object map[string]any) Plan {
 
 // DecodeCurrentCourse 把一条本学期课程转成 CurrentCourse。
 func DecodeCurrentCourse(object map[string]any) CurrentCourse {
+	rawCredit, creditKnown := parseFloat(text(object, "credit"))
+	creditKnown = creditKnown && rawCredit >= 0 && !math.IsNaN(rawCredit) && !math.IsInf(rawCredit, 0)
 	return CurrentCourse{
-		CourseID:   text(object, "courseId"),
-		CourseSeq:  text(object, "courseSeq"),
-		CourseName: text(object, "courseName"),
-		Teacher:    text(object, "teacher"),
-		Credit:     number(object, "credit"),
-		Hours:      number(object, "hours"),
+		CourseID:    text(object, "courseId"),
+		CourseSeq:   text(object, "courseSeq"),
+		CourseName:  text(object, "courseName"),
+		Teacher:     text(object, "teacher"),
+		Credit:      number(object, "credit"),
+		Hours:       number(object, "hours"),
+		CreditKnown: creditKnown,
+		Property:    text(object, "property"),
+		ExamWay:     text(object, "examWay"),
+		ExamType:    text(object, "examType"),
 	}
 }
 

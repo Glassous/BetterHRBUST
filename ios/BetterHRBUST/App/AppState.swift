@@ -58,6 +58,9 @@ final class AppState: ObservableObject {
     @Published var courses: [CurrentCourseItem] = []
     @Published var timetable = TimetableResult()
     @Published var scores: [ScoreItem] = []
+    @Published private(set) var gradeForecastSource: GradeForecastSource?
+    @Published private(set) var gradeForecastIdentity: GradeForecastIdentity?
+    private var gradeForecastGeneration = 0
     @Published var exams: [ExamItem] = []
     @Published var curriculum = CurriculumPlanResult()
     @Published var notices: [NoticeItem] = []
@@ -308,22 +311,95 @@ final class AppState: ObservableObject {
     }
 
     func applyConnectionMode(_ mode: ConnectionMode) {
+        let priorForecastRealm = gradeForecastIdentity?.realm
+            ?? CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile)?.realm
+            ?? gradeForecastRealm
         connectionMode = mode
         http.setBaseUrl(resolvedBaseUrl())
         persistPreferences()
+        gradeForecastGeneration += 1
+        if priorForecastRealm == gradeForecastRealm { loadGradeForecastSource(owner: username) }
+        else { invalidateGradeForecastIdentity() }
     }
 
     func applyCustomBaseUrl() -> String? {
         guard let normalized = AcademicHttpClient.normalizeBaseUrlOrNull(customBaseUrl) else {
             return "请输入合法的 http(s) 教务地址"
         }
+        let priorForecastRealm = gradeForecastIdentity?.realm
+            ?? CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile)?.realm
+            ?? gradeForecastRealm
         customBaseUrl = normalized
         if AcademicHttpClient.isOfficialBase(normalized) { connectionMode = .direct }
         else if AcademicHttpClient.isATrustBase(normalized) { connectionMode = .atrust }
         else { connectionMode = .custom }
         http.setBaseUrl(normalized)
         persistPreferences()
+        gradeForecastGeneration += 1
+        if priorForecastRealm == gradeForecastRealm { loadGradeForecastSource(owner: username) }
+        else { invalidateGradeForecastIdentity() }
         return nil
+    }
+
+    // Direct and aTrust are the same verified school realm; custom endpoints remain separate.
+    var gradeForecastRealm: String {
+        connectionMode == .custom ? "custom:" + resolvedBaseUrl() : "official"
+    }
+
+    // The active source is restored only from a previously verified internal student identity.
+    private func invalidateGradeForecastIdentity() {
+        gradeForecastIdentity = nil
+        gradeForecastSource = nil
+        CacheStore.save(Optional<GradeForecastIdentity>.none, name: GradeForecastIdentity.activeFile)
+    }
+
+    private func loadGradeForecastSource(owner: String) {
+        guard isLoggedIn,
+              GradeForecastSource.account(profile.studentNumber) == GradeForecastSource.account(owner),
+              let identity = CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile),
+              identity.matches(owner: owner, realm: gradeForecastRealm, studentID: studentId) else {
+            gradeForecastIdentity = nil
+            gradeForecastSource = nil
+            return
+        }
+        gradeForecastIdentity = identity
+        gradeForecastSource = CacheStore.load(GradeForecastSource.self, name: identity.fileName)
+            .flatMap { $0.belongs(to: identity) ? $0 : nil }
+    }
+
+    /// Called only after the authenticated current-course page returns its internal student ID.
+    private func confirmGradeForecastIdentity(owner: String, realm: String, studentID: String, generation: Int) -> GradeForecastIdentity? {
+        guard isLoggedIn, gradeForecastGeneration == generation, gradeForecastRealm == realm,
+              GradeForecastSource.account(profile.studentNumber) == owner,
+              let identity = GradeForecastIdentity(owner: owner, realm: realm, studentID: studentID),
+              identity.matches(owner: username, realm: gradeForecastRealm, studentID: studentId) else { return nil }
+        if gradeForecastIdentity != identity {
+            gradeForecastIdentity = identity
+            gradeForecastSource = CacheStore.load(GradeForecastSource.self, name: identity.fileName)
+                .flatMap { $0.belongs(to: identity) ? $0 : nil }
+        }
+        CacheStore.save(identity, name: GradeForecastIdentity.activeFile)
+        return identity
+    }
+
+    private func updateGradeForecastSource(identity: GradeForecastIdentity, generation: Int, courses: [CurrentCourseItem]? = nil,
+                                           year: String = "", term: String = "", scores: [ScoreItem]? = nil) {
+        guard isLoggedIn, gradeForecastGeneration == generation, gradeForecastIdentity == identity,
+              identity.matches(owner: username, realm: gradeForecastRealm, studentID: studentId),
+              GradeForecastSource.account(profile.studentNumber) == identity.owner else { return }
+        let previous = gradeForecastSource.flatMap { $0.belongs(to: identity) ? $0 : nil }
+            ?? CacheStore.load(GradeForecastSource.self, name: identity.fileName).flatMap { $0.belongs(to: identity) ? $0 : nil }
+        var source = previous ?? GradeForecastSource(identity: identity)
+        if let courses { source.updateCourses(courses, year: year, term: term) }
+        if let scores { source.updateScores(scores) }
+        gradeForecastSource = source
+        CacheStore.save(source, name: identity.fileName)
+    }
+
+    func clearGradeForecastSource() {
+        gradeForecastGeneration += 1
+        invalidateGradeForecastIdentity()
+        CacheStore.clearGradeForecastSources()
     }
 
     func restoreCache() {
@@ -335,6 +411,7 @@ final class AppState: ObservableObject {
         curriculum = CacheStore.load(CurriculumPlanResult.self, name: "curriculum.json") ?? curriculum
         notices = CacheStore.load([NoticeItem].self, name: "notices.json") ?? notices
         overrides = CacheStore.load(TimetableOverridesPayload.self, name: "overrides.json") ?? overrides
+        loadGradeForecastSource(owner: username)
     }
 
     func persistCache() {
@@ -380,6 +457,8 @@ final class AppState: ObservableObject {
             "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
         ]
         portalUpdatedAt = Date()
+        gradeForecastGeneration += 1
+        invalidateGradeForecastIdentity()
         currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: 17)
         selectedWeek = currentWeek
         selectedDay = TimetableLogic.todayDayOfWeek()
@@ -463,6 +542,15 @@ final class AppState: ObservableObject {
             }
             loadAISessions()
             persistPreferences()
+            gradeForecastGeneration += 1
+            invalidateGradeForecastIdentity()
+            if !AcademicParsers.isLoginPage(contextHtml),
+               let identity = confirmGradeForecastIdentity(owner: trimmedNumber, realm: gradeForecastRealm,
+                                                            studentID: context.studentId, generation: gradeForecastGeneration),
+               !context.courses.isEmpty {
+                updateGradeForecastSource(identity: identity, generation: gradeForecastGeneration,
+                                          courses: context.courses, year: context.year, term: context.term)
+            }
             await syncAll(manual: false)
             showGuide = !PreferenceStore.bool("guide_done")
             return nil
@@ -484,6 +572,8 @@ final class AppState: ObservableObject {
         pendingOpenAI = false
         secondaryStack.removeAll()
         tabPaths.removeAll()
+        gradeForecastGeneration += 1
+        invalidateGradeForecastIdentity()
         PreferenceStore.set(false, key: "logged_in")
         #if DEBUG
         PreferenceStore.set(false, key: "demo_mode")
@@ -513,6 +603,11 @@ final class AppState: ObservableObject {
             if manual { showSyncBanner(msg, isError: true) }
             return
         }
+        gradeForecastGeneration += 1
+        let forecastOwner = GradeForecastSource.account(username)
+        let forecastGeneration = gradeForecastGeneration
+        let forecastRealm = gradeForecastRealm
+        var forecastIdentity: GradeForecastIdentity?
         do {
             // 1. 先核验教务会话与档案，会话失效或 VPN 过期时立即给出准确提示
             let profileHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
@@ -530,7 +625,22 @@ final class AppState: ObservableObject {
                 if !context.studentId.isEmpty { studentId = context.studentId }
                 if !context.year.isEmpty { year = context.year }
                 if !context.term.isEmpty { term = context.term }
-                if !context.courses.isEmpty { courses = context.courses }
+                if !forecastOwner.isEmpty && GradeForecastSource.account(parsedProfile.studentNumber) == forecastOwner {
+                    if context.studentId.isEmpty {
+                        // A successful page without an internal ID cannot corroborate an earlier session identity.
+                        if gradeForecastGeneration == forecastGeneration { invalidateGradeForecastIdentity() }
+                    } else {
+                        forecastIdentity = confirmGradeForecastIdentity(owner: forecastOwner, realm: forecastRealm,
+                                                                        studentID: context.studentId, generation: forecastGeneration)
+                    }
+                }
+                if !context.courses.isEmpty {
+                    courses = context.courses
+                    if let identity = forecastIdentity {
+                        updateGradeForecastSource(identity: identity, generation: forecastGeneration,
+                                                  courses: context.courses, year: context.year, term: context.term)
+                    }
+                }
             }
             if studentId.isEmpty,
                let modifyHtml = try? await http.get("student/studentinfo/studentInfoModifyIndex.do", preferred: CharsetDecoder.gbk, sessionSensitive: false),
@@ -544,7 +654,12 @@ final class AppState: ObservableObject {
             do {
                 let scoresHtml = try await http.get(scoresUrl, preferred: .utf8)
                 let scoreResult = AcademicParsers.parseScores(scoresHtml)
-                if !scoreResult.scores.isEmpty { scores = scoreResult.scores }
+                if !scoreResult.scores.isEmpty {
+                    scores = scoreResult.scores
+                    if let identity = forecastIdentity {
+                        updateGradeForecastSource(identity: identity, generation: forecastGeneration, scores: scoreResult.scores)
+                    }
+                }
                 if year.isEmpty, let y = scoresHtml.firstMatch(#"<select[^>]*name=["']year["'][\s\S]*?<option[^>]*selected[^>]*value=["'](\d+)["']"#) {
                     year = y
                 }

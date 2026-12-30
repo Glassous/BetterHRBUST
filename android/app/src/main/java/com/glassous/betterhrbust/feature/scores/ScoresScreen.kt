@@ -213,6 +213,9 @@ fun ScoresScreen(
                     if (!embedded) {
                         item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("成绩单", emphasized = true) }
                     }
+                    item(key = "grade-forecast", span = { GridItemSpan(maxLineSpan) }) {
+                        GradeForecastCard()
+                    }
 
                     if (scoreItems.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {

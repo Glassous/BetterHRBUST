@@ -41,6 +41,7 @@ type Scores struct {
 	failed   bool
 	property string
 	search   searchBox
+	forecast gradeForecastScreen
 
 	keys struct {
 		Merged   key.Binding
@@ -134,6 +135,14 @@ func (s *Scores) emptyText() string {
 
 // handleKey 处理页面按键。
 func (s *Scores) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if s.forecast.open {
+		return s.handleForecastKey(msg)
+	}
+	if !s.search.Active() && msg.String() == "g" {
+		s.openForecast()
+		return s, nil
+	}
+
 	if s.search.Active() {
 		switch msg.String() {
 		case "esc":
@@ -184,10 +193,15 @@ func (s *Scores) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 }
 
 // WantsInput 在搜索时接管键盘。
-func (s *Scores) WantsInput() bool { return s.search.Active() }
+func (s *Scores) WantsInput() bool { return s.search.Active() || s.forecast.editing }
 
 // CycleFocus 实现 ui.Focusable。
 func (s *Scores) CycleFocus(delta int) bool {
+	if s.forecast.open {
+		s.moveForecastField(delta)
+		return true
+	}
+
 	s.focus.Index = (s.focus.Index + delta + int(scoresPaneCount)) % int(scoresPaneCount)
 	return true
 }
@@ -199,7 +213,7 @@ func (s *Scores) FocusCount() int { return int(scoresPaneCount) }
 func (s *Scores) Keys() []key.Binding {
 	return []key.Binding{
 		s.keys.Merged, s.keys.Failed, s.keys.Property,
-		s.keys.Search, s.keys.Open,
+		s.keys.Search, s.keys.Open, key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "成绩试算")),
 	}
 }
 
@@ -214,6 +228,9 @@ func (s *Scores) rowCount() int {
 // View 渲染成绩页。
 func (s *Scores) View() string {
 	th := s.deps.Themes.Get()
+	if s.forecast.open {
+		return s.forecastView(th)
+	}
 	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取成绩…"); handled {
 		return content
 	}

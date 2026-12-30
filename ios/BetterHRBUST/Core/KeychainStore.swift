@@ -83,4 +83,11 @@ enum CacheStore {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
     }
+    static func clearGradeForecastSources() {
+        let candidates = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for url in candidates where url.lastPathComponent.hasPrefix("grade-forecast-source-") && url.pathExtension == "json" {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
 }

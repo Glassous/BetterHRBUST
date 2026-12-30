@@ -38,6 +38,8 @@
 		62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */; };
 		46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */; };
 		B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */; };
+		E710DE6B8BFE7F4BAA3F19A2 /* GradeForecastCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E710DE6B8BFE7F4BAA3F19A3 /* GradeForecastCard.swift */; };
+		E710DE6B8BFE7F4BAA3F19A0 /* GradeForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = E710DE6B8BFE7F4BAA3F19A1 /* GradeForecast.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -73,6 +75,8 @@
 		5C95B70C42428E9964AF2E47 /* TimetableSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSheets.swift; sourceTree = "<group>"; };
 		69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenicLandscapeView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
+		E710DE6B8BFE7F4BAA3F19A3 /* GradeForecastCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradeForecastCard.swift; sourceTree = "<group>"; };
+		E710DE6B8BFE7F4BAA3F19A1 /* GradeForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradeForecast.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -122,6 +126,7 @@
 			isa = PBXGroup;
 			children = (
 				F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */,
+				E710DE6B8BFE7F4BAA3F19A3 /* GradeForecastCard.swift */,
 				1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */,
 				24241020EC6B0C7065427B61 /* AIAssistantView.swift */,
 				A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */,
@@ -160,6 +165,7 @@
 				4E2CCD70B01B11E5D14B9540 /* MockData.swift */,
 				012C29EB3BC69C1D6C00B0D0 /* Models.swift */,
 				F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */,
+				E710DE6B8BFE7F4BAA3F19A1 /* GradeForecast.swift */,
 				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
 			);
 			path = Core;
@@ -253,6 +259,7 @@
 			files = (
 				E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */,
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
+				E710DE6B8BFE7F4BAA3F19A2 /* GradeForecastCard.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
 				F32118E7C09F83715D25E749 /* AcademicSecondaryViews.swift in Sources */,
 				B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */,
@@ -274,6 +281,7 @@
 				46B7215BEAE8FC7F1C88DEFA /* ScenicLandscapeView.swift in Sources */,
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
+				E710DE6B8BFE7F4BAA3F19A0 /* GradeForecast.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
 				62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */,
 				B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */,

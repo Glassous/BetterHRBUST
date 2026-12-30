@@ -21,6 +21,10 @@ func Run(mode EntryMode, argv []string) int {
 	out := StdoutPrinter()
 	errOut := StderrPrinter()
 
+	if len(argv) > 0 && (argv[0] == "forecast" || argv[0] == "成绩试算") {
+		return runGradeForecastCommand(mode, argv[1:], out, errOut)
+	}
+
 	// 选课子命令树单独解析，支持多个位置参数（如 elective check 101 102）。
 	if len(argv) > 0 && (argv[0] == "elective" || argv[0] == "选课") {
 		return runElectiveCommand(mode, argv[1:], out, errOut)
