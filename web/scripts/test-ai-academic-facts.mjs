@@ -80,9 +80,10 @@ test('混合成绩的已出分 GPA、优秀率及资格待确认分开；非必�
   assert.equal(JSON.stringify(data.scores.value),before);
   assert.equal(tools.names.includes('query_profile'),false);
 });
-test('已出分的必修全部通过与明确超出补考重修门数分别返回确定状态',()=>{
+test('已出分的必修全部通过不等于已知学院资格，超出本地门数仍返回明确结果',()=>{
   data.scores.value=[row('合格','60')];
-  assert.equal(payload('query_summary').stats.recommend.qualified,true);
+  assert.equal(payload('query_summary').stats.recommend.allPassed,true);
+  assert.equal(payload('query_summary').stats.recommend.qualified,null);
   data.scores.value=[
     ...['A','B','C'].map(name=>row(name,'80',{examType:'重修'})),
     row('待出分','',{passed:false,pending:true})

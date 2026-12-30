@@ -251,7 +251,7 @@ export function buildToolset(options = {}) {
       function: {
         name: 'query_summary',
         description:
-          '查询学业概览：身份（已打码）、当前学期与教学周、GPA 与学分指标、指定日期的课程、近期考试。回答「我今天有什么课」「我绩点多少」这类问题优先用它。stats.gpa 为 null 表示暂无可计算成绩，真实零绩点是 0；推免 qualified 为 null 表示待确认。',
+          '查询学业概览：身份（已打码）、当前学期与教学周、GPA 与学分指标、指定日期的课程、近期考试。回答「我今天有什么课」「我绩点多少」这类问题优先用它。stats.gpa 为 null 表示暂无可计算成绩，真实零绩点是 0；推免 qualified 为 null 表示待确认；有匹配学院细则时以 stats.recommend.policy 和 scope 明示的规则范围为准。',
         parameters: {
           type: 'object',
           additionalProperties: false,
@@ -492,7 +492,7 @@ export function buildToolset(options = {}) {
       timetableReschedules: data.timetableReschedules?.value || [],
       timetableCustomCourses: data.timetableCustomCourses?.value || [],
       timetableCancelledCourses: data.timetableCancelledCourses?.value || [],
-      get scoreFacts() { return scoreFacts ??= factsFromScores(data.scores.value); },
+      get scoreFacts() { return scoreFacts ??= factsFromScores(data.scores.value, session.userProfile); },
       get stats() { return this.scoreFacts.stats; },
       semester: semesterInfo(session)
     };
