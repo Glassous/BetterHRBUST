@@ -165,6 +165,7 @@ type PlanCoursesUIState struct {
 	CourseQuery    string
 	CourseFilter   int // 0=全部已修/在修, 1=本学期在修, 2=必修课, 3=选修课
 	ExpandedGroups map[string]bool
+	MaterialKey    string // selected course in this route only
 }
 
 // PortalUIState 持有教务门户与公告校历页面状态。
@@ -361,6 +362,7 @@ type State struct {
 	ExamsScroll                         ui.ScrollState
 	PlanScroll                          ui.ScrollState
 	CoursesScroll                       ui.ScrollState
+	CourseMaterialScroll                ui.ScrollState
 	PortalScroll                        ui.ScrollState
 	NoticesScroll                       ui.ScrollState
 	ProfileScroll                       ui.ScrollState
@@ -939,6 +941,9 @@ func (s *State) Toast(msg string) {
 
 // Navigate 切换主内容区路由并同步侧栏激活项。
 func (s *State) Navigate(navID string) {
+	if navID != "courses" {
+		s.PlanCourses.MaterialKey = ""
+	}
 	if navID == "source_site" {
 		s.OpenAcademicSourceSite()
 		return

@@ -585,6 +585,41 @@ struct ProcessClass: Codable, Identifiable {
     }
 }
 
+enum CourseMaterialLinks {
+    struct Entry: Identifiable { let label:String; let url:URL; var id:String {label} }
+    private static let safe=CharacterSet(charactersIn:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    private static func encode(_ s:String)->String { s.addingPercentEncoding(withAllowedCharacters:safe) ?? "" }
+    static func community(_ name:String)->[Entry] {
+        let n=name.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !n.isEmpty else {return []}
+        let base="https://hrbustnekohub.vodyanitsa.top/#/?course="+encode(n)
+        return ["历年真题","学长笔记","实验报告",""].compactMap { tag in
+            guard let url=URL(string:base+(tag.isEmpty ? "" : "&tag="+encode(tag))) else {return nil}
+            return Entry(label:tag.isEmpty ? "全部资料" : tag,url:url)
+        }
+    }
+    private static func key(_ s:String)->String {
+        s.precomposedStringWithCompatibilityMapping.split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ").lowercased()
+    }
+    private static let quoted=try! NSRegularExpression(pattern:"《([^《》]+)》")
+    static func school(_ source:[ResourceItem], code:String,name:String)->[ResourceItem] {
+        let id=key(code), n=key(name)
+        let token=id.unicodeScalars.count>=3 ? try? NSRegularExpression(pattern:#"(^|[^\p{L}\p{N}_-])"# + NSRegularExpression.escapedPattern(for:id) + #"($|[^\p{L}\p{N}_-])"#) : nil
+        func matches(_ raw:String)->Bool {
+            let s=key(raw).replacingOccurrences(of:#"\.(?:docx?|xlsx?|pptx?|pdf|zip|rar|7z)$"#,with:"",options:.regularExpression)
+            let range=NSRange(s.startIndex..<s.endIndex,in:s)
+            if token?.firstMatch(in:s,range:range) != nil{return true}
+            guard !n.isEmpty else{return false}
+            if s==n{return true}
+            return quoted.matches(in:s,range:range).contains { m in
+                guard let r=Range(m.range(at:1),in:s) else{return false}
+                return s[r].trimmingCharacters(in:.whitespacesAndNewlines)==n
+            }
+        }
+        return source.filter{matches($0.title) || ($0.attachments ?? []).contains{ matches($0.name) }}
+    }
+}
+
 struct ResourceCatalog: Codable {
     var source: String
     var updatedAt: String

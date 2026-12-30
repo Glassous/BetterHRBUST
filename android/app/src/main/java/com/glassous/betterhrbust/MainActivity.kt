@@ -1473,7 +1473,8 @@ private fun MainPagerWithSecondaryHost(
                             onBack = { closeSecondary() }
                         )
                         SecondaryPageId.COURSES -> CoursesScreen(
-                            onBack = { closeSecondary() }
+                            onBack = { closeSecondary() },
+                            onOpenResources = { pushSecondary(SecondaryPageId.RESOURCES, null) }
                         )
                         SecondaryPageId.PROFILE -> ProfileScreen(
                             onBack = { closeSecondary() }

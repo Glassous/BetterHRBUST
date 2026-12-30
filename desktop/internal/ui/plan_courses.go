@@ -259,6 +259,15 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
 	directory := buildCourseDirectory(s)
+	if selected := s.PlanCourses.MaterialKey; selected != "" {
+		for _, entry := range directory {
+			if materialSelectionKey(entry) == selected {
+				buildCourseMaterialsView(c, s, entry, directory)
+				return
+			}
+		}
+		s.PlanCourses.MaterialKey = ""
+	}
 	filtered := filterCourseDirectory(directory, s.PlanCourses.CourseFilter, s.PlanCourses.CourseQuery)
 
 	var totalCredits float64
@@ -382,6 +391,12 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 									TabularNums:    true,
 								})
 							})
+							if md3e.Button(c.Key(fmt.Sprintf("open-material-%d", i)), "课程资料", md3e.ButtonOptions{
+								Variant: md3e.ButtonText, Size: tokens.SizeS, Label: "查看" + item.Name + "的课程资料",
+							}).Clicked() {
+								s.CourseMaterialScroll = ui.ScrollState{}
+								s.PlanCourses.MaterialKey = materialSelectionKey(item)
+							}
 						}, theme.TonalSurfaceCardOptions{
 							Padding: 14,
 							Radius:  theme.RadiusLargeIncreased,

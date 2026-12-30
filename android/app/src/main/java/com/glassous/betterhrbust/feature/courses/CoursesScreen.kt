@@ -43,7 +43,7 @@ import com.glassous.glescompose.topbar.pageTopBarTopPadding
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
+fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=Modifier) {
     val app=remember{BetterHrbustApp.instance}
     val academicRepo=remember{app.academicRepository}
     val prefsManager=remember{app.preferencesManager}
@@ -52,6 +52,7 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
     val account=prefs?.studentId
     val loginAt=prefs?.lastLoginAt
     val semester=prefs?.currentSemesterId
+    var materialCourse by remember(prefs?.username,prefs?.studentId) { mutableStateOf<MyCourseItem?>(null) }
     val isSyncing by syncManager.isSyncing.collectAsState()
     var currentCourses by remember(account,loginAt,semester){mutableStateOf<List<CurrentCourseItem>>(emptyList())}
     var currentLoaded by remember(account,loginAt,semester){mutableStateOf(false)}
@@ -145,6 +146,14 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
     }
     fun clearFilters(){searchQuery="";selectedFilter=MyCourseFilter.ALL}
 
+    materialCourse?.let { course ->
+        CourseMaterialsSheet(
+            course,
+            allCourses.any { it.name == course.name && it.id != course.id },
+            onDismiss = { materialCourse = null },
+            onDirectory = { materialCourse = null; onOpenResources() }
+        )
+    }
     PageBackdropBox(modifier=modifier.fillMaxSize(),
         topBar={FixedPageTopBar(title="我的课程名录",onBack=onBack)}) {
         AppPullToRefreshBox(isRefreshing=refreshing,onRefresh={refreshAll()},
@@ -221,8 +230,12 @@ fun CoursesScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
     }
     if(selected!=null) {
         FloatingBottomSheet(onDismissRequest={selectedKey=null},containerColor=MaterialTheme.colorScheme.surfaceContainerLowest) {
-            CourseDetails(selected,Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal=20.dp).padding(top=handleTopInset,bottom=20.dp))
+            CourseDetails(
+                selected,
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal=20.dp).padding(top=handleTopInset,bottom=20.dp),
+                onMaterials = { materialCourse = selected }
+            )
         }
     }
 }
@@ -288,7 +301,7 @@ internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
 }
 
 @Composable
-internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier) {
+internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier,onMaterials:(()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     Column(modifier,verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text(MyCourseCatalog.displayName(course),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
@@ -298,6 +311,9 @@ internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier) {
         if(!course.isCurrent&&course.latestScore.isNotBlank()) {
             Text((if(course.attempts.size>1)"汇总成绩：" else "总评：")+course.latestScore,
                 style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+        }
+        if(onMaterials!=null) {
+            TextButton(onClick=onMaterials) { Text("课程资料") }
         }
         if(course.offerings.isNotEmpty()){
             Text("本学期排课（${course.offerings.size}）",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)

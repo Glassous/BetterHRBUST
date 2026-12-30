@@ -75,16 +75,20 @@
               <span class="text-[var(--app-color-on-surface-muted)]">
                 任课教师：<span class="font-medium text-[var(--md-sys-color-on-surface)]">{{ c.teacher || '未提供教师信息' }}</span>
               </span>
+              <UiButton variant="text" size="sm" :aria-label="`查资料：${c.name || c.id}`" @click="selectedId = c.id">查资料</UiButton>
             </div>
           </div>
         </UiCard>
       </div>
+      <CourseResourceDialog :course="selectedCourse" :same-name="sameName"
+        @close="selectedId = null" @directory="openDirectory" />
     </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
+import CourseResourceDialog from '@/components/CourseResourceDialog.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
@@ -95,7 +99,7 @@ import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 
-const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
+const { isLoggedIn, isSessionExpired, openLoginModal, navigateTo, studentNumber } = useSession();
 const { currentCourses, scores, syncing } = useAcademicData();
 
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);
@@ -140,6 +144,20 @@ const courses = computed(() => {
 
   return list;
 });
+
+const selectedId = ref(null);
+const selectedCourse = computed(() => courses.value.find(c => c.id === selectedId.value));
+const sameName = computed(() => {
+  const course = selectedCourse.value;
+  return Boolean(course?.name?.trim() && courses.value.some(c =>
+    c.id !== course.id && c.name?.trim().toLowerCase() === course.name.trim().toLowerCase()
+  ));
+});
+watch([studentNumber, showLoginPrompt], () => { selectedId.value = null; });
+function openDirectory() {
+  selectedId.value = null;
+  navigateTo('resources');
+}
 
 const filteredCourses = computed(() => {
   return courses.value.filter(c => {

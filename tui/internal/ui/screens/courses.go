@@ -51,14 +51,16 @@ type Courses struct {
 	libItems    []campus.CourseSearchItem
 	libSearched string
 	search      searchBox
+	materials   *courseMaterialPanel
 
 	keys struct {
-		Search key.Binding
-		Mode   key.Binding
-		KwType key.Binding
-		Up     key.Binding
-		Down   key.Binding
-		Open   key.Binding
+		Search    key.Binding
+		Mode      key.Binding
+		KwType    key.Binding
+		Up        key.Binding
+		Down      key.Binding
+		Open      key.Binding
+		Materials key.Binding
 	}
 }
 
@@ -78,6 +80,7 @@ func NewCourses(deps ui.Deps) ui.Screen {
 	screen.keys.KwType = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "名/号"))
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
+	screen.keys.Materials = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "课程资料"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	return screen
 }
@@ -162,6 +165,9 @@ func (s *Courses) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 
 // handleKey 处理页面按键。
 func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if s.materials != nil {
+		return s, s.handleMaterialKey(msg)
+	}
 	if s.search.Active() {
 		switch msg.String() {
 		case "esc":
@@ -187,6 +193,9 @@ func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 	}
 
 	switch {
+	case key.Matches(msg, s.keys.Materials):
+		s.openMaterialPanel()
+		return s, nil
 	case key.Matches(msg, s.keys.Search):
 		label := "搜索课程"
 		if s.libraryMode {
@@ -260,12 +269,15 @@ func (s *Courses) FocusCount() int { return int(coursesPaneCount) }
 
 // Keys 返回页面按键。
 func (s *Courses) Keys() []key.Binding {
-	return []key.Binding{s.keys.Search, s.keys.Mode, s.keys.KwType, s.keys.Open}
+	return []key.Binding{s.keys.Search, s.keys.Mode, s.keys.KwType, s.keys.Open, s.keys.Materials}
 }
 
 // View 渲染课程名录或在线课程库。
 func (s *Courses) View() string {
 	th := s.deps.Themes.Get()
+	if s.materials != nil {
+		return s.materials.view(th, s.Width, s.Height)
+	}
 	if !s.libraryMode {
 		if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课程名录…"); handled {
 			return content
@@ -320,9 +332,9 @@ func (s *Courses) renderList(th theme.Theme, width, height int) string {
 			start+1, end, len(s.data.Courses)))
 	}
 
-	footer := "/ 搜索课程名或课程号"
+	footer := "f 课程资料 · / 搜课名或课程号"
 	if s.search.text != "" {
-		footer = "关键字：" + s.search.text
+		footer = "f 课程资料 · 关键字：" + s.search.text
 	}
 	if s.search.Active() {
 		footer = s.search.Render(th, inner, "")
@@ -345,7 +357,7 @@ func (s *Courses) renderLibraryList(th theme.Theme, width, height int) string {
 	if s.kwType == campus.CourseKeywordID {
 		kwModeLabel = "课程号"
 	}
-	footer := s.search.Render(th, inner, "输入关键词回车检索 · m 切换名/号 · t 切回本学期")
+	footer := s.search.Render(th, inner, "f 课程资料 · 回车检索 · m 名/号 · t 切换")
 
 	var body string
 	switch {
