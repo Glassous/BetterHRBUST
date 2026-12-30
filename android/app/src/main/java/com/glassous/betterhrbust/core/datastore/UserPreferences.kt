@@ -402,6 +402,13 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
                 prefs.remove(KEY_CURRENT_WEEK)
                 prefs.remove(KEY_SELECTED_WEEK)
             }
+            val previousUsername = prefs[KEY_USERNAME].orEmpty()
+            val previousStudentId = prefs[KEY_STUDENT_ID].orEmpty()
+            if ((previousUsername.isNotBlank() && previousUsername != username) ||
+                (previousStudentId.isNotBlank() && previousStudentId != studentId)) {
+                prefs.remove(KEY_TEACHING_PROCESS_CLASS)
+                prefs.remove(KEY_TEACHING_PROCESS_CAMPUS)
+            }
             // 学年或学期变化同样需要重置周次缓存（shared 校历学期切换）
             if (prefs[KEY_USERNAME] != username || prefs[KEY_YEAR] != year || prefs[KEY_TERM] != term) {
                 prefs.remove(KEY_WEEK_REFERENCE_DATE)
@@ -538,8 +545,12 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     }
 
     /** 记忆教学进程页选定的班级（班级名 + 校区），跨学期按名字重新定位 */
-    suspend fun setTeachingProcessClass(name: String, campus: String) {
+    suspend fun setTeachingProcessClass(name: String, campus: String, expected: AppPreferences? = null) {
         store.edit { prefs ->
+            if (expected != null &&
+                (prefs[KEY_USERNAME].orEmpty() != expected.username ||
+                    prefs[KEY_STUDENT_ID].orEmpty() != expected.studentId ||
+                    (prefs[KEY_LAST_LOGIN_AT] ?: 0L) != expected.lastLoginAt)) return@edit
             if (name.isBlank()) {
                 prefs.remove(KEY_TEACHING_PROCESS_CLASS)
                 prefs.remove(KEY_TEACHING_PROCESS_CAMPUS)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -28,6 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.PatternGroup
 import com.glassous.betterhrbust.core.model.PersonalInfo
@@ -53,10 +57,21 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.ClassNameMatcher
 import com.glassous.betterhrbust.core.util.TeachingProcessCalculator
+import com.glassous.betterhrbust.core.util.ProcessSemesterPhase
+import com.glassous.betterhrbust.core.util.ProcessSemesterState
+import com.glassous.betterhrbust.core.util.defaultProcessSemester
+import com.glassous.betterhrbust.core.util.processSemesterState
+import com.glassous.betterhrbust.core.util.resolveProcessClass
+import com.glassous.betterhrbust.core.util.processClassCandidates
+import com.glassous.betterhrbust.core.util.matchesProcessClassQuery
 import com.glassous.betterhrbust.core.util.TeachingProcessSymbols
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,7 +79,8 @@ import kotlinx.coroutines.withContext
 private data class HeroClass(
     val item: ProcessClass,
     val campus: String,
-    val guessed: Boolean
+    val guessed: Boolean,
+    val relocatedFrom: String? = null
 )
 
 /**
@@ -113,61 +129,61 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     val prefsManager = remember { app.preferencesManager }
     val coroutineScope = rememberCoroutineScope()
 
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
+    val account = prefs?.studentId
+    val username = prefs?.username
+    val loginAt = prefs?.lastLoginAt
+    val zone = remember { ZoneId.of("Asia/Shanghai") }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val today by produceState(initialValue = LocalDate.now(zone), key1 = lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                value = LocalDate.now(zone)
+                delay(30_000)
+            }
+        }
+    }
 
     val semesters = data.semestersDesc
-    val currentSemesterId = remember(semesters) {
-        semesters.firstOrNull { TeachingProcessCalculator.weekIndexOn(it.weeks) != null }?.id
-            ?: semesters.firstOrNull()?.id
-            .orEmpty()
-    }
-    var semesterId by rememberSaveable { mutableStateOf(currentSemesterId) }
-    val semester = semesters.firstOrNull { it.id == semesterId } ?: semesters.firstOrNull()
+    val defaultSemester = remember(semesters, today) { defaultProcessSemester(semesters, today) }
+    val defaultState = remember(defaultSemester, today) { processSemesterState(defaultSemester, today) }
+    // Null follows the actual current/nearest snapshot; manual browsing stays put.
+    var semesterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val semester = semesters.firstOrNull { it.id == semesterId } ?: defaultSemester
+    val semesterState = remember(semester, today) { processSemesterState(semester, today) }
     var campusName by rememberSaveable(semester?.id) { mutableStateOf("") }
 
     val campuses = semester?.campuses.orEmpty()
     val campus = campuses.firstOrNull { it.name == campusName } ?: campuses.firstOrNull()
     val classes = campus?.classes.orEmpty()
     val weekCount = semester?.weekCount ?: 0
-    val currentWeek = remember(semester) {
-        semester?.let { TeachingProcessCalculator.weekIndexOn(it.weeks) } ?: 0
+    val currentWeek = semesterState.week ?: 0
+
+    var myClassName by remember(account, loginAt, username) { mutableStateOf(prefs?.teachingProcessClass.orEmpty()) }
+    var myClassCampus by remember(account, loginAt, username) { mutableStateOf(prefs?.teachingProcessCampus.orEmpty()) }
+    LaunchedEffect(account, loginAt, username, prefs?.teachingProcessClass, prefs?.teachingProcessCampus) {
+        myClassName = prefs?.teachingProcessClass.orEmpty()
+        myClassCampus = prefs?.teachingProcessCampus.orEmpty()
     }
 
-    // 我的班级：本地记忆优先；未指定时用学籍档案推测（仅建议，确认后才落库）
-    var myClassName by rememberSaveable { mutableStateOf("") }
-    var myClassCampus by rememberSaveable { mutableStateOf("") }
-    var prefsApplied by remember { mutableStateOf(false) }
-    LaunchedEffect(prefs) {
-        val loaded = prefs ?: return@LaunchedEffect
-        if (prefsApplied) return@LaunchedEffect
-        prefsApplied = true
-        myClassName = loaded.teachingProcessClass
-        myClassCampus = loaded.teachingProcessCampus
-    }
-
-    var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    LaunchedEffect(prefs?.username) {
-        val username = prefs?.username.orEmpty()
-        if (username.isEmpty()) return@LaunchedEffect
+    val isSyncing by app.syncManager.isSyncing.collectAsState()
+    var profile by remember(account, loginAt, username) { mutableStateOf<PersonalInfo?>(null) }
+    LaunchedEffect(account, loginAt, username, prefs?.lastFullSyncDate, isSyncing) {
+        val id = username.orEmpty()
+        if (id.isEmpty() || account.isNullOrBlank()) return@LaunchedEffect
         try {
-            academicRepo.getPersonalInfo(username, cacheOnly = true).collect { res ->
+            academicRepo.getPersonalInfo(id, cacheOnly = true).collect { res ->
                 if (res is Resource.Success) profile = res.data
             }
         } catch (_: AccountSwitchedException) {
-            // 账号已切换：推测依据作废，保持未指定状态
         }
     }
 
-    // 用户主动清除班级后不再反复弹出档案推测
-    var guessDismissed by rememberSaveable { mutableStateOf(false) }
-
-    val myEntry = remember(myClassName, campuses) {
-        if (myClassName.isEmpty()) {
-            null
-        } else {
-            campuses.firstNotNullOfOrNull { item ->
-                item.classes.firstOrNull { it.name == myClassName }?.let { HeroClass(it, item.name, false) }
-            }
+    // Do not prompt another account with the previous user's suggestion.
+    var guessDismissed by remember(account, username) { mutableStateOf(false) }
+    val myEntry = remember(myClassName, myClassCampus, campuses) {
+        resolveProcessClass(campuses, myClassName, myClassCampus, allowRelocation = true)?.let {
+            HeroClass(it.item, it.campus, false, myClassCampus.takeIf { saved -> saved.isNotBlank() && saved != it.campus })
         }
     }
     val guess = remember(profile, campuses, myClassName, guessDismissed) {
@@ -185,9 +201,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     }
     val guessEntry = remember(guess, campuses) {
         guess?.let { match ->
-            campuses.firstNotNullOfOrNull { item ->
-                item.classes.firstOrNull { it.name == match.name }?.let { HeroClass(it, item.name, true) }
-            }
+            resolveProcessClass(campuses, match.name, match.campus)?.let { HeroClass(it.item, it.campus, true) }
         }
     }
     val hero = myEntry ?: guessEntry
@@ -207,7 +221,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
             emptyList()
         } else {
             val cells = TeachingProcessCalculator.decodePattern(data.patterns.getOrNull(hero.item.patternIndex))
-            TeachingProcessSymbols.cellParts(cells.getOrNull(currentWeek - 1))
+            cells.getOrNull(currentWeek - 1)?.let(TeachingProcessSymbols::cellParts).orEmpty()
         }
     }
 
@@ -215,34 +229,37 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     var allOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var groupView by rememberSaveable { mutableStateOf(0) } // 0 = 按进程，1 = 按班级
-    var expandedGroup by rememberSaveable { mutableStateOf(-1) }
+    var expandedGroup by rememberSaveable(semester?.id, campus?.name) { mutableStateOf(-1) }
     var legendOpen by rememberSaveable { mutableStateOf(false) }
 
     val normalizedQuery = query.trim().lowercase()
+    val visibleMine = myEntry?.takeIf { it.campus == campus?.name }?.item?.name.orEmpty()
     val filteredClasses = remember(classes, normalizedQuery) {
-        if (normalizedQuery.isEmpty()) classes else classes.filter { it.name.lowercase().contains(normalizedQuery) }
+        classes.filter { matchesProcessClassQuery(it.name, normalizedQuery) }
     }
-    val groups = remember(filteredClasses, myClassName, data.patterns) {
-        TeachingProcessCalculator.groupByPattern(filteredClasses, data.patterns, myClassName)
+    val groups = remember(filteredClasses, visibleMine, data.patterns) {
+        TeachingProcessCalculator.groupByPattern(filteredClasses, data.patterns, visibleMine)
     }
 
     // 选班弹窗
-    var pickerOpen by remember { mutableStateOf(false) }
-    var pickerQuery by remember { mutableStateOf("") }
-    var pickerCampusName by remember { mutableStateOf("") }
+    var pickerOpen by remember(account, loginAt) { mutableStateOf(false) }
+    var pickerQuery by remember(account, loginAt) { mutableStateOf("") }
+    var pickerCampusName by remember(account, loginAt) { mutableStateOf("") }
     val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
     fun setMyClass(name: String, campusValue: String) {
+        val snapshot = prefs ?: return
         myClassName = name
         myClassCampus = campusValue
-        coroutineScope.launch { prefsManager.setTeachingProcessClass(name, campusValue) }
+        coroutineScope.launch { prefsManager.setTeachingProcessClass(name, campusValue, expected = snapshot) }
     }
 
     fun clearMyClass() {
+        val snapshot = prefs ?: return
         myClassName = ""
         myClassCampus = ""
         guessDismissed = true
-        coroutineScope.launch { prefsManager.setTeachingProcessClass("", "") }
+        coroutineScope.launch { prefsManager.setTeachingProcessClass("", "", expected = snapshot) }
     }
 
     val listState = rememberLazyListState()
@@ -266,24 +283,13 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "本科教学进程",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "教务处制 · 按学期、校区与阶段重新整理",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
                     SemesterSelector(
                         semesters = semesters,
                         semester = semester,
-                        isCurrentSemester = semester?.id == currentSemesterId,
-                        onSelect = { semesterId = it },
-                        onBackToCurrent = { semesterId = currentSemesterId }
+                        isDefaultSemester = semester?.id == defaultSemester?.id,
+                        defaultLabel = if (defaultState.phase == ProcessSemesterPhase.ACTIVE) "回到本学期" else "查看近期学期",
+                        onSelect = { semesterId = it.takeUnless { id -> id == defaultSemester?.id } },
+                        onBackToDefault = { semesterId = null }
                     )
 
                     if (campuses.size > 1) {
@@ -303,7 +309,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     Spacer(modifier = Modifier.height(10.dp))
                     val span = remember(semester) { semesterSpan(semester) }
                     Text(
-                        text = "$span · $weekCount 周 · ${campuses.size} 校区 / ${campuses.sumOf { it.classes.size }} 个班",
+                        text = "${semesterState.phase.label} · $span · $weekCount 周",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -327,10 +333,11 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     currentWeek = currentWeek,
                     weekCount = weekCount,
                     semester = semester,
+                    semesterState = semesterState,
                     onConfirmGuess = { setMyClass(hero.item.name, hero.campus) },
                     onOpenPicker = {
                         pickerQuery = ""
-                        pickerCampusName = myClassCampus.ifEmpty { campus?.name.orEmpty() }
+                        pickerCampusName = hero.campus
                         pickerOpen = true
                     }
                 )
@@ -344,7 +351,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         Text("我的班级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "本学期的进程表里没有「$myClassName」，可能该学期未收录这个班级，或班级已经调整。",
+                            text = "所选学期未在${myClassCampus.ifBlank { "已知校区" }}找到唯一的「$myClassName」班级，请重新选择。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -363,13 +370,14 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                 else -> CampusStageCard(
                     campusName = campus?.name.orEmpty(),
                     semesterLabel = semester?.label.orEmpty(),
+                    semesterState = semesterState,
                     currentWeek = currentWeek,
                     weekCount = weekCount,
                     classes = classes,
                     patterns = data.patterns,
                     onOpenPicker = {
                         pickerQuery = ""
-                        pickerCampusName = campus?.name.orEmpty()
+                        pickerCampusName = ""
                         pickerOpen = true
                     }
                 )
@@ -395,7 +403,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                             Text("全部班级的进程", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${groups.size} 种进程 · ${classes.size} 个班 · 按进度分组或逐班对照",
+                                text = "${campus?.name.orEmpty()} · ${classes.size} 个班",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -467,7 +475,8 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         group = group,
                         weekCount = weekCount,
                         currentWeek = currentWeek,
-                        myClassName = myClassName,
+                        myClassName = visibleMine,
+                        semesterState = semesterState,
                         expanded = expandedGroup == group.patternIndex,
                         onToggle = {
                             expandedGroup = if (expandedGroup == group.patternIndex) -1 else group.patternIndex
@@ -481,7 +490,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         patterns = data.patterns,
                         weekCount = weekCount,
                         currentWeek = currentWeek,
-                        isMine = item.name == myClassName
+                        isMine = item.name == visibleMine
                     )
                 }
             }
@@ -604,61 +613,65 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
 private fun SemesterSelector(
     semesters: List<ProcessSemester>,
     semester: ProcessSemester?,
-    isCurrentSemester: Boolean,
+    isDefaultSemester: Boolean,
+    defaultLabel: String,
     onSelect: (String) -> Unit,
-    onBackToCurrent: () -> Unit
+    onBackToDefault: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val index = semesters.indexOfFirst { it.id == semester?.id }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(
-            onClick = { semesters.getOrNull(index + 1)?.let { onSelect(it.id) } },
-            enabled = index in 0 until semesters.lastIndex
-        ) {
-            Icon(Icons.Default.ChevronLeft, contentDescription = "更早的学期")
-        }
-        Box {
-            Row(
-                modifier = Modifier
-                    .clip(AppShapes.Pill)
-                    .clickable { menuOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { semesters.getOrNull(index + 1)?.let { onSelect(it.id) } },
+                enabled = index in 0 until semesters.lastIndex
             ) {
-                Text(
-                    text = semester?.label.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    Icons.Default.ExpandMore,
-                    contentDescription = "选择学期",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Icon(Icons.Default.ChevronLeft, contentDescription = "更早的学期")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                semesters.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.label) },
-                        onClick = {
-                            onSelect(item.id)
-                            menuOpen = false
-                        }
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .clip(AppShapes.Pill)
+                        .clickable { menuOpen = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = semester?.label.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        Icons.Default.ExpandMore,
+                        contentDescription = "选择学期",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    semesters.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.label) },
+                            onClick = {
+                                onSelect(item.id)
+                                menuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = { semesters.getOrNull(index - 1)?.let { onSelect(it.id) } },
+                enabled = index > 0
+            ) {
+                Icon(Icons.Default.ChevronRight, contentDescription = "更新的学期")
             }
         }
-        IconButton(
-            onClick = { semesters.getOrNull(index - 1)?.let { onSelect(it.id) } },
-            enabled = index > 0
-        ) {
-            Icon(Icons.Default.ChevronRight, contentDescription = "更新的学期")
-        }
-        if (!isCurrentSemester) {
-            TextButton(onClick = onBackToCurrent) { Text("回到本学期") }
+        if (!isDefaultSemester) {
+            TextButton(onClick = onBackToDefault) { Text(defaultLabel) }
         }
     }
 }
@@ -681,21 +694,29 @@ private fun HeroCard(
     currentWeek: Int,
     weekCount: Int,
     semester: ProcessSemester?,
+    semesterState: ProcessSemesterState,
     onConfirmGuess: () -> Unit,
     onOpenPicker: () -> Unit
 ) {
     val title = when {
-        currentWeek <= 0 -> "${semester?.label.orEmpty()} 已结束"
+        semesterState.phase != ProcessSemesterPhase.ACTIVE -> semesterState.phase.label
         activeParts.isNotEmpty() -> activeParts.joinToString(" / ")
-        else -> "常规教学"
+        else -> "本周安排未取得"
     }
-    val detail = when {
-        currentWeek <= 0 -> "该学期进程已结束，下面是完整阶段安排。"
-        insights.current == null -> "这一周原表没有标注安排。"
-        insights.current.group == TeachingProcessSymbols.IDLE_KEY ->
-            "第 ${insights.current.startWeek}–${insights.current.endWeek} 周 · 共 ${insights.current.weekCount.toInt().coerceAtLeast(1)} 周 · 按课表正常上课"
-        else ->
-            "第 ${insights.current.startWeek}–${insights.current.endWeek} 周 · 共 ${insights.current.weekCount.toInt().coerceAtLeast(1)} 周 · 本周第 ${insights.currentElapsed} 周"
+    val detail = when (semesterState.phase) {
+        ProcessSemesterPhase.UPCOMING -> semesterState.firstDay?.let { "原表从 $it 开始，可查看完整阶段安排。" }
+            ?: "可查看已公布的阶段安排。"
+        ProcessSemesterPhase.FINISHED -> "可查看该学期完整阶段安排。"
+        ProcessSemesterPhase.GAP -> "原表没有当前日期对应的教学周。"
+        ProcessSemesterPhase.UNKNOWN -> "原表日期尚无法确认。"
+        ProcessSemesterPhase.ACTIVE -> when {
+            activeParts.isEmpty() -> "原表未提供这一周的安排。"
+            activeParts.size > 1 -> "本周包含多种阶段，具体日期以原表安排为准。"
+            insights.current == null -> "这一周原表没有标注安排。"
+            insights.current.group == TeachingProcessSymbols.IDLE_KEY ->
+                "${TeachingProcessCalculator.formatWeekRange(insights.current)} · 按课表正常上课"
+            else -> "${TeachingProcessCalculator.formatWeekRange(insights.current)} · ${TeachingProcessCalculator.weekText(insights.current)}"
+        }
     }
 
     Card(
@@ -735,8 +756,6 @@ private fun HeroCard(
                                 text = hero.item.name,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -758,6 +777,11 @@ private fun HeroCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (hero.relocatedFrom != null) {
+                            Text("该学期原表校区与保存的${hero.relocatedFrom}不同",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     TextButton(onClick = onOpenPicker) { Text("换一个") }
                 }
@@ -801,28 +825,31 @@ private fun HeroCard(
 
                 if (currentWeek > 0) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricTile(
-                            label = if (insights.current?.key == "vacation") "假期还剩" else "本阶段还剩",
-                            value = if (insights.currentRemaining > 0) "${insights.currentRemaining} 周" else "—",
-                            hint = insights.current?.let { "到第 ${it.endWeek} 周" }.orEmpty(),
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "下一阶段",
-                            value = insights.next?.short ?: "已无",
-                            hint = insights.next?.let { "${insights.nextIn} 周后 · 第 ${it.startWeek} 周" }
-                                ?: "本学期最后一个阶段",
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "距离放假",
-                            value = insights.vacation?.let {
-                                if (insights.vacationIn > 0) "${insights.vacationIn} 周后" else "假期中"
-                            } ?: "未标注",
-                            hint = insights.vacation?.let { "第 ${it.startWeek} 周起" } ?: "原表未标注假期",
-                            modifier = Modifier.weight(1f)
-                        )
+                    val metrics = listOf(
+                        if (activeParts.size > 1) Triple("本周阶段", "${activeParts.size} 段", "按原表查看")
+                        else Triple("本阶段", insights.current?.let { "至第 ${it.endWeek} 周" } ?: "待确认",
+                            insights.current?.let(TeachingProcessCalculator::weekText).orEmpty()),
+                        Triple("后续阶段", insights.next?.short ?: "暂无",
+                            insights.next?.let { "第 ${it.startWeek} 周起" }.orEmpty()),
+                        Triple("放假安排", insights.vacation?.let {
+                            when {
+                                insights.vacationIn > 0 -> "第 ${it.startWeek} 周起"
+                                activeParts.size > 1 -> "本周含假期"
+                                else -> "假期中"
+                            }
+                        } ?: "未标注", "")
+                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+                        if (maxWidth < 320.dp || largeText) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                metrics.forEach { metric -> MetricTile(metric.first, metric.second, metric.third, Modifier.fillMaxWidth()) }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                metrics.forEach { metric -> MetricTile(metric.first, metric.second, metric.third, Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
 
@@ -859,7 +886,8 @@ private fun HeroCard(
                     StageList(
                         segments = heroSegments,
                         weeks = semester?.weeks.orEmpty(),
-                        currentWeek = currentWeek
+                        currentWeek = currentWeek,
+                        semesterState = semesterState
                     )
                 }
             }
@@ -871,6 +899,7 @@ private fun HeroCard(
 private fun CampusStageCard(
     campusName: String,
     semesterLabel: String,
+    semesterState: ProcessSemesterState,
     currentWeek: Int,
     weekCount: Int,
     classes: List<ProcessClass>,
@@ -899,16 +928,16 @@ private fun CampusStageCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
             Text(
-                text = if (top != null && currentWeek > 0) top.label else "本学期还未开始",
+                text = if (currentWeek > 0) top?.label ?: "本周安排未取得" else semesterState.phase.label,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (top != null && currentWeek > 0) {
-                    "$campusName 有 ${top.count} 个班处于这个安排。指定你的班级，就能看到自己的军训、实习、考试与放假时间。"
+                    "$campusName 有 ${top.count} 个班处于这个安排。选择班级查看自己的进程。"
                 } else {
-                    "指定你的班级后，这里会显示你所在班级的教学阶段。数据来自教务处公开的本科教学进程表，不需要登录。"
+                    "选择班级查看该学期公布的阶段安排。"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -958,25 +987,19 @@ private fun MetricTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.SemiBold
             )
             if (hint.isNotEmpty()) {
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1074,11 +1097,12 @@ private fun StageTimeline(
 private fun StageList(
     segments: List<StageSegment>,
     weeks: List<com.glassous.betterhrbust.core.model.ProcessWeek>,
-    currentWeek: Int
+    currentWeek: Int,
+    semesterState: ProcessSemesterState
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         segments.forEach { segment ->
-            StageRow(segment = segment, weeks = weeks, currentWeek = currentWeek)
+            StageRow(segment = segment, weeks = weeks, currentWeek = currentWeek, semesterState = semesterState)
         }
     }
 }
@@ -1087,9 +1111,10 @@ private fun StageList(
 private fun StageRow(
     segment: StageSegment,
     weeks: List<com.glassous.betterhrbust.core.model.ProcessWeek>,
-    currentWeek: Int
+    currentWeek: Int,
+    semesterState: ProcessSemesterState
 ) {
-    val status = TeachingProcessCalculator.stageStatusOf(segment, currentWeek)
+    val status = semesterState.stageStatus(segment)
     val dark = LocalDarkTheme.current
     val color = stageColor(segment.group, segment.key, dark)
     val container = if (status == StageStatus.CURRENT) {
@@ -1142,13 +1167,11 @@ private fun StageRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    StageStatus.UPCOMING -> if (currentWeek > 0) {
-                        Text(
-                            text = "${segment.startWeek - currentWeek} 周后开始",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    StageStatus.UPCOMING -> Text(
+                        text = if (currentWeek > 0) "${segment.startWeek - currentWeek} 周后开始" else "尚未开始",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     StageStatus.UNKNOWN -> Unit
                 }
@@ -1205,6 +1228,7 @@ private fun PatternGroupCard(
     weekCount: Int,
     currentWeek: Int,
     myClassName: String,
+    semesterState: ProcessSemesterState,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
@@ -1253,7 +1277,7 @@ private fun PatternGroupCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-                    StageList(segments = group.segments, weeks = emptyList(), currentWeek = currentWeek)
+                    StageList(segments = group.segments, weeks = emptyList(), currentWeek = currentWeek, semesterState = semesterState)
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "同进度的班级",
@@ -1414,6 +1438,7 @@ private fun LegendGroups() {
 
 /* ---------------- 选班弹窗 ---------------- */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClassPickerSheet(
     campuses: List<com.glassous.betterhrbust.core.model.ProcessCampus>,
@@ -1424,81 +1449,61 @@ private fun ClassPickerSheet(
     onPick: (String, String) -> Unit,
     onClear: () -> Unit
 ) {
-    var pickerCampus by remember { mutableStateOf(initialCampus) }
-    val target = campuses.firstOrNull { it.name == pickerCampus } ?: campuses.firstOrNull()
-    val keyword = query.trim().lowercase()
-    val results = remember(target, keyword) {
-        val list = target?.classes.orEmpty()
-        (if (keyword.isEmpty()) list else list.filter { it.name.lowercase().contains(keyword) }).take(80)
+    var pickerCampus by remember(initialCampus, campuses) {
+        mutableStateOf(initialCampus.takeIf { name -> campuses.any { it.name == name } }.orEmpty())
     }
-
+    val results = remember(campuses, pickerCampus, query) {
+        processClassCandidates(campuses, pickerCampus, query)
+    }
     val topInset = LocalFloatingSheetTopInset.current
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp).padding(horizontal = 20.dp)
             .padding(top = topInset, bottom = 20.dp)
     ) {
         Text("指定我的班级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            label = { Text("搜索班级名，例如：材型、软件、电气") },
+            label = { Text("搜索班级，如 软件24-4") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .registerInputField(),
+            modifier = Modifier.fillMaxWidth().registerInputField(),
             shape = AppTextFieldShape
         )
         if (campuses.size > 1) {
             Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(campuses, key = { it.name }) { item ->
-                    FilterChip(
-                        selected = item.name == target?.name,
-                        onClick = {
-                            pickerCampus = item.name
-                            onCampusChange(item.name)
-                        },
-                        shape = AppShapes.Pill,
-                        label = { Text(item.name) }
-                    )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf("" to "全部校区") + campuses.map { it.name to it.name }).forEach { (value,label) ->
+                    FilterChip(selected = pickerCampus == value,
+                        onClick = { pickerCampus = value; onCampusChange(value) },
+                        shape = AppShapes.Pill, label = { Text(label) })
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.heightIn(max = 560.dp)) {
-            items(results, key = { it.name }) { item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AppShapes.InnerCard)
-                        .clickable { onPick(item.name, target?.name.orEmpty()) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (item.hours > 0) "${item.hours} 学时" else "— 学时",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        Text("找到 ${results.size} 个班级", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 560.dp)) {
+            itemsIndexed(results, key = { index, entry -> "${entry.campus}/${entry.item.name}/$index" }) { _, entry ->
+                val item = entry.item
+                Row(modifier = Modifier.fillMaxWidth().clip(AppShapes.InnerCard)
+                    .clickable { onPick(item.name, entry.campus) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(entry.campus, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (item.hours > 0) Text("${item.hours} 学时", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (results.isEmpty()) {
                 item {
-                    Text(
-                        text = "没有匹配的班级",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 14.dp)
-                    )
+                    Text("没有匹配的班级", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 14.dp))
                 }
             }
         }
