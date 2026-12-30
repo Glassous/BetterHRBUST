@@ -12,7 +12,7 @@
 
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useSession } from '@/composables/useSession.js';
-import { buildAcademicStats, computeCreditsProgress, dedupeScores, isCountedCourse } from '@/services/academic/stats.js';
+import { computeCreditsProgress, dedupeScores, isCountedCourse } from '@/services/academic/stats.js';
 import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildEffectiveTimetableCells } from '@/utils/timetableOverrides.js';
 import {
@@ -25,6 +25,7 @@ import {
 } from '@/utils/timetableOverrides.js';
 import { semesterOn } from '@/utils/schoolCalendar.js';
 import { maskProfile } from './mask.js';
+import { factsFromScores } from './academicFacts.js';
 
 /** 单次工具结果的记录上限（与 TUI 一致） */
 export const MAX_TOOL_RECORDS = 40;
@@ -173,9 +174,9 @@ function timetableData({ week, base }, context) {
   };
 }
 
-/** 成绩投影：默认按课程名去重后输出，失败课程可单独筛 */
+/** 成绩投影：按课号（缺失时回退课程名）去重后输出，失败课程可单独筛 */
 function scoresData({ course, property, failed, limit: max }, context) {
-  let list = dedupeScores(context.scores);
+  let list = context.scoreFacts.courses;
   if (course) {
     const keyword = String(course).trim().toLowerCase();
     list = list.filter(item => String(item.courseName || '').toLowerCase().includes(keyword));
@@ -193,9 +194,11 @@ function scoresData({ course, property, failed, limit: max }, context) {
       name: item.courseName || '',
       property: item.property || '',
       credit: Number(item.credit) || 0,
-      score: item.score || '',
-      passed: !!item.passed,
+      score: item.score ?? null,
+      passed: item.passed,
       pending: !!item.pending,
+      gradePoint: item.gradePoint,
+      resultStatus: item.resultStatus,
       retake: !!item.isRetake,
       term: [item.year, item.term].filter(Boolean).join(' ')
     })),
@@ -248,7 +251,7 @@ export function buildToolset(options = {}) {
       function: {
         name: 'query_summary',
         description:
-          '查询学业概览：身份（已打码）、当前学期与教学周、GPA 与学分指标、指定日期的课程、近期考试。回答「我今天有什么课」「我绩点多少」这类问题优先用它。',
+          '查询学业概览：身份（已打码）、当前学期与教学周、GPA 与学分指标、指定日期的课程、近期考试。回答「我今天有什么课」「我绩点多少」这类问题优先用它。stats.gpa 为 null 表示暂无可计算成绩，真实零绩点是 0；推免 qualified 为 null 表示待确认；status 为 rule-unknown 时只报告已确认的必修成绩和历史补考重修门数，不推断上限或资格；有匹配学院细则时以 stats.recommend.policy 和 scope 明示的规则范围为准。',
         parameters: {
           type: 'object',
           additionalProperties: false,
@@ -279,14 +282,14 @@ export function buildToolset(options = {}) {
       type: 'function',
       function: {
         name: 'query_scores',
-        description: '查询成绩与 GPA：按课程名 / 属性筛选，或只看挂科。数值口径与页面一致。',
+        description: '查询已录入的成绩与 GPA：按课程名 / 属性筛选，或只看已确认挂科。询问成绩构成、考核比例、平时/期末/实验各占多少时，应使用 query_courses，而不是此工具。score、gradePoint 和 passed 为 null 时代表未出分或无可用结果；真实 0 分是数值 0 或字符串 "0"。区分 pending、passed、failed。',
         parameters: {
           type: 'object',
           additionalProperties: false,
           properties: {
             course: { type: 'string', description: '课程名关键字' },
             property: { type: 'string', enum: PROPERTY_VALUES, description: '课程属性' },
-            failed: { type: 'boolean', description: '只看挂科' },
+            failed: { type: 'boolean', description: '只看已确认不通过，排除未出分' },
             limit: { type: 'integer', description: '最多返回多少条，默认 40' }
           }
         }
@@ -350,7 +353,7 @@ export function buildToolset(options = {}) {
       type: 'function',
       function: {
         name: 'query_courses',
-        description: '查询本学期课程名录（课程号、教师、学分、属性、考试方式）。',
+        description: '查询本学期课程名录（课程号、教师、学分、属性、考试方式）。「成绩分成」「成绩构成」「平时/期末/实验占比」等问题优先查询此工具的 examWay（教务考核方式原文），不要把占比理解为已获得的成绩。',
         parameters: {
           type: 'object',
           additionalProperties: false,
@@ -474,6 +477,7 @@ export function buildToolset(options = {}) {
   function context() {
     const loggedIn = !!session.isLoggedIn.value;
     const hasCachedData = !!data.hasCachedData.value;
+    let scoreFacts;
     return {
       loggedIn,
       readiness: readinessOf(loggedIn, hasCachedData),
@@ -489,7 +493,8 @@ export function buildToolset(options = {}) {
       timetableReschedules: data.timetableReschedules?.value || [],
       timetableCustomCourses: data.timetableCustomCourses?.value || [],
       timetableCancelledCourses: data.timetableCancelledCourses?.value || [],
-      stats: buildAcademicStats(data.scores.value),
+      get scoreFacts() { return scoreFacts ??= factsFromScores(data.scores.value, session.userProfile); },
+      get stats() { return this.scoreFacts.stats; },
       semester: semesterInfo(session)
     };
   }

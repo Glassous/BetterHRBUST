@@ -9,6 +9,7 @@
     "test:grade-forecast-browser": "node scripts/test-grade-forecast-browser.cjs",
     "test:browser": "node scripts/test-evaluation-browser.cjs",
     "test:account-browser": "node scripts/test-account-http-browser.cjs",
+    "test:ai-academic-facts": "node --test scripts/test-ai-academic-facts.mjs",
     "test:evaluation-browser": "node scripts/test-evaluation-browser.cjs --evaluation-only",
     "dev": "vite",
     "build": "vite build",
