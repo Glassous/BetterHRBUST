@@ -20,6 +20,7 @@ enum PreferenceStore {
     var term = "2"
     var baseRows = 12
     var holdNextBase = false
+    var contextDown = false, combineBroken = false
     var waiting: CheckedContinuation<Void, Never>?
     var calls: [String] = []
     func login(username: String, password: String, captcha: String) async throws -> String {
@@ -33,10 +34,12 @@ enum PreferenceStore {
             return "<table class='form'><tr><th>用户名</th><td>\(account)</td><th>真实姓名</th><td>合成测试</td></tr></table>"
         }
         if path.contains("currcourse") {
+            if contextDown { return "<html>busy</html>" }
             return "<eduaffair:CTRT studentid='\(sid)' year='\(year)'><select name='year'><option value='\(year)' selected>年</option></select><select name='term'><option value='\(term)' selected>学期</option></select>"
         }
         if path.contains("showTimetable.do") {
             let base = path.hasSuffix("BASE")
+            if !base && combineBroken { return "<html>500 Internal Server Error</html>" }
             let rows = base ? baseRows : 6
             var result = "<table id='timetable'>"
             for row in 1...rows {
@@ -139,11 +142,29 @@ struct FixtureGateway {
         let reopened = FixtureAppState(now:app.fixtureNow,calendar:calendar)
         reopened.restoreCache()
         check(reopened.timetableEditingScope == a && reopened.overrides.customCourses == [legacy],"cold startup")
+        let pairA = app.timetable.syncPairID
+        app.http.baseRows = 11
+        await app.syncAll(manual:true)
+        check(app.timetable.syncPairID == pairA && app.timetableEditingScope == a,"failed BASE keeps verified pair")
+        app.http.baseRows = 12; app.http.combineBroken = true
+        await app.syncAll(manual:true)
+        check(app.timetable.syncPairID == pairA && app.overrides.customCourses == [legacy],"error page keeps verified pair")
+        app.http.combineBroken = false; app.http.contextDown = true
+        await app.syncAll(manual:true)
+        check(app.timetable.syncPairID != pairA && app.timetableEditingScope == a,"missing context keeps verified term")
+        let relogin = await app.login(username:"sample-a",password:"fixture",captcha:"1234")
+        check(relogin == nil && app.timetableEditingScope == a && app.studentId == "101","same account relogin keeps cache")
+        app.http.contextDown = false
         app.http.baseRows = 11
         let loginB = await app.login(username:"sample-b",password:"fixture",captcha:"1234")
         check(loginB == nil && app.timetableEditingScope == nil,"new account partial base grid")
         check(app.overrides.customCourses.isEmpty && app.pendingLegacyTimetableItems.isEmpty,"B cannot see A data")
         check(!app.updateTimetableOverrides(expected:a){$0.customCourses.removeAll()},"old editor rejected")
+        check(app.timetable.completeGrid == true,"complete COMBINE shown without BASE")
+        app.http.combineBroken = true
+        await app.syncAll(manual:true)
+        check(app.timetable.completeGrid == true,"error page keeps unverified cache")
+        app.http.combineBroken = false
         app.http.baseRows = 12
         let again = await app.login(username:"sample-a",password:"fixture",captcha:"1234")
         check(again == nil && app.overrides.customCourses == [legacy],"same account returns to prior archive")
@@ -161,6 +182,8 @@ struct FixtureGateway {
         let older = Task { @MainActor in await app.syncAll(manual:true) }
         while app.http.waiting == nil { await Task.yield() }
         await app.logout()
+        check(CacheStore.load(TimetableResult.self,name:"timetable.json") == nil,"logout clears cached timetable")
+        check(CacheStore.load(TimetableOverridesPayload.self,name:"overrides.json")?.customCourses == [legacy],"logout keeps legacy file")
         let newer = await app.login(username:"sample-b",password:"fixture",captcha:"1234")
         check(newer == nil && app.timetableEditingScope?.account == "sample-b","new login can sync while old request suspended")
         app.http.releaseBase()

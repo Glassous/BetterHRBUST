@@ -89,8 +89,9 @@ enum CacheStore {
         try JSONEncoder().encode(archive).write(to: url, options: .atomic)
     }
 
-    static func clearAcademic() {
-        let names = ["timetable.json", "timetable-base-v1.json", "scores.json", "exams.json", "exam-history.json", "profile.json", "courses.json", "curriculum.json", "notices.json", "overrides.json"]
+    static func clearAcademic(keepLegacyOverrides: Bool = false) {
+        var names = ["timetable.json", "timetable-base-v1.json", "scores.json", "exams.json", "exam-history.json", "profile.json", "courses.json", "curriculum.json", "notices.json"]
+        if !keepLegacyOverrides { names.append("overrides.json") }
         for name in names {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }

@@ -315,18 +315,26 @@ struct ClassroomsView: View {
     @ViewBuilder
     private var summaryBar: some View {
         if !app.classroomRooms.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            let pills = HStack(spacing: 8) {
+                StatusPill(text: currentBuildingName, color: AppTheme.brand)
+                StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
+                StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
+            }
+            let summary = Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) all-day free · \(studyableCount) with 2+ free" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    StatusPill(text: currentBuildingName, color: AppTheme.brand)
-                    StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
-                    StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
-                    Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) all-day free · \(studyableCount) with 2+ free" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                    pills
+                    summary.lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) { pills }
+                    summary.fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
         }
     }
@@ -344,7 +352,7 @@ struct ClassroomsView: View {
                         ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
                     }
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                     Button {
                         if isDefaultBuilding {
                             app.defaultAreaId = ""
