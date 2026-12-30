@@ -651,85 +651,84 @@ object AcademicParsers {
     fun calculateGpaStats(scores: List<ScoreItem>): ScoreStats =
         com.glassous.betterhrbust.core.util.GpaCalculator.buildStats(scores)
 
-    /**
-     * 定位考试数据表。
-     *
-     * 不同入口的页面结构不一致：
-     *  - `studentQueryAllExam.do`（全部考试）：数据行 class 为 `classicLook0/1/2…`，
-     *    表格自身的 class 并不固定（常见为 `classicLook0` 或直接带 id），**不能只认 `datalist`**；
-     *  - `student/exam/index.jsdo`（近期考试）：`table.infolist_tab`，数据行 `infolist_common`；
-     *  - 其它模块复用 `table.datalist`。
-     *
-     * 因此先按已知 class 查找，再兜底「首个含至少一行 >=4 个 td 的表格」（排除分页表）。
-     */
-    private fun findExamTable(doc: Document): org.jsoup.nodes.Element? {
-        doc.selectFirst("table.datalist")?.let { return it }
-        doc.selectFirst("table.infolist_tab")?.let { return it }
-        doc.selectFirst("table.classicLook0")?.let { return it }
-        doc.selectFirst("table[id]")?.takeIf { table ->
-            table.select("tr").any { it.select("td").size >= 4 }
-        }?.let { return it }
-        return doc.select("table").firstOrNull { table ->
-            table.select("tr").any { tr ->
-                tr.select("td").size >= 4 && !tr.className().contains("PagingTag")
-            }
-        }
+    data class ExamPagination(val total: Int, val current: Int, val pages: Int)
+    data class ExamPage(val exams: List<ExamItem>, val pagination: ExamPagination?)
+
+    private fun parseExamPagination(doc: Document): ExamPagination? {
+        val pattern = Regex("""共\s*(\d+)\s*条[，,]?\s*(\d+)\s*/\s*(\d+)\s*页""")
+        val summaries = doc.select(".classicLookSummary, .Summary").mapNotNull { el ->
+            val match = pattern.find(el.text()) ?: return@mapNotNull null
+            val total = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            val current = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+            val pages = match.groupValues[3].toIntOrNull() ?: return@mapNotNull null
+            ExamPagination(total, current, pages)
+        }.distinct()
+        return summaries.singleOrNull()
     }
 
-    fun parseExams(html: String): List<ExamItem> {
+    /**
+     * Header semantics, not a particular table class or a count of td cells,
+     * establish that a response is an exam list. A recognized empty exam
+     * table is valid; an unknown or malformed layout is never an empty result.
+     */
+    fun parseExamPage(html: String): ExamPage? {
         val cleanHtml = stripHtmlComments(html)
-        val doc: Document = Jsoup.parse(cleanHtml)
-        val exams = mutableListOf<ExamItem>()
+        if (isLoginPage(cleanHtml) || parseUrupErrorMessage(cleanHtml) != null) return null
+        val doc = Jsoup.parse(cleanHtml)
+        val pagination = parseExamPagination(doc)
 
-        val table = findExamTable(doc)
-        val trList = table?.select("tr") ?: emptyList()
-
-        // 表头可能不在第 0 行（部分页面存在标题行），按首个含 th 的行定位
-        val headerIndex = trList.indexOfFirst { it.select("th").isNotEmpty() }
-        if (headerIndex >= 0) {
-            val headers = trList[headerIndex].select("th").map { it.text().trim() }
-
-            val colCode = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }
-            val colName = headers.indexOfFirst { it.contains("课程名") }
-            val colTime = headers.indexOfFirst { it.contains("考试时间") }
-            val colLoc = headers.indexOfFirst { it.contains("考试地点") || it.contains("考场") }
-            val colProp = headers.indexOfFirst { it.contains("考试性质") }
-
-            for (i in headerIndex + 1 until trList.size) {
-                val tr = trList[i]
-                if (tr.className().contains("PagingTag")) continue
-
-                val tds = tr.select("td")
-                if (tds.size < 4) continue
-
-                // 表头缺失时按 URP 默认列序兜底：课程号 / 课程名 / 考试时间 / 考试地点 / 考试性质
-                fun cell(index: Int, fallback: Int): String {
-                    val target = if (index >= 0) index else fallback
-                    return if (target in tds.indices) tds[target].text().trim() else ""
-                }
-
-                val courseId = cell(colCode, 0)
-                val courseName = cell(colName, 1)
-                val time = cell(colTime, 2)
-                val location = cell(colLoc, 3)
-                val property = cell(colProp, 4).ifEmpty { "正常考试" }
-
-                if (courseName.isEmpty() && courseId.isEmpty()) continue
-
-                exams.add(
-                    ExamItem(
+        for (table in doc.select("table")) {
+            // Exclude nested pagination/layout tables from the record rows.
+            val rows = table.select("tr").filter { row ->
+                row.parents().firstOrNull { it.tagName() == "table" } == table
+            }
+            for ((headerIndex, row) in rows.withIndex()) {
+                val headers = row.children().filter { it.tagName() == "th" }.map { it.text().trim() }
+                val colCode = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }
+                val colName = headers.indexOfFirst { it.contains("课程名") }
+                val colTime = headers.indexOfFirst { it.contains("考试时间") }
+                val colLoc = headers.indexOfFirst { it.contains("考试地点") || it.contains("考场") }
+                val colProp = headers.indexOfFirst { it.contains("考试性质") }
+                if (listOf(colCode, colName, colTime, colLoc).any { it < 0 }) continue
+                val requiredLast = maxOf(colCode, colName, colTime, colLoc, colProp)
+                val exams = mutableListOf<ExamItem>()
+                for (tr in rows.drop(headerIndex + 1)) {
+                    if (tr.className().contains("PagingTag") || tr.children().any {
+                        it.className().contains("PagingTag") || it.classNames().contains("Summary")
+                    }) continue
+                    val cells = tr.children().filter { it.tagName() == "td" }
+                    if (cells.isEmpty()) continue
+                    val text = cells.joinToString(" ") { it.text().trim() }.trim()
+                    if (text.isEmpty()) continue
+                    if (cells.size <= requiredLast) {
+                        // Known no-record placeholder, not a partially parsed record.
+                        if (cells.size == 1 && Regex("""(?:暂无(?:考试(?:安排|记录)?|数据|记录)?|没有(?:考试(?:安排|记录)?|数据|记录)|无(?:考试(?:安排|记录)?|数据|记录)|未查询到(?:考试(?:安排|记录)?|数据|记录))[！!。]?""")
+                                .matches(text)) continue
+                        return null
+                    }
+                    fun cell(index: Int) = if (index >= 0) cells[index].text().trim() else ""
+                    val courseId = cell(colCode)
+                    val courseName = cell(colName)
+                    if (courseId.isBlank() && courseName.isBlank()) return null
+                    exams += ExamItem(
                         courseId = courseId,
                         courseName = courseName,
-                        time = time,
-                        location = location,
-                        property = property
+                        time = cell(colTime),
+                        location = cell(colLoc),
+                        property = cell(colProp).ifBlank { "正常考试" }
                     )
-                )
+                }
+                return ExamPage(refreshExamCountdown(exams), pagination)
             }
         }
-
-        return refreshExamCountdown(exams)
+        // Some zero-record full views omit the data table altogether.
+        if (doc.title().trim().contains("考试安排") && pagination?.total == 0) {
+            return ExamPage(emptyList(), pagination)
+        }
+        return null
     }
+
+    fun parseExams(html: String): List<ExamItem> = parseExamPage(html)?.exams.orEmpty()
 
     data class ParsedExamDateTime(
         val date: LocalDate,

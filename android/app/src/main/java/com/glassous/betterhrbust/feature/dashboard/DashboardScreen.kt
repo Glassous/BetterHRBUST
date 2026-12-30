@@ -188,7 +188,8 @@ fun DashboardScreen(
 
     var timetable by remember { mutableStateOf<TimetableResult?>(null) }
     var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
-    var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var exams by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var examHistoryIncomplete by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf(true) }
     var curriculumPlan by remember { mutableStateOf<CurriculumPlanResult?>(null) }
     var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
     var activeNotice by remember { mutableStateOf<NoticeItem?>(null) }
@@ -214,7 +215,14 @@ fun DashboardScreen(
                         if (res is Resource.Success) scoreResult = res.data
                     }
                     academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) exams = res.data
+                        when (res) {
+                            is Resource.Success -> {
+                                exams = res.data
+                                examHistoryIncomplete = res.refreshError != null
+                            }
+                            is Resource.Error -> examHistoryIncomplete = true
+                            else -> Unit
+                        }
                     }
                     academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
                         if (res is Resource.Success) curriculumPlan = res.data
@@ -772,6 +780,7 @@ fun DashboardScreen(
             )
             DashboardCardId.EXAM -> ExamCountdownBentoCard(
                 upcomingExam = upcomingExam,
+                historyIncomplete = examHistoryIncomplete,
                 onClick = guardClick { onNavigate(ExamsRoute, null) }
             )
             DashboardCardId.PORTAL -> QuickFeatureBentoCard(
@@ -1372,6 +1381,7 @@ private fun SemesterWeekBentoCard(
 @Composable
 private fun ExamCountdownBentoCard(
     upcomingExam: ExamItem?,
+    historyIncomplete: Boolean,
     onClick: () -> Unit
 ) {
     if (upcomingExam == null) {
@@ -1405,7 +1415,7 @@ private fun ExamCountdownBentoCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "近期暂无待考科目",
+                text = if (historyIncomplete) "本机暂无待考记录" else "近期暂无待考科目",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1497,6 +1507,10 @@ private fun ExamCountdownBentoCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (historyIncomplete) {
+                Text("本机记录，历史待同步", style = MaterialTheme.typography.labelSmall,
+                    color = content.copy(alpha = 0.75f))
+            }
         }
     }
 }

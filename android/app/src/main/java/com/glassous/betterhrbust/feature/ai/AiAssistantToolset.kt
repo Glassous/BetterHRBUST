@@ -60,7 +60,8 @@ data class AcademicAssistantSnapshot(
     val currentCourses: List<CurrentCourseItem>?,
     val profile: PersonalInfo?,
     val notices: List<NoticeItem>,
-    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
+    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null,
+    val examHistoryComplete: Boolean? = null
 )
 
 data class ToolExecutionResult(
@@ -304,6 +305,8 @@ object AiAssistantToolset {
             put("tomorrowDate", tomorrow.format(isoDate))
             put("tomorrowWeekday", AiAssistantPrompt.weekdayCn(tomorrow.dayOfWeek))
             put("tomorrowCourses", buildJsonArray { tomorrowCourses.forEach { add(cellToJson(it)) } })
+            put("examHistoryComplete", snap.examHistoryComplete == true)
+            if (snap.examHistoryComplete != true) put("examCoverageNote", "本机考试历史未完整核验，只能报告已有记录。")
             put("upcomingExams", buildJsonArray { upcomingExams.forEach { add(examToJson(it, snap.today)) } })
         }
         return ToolExecutionResult(
@@ -537,11 +540,13 @@ object AiAssistantToolset {
             put("ok", true)
             put("lastSyncText", snap.lastSyncText)
             put("total", list.size)
+            put("examHistoryComplete", snap.examHistoryComplete == true)
+            if (snap.examHistoryComplete != true) put("examCoverageNote", "本机考试历史未完整核验，只能报告已有记录。")
             put("exams", buildJsonArray { shown.forEach { add(examToJson(it, snap.today)) } })
         }
         return ToolExecutionResult(
             jsonOutput = out.toString(),
-            displaySummary = "共 ${list.size} 场考试"
+            displaySummary = if (snap.examHistoryComplete == true) "共 ${list.size} 场考试" else "本机 ${list.size} 场考试"
         )
     }
 

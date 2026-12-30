@@ -76,7 +76,7 @@ fun ExamsScreen(
                         is Resource.Success -> {
                             examList = res.data
                             cacheLoaded = true
-                            cacheError = ""
+                            cacheError = res.refreshError?.message.orEmpty()
                         }
                         is Resource.Error -> cacheError = res.message
                         else -> Unit
@@ -174,10 +174,19 @@ fun ExamsScreen(
                     item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             modifier = Modifier.animateItem(),
-                            text = "近期考试 (${upcomingExams.size} 门)",
+                            text = if (emptyReason.isBlank()) "近期考试 (${upcomingExams.size} 门)"
+                                else "本机待考 (${upcomingExams.size} 门)",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+
+                    if (emptyReason.isNotBlank()) {
+                        item(key = "exam-coverage", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("显示本机记录：$emptyReason",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
 
                     if (upcomingExams.isEmpty()) {
@@ -192,12 +201,14 @@ fun ExamsScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "近期暂无待考科目",
+                                        text = if (emptyReason.isBlank()) "近期暂无待考科目" else "本机暂无待考科目",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "当前已公布的 ${finishedExams.size} 门考试均已结束，可前往二级页查看与筛选历史考试。",
+                                        text = if (emptyReason.isBlank())
+                                            "当前已公布的 ${finishedExams.size} 门考试均已结束，可前往二级页查看与筛选历史考试。"
+                                            else "本机记录中的 ${finishedExams.size} 门考试已结束；请同步完整考试历史后确认。",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -206,7 +217,9 @@ fun ExamsScreen(
                         }
                     } else {
                         // 首页主体铺开展示全部近期未来考试，齿轮倒计时随机分布于四角
-                        items(upcomingExams, key = { "${it.courseId}_${it.courseName}_${it.time}" }) { exam ->
+                        itemsIndexed(upcomingExams, key = { index, exam ->
+                            "${exam.courseId}_${exam.courseName}_${exam.time}_${exam.location}_${exam.property}_$index"
+                        }) { _, exam ->
                             val days = exam.countdownDays
                             val isUrgent = (days ?: 99) <= 3
                             val containerColor = if (isUrgent) {

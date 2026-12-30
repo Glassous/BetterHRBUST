@@ -674,12 +674,13 @@ class AiAssistantViewModel : ViewModel() {
             val timetableDef = async { repo.getCachedTimetableOnce(sid) }
             val overridesDef = async { repo.getTimetableOverridesSnapshot(sid) }
             val scoresDef = async { repo.getCachedScoresOnce(sid)?.scores }
-            val examsDef = async { repo.getCachedExamsOnce(sid) }
+            val examsDef = async { repo.getCachedExamHistoryOnce(sid) }
             val curriculumDef = async { repo.getCachedCurriculumOnce(sid) }
             val currentCoursesDef = async { repo.getCachedCurrentCoursesOnce(sid) }
             val profileDef = async { repo.getCachedProfileOnce(uname) }
             val noticesDef = async { repo.getCachedNoticesOnce() }
             val semesterScope = prefs.currentSemesterScope()
+            val examHistory = examsDef.await()
             AcademicAssistantSnapshot(
                 studentId = sid,
                 username = uname,
@@ -693,7 +694,8 @@ class AiAssistantViewModel : ViewModel() {
                 timetable = timetableDef.await(),
                 overrides = TimetableOverrides.scopeToSemester(overridesDef.await(), semesterScope?.semesterId),
                 scores = scoresDef.await(),
-                exams = TimetableOverrides.filterExamsForSemester(examsDef.await().orEmpty(), semesterScope),
+                exams = examHistory?.records?.let { TimetableOverrides.filterExamsForSemester(it, semesterScope) },
+                examHistoryComplete = examHistory?.historyComplete == true,
                 curriculum = curriculumDef.await(),
                 currentCourses = currentCoursesDef.await(),
                 profile = profileDef.await(),

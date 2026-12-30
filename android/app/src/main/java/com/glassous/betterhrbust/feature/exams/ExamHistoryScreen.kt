@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Place
@@ -46,13 +47,14 @@ fun ExamHistoryScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
-    var examList by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var examList by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var isLoading by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf(true) }
+    var cacheError by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(ExamStatusFilter.ALL) }
     var selectedProperty by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate) {
+    LaunchedEffect(prefs?.studentId, prefs?.lastLoginAt, prefs?.lastFullSyncDate) {
         val studentId = prefs?.studentId.orEmpty()
         if (studentId.isEmpty()) {
             isLoading = false
@@ -65,8 +67,12 @@ fun ExamHistoryScreen(
                         is Resource.Success -> {
                             examList = res.data
                             isLoading = false
+                            cacheError = res.refreshError?.message.orEmpty()
                         }
-                        is Resource.Error -> isLoading = false
+                        is Resource.Error -> {
+                            isLoading = false
+                            cacheError = res.message
+                        }
                         else -> Unit
                     }
                 }
@@ -104,8 +110,8 @@ fun ExamHistoryScreen(
         when {
             isLoading -> LoadingView(message = "正在加载考试记录...")
             examList.isEmpty() -> EmptyView(
-                title = "暂无考试记录",
-                description = "教务系统目前未公布您的考试日程"
+                title = if (cacheError.isBlank()) "暂无考试记录" else "考试记录未完全同步",
+                description = cacheError.ifBlank { "教务系统目前未公布您的考试日程" }
             )
             else -> {
                 LazyColumn(
@@ -118,6 +124,13 @@ fun ExamHistoryScreen(
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {
+                    if (cacheError.isNotBlank()) {
+                        item(key = "exam-coverage") {
+                            Text("显示本机记录：$cacheError",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     item {
                         OutlinedTextField(
                             value = searchQuery,
@@ -170,7 +183,9 @@ fun ExamHistoryScreen(
                             )
                         }
                     } else {
-                        items(filteredExams, key = { "${it.courseId}_${it.courseName}_${it.time}" }) { exam ->
+                        itemsIndexed(filteredExams, key = { index, exam ->
+                            "${exam.courseId}_${exam.courseName}_${exam.time}_${exam.location}_${exam.property}_$index"
+                        }) { _, exam ->
                             val isFinished = !exam.isUpcoming
                             val days = exam.countdownDays
                             val isUrgent = !isFinished && (days ?: 99) <= 3
