@@ -46,10 +46,12 @@ import Foundation
             let first=(0...100).first{a*3333+$0*6667>=goal*10000}
             expect(first.map{output==$0} ?? (output>100),"integer target enumeration")
         }}
-        var verified=GradeForecastSource(owner:"A")
+        let identity=GradeForecastIdentity(owner:"A",realm:"official",studentID:"101")!
+        var verified=GradeForecastSource(identity:identity)
         let example=cases.projection[0]
-        expect(!verified.belongs(to:"B"),"account mismatch")
-        expect(!verified.belongs(to:"A",realm:"custom:test"),"endpoint mismatch")
+        expect(!verified.belongs(to:GradeForecastIdentity(owner:"B",realm:"official",studentID:"101")!),"account mismatch")
+        expect(!verified.belongs(to:GradeForecastIdentity(owner:"A",realm:"custom:test",studentID:"101")!),"endpoint mismatch")
+        expect(!verified.belongs(to:GradeForecastIdentity(owner:"A",realm:"official",studentID:"202")!),"internal ID mismatch")
         expect(verified.currentCourses(year:"46",term:"2")==nil&&verified.scores==nil,"old source no evidence")
         verified.updateCourses([example.course.real],year:"46",term:"2")
         expect(verified.currentCourses(year:"46",term:"2")?.count==1,"matched course term")
@@ -59,10 +61,12 @@ import Foundation
         expect(verified.scores?.count==1,"verified score segment")
         let decoded=try JSONDecoder().decode(GradeForecastSource.self,from:JSONEncoder().encode(verified))
         expect(decoded==verified,"atomic document roundtrip")
-        expect(GradeForecastSource.fileName("A") != GradeForecastSource.fileName("B"),"account separated file")
-        expect(GradeForecastSource.fileName("A") != GradeForecastSource.fileName("A",realm:"custom:test"),"realm separated file")
-        expect(GradeForecastSource.fileName("")==nil,"unknown owner has no file")
-        print("PASS 10 assessment, 7 manual, 6 GPA examples, 2626 integer targets and 11 source checks")
+        expect(identity.fileName != GradeForecastIdentity(owner:"B",realm:"official",studentID:"101")!.fileName,"account separated file")
+        expect(identity.fileName != GradeForecastIdentity(owner:"A",realm:"custom:test",studentID:"101")!.fileName,"realm separated file")
+        expect(GradeForecastIdentity(owner:"",realm:"official",studentID:"101")==nil,"unknown owner has no file")
+        expect(identity.fileName != GradeForecastIdentity(owner:"A",realm:"official",studentID:"202")!.fileName,"internal ID separated file")
+        expect(GradeForecastIdentity(owner:"A",realm:"official",studentID:"")==nil,"unverified internal ID has no file")
+        print("PASS 10 assessment, 7 manual, 6 GPA examples, 2626 integer targets and 14 source checks")
         print("PASS \(count) assertions")
     }
 }

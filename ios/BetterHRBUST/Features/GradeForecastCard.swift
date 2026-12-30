@@ -7,7 +7,12 @@ struct GradeForecastCard: View {
     var body: some View {
         let owner=GradeForecastSource.account(app.username)
         let valid = app.isLoggedIn && !owner.isEmpty && GradeForecastSource.account(app.profile.studentNumber)==owner
-        let source = valid ? app.gradeForecastSource.flatMap { $0.belongs(to:owner,realm:app.gradeForecastRealm) ? $0 : nil } : nil
+        let verified = app.gradeForecastIdentity.flatMap {
+            $0.matches(owner: owner, realm: app.gradeForecastRealm, studentID: app.studentId) ? $0 : nil
+        }
+        let source = valid ? verified.flatMap { identity in
+            app.gradeForecastSource.flatMap { $0.belongs(to: identity) ? $0 : nil }
+        } : nil
         let courses = app.isDemoMode && valid ? app.courses : source?.currentCourses(year:app.year,term:app.term)
         let scores = app.isDemoMode && valid ? app.scores : source?.scores
         GlassCard(padding:16){
@@ -30,7 +35,7 @@ struct GradeForecastCard: View {
                 if expanded {
                     if let courses,!courses.isEmpty {
                         ForecastForm(courses:courses,scores:scores,courseUpdatedAt:source?.courseSyncedAt,scoreUpdatedAt:source?.scoreSyncedAt)
-                            .id(owner + ":" + app.gradeForecastRealm + ":" + (GradeForecastSource.termKey(year:app.year,term:app.term) ?? "unknown"))
+                            .id(owner + ":" + app.gradeForecastRealm + ":" + app.studentId + ":" + (GradeForecastSource.termKey(year:app.year,term:app.term) ?? "unknown"))
                     }else{
                         Text(app.isSyncing ? "正在同步当前账号的课程…" : "同步当前账号的本学期在修课程后，即可按真实考核方式试算。")
                             .font(.subheadline).foregroundStyle(.secondary)

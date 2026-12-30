@@ -91,9 +91,31 @@ enum GradeForecast {
 
 /// An atomic, verified-account snapshot used for local forecasts, never as the real transcript.
 /// Course term and score availability are independent.
+struct GradeForecastIdentity: Codable, Equatable {
+    let owner: String
+    let realm: String
+    let studentID: String
+
+    init?(owner: String, realm: String, studentID: String) {
+        let owner = GradeForecastSource.account(owner), studentID = GradeForecastSource.account(studentID)
+        guard !owner.isEmpty, !realm.isEmpty, !studentID.isEmpty else { return nil }
+        self.owner = owner; self.realm = realm; self.studentID = studentID
+    }
+    func matches(owner: String, realm: String, studentID: String) -> Bool {
+        self == GradeForecastIdentity(owner: owner, realm: realm, studentID: studentID)
+    }
+    static let activeFile = "grade-forecast-source-active.json"
+    var fileName: String {
+        let payload = try! JSONEncoder().encode([owner, realm, studentID])
+        let key = payload.base64EncodedString().replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "+", with: "-")
+        return "grade-forecast-source-" + key + ".json"
+    }
+}
+
 struct GradeForecastSource: Codable, Equatable {
     var owner: String
-    var realm: String = "official"
+    var realm: String
+    var studentID: String
     var courseTerm: String? = nil
     var courseSyncedAt: Date? = nil
     var courses: [CurrentCourseItem]? = nil
@@ -107,13 +129,12 @@ struct GradeForecastSource: Codable, Equatable {
         let year=account(year),term=account(term)
         return year.isEmpty || term.isEmpty ? nil : year + ":" + term
     }
-    static func fileName(_ raw: String, realm: String = "official") -> String? {
-        let owner=account(raw)
-        guard !owner.isEmpty, !realm.isEmpty, let payload=try? JSONEncoder().encode([owner,realm]) else { return nil }
-        let key=payload.base64EncodedString().replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"+",with:"-")
-        return "grade-forecast-source-"+key+".json"
+    init(identity: GradeForecastIdentity) {
+        owner = identity.owner; realm = identity.realm; studentID = identity.studentID
     }
-    func belongs(to account: String, realm: String = "official") -> Bool { !owner.isEmpty && owner == Self.account(account) && self.realm == realm }
+    func belongs(to identity: GradeForecastIdentity) -> Bool {
+        identity.matches(owner: owner, realm: realm, studentID: studentID)
+    }
     func currentCourses(year:String,term:String)->[CurrentCourseItem]? {
         guard let expected=Self.termKey(year:year,term:term),courseTerm==expected else{return nil}
         return courses
