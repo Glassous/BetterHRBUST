@@ -11,7 +11,7 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 't
 test('find a school attachment, open the indexed URL, and change filters', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
-    const ctx = await browser.newContext({ serviceWorkers:'block', viewport:{width:390,height:844} });
+    const ctx = await browser.newContext({ serviceWorkers:'block', reducedMotion:'reduce', viewport:{width:390,height:844} });
     const opened = [];
     await ctx.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -37,6 +37,15 @@ test('find a school attachment, open the indexed URL, and change filters', async
     await search.fill('学籍异动告知单');
     const file = page.getByRole('link',{name:'哈尔滨理工大学学籍异动告知单.doc',exact:true});
     await file.waitFor();
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({width, height:844});
+      await page.waitForFunction(link => {
+        const rect = link.getBoundingClientRect();
+        return rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth;
+      }, await file.elementHandle(), {timeout:3000});
+      const bounds = await file.boundingBox();
+      assert.ok(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width, 'attachment is visible and easy to tap at '+width+'px: '+JSON.stringify(bounds));
+    }
     assert.equal(await page.locator('article').count(),1);
     assert.equal(opened.length,0);
     const expected = new URL(await file.getAttribute('href'));
@@ -53,8 +62,12 @@ test('find a school attachment, open the indexed URL, and change filters', async
     await category.click();
     await page.getByRole('option', {name:'多媒体教室管理',exact:true}).click();
     await page.getByRole('status').filter({hasText:'未找到匹配资料'}).waitFor();
-    await category.click();
-    await page.getByRole('option', {name:'全部分类',exact:true}).click();
+    await page.getByRole('button', {name:'搜索全部分类'}).click();
+    await file.waitFor();
+    assert.equal(await search.inputValue(),'学籍异动告知单');
+    await search.fill('目录没有这项资料');
+    await page.getByRole('button', {name:'查看全部资料'}).click();
+    assert.equal(await search.inputValue(),'');
     await search.fill('封皮８ｋ');
     await page.getByRole('link', {name:'封皮8K.doc',exact:true}).waitFor();
     assert.equal(await page.getByRole('link', {name:'封皮B5.doc',exact:true}).count(),0);
