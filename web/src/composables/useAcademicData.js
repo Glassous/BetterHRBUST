@@ -19,7 +19,7 @@ import {
   normalizeCustomCourse,
   normalizeTimetableReschedule
 } from '@/utils/timetableOverrides.js';
-import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/storage.js';
+import { storageGetItem, storageSetItem, storageRemoveItem, storageWriteBatchChecked } from '@/services/storage.js';
 
 const CACHE_KEYS = {
   meta: 'better_hrbust_cache_sync_meta',
@@ -148,12 +148,8 @@ function loadCache() {
 
 loadCache();
 
-function persistMeta() {
-  writeJson(CACHE_KEYS.meta, {
-    lastSyncAt: syncMeta.lastSyncAt,
-    lastSyncDate: syncMeta.lastSyncDate,
-    lastError: syncMeta.lastError
-  });
+function persistJsonChecked(entries) {
+  storageWriteBatchChecked(entries.map(([key, value]) => [key, JSON.stringify(value)]));
 }
 
 /** 是否已有可用的本地数据 */
@@ -208,6 +204,8 @@ async function syncAll({ markManual = false } = {}) {
   let expired = false;
   const failures = [];
   const applyResults = [];
+  let incomingCombine = null, incomingBase = null;
+  const stage = (label, commit) => applyResults.push({ label, commit });
   const accountChanged = () => {
     clearRegisteredDataCaches();
     resetProfile();
@@ -243,9 +241,9 @@ async function syncAll({ markManual = false } = {}) {
       yearId = ctx.year || '';
       termId = ctx.term || '';
       if (ctx.courses) {
-        applyResults.push(() => {
+        stage('本学期课程', () => {
+          persistJsonChecked([[CACHE_KEYS.currentCourses, ctx.courses]]);
           currentCourses.value = ctx.courses;
-          writeJson(CACHE_KEYS.currentCourses, currentCourses.value);
         });
       } else if (ctx.studentId) {
         failures.push('本学期课程：教务未返回课程名录');
@@ -259,9 +257,10 @@ async function syncAll({ markManual = false } = {}) {
     currentSemester.yearId = yearId;
     currentSemester.termId = termId;
     const sid = studentId.value;
-    applyResults.push(() => {
-      Object.assign(userProfile, profile, { internalId: sid });
-      writeJson('better_hrbust_cached_profile', { ...userProfile });
+    stage('学籍档案', () => {
+      const next = { ...userProfile, ...profile, internalId: sid };
+      persistJsonChecked([['better_hrbust_cached_profile', next]]);
+      Object.assign(userProfile, next);
     });
     if (!yearId || !termId) {
       failures.push('课表：未获取到当前学年学期，已跳过本次课表同步');
@@ -271,7 +270,7 @@ async function syncAll({ markManual = false } = {}) {
       try {
         const res = await fn();
         if (!isCurrent()) return false;
-        applyResults.push(() => apply(res));
+        stage(label, () => apply(res));
         return true;
       } catch (err) {
         if (!isCurrent()) return false;
@@ -290,32 +289,37 @@ async function syncAll({ markManual = false } = {}) {
         '成绩',
         () => academicApi.getScores(),
         res => {
-          scores.value = res.scores || [];
-          yearOptions.value = res.yearOptions || [];
-          writeJson(CACHE_KEYS.scores, scores.value);
-          writeJson(CACHE_KEYS.yearOptions, yearOptions.value);
+          const nextScores = res.scores || [];
+          const nextYears = res.yearOptions || [];
+          persistJsonChecked([[CACHE_KEYS.scores, nextScores], [CACHE_KEYS.yearOptions, nextYears]]);
+          scores.value = nextScores;
+          yearOptions.value = nextYears;
         }
       ),
       run(
         '培养方案',
         () => academicApi.getCurriculumPlan({ studentId: sid }),
         res => {
-          plan.value = res || { groups: [] };
-          writeJson(CACHE_KEYS.plan, plan.value);
+          const next = res || { groups: [] };
+          persistJsonChecked([[CACHE_KEYS.plan, next]]);
+          plan.value = next;
         }
       ),
       run(
         '考试',
         () => academicApi.getExams(),
         res => {
-          exams.value = Array.isArray(res) ? res : [];
-          writeJson(CACHE_KEYS.exams, exams.value);
+          const next = Array.isArray(res) ? res : [];
+          persistJsonChecked([[CACHE_KEYS.exams, next]]);
+          exams.value = next;
         }
       ),
       run(
         '公告',
         () => academicApi.getCalendarInfo(currentWeek.value),
         res => {
+          const next = res.notices || [];
+          persistJsonChecked([[CACHE_KEYS.notices, next]]);
           // 学期总周数来自校历（shared 校历数据）；旧导航的 26 不作为当前教学周上限
           if (res.teachingWeeks) {
             semesterTeachingWeeks.value = res.teachingWeeks;
@@ -323,8 +327,7 @@ async function syncAll({ markManual = false } = {}) {
           }
           if (res.currentWeek >= 1 && res.currentWeek <= semesterTeachingWeeks.value) currentWeek.value = res.currentWeek;
           if (res.semesterName) currentSemester.name = res.semesterName;
-          notices.value = res.notices || [];
-          writeJson(CACHE_KEYS.notices, notices.value);
+          notices.value = next;
         }
       )
     ];
@@ -336,9 +339,7 @@ async function syncAll({ markManual = false } = {}) {
           '课表(大节)',
           () => academicApi.getTimetable({ studentId: sid, yearId, termId, sectionType: 'COMBINE' }),
           res => {
-            timetableCombine.value = { cells: res.cells || [], unarranged: res.unarranged || [] };
-            registerCourseColors(timetableCombine.value.cells);
-            writeJson(CACHE_KEYS.timetableCombine, timetableCombine.value);
+            incomingCombine = { cells: res.cells || [], unarranged: res.unarranged || [] };
           }
         )
       );
@@ -347,9 +348,7 @@ async function syncAll({ markManual = false } = {}) {
           '课表(小节)',
           () => academicApi.getTimetable({ studentId: sid, yearId, termId, sectionType: 'BASE' }),
           res => {
-            timetableBase.value = { cells: res.cells || [], unarranged: res.unarranged || [] };
-            registerCourseColors(timetableBase.value.cells);
-            writeJson(CACHE_KEYS.timetableBase, timetableBase.value);
+            incomingBase = { cells: res.cells || [], unarranged: res.unarranged || [] };
           }
         )
       );
@@ -375,13 +374,45 @@ async function syncAll({ markManual = false } = {}) {
       }
     }
 
-    for (const apply of applyResults) apply();
+    let storageFailed = false;
+    for (const { label, commit } of applyResults) {
+      try { commit(); }
+      catch (error) {
+        storageFailed = true;
+        failures.push(`${label}：${error.message || '本机缓存保存失败'}`);
+      }
+    }
+    // The two timetable layouts refer to the same official data. A missing
+    // fetch or failed second write must not leave one layout from a different sync.
+    if (incomingCombine && incomingBase) {
+      try {
+        persistJsonChecked([[CACHE_KEYS.timetableCombine, incomingCombine], [CACHE_KEYS.timetableBase, incomingBase]]);
+        timetableCombine.value = incomingCombine;
+        timetableBase.value = incomingBase;
+        registerCourseColors(timetableCombine.value.cells);
+        registerCourseColors(timetableBase.value.cells);
+      } catch (error) {
+        storageFailed = true;
+        failures.push(`课表：${error.message || '本机缓存保存失败'}`);
+      }
+    }
 
-    syncMeta.lastSyncAt = Date.now();
-    syncMeta.lastSyncDate = todayKey();
+    // Keep the existing partial-network attempt semantics. A local storage
+    // failure cannot advertise fresh cached data.
+    const nextMeta = {
+      lastSyncAt: storageFailed ? syncMeta.lastSyncAt : Date.now(),
+      lastSyncDate: storageFailed ? syncMeta.lastSyncDate : todayKey(),
+      lastError: failures.join('；')
+    };
+    try {
+      persistJsonChecked([[CACHE_KEYS.meta, nextMeta]]);
+      Object.assign(syncMeta, nextMeta);
+    } catch (error) {
+      failures.push(`同步记录：${error.message || '本机缓存保存失败'}`);
+      // The timestamp stays at the previous durable full sync.
+    }
     syncMeta.lastError = failures.join('；');
     syncError.value = syncMeta.lastError;
-    persistMeta();
 
     return {
       success: failures.length === 0,

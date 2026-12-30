@@ -1,10 +1,11 @@
+import { storageWriteBatchChecked } from '../src/services/storage.js';
 import { semesterOn, teachingWeekOn } from '../src/utils/schoolCalendar.js';
 import { normalizeCancelledCourse, normalizeCustomCourse, normalizeTimetableReschedule } from '../src/utils/timetableOverrides.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { ref, reactive, computed } from 'vue';
-const A='2401234567', B='2407654321';
+const A='SYNTHETIC-A', B='SYNTHETIC-B';
 const ids={ [A]:'101', [B]:'202' };
 const store=new Map([['saved_student_number',B],['better_hrbust_has_session','true'],
  ['better_hrbust_cached_profile',JSON.stringify({studentNumber:A,internalId:ids[A],realName:'测试甲'})],
@@ -22,6 +23,7 @@ const api={
  getCalendarInfo:async()=>({notices:[]}),getTimetable:async()=>({cells:[],unarranged:[]})
 };
 const env={ref,reactive,computed,academicApi:api,Date,console,
+ storageWriteBatchChecked:entries=>storageWriteBatchChecked(entries,{get:key=>store.get(key)??null,set:(key,value)=>store.set(key,value),remove:key=>store.delete(key)}),
  storageGetItem:key=>store.get(key)||null,storageSetItem:(key,value)=>store.set(key,String(value)),storageRemoveItem:key=>store.delete(key),
  saveCredential:(username,password)=>store.set('better_hrbust_saved_credential',JSON.stringify({username,password})),
  clearCredential:()=>store.delete('better_hrbust_saved_credential'),
