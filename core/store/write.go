@@ -1,14 +1,13 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 )
@@ -95,20 +94,22 @@ func (w *Writer) applyLocked(patch Patch) (WriteReport, error) {
 	if err != nil {
 		return report, err
 	}
+	written := 0
 	for key, value := range patch.Set {
 		raw[key] = value
-		report.Written++
+		written++
 	}
 	for _, key := range patch.Delete {
 		if _, exists := raw[key]; exists {
 			delete(raw, key)
-			report.Written++
+			written++
 		}
 	}
 
 	if err := writeRawMap(path, raw); err != nil {
 		return report, err
 	}
+	report.Written = written
 
 	// 图形界面在线时把改动推过去：它持有内存镜像，否则下一次写入会把
 	// 终端刚写的数据覆盖掉。
@@ -142,26 +143,35 @@ func (w *Writer) bridgeFor() *bridge {
 //
 // 文件不存在视为空表；存在但解析失败返回错误（绝不覆盖现场）。
 func readRawMap(path string) (map[string]string, error) {
-	content, err := os.ReadFile(path)
+	read, err := readWithRetry(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return map[string]string{}, nil
 		}
 		return nil, fmt.Errorf("无法读取本地缓存：%w", err)
 	}
-	text := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
-	if text == "" {
-		return map[string]string{}, nil
-	}
-	var raw map[string]string
-	if err := json.Unmarshal([]byte(text), &raw); err != nil {
+	raw, err := decodeRawStorage(read.content)
+	if err != nil {
 		return nil, fmt.Errorf(
 			"本地缓存无法解析（%w）：为避免覆盖现场，本次未写回。请先在图形界面刷新一次以重建缓存", err)
 	}
-	if raw == nil {
-		raw = map[string]string{}
-	}
 	return raw, nil
+}
+
+// boundedStorageWriter prevents a merge from writing a cache too large for
+// ReadSnapshot. The temporary file is discarded if the encoder hits this cap.
+type boundedStorageWriter struct {
+	writer    io.Writer
+	remaining int
+}
+
+func (w *boundedStorageWriter) Write(data []byte) (int, error) {
+	if len(data) > w.remaining {
+		return 0, errStorageTooLarge
+	}
+	n, err := w.writer.Write(data)
+	w.remaining -= n
+	return n, err
 }
 
 // writeRawMap 原子写回缓存文件（使用唯一临时文件 + 重试，避免 Windows 并发/杀毒锁文件失败）。
@@ -170,24 +180,21 @@ func writeRawMap(path string, raw map[string]string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("无法创建数据目录：%w", err)
 	}
-	buffer := &bytes.Buffer{}
-	encoder := json.NewEncoder(buffer)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(raw); err != nil {
-		return fmt.Errorf("无法编码本地缓存：%w", err)
-	}
 	tmpFile, err := os.CreateTemp(dir, "storage.json.*.tmp")
 	if err != nil {
 		return fmt.Errorf("无法创建临时缓存文件：%w", err)
 	}
 	tmp := tmpFile.Name()
-	if _, err := tmpFile.Write(buffer.Bytes()); err != nil {
+	defer os.Remove(tmp)
+	// Encode directly to the temporary file instead of retaining a second
+	// full encoded copy; successful writes and reads use the same byte cap.
+	encoder := json.NewEncoder(&boundedStorageWriter{writer: tmpFile, remaining: MaxStorageBytes})
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(raw); err != nil {
 		_ = tmpFile.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("无法写入本地缓存：%w", err)
+		return fmt.Errorf("无法编码或写入本地缓存：%w", err)
 	}
 	if err := tmpFile.Close(); err != nil {
-		_ = os.Remove(tmp)
 		return fmt.Errorf("无法关闭临时缓存文件：%w", err)
 	}
 	_ = os.Chmod(tmp, 0o600)
@@ -200,6 +207,5 @@ func writeRawMap(path string, raw map[string]string) error {
 		}
 		time.Sleep(time.Duration(attempt+1) * 15 * time.Millisecond)
 	}
-	_ = os.Remove(tmp)
 	return fmt.Errorf("无法替换本地缓存：%w", renameErr)
 }
