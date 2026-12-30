@@ -12,22 +12,12 @@ import (
 	"time"
 )
 
-var storageWriteLocks sync.Map
-
-func lockStorageFile(path string) func() {
-	clean := filepath.Clean(path)
-	muAny, _ := storageWriteLocks.LoadOrStore(clean, &sync.Mutex{})
-	mu := muAny.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
-}
-
 // 缓存写回。
 //
 // 到这里之前，终端界面一直是 `storage.json` 的纯读者；接入"在终端里登录并同步"
 // 之后它必须成为写者，规则如下：
 //
-//  1. **合并写**：只改自己负责的键，其余键（图形界面写入的、将来新增的）原样保留；
+//  1. **合并写**：跨进程锁住读-改-写全过程，只改自己负责的键，其余键原样保留；
 //  2. **原子替换**：先写 `storage.json.tmp` 再改名，与图形界面的写盘方式一致，
 //     崩溃不会留下半截文件；
 //  3. **不碰损坏文件**：文件存在但解析不了时报错让人去修，而不是覆盖掉现场；
@@ -65,6 +55,7 @@ type Writer struct {
 	// ports 是图形界面本地服务的候选端口；nil 表示使用生产端口段。
 	ports []int
 	// bridge 缓存一次探测结果，避免每次同步都扫九个端口。
+	bridgeMu  sync.Mutex
 	bridge    *bridge
 	bridgedAt time.Time
 }
@@ -78,7 +69,10 @@ func (w *Writer) Apply(patch Patch) (WriteReport, error) {
 	if patch.Empty() {
 		return WriteReport{Path: path}, nil
 	}
-	unlock := lockStorageFile(path)
+	unlock, err := lockStorageFile(path)
+	if err != nil {
+		return WriteReport{Path: path}, err
+	}
 	defer unlock()
 	return w.applyLocked(patch)
 }
@@ -127,6 +121,8 @@ func (w *Writer) applyLocked(patch Patch) (WriteReport, error) {
 // 结果缓存 10 秒：一次同步会调用 Apply 一次，但连续手动刷新时
 // 没必要每次都扫一遍端口。
 func (w *Writer) bridgeFor() *bridge {
+	w.bridgeMu.Lock()
+	defer w.bridgeMu.Unlock()
 	if w.bridge != nil && time.Since(w.bridgedAt) < 10*time.Second {
 		return w.bridge
 	}
