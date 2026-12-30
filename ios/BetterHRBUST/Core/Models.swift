@@ -585,6 +585,25 @@ struct ResourceItem: Codable, Identifiable, Hashable {
     }
 }
 
+enum ResourceCatalogSearch {
+    private static func key(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    static func results(_ items: [ResourceItem], query: String, category: String?) -> [ResourceItem] {
+        let term = key(query)
+        return items.compactMap { item in
+            if let category, category != item.category { return nil }
+            if term.isEmpty || key(item.title).contains(term) { return item }
+            let matches = (item.attachments ?? []).filter { key($0.name).contains(term) }
+            guard !matches.isEmpty else { return nil }
+            var result = item
+            result.attachments = matches
+            return result
+        }
+    }
+}
+
 struct ResourceAttachment: Codable, Hashable {
     var name: String
     var href: String

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // resources.json 是 `shared/resources.json` 的副本。
@@ -59,19 +61,34 @@ func LoadResources() (ResourceCatalog, error) {
 	return resourcesCatalog, resourcesErr
 }
 
-// FilterResources 按分类名与标题关键词筛选资料目录（对齐 ResourcesView.vue 口径）。
+func resourceSearchKey(s string) string {
+	return strings.ToLower(strings.TrimSpace(norm.NFKC.String(s)))
+}
+
+// FilterResources keeps every attachment when the article matches, and narrows
+// to matching filenames otherwise. Never write into the shared snapshot slice.
 func FilterResources(catalog ResourceCatalog, category, keyword string) []ResourceItem {
 	cat := strings.TrimSpace(category)
-	kw := strings.ToLower(strings.TrimSpace(keyword))
+	kw := resourceSearchKey(keyword)
 	out := make([]ResourceItem, 0, len(catalog.Items))
 	for _, item := range catalog.Items {
 		if cat != "" && item.Category != cat {
 			continue
 		}
-		if kw != "" && !strings.Contains(strings.ToLower(item.Title), kw) {
+		if kw == "" || strings.Contains(resourceSearchKey(item.Title), kw) {
+			out = append(out, item)
 			continue
 		}
-		out = append(out, item)
+		var hits []ResourceAttachment
+		for _, file := range item.Attachments {
+			if strings.Contains(resourceSearchKey(file.Title), kw) {
+				hits = append(hits, file)
+			}
+		}
+		if len(hits) > 0 {
+			item.Attachments = hits
+			out = append(out, item)
+		}
 	}
 	return out
 }

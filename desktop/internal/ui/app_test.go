@@ -1244,3 +1244,44 @@ func TestDashboardHeaderDeduplicationAndMonetQuickSwitch(t *testing.T) {
 		t.Fatalf("expected ReduceMotion theme transitions to settle cleanly")
 	}
 }
+
+func TestResourceFilenameSearchAndOpenExactAttachment(t *testing.T) {
+	for _, mode := range []app.ThemeMode{app.ThemeModeLight, app.ThemeModeDark} {
+		s := newFixtureState(t, true)
+		s.SetThemeMode(mode)
+		s.Navigate("resources")
+		needle := "政教发[2018] 15号附件2"
+		var expected string
+		for _, item := range s.Resources.Catalog.Items {
+			for _, file := range item.Attachments {
+				if file.Title == needle {
+					expected = file.URL
+				}
+			}
+		}
+		if expected == "" {
+			t.Fatal("no matching fixture in public catalog")
+		}
+		s.Resources.Keyword = "政教发［２０１８］ 15号附件2"
+		for i, cat := range s.Resources.Catalog.Categories {
+			if cat.Name != "教学管理" {
+				s.Resources.Category = i + 1
+				break
+			}
+		}
+		var opened string
+		s.OpenInAppFn = func(url, _ string) error { opened = url; return nil }
+		panel := ui.NewTester(BuildView(s), 1000, 960)
+		if !panel.HasText("搜索全部分类") {
+			t.Fatal("missing scope recovery action")
+		}
+		clickText(t, panel, "搜索全部分类")
+		if s.Resources.Keyword == "" || panel.HasText("政教发[2018] 15号附件1") || !panel.HasText(needle) {
+			t.Fatal("scope recovery failed or sibling file leaked")
+		}
+		clickText(t, panel, needle)
+		if opened != expected {
+			t.Fatalf("opened %q; expected %q", opened, expected)
+		}
+	}
+}
