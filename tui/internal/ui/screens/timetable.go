@@ -3,6 +3,7 @@ package screens
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/core/store"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -28,7 +30,11 @@ const (
 //
 // 方向键在网格里移动光标，tab 在"网格 / 详情"之间换焦点——
 // 与前端表格里 tab 跳出单元格、方向键在表内移动是同一套模型。
+type legacyTimetableRow struct{ Key, ID, Description string }
+type legacyTimetableResult struct{ err error }
 type timetablePayload struct {
+	Legacy  []legacyTimetableRow
+	Scope   string
 	Data    query.TimetableData
 	Advance query.ScheduleAdvanceStatus
 }
@@ -41,16 +47,22 @@ type Timetable struct {
 	adv   query.ScheduleAdvanceStatus
 	focus components.Focus
 
-	week            int
-	autoInitialized bool
-	base            bool
-	dayView         bool
-	hideWeekend     bool
-	showUn          bool
-	cursorDay       int
-	cursorSlot      int
+	week                   int
+	autoInitialized        bool
+	base                   bool
+	dayView                bool
+	hideWeekend            bool
+	showUn                 bool
+	cursorDay              int
+	cursorSlot             int
+	legacy                 []legacyTimetableRow
+	legacyScope            string
+	legacyOpen, legacyBusy bool
+	legacyCursor           int
+	legacyMessage          string
 
 	keys struct {
+		Legacy      key.Binding
 		PrevWeek    key.Binding
 		NextWeek    key.Binding
 		ThisWeek    key.Binding
@@ -76,6 +88,7 @@ func NewTimetable(deps ui.Deps) ui.Screen {
 	screen.ScreenTitle = "课程表"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(timetablePaneCount))
+	screen.keys.Legacy = key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "旧版课程"))
 	screen.keys.PrevWeek = key.NewBinding(key.WithKeys("h", "["), key.WithHelp("h/[", "上周"))
 	screen.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", "下周"))
 	screen.keys.ThisWeek = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "本周"))
@@ -117,7 +130,28 @@ func (s *Timetable) load() tea.Cmd {
 				options.Week = &week
 			}
 		}
+		legacy := []legacyTimetableRow{}
+		snap := service.Snapshot
+		scope := snap.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))
+		if snap.LegacyOverrideOwnerMatches(scope) {
+			for _, r := range snap.RawCustomCourses() {
+				if r.AcademicScope == "" {
+					legacy = append(legacy, legacyTimetableRow{model.KeyTimetableCustom, r.ID, fmt.Sprintf("手动课程 · %s · 第%d周", r.CourseName, r.Week)})
+				}
+			}
+			for _, r := range snap.RawReschedules() {
+				if r.AcademicScope == "" {
+					legacy = append(legacy, legacyTimetableRow{model.KeyTimetableReschedules, r.ID, fmt.Sprintf("调课 · %s · 第%d周", r.SourceMatch.CourseName, r.Week)})
+				}
+			}
+			for _, r := range snap.RawCancelledCourses() {
+				if r.AcademicScope == "" {
+					legacy = append(legacy, legacyTimetableRow{model.KeyTimetableCancelled, r.ID, fmt.Sprintf("停课 · %s · 第%d周", r.SourceMatch.CourseName, r.Week)})
+				}
+			}
+		}
 		return timetablePayload{
+			Legacy: legacy, Scope: scope,
 			Data:    service.Timetable(options),
 			Advance: adv,
 		}
@@ -140,6 +174,12 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		hadData := len(s.data.Days) > 0
 		switch payload := typed.Data.(type) {
 		case timetablePayload:
+			s.legacy, s.legacyScope = payload.Legacy, payload.Scope
+			if len(s.legacy) == 0 {
+				s.legacyOpen = false
+			} else {
+				s.legacyCursor = minInt(s.legacyCursor, len(s.legacy)-1)
+			}
 			s.data = payload.Data
 			s.adv = payload.Advance
 		case query.TimetableData:
@@ -158,6 +198,17 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		}
 		s.clampCursor()
 		return s, nil
+	case legacyTimetableResult:
+		s.legacyBusy = false
+		if typed.err != nil {
+			s.legacyMessage = typed.err.Error()
+			return s, nil
+		}
+		s.legacyMessage = "已恢复到本学期"
+		if s.deps.Reload != nil {
+			s.deps = s.deps.Reload(s.deps)
+		}
+		return s, s.load()
 	case tea.KeyPressMsg:
 		return s.handleKey(typed)
 	}
@@ -166,6 +217,40 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 
 // handleKey 处理页面按键。
 func (s *Timetable) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if s.legacyOpen {
+		if s.legacyBusy {
+			return s, nil
+		}
+		switch {
+		case key.Matches(msg, s.keys.Legacy) || msg.String() == "esc":
+			s.legacyOpen = false
+		case key.Matches(msg, s.keys.Up):
+			s.legacyCursor = maxInt(0, s.legacyCursor-1)
+		case key.Matches(msg, s.keys.Down):
+			s.legacyCursor = minInt(len(s.legacy)-1, s.legacyCursor+1)
+		case key.Matches(msg, s.keys.Open):
+			if s.legacyScope == "" {
+				s.legacyMessage = "请先刷新完整课表，确认学期"
+				return s, nil
+			}
+			if s.legacyCursor < 0 || s.legacyCursor >= len(s.legacy) {
+				return s, nil
+			}
+			row, scope, dir := s.legacy[s.legacyCursor], s.legacyScope, s.deps.Service.Snapshot.Dir
+			s.legacyBusy = true
+			return s, func() tea.Msg {
+				_, err := store.NewWriter(dir).AdoptLegacyOverride(row.Key, row.ID, scope)
+				return legacyTimetableResult{err}
+			}
+		}
+		return s, nil
+	}
+	if len(s.legacy) > 0 && key.Matches(msg, s.keys.Legacy) {
+		s.legacyOpen = true
+		s.legacyMessage = ""
+		return s, nil
+	}
+
 	switch {
 	case key.Matches(msg, s.keys.PrevWeek):
 		return s.changeWeek(-1)
@@ -290,10 +375,14 @@ func (s *Timetable) FocusCount() int { return int(timetablePaneCount) }
 
 // Keys 返回页面按键。
 func (s *Timetable) Keys() []key.Binding {
-	return []key.Binding{
+	keys := []key.Binding{
 		s.keys.PrevWeek, s.keys.NextWeek, s.keys.ThisWeek,
 		s.keys.Base, s.keys.DayView, s.keys.HideWeekend, s.keys.Unarr, s.keys.Export, s.keys.Open,
 	}
+	if len(s.legacy) > 0 {
+		keys = append(keys, s.keys.Legacy)
+	}
+	return keys
 }
 
 func (s *Timetable) exportICS() tea.Cmd {
@@ -325,6 +414,27 @@ func (s *Timetable) exportICS() tea.Cmd {
 // View 渲染课表。
 func (s *Timetable) View() string {
 	th := s.deps.Themes.Get()
+	if s.legacyOpen {
+		lines := []string{"旧记录没有学期信息。选择后按 Enter 恢复到本学期，e/Esc 返回。"}
+		if s.legacyScope == "" {
+			lines = append(lines, "请先刷新完整课表。")
+		}
+		if s.legacyMessage != "" {
+			lines = append(lines, s.legacyMessage)
+		}
+		size := maxInt(1, s.Height-7-len(lines))
+		start := maxInt(0, s.legacyCursor-size+1)
+		end := minInt(len(s.legacy), start+size)
+		for i := start; i < end; i++ {
+			r := s.legacy[i]
+			line := "  " + r.Description
+			if i == s.legacyCursor {
+				line = "> " + r.Description
+			}
+			lines = append(lines, line)
+		}
+		return components.Card{Title: "旧版本的本地课程", Body: strings.Join(lines, "\n"), Width: s.Width, Height: s.Height, Subtitle: fmt.Sprintf("%d / %d", s.legacyCursor+1, len(s.legacy))}.Render(th)
+	}
 	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课表…"); handled {
 		return content
 	}

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "description": "Current campus calendar bounds and remote account/term determine whether local timetable edits can be used. Unknown calendar bounds are valid only on the observation date.",
+  "cases": [
+    {
+      "name": "autumn_school_code",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "46",
+      "term": "2",
+      "date": "2026-12-30",
+      "expected": true,
+      "start": "2026-08-31",
+      "through": "2027-02-24"
+    },
+    {
+      "name": "autumn_calendar_year",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "2026",
+      "term": "2",
+      "date": "2026-12-30",
+      "expected": true,
+      "start": "2026-08-31",
+      "through": "2027-02-24"
+    },
+    {
+      "name": "old_spring_during_autumn",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "46",
+      "term": "1",
+      "date": "2026-12-30",
+      "expected": false
+    },
+    {
+      "name": "holiday_still_previous_term",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "46",
+      "term": "2",
+      "date": "2027-02-20",
+      "expected": true,
+      "start": "2026-08-31",
+      "through": "2027-02-24"
+    },
+    {
+      "name": "next_term",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "47",
+      "term": "1",
+      "date": "2027-03-01",
+      "expected": true,
+      "start": "2027-03-01",
+      "through": "2027-08-25"
+    },
+    {
+      "name": "account_mismatch",
+      "account": "sample-a",
+      "profile": "sample-b",
+      "studentId": "101",
+      "year": "46",
+      "term": "2",
+      "date": "2026-12-30",
+      "expected": false
+    },
+    {
+      "name": "missing_internal_id",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "",
+      "year": "46",
+      "term": "2",
+      "date": "2026-12-30",
+      "expected": false
+    },
+    {
+      "name": "invalid_year",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "0",
+      "term": "2",
+      "date": "2026-12-30",
+      "expected": false
+    },
+    {
+      "name": "unknown_calendar_single_day",
+      "account": "sample-a",
+      "profile": "sample-a",
+      "studentId": "101",
+      "year": "48",
+      "term": "1",
+      "date": "2028-03-01",
+      "expected": true,
+      "start": "2028-03-01",
+      "through": "2028-03-01"
+    }
+  ]
+}

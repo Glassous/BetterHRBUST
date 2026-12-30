@@ -212,6 +212,15 @@ func (s *Service) Login(ctx context.Context, request LoginRequest) (LoginResult,
 			}
 		}
 	}
+	// Establish current remote term immediately, but local edits remain gated by complete timetable snapshots.
+	patch.Set[model.KeyAcademicTerm] = encodeJSON(newAcademicTermContext(username, contextInfo.StudentID, contextInfo.Year, contextInfo.Term, s.now()))
+	deleted := patch.Delete[:0]
+	for _, key := range patch.Delete {
+		if key != model.KeyAcademicTerm {
+			deleted = append(deleted, key)
+		}
+	}
+	patch.Delete = deleted
 	// 登录成功即清除「会话已失效」标记
 	patch.Delete = append(patch.Delete, KeySessionExpired)
 

@@ -29,7 +29,7 @@ const (
 var DataKeys = []string{
 	KeySyncMeta, KeyScores, KeyScoreYears, KeyPlan,
 	KeyTimetableCombine, KeyTimetableBase, KeyExams,
-	KeyNotices, KeyNoticeWeeks, KeyCurrentCourses,
+	KeyNotices, KeyNoticeWeeks, model.KeyAcademicTerm, KeyCurrentCourses,
 }
 
 // Patch 是一次对共享缓存的修改：Set 写入、Delete 删除。

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"sync"
+	"time"
 )
 
 // Snapshot 是一次读到内存的 `storage.json` 快照，外加按需解析出的类型化视图。
@@ -275,6 +276,19 @@ func (s *Snapshot) ClassroomOptions() []string {
 
 // Reschedules 返回本地临时调课记录。
 func (s *Snapshot) Reschedules() []TimetableRescheduleRecord {
+	if !s.HasKey(KeyAcademicTerm) && !s.HasKey(KeyLegacyOverrideOwner) {
+		values := []TimetableRescheduleRecord{}
+		for _, v := range s.RawReschedules() {
+			if v.AcademicScope == "" {
+				values = append(values, v)
+			}
+		}
+		return values
+	}
+	return s.ScopedReschedules(s.AcademicScopeAt(CampusDateString(time.Now())))
+}
+
+func (s *Snapshot) RawReschedules() []TimetableRescheduleRecord {
 	s.reschedOnce.Do(func() {
 		raw := s.raw[KeyTimetableReschedules]
 		if raw != "" {
@@ -286,6 +300,19 @@ func (s *Snapshot) Reschedules() []TimetableRescheduleRecord {
 
 // CustomCourses 返回本地手动实验/自定义课程。
 func (s *Snapshot) CustomCourses() []CustomCourseRecord {
+	if !s.HasKey(KeyAcademicTerm) && !s.HasKey(KeyLegacyOverrideOwner) {
+		values := []CustomCourseRecord{}
+		for _, v := range s.RawCustomCourses() {
+			if v.AcademicScope == "" {
+				values = append(values, v)
+			}
+		}
+		return values
+	}
+	return s.ScopedCustomCourses(s.AcademicScopeAt(CampusDateString(time.Now())))
+}
+
+func (s *Snapshot) RawCustomCourses() []CustomCourseRecord {
 	s.customOnce.Do(func() {
 		raw := s.raw[KeyTimetableCustom]
 		if raw != "" {
@@ -297,6 +324,19 @@ func (s *Snapshot) CustomCourses() []CustomCourseRecord {
 
 // CancelledCourses 返回本地停课记录。
 func (s *Snapshot) CancelledCourses() []CancelledCourseRecord {
+	if !s.HasKey(KeyAcademicTerm) && !s.HasKey(KeyLegacyOverrideOwner) {
+		values := []CancelledCourseRecord{}
+		for _, v := range s.RawCancelledCourses() {
+			if v.AcademicScope == "" {
+				values = append(values, v)
+			}
+		}
+		return values
+	}
+	return s.ScopedCancelledCourses(s.AcademicScopeAt(CampusDateString(time.Now())))
+}
+
+func (s *Snapshot) RawCancelledCourses() []CancelledCourseRecord {
 	s.cancelOnce.Do(func() {
 		raw := s.raw[KeyTimetableCancelled]
 		if raw != "" {

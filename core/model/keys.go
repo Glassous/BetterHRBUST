@@ -30,6 +30,8 @@ const (
 	KeyTimetableCancelled   = "better_hrbust_cache_timetable_cancelled"
 	KeyExams                = "better_hrbust_cache_exams"
 	KeyNotices              = "better_hrbust_cache_notices"
+	KeyAcademicTerm         = "better_hrbust_cache_academic_term_scope"
+	KeyLegacyOverrideOwner  = "better_hrbust_cache_override_legacy_owner"
 	KeyNoticeWeeks          = "better_hrbust_cache_notices_weeks"
 	KeyCurrentCourses       = "better_hrbust_cache_current_courses"
 	// KeyClassroomOptions 空教室的可选校区/教学楼，前端会写；终端只做只读展示。

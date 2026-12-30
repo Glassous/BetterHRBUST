@@ -548,23 +548,24 @@ func NormalizeCustomCourse(raw model.CustomCourseRecord, nowMillis int64) model.
 		updatedAt = createdAt
 	}
 	return model.CustomCourseRecord{
-		ID:         id,
-		Kind:       "custom",
-		Category:   category,
-		CourseName: strings.TrimSpace(raw.CourseName),
-		Location:   strings.TrimSpace(raw.Location),
-		Teacher:    strings.TrimSpace(raw.Teacher),
-		Week:       clampRange(raw.Week, 1, 26, 1),
-		Day:        clampRange(raw.Day, 1, 7, 1),
-		TimeMode:   timeMode,
-		SlotType:   slotType,
-		SlotPeriod: slotPeriod,
-		SlotSpan:   slotSpan,
-		StartTime:  strings.TrimSpace(raw.StartTime),
-		EndTime:    strings.TrimSpace(raw.EndTime),
-		Note:       strings.TrimSpace(raw.Note),
-		CreatedAt:  createdAt,
-		UpdatedAt:  updatedAt,
+		AcademicScope: raw.AcademicScope,
+		ID:            id,
+		Kind:          "custom",
+		Category:      category,
+		CourseName:    strings.TrimSpace(raw.CourseName),
+		Location:      strings.TrimSpace(raw.Location),
+		Teacher:       strings.TrimSpace(raw.Teacher),
+		Week:          clampRange(raw.Week, 1, 26, 1),
+		Day:           clampRange(raw.Day, 1, 7, 1),
+		TimeMode:      timeMode,
+		SlotType:      slotType,
+		SlotPeriod:    slotPeriod,
+		SlotSpan:      slotSpan,
+		StartTime:     strings.TrimSpace(raw.StartTime),
+		EndTime:       strings.TrimSpace(raw.EndTime),
+		Note:          strings.TrimSpace(raw.Note),
+		CreatedAt:     createdAt,
+		UpdatedAt:     updatedAt,
 	}
 }
 
@@ -605,6 +606,7 @@ func NormalizeTimetableReschedule(raw model.TimetableRescheduleRecord, nowMillis
 		updatedAt = createdAt
 	}
 	return model.TimetableRescheduleRecord{
+		AcademicScope:        raw.AcademicScope,
 		ID:                   id,
 		Week:                 week,
 		TargetWeek:           targetWeek,
@@ -632,11 +634,12 @@ func NormalizeCancelledCourse(raw model.CancelledCourseRecord, nowMillis int64) 
 		createdAt = nowMillis
 	}
 	return model.CancelledCourseRecord{
-		ID:          id,
-		Week:        clampRange(raw.Week, 1, 26, 1),
-		SourceMatch: normalizeSourceMatch(raw.SourceMatch),
-		Reason:      strings.TrimSpace(raw.Reason),
-		CreatedAt:   createdAt,
+		AcademicScope: raw.AcademicScope,
+		ID:            id,
+		Week:          clampRange(raw.Week, 1, 26, 1),
+		SourceMatch:   normalizeSourceMatch(raw.SourceMatch),
+		Reason:        strings.TrimSpace(raw.Reason),
+		CreatedAt:     createdAt,
 	}
 }
 

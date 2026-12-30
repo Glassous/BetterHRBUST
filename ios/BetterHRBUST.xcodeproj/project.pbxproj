@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		ECA110A52630B700F14C0002 /* ExamCalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */; };
+		D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B3000F98A57C90731F5A02 /* TimetableScope.swift */; };
 		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
 		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
 		CE60B426EE234E998436394B /* FeedbackSubmission.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */; };
@@ -47,6 +48,7 @@
 
 /* Begin PBXFileReference section */
 		ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamCalendarExport.swift; sourceTree = "<group>"; };
+		D1B3000F98A57C90731F5A02 /* TimetableScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableScope.swift; sourceTree = "<group>"; };
 		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackSubmission.swift; sourceTree = "<group>"; };
 		D3196F2A78E94B46B8EDB58B /* CourseExamBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseExamBrief.swift; sourceTree = "<group>"; };
@@ -176,6 +178,7 @@
 				E710DE6B8BFE7F4BAA3F19A1 /* GradeForecast.swift */,
 				D3196F2A78E94B46B8EDB58B /* CourseExamBrief.swift */,
 				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
+				D1B3000F98A57C90731F5A02 /* TimetableScope.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -295,6 +298,7 @@
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
 				E710DE6B8BFE7F4BAA3F19A0 /* GradeForecast.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
+				D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */,
 				62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */,
 				B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */,
 			);

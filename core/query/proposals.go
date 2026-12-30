@@ -12,16 +12,17 @@ import (
 
 // TimetableProposal 是 AI 生成的课表变更提案，需用户确认后写入 storage.json。
 type TimetableProposal struct {
-	ID           string                           `json:"id"`
-	Type         string                           `json:"type"` // add_course | move_course | delete_or_restore
-	Action       string                           `json:"action,omitempty"`
-	Status       string                           `json:"status"` // pending | applied | cancelled
-	Title        string                           `json:"title"`
-	Summary      string                           `json:"summary"`
-	Entries      []model.CustomCourseRecord       `json:"entries,omitempty"`
-	Record       *model.TimetableRescheduleRecord `json:"record,omitempty"`
-	CancelRecord *model.CancelledCourseRecord     `json:"cancelRecord,omitempty"`
-	TargetID     string                           `json:"targetId,omitempty"`
+	AcademicScope string                           `json:"academicScope,omitempty"`
+	ID            string                           `json:"id"`
+	Type          string                           `json:"type"` // add_course | move_course | delete_or_restore
+	Action        string                           `json:"action,omitempty"`
+	Status        string                           `json:"status"` // pending | applied | cancelled
+	Title         string                           `json:"title"`
+	Summary       string                           `json:"summary"`
+	Entries       []model.CustomCourseRecord       `json:"entries,omitempty"`
+	Record        *model.TimetableRescheduleRecord `json:"record,omitempty"`
+	CancelRecord  *model.CancelledCourseRecord     `json:"cancelRecord,omitempty"`
+	TargetID      string                           `json:"targetId,omitempty"`
 }
 
 func (s *Service) proposeAddCourse(args map[string]any) (ToolResult, error) {
@@ -136,12 +137,13 @@ func (s *Service) proposeAddCourse(args map[string]any) (ToolResult, error) {
 		summary += " · " + location
 	}
 	proposal := TimetableProposal{
-		ID:      academic.NewOverrideID("prop_add"),
-		Type:    "add_course",
-		Status:  "pending",
-		Title:   "新增课程：" + courseName,
-		Summary: summary,
-		Entries: entries,
+		AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+		ID:            academic.NewOverrideID("prop_add"),
+		Type:          "add_course",
+		Status:        "pending",
+		Title:         "新增课程：" + courseName,
+		Summary:       summary,
+		Entries:       entries,
 	}
 	return s.wrap(map[string]any{
 		"ok":        true,
@@ -260,12 +262,13 @@ func (s *Service) proposeMoveCourse(args map[string]any) (ToolResult, error) {
 	}
 
 	proposal := TimetableProposal{
-		ID:      academic.NewOverrideID("prop_move"),
-		Type:    "move_course",
-		Status:  "pending",
-		Title:   "调课：" + matched.CourseName,
-		Summary: summary,
-		Record:  rec,
+		AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+		ID:            academic.NewOverrideID("prop_move"),
+		Type:          "move_course",
+		Status:        "pending",
+		Title:         "调课：" + matched.CourseName,
+		Summary:       summary,
+		Record:        rec,
 	}
 	return s.wrap(map[string]any{
 		"ok":        true,
@@ -297,13 +300,14 @@ func (s *Service) proposeDeleteOrRestoreCourse(args map[string]any) (ToolResult,
 		for _, c := range s.Snapshot.CustomCourses() {
 			if (targetID != "" && c.ID == targetID) || (strings.Contains(c.CourseName, courseName) && c.Week == week) {
 				proposal := TimetableProposal{
-					ID:       academic.NewOverrideID("prop_del"),
-					Type:     "delete_or_restore",
-					Action:   action,
-					Status:   "pending",
-					Title:    "删除自定义课程：" + c.CourseName,
-					Summary:  fmt.Sprintf("第 %d 周 · %s", c.Week, WeekdayNames[c.Day]),
-					TargetID: c.ID,
+					AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+					ID:            academic.NewOverrideID("prop_del"),
+					Type:          "delete_or_restore",
+					Action:        action,
+					Status:        "pending",
+					Title:         "删除自定义课程：" + c.CourseName,
+					Summary:       fmt.Sprintf("第 %d 周 · %s", c.Week, WeekdayNames[c.Day]),
+					TargetID:      c.ID,
 				}
 				return s.wrap(map[string]any{"ok": true, "status": "awaiting_user_confirmation", "_proposal": proposal}, 1, false), nil
 			}
@@ -313,13 +317,14 @@ func (s *Service) proposeDeleteOrRestoreCourse(args map[string]any) (ToolResult,
 		for _, r := range s.Snapshot.Reschedules() {
 			if (targetID != "" && r.ID == targetID) || (strings.Contains(r.SourceMatch.CourseName, courseName) && r.Week == week) {
 				proposal := TimetableProposal{
-					ID:       academic.NewOverrideID("prop_rest"),
-					Type:     "delete_or_restore",
-					Action:   action,
-					Status:   "pending",
-					Title:    "还原调课：" + r.SourceMatch.CourseName,
-					Summary:  fmt.Sprintf("第 %d 周调课将还原为原排课", r.Week),
-					TargetID: r.ID,
+					AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+					ID:            academic.NewOverrideID("prop_rest"),
+					Type:          "delete_or_restore",
+					Action:        action,
+					Status:        "pending",
+					Title:         "还原调课：" + r.SourceMatch.CourseName,
+					Summary:       fmt.Sprintf("第 %d 周调课将还原为原排课", r.Week),
+					TargetID:      r.ID,
 				}
 				return s.wrap(map[string]any{"ok": true, "status": "awaiting_user_confirmation", "_proposal": proposal}, 1, false), nil
 			}
@@ -329,13 +334,14 @@ func (s *Service) proposeDeleteOrRestoreCourse(args map[string]any) (ToolResult,
 		for _, c := range s.Snapshot.CancelledCourses() {
 			if (targetID != "" && c.ID == targetID) || (strings.Contains(c.SourceMatch.CourseName, courseName) && c.Week == week) {
 				proposal := TimetableProposal{
-					ID:       academic.NewOverrideID("prop_uncancel"),
-					Type:     "delete_or_restore",
-					Action:   action,
-					Status:   "pending",
-					Title:    "恢复停课：" + c.SourceMatch.CourseName,
-					Summary:  fmt.Sprintf("第 %d 周将恢复原排课", c.Week),
-					TargetID: c.ID,
+					AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+					ID:            academic.NewOverrideID("prop_uncancel"),
+					Type:          "delete_or_restore",
+					Action:        action,
+					Status:        "pending",
+					Title:         "恢复停课：" + c.SourceMatch.CourseName,
+					Summary:       fmt.Sprintf("第 %d 周将恢复原排课", c.Week),
+					TargetID:      c.ID,
 				}
 				return s.wrap(map[string]any{"ok": true, "status": "awaiting_user_confirmation", "_proposal": proposal}, 1, false), nil
 			}
@@ -363,13 +369,14 @@ func (s *Service) proposeDeleteOrRestoreCourse(args map[string]any) (ToolResult,
 					CreatedAt:   time.Now().UnixMilli(),
 				}
 				proposal := TimetableProposal{
-					ID:           academic.NewOverrideID("prop_cancel"),
-					Type:         "delete_or_restore",
-					Action:       action,
-					Status:       "pending",
-					Title:        "停课：" + c.CourseName,
-					Summary:      fmt.Sprintf("第 %d 周 · %s 第 %d 大节 (%s)", week, WeekdayNames[c.Day], c.SectionIndex, reason),
-					CancelRecord: rec,
+					AcademicScope: s.Snapshot.VerifiedStudyScopeAt(s.Clock.Today.String()),
+					ID:            academic.NewOverrideID("prop_cancel"),
+					Type:          "delete_or_restore",
+					Action:        action,
+					Status:        "pending",
+					Title:         "停课：" + c.CourseName,
+					Summary:       fmt.Sprintf("第 %d 周 · %s 第 %d 大节 (%s)", week, WeekdayNames[c.Day], c.SectionIndex, reason),
+					CancelRecord:  rec,
 				}
 				return s.wrap(map[string]any{"ok": true, "status": "awaiting_user_confirmation", "_proposal": proposal}, 1, false), nil
 			}
@@ -386,10 +393,14 @@ func ApplyTimetableProposal(proposal *TimetableProposal, snap *model.Snapshot) e
 		return fmt.Errorf("无效提案或数据目录")
 	}
 	writer := store.NewWriter(snap.Dir)
+	if snap.HasKey(model.KeyAcademicTerm) && (proposal.AcademicScope == "" || proposal.AcademicScope != snap.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))) {
+		return fmt.Errorf("此提案不属于当前已确认学期，请重新发起")
+	}
 
 	switch proposal.Type {
 	case "add_course":
 		for _, entry := range proposal.Entries {
+			entry.AcademicScope = proposal.AcademicScope
 			if _, _, err := writer.UpsertCustomCourse(entry); err != nil {
 				return err
 			}
@@ -399,24 +410,28 @@ func ApplyTimetableProposal(proposal *TimetableProposal, snap *model.Snapshot) e
 		if proposal.Record == nil {
 			return fmt.Errorf("缺少调课记录")
 		}
-		_, _, err := writer.UpsertTimetableReschedule(*proposal.Record)
+		record := *proposal.Record
+		record.AcademicScope = proposal.AcademicScope
+		_, _, err := writer.UpsertTimetableReschedule(record)
 		return err
 	case "delete_or_restore":
 		switch proposal.Action {
 		case "delete_custom":
-			_, _, err := writer.RemoveCustomCourse(proposal.TargetID)
+			_, _, err := writer.RemoveCustomCourseScoped(proposal.TargetID, proposal.AcademicScope)
 			return err
 		case "restore_reschedule":
-			_, _, err := writer.RemoveTimetableReschedule(proposal.TargetID)
+			_, _, err := writer.RemoveTimetableRescheduleScoped(proposal.TargetID, proposal.AcademicScope)
 			return err
 		case "restore_cancelled":
-			_, _, err := writer.RemoveCancelledCourse(proposal.TargetID)
+			_, _, err := writer.RemoveCancelledCourseScoped(proposal.TargetID, proposal.AcademicScope)
 			return err
 		case "cancel_scheduled":
 			if proposal.CancelRecord == nil {
 				return fmt.Errorf("缺少停课记录")
 			}
-			_, _, err := writer.AddCancelledCourse(*proposal.CancelRecord)
+			record := *proposal.CancelRecord
+			record.AcademicScope = proposal.AcademicScope
+			_, _, err := writer.AddCancelledCourse(record)
 			return err
 		}
 	default:
