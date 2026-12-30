@@ -1,3 +1,5 @@
+import { hasServerTime } from '../utils/feedbackReceipt.js';
+
 /**
  * 意见反馈服务端接口封装。
  *
@@ -41,12 +43,13 @@ export async function submitFeedback(payload) {
   try {
     response = await fetch(`${API_BASE}/feedback`, {
       method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
-  } catch (error) {
-    console.error('[feedback] 请求失败', error);
-    throw new Error('网络不可用，请检查连接后重试');
+  } catch {
+    throw new Error('连接中断，未能确认反馈是否收到，已保留填写内容。');
   }
 
   let result = null;
@@ -56,11 +59,13 @@ export async function submitFeedback(payload) {
     result = null;
   }
 
-  if (!result || typeof result.code !== 'number') {
-    throw new Error(`提交失败（HTTP ${response.status}）`);
+  if (result && typeof result.code === 'number' && result.code !== 0) {
+    throw new Error(result.message || `提交失败（HTTP ${response.status}）`);
   }
-  if (result.code !== 0) {
-    throw new Error(result.message || '提交失败，请稍后重试');
+  const receipt = result?.data;
+  if (!response.ok || result?.code !== 0 || typeof receipt?.id !== 'string' || !receipt.id.trim()
+      || !hasServerTime(receipt.createdAt)) {
+    throw new Error('未能确认反馈是否收到，已保留填写内容。');
   }
-  return result.data;
+  return receipt;
 }

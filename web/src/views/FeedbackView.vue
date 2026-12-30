@@ -13,8 +13,7 @@
         <div class="min-w-0">
           <h1 class="text-xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">意见反馈</h1>
           <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
-            提交使用中遇到的问题、功能建议或数据偏差。反馈只保存你写下的文字，
-            系统不会附带学号、成绩、课表或任何其他学生信息。
+            描述遇到的问题或建议。默认不署名；如果希望收到回复，可以留下联系方式。
           </p>
         </div>
       </div>
@@ -50,11 +49,9 @@
           <Icon name="check-circle" customClass="w-5 h-5" />
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">反馈已收到，感谢你的反馈</div>
-          <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1 leading-relaxed num-tabular">
-            提交时间 {{ submittedAt }}。已保存的字段：反馈正文、提交时间与阅读状态{{ submittedSummary }}。
-            服务器不保存任何可以定位到你本人的身份信息。
-          </p>
+          <h2 class="text-base font-semibold text-[var(--md-sys-color-on-surface)]" role="status">反馈已收到</h2>
+          <p class="mt-1 text-xs text-[var(--app-color-on-surface-muted)] num-tabular">{{ submittedAt }}</p>
+          <p class="mt-3 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">{{ submittedSummary }}。</p>
           <div class="mt-4 flex items-center gap-2.5">
             <UiButton variant="primary" size="sm" @click="resetForm">再写一条</UiButton>
             <UiButton variant="ghost" size="sm" @click="goBack">返回概览</UiButton>
@@ -74,6 +71,7 @@
             :id="contentId"
             ref="contentRef"
             v-model="content"
+            :disabled="submitting"
             name="content"
             required
             :rows="8"
@@ -102,7 +100,7 @@
                 每次进入本页都需要重新手动开启。
               </p>
             </div>
-            <UiSwitch v-model="realNameEnabled" aria-labelledby="feedback-realname-label" />
+            <UiSwitch v-model="realNameEnabled" :disabled="submitting" aria-labelledby="feedback-realname-label" />
           </div>
 
           <div v-if="realNameEnabled" class="mt-4 pt-4 border-t border-[var(--app-color-outline-hairline)] panel-expand">
@@ -126,6 +124,7 @@
               :id="nameId"
               ref="manualNameRef"
               v-model="manualName"
+              :disabled="submitting"
               name="signature"
               autocomplete="name"
               placeholder="请输入姓名"
@@ -138,7 +137,7 @@
             <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-2 leading-relaxed">
               {{ loadedRealName
                 ? '姓名取自当前教务登录缓存，仅随本条反馈一并提交，不会写入任何账号档案。'
-                : '暂时无法从教务缓存读取姓名，可手动填写；留空将按匿名提交。' }}
+                : '可以手动填写姓名。要不署名提交，请关闭上方开关。' }}
             </p>
           </div>
         </div>
@@ -151,6 +150,7 @@
           <UiInput
             :id="contactId"
             v-model="contact"
+            :disabled="submitting"
             name="contact"
             placeholder="邮箱、手机号或 QQ / 微信，便于我们回复你"
             clearable
@@ -175,7 +175,7 @@
         <!-- 提交 -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
           <p class="text-[13px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
-            提交即表示你同意我们保存上述文本用于改进产品。
+            {{ submissionLabel }}。
           </p>
           <UiButton type="submit" variant="primary" :loading="submitting" :disabled="submitting">
             <template #prefix>
@@ -187,22 +187,11 @@
       </form>
     </UiCard>
 
-    <!-- 隐私说明 -->
-    <UiCard title="关于隐私">
-      <ul class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] space-y-2.5 leading-relaxed">
-        <li class="flex items-start gap-2.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-success)] mt-2 shrink-0" />
-          <span>服务器只保存：反馈正文、你选填的联系方式、实名时随反馈提交的姓名文本、提交时间与阅读状态。</span>
-        </li>
-        <li class="flex items-start gap-2.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-danger)] mt-2 shrink-0" />
-          <span>服务器不保存：学号、教务内部 ID、成绩、课表、Cookie 等任何教务数据，也不记录来源 IP 与设备信息。</span>
-        </li>
-        <li class="flex items-start gap-2.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-on-surface-muted)] mt-2 shrink-0" />
-          <span>反馈不会与你的教务账号建立任何关联，管理端只能阅读文本内容。</span>
-        </li>
-      </ul>
+    <UiCard v-if="!submitted" title="反馈会发送什么？">
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+        正文会发送给反馈管理员；署名和联系方式由你决定是否提供。不会自动附上教务学号、成绩或课表。
+        正文中请勿粘贴账号密码等私人信息。
+      </p>
     </UiCard>
   </div>
 </template>
@@ -241,7 +230,7 @@ const submittedAt = ref('');
 const submittedSummary = ref('');
 
 const loadedRealName = computed(() => String(userProfile.realName || '').trim());
-const contentLength = computed(() => textLength(content.value));
+const contentLength = computed(() => textLength(content.value.trim()));
 const contentOverflow = computed(() => contentLength.value > limits.maxContent);
 const contentReady = computed(() => {
   const length = contentLength.value;
@@ -249,9 +238,24 @@ const contentReady = computed(() => {
 });
 const signatureReady = computed(() => {
   if (!realNameEnabled.value) return true;
-  return textLength(loadedRealName.value || manualName.value) > 0;
+  return Boolean((loadedRealName.value || manualName.value).trim());
 });
 const canSubmit = computed(() => contentReady.value && signatureReady.value && !submitting.value);
+
+const formPayload = computed(() => ({
+  content: content.value.trim(),
+  contact: contact.value.trim(),
+  signature: realNameEnabled.value ? (loadedRealName.value || manualName.value).trim() : '',
+  anonymous: !realNameEnabled.value
+}));
+
+function describeSubmission(payload, sent = false) {
+  const fields = [payload.signature && '署名', payload.contact && '联系方式'].filter(Boolean);
+  if (!fields.length) return sent ? '本条只提交了反馈正文，未附署名和联系方式' : '仅提交反馈正文，不附署名和联系方式';
+  return (sent ? '本条反馈已附上' : '本条反馈将附上') + fields.join('和');
+}
+
+const submissionLabel = computed(() => describeSubmission(formPayload.value));
 
 function resetForm() {
   content.value = '';
@@ -270,11 +274,11 @@ function goBack() {
 
 function formatTime(value) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '刚刚';
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
 async function handleSubmit() {
+  if (submitting.value) return;
   if (!canSubmit.value) {
     if (!contentReady.value) {
       errorMessage.value = `反馈内容需在 ${limits.minContent} - ${limits.maxContent} 字之间`;
@@ -289,18 +293,10 @@ async function handleSubmit() {
   submitting.value = true;
   errorMessage.value = '';
   try {
-    const result = await submitFeedback({
-      content: content.value,
-      contact: contact.value,
-      signature: realNameEnabled.value ? (loadedRealName.value || manualName.value) : '',
-      anonymous: !realNameEnabled.value
-    });
-
-    submittedAt.value = formatTime(result?.createdAt || Date.now());
-    const extras = [];
-    if (contact.value.trim()) extras.push('联系方式');
-    if (realNameEnabled.value && (loadedRealName.value || manualName.value).trim()) extras.push('姓名文本');
-    submittedSummary.value = extras.length ? `、${extras.join('、')}` : '';
+    const payload = formPayload.value;
+    const result = await submitFeedback(payload);
+    submittedAt.value = formatTime(result.createdAt);
+    submittedSummary.value = describeSubmission(payload, true);
     submitted.value = true;
     // 表单已提交，重置内容，避免误重复提交
     content.value = '';
