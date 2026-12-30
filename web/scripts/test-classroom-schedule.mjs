@@ -231,3 +231,6 @@ test('parseSectionRange 兼容中文与区间写法', () => {
 });
 
 console.log(`\n全部通过：${passed} 项\n`);
+
+// 纯计算与实际请求状态机使用相同离线回归入口。
+await import('./test-classroom-query.mjs');
