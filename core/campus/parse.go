@@ -558,71 +558,9 @@ func parseTimetable(source string) Timetable {
 	return timetable
 }
 
-// parseExams 对应 parser.js 的 parseExams。
+// parseExams 返回已识别的考试记录；完整历史同步还会校验分页信息。
 func parseExams(source string) []ExamEntry {
-	root := parseDocument(stripHTMLComments(source))
-	exams := []ExamEntry{}
-
-	table := queryFirst(root, "table.datalist")
-	if table == nil {
-		table = queryFirst(root, "table.infolist_tab")
-	}
-	if table == nil {
-		return exams
-	}
-	rows := tableRows(table)
-	if len(rows) < 2 {
-		return exams
-	}
-
-	headers := make([]string, 0, 12)
-	for _, th := range childElementsByTag(rows[0], "th") {
-		headers = append(headers, strings.TrimSpace(nodeText(th)))
-	}
-	column := func(keyword string) int {
-		for index, header := range headers {
-			if strings.Contains(header, keyword) {
-				return index
-			}
-		}
-		return -1
-	}
-	colCode := column("课程号")
-	colName := column("课程名称")
-	colTime := column("考试时间")
-	colLoc := column("考试地点")
-	colProp := column("考试性质")
-
-	indexOr := func(value, fallback int) int {
-		if value >= 0 {
-			return value
-		}
-		return fallback
-	}
-
-	for _, row := range rows[1:] {
-		cells := rowCells(row)
-		if len(cells) < 4 {
-			continue
-		}
-		courseID := trimCell(cells, indexOr(colCode, 0))
-		courseName := trimCell(cells, indexOr(colName, 1))
-		if courseID == "" && courseName == "" {
-			continue
-		}
-		property := trimCell(cells, indexOr(colProp, 4))
-		if property == "" {
-			property = "正常考试"
-		}
-		exams = append(exams, ExamEntry{
-			CourseID:   courseID,
-			CourseName: courseName,
-			Time:       trimCell(cells, indexOr(colTime, 2)),
-			Location:   trimCell(cells, indexOr(colLoc, 3)),
-			Property:   property,
-		})
-	}
-	return exams
+	return parseExamHistoryPage(source).Exams
 }
 
 // teachingWeeksPattern 匹配明确写出的学期总周数。

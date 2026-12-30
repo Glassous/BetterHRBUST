@@ -125,7 +125,7 @@ func fakeCampusHandler(t *testing.T, coursePage string) http.Handler {
 			http.Error(w, "missing pagingNumberPerVLID", http.StatusBadRequest)
 			return
 		}
-		writeHTML(w, examsHTML)
+		writeHTML(w, strings.Replace(examsHTML, "</body>", `<div class="classicLookSummary">共 1 条，1/1 页</div></body>`, 1))
 	})
 	mux.HandleFunc("/academic/calendarinfo/viewCalendarInfo.do", func(w http.ResponseWriter, r *http.Request) {
 		if !requireSession(w, r) {

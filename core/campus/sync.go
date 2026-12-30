@@ -297,30 +297,6 @@ func (s *Service) fetchTimetable(
 	return parseTimetable(source), nil
 }
 
-// fetchExams 拉取考试安排：优先全量接口，空结果时回退近期考试接口。
-func (s *Service) fetchExams(ctx context.Context) ([]ExamEntry, error) {
-	response, err := s.clientFor().Get(ctx, "manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100")
-	if err == nil && !isLoginPage(response.HTML) {
-		if exams := parseExams(response.HTML); len(exams) > 0 {
-			return exams, nil
-		}
-	} else if err == nil && isLoginPage(response.HTML) {
-		return nil, ErrSessionExpired
-	}
-
-	fallback, fallbackErr := s.clientFor().Get(ctx, "student/exam/index.jsdo")
-	if fallbackErr != nil {
-		if err != nil {
-			return nil, err
-		}
-		return nil, fallbackErr
-	}
-	if isLoginPage(fallback.HTML) {
-		return nil, ErrSessionExpired
-	}
-	return parseExams(fallback.HTML), nil
-}
-
 const planByTermEndpoint = "studentScheduleShowByTerm.do"
 
 // fetchPlan 拉取培养方案。
