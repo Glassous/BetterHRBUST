@@ -10,8 +10,18 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 )
 
+// IcsTimeKind 的零值保留课表使用的浮动时间。
+type IcsTimeKind uint8
+
+const (
+	IcsFloating IcsTimeKind = iota
+	IcsDate
+	IcsInstant
+)
+
 // IcsEvent 描述单条导出到 iCalendar (.ics) 的日程事件。
 type IcsEvent struct {
+	Kind         IcsTimeKind
 	UID          string
 	Summary      string
 	Location     string
@@ -84,7 +94,7 @@ func BuildIcsCalendar(events []IcsEvent, prodID string, stamp time.Time) string 
 			stamp = time.Unix(0, 0).UTC()
 		}
 	}
-	stampText := FormatIcsDateTime(stamp)
+	stampText := stamp.UTC().Format("20060102T150405Z")
 
 	lines := []string{
 		"BEGIN:VCALENDAR",
@@ -93,7 +103,7 @@ func BuildIcsCalendar(events []IcsEvent, prodID string, stamp time.Time) string 
 		"CALSCALE:GREGORIAN",
 	}
 	for _, ev := range events {
-		if ev.Start.IsZero() || ev.End.IsZero() {
+		if ev.Start.IsZero() || (ev.Kind == IcsFloating && ev.End.IsZero()) {
 			continue
 		}
 		uid := strings.TrimSpace(ev.UID)
@@ -101,23 +111,27 @@ func BuildIcsCalendar(events []IcsEvent, prodID string, stamp time.Time) string 
 			uid = hashIcsSeed(fmt.Sprintf("%s|%d", ev.Summary, ev.Start.UnixMilli())) + "@betterhrbust"
 		}
 		lines = append(lines, "BEGIN:VEVENT", "UID:"+uid, "DTSTAMP:"+stampText)
-		if ev.AlarmMinutes > 0 {
-			lines = append(lines,
-				"BEGIN:VALARM",
-				"ACTION:DISPLAY",
-				fmt.Sprintf("TRIGGER:-PT%dM", ev.AlarmMinutes),
-				"DESCRIPTION:"+EscapeIcsText(ev.Summary),
-				"END:VALARM",
-			)
+		if ev.Kind == IcsDate {
+			lines = append(lines, "DTSTART;VALUE=DATE:"+ev.Start.Format("20060102"), "TRANSP:TRANSPARENT")
+		} else {
+			format := FormatIcsDateTime
+			if ev.Kind == IcsInstant {
+				format = func(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
+			}
+			lines = append(lines, "DTSTART:"+format(ev.Start))
+			if !ev.End.IsZero() {
+				lines = append(lines, "DTEND:"+format(ev.End))
+			}
 		}
 		lines = append(lines,
-			"DTSTART:"+FormatIcsDateTime(ev.Start),
-			"DTEND:"+FormatIcsDateTime(ev.End),
-			"SUMMARY:"+EscapeIcsText(ev.Summary),
-			"LOCATION:"+EscapeIcsText(ev.Location),
-			"DESCRIPTION:"+EscapeIcsText(ev.Description),
-			"END:VEVENT",
-		)
+			"SUMMARY:"+EscapeIcsText(ev.Summary), "LOCATION:"+EscapeIcsText(ev.Location),
+			"DESCRIPTION:"+EscapeIcsText(ev.Description))
+		if ev.Kind != IcsDate && ev.AlarmMinutes > 0 {
+			lines = append(lines, "BEGIN:VALARM", "ACTION:DISPLAY",
+				fmt.Sprintf("TRIGGER:-PT%dM", ev.AlarmMinutes),
+				"DESCRIPTION:"+EscapeIcsText(ev.Summary), "END:VALARM")
+		}
+		lines = append(lines, "END:VEVENT")
 	}
 	lines = append(lines, "END:VCALENDAR")
 
@@ -219,37 +233,4 @@ func BuildTimetableIcsEvents(
 		})
 	}
 	return events
-}
-
-// BuildExamIcsEvent 将单场考试转换为 ICS 日程事件（默认含 30 分钟前提醒）。
-func BuildExamIcsEvent(exam model.ExamRecord, loc *time.Location) (IcsEvent, bool) {
-	if loc == nil {
-		loc = time.Local
-	}
-	parsed, ok := ParseExamTime(exam.Time)
-	if !ok {
-		return IcsEvent{}, false
-	}
-	var start, end time.Time
-	if parsed.HasStart {
-		start = time.Date(parsed.Date.Year, time.Month(parsed.Date.Month), parsed.Date.Day,
-			parsed.StartHour, parsed.StartMinute, 0, 0, loc)
-		if parsed.HasEnd {
-			end = time.Date(parsed.Date.Year, time.Month(parsed.Date.Month), parsed.Date.Day,
-				parsed.EndHour, parsed.EndMinute, 0, 0, loc)
-		} else {
-			end = start.Add(2 * time.Hour)
-		}
-	} else {
-		start = time.Date(parsed.Date.Year, time.Month(parsed.Date.Month), parsed.Date.Day, 8, 0, 0, 0, loc)
-		end = start.Add(2 * time.Hour)
-	}
-	return IcsEvent{
-		Summary:      "考试: " + exam.CourseName,
-		Location:     exam.Location,
-		Description:  strings.TrimSpace(fmt.Sprintf("%s 时间:%s", exam.Property, exam.Time)),
-		Start:        start,
-		End:          end,
-		AlarmMinutes: 30,
-	}, true
 }

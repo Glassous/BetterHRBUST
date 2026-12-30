@@ -198,6 +198,7 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useToast } from '@/composables/useToast.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
+import { buildExamIcsEvent } from '@/utils/examIcs.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 
 const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
@@ -273,26 +274,12 @@ const filteredExams = computed(() => {
 });
 
 async function exportExamIcs(ex) {
-  const parsed = parseExamDateTime(ex.time);
-  if (!parsed) {
+  const event = buildExamIcsEvent(ex);
+  if (!event) {
     showToast({ title: '无法导出', message: '该考试的时间无法解析，请核对教务原文', type: 'warning' });
     return;
   }
-  const start = parsed.start || new Date(new Date(parsed.date).setHours(8, 0, 0, 0));
-  const end = parsed.end || new Date(start.getTime() + 2 * 60 * 60 * 1000);
-  const ics = buildIcsCalendar(
-    [
-      {
-        summary: `考试: ${ex.courseName}`,
-        location: ex.location || '',
-        description: `${ex.property || ''} 时间:${ex.time || ''}`,
-        start,
-        end,
-        alarmMinutes: 30
-      }
-    ],
-    { prodId: '-//BetterHRBUST//Exam//CN' }
-  );
+  const ics = buildIcsCalendar([event], { prodId: '-//BetterHRBUST//Exam//CN' });
   const result = await downloadIcs(`考试_${ex.courseName}.ics`, ics);
   if (result === 'saved') {
     showToast({ title: '日历已导出', message: `${ex.courseName} (${ex.location})`, type: 'success' });

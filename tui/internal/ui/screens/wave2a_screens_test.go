@@ -265,3 +265,36 @@ func TestClassroomSkillTestAndCoursesWithMockSession(t *testing.T) {
 		t.Fatalf("expected 操作系统 in course library view:\n%s", cs.View())
 	}
 }
+
+func TestExamExportKeyKeepsUnknownTimes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ex := NewExams(wave2TestDeps(t))
+	var exams []query.ExamWithStatus
+	for _, raw := range []string{"2027-01-05", "2027-01-06 15:30", "2027-02-30", "待定"} {
+		exams = append(exams, query.ExamWithStatus{Exam: model.ExamRecord{CourseName: "示例", Time: raw}})
+	}
+	ex, _ = ex.Update(ui.DataMsg{Screen: ui.ScreenExams, Data: query.ExamsData{Exams: exams}})
+	_, cmd := ex.Update(keyRune('x'))
+	if cmd == nil {
+		t.Fatal("no export command")
+	}
+	if toast, ok := cmd().(ui.ToastMsg); !ok || toast.Level != "ok" {
+		t.Fatalf("export: %#v", toast)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "hrbust-exams.ics"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ics := string(b)
+	if strings.Count(ics, "BEGIN:VEVENT") != 2 || strings.Count(ics, "BEGIN:VALARM") != 1 ||
+		strings.Contains(ics, "DTEND:") || !strings.Contains(ics, "DTSTART;VALUE=DATE:20270105\r\n") ||
+		!strings.Contains(ics, "DTSTART:20270106T073000Z\r\n") {
+		t.Fatal(ics)
+	}
+}
