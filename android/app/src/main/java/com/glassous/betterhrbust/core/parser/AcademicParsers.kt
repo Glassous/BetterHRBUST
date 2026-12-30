@@ -1255,31 +1255,14 @@ object AcademicParsers {
 
     fun parseCalendarInfo(html: String): CalendarInfo {
         val doc: Document = Jsoup.parse(html)
-        var currentWeek = 1
-        val curTd = doc.selectFirst(".curweek strong")
-            ?: doc.selectFirst(".curweek")
-            ?: doc.selectFirst(".week td.cur span")
-            ?: doc.selectFirst(".week td.cur")
-        if (curTd != null) {
-            val num = curTd.text().trim().toIntOrNull()
-                ?: Regex("""第\s*(\d+)\s*周""").find(curTd.text())?.groupValues?.get(1)?.toIntOrNull()
-                ?: Regex("""(\d+)""").find(curTd.text())?.groupValues?.get(1)?.toIntOrNull()
-            if (num != null && num in 1..26) currentWeek = num
-        }
+        if (isLoginPage(html) || parseUrupErrorMessage(html) != null) return CalendarInfo()
+        val currentWeek = parseTeachingWeek(html)
 
-        // 双重校验：若解析出的周数为 1，尝试 parseTeachingWeek 全文解析
-        if (currentWeek <= 1) {
-            val parsedWeek = parseTeachingWeek(html)
-            if (parsedWeek in 1..26) {
-                currentWeek = parsedWeek
-            }
-        }
-
-        var semesterName = ""
-        val curWeekDiv = doc.selectFirst(".curweek")
-        if (curWeekDiv != null) {
-            semesterName = curWeekDiv.text().replace(Regex("""\s+"""), " ").replace(Regex("第.*周"), "").trim()
-        }
+        val semesterPattern = Regex("""(?:19|20)\d{2}\s*[春秋]""")
+        val semesterName = sequenceOf(".curweek", "#date").flatMap { doc.select(it).asSequence() }
+            .filterNot { element -> element.parents().any { it.id() == "textwrapper" } }
+            .mapNotNull { element -> semesterPattern.find(element.text())?.value }
+            .firstOrNull().orEmpty()
 
         // 教务源页面不含发布日期；留空而非用当天日期伪造（错误日期永不纠正），
         // UI 对空日期隐藏日期字段。id 用内容哈希：按序号会在每次同步后变化，
@@ -1287,19 +1270,21 @@ object AcademicParsers {
         val notices = mutableListOf<NoticeItem>()
         val textWrapper = doc.selectFirst("#textwrapper")
         if (textWrapper != null) {
-            val items = textWrapper.select("p, div, li")
-            for (el in items) {
-                val text = el.text().trim()
-                if (text.isNotEmpty()) {
-                    notices.add(
-                        NoticeItem(
-                            id = "notice_" + kotlin.math.abs(text.hashCode()),
-                            title = if (text.length > 50) text.substring(0, 50) else text,
-                            content = text,
-                            date = ""
-                        )
+            // select() also matches the root div. Do not turn the complete
+            // announcement list into an additional fabricated announcement.
+            val items = textWrapper.select("p, div, li").filter { it != textWrapper }
+            val texts = items.map { it.text().trim() }.filter { it.isNotEmpty() }
+                .ifEmpty { listOfNotNull(textWrapper.ownText().trim().takeIf { it.isNotEmpty() }) }
+                .distinct()
+            for (text in texts) {
+                notices.add(
+                    NoticeItem(
+                        id = "notice_" + kotlin.math.abs(text.hashCode()),
+                        title = if (text.length > 50) text.substring(0, 50) else text,
+                        content = text,
+                        date = ""
                     )
-                }
+                )
             }
         }
 
@@ -1311,68 +1296,35 @@ object AcademicParsers {
             teachingWeeks = count,
             currentWeek = currentWeek,
             semesterName = semesterName,
-            notices = notices
+            notices = notices,
+            noticesKnown = textWrapper != null
         )
     }
 
     /**
-     * 解析教学周。
-     *
-     * @return 识别到的周次（1..26）；**无法识别时返回 0**，调用方据此避免把
-     * "解析失败"误当作"第 1 周"写入本地（刷新失败时不会把已保存的教学周写坏）。
+     * 只识别当前周的明确标记，而非页面中任意日期、活动周或通用导航数字。
+     * 返回 0 代表未取得当前教学周，不能用 1 代替。
      */
     fun parseTeachingWeek(html: String): Int {
+        if (isLoginPage(html) || parseUrupErrorMessage(html) != null) return 0
         val doc = Jsoup.parse(html)
-        val bodyText = doc.text()
-        for (el in doc.select("#date, .curweek strong, .curweek")) {
-            val text=el.text().trim()
-            val number=Regex("第\\s*(\\d+)\\s*周").find(text)?.groupValues?.get(1)?.toIntOrNull()
-                ?: text.toIntOrNull()
-            if(number != null && number in 1..26) return number
+        val weekPattern = Regex("""第\s*(\d+)\s*周""")
+        for (selector in listOf(".curweek strong", ".curweek", "#date",
+                ".week td.cur span", ".week td.cur")) {
+            for (element in doc.select(selector)) {
+                if (element.parents().any { it.id() == "textwrapper" }) continue
+                val text = element.text().trim()
+                val week = weekPattern.find(text)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: text.toIntOrNull()
+                if (week != null && week in 1..26) return week
+            }
         }
-
-
-        // 1. 全文文本正则匹配 "第 N 周"（doc.text() 会剥离 <strong> 等所有 html 标签并合并空白）
-        val textMatch = Regex("""第\s*(\d+)\s*周""").find(bodyText)
-        if (textMatch != null) {
-            val num = textMatch.groupValues[1].toIntOrNull()
-            if (num != null && num in 1..26) return num
-        }
-
-        // 2. 原始 HTML 正则匹配（支持可能带有标签如 第<strong>6</strong>周）
-        val rawMatch = Regex("""第\s*(?:<[^>]+>)?\s*(\d+)\s*(?:<[^>]+>)?\s*周""").find(html)
-        if (rawMatch != null) {
-            val num = rawMatch.groupValues[1].toIntOrNull()
-            if (num != null && num in 1..26) return num
-        }
-
-        // 3. 检查 #date p span 或 #date 结构
-        val dateEl = doc.selectFirst("#date p span") ?: doc.selectFirst("#date span") ?: doc.selectFirst("#date")
-        if (dateEl != null) {
-            val dateText = dateEl.text()
-            val m = Regex("""第\s*(\d+)\s*周""").find(dateText) ?: Regex("""(\d+)""").find(dateText)
-            val num = m?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (num != null && num in 1..26) return num
-        }
-
-        // 4. 检查 .curweek 或 .curweek strong
-        val curWeekEl = doc.selectFirst(".curweek strong") ?: doc.selectFirst(".curweek")
-        if (curWeekEl != null) {
-            val curText = curWeekEl.text()
-            val m = Regex("""第\s*(\d+)\s*周""").find(curText) ?: Regex("""(\d+)""").find(curText)
-            val num = m?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (num != null && num in 1..26) return num
-        }
-
-        // 5. 检查 .week td.cur span 或 .week td.cur
-        val curTd = doc.selectFirst(".week td.cur span") ?: doc.selectFirst(".week td.cur")
-        if (curTd != null) {
-            val num = curTd.text().trim().toIntOrNull()
-                ?: Regex("""(\d+)""").find(curTd.text())?.groupValues?.get(1)?.toIntOrNull()
-            if (num != null && num in 1..26) return num
-        }
-
-        // 全部结构均无法识别：返回 0 表示"未知"，避免被当成第 1 周
-        return 0
+        // Some older wrappers contain only the current week's text.
+        // A generic paragraph containing an activity date is not this format.
+        if (doc.selectFirst("#textwrapper") != null) return 0
+        val standalone = Regex("""(?:当前\s*)?第\s*(\d+)\s*周""")
+            .matchEntire(doc.text().trim())?.groupValues?.get(1)?.toIntOrNull()
+        return standalone?.takeIf { it in 1..26 } ?: 0
     }
+
 }

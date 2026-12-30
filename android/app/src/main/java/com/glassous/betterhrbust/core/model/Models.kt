@@ -497,9 +497,12 @@ data class CourseSearchItem(
 @Serializable
 data class CalendarInfo(
     val teachingWeeks: Int? = null,
-    val currentWeek: Int = 1,
+    /** 0 means the page did not identify a current teaching week. */
+    val currentWeek: Int = 0,
     val semesterName: String = "",
-    val notices: List<NoticeItem> = emptyList()
+    val notices: List<NoticeItem> = emptyList(),
+    /** A recognized empty list differs from a missing or malformed response. */
+    val noticesKnown: Boolean = false
 )
 
 @Serializable

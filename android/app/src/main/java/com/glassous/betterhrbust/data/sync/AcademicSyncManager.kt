@@ -383,6 +383,10 @@ class AcademicSyncManager(
                         sessionVerifiedAlive = true
                         if (authRepo.isSessionExpired.value) setExpiry(false)
                     }
+                    if (Item.TIMETABLE in requested && context != null && context.year.isNotBlank() && context.term.isNotBlank()) {
+                        prefs.updateSemester(context.year, context.term, expected = snapshot)
+                        requireCurrentLogin()
+                    }
                     coroutineScope {
                         requested.map { item ->
                             async {
@@ -393,8 +397,6 @@ class AcademicSyncManager(
                                             if (context == null || context.year.isBlank() || context.term.isBlank()) {
                                                 Resource.Error("未取得当前学年学期")
                                             } else {
-                                                prefs.updateSemester(context.year, context.term, expected = snapshot)
-                                                requireCurrentLogin()
                                                 academicRepo.getTimetable(studentId, context.year, context.term, forceRefresh = true).last()
                                             }
                                         }
