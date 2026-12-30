@@ -2875,7 +2875,7 @@ private fun TimetableContent(
                     selectedCourse = selectedCourse,
                     onCourseClick = onCourseClick,
                     onCourseLongPress = onCourseLongPress,
-                    onEnterRescheduleFromDrag = onEnterRescheduleFromDrag,
+                    onEnterRescheduleFromDrag = { cell, _ -> onEnterRescheduleFromDrag(cell) },
                     onDragStateChange = onDragStateChange,
                     onDragEdgeWeekStep = onDragEdgeWeekStep,
                     onDragCancelClear = onDragCancelClear,
@@ -2885,7 +2885,7 @@ private fun TimetableContent(
                     isValidDragTarget = isValidDragTarget,
                     onQuickAdd = onQuickAdd,
                     onRescheduleCellTap = onRescheduleCellTap,
-                    onRescheduleDragDrop = onRescheduleDragDrop,
+                    onRescheduleDragDrop = { cell, day, sec, _ -> onRescheduleDragDrop(cell, day, sec) },
                     onMovedOutClick = onMovedOutClick,
                     footerContent = {
                         if (result.unarranged.isNotEmpty()) {

@@ -111,7 +111,7 @@ internal fun ScoreOverviewCard(
                         detail = stats?.recommend?.let {
                             val result = when {
                                 it.courseCount == 0 -> "暂无必修成绩记录"
-                                !it.allPassed -> "存在未通过的必修成绩"
+                                it.allPassed == false -> "存在未通过的必修成绩"
                                 overview.recommendQualified == null -> "仍有必修成绩待确定"
                                 else -> "现有必修成绩均通过"
                             }

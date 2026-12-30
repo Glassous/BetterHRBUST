@@ -131,13 +131,6 @@ object TeachingProcessCalculator {
 
     private val TRAILING_HALF_NOTE = Regex("（.*）$")
 
-    /** 日期 → 教学周序号；不在任何一周内返回 null。 */
-    fun weekIndexOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int? {
-        if (weeks.isEmpty()) return null
-        val iso = date.toString()
-        return weeks.firstOrNull { iso >= it.monday && iso <= it.sunday }?.week
-    }
-
     data class TermProgress(val phase: String, val week: Int? = null) {
         val label: String get() = when (phase) {
             "upcoming" -> "该学期尚未开始"
@@ -147,7 +140,7 @@ object TeachingProcessCalculator {
         }
     }
 
-    fun termOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now()): TermProgress {
+    fun termOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): TermProgress {
         val day = date.toString()
         val covered = weeks.filter { it.week > 0 && it.monday.isNotBlank() && it.sunday >= it.monday }
         covered.firstOrNull { day in it.monday..it.sunday }?.let { return TermProgress("active", it.week) }

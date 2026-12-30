@@ -36,6 +36,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -62,7 +64,9 @@ data class AcademicAssistantSnapshot(
     val profile: PersonalInfo?,
     val notices: List<NoticeItem>,
     val semesterId: String = "",
-    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null
+    val semesterScope: com.glassous.betterhrbust.core.util.SemesterScope? = null,
+    val campusNow: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Shanghai")),
+    val unknownScopedExamDateCount: Int = 0
 )
 
 data class ToolExecutionResult(
@@ -1486,6 +1490,12 @@ object AiAssistantToolset {
             }.getOrNull()
         }
         return null
+    }
+
+    internal fun parseExplicitQueryDate(raw: String?): LocalDate? {
+        val text = raw?.trim().orEmpty()
+        if (!Regex("^[0-9]{4}[-./年]").containsMatchIn(text)) return null
+        return parseFlexibleDate(text, LocalDate.of(2000, 1, 1))
     }
 
     internal fun dateToWeekDay(date: LocalDate, snap: AcademicAssistantSnapshot): Pair<Int, Int>? {

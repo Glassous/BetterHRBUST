@@ -719,7 +719,7 @@ private fun LessonCourseCard(
     ).joinToString(" · ")
 
     val timeRangeText = remember(lesson.startTime, lesson.endTime, unknownExamTime) {
-        if (unknownExamTime) "时间待定"
+        if (unknownExamTime || lesson.startTime == null || lesson.endTime == null) "时间待定"
         else "${lesson.startTime.format(LessonTimeFormatter)} - ${lesson.endTime.format(LessonTimeFormatter)}"
     }
     val sectionDesc = remember(cell) {

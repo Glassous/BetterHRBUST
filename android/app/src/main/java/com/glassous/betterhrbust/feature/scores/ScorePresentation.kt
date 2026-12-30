@@ -100,7 +100,7 @@ internal object ScorePresentation {
         val recommend = when {
             stats == null || required.isEmpty() -> null
             required.any { phase(it) == ScorePhase.FAILED } ||
-                stats.recommend.retakeCount > stats.recommend.retakeLimit -> false
+                (stats.recommend.retakeLimit != null && stats.recommend.retakeCount > stats.recommend.retakeLimit) -> false
             required.any { it.pending } -> null
             else -> stats.recommend.qualified
         }

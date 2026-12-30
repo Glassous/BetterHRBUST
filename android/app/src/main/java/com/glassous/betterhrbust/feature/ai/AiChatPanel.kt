@@ -332,11 +332,7 @@ private fun AiPanelPages(
                             onSelectSession(it)
                             dismiss()
                         },
-                        onDeleteSession = vm::deleteHistorySession,
-                        onNewChat = {
-                            onNewChat()
-                            dismiss()
-                        }
+                        onDeleteSession = vm::deleteHistorySession
                     )
                     PanelPage.Settings -> AiSettingsForm(
                         settings = vm.settings,
