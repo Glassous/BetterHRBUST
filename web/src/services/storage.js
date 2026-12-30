@@ -68,3 +68,54 @@ export function storageRemoveItem(key) {
     // 忽略
   }
 }
+
+// Use checked operations for academic cache commits (and portable restore).
+// Ordinary preferences can retain their existing best-effort storage behavior.
+export function storageGetItemStrict(key) {
+  return MODE === 'gm' ? gmGet(key) : localStorage.getItem(key);
+}
+
+export function storageSetItemChecked(key, value) {
+  if (MODE === 'gm') gmSet(key, value);
+  else localStorage.setItem(key, value);
+  if (storageGetItemStrict(key) !== value) throw new Error('本机未能保存数据');
+}
+
+export function storageRemoveItemChecked(key) {
+  if (MODE === 'gm') gmRemove(key);
+  else localStorage.removeItem(key);
+  if (storageGetItemStrict(key) !== null) throw new Error('本机未能删除数据');
+}
+
+/** Across the existing local/GM keys, commit a logical pair together; restore
+ * earlier values when one of the writes fails. No success is published unless
+ * every new value can be read back. A browser cannot promise a cross-key atomic
+ * transaction on crash, so keep the existing schema and report rollback failure.
+ */
+export function storageWriteBatchChecked(entries, access = {
+  get: storageGetItemStrict, set: storageSetItemChecked, remove: storageRemoveItemChecked
+}) {
+  let old;
+  try { old = entries.map(([key]) => [key, access.get(key)]); }
+  catch (error) { throw new Error('本机缓存保存失败：无法读取原缓存', { cause: error }); }
+  const attempted = [];
+  try {
+    entries.forEach(([key, value], index) => {
+      if (old[index][1] === value) return;
+      attempted.push(old[index]);
+      access.set(key, value);
+    });
+  } catch (error) {
+    let restored = true;
+    for (const [key, value] of attempted.reverse()) {
+      try {
+        if (access.get(key) === value) continue;
+        if (value === null) access.remove(key);
+        else access.set(key, value);
+      } catch {
+        restored = false;
+      }
+    }
+    throw new Error(restored ? '本机缓存保存失败' : '本机缓存保存失败，无法完整恢复原缓存，请重新同步', { cause: error });
+  }
+}

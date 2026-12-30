@@ -1,4 +1,5 @@
 import { profileStatusFields } from '../src/utils/profileStatus.js';
+import { storageWriteBatchChecked } from '../src/services/storage.js';
 import { semesterOn, teachingWeekOn } from '../src/utils/schoolCalendar.js';
 import { normalizeCancelledCourse, normalizeCustomCourse, normalizeTimetableReschedule } from '../src/utils/timetableOverrides.js';
 import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride, legacyOverrideOwner, pendingLegacyOverrides, adoptOneLegacyOverride } from '../src/utils/termScopedOverrides.js';
@@ -27,6 +28,7 @@ const api={
  getCalendarInfo:async()=>({notices:[]}),getTimetable:async()=>({cells:[],unarranged:[]})
 };
 const env={ref,reactive,computed,academicApi:api,Date,console,profileStatusFields,
+ storageWriteBatchChecked:entries=>storageWriteBatchChecked(entries,{get:key=>store.get(key)??null,set:(key,value)=>store.set(key,value),remove:key=>store.delete(key)}),
  storageGetItem:key=>store.get(key)||null,storageSetItem:(key,value)=>store.set(key,String(value)),storageRemoveItem:key=>store.delete(key),
  saveCredential:(username,password)=>store.set('better_hrbust_saved_credential',JSON.stringify({username,password})),
  clearCredential:()=>store.delete('better_hrbust_saved_credential'),
