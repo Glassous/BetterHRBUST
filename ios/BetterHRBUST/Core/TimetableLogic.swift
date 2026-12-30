@@ -76,12 +76,13 @@ enum TimetableLogic {
     }
 
     static func combineSlot(for section: Int) -> TimeSlot {
-        combineSlots.first { $0.period == section } ?? combineSlots[0]
+        combineSlots.first { $0.period == section } ?? TimeSlot(period: section, start: "", end: "")
     }
 
     static func minutes(from hhmm: String) -> Int? {
         let parts = hhmm.trimmingCharacters(in: .whitespaces).split(separator: ":")
-        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
+              (0...23).contains(h), (0...59).contains(m) else { return nil }
         return h * 60 + m
     }
 
@@ -127,7 +128,7 @@ enum TimetableLogic {
         if nowMin < firstStart - 40 || nowMin > lastEnd + 10 { return nil }
         for slot in list {
             guard let s = minutes(from: slot.start), let e = minutes(from: slot.end) else { continue }
-            if nowMin >= s && nowMin <= e {
+            if nowMin >= s && nowMin < e {
                 let progress = e > s ? Double(nowMin - s) / Double(e - s) : 0
                 return CurrentSlotHighlight(period: slot.period, ongoing: true, progress: progress)
             }
@@ -150,7 +151,7 @@ enum TimetableLogic {
         }
         let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-        if nowMin > e { return ("已结束", false, true) }
+        if nowMin >= e { return ("已结束", false, true) }
         if nowMin >= s { return ("上课中", true, false) }
         if s - nowMin <= 30 { return ("即将开始", false, false) }
         return ("待上课", false, false)
@@ -268,7 +269,7 @@ enum TimetableLogic {
         let todayRemaining = activeDayCells(week: currentWeek, day: todayDay).filter { cell in
             let endStr = slotTimeRange(for: cell).end
             guard let endMin = minutes(from: endStr) else { return true }
-            return endMin >= nowMin
+            return endMin > nowMin
         }
         if !todayRemaining.isEmpty {
             return UpcomingPlan(
@@ -342,6 +343,14 @@ enum TimetableLogic {
 
     static func dateFor(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> Date {
         let cal = Calendar.current
+        // 校历已知时不使用可能滞后的、本机曾缓存的当前周推算日期。
+        // 学期假期内回看最后几周课表也仍使用原学期起点。
+        if let semester = SchoolCalendar.currentSemester(now),
+           let start = SchoolCalendar.parseDate(semester.startDate),
+           (1...semester.teachingWeeks).contains(week), (1...7).contains(day),
+           let result = cal.date(byAdding: .day, value: (week - 1) * 7 + day - 1, to: start) {
+            return result
+        }
         let todayStart = cal.startOfDay(for: now)
         let todayDay = todayDayOfWeek(date: now)
         let offsetDays = (week - currentWeek) * 7 + (day - todayDay)
@@ -349,6 +358,8 @@ enum TimetableLogic {
     }
 
     static func dayDateLabel(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> String {
+        let maxWeek = SchoolCalendar.currentSemester(now)?.teachingWeeks ?? 26
+        guard (1...26).contains(currentWeek), (1...maxWeek).contains(week), (1...7).contains(day) else { return "" }
         let date = dateFor(week: week, day: day, currentWeek: currentWeek, now: now)
         let cal = Calendar.current
         let m = cal.component(.month, from: date)
@@ -391,36 +402,40 @@ enum SchoolCalendar {
         return "\(calendarYear)-\(t)"
     }
 
-    static func currentSemester(_ date: Date = Date()) -> SchoolCalendarSemester? {
-        guard let file = load() else { return nil }
+    static func parseDate(_ value: String) -> Date? {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
+        formatter.isLenient = false
+        return formatter.date(from: value)
+    }
+
+    static func currentSemester(_ date: Date = Date()) -> SchoolCalendarSemester? {
+        guard let file = load() else { return nil }
         let today = Calendar.current.startOfDay(for: date)
         return file.semesters.first { semester in
-            guard let start = formatter.date(from: semester.startDate),
-                  let teachingEnd = formatter.date(from: semester.teachingEndDate) else { return false }
-            return today >= start && today <= teachingEnd
-        } ?? file.semesters.last
+            guard let start = parseDate(semester.startDate),
+                  let periodEnd = parseDate(semester.periodEndDate) else { return false }
+            return today >= start && today <= periodEnd
+        }
     }
 
     static func weekOn(_ date: Date = Date()) -> Int? {
-        guard let file = load() else { return nil }
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
+        guard let semester = currentSemester(date),
+              let start = parseDate(semester.startDate),
+              let teachingEnd = parseDate(semester.teachingEndDate) else { return nil }
         let today = Calendar.current.startOfDay(for: date)
-        for semester in file.semesters {
-            guard let start = formatter.date(from: semester.startDate),
-                  let teachingEnd = formatter.date(from: semester.teachingEndDate) else { continue }
-            if today < start || today > teachingEnd { continue }
-            let days = Calendar.current.dateComponents([.day], from: start, to: today).day ?? 0
-            return days / 7 + 1
-        }
-        return nil
+        guard today >= start && today <= teachingEnd else { return nil }
+        let days = Calendar.current.dateComponents([.day], from: start, to: today).day ?? 0
+        return days / 7 + 1
     }
+
+    // 本地校历优先于曾同步的周次；假期锚定原学期最后一周供离线回顾。
+    static func resolvedCurrentWeek(cached: Int, date: Date = Date()) -> Int {
+        weekOn(date) ?? currentSemester(date)?.teachingWeeks ?? min(26, max(1, cached))
+    }
+
 }
 
 enum VacationKind: Equatable {

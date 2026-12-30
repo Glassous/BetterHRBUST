@@ -105,7 +105,7 @@ final class AppState: ObservableObject {
     var upcomingExams: [ExamItem] { exams.filter { !$0.isFinished } }
     var finishedExams: [ExamItem] { exams.filter(\.isFinished) }
     var semesterTotalWeeks: Int {
-        SchoolCalendar.currentSemester()?.teachingWeeks ?? 19
+        SchoolCalendar.currentSemester()?.teachingWeeks ?? 20
     }
     var aiKeyConfigured: Bool {
         !aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -222,7 +222,7 @@ final class AppState: ObservableObject {
         defaultBuildingId = PreferenceStore.string("classroom_default_building")
         defaultBuildingName = PreferenceStore.string("classroom_default_building_name")
         selectedProcessClass = PreferenceStore.string("teaching_process_class").ifEmpty("软件24（1-8）")
-        currentWeek = max(1, PreferenceStore.int("current_week", default: SchoolCalendar.weekOn() ?? 17))
+        currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: PreferenceStore.int("current_week", default: 1))
         selectedWeek = currentWeek
         aiApiKey = KeychainStore.get("ai_api_key") ?? ""
         if let savedSettings = CacheStore.load(AISettings.self, name: "ai_settings.json") {
@@ -380,7 +380,7 @@ final class AppState: ObservableObject {
             "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
         ]
         portalUpdatedAt = Date()
-        currentWeek = SchoolCalendar.weekOn() ?? 17
+        currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: 17)
         selectedWeek = currentWeek
         selectedDay = TimetableLogic.todayDayOfWeek()
         lastSyncAt = Date()
@@ -589,7 +589,7 @@ final class AppState: ObservableObject {
                 let noticeHtml = try await http.get("calendarinfo/viewCalendarInfo.do", preferred: .utf8)
                 let calendar = AcademicParsers.parseCalendarInfo(noticeHtml)
                 notices = calendar.notices
-                if let week = calendar.currentWeek, week > 0 { currentWeek = week }
+                currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: calendar.currentWeek ?? currentWeek)
             } catch let e as AcademicError {
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
