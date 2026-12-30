@@ -46,7 +46,7 @@
         </div>
 
         <UiButton v-if="!isCurrentSemester" size="sm" variant="ghost" @click="goToCurrentSemester">
-          回到本学期
+          {{ activeSemesterId ? '回到本学期' : '回到最新进程表' }}
         </UiButton>
 
         <UiTabs v-if="campusItems.length > 1" v-model="campusModel" :items="campusItems" />
@@ -128,7 +128,7 @@
             <h2 class="mt-2.5 text-[24px] font-bold leading-tight tracking-tight text-[var(--md-sys-color-on-surface)] sm:text-[28px]">
               {{ currentStageTitle }}
             </h2>
-            <p class="mt-1.5 text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">{{ currentStageDetail }}</p>
+            <p v-if="currentStageDetail" class="mt-1.5 text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">{{ currentStageDetail }}</p>
           </div>
 
           <!-- 三个一眼能读的指标 -->
@@ -161,7 +161,7 @@
       <!-- 我这个班的学期阶段 -->
       <div class="mt-4 border-t border-[var(--app-color-outline-hairline)] px-5 py-4 sm:px-6">
         <div class="mb-1.5 flex items-center justify-between">
-          <h3 class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">我这学期的阶段</h3>
+          <h3 class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">班级阶段安排</h3>
           <span class="text-[12px] text-[var(--app-color-on-surface-muted)]">{{ heroStages.length }} 段 · 共 {{ weekCount }} 周</span>
         </div>
         <ProcessStageList :segments="heroStages" :weeks="semester.weeks" :current-week="currentWeek" />
@@ -179,7 +179,7 @@
     </UiCard>
 
     <!-- 未指定班级：先给出本校区本周的整体情况 -->
-    <UiCard v-else title="现在处于什么阶段？">
+    <UiCard v-else :title="currentWeek ? '本周教学阶段' : semester.label">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
           <div v-if="currentWeek" class="flex flex-wrap items-center gap-2 text-[12px] text-[var(--app-color-on-surface-muted)]">
@@ -191,14 +191,14 @@
           </div>
 
           <h2 class="mt-2.5 text-[22px] font-bold leading-tight text-[var(--md-sys-color-on-surface)] sm:text-[26px]">
-            {{ campusTopStage && currentWeek ? campusTopStage.label : '本学期还未开始' }}
+            {{ campusTopStage && currentWeek ? campusTopStage.label : termStatusTitle }}
           </h2>
           <p class="mt-1.5 text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
             <template v-if="campusTopStage && currentWeek">
               {{ campus?.name }}有 {{ campusTopStage.count }} 个班处于这个安排。指定你的班级，就能看到自己的军训、实习、考试与放假时间。
             </template>
             <template v-else>
-              指定你的班级后，这里会显示你所在班级的教学阶段。数据来自教务处公开的本科教学进程表，不需要登录。
+              {{ termStatusDetail }}指定班级可查看完整安排。
             </template>
           </p>
 
@@ -475,6 +475,8 @@ const {
   patternCount,
   weekCount,
   currentWeek,
+  progress,
+  activeSemesterId,
   currentSemesterId,
   isCurrentSemester,
   myClass,
@@ -583,15 +585,28 @@ const heroStages = computed(() => (heroEntry.value ? segmentsOf(heroEntry.value.
 const insights = computed(() => stageInsights(heroStages.value, currentWeek.value || 0, weekCount.value));
 const heroActiveStages = computed(() => stagesOfEntry(heroEntry.value, currentWeek.value));
 
+const termStatusTitle = computed(() => ({
+  ended: '该学期已结束',
+  upcoming: '该学期尚未开始',
+  unknown: '原表未收录当天安排',
+  active: '暂无本周班级安排'
+})[progress.value.phase]);
+const termStatusDetail = computed(() => {
+  const weeks = semester.value?.weeks;
+  if (progress.value.phase === 'ended') return `最后一周结束于 ${weeks.at(-1).sun}。`;
+  if (progress.value.phase === 'upcoming') return `第一周从 ${weeks[0].mon} 开始。`;
+  return '';
+});
+
 const currentStageTitle = computed(() => {
-  if (!currentWeek.value) return `${semester.value.label} 已结束`;
+  if (!currentWeek.value) return termStatusTitle.value;
   const labels = heroActiveStages.value.map(part => part.label).filter(Boolean);
   return labels.length ? labels.join(' / ') : '常规教学';
 });
 
 const currentStageDetail = computed(() => {
   const segment = insights.value.current;
-  if (!currentWeek.value) return '该学期进程已结束，下面是完整阶段安排。';
+  if (!currentWeek.value) return termStatusDetail.value;
   if (!segment) return '这一周原表没有标注安排。';
   const total = Math.max(1, Math.round(segment.weekCount));
   if (segment.group === 'idle') return `第 ${segment.startWeek}–${segment.endWeek} 周 · 共 ${total} 周 · 按课表正常上课`;

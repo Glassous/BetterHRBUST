@@ -26,6 +26,7 @@ import {
   stageInsights,
   stageStatusOf,
   summaryOf,
+  termProgressOn,
   weekIndexOn
 } from '../src/utils/teachingProcess.js';
 
@@ -45,6 +46,16 @@ function test(name, fn) {
 const data = JSON.parse(readFileSync(new URL('../../shared/teaching-process.json', import.meta.url), 'utf8'));
 
 const keys = raw => parseCell(raw).parts.map(part => part.key);
+
+test('教学周以当地日历日期为界，未开学、往期和时间表缺周各自独立', () => {
+  const weeks = [{w:1,mon:'2026-08-31',sun:'2026-09-06'},{w:3,mon:'2026-09-14',sun:'2026-09-20'}];
+  for (const [iso, phase, week] of [
+    ['2026-08-30T23:59:59','upcoming',null], ['2026-08-31T00:00:00','active',1],
+    ['2026-09-06T23:59:59','active',1], ['2026-09-07T12:00:00','unknown',null],
+    ['2026-09-20T23:59:59','active',3], ['2026-09-21T00:00:00','ended',null]
+  ]) assert.deepEqual(termProgressOn(weeks,new Date(iso)), {phase,week});
+  assert.deepEqual(termProgressOn([],new Date()), {phase:'unknown',week:null});
+});
 
 console.log('\n[teachingProcess] 字形归一');
 

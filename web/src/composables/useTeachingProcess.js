@@ -14,6 +14,7 @@ import {
   decodePattern,
   groupByPattern,
   snapshotAt,
+  termProgressOn,
   weekIndexOn
 } from '@/utils/teachingProcess.js';
 import { cellParts } from '@/utils/teachingProcessSymbols.js';
@@ -29,8 +30,8 @@ const semesters = data.semesters.toSorted(
   (left, right) => Number(right.academicYear.slice(0, 4)) - Number(left.academicYear.slice(0, 4)) || right.term - left.term
 );
 
-const currentSemesterId =
-  semesters.find(semester => weekIndexOn(semester.weeks) !== null)?.id || semesters[0]?.id || '';
+const activeSemesterId = semesters.find(semester => weekIndexOn(semester.weeks) !== null)?.id;
+const currentSemesterId = activeSemesterId || semesters[0]?.id || '';
 
 const sourceUpdatedAt = data.sourceUpdatedAt || '';
 const updatedAt = data.updatedAt || '';
@@ -74,9 +75,10 @@ const classes = computed(() =>
 );
 const patternCount = computed(() => new Set(classes.value.map(item => item.patternIndex)).size);
 const weekCount = computed(() => semester.value?.weeks.length || 0);
-const currentWeek = computed(() => weekIndexOn(semester.value?.weeks));
+const progress = computed(() => termProgressOn(semester.value?.weeks));
+const currentWeek = computed(() => progress.value.week);
 const isCurrentSemester = computed(() => semesterId.value === currentSemesterId);
-const latestWeek = computed(() => semester.value?.weeks[semester.value.weeks.length - 1] || null);
+const latestCoveredDate = semesters.map(item => item.weeks.at(-1)?.sun).filter(Boolean).sort().at(-1);
 
 /** 我的班级在本学期的记录；跨学期按名字重新定位，找不到时返回 null */
 const myClassEntry = computed(() => {
@@ -182,9 +184,7 @@ function stagesOfWeek(week) {
 
 const calendarBehind = computed(() => {
   const official = semesterOn();
-  const latest = latestWeek.value;
-  if (!official || !latest) return false;
-  return official.startDate > latest.mon;
+  return Boolean(official && latestCoveredDate && official.startDate > latestCoveredDate);
 });
 
 const freshness = computed(() => ({
@@ -211,7 +211,9 @@ export function useTeachingProcess() {
     groups,
     patternCount,
     weekCount,
+    progress,
     currentWeek,
+    activeSemesterId,
     currentSemesterId,
     isCurrentSemester,
     myClass,

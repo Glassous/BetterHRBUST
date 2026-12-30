@@ -96,13 +96,19 @@ export function summaryOf(segments, { max = 4, includeIdle = false } = {}) {
   return [...head, '…', format(items[items.length - 1])].join(' · ');
 }
 
-/** 日期 → 教学周序号；不在任何一周内返回 null */
-export function weekIndexOn(weeks, date = new Date()) {
-  if (!Array.isArray(weeks) || !weeks.length) return null;
+/** 依据原表周一/周日的本地日历日期，区分开学前、教学周、结束后及表内缺周。 */
+export function termProgressOn(weeks, date = new Date()) {
+  if (!weeks?.length || !Number.isFinite(date.getTime())) return { phase: 'unknown', week: null };
   const pad = value => String(value).padStart(2, '0');
   const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const hit = weeks.find(week => iso >= week.mon && iso <= week.sun);
-  return hit ? hit.w : null;
+  if (hit) return { phase: 'active', week: hit.w };
+  const phase = iso < weeks[0].mon ? 'upcoming' : iso > weeks.at(-1).sun ? 'ended' : 'unknown';
+  return { phase, week: null };
+}
+
+export function weekIndexOn(weeks, date = new Date()) {
+  return termProgressOn(weeks, date).week;
 }
 
 /** 指定周次的逐班级阶段统计，按班级数降序 */
