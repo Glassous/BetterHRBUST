@@ -623,6 +623,46 @@ enum FestivalTheme {
 }
 
 enum TeachingProcessDecoder {
+    struct Progress: Equatable {
+        let phase: String
+        let week: Int?
+        var label: String {
+            switch phase {
+            case "active": return "第 \(week ?? 0) 周"
+            case "upcoming": return "该学期尚未开始"
+            case "ended": return "该学期已结束"
+            default: return "原表未覆盖今天"
+            }
+        }
+    }
+
+    static func localDay(_ date: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let p = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", p.year ?? 0, p.month ?? 0, p.day ?? 0)
+    }
+
+    static func termOn(_ weeks: [ProcessWeek], day: String = localDay()) -> Progress {
+        let covered = weeks.filter { $0.w > 0 && !$0.mon.isEmpty && $0.sun >= $0.mon }
+        if let week = covered.first(where: { $0.mon <= day && day <= $0.sun }) {
+            return Progress(phase: "active", week: week.w)
+        }
+        if let first = covered.map(\.mon).min(), day < first { return Progress(phase: "upcoming", week: nil) }
+        if let last = covered.map(\.sun).max(), day > last { return Progress(phase: "ended", week: nil) }
+        return Progress(phase: "unknown", week: nil)
+    }
+
+    static func selectedSemester(_ semesters: [ProcessSemester], id: String?, day: String = localDay()) -> ProcessSemester? {
+        if let id, let selected = semesters.first(where: { $0.id == id }) { return selected }
+        return semesters.first(where: { termOn($0.weeks, day: day).week != nil }) ?? semesters.first
+    }
+
+    static func classStage(_ cells: [String], week: Int) -> String? {
+        guard week > 0, cells.indices.contains(week - 1) else { return nil }
+        return label(for: cells[week - 1])
+    }
+
     private static let glyphs: [(String, String)] = [
         ("::", "科研训练"), ("□", "理论教学"), ("口", "理论教学"), ("※", "课程设计"),
         ("﹡", "毕业设计"), ("＊", "毕业设计"), ("*", "毕业设计"), ("■", "学年设计"),

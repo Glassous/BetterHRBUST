@@ -166,7 +166,8 @@ func buildProcessView(c *ui.Context, s *app.State) {
 			}
 		}
 
-		week, inSemester := academic.ProcessWeekIndexOn(semester.Weeks, s.Clock.Today)
+		termProgress := academic.ProcessTermOn(semester.Weeks, s.Clock.Today)
+		week := termProgress.Week
 
 		// 2. 学籍推测横幅
 		if selected != nil && p.GuessedClass != "" && selected.Name == p.GuessedClass && !p.GuessConfirmed {
@@ -209,7 +210,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 			cells := academic.DecodeProcessPattern(p.Data.Patterns[selected.PatternIndex])
 			segments := academic.BuildProcessSegments(cells)
 			insight := academic.AnalyzeProcessStageInsights(segments, week, len(semester.Weeks))
-			buildProcessHeroCard(c, s, th, semester, campusEntry.Name, *selected, cells, segments, insight, week, inSemester)
+			buildProcessHeroCard(c, s, th, semester, campusEntry.Name, *selected, cells, segments, insight, termProgress)
 		} else {
 			theme.EmptyStateCard(
 				c,
@@ -376,11 +377,11 @@ func buildProcessHeroCard(
 	cells []string,
 	segments []academic.ProcessSegment,
 	insight academic.ProcessStageInsights,
-	week int,
-	inSemester bool,
+	progress academic.ProcessTermProgress,
 ) {
 	colors := th.Colors
 	weekCount := max(len(semester.Weeks), len(cells))
+	week, inSemester := progress.Week, progress.Phase == "active"
 
 	// 计算当前阶段标题与详情
 	stageTitle := "本学期教学进程总览"
@@ -392,7 +393,7 @@ func buildProcessHeroCard(
 			stageDetail += " · " + insight.Current.Note
 		}
 	} else if !inSemester {
-		stageTitle = "今天不在所选学期内"
+		stageTitle = progress.Label()
 		stageDetail = fmt.Sprintf("所选学期为 %s（共 %d 教学周），下方展示完整教学阶段流。", semester.Label, weekCount)
 	}
 
@@ -480,8 +481,6 @@ func buildProcessHeroCard(
 								Icon:        symbols.Schedule.Draw,
 								TabularNums: true,
 							})
-						} else {
-							theme.StatusPill(c, "非当前学期", theme.StatusNeutral)
 						}
 						md3e.LabelText(c, semester.Label, md3e.TextOptions{Color: colors.OnSurfaceVariant})
 					})
@@ -496,11 +495,13 @@ func buildProcessHeroCard(
 					})
 				})
 
-				ui.Grid(c.Key("process-hero-metrics")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(10).Children(func() {
-					processMetricTile(c, colors, "当前周次", curWeekVal, curWeekHint)
-					processMetricTile(c, colors, "下一阶段", nextVal, nextHint)
-					processMetricTile(c, colors, "距放假倒计时", vacVal, vacHint)
-				})
+				if inSemester {
+					ui.Grid(c.Key("process-hero-metrics")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(10).Children(func() {
+						processMetricTile(c, colors, "当前周次", curWeekVal, curWeekHint)
+						processMetricTile(c, colors, "下一阶段", nextVal, nextHint)
+						processMetricTile(c, colors, "距放假倒计时", vacVal, vacHint)
+					})
+				}
 			})
 
 			// 彩色 20 周阶段流时间轴（使用 academic.ProcessStageHue 映射）

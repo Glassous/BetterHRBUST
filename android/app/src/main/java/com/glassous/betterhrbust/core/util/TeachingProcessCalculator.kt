@@ -124,19 +124,37 @@ object TeachingProcessCalculator {
 
     private val TRAILING_HALF_NOTE = Regex("（.*）$")
 
-    /** 日期 → 教学周序号；不在任何一周内返回 null。 */
-    fun weekIndexOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now()): Int? {
-        if (weeks.isEmpty()) return null
-        val iso = date.toString()
-        return weeks.firstOrNull { iso >= it.monday && iso <= it.sunday }?.week
+    data class TermProgress(val phase: String, val week: Int? = null) {
+        val label: String get() = when (phase) {
+            "upcoming" -> "该学期尚未开始"
+            "ended" -> "该学期已结束"
+            "active" -> "第 ${week} 周"
+            else -> "原表未覆盖今天"
+        }
     }
+
+    fun termOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now()): TermProgress {
+        val day = date.toString()
+        val covered = weeks.filter { it.week > 0 && it.monday.isNotBlank() && it.sunday >= it.monday }
+        covered.firstOrNull { day in it.monday..it.sunday }?.let { return TermProgress("active", it.week) }
+        val first = covered.minOfOrNull { it.monday }
+        val last = covered.maxOfOrNull { it.sunday }
+        return TermProgress(when {
+            first != null && day < first -> "upcoming"
+            last != null && day > last -> "ended"
+            else -> "unknown"
+        })
+    }
+
+    fun weekIndexOn(weeks: List<ProcessWeek>, date: LocalDate = LocalDate.now()): Int? = termOn(weeks, date).week
 
     /** 指定周次的逐班级阶段统计，按班级数降序。 */
     fun snapshotAt(classes: List<ProcessClass>, patterns: List<String>, week: Int): List<StageCount> {
         val counts = LinkedHashMap<String, StageCount>()
         classes.forEach { item ->
             val cells = decodePattern(patterns.getOrNull(item.patternIndex))
-            val parts = TeachingProcessSymbols.cellParts(cells.getOrNull(week - 1))
+            val cell = cells.getOrNull(week - 1) ?: return@forEach
+            val parts = TeachingProcessSymbols.cellParts(cell)
             val seen = HashSet<String>()
             parts.forEach { part ->
                 if (!seen.add(part.key)) return@forEach

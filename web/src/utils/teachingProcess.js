@@ -101,9 +101,12 @@ export function termProgressOn(weeks, date = new Date()) {
   if (!weeks?.length || !Number.isFinite(date.getTime())) return { phase: 'unknown', week: null };
   const pad = value => String(value).padStart(2, '0');
   const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  const hit = weeks.find(week => iso >= week.mon && iso <= week.sun);
+  const valid = weeks.filter(w => w.w > 0 && w.mon && w.sun >= w.mon);
+  const hit = valid.find(week => iso >= week.mon && iso <= week.sun);
   if (hit) return { phase: 'active', week: hit.w };
-  const phase = iso < weeks[0].mon ? 'upcoming' : iso > weeks.at(-1).sun ? 'ended' : 'unknown';
+  const first = valid.reduce((d, w) => !d || w.mon < d ? w.mon : d, '');
+  const last = valid.reduce((d, w) => w.sun > d ? w.sun : d, '');
+  const phase = first && iso < first ? 'upcoming' : last && iso > last ? 'ended' : 'unknown';
   return { phase, week: null };
 }
 
@@ -116,6 +119,7 @@ export function snapshotAt(classes, patterns, week) {
   const counts = new Map();
   for (const item of classes || []) {
     const cells = decodePattern(patterns[item.patternIndex]);
+    if (week < 1 || week > cells.length) continue;
     const parts = cellParts(cells[week - 1]);
     const seen = new Set();
     for (const part of parts) {

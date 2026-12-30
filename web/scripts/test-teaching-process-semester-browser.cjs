@@ -61,6 +61,11 @@ test('past / upcoming semester status is independent of whether a class is pinne
     await page.getByRole('button',{name:'更早的学期'}).click();
     await page.getByRole('button',{name:'回到最新进程表'}).click();
     await page.getByText('最后一周结束于 2027-02-28。',{exact:false}).waitFor();
+    // Simulate a suspended tab returning in a different semester, without a page reload.
+    await page.clock.setFixedTime(new Date('2026-11-18T12:00:00+08:00'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.getByText('第 12 / 26 周', {exact:true}).first().waitFor();
+    assert.equal(await page.getByRole('heading',{name:'该学期已结束',exact:true}).count(),0);
     await ctx.close();
   } finally {await browser.close();}
 });

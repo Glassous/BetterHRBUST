@@ -116,11 +116,18 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
 
     val semesters = data.semestersDesc
-    val currentSemesterId = remember(semesters) {
-        semesters.firstOrNull { TeachingProcessCalculator.weekIndexOn(it.weeks) != null }?.id
-            ?: semesters.firstOrNull()?.id
-            .orEmpty()
+    val today by produceState(initialValue = java.time.LocalDate.now()) {
+        while (true) {
+            val now = java.time.ZonedDateTime.now()
+            value = now.toLocalDate()
+            val tomorrow = value.plusDays(1).atStartOfDay(now.zone)
+            kotlinx.coroutines.delay(java.time.Duration.between(now, tomorrow).toMillis().coerceAtLeast(1))
+        }
     }
+    val activeSemesterId = remember(semesters, today) {
+        semesters.firstOrNull { TeachingProcessCalculator.weekIndexOn(it.weeks, today) != null }?.id
+    }
+    val currentSemesterId = activeSemesterId ?: semesters.firstOrNull()?.id.orEmpty()
     var semesterId by rememberSaveable { mutableStateOf(currentSemesterId) }
     val semester = semesters.firstOrNull { it.id == semesterId } ?: semesters.firstOrNull()
     var campusName by rememberSaveable(semester?.id) { mutableStateOf("") }
@@ -129,9 +136,8 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     val campus = campuses.firstOrNull { it.name == campusName } ?: campuses.firstOrNull()
     val classes = campus?.classes.orEmpty()
     val weekCount = semester?.weekCount ?: 0
-    val currentWeek = remember(semester) {
-        semester?.let { TeachingProcessCalculator.weekIndexOn(it.weeks) } ?: 0
-    }
+    val progress = remember(semester, today) { TeachingProcessCalculator.termOn(semester?.weeks.orEmpty(), today) }
+    val currentWeek = progress.week ?: 0
 
     // 我的班级：本地记忆优先；未指定时用学籍档案推测（仅建议，确认后才落库）
     var myClassName by rememberSaveable { mutableStateOf("") }
@@ -207,7 +213,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
             emptyList()
         } else {
             val cells = TeachingProcessCalculator.decodePattern(data.patterns.getOrNull(hero.item.patternIndex))
-            TeachingProcessSymbols.cellParts(cells.getOrNull(currentWeek - 1))
+            cells.getOrNull(currentWeek - 1)?.let(TeachingProcessSymbols::cellParts).orEmpty()
         }
     }
 
@@ -281,7 +287,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     SemesterSelector(
                         semesters = semesters,
                         semester = semester,
-                        isCurrentSemester = semester?.id == currentSemesterId,
+                        isCurrentSemester = activeSemesterId == null || semester?.id == activeSemesterId,
                         onSelect = { semesterId = it },
                         onBackToCurrent = { semesterId = currentSemesterId }
                     )
@@ -324,6 +330,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     heroSegments = heroSegments,
                     insights = insights,
                     activeParts = heroActiveParts.map { it.label },
+                    progress = progress,
                     currentWeek = currentWeek,
                     weekCount = weekCount,
                     semester = semester,
@@ -363,6 +370,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                 else -> CampusStageCard(
                     campusName = campus?.name.orEmpty(),
                     semesterLabel = semester?.label.orEmpty(),
+                    progress = progress,
                     currentWeek = currentWeek,
                     weekCount = weekCount,
                     classes = classes,
@@ -678,6 +686,7 @@ private fun HeroCard(
     heroSegments: List<StageSegment>,
     insights: StageInsights,
     activeParts: List<String>,
+    progress: TeachingProcessCalculator.TermProgress,
     currentWeek: Int,
     weekCount: Int,
     semester: ProcessSemester?,
@@ -685,12 +694,12 @@ private fun HeroCard(
     onOpenPicker: () -> Unit
 ) {
     val title = when {
-        currentWeek <= 0 -> "${semester?.label.orEmpty()} 已结束"
+        currentWeek <= 0 -> progress.label
         activeParts.isNotEmpty() -> activeParts.joinToString(" / ")
-        else -> "常规教学"
+        else -> "原表未列本周安排"
     }
     val detail = when {
-        currentWeek <= 0 -> "该学期进程已结束，下面是完整阶段安排。"
+        currentWeek <= 0 -> "下面是所选学期的完整阶段安排。"
         insights.current == null -> "这一周原表没有标注安排。"
         insights.current.group == TeachingProcessSymbols.IDLE_KEY ->
             "第 ${insights.current.startWeek}–${insights.current.endWeek} 周 · 共 ${insights.current.weekCount.toInt().coerceAtLeast(1)} 周 · 按课表正常上课"
@@ -871,6 +880,7 @@ private fun HeroCard(
 private fun CampusStageCard(
     campusName: String,
     semesterLabel: String,
+    progress: TeachingProcessCalculator.TermProgress,
     currentWeek: Int,
     weekCount: Int,
     classes: List<ProcessClass>,
@@ -899,7 +909,7 @@ private fun CampusStageCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
             Text(
-                text = if (top != null && currentWeek > 0) top.label else "本学期还未开始",
+                text = if (currentWeek > 0) top?.label ?: "原表未列本周安排" else progress.label,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )

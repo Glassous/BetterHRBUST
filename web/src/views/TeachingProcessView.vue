@@ -45,7 +45,7 @@
           </UiButton>
         </div>
 
-        <UiButton v-if="!isCurrentSemester" size="sm" variant="ghost" @click="goToCurrentSemester">
+        <UiButton v-if="!isDefaultSemester" size="sm" variant="ghost" @click="goToCurrentSemester">
           {{ activeSemesterId ? '回到本学期' : '回到最新进程表' }}
         </UiButton>
 
@@ -446,7 +446,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useTeachingProcess } from '@/composables/useTeachingProcess.js';
-import { stageInsights, summaryOf, weekIndexOn } from '@/utils/teachingProcess.js';
+import { stageInsights, summaryOf } from '@/utils/teachingProcess.js';
 import { UNDOCUMENTED_GLYPHS, legendGroups, stageDotClass, stageDotStyle } from '@/utils/teachingProcessSymbols.js';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiButton from '@/components/ui/UiButton.vue';
@@ -478,7 +478,7 @@ const {
   progress,
   activeSemesterId,
   currentSemesterId,
-  isCurrentSemester,
+  isDefaultSemester,
   myClass,
   myClassEntry,
   myClassGuess,
@@ -506,8 +506,8 @@ const semesterModel = computed({
 
 const semesterItems = computed(() =>
   semesters.map(item => {
-    const isNow = weekIndexOn(item.weeks) !== null;
-    const suffix = isNow ? '当前' : item.id === currentSemesterId ? '最新' : '';
+    const isNow = item.id === activeSemesterId.value;
+    const suffix = isNow ? '当前' : item.id === currentSemesterId.value ? '最新' : '';
     return {
       label: suffix ? `${item.label} · ${suffix}` : item.label,
       value: item.id
@@ -601,7 +601,7 @@ const termStatusDetail = computed(() => {
 const currentStageTitle = computed(() => {
   if (!currentWeek.value) return termStatusTitle.value;
   const labels = heroActiveStages.value.map(part => part.label).filter(Boolean);
-  return labels.length ? labels.join(' / ') : '常规教学';
+  return labels.length ? labels.join(' / ') : '原表未列本周安排';
 });
 
 const currentStageDetail = computed(() => {
@@ -614,7 +614,7 @@ const currentStageDetail = computed(() => {
 });
 
 const weekSpanText = computed(() => {
-  const week = semester.value?.weeks?.[currentWeek.value - 1];
+  const week = semester.value?.weeks?.find(w => w.w === currentWeek.value);
   if (!week) return '';
   return `${dayOf(week.mon)} – ${dayOf(week.sun)}`;
 });
