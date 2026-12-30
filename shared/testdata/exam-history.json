@@ -1,0 +1,171 @@
+[
+  {
+    "name": "completeTwo",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>B</td><td>示例B</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>2</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": [
+      "A",
+      "B"
+    ]
+  },
+  {
+    "name": "pageTwoHTTP503",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 503,
+        "html": "暂不可用"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "repeatedPage",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "overlap",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>2</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "scopeChanged",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>2</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>B</td><td>示例B</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>3</b> 条，<b>2</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "incorrectTotal",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>3</b> 条，<b>1</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      },
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>B</td><td>示例B</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>3</b> 条，<b>2</b>/<b>2</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "errorWithRows",
+    "responses": [
+      {
+        "status": 503,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>1</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "wrongLayout",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>提示信息</title><div id=\"content_margin\">服务器繁忙</div>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "uncountable",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"not-summary\">共 <b>1</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "malformedRow",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>1</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "conflictingMetadata",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>1</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table><div class=\"Summary\">共2条,1/2页</div>"
+      }
+    ],
+    "expectedIds": null
+  },
+  {
+    "name": "trulyEmpty",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td colspan=\"5\">暂无考试记录</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>0</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": []
+  },
+  {
+    "name": "pendingTimeRoom",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>T</td><td>示例T</td><td> </td><td> </td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>1</b> 条，<b>1</b>/<b>1</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": [
+      "T"
+    ]
+  },
+  {
+    "name": "tooManyPages",
+    "responses": [
+      {
+        "status": 200,
+        "html": "<title>考试安排</title><table class=\"datalist\"><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th><th>考试性质</th></tr><tr><td>A</td><td>示例A</td><td>2027-01-05 10:10</td><td>A310</td><td>正常考试</td></tr><tr><td class=\"classicLookPagingTag\" colspan=\"5\"><table><tr><td class=\"classicLookSummary\">共 <b>300</b> 条，<b>1</b>/<b>101</b> 页</td></tr></table></td></tr></table>"
+      }
+    ],
+    "expectedIds": null
+  }
+]

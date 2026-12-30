@@ -268,37 +268,116 @@ enum AcademicParsers {
         return ScoreResult(scores: scores, yearOptions: yearOptions)
     }
 
-    static func parseExams(_ html: String) -> [ExamItem] {
-        guard let doc = try? SwiftSoup.parse(html) else { return [] }
-        let tables = (try? doc.select("table").array()) ?? []
-        let table = tables.first { table in
-            let rows = (try? table.select("tr").array()) ?? []
-            return rows.contains { ((try? $0.select("td").array()) ?? []).count >= 4 }
+    struct ExamPagination: Equatable {
+        let total: Int
+        let current: Int
+        let pages: Int
+    }
+
+    struct ExamPage {
+        let exams: [ExamItem]
+        let pagination: ExamPagination?
+    }
+
+    static func parseExamHistoryPage(_ html: String) -> ExamPage? {
+        guard !isLoginPage(html), let doc = try? SwiftSoup.parse(html),
+              (try? doc.title()) != "提示信息" else { return nil }
+        let pattern = #"共\s*(\d+)\s*条[，,]?\s*(\d+)\s*/\s*(\d+)\s*页"#
+        let empty = #"^(?:暂无(?:考试(?:安排|记录)?|数据|记录)?|没有(?:考试(?:安排|记录)?|数据|记录)|无(?:考试(?:安排|记录)?|数据|记录)|未查询到(?:考试(?:安排|记录)?|数据|记录))[！!。]?$"#
+        var pagination: ExamPagination?
+        for summary in (try? doc.select(".classicLookSummary, .Summary").array()) ?? [] {
+            guard let values = (try? summary.text())?.captureGroups(pattern) else { continue }
+            guard let total = Int(values[0]), let current = Int(values[1]), let pages = Int(values[2]) else { return nil }
+            let next = ExamPagination(total: total, current: current, pages: pages)
+            if let old = pagination, old != next { return nil }
+            pagination = next
         }
-        let trList = (try? table?.select("tr").array()) ?? []
-        guard let headerIndex = trList.firstIndex(where: { !(((try? $0.select("th").array()) ?? []).isEmpty) }) else { return [] }
-        let headers = ((try? trList[headerIndex].select("th").array()) ?? []).map { ((try? $0.text()) ?? "").trimmingCharacters(in: .whitespaces) }
-        let colCode = headers.firstIndex { $0.contains("课程号") || $0.contains("课程代码") } ?? -1
-        let colName = headers.firstIndex { $0.contains("课程名") } ?? -1
-        let colTime = headers.firstIndex { $0.contains("考试时间") } ?? -1
-        let colLoc = headers.firstIndex { $0.contains("考试地点") || $0.contains("考场") } ?? -1
-        let colProp = headers.firstIndex { $0.contains("考试性质") } ?? -1
-        var exams: [ExamItem] = []
-        for i in (headerIndex + 1)..<trList.count {
-            let tds = (try? trList[i].select("td").array()) ?? []
-            if tds.count < 4 { continue }
-            func cell(_ index: Int, _ fallback: Int) -> String {
-                let target = index >= 0 ? index : fallback
-                return target < tds.count ? text(tds, target) : ""
+        for table in (try? doc.select("table").array()) ?? [] {
+            // Skip rows belonging to nested pagination or layout tables.
+            let rows = ((try? table.select("tr").array()) ?? []).filter {
+                $0.parents().array().first(where: { $0.tagName() == "table" }) === table
             }
-            let courseId = cell(colCode, 0)
-            let courseName = cell(colName, 1)
-            if courseName.isEmpty && courseId.isEmpty { continue }
-            var item = ExamItem(courseId: courseId, courseName: courseName, time: cell(colTime, 2), location: cell(colLoc, 3), property: cell(colProp, 4).ifEmpty("正常考试"))
-            refreshCountdown(&item)
-            exams.append(item)
+            for (index, row) in rows.enumerated() {
+                let headers = row.children().array().filter { $0.tagName() == "th" }.map { (try? $0.text()) ?? "" }
+                func column(_ names: String...) -> Int {
+                    headers.firstIndex { header in names.contains { header.contains($0) } } ?? -1
+                }
+                let code = column("课程号", "课程代码"), name = column("课程名")
+                let time = column("考试时间"), location = column("考试地点", "考场"), prop = column("考试性质")
+                guard [code, name, time, location].allSatisfy({ $0 >= 0 }) else { continue }
+                let required = [code, name, time, location, prop].max()!
+                var exams: [ExamItem] = []
+                for tr in rows.dropFirst(index + 1) {
+                    let cells = tr.children().array().filter { $0.tagName() == "td" }
+                    let paging = ((try? tr.className()) ?? "").contains("PagingTag") || cells.contains {
+                        let cls = (try? $0.className()) ?? ""
+                        return cls.contains("PagingTag") || cls.contains("Summary")
+                    }
+                    if paging || cells.isEmpty { continue }
+                    let text = (try? tr.text()) ?? ""
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                    if cells.count <= required {
+                        if cells.count == 1 && text.range(of: empty, options: .regularExpression) != nil { continue }
+                        return nil
+                    }
+                    func cell(_ col: Int) -> String {
+                        col < 0 ? "" : ((try? cells[col].text()) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    let id = cell(code), course = cell(name)
+                    guard !id.isEmpty || !course.isEmpty else { return nil }
+                    var item = ExamItem(courseId: id, courseName: course, time: cell(time), location: cell(location), property: cell(prop).ifEmpty("正常考试"))
+                    refreshCountdown(&item)
+                    exams.append(item)
+                }
+                return ExamPage(exams: exams, pagination: pagination)
+            }
         }
-        return exams
+        if pagination?.total == 0 && ((try? doc.title()) ?? "").contains("考试安排") {
+            return ExamPage(exams: [], pagination: pagination)
+        }
+        return nil
+    }
+
+    static func parseExams(_ html: String) -> [ExamItem] {
+        parseExamHistoryPage(html)?.exams ?? []
+    }
+
+    // Only return a complete history. The caller commits after this function succeeds.
+    static func fetchCompleteExamHistory(readPage: (Int) async throws -> String) async throws -> [ExamItem] {
+        func failure(_ message: String) -> AcademicError { .message(message + "，已保留本地考试历史") }
+        func read(_ number: Int) async throws -> (ExamPage, ExamPagination) {
+            let html = try await readPage(number)
+            if isLoginPage(html) { throw AcademicError.sessionExpired }
+            guard let page = parseExamHistoryPage(html), let pagination = page.pagination else {
+                throw failure("第 \(number) 页考试记录或分页信息无法识别")
+            }
+            return (page, pagination)
+        }
+        let (first, scope) = try await read(1)
+        var history = first.exams
+        if scope.total == 0 && history.isEmpty &&
+            ((scope.current == 0 && scope.pages == 0) || (scope.current == 1 && scope.pages == 1)) { return history }
+        guard scope.current == 1, (1...10_000).contains(scope.total), (1...100).contains(scope.pages),
+              scope.pages <= scope.total, !history.isEmpty, history.count <= scope.total else {
+            throw failure("全部考试分页信息与记录不一致")
+        }
+        func key(_ exam: ExamItem) -> [String] { [exam.courseId, exam.courseName, exam.time, exam.location, exam.property] }
+        var seen = Set(history.map(key))
+        if scope.pages > 1 {
+            for number in 2...scope.pages {
+                let (page, metadata) = try await read(number)
+                guard metadata.current == number, metadata.total == scope.total, metadata.pages == scope.pages,
+                      !page.exams.isEmpty, history.count + page.exams.count <= scope.total else {
+                    throw failure("全部考试分页在读取过程中发生变化")
+                }
+                let keys = page.exams.map(key)
+                guard !keys.contains(where: seen.contains) else { throw failure("全部考试返回重复或重叠分页") }
+                seen.formUnion(keys)
+                history.append(contentsOf: page.exams)
+            }
+        }
+        guard history.count == scope.total else { throw failure("全部考试记录数与声明总数不一致") }
+        return history
     }
 
     static func refreshCountdown(_ item: inout ExamItem) {

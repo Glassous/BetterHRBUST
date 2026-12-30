@@ -59,6 +59,9 @@ final class AppState: ObservableObject {
     @Published var timetable = TimetableResult()
     @Published var scores: [ScoreItem] = []
     @Published var exams: [ExamItem] = []
+    @Published private(set) var examHistoryComplete = false
+    private var examHistoryOwner = ""
+    private var examHistoryGeneration = 0
     @Published var curriculum = CurriculumPlanResult()
     @Published var notices: [NoticeItem] = []
     @Published var overrides = TimetableOverridesPayload()
@@ -329,18 +332,43 @@ final class AppState: ObservableObject {
     func restoreCache() {
         timetable = CacheStore.load(TimetableResult.self, name: "timetable.json") ?? timetable
         scores = CacheStore.load([ScoreItem].self, name: "scores.json") ?? scores
-        exams = CacheStore.load([ExamItem].self, name: "exams.json") ?? exams
         profile = CacheStore.load(PersonalInfo.self, name: "profile.json") ?? profile
+        let account = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        exams = []
+        examHistoryOwner = ""
+        examHistoryComplete = false
+        if let history = CacheStore.load(ExamHistoryCache.self, name: "exam-history.json") {
+            if history.belongs(to: account) {
+                exams = history.records
+                examHistoryComplete = history.complete
+                examHistoryOwner = account
+            }
+        } else if !account.isEmpty && profile.studentNumber == account,
+                  let legacy = CacheStore.load([ExamItem].self, name: "exams.json") {
+            // The older format cannot establish that every page was fetched.
+            exams = legacy
+            examHistoryComplete = false
+            examHistoryOwner = account
+        }
         courses = CacheStore.load([CurrentCourseItem].self, name: "courses.json") ?? courses
         curriculum = CacheStore.load(CurriculumPlanResult.self, name: "curriculum.json") ?? curriculum
         notices = CacheStore.load([NoticeItem].self, name: "notices.json") ?? notices
         overrides = CacheStore.load(TimetableOverridesPayload.self, name: "overrides.json") ?? overrides
     }
 
+    func clearExamHistory() {
+        examHistoryGeneration += 1
+        exams = []
+        examHistoryOwner = ""
+        examHistoryComplete = false
+    }
+
     func persistCache() {
         CacheStore.save(timetable, name: "timetable.json")
         CacheStore.save(scores, name: "scores.json")
-        CacheStore.save(exams, name: "exams.json")
+        if !examHistoryOwner.isEmpty && examHistoryOwner == username.trimmingCharacters(in: .whitespacesAndNewlines) {
+            CacheStore.save(ExamHistoryCache(owner: examHistoryOwner, records: exams, complete: examHistoryComplete), name: "exam-history.json")
+        }
         CacheStore.save(profile, name: "profile.json")
         CacheStore.save(courses, name: "courses.json")
         CacheStore.save(curriculum, name: "curriculum.json")
@@ -363,6 +391,8 @@ final class AppState: ObservableObject {
         timetable = MockData.timetable
         scores = MockData.scores
         exams = MockData.exams
+        examHistoryOwner = username
+        examHistoryComplete = true
         curriculum = MockData.curriculum
         notices = MockData.notices
         classroomOptions = MockData.classroomOptions
@@ -442,6 +472,12 @@ final class AppState: ObservableObject {
             }
             let contextHtml = try await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk)
             let context = AcademicParsers.parseStudentContext(contextHtml)
+            examHistoryGeneration += 1
+            if examHistoryOwner != trimmedNumber {
+                exams = []
+                examHistoryOwner = trimmedNumber
+                examHistoryComplete = false
+            }
             self.username = username
             self.studentId = context.studentId.isEmpty ? username : context.studentId
             self.year = context.year
@@ -472,6 +508,7 @@ final class AppState: ObservableObject {
     }
 
     func logout() async {
+        examHistoryGeneration += 1
         if !isDemoMode { await http.logout() }
         isLoggedIn = false
         #if DEBUG
@@ -501,6 +538,8 @@ final class AppState: ObservableObject {
         #if DEBUG
         if isDemoMode {
             exams = MockData.exams
+            examHistoryOwner = username
+            examHistoryComplete = true
             lastSyncAt = Date()
             if manual { showSyncBanner("同步完成（演示数据）", isError: false) }
             persistCache()
@@ -515,12 +554,16 @@ final class AppState: ObservableObject {
         }
         do {
             // 1. 先核验教务会话与档案，会话失效或 VPN 过期时立即给出准确提示
+            let syncingAccount = username.trimmingCharacters(in: .whitespacesAndNewlines)
+            let examGeneration = examHistoryGeneration
             let profileHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
             let parsedProfile = AcademicParsers.parsePersonalInfo(profileHtml)
-            if !parsedProfile.studentNumber.isEmpty {
-                profile = parsedProfile
-                realName = parsedProfile.realName
+            guard examGeneration == examHistoryGeneration else { return }
+            guard !syncingAccount.isEmpty && parsedProfile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) == syncingAccount else {
+                throw AcademicError.sessionExpired
             }
+            profile = parsedProfile
+            realName = parsedProfile.realName
 
             // 2. 获取学生上下文（currcourse 不可用时回退学籍页与成绩页，避免拖垮课表同步）
             var warnings: [String] = []
@@ -574,14 +617,34 @@ final class AppState: ObservableObject {
                 warnings.append("课表")
             }
 
+            guard examGeneration == examHistoryGeneration else { return }
             do {
-                let examHtml = try await http.get("manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100", preferred: .utf8)
-                exams = AcademicParsers.parseExams(examHtml)
+                if examHistoryOwner != syncingAccount {
+                    exams = []
+                    examHistoryOwner = syncingAccount
+                    examHistoryComplete = false
+                }
+                let fetched = try await AcademicParsers.fetchCompleteExamHistory { page in
+                    guard self.examHistoryGeneration == examGeneration else { throw CancellationError() }
+                    return try await self.http.get(
+                        "manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100&pagingPageVLID=\(page)",
+                        preferred: .utf8
+                    )
+                }
+                guard examGeneration == examHistoryGeneration else { return }
+                exams = fetched
+                examHistoryComplete = true
+            } catch is CancellationError {
+                return
             } catch let e as AcademicError {
+                guard examGeneration == examHistoryGeneration else { return }
+                examHistoryComplete = false
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
                 warnings.append("考试")
             } catch {
+                guard examGeneration == examHistoryGeneration else { return }
+                examHistoryComplete = false
                 warnings.append("考试")
             }
 
@@ -615,6 +678,7 @@ final class AppState: ObservableObject {
                 }
             }
 
+            guard examGeneration == examHistoryGeneration else { return }
             sessionExpired = false
             showSessionBanner = false
             lastSyncAt = Date()

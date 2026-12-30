@@ -168,6 +168,7 @@ const hasCachedData = computed(() => {
 
 /** 今天是否尚未做过全量同步 */
 const needsDailySync = computed(() => syncMeta.lastSyncDate !== todayKey());
+const examHistoryIncomplete = computed(() => String(syncMeta.lastError || '').split('；').some(item => item.startsWith('考试：')));
 
 /** 上次同步时间的人类可读文本 */
 const lastSyncText = computed(() => {
@@ -573,6 +574,7 @@ export function useAcademicData() {
     hasCachedData,
     needsDailySync,
     lastSyncText,
+    examHistoryIncomplete,
     syncing,
     syncError,
 

@@ -13,9 +13,15 @@
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)] num-tabular">
         <span>
-          共获取到 <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ exams.length }}</strong> 门考试安排
+          {{ examHistoryIncomplete ? '本地记录' : '共获取到' }} <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ exams.length }}</strong> 门考试安排
         </span>
-        <span class="text-[var(--app-color-on-surface-muted)]">上次同步：{{ lastSyncText }}</span>
+        <span class="text-[var(--app-color-on-surface-muted)]">{{ examHistoryIncomplete ? '上次尝试：' : '上次同步：' }}{{ lastSyncText }}</span>
+      </div>
+
+      <div v-if="examHistoryIncomplete" role="status"
+        class="flex gap-2.5 items-start px-3.5 py-3 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--app-color-warning-container)] text-[var(--md-sys-color-on-surface)] text-[13px] leading-relaxed">
+        <Icon name="alert" customClass="w-4 h-4 shrink-0 mt-0.5" />
+        <span>{{ exams.length ? '考试同步未完成，显示本机已保存的记录。' : '尚未获得完整考试安排。' }} 点击同步数据重试。</span>
       </div>
 
       <!-- 临近考试倒计时 -->
@@ -26,8 +32,8 @@
         </div>
 
         <div v-else-if="upcomingExams.length === 0" class="flex items-center gap-2.5 text-[13px] text-[var(--app-color-on-surface-muted)]">
-          <Icon name="check-circle" customClass="w-4 h-4 shrink-0" />
-          <span>当前暂无近期考试安排，请关注教务在线通知。</span>
+          <Icon :name="examHistoryIncomplete ? 'alert' : 'check-circle'" customClass="w-4 h-4 shrink-0" />
+          <span>{{ examHistoryIncomplete ? '暂时无法确认是否有近期考试安排。' : '当前暂无近期考试安排，请关注教务在线通知。' }}</span>
         </div>
 
         <div v-else class="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(300px,368px))] gap-4 sm:gap-5">
@@ -173,7 +179,7 @@
               </tr>
               <tr v-if="filteredExams.length === 0">
                 <td colspan="6" class="p-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-                  暂无匹配的考试记录
+                  {{ examHistoryIncomplete && !exams.length ? '尚未获得完整考试记录' : '暂无匹配的考试记录' }}
                 </td>
               </tr>
             </tbody>
@@ -201,7 +207,7 @@ import { parseExamDateTime } from '@/utils/examTime.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 
 const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
-const { exams: cachedExams, syncing, lastSyncText } = useAcademicData();
+const { exams: cachedExams, syncing, lastSyncText, examHistoryIncomplete } = useAcademicData();
 const { showToast } = useToast();
 
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);
