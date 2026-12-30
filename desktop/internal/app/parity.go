@@ -443,6 +443,10 @@ func (s *State) MatchProcessClass() {
 	if s.restoreProcessClass(semester) {
 		return
 	}
+	// A guest may browse and pin a class but must not inherit a previous profile as a suggestion.
+	if !s.Snapshot.CanSuggestProcessClass() {
+		return
+	}
 	profile := s.Snapshot.Profile()
 	match, ok := academic.PickBestClass(&profile, academic.SemesterClassCandidates(semester))
 	if !ok || !match.Confident {
@@ -457,15 +461,26 @@ func (s *State) MatchProcessClass() {
 	}
 }
 
+// PreviewProcessClass switches the public detail view without changing the saved class.
+func (s *State) PreviewProcessClass(name string) {
+	p := &s.Process
+	p.ClassName, p.GuessConfirmed = name, false
+	p.GuessedClass, p.GuessedCampus = "", ""
+}
+
 // SetProcessClass 记录「我的班级」并持久化（与 Web 同键同格式）；空名称清除记录。
 func (s *State) SetProcessClass(name string) {
 	p := &s.Process
-	p.ClassName = name
+	key := s.Snapshot.ProcessClassChoiceKey()
+	if key == "" {
+		return
+	}
+	p.ClassName, p.GuessConfirmed = name, name != ""
 	if s.DisableIO {
 		return
 	}
 	if name == "" {
-		_, _ = s.Writer.Apply(store.Patch{Delete: []string{model.KeyProcessClass}})
+		_, _ = s.Writer.Apply(store.Patch{Delete: []string{key}})
 		return
 	}
 	campusName := ""
@@ -479,14 +494,18 @@ func (s *State) SetProcessClass(name string) {
 	if err != nil {
 		return
 	}
-	_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{model.KeyProcessClass: string(raw)}})
+	_, _ = s.Writer.Apply(store.Patch{Set: map[string]string{key: string(raw)}})
 }
 
 // restoreProcessClass 优先恢复用户持久化过的班级选择，找不到才回退学籍推测。
 func (s *State) restoreProcessClass(semester academic.ProcessSemester) bool {
-	raw, ok := s.Snapshot.Get(model.KeyProcessClass)
+	key := s.Snapshot.ProcessClassChoiceKey()
+	if key == "" {
+		return false
+	}
+	raw, ok := s.Snapshot.Get(key)
 	if !s.DisableIO {
-		if fresh, found, err := s.Writer.ReadKey(model.KeyProcessClass); err == nil {
+		if fresh, found, err := s.Writer.ReadKey(key); err == nil {
 			raw, ok = fresh, found
 		}
 	}
@@ -500,19 +519,26 @@ func (s *State) restoreProcessClass(semester academic.ProcessSemester) bool {
 	if json.Unmarshal([]byte(raw), &saved) != nil || saved.Name == "" {
 		return false
 	}
-	p := &s.Process
+	found := -1
 	for i, camp := range semester.Campuses {
 		if saved.Campus != "" && camp.Name != saved.Campus {
 			continue
 		}
 		for _, cls := range camp.Classes {
-			if cls.Name == saved.Name {
-				p.Campus, p.ClassName, p.GuessConfirmed = i, saved.Name, true
-				return true
+			if cls.Name != saved.Name {
+				continue
 			}
+			if found >= 0 {
+				return false
+			}
+			found = i
 		}
 	}
-	return false
+	if found < 0 {
+		return false
+	}
+	s.Process.Campus, s.Process.ClassName, s.Process.GuessConfirmed = found, saved.Name, true
+	return true
 }
 
 type CatalogSearchState struct {

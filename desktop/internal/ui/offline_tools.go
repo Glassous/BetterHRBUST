@@ -119,7 +119,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 									if on {
 										p.Campus = i
 										p.Filter = ""
-										s.SetProcessClass("")
+										s.PreviewProcessClass("")
 									}
 								},
 							})
@@ -192,7 +192,6 @@ func buildProcessView(c *ui.Context, s *app.State) {
 							Size:    tokens.SizeXS,
 						}).Clicked() {
 							s.SetProcessClass(p.GuessedClass)
-							p.GuessConfirmed = true
 							s.Toast("已确认班级：" + p.GuessedClass)
 						}
 						if md3e.Button(c.Key("process-switch-guess"), "换一个", md3e.ButtonOptions{
@@ -203,6 +202,15 @@ func buildProcessView(c *ui.Context, s *app.State) {
 						}
 					})
 				})
+		}
+
+		if selected != nil && !p.GuessConfirmed && p.GuessedClass == "" && s.Snapshot.ProcessClassChoiceKey() != "" {
+			if md3e.Button(c.Key("process-pin-preview"), "设为我的班级", md3e.ButtonOptions{
+				Variant: md3e.ButtonTonal, Size: tokens.SizeXS,
+			}).Clicked() {
+				s.SetProcessClass(selected.Name)
+				s.Toast("已确认班级：" + selected.Name)
+			}
 		}
 
 		// 3. 「我的班级」Hero 阶段大卡
@@ -687,7 +695,7 @@ func buildProcessClassesCard(
 					Disabled: len(choices) == 0,
 					Variant:  md3e.TextFieldOutlined,
 					OnChanged: func(v string) {
-						s.SetProcessClass(v)
+						s.PreviewProcessClass(v)
 					},
 				}).Width(240)
 			})
@@ -722,7 +730,7 @@ func buildProcessClassesCard(
 										Variant: variant,
 										Size:    tokens.SizeXS,
 									}).Clicked() {
-										s.SetProcessClass(clsName)
+										s.PreviewProcessClass(clsName)
 									}
 								}
 							})
@@ -772,7 +780,7 @@ func buildProcessClassesCard(
 											Variant: variant,
 											Size:    tokens.SizeXS,
 										}).Clicked() {
-											s.SetProcessClass(clsName)
+											s.PreviewProcessClass(clsName)
 										}
 									}
 									if len(group.Classes) > limit {

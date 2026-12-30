@@ -1174,6 +1174,8 @@ struct TeachingProcessView: View {
     @State private var showAllClasses = false
     @State private var showLegend = false
     @State private var classSearch = ""
+    @State private var previewClass: ConfirmedProcessClass?
+    @State private var pickerScope: String?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = TeachingProcessDecoder.localDay()
@@ -1186,17 +1188,22 @@ struct TeachingProcessView: View {
         semester?.campuses.flatMap(\.classes) ?? []
     }
 
-    private var resolvedClass: ProcessClass? {
-        if let exact = allClasses.first(where: { $0.name == app.selectedProcessClass }) { return exact }
-        let hint = app.profile.className
-        if let fuzzy = allClasses.first(where: { (!hint.isEmpty && hint.hasPrefix($0.name.prefix(3))) || $0.name.contains("软件24") }) {
-            return fuzzy
+    private var displayedClass: ConfirmedProcessClass? { previewClass ?? app.confirmedProcessClass }
+    private var resolvedClass: ProcessClass? { displayedClass?.resolve(in: semester?.campuses ?? []) }
+    private var filteredChoices: [ConfirmedProcessClass] {
+        (semester?.campuses ?? []).flatMap { campus in
+            campus.classes.filter { classSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(classSearch) }
+                .map { ConfirmedProcessClass(campus: campus.name, name: $0.name) }
         }
-        return allClasses.first
     }
-
-    private var filteredClasses: [ProcessClass] {
-        allClasses.filter { classSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(classSearch) }
+    private func openPicker() { pickerScope = app.processClassScope; classSearch = ""; showPicker = true }
+    private var noClassCard: some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(app.confirmedProcessClass.map { "这份进程表没有列出「\($0.name)」" } ?? "还没有指定班级").font(.headline)
+                Button("选择班级", action: openPicker).disabled(app.processClassScope == nil)
+            }
+        }
     }
 
     var body: some View {
@@ -1215,11 +1222,13 @@ struct TeachingProcessView: View {
                             secondaryLeadingWhenSideBySide: true
                         ) {
                             ScrollView {
-                                if let klass = resolvedClass {
-                                    classScheduleCard(file: file, semester: semester, klass: klass)
-                                        .padding(16)
-                                        .adaptiveScrollBottomPadding(compact: 112, regular: 28)
+                                Group {
+                                    if let klass = resolvedClass {
+                                        classScheduleCard(file: file, semester: semester, klass: klass)
+                                    } else { noClassCard }
                                 }
+                                .padding(16)
+                                .adaptiveScrollBottomPadding(compact: 112, regular: 28)
                             }
                         } secondary: {
                             ScrollView {
@@ -1238,7 +1247,7 @@ struct TeachingProcessView: View {
                                 semesterHeaderCard(file: file, semester: semester)
                                 if let klass = resolvedClass {
                                     classScheduleCard(file: file, semester: semester, klass: klass)
-                                }
+                                } else { noClassCard }
                                 allClassesCard
                                 legendCard(semester: semester)
                             }
@@ -1259,19 +1268,22 @@ struct TeachingProcessView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = TeachingProcessDecoder.localDay() }
         .navigationTitle("教学进程")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: app.processClassScope) { _, _ in previewClass = nil; showPicker = false }
+        .onChange(of: semester?.id) { _, _ in previewClass = nil }
         .sheet(isPresented: $showPicker) {
             NavigationStack {
                 List {
-                    ForEach(allClasses.filter { classSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(classSearch) }) { klass in
+                    ForEach(filteredChoices) { choice in
                         Button {
-                            app.selectedProcessClass = klass.name
-                            app.persistPreferences()
+                            app.setTeachingProcessClass(choice, for: pickerScope)
+                            previewClass = nil
                             showPicker = false
                         } label: {
                             HStack {
-                                Text(klass.name).foregroundStyle(.primary)
+                                Text(choice.name).foregroundStyle(.primary)
+                                Text(choice.campus).font(.caption).foregroundStyle(.secondary)
                                 Spacer()
-                                if klass.name == app.selectedProcessClass {
+                                if choice == app.confirmedProcessClass {
                                     Image(systemName: "checkmark").foregroundStyle(AppTheme.brand)
                                 }
                             }
@@ -1321,15 +1333,21 @@ struct TeachingProcessView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
+                        Text(displayedClass == app.confirmedProcessClass ? "我的班级" : "正在查看").font(.caption).foregroundStyle(.secondary)
                         Text(klass.name).font(.title3.bold())
                         Text("周学时 \(klass.hours)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("换一个") { showPicker = true }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    if let previewClass, previewClass != app.confirmedProcessClass {
+                        Button("设为我的班级") {
+                            app.setTeachingProcessClass(previewClass, for: app.processClassScope)
+                            self.previewClass = nil
+                        }.buttonStyle(.bordered).controlSize(.small).disabled(app.processClassScope == nil)
+                    } else {
+                        Button("换班级", action: openPicker).buttonStyle(.bordered).controlSize(.small).disabled(app.processClassScope == nil)
+                    }
                 }
                 HStack(spacing: 8) {
                     StatusPill(text: progress.label, color: progress.week == nil ? .secondary : AppTheme.brand)
@@ -1378,15 +1396,14 @@ struct TeachingProcessView: View {
                         .padding(8)
                         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
                         .padding(.top, 6)
-                    ForEach(filteredClasses.prefix(30)) { klass in
+                    ForEach(filteredChoices.prefix(30)) { choice in
                         Button {
-                            app.selectedProcessClass = klass.name
-                            app.persistPreferences()
+                            previewClass = choice
                         } label: {
                             HStack {
-                                Text(klass.name).font(.subheadline).foregroundStyle(.primary)
+                                Text(choice.name).font(.subheadline).foregroundStyle(.primary)
                                 Spacer()
-                                Text("\(klass.hours) 学时").font(.caption).foregroundStyle(.secondary)
+                                Text(choice.campus).font(.caption).foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 4)
                         }
