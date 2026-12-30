@@ -10,7 +10,10 @@
 //   - **不改入参**：所有函数返回新切片，调用方可以安全共享缓存数据。
 package academic
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // Date 是公历日期（不含时区信息），只承载年月日。
 type Date struct {
@@ -68,50 +71,19 @@ func FromDayNumber(days int64) Date {
 	return Date{Year: year, Month: month, Day: day}
 }
 
-// ParseISODate 解析 `YYYY-MM-DD`；月份或日期越界时返回 false。
+// ParseISODate 解析完整的 YYYY-M-D / YYYY-MM-DD；不截断尾部，也不接受不存在的公历日期。
 func ParseISODate(text string) (Date, bool) {
-	var year, month, day int
-	if _, err := fmt.Sscanf(text, "%4d-%2d-%2d", &year, &month, &day); err != nil {
-		// 手工再试一次：Sscanf 对 1 位的月份/日期不宽松。
-		parsed, ok := splitISODate(text)
-		if !ok {
-			return Date{}, false
-		}
-		year, month, day = parsed.Year, parsed.Month, parsed.Day
-	}
-	if month < 1 || month > 12 || day < 1 || day > 31 {
+	parsed, err := time.Parse("2006-1-2", text)
+	if err != nil {
 		return Date{}, false
 	}
-	return Date{Year: year, Month: month, Day: day}, true
+	year, month, day := parsed.Date()
+	return Date{Year: year, Month: int(month), Day: day}, true
 }
 
-// splitISODate 按 `-` 切分并逐段解析。
-func splitISODate(text string) (Date, bool) {
-	parts := make([]int, 0, 3)
-	current := 0
-	digits := 0
-	for index := 0; index <= len(text); index++ {
-		if index == len(text) || text[index] == '-' {
-			if digits == 0 {
-				return Date{}, false
-			}
-			parts = append(parts, current)
-			current, digits = 0, 0
-			continue
-		}
-		if text[index] < '0' || text[index] > '9' {
-			return Date{}, false
-		}
-		current = current*10 + int(text[index]-'0')
-		digits++
-	}
-	if len(parts) != 3 {
-		return Date{}, false
-	}
-	if parts[1] < 1 || parts[1] > 12 || parts[2] < 1 || parts[2] > 31 {
-		return Date{}, false
-	}
-	return Date{Year: parts[0], Month: parts[1], Day: parts[2]}, true
+// DayNumber 会将无效日期归一到相邻月份；仅接受能原样往返的日期。
+func (d Date) valid() bool {
+	return d.Month >= 1 && d.Month <= 12 && d.Day >= 1 && d.Day <= 31 && FromDayNumber(d.DayNumber()) == d
 }
 
 // daysFromCivil 是 Howard Hinnant 的 `days_from_civil`，与 Rust / JS 端逐位一致。

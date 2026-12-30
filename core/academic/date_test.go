@@ -165,3 +165,24 @@ func TestParseExamTimeChineseColonAndDoubleHyphen(t *testing.T) {
 		}
 	}
 }
+
+func TestParseISODateCalendarBoundaries(t *testing.T) {
+	for _, input := range []string{"2026-02-29", "1900-02-29", "2024-02-30", "2026-04-31", "2026-12-30x", "2026-12-300"} {
+		if got, ok := ParseISODate(input); ok {
+			t.Errorf("invalid date %q accepted as %v", input, got)
+		}
+	}
+	for _, input := range []string{"2000-02-29", "2024-2-29", "2026-4-30", "2026-12-31"} {
+		if _, ok := ParseISODate(input); !ok {
+			t.Errorf("valid date %q rejected", input)
+		}
+	}
+}
+
+func TestExamDateRequiresCalendarDay(t *testing.T) {
+	for _, input := range []string{"2026年2月29日 14:30-16:30", "2026/04/31", "2026-12-300 14:30-16:30", "12026-12-30 14:30-16:30"} {
+		if got, ok := ParseExamTime(input); ok {
+			t.Errorf("impossible date %q accepted as %+v", input, got)
+		}
+	}
+}

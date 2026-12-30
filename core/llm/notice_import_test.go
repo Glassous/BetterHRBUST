@@ -133,3 +133,21 @@ func TestParseNoticeWithAIImageDataURL(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", res.Entry)
 	}
 }
+
+func TestInvalidNoticeDateNeverBecomesAnotherDay(t *testing.T) {
+	cell := model.TimetableCell{ID: "t", CourseName: "实验课", CourseID: "T", Day: 1, SectionIndex: 1, Weeks: "1-18周"}
+	for _, action := range []string{"add", "move"} {
+		for _, raw := range []string{"2026-11-31", "2026-09-14x", "2026-09-140", "下个月某天"} {
+			draft := NoticeDraft{Action: action, Course: "实验课", Source: &NoticeDraftSlot{Date: "2026-09-14", Period: 1}, Target: &NoticeDraftSlot{Date: raw, Period: 2}}
+			got, err := ResolveNoticeDraft(draft, 3, []model.TimetableCell{cell}, 1000)
+			if err == nil || got.Entry != nil || got.Record != nil {
+				t.Errorf("%s %q produced %q (err=%v)", action, raw, got.Summary, err)
+			}
+		}
+	}
+	// 只改节次且没有另指日期时，应继续沿用周一。
+	got, err := ResolveNoticeDraft(NoticeDraft{Action: "move", Course: "实验课", Source: &NoticeDraftSlot{Date: "2026-09-14", Period: 1}, Target: &NoticeDraftSlot{Period: 2}}, 3, []model.TimetableCell{cell}, 1000)
+	if err != nil || got.Record == nil || got.Record.TargetDay != 1 || got.Record.TargetWeek != 3 || got.Record.TargetCombineSection != 2 {
+		t.Fatalf("same-day time change: %+v %v", got, err)
+	}
+}

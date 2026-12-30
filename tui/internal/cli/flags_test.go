@@ -143,3 +143,16 @@ func TestParseATrustFlag(t *testing.T) {
 		t.Fatalf("后出现的 --base-url 应覆盖先前的 --atrust，实际 %+v", opts)
 	}
 }
+
+func TestDateFlagRejectsImpossibleOrTrailingDate(t *testing.T) {
+	for _, raw := range []string{"2026-11-31", "2027-02-29", "2026-12-30x", "2026-12-300"} {
+		if _, err := ParseFlags(ModeCLI, []string{"timetable", "--date", raw}); err == nil {
+			t.Errorf("--date %q was accepted", raw)
+		}
+	}
+	for _, raw := range []string{"2028-2-29", "2026-12-30"} {
+		if _, err := ParseFlags(ModeCLI, []string{"timetable", "--date", raw}); err != nil {
+			t.Errorf("--date %q: %v", raw, err)
+		}
+	}
+}

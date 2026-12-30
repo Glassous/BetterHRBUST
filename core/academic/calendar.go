@@ -333,7 +333,7 @@ func ParseExamTime(text string) (ExamTime, bool) {
 // parseDatePart 匹配 `(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})`。
 func parseDatePart(runes []rune) (int, int, int, int, bool) {
 	for index := 0; index+4 <= len(runes); index++ {
-		if !allDigits(runes[index : index+4]) {
+		if (index > 0 && isASCIIDigit(runes[index-1])) || !allDigits(runes[index:index+4]) {
 			continue
 		}
 		year, _ := strconv.Atoi(string(runes[index : index+4]))
@@ -362,7 +362,8 @@ func parseDatePart(runes []rune) (int, int, int, int, bool) {
 			continue
 		}
 		day, _ := strconv.Atoi(string(runes[dayStart:cursor]))
-		if month < 1 || month > 12 || day < 1 || day > 31 {
+		date := Date{Year: year, Month: month, Day: day}
+		if (cursor < len(runes) && isASCIIDigit(runes[cursor])) || !date.valid() {
 			continue
 		}
 		return year, month, day, cursor, true
