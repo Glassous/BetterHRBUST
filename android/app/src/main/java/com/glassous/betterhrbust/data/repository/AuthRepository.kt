@@ -8,6 +8,7 @@ import com.glassous.betterhrbust.core.database.CurrentCoursesEntity
 import com.glassous.betterhrbust.core.database.ProfileEntity
 import androidx.room.withTransaction
 import kotlinx.serialization.encodeToString
+import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.AuthState
 import com.glassous.betterhrbust.core.model.StudentContext
@@ -139,7 +140,44 @@ class AuthRepository(
         synchronized(promptLock) { pendingManualPrompt = true }
     }
 
-    fun markSessionExpired(expired: Boolean = true) {
+    /** 区分登录尝试轮次：新登录可能先开始，后提交本机偏好。 */
+    internal fun sessionEpoch(): Long = sessionGeneration.get()
+
+    internal fun onAcademicConnectionChanged() {
+        synchronized(promptLock) {
+            sessionGeneration.incrementAndGet()
+            // 不把旧线路的手动刷新意图和提示节流带到新线路；
+            // 已过期标记本身仍需实际教务响应核验后才能清除。
+            pendingManualPrompt = false
+            promptDecided = false
+        }
+    }
+
+    internal fun notifyManualRefreshIntentIfCurrent(expectedEpoch: Long): Boolean =
+        synchronized(promptLock) {
+            if (sessionGeneration.get() != expectedEpoch) return@synchronized false
+            pendingManualPrompt = true
+            true
+        }
+
+    private fun sameExpiryOwner(expected: AppPreferences?, actual: AppPreferences?): Boolean =
+        expected == null || (actual != null && expected.studentId == actual.studentId &&
+            expected.username == actual.username && expected.lastLoginAt == actual.lastLoginAt)
+
+    internal fun markSessionExpiredIfCurrent(
+        expired: Boolean, expectedEpoch: Long, expectedLogin: AppPreferences
+    ): Boolean = synchronized(promptLock) {
+        if (sessionGeneration.get() != expectedEpoch ||
+            !sameExpiryOwner(expectedLogin, prefs.latest)) return@synchronized false
+        markSessionExpired(expired, expectedLogin)
+        true
+    }
+
+    fun markSessionExpired(expired: Boolean = true) = synchronized(promptLock) {
+        markSessionExpired(expired, null)
+    }
+
+    private fun markSessionExpired(expired: Boolean, expectedLogin: AppPreferences?) {
         val generation = sessionGeneration.get()
         if (!expired) {
             synchronized(promptLock) {
@@ -149,7 +187,12 @@ class AuthRepository(
                 pendingManualPrompt = false
                 promptDecided = false
             }
-            scope.launch { if (generation == sessionGeneration.get()) prefs.setSessionState(expired = false) }
+            scope.launch {
+                val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
+                if (generation == sessionGeneration.get() && sameExpiryOwner(expectedLogin, snapshot)) {
+                    prefs.setSessionState(expired = false, expected = expectedLogin ?: snapshot)
+                }
+            }
             return
         }
 
@@ -166,17 +209,20 @@ class AuthRepository(
         _isSessionExpired.value = true
         scope.launch {
             val snapshot = prefs.preferencesFlow.firstOrNull()
-            if (generation != sessionGeneration.get()) return@launch
+            if (generation != sessionGeneration.get() ||
+                !sameExpiryOwner(expectedLogin, snapshot)) return@launch
             val now = System.currentTimeMillis()
             val base = maxOf(snapshot?.lastLoginAt ?: 0L, snapshot?.lastPromptAt ?: 0L)
             val shouldPrompt = manual || base <= 0L || (now - base) >= PROMPT_INTERVAL_MS
-            _shouldPromptReLogin.value = shouldPrompt
-            if (shouldPrompt) {
-                prefs.setLastPromptAt(now, expected = snapshot)
+            synchronized(promptLock) {
+                if (generation != sessionGeneration.get() ||
+                    !sameExpiryOwner(expectedLogin, prefs.latest)) return@launch
+                _shouldPromptReLogin.value = shouldPrompt
                 // 新的一次提示：重新展示横幅（覆盖上一次的"忽略"）
-                _sessionPromptDismissed.value = false
+                if (shouldPrompt) _sessionPromptDismissed.value = false
             }
-            prefs.setSessionState(expired = true, expected = snapshot)
+            if (shouldPrompt) prefs.setLastPromptAt(now, expected = expectedLogin ?: snapshot)
+            prefs.setSessionState(expired = true, expected = expectedLogin ?: snapshot)
         }
     }
 
@@ -302,7 +348,8 @@ class AuthRepository(
         captcha: String,
         rememberPassword: Boolean = false
     ): Flow<Resource<StudentContext>> = flow {
-        sessionGeneration.incrementAndGet()
+        client.invalidateSessionRequests()
+        synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         emit(Resource.Loading)
         try {
             val previous = prefs.preferencesFlow.firstOrNull()
@@ -385,7 +432,8 @@ class AuthRepository(
     }
 
     fun logout(): Flow<Resource<Unit>> = flow {
-        sessionGeneration.incrementAndGet()
+        client.invalidateSessionRequests()
+        synchronized(promptLock) { sessionGeneration.incrementAndGet() }
         preparedLoginAccount = null
         emit(Resource.Loading)
         _isSessionExpired.value = false
