@@ -260,6 +260,7 @@ struct MineView: View {
             Button("清理", role: .destructive) {
                 app.clearGradeForecastSource()
                 CacheStore.clearAcademic()
+                app.clearExamHistory()
                 #if DEBUG
                 if app.isDemoMode { app.enterDemo(skipGuide: true) }
                 #endif

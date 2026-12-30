@@ -555,12 +555,19 @@ struct ExamsView: View {
                     .font(.headline)
                     .padding(.horizontal, 4)
 
+                if !app.examHistoryComplete {
+                    GlassCard(padding: 14) {
+                        Label(app.exams.isEmpty ? "尚未获得完整考试安排，请同步重试。" : "考试历史未同步完整，当前显示本机已保存的记录。", systemImage: "clock.arrow.circlepath")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                    }
+                }
                 if app.upcomingExams.isEmpty {
                     GlassCard(padding: 20) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Label("近期暂无待考科目", systemImage: "calendar.badge.checkmark")
+                            Label(app.examHistoryComplete ? "近期暂无待考科目" : "近期考试暂未确认", systemImage: app.examHistoryComplete ? "calendar.badge.checkmark" : "exclamationmark.circle")
                                 .font(.headline)
-                            Text(app.finishedExams.isEmpty ? "目前没有待考安排。" : "当前已公布的 \(app.finishedExams.count) 门考试均已结束，可前往二级页查看与筛选历史考试。")
+                            Text(!app.examHistoryComplete ? "获得完整考试历史后才能确认近期安排。" : app.finishedExams.isEmpty ? "目前没有待考安排。" : "当前已公布的 \(app.finishedExams.count) 门考试均已结束，可前往二级页查看与筛选历史考试。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -681,6 +688,12 @@ struct ExamHistoryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if !app.examHistoryComplete {
+                    GlassCard(padding: 14) {
+                        Label("考试历史未同步完整，当前显示本机已保存的记录。", systemImage: "clock.arrow.circlepath")
+                            .font(.subheadline)
+                    }
+                }
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("搜索课程名、考场或课程号", text: $query)
@@ -717,7 +730,7 @@ struct ExamHistoryView: View {
                 }
 
                 if items.isEmpty {
-                    ContentUnavailableView("暂无考试记录", systemImage: "calendar.badge.exclamationmark")
+                    ContentUnavailableView("暂无考试记录", systemImage: "exclamationmark.circle")
                         .padding(.top, 36)
                 } else {
                     LazyVGrid(

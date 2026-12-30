@@ -21,7 +21,7 @@ import {
   parseScores,
   parseTimetable,
   hasTimetableGrid,
-  parseExams,
+  parseExamHistoryPage,
   parseCalendarInfo,
   parseCurriculumPlan,
   parseClassroomQueryOptions,
@@ -153,21 +153,43 @@ export const academicApi = {
   },
 
   /**
-   * 获取考试安排
+   * 获取完整考试历史；近期考试只覆盖较小范围，不能替代本地历史。
    */
   async getExams() {
-    try {
-      // 优先拉取全部考试
-      const res = await request('manager/examstu/studentQueryAllExam.do', { encoding: 'utf-8' });
-      const exams = parseExams(res.html);
-      if (exams.length > 0) return exams;
-    } catch {
-      // 容错降级
-    }
+    const fail = message => new Error(message + '，已保留本地考试历史');
+    const read = async page => {
+      try {
+        const query = new URLSearchParams({ pagingNumberPerVLID: '100', pagingPageVLID: String(page) });
+        const res = await request('manager/examstu/studentQueryAllExam.do?' + query, { encoding: 'utf-8' });
+        assertNoAcademicError(res.html);
+        const result = parseExamHistoryPage(res.html);
+        if (!result?.pagination) throw new Error('考试记录或分页信息无法识别');
+        return result;
+      } catch (err) {
+        if (err.isSessionExpired || err.isVpnExpired) throw err;
+        throw fail('全部考试第 ' + page + ' 页读取失败：' + err.message);
+      }
+    };
 
-    // 备用接口：近期考试
-    const recentRes = await request('student/exam/index.jsdo', { encoding: 'gbk' });
-    return parseExams(recentRes.html);
+    const first = await read(1);
+    const { total, current, pages } = first.pagination;
+    const history = first.exams;
+    if (total === 0 && history.length === 0 && ((current === 0 && pages === 0) || (current === 1 && pages === 1))) return history;
+    if (current !== 1 || total < 1 || total > 10000 || pages < 1 || pages > 100 ||
+      pages > total || !history.length || history.length > total) throw fail('全部考试分页信息与记录不一致');
+
+    const key = exam => JSON.stringify([exam.courseId, exam.courseName, exam.time, exam.location, exam.property]);
+    const seen = new Set(history.map(key));
+    for (let page = 2; page <= pages; page++) {
+      const next = await read(page);
+      if (next.pagination.current !== page || next.pagination.total !== total || next.pagination.pages !== pages ||
+        !next.exams.length || history.length + next.exams.length > total) throw fail('全部考试分页在读取过程中发生变化');
+      if (next.exams.some(exam => seen.has(key(exam)))) throw fail('全部考试返回重复或重叠分页');
+      next.exams.forEach(exam => seen.add(key(exam)));
+      history.push(...next.exams);
+    }
+    if (history.length !== total) throw fail('全部考试记录数与声明总数不一致');
+    return history;
   },
 
   /**

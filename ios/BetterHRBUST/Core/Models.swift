@@ -279,6 +279,17 @@ struct ExamItem: Codable, Equatable, Identifiable {
     var isFinished: Bool = false
 }
 
+/// Complete history and its verification state are saved together in one atomic file.
+struct ExamHistoryCache: Codable {
+    var owner: String
+    var records: [ExamItem]
+    var complete: Bool
+
+    func belongs(to account: String) -> Bool {
+        !account.isEmpty && owner == account
+    }
+}
+
 struct PlanCourseDetail: Codable, Equatable, Identifiable {
     var id: String { "\(code)-\(name)" }
     var code: String

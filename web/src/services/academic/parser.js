@@ -443,53 +443,58 @@ export function hasTimetableGrid(html) {
   return !!createDom(html).querySelector('table#timetable tr.infolist_hr_common td');
 }
 
-/**
- * 解析考试安排（/academic/manager/examstu/studentQueryAllExam.do 或 student/exam/index.jsdo）
- */
-export function parseExams(html) {
-  // 先剥离 HTML 注释，防止注释导致的表头与单元格错位
-  const cleanHtml = stripHtmlComments(html);
-  const doc = createDom(cleanHtml);
-
-  const exams = [];
-  const table = doc.querySelector('table.datalist') || doc.querySelector('table.infolist_tab');
-
-  if (table) {
-    const trList = table.querySelectorAll('tr');
-    if (trList.length > 1) {
-      const ths = trList[0].querySelectorAll('th');
-      const headers = Array.from(ths).map(th => th.textContent.trim());
-
-      const colCode = headers.findIndex(h => h.includes('课程号'));
-      const colName = headers.findIndex(h => h.includes('课程名称'));
-      const colTime = headers.findIndex(h => h.includes('考试时间'));
-      const colLoc = headers.findIndex(h => h.includes('考试地点'));
-      const colProp = headers.findIndex(h => h.includes('考试性质'));
-
-      for (let i = 1; i < trList.length; i++) {
-        const tds = trList[i].querySelectorAll('td');
-        if (tds.length < 4) continue;
-
-        const courseId = tds[colCode >= 0 ? colCode : 0]?.textContent.trim() || '';
-        const courseName = tds[colName >= 0 ? colName : 1]?.textContent.trim() || '';
-        const time = tds[colTime >= 0 ? colTime : 2]?.textContent.trim() || '';
-        const location = tds[colLoc >= 0 ? colLoc : 3]?.textContent.trim() || '';
-        const property = tds[colProp >= 0 ? colProp : 4]?.textContent.trim() || '正常考试';
-
-        if (!courseName && !courseId) continue;
-
-        exams.push({
-          courseId,
-          courseName,
-          time,
-          location,
-          property
-        });
+/** 解析考试记录与教务声明的分页。缺失信息与确认的零记录不同。 */
+export function parseExamHistoryPage(html) {
+  const doc = createDom(stripHtmlComments(html));
+  if (parseUrupError(html)) return null;
+  const paginationPattern = /共\s*(\d+)\s*条[，,]?\s*(\d+)\s*\/\s*(\d+)\s*页/;
+  const emptyPlaceholder = /^(?:暂无(?:考试(?:安排|记录)?|数据|记录)?|没有(?:考试(?:安排|记录)?|数据|记录)|无(?:考试(?:安排|记录)?|数据|记录)|未查询到(?:考试(?:安排|记录)?|数据|记录))[！!。]?$/;
+  let pagination = null;
+  for (const node of doc.querySelectorAll('.classicLookSummary, .Summary')) {
+    const match = node.textContent.match(paginationPattern);
+    if (!match) continue;
+    const [total, current, pages] = match.slice(1).map(Number);
+    if (![total, current, pages].every(Number.isSafeInteger)) return null;
+    if (pagination && (pagination.total !== total || pagination.current !== current || pagination.pages !== pages)) return null;
+    pagination = { total, current, pages };
+  }
+  for (const table of doc.querySelectorAll('table')) {
+    // HTMLTableElement.rows does not include nested pagination tables.
+    const rows = Array.from(table.rows);
+    for (const [index, row] of rows.entries()) {
+      const headers = Array.from(row.children).filter(el => el.tagName === 'TH').map(el => el.textContent.trim());
+      const column = (...names) => headers.findIndex(header => names.some(name => header.includes(name)));
+      const code = column('课程号', '课程代码');
+      const name = column('课程名');
+      const time = column('考试时间');
+      const location = column('考试地点', '考场');
+      const property = column('考试性质');
+      if ([code, name, time, location].some(col => col < 0)) continue;
+      const requiredLast = Math.max(code, name, time, location, property);
+      const exams = [];
+      for (const tr of rows.slice(index + 1)) {
+        const cells = Array.from(tr.children).filter(el => el.tagName === 'TD');
+        if (tr.className.includes('PagingTag') || cells.some(el => /PagingTag|Summary/.test(el.className))) continue;
+        if (!cells.length || !tr.textContent.trim()) continue;
+        if (cells.length <= requiredLast) {
+          if (cells.length === 1 && emptyPlaceholder.test(cells[0].textContent.trim())) continue;
+          return null;
+        }
+        const cell = col => cells[col]?.textContent.trim() || '';
+        const courseId = cell(code), courseName = cell(name);
+        if (!courseId && !courseName) return null;
+        exams.push({ courseId, courseName, time: cell(time), location: cell(location), property: cell(property) || '正常考试' });
       }
+      return { exams, pagination };
     }
   }
+  if (pagination?.total === 0 && doc.title.includes('考试安排')) return { exams: [], pagination };
+  return null;
+}
 
-  return exams;
+/** 解析单页已识别的考试；完整历史查询另行核对全部分页。 */
+export function parseExams(html) {
+  return parseExamHistoryPage(html)?.exams || [];
 }
 
 /**
