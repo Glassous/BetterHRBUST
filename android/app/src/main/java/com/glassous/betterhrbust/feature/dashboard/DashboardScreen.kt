@@ -12,6 +12,9 @@ import androidx.compose.ui.layout.positionInRoot
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -25,6 +28,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -136,6 +142,11 @@ import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.timetable.SectionMode
+import com.glassous.betterhrbust.feature.exams.ExamAgendaItem
+import com.glassous.betterhrbust.feature.exams.ExamAgendaPolicy
+import com.glassous.betterhrbust.feature.exams.ExamPhase
+import com.glassous.betterhrbust.feature.exams.ExamTiming
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.betterhrbust.navigation.ClassroomsRoute
 import com.glassous.betterhrbust.navigation.CourseLibraryRoute
 import com.glassous.betterhrbust.navigation.CoursesRoute
@@ -150,8 +161,10 @@ import com.glassous.betterhrbust.navigation.ScoresRoute
 import com.glassous.betterhrbust.navigation.TeachingProcessRoute
 import com.glassous.betterhrbust.navigation.TimetableRoute
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 internal val DashboardHorizontalPadding = 8.dp
 
@@ -184,47 +197,66 @@ fun DashboardScreen(
 
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
     val isSyncing by syncManager.isSyncing.collectAsState()
-    var isRefreshing by remember { mutableStateOf(false) }
+    val examAccount = prefs?.studentId
+    val examLoginAt = prefs?.lastLoginAt
+    val academicYear = prefs?.year
+    val academicTerm = prefs?.term
+    var isRefreshing by remember(examAccount, examLoginAt) { mutableStateOf(false) }
 
-    var timetable by remember { mutableStateOf<TimetableResult?>(null) }
-    var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
-    var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
-    var curriculumPlan by remember { mutableStateOf<CurriculumPlanResult?>(null) }
+    // A failed cache read for a different account/login must not leave the
+    // previous student's grades, timetable or exam records in view.
+    var timetable by remember(examAccount, examLoginAt, academicYear, academicTerm) { mutableStateOf<TimetableResult?>(null) }
+    var scoreResult by remember(examAccount, examLoginAt) { mutableStateOf<ScoreResult?>(null) }
+    var exams by remember(examAccount, examLoginAt) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var examCacheLoaded by remember(examAccount, examLoginAt) { mutableStateOf(false) }
+    var examCacheError by remember(examAccount, examLoginAt) { mutableStateOf(false) }
+    var curriculumPlan by remember(examAccount, examLoginAt) { mutableStateOf<CurriculumPlanResult?>(null) }
     var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
     var activeNotice by remember { mutableStateOf<NoticeItem?>(null) }
+    var cacheReload by remember(examAccount, examLoginAt, academicYear, academicTerm) { mutableIntStateOf(0) }
+    val examSyncReport by syncManager.report.collectAsState()
+    val currentExamReport = examSyncReport?.takeIf { it.loginAt == examLoginAt }
+    val examRefreshFailed = examCacheError || currentExamReport?.failures?.containsKey(AcademicSyncManager.Item.EXAMS) == true
+    val examSyncPending = currentExamReport?.let {
+        it.running && (AcademicSyncManager.Item.EXAMS in it.pending || AcademicSyncManager.Item.EXAMS in it.successes)
+    } == true
 
-    fun loadCache() {
-        val currentPrefs = prefs ?: return
-        coroutineScope.launch {
-            try {
-                if (currentPrefs.studentId.isNotEmpty()) {
-                    academicRepo.getTimetable(
-                        currentPrefs.studentId,
-                        currentPrefs.year,
-                        currentPrefs.term,
-                        cacheOnly = true
-                    ).collect { res ->
-                        when (res) {
-                            is Resource.Success -> timetable = res.data
-                            is Resource.Error -> timetable = null
-                            else -> Unit
+    LaunchedEffect(examAccount, examLoginAt, academicYear, academicTerm, prefs?.lastFullSyncDate, cacheReload) {
+        val currentPrefs = prefs ?: return@LaunchedEffect
+        try {
+            if (currentPrefs.studentId.isNotEmpty()) {
+                academicRepo.getTimetable(
+                    currentPrefs.studentId, currentPrefs.year, currentPrefs.term, cacheOnly = true
+                ).collect { res ->
+                    when (res) {
+                        is Resource.Success -> timetable = res.data
+                        is Resource.Error -> timetable = null
+                        else -> Unit
+                    }
+                }
+                academicRepo.getScores(currentPrefs.studentId, cacheOnly = true).collect { res ->
+                    if (res is Resource.Success) scoreResult = res.data
+                }
+                academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
+                    when (res) {
+                        is Resource.Success -> {
+                            exams = res.data
+                            examCacheLoaded = true
+                            examCacheError = false
                         }
-                    }
-                    academicRepo.getScores(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) scoreResult = res.data
-                    }
-                    academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) exams = res.data
-                    }
-                    academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) curriculumPlan = res.data
+                        is Resource.Error -> examCacheError = true
+                        else -> Unit
                     }
                 }
-                academicRepo.getNotices(forceRefresh = false, cacheOnly = true).collect { res ->
-                    if (res is Resource.Success) notices = res.data
+                academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
+                    if (res is Resource.Success) curriculumPlan = res.data
                 }
-            } catch (_: AccountSwitchedException) {
             }
+            academicRepo.getNotices(forceRefresh = false, cacheOnly = true).collect { res ->
+                if (res is Resource.Success) notices = res.data
+            }
+        } catch (_: AccountSwitchedException) {
+            // Effect and remembered data are scoped to this login.
         }
     }
 
@@ -237,7 +269,7 @@ fun DashboardScreen(
                 if (outcome.expired) {
                     authRepo.markSessionExpired(true)
                 } else {
-                    loadCache()
+                    cacheReload++
                     if (!outcome.success && !outcome.skipped && outcome.message.isNotBlank()) {
                         android.widget.Toast.makeText(
                             toastContext,
@@ -252,17 +284,9 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate, prefs?.year, prefs?.term) {
-        if (prefs != null && prefs!!.studentId.isNotEmpty()) {
-            loadCache()
-        }
-    }
-
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncing) {
-        if (wasSyncing && !isSyncing && prefs?.studentId?.isNotEmpty() == true) {
-            loadCache()
-        }
+    var wasSyncing by remember(examAccount, examLoginAt) { mutableStateOf(false) }
+    LaunchedEffect(isSyncing, examAccount, examLoginAt) {
+        if (wasSyncing && !isSyncing && !examAccount.isNullOrBlank()) cacheReload++
         wasSyncing = isSyncing
     }
 
@@ -287,10 +311,18 @@ fun DashboardScreen(
         )
     }
 
-    val clock by produceState(initialValue = LocalDateTime.now()) {
-        while (true) {
-            value = LocalDateTime.now()
-            delay(30_000)
+    val academicZone = remember { ZoneId.of("Asia/Shanghai") }
+    val academicLifecycle = LocalLifecycleOwner.current.lifecycle
+    val clock by produceState(
+        initialValue = LocalDateTime.now(academicZone),
+        key1 = isSelected,
+        key2 = academicLifecycle
+    ) {
+        if (isSelected) academicLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                value = LocalDateTime.now(academicZone)
+                delay(30_000L)
+            }
         }
     }
     val today = clock.toLocalDate()
@@ -299,26 +331,35 @@ fun DashboardScreen(
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
 
     val studentId = prefs?.studentId.orEmpty()
-    val timetableOverrides by remember(studentId) {
-        academicRepo.observeTimetableOverrides(studentId)
-    }.collectAsState(initial = TimetableOverridesPayload())
+    val timetableOverrides = key(studentId, examLoginAt) {
+        remember(studentId) { academicRepo.observeTimetableOverrides(studentId) }
+            .collectAsState(initial = TimetableOverridesPayload()).value
+    }
 
     val debugMockMode = com.glassous.betterhrbust.core.util.DebugScheduleMock.mode
     val isScheduleDataReady = (prefs != null && timetable != null) ||
         debugMockMode != com.glassous.betterhrbust.core.util.DebugScheduleMode.NONE
     val semesterScope = prefs?.currentSemesterScope()
-    val weekCells = remember(timetable, timetableOverrides, exams, activeTeachingWeek, prefs, semesterScope) {
+    val examAgenda = remember(exams, clock) {
+        ExamAgendaPolicy.present(exams, clock) { raw ->
+            AcademicParsers.parseExamDateTime(raw)?.let { ExamTiming(it.date, it.start, it.end) }
+        }
+    }
+    val currentExams = remember(examAgenda) {
+        examAgenda.map { it.exam.copy(countdownDays = it.countdownDays, isUpcoming = !it.finished) }
+    }
+    val weekCells = remember(timetable, timetableOverrides, currentExams, activeTeachingWeek, prefs, semesterScope) {
         val week = activeTeachingWeek ?: return@remember emptyList<TimetableCell>()
         TimetableOverrides.buildEffectiveTimetableCells(
-            timetable?.cells.orEmpty(), week, SectionMode.COMBINE, timetableOverrides, exams,
+            timetable?.cells.orEmpty(), week, SectionMode.COMBINE, timetableOverrides, currentExams,
             prefs?.let { it::teachingWeekOn }, semesterScope
         )
     }
-    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, exams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode, semesterScope) {
+    val scheduleAdvance = remember(prefs, timetable, timetableOverrides, currentExams, activeTeachingWeek, totalTeachingWeeks, today, clock, debugMockMode, semesterScope) {
         com.glassous.betterhrbust.core.util.ScheduleAdvance.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
-            exams = exams,
+            exams = currentExams,
             currentWeek = activeTeachingWeek,
             semesterTeachingWeeks = totalTeachingWeeks,
             today = today,
@@ -330,13 +371,13 @@ fun DashboardScreen(
     }
 
     val upcomingPlan = remember(
-        prefs, timetable, timetableOverrides, exams, activeTeachingWeek,
+        prefs, timetable, timetableOverrides, currentExams, activeTeachingWeek,
         totalTeachingWeeks, today, clock, scheduleAdvance, weekCells, debugMockMode, semesterScope
     ) {
         DashboardUpcomingResolver.resolve(
             rawCells = timetable?.cells.orEmpty(),
             overrides = timetableOverrides,
-            exams = exams,
+            exams = currentExams,
             currentWeek = activeTeachingWeek,
             semesterTeachingWeeks = totalTeachingWeeks,
             today = today,
@@ -358,10 +399,15 @@ fun DashboardScreen(
         }
     }
 
-    val upcomingExam = remember(exams, today, semesterScope) {
-        TimetableOverrides.filterExamsForSemester(exams, semesterScope)
-            .firstOrNull { it.isUpcoming && (it.countdownDays ?: 0) >= 0 }
+    val upcomingExam = remember(examAgenda, semesterScope) {
+        ExamAgendaPolicy.dashboardFocus(examAgenda) { date -> semesterScope?.containsDate(date) ?: true }
     }
+    val examEmptyLabel = ExamAgendaPolicy.dashboardEmptyLabel(
+        accountPresent = !examAccount.isNullOrBlank(),
+        cacheLoaded = examCacheLoaded,
+        refreshFailed = examRefreshFailed,
+        syncPending = examSyncPending
+    )
     val latestNotice = remember(notices) { notices.firstOrNull() }
 
     val observation = rememberHarbinObservation(prefs?.landscape != Landscape.CUSTOM && isSelected && LocalLiquidGlassEnabled.current).value
@@ -770,6 +816,8 @@ fun DashboardScreen(
             )
             DashboardCardId.EXAM -> ExamCountdownBentoCard(
                 upcomingExam = upcomingExam,
+                emptyLabel = examEmptyLabel,
+                cachedWarning = examRefreshFailed,
                 onClick = guardClick { onNavigate(ExamsRoute, null) }
             )
             DashboardCardId.PORTAL -> QuickFeatureBentoCard(
@@ -1367,134 +1415,67 @@ private fun SemesterWeekBentoCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExamCountdownBentoCard(
-    upcomingExam: ExamItem?,
+internal fun ExamCountdownBentoCard(
+    upcomingExam: ExamAgendaItem?,
+    emptyLabel: String,
+    cachedWarning: Boolean,
     onClick: () -> Unit
 ) {
-    if (upcomingExam == null) {
-        TonalSurfaceCard(onClick = onClick) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OrganicIconBadge(
-                    icon = Icons.Outlined.EventAvailable,
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    shape = AppShapes.Clover,
-                    size = 38.dp,
-                    iconSize = 18.dp
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "考试日程",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "近期暂无待考科目",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
-    }
-
-    val days = upcomingExam.countdownDays ?: 0
-    val isUrgent = days <= 3
-    val container = if (isUrgent) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val content = if (isUrgent) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    }
-
-    BentoAccentCard(
-        containerColor = container,
-        contentColor = content,
-        decorShape = AppShapes.Clover,
-        decorColor = content.copy(alpha = 0.09f),
-        decorSize = 84.dp,
-        decorAlignment = Alignment.BottomEnd,
-        decorOffsetX = 20.dp,
-        decorOffsetY = 20.dp,
+    val colors = MaterialTheme.colorScheme
+    val largeText = LocalDensity.current.fontScale >= 1.3f
+    TonalSurfaceCard(
+        contentPadding = PaddingValues(if (largeText) 12.dp else 14.dp),
         onClick = onClick
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = "近期考试",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = content.copy(alpha = 0.85f)
-                )
-                if (isUrgent) {
+                Text("考试日程", style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+                if (upcomingExam != null) {
                     MetricPill(
-                        text = "临近",
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        text = upcomingExam.statusLabel,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        containerColor = when {
+                            upcomingExam.urgent -> colors.errorContainer
+                            upcomingExam.phase == ExamPhase.UNSCHEDULED -> colors.surfaceContainerHigh
+                            else -> colors.secondaryContainer
+                        },
+                        contentColor = when {
+                            upcomingExam.urgent -> colors.onErrorContainer
+                            upcomingExam.phase == ExamPhase.UNSCHEDULED -> colors.onSurfaceVariant
+                            else -> colors.onSecondaryContainer
+                        }
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(verticalAlignment = Alignment.Bottom) {
+            if (upcomingExam == null) {
+                Text(emptyLabel, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            } else {
                 Text(
-                    text = if (days == 0) "今天" else "$days",
-                    style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1).sp),
-                    fontWeight = FontWeight.Bold,
-                    color = content,
-                    maxLines = 1
+                    text = upcomingExam.exam.courseName.ifBlank { "未命名考试" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
                 )
-                if (days > 0) {
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "天后",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = content.copy(alpha = 0.75f),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
+                upcomingExam.timeLabel?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+                }
+                Text(
+                    upcomingExam.locationLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                if (cachedWarning) {
+                    Text("本机记录", style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = upcomingExam.courseName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = upcomingExam.location.ifBlank { upcomingExam.time },
-                style = MaterialTheme.typography.labelSmall,
-                color = content.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
