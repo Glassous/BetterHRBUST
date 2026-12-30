@@ -1,6 +1,7 @@
 import { profileStatusFields } from '../src/utils/profileStatus.js';
 import { semesterOn, teachingWeekOn } from '../src/utils/schoolCalendar.js';
 import { normalizeCancelledCourse, normalizeCustomCourse, normalizeTimetableReschedule } from '../src/utils/timetableOverrides.js';
+import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride } from '../src/utils/termScopedOverrides.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -26,8 +27,9 @@ const env={ref,reactive,computed,academicApi:api,Date,console,profileStatusField
  storageGetItem:key=>store.get(key)||null,storageSetItem:(key,value)=>store.set(key,String(value)),storageRemoveItem:key=>store.delete(key),
  saveCredential:(username,password)=>store.set('better_hrbust_saved_credential',JSON.stringify({username,password})),
  clearCredential:()=>store.delete('better_hrbust_saved_credential'),
+ termScope,getOverlayScope,recordForScope,visibleOverrides,replaceScopedOverride,removeScopedOverride,
  normalizeCancelledCourse,normalizeCustomCourse,normalizeTimetableReschedule,
- registerDataCacheCleaner:fn=>cleaners.push(fn),clearRegisteredDataCaches:()=>cleaners.forEach(fn=>fn()),registerCourseColors:()=>{}};
+ registerDataCacheCleaner:fn=>cleaners.push(fn),clearRegisteredDataCaches:options=>cleaners.forEach(fn=>fn(options)),registerCourseColors:()=>{}};
 function load(file, additions={}) {
  const source=readFileSync(new URL('../src/composables/'+file,import.meta.url),'utf8').replace(/^import[\s\S]*?;\r?\n/gm,'').replace(/^export /gm,'');
  const context=vm.createContext({ semesterOn, teachingWeekOn,...env,...additions});vm.runInContext(source,context);return context;
