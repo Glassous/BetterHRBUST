@@ -530,35 +530,20 @@ class AcademicRepository(
     }
 
     /**
-     * 学生证件照（学籍页 `<img src>` 指向的二进制图片）。
-     *
-     * 照片地址只能从学籍页里取：`loadphoto_added.jsdo?primary=userid&kind=student&userid=<加密串>`，
-     * 加密串无法自行拼接（Web / Go 端同样是从页面解析）。因此 [photoUrl] 为空时会先拉一次
-     * `showPersonalInfo.do` 解析地址；证件照属隐私数据，不落库，由界面层在进程内保留解码结果。
+     * 证件照必须来自已经核对所属账号的学籍档案，并绑定调用者实际登录轮次。
+     * 私人图片不写入 Room 或磁盘，只有页面当前轮次可显示。
      */
-    fun getStudentPhoto(photoUrl: String = ""): Flow<Resource<ByteArray>> = flow {
-        val session = prefs.preferencesFlow.firstOrNull()
-        emit(Resource.Loading)
-        try {
-            var path = photoUrl.trim()
-            if (path.isEmpty()) {
-                val html = client.get("showPersonalInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8)
-                path = AcademicParsers.parsePersonalInfo(html).photoUrl.trim()
-            }
-            if (path.isEmpty()) {
-                emit(Resource.Error("学籍档案页未提供照片地址"))
-                return@flow
-            }
-            val bytes = client.getBytes(path, sessionSensitive = true)
-            requireCurrentSession(session)
-            emit(Resource.Success(bytes))
-        } catch (switched: AccountSwitchedException) {
-            throw switched
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            emit(Resource.Error(e.message ?: "获取证件照失败", e))
-        }
+    fun getStudentPhoto(
+        profile: PersonalInfo,
+        expectedLogin: com.glassous.betterhrbust.core.datastore.AppPreferences
+    ): Flow<Resource<ByteArray>> = flow {
+        val owner = StudentProfileIdentity(expectedLogin.username, expectedLogin.studentId, expectedLogin.lastLoginAt)
+        studentPhotoRequest(
+            owner = owner, source = profile,
+            requireSession = { requireCurrentSession(expectedLogin) },
+            getProfileHtml = { client.get("showPersonalInfo.do", preferredCharset = CharsetDecoderHelper.UTF_8) },
+            getPhotoBytes = { client.getBytes(it, sessionSensitive = true) }
+        ).collect { emit(it) }
     }
 
     companion object {

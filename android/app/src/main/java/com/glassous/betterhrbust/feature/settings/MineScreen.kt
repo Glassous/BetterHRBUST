@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.flow.first
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -54,8 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,7 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.PersonalInfo
+import com.glassous.betterhrbust.feature.profile.rememberStudentProfileUi
+import com.glassous.betterhrbust.feature.profile.studentProfileIdentity
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.model.UpdateState
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
@@ -98,16 +96,13 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.glassous.betterhrbust.core.util.ExternalLinks
-import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
 import com.glassous.betterhrbust.feature.ai.AiAssistantSettings
 import com.glassous.betterhrbust.feature.ai.AiSettingsBottomSheet
 import com.glassous.betterhrbust.feature.portal.PortalReaderLayout
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,7 +128,6 @@ internal fun MineScreen(
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
-    val academicRepo = remember { app.academicRepository }
     val portalRepo = remember { app.portalRepository }
     val authRepo = remember { app.authRepository }
     val prefsManager = remember { app.preferencesManager }
@@ -146,7 +140,7 @@ internal fun MineScreen(
     val updateState by updateRepo.state.collectAsState()
     val isCheckingUpdate = updateState is UpdateState.Checking
 
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
     val islandReminderEnabled = prefs?.classIslandReminder ?: true
     val debugBuild = remember { isDebuggable(context) }
     var mockReminderEnabled by remember { mutableStateOf(ClassReminderTicker.isMockEnabled()) }
@@ -180,11 +174,11 @@ internal fun MineScreen(
     }
 
     val isSyncing by syncManager.isSyncing.collectAsState()
-    var isRefreshing by remember { mutableStateOf(false) }
-    var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    // 证件照只保留在内存中（不落库）；取不到时退回姓名首字
-    var avatar by remember { mutableStateOf<ImageBitmap?>(null) }
-    var avatarLoading by remember { mutableStateOf(false) }
+    val profileOwner = prefs.studentProfileIdentity()
+    var isRefreshing by remember(profileOwner) { mutableStateOf(false) }
+    val studentProfile = rememberStudentProfileUi(prefs)
+    val profile = studentProfile.profile
+    val avatar = studentProfile.avatar
     // 公告取自教务处门户（columnId=354）；academic 的「教学运行公告」源站内容恒为空
     var notices by remember { mutableStateOf<List<PortalListItem>>(emptyList()) }
     var noticeTotal by remember { mutableStateOf(0) }
@@ -197,10 +191,10 @@ internal fun MineScreen(
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showFestivalMockDialog by remember { mutableStateOf(false) }
     var appIconMode by remember { mutableStateOf(com.glassous.betterhrbust.core.util.AppIconManager.getMode(context)) }
-    var syncBannerMessage by remember { mutableStateOf("") }
-    var syncBannerIsError by remember { mutableStateOf(false) }
-    var syncBannerVisible by remember { mutableStateOf(false) }
-    var syncBannerTriggerId by remember { mutableIntStateOf(0) }
+    var syncBannerMessage by remember(profileOwner) { mutableStateOf("") }
+    var syncBannerIsError by remember(profileOwner) { mutableStateOf(false) }
+    var syncBannerVisible by remember(profileOwner) { mutableStateOf(false) }
+    var syncBannerTriggerId by remember(profileOwner) { mutableIntStateOf(0) }
 
     LaunchedEffect(syncBannerTriggerId) {
         if (syncBannerTriggerId > 0 && syncBannerVisible) {
@@ -372,44 +366,6 @@ internal fun MineScreen(
         )
     }
 
-    /** 证件照解码放到后台线程；失败静默保留姓名首字占位 */
-    fun loadAvatar(photoUrl: String = "") {
-        if (avatarLoading) return
-        avatarLoading = true
-        coroutineScope.launch {
-            try {
-                academicRepo.getStudentPhoto(photoUrl).collect { res ->
-                    if (res is Resource.Success) {
-                        val decoded = withContext(Dispatchers.Default) {
-                            BitmapFactory.decodeByteArray(res.data, 0, res.data.size)?.asImageBitmap()
-                        }
-                        if (decoded != null) avatar = decoded
-                    }
-                }
-            } catch (_: AccountSwitchedException) {
-            } finally {
-                avatarLoading = false
-            }
-        }
-    }
-
-    fun loadCache() {
-        val currentPrefs = prefs
-        coroutineScope.launch {
-            try {
-                if (currentPrefs != null && currentPrefs.username.isNotEmpty()) {
-                    academicRepo.getPersonalInfo(currentPrefs.username, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) {
-                            profile = res.data
-                            if (avatar == null) loadAvatar(res.data.photoUrl)
-                        }
-                    }
-                }
-            } catch (_: AccountSwitchedException) {
-            }
-        }
-    }
-
     /** 教务公告来自门户 columnId=354（公开站，免登录）；手动刷新时绕过内存缓存 */
     fun loadNotices(force: Boolean = false) {
         coroutineScope.launch {
@@ -455,51 +411,33 @@ internal fun MineScreen(
     }
 
     fun refreshAll(fromPullDown: Boolean = false) {
+        val snapshot = prefs
+        val expectedOwner = snapshot.studentProfileIdentity()
         coroutineScope.launch {
             if (fromPullDown) isRefreshing = true
-            // 门户公告与教务同步互不影响：先并行拉取，避免等待 syncAll 结束后才更新卡片
+            // Portal data is public and independent of the account's profile/photo.
             loadNotices(force = fromPullDown)
-            if (fromPullDown) loadAvatar(profile?.photoUrl.orEmpty())
             try {
-                val outcome = syncManager.syncAll(manual = true)
+                if (snapshot == null || expectedOwner == null) return@launch
+                val outcome = syncManager.syncAllForLogin(snapshot)
+                if (prefsManager.latest.studentProfileIdentity() != expectedOwner) return@launch
+                if (fromPullDown && !outcome.expired && avatar == null) studentProfile.retryPhoto()
                 if (outcome.expired) {
                     syncBannerVisible = false
-                    authRepo.markSessionExpired(true)
-                } else {
-                    loadCache()
-                    if (outcome.message.isNotBlank()) {
-                        syncBannerMessage = outcome.message
-                        syncBannerIsError = !outcome.success
-                        syncBannerVisible = true
-                        syncBannerTriggerId++
-                    }
+                } else if (!outcome.skipped && outcome.message.isNotBlank()) {
+                    syncBannerMessage = outcome.message
+                    syncBannerIsError = !outcome.success
+                    syncBannerVisible = true
+                    syncBannerTriggerId++
                 }
             } finally {
-                if (fromPullDown) isRefreshing = false
+                isRefreshing = false
             }
         }
     }
 
-    LaunchedEffect(prefs?.username, prefs?.lastFullSyncDate) {
-        loadCache()
-    }
-
-    // 切号时先清空旧照片，再按新账号重新拉取（档案里的照片地址来自学籍页，仓库层会兜底解析）
-    LaunchedEffect(prefs?.username) {
-        avatar = null
-        if (!prefs?.username.isNullOrBlank()) loadAvatar(profile?.photoUrl.orEmpty())
-    }
-
     LaunchedEffect(Unit) {
         loadNotices()
-    }
-
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncing) {
-        if (wasSyncing && !isSyncing) {
-            loadCache()
-        }
-        wasSyncing = isSyncing
     }
 
     val surfaceCardColor = defaultTonalCardColor()

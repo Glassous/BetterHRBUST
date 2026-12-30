@@ -196,6 +196,10 @@ class AcademicSyncManager(
      */
     suspend fun syncAll(manual: Boolean = false): SyncOutcome = syncAll(manual, items = null)
 
+    /** UI callbacks must not start a full refresh under a later login identity. */
+    suspend fun syncAllForLogin(snapshot: AppPreferences, manual: Boolean = true): SyncOutcome =
+        syncAll(manual, items = null, expectedLogin = snapshot)
+
     private suspend fun syncAll(
         manual: Boolean, items: Set<Item>?, expectedLogin: AppPreferences? = null,
         expectedEpoch: Long = authRepo.sessionEpoch()
@@ -235,7 +239,7 @@ class AcademicSyncManager(
                     return SyncOutcome(false, false, "账号已切换，旧同步结果已丢弃", skipped = true)
                 }
                 restoreReport(snapshot)
-                if (items == null && _report.value?.loginAt == snapshot.lastLoginAt) {
+                if (!manual && items == null && _report.value?.loginAt == snapshot.lastLoginAt) {
                     return SyncOutcome(false, false, "本次登录已发起同步", skipped = true)
                 }
             }

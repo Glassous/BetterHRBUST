@@ -1,6 +1,5 @@
 package com.glassous.betterhrbust.feature.profile
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,25 +14,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.betterhrbust.core.ui.components.LoadingView
+import com.glassous.betterhrbust.core.ui.components.EmptyView
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
 import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
-import com.glassous.betterhrbust.data.repository.AccountSwitchedException
-import com.glassous.betterhrbust.data.repository.Resource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,105 +35,51 @@ fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
-    val academicRepo = remember { app.academicRepository }
-    val authRepo = remember { app.authRepository }
     val prefsManager = remember { app.preferencesManager }
     val syncManager = remember { app.syncManager }
-    val coroutineScope = rememberCoroutineScope()
-
-    val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val prefs by prefsManager.preferencesFlow.collectAsState(initial = prefsManager.latest)
+    val owner = prefs.studentProfileIdentity()
     val isSyncing by syncManager.isSyncing.collectAsState()
-    var isRefreshing by remember { mutableStateOf(false) }
-    var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    // 证件照只保留在内存中（不落库）；取不到时退回默认头像图标
-    var avatar by remember { mutableStateOf<ImageBitmap?>(null) }
-    var avatarLoading by remember { mutableStateOf(false) }
+    val profileUi = rememberStudentProfileUi(prefs)
+    val profile = profileUi.profile
+    val avatar = profileUi.avatar
 
-    /** 照片地址来自学籍页 `<img src>`；[photoUrl] 为空时由仓库层重新解析档案页 */
-    fun loadAvatar(photoUrl: String = "") {
-        if (avatarLoading) return
-        avatarLoading = true
-        coroutineScope.launch {
-            try {
-                academicRepo.getStudentPhoto(photoUrl).collect { res ->
-                    if (res is Resource.Success) {
-                        val decoded = withContext(Dispatchers.Default) {
-                            BitmapFactory.decodeByteArray(res.data, 0, res.data.size)?.asImageBitmap()
-                        }
-                        if (decoded != null) avatar = decoded
-                    }
-                }
-            } catch (_: AccountSwitchedException) {
-            } finally {
-                avatarLoading = false
-            }
-        }
-    }
-
-    /** 读取本地缓存（离线只读，不联网） */
-    fun loadCache() {
-        val currentPrefs = prefs ?: return
-        coroutineScope.launch {
-            try {
-                academicRepo.getPersonalInfo(currentPrefs.username, cacheOnly = true).collect { res ->
-                    if (res is Resource.Success) {
-                        profile = res.data
-                        if (avatar == null) loadAvatar(res.data.photoUrl)
-                    }
-                }
-            } catch (switched: AccountSwitchedException) {
-                // 账号已切换：旧页面缓存读取作废，新页面会自行加载
-            }
-        }
-    }
-
-    /** 手动全量刷新：会话失效时要求重新登录 */
     fun refreshAll() {
-        coroutineScope.launch {
-            isRefreshing = true
-            try {
-                val outcome = syncManager.syncAll(manual = true)
-                if (outcome.expired) {
-                    authRepo.markSessionExpired(true)
-                } else {
-                    loadCache()
-                    loadAvatar(profile?.photoUrl.orEmpty())
-                }
-            } finally {
-                isRefreshing = false
-            }
-        }
-    }
-
-    LaunchedEffect(prefs?.username, prefs?.lastFullSyncDate) {
-        if (prefs != null && prefs!!.username.isNotEmpty()) {
-            loadCache()
-        }
-    }
-
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncing) {
-        if (wasSyncing && !isSyncing && prefs?.username?.isNotEmpty() == true) {
-            loadCache()
-        }
-        wasSyncing = isSyncing
+        val snapshot = prefs ?: return
+        if (owner == null || isSyncing) return
+        syncManager.startAfterLogin(snapshot, setOf(AcademicSyncManager.Item.PROFILE))
     }
 
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
-    val listState = rememberLazyListState()
+    val listState = key(owner) { rememberLazyListState() }
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
         topBar = { FixedPageTopBar(title = "学籍档案", onBack = onBack) }
     ) {
         AppPullToRefreshBox(
-            isRefreshing = isRefreshing || isSyncing,
+            isRefreshing = isSyncing,
             onRefresh = { refreshAll() },
             clipIndicatorAtTopPadding = false,
             modifier = Modifier.fillMaxSize()
         ) {
             val p = profile
-            if (p == null && (isRefreshing || isSyncing)) {
+            if (p == null && (profileUi.profileLoading || isSyncing)) {
                 LoadingView(message = "正在加载学籍信息...")
+            } else if (p == null) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp)
+                        .padding(top = pageTopBarTopPadding(), bottom = LocalBottomContentInset.current),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    EmptyView(
+                        title = if (owner == null) "请先登录教务" else "学籍档案待同步",
+                        description = profileUi.profileError.takeUnless { it.isBlank() || it.startsWith("本地暂无") }
+                            ?: "同步后即可查看学籍信息。",
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (owner != null) TextButton(onClick = { refreshAll() }) { Text("同步学籍档案") }
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -151,6 +90,12 @@ fun ProfileScreen(
                         bottom = LocalBottomContentInset.current + 24.dp
                     )
                 ) {
+                    if (profileUi.profileError.isNotBlank()) {
+                        item {
+                            Text("更新失败，当前为本机档案", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     // Profile Header Card
                     item {
                         Card(
@@ -226,6 +171,15 @@ fun ProfileScreen(
                         }
                     }
 
+                    if (avatar == null && profileUi.photoError.isNotBlank() && profileUi.canLoadPhoto) {
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(profileUi.photoError, modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = profileUi.retryPhoto) { Text("重试照片") }
+                            }
+                        }
+                    }
                     // Academic Info Card
                     item {
                         Card(
@@ -242,7 +196,7 @@ fun ProfileScreen(
                                 }
                                 ProfileField("行政班级", p?.className ?: "")
                                 ProfileField("入学年级", p?.grade ?: "")
-                                ProfileField("学生类别", p?.studentType ?: "本科生")
+                                ProfileField("学生类别", p?.studentType ?: "")
                             }
                         }
                     }
