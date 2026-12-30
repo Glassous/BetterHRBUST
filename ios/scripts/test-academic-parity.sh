@@ -13,5 +13,6 @@ cmp "$repo/shared/school-calendar.json" "$repo/ios/BetterHRBUST/Resources/school
 cp "$repo/ios/BetterHRBUST/Resources/school-calendar.json" "$temp/"
 cp "$repo/ios/scripts/academic-parity-main.swift" "$temp/main.swift"
 "${SWIFTC:-swiftc}" -module-cache-path "$temp/module-cache" -o "$temp/probe" \
+  "$repo/ios/BetterHRBUST/App/Localization.swift" \
   "$core/Models.swift" "$core/GpaCalculator.swift" "$core/TimetableLogic.swift" "$temp/main.swift"
 TZ=Asia/Shanghai "$temp/probe" "$repo/shared/parity"

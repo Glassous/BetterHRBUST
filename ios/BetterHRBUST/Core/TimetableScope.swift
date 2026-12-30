@@ -4,9 +4,9 @@ enum TimetableLegacyKind: String, Codable, CaseIterable {
     case custom, reschedule, cancelled
     var title: String {
         switch self {
-        case .custom: return "自建 / 实验课"
-        case .reschedule: return "临时调课"
-        case .cancelled: return "停课"
+        case .custom: return L10n.t("自建 / 实验课", "Custom / Lab")
+        case .reschedule: return L10n.t("临时调课", "Rescheduled")
+        case .cancelled: return L10n.t("停课", "Canceled")
         }
     }
 }
@@ -35,12 +35,14 @@ struct TimetableOverrideArchive: Codable, Equatable {
         guard let scope, legacyOwner == scope.ownerKey else { return [] }
         return legacy.customCourses.map {
             TimetableLegacyItem(kind: .custom, recordId: $0.id, name: $0.courseName,
-                                detail: "\($0.weeks) · \($0.location.isEmpty ? "地点待定" : $0.location)")
+                                detail: "\($0.weeks) · \($0.location.isEmpty ? L10n.t("地点待定", "Location TBD") : $0.location)")
         } + legacy.reschedules.map {
             TimetableLegacyItem(kind: .reschedule, recordId: $0.id, name: $0.courseName,
-                                detail: "第\($0.week)周 → 第\($0.effectiveTargetWeek)周 · 星期\($0.toDay) 第\($0.toSection)大节")
+                                detail: L10n.isEnglish
+                                    ? "Week \($0.week) → Week \($0.effectiveTargetWeek) · \(L10n.weekdayShort($0.toDay)) \(L10n.blockLabel($0.toSection))"
+                                    : "第\($0.week)周 → 第\($0.effectiveTargetWeek)周 · 星期\($0.toDay) 第\($0.toSection)大节")
         } + legacy.cancelledCourses.map {
-            TimetableLegacyItem(kind: .cancelled, recordId: $0.id, name: $0.courseName, detail: "第\($0.week)周")
+            TimetableLegacyItem(kind: .cancelled, recordId: $0.id, name: $0.courseName, detail: L10n.weekLabel($0.week))
         }
     }
 

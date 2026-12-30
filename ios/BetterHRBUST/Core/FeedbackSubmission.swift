@@ -17,18 +17,18 @@ struct FeedbackDraft: Encodable, Sendable {
     self.anonymous = anonymous
   }
   var validationError: String? {
-    guard (5...2000).contains(content.unicodeScalars.count) else { return "反馈正文需在 5–2000 字之间" }
-    guard contact.unicodeScalars.count <= 128 else { return "联系方式不能超过 128 字符" }
-    guard signature.unicodeScalars.count <= 64 else { return "署名不能超过 64 字符" }
-    if !anonymous && signature.isEmpty { return "填写署名，或关闭实名发布" }
+    guard (5...2000).contains(content.unicodeScalars.count) else { return L10n.t("反馈正文需在 5–2000 字之间", "Feedback content must be between 5 and 2,000 characters.") }
+    guard contact.unicodeScalars.count <= 128 else { return L10n.t("联系方式不能超过 128 字符", "Contact info cannot exceed 128 characters.") }
+    guard signature.unicodeScalars.count <= 64 else { return L10n.t("署名不能超过 64 字符", "Name cannot exceed 64 characters.") }
+    if !anonymous && signature.isEmpty { return L10n.t("填写署名，或关闭实名发布", "Enter your name or turn off non-anonymous posting.") }
     return nil
   }
   var accompanyingFields: String {
     switch (!signature.isEmpty, !contact.isEmpty) {
-    case (true, true): return "附有署名和联系方式"
-    case (true, false): return "附有署名，未留联系方式"
-    case (false, true): return "未署名，附有联系方式"
-    case (false, false): return "仅发送正文"
+    case (true, true): return L10n.t("附有署名和联系方式", "Includes name and contact info")
+    case (true, false): return L10n.t("附有署名，未留联系方式", "Includes name; no contact info")
+    case (false, true): return L10n.t("未署名，附有联系方式", "Anonymous; includes contact info")
+    case (false, false): return L10n.t("仅发送正文", "Content only")
     }
   }
 }
@@ -40,7 +40,7 @@ struct FeedbackReceipt: Equatable, Sendable {
 struct FeedbackSubmissionError: LocalizedError {
   let message: String
   var errorDescription: String? { message }
-  static let unconfirmed = Self(message: "未能确认反馈是否收到，已保留填写内容。")
+  static var unconfirmed: Self { Self(message: L10n.t("未能确认反馈是否收到，已保留填写内容。", "Could not confirm receipt. Your draft has been kept.")) }
 }
 
 private final class FeedbackRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable
@@ -107,7 +107,7 @@ enum FeedbackSubmission {
     else { throw FeedbackSubmissionError.unconfirmed }
     if envelope.code != 0 {
       let reason = envelope.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      throw FeedbackSubmissionError(message: reason.isEmpty ? "服务端拒绝了这条反馈。" : reason)
+      throw FeedbackSubmissionError(message: reason.isEmpty ? L10n.t("服务端拒绝了这条反馈。", "The server rejected this feedback.") : reason)
     }
     guard (200..<300).contains(http.statusCode), let receipt = envelope.data,
       let id = receipt.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,

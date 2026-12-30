@@ -141,6 +141,7 @@ struct MineView: View {
                     ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .id(app.effectiveLanguage)
                 toolRow(
                     L10n.t("语言", "Language"),
                     subtitle: app.languagePreference.menuLabel,

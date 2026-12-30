@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system = "system"
@@ -131,6 +133,11 @@ enum L10n {
         dateTimeShortFormatter.string(from: date)
     }
 
+    /// Full ISO date + 24h time (`YYYY-MM-DD HH:mm:ss`).
+    static func dateTimeFull(_ date: Date) -> String {
+        dateTimeFullFormatter.string(from: date)
+    }
+
     // MARK: - Display-Only Academic Term Mapping (Never Mutate Raw Data or Parser Keywords)
 
     static func mapCourseProperty(_ raw: String) -> String {
@@ -231,8 +238,16 @@ enum L10n {
         f.dateFormat = "MM-dd HH:mm"
         return f
     }()
+
+    private static let dateTimeFullFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }()
 }
 
+#if canImport(SwiftUI)
 // MARK: - Reusable Full Language Picker Menu
 
 /// Full selectable language menu (`跟随系统` / `System Default`, `简体中文`, `English`).
@@ -290,3 +305,4 @@ struct LanguagePickerMenu: View {
         .accessibilityIdentifier("language-picker")
     }
 }
+#endif

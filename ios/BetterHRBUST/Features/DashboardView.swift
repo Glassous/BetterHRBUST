@@ -627,6 +627,7 @@ struct DashboardView: View {
             }
         }
         .buttonStyle(.plain)
+        .id(app.effectiveLanguage)
     }
 
     private var portalCard: some View {
@@ -693,11 +694,12 @@ struct DashboardView: View {
     }
 
     private var teachingProcessCard: some View {
-        Button { app.openSecondary(.teachingProcess) } label: {
+        let className = app.confirmedProcessClass?.name ?? ""
+        return Button { app.openSecondary(.teachingProcess) } label: {
             featureCard(
                 title: L10n.t("教学进程", "Academic Calendar & Phases"),
-                subtitle: app.selectedProcessClass.isEmpty ? L10n.t("校历周次与学期安排", "Term timeline & weeks") : app.selectedProcessClass,
-                badge: app.selectedProcessClass.isEmpty ? L10n.t("校历视图", "Calendar") : L10n.t("我的班级", "My Class"),
+                subtitle: className.isEmpty ? L10n.t("校历周次与学期安排", "Term timeline & weeks") : className,
+                badge: className.isEmpty ? L10n.t("校历视图", "Calendar") : L10n.t("我的班级", "My Class"),
                 systemImage: "list.bullet.clipboard.fill",
                 tint: .orange
             )

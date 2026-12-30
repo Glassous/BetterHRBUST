@@ -17,8 +17,11 @@ enum ExamRoomReminder {
         let first:String, second:String
         let start:Date, end:Date
         var label:String {
-            let s=ExamRoomReminder.calendar.dateComponents([.month,.day,.hour,.minute],from:start)
+            let s=ExamRoomReminder.calendar.dateComponents([.year,.month,.day,.hour,.minute],from:start)
             let e=ExamRoomReminder.calendar.dateComponents([.hour,.minute],from:end)
+            if L10n.isEnglish {
+                return "\(first) & \(second): " + String(format:"%04d-%02d-%02d %02d:%02d–%02d:%02d overlap",s.year!,s.month!,s.day!,s.hour!,s.minute!,e.hour!,e.minute!)
+            }
             return "\(first)、\(second)：" + String(format:"%d月%d日 %02d:%02d–%02d:%02d 重叠",s.month!,s.day!,s.hour!,s.minute!,e.hour!,e.minute!)
         }
     }

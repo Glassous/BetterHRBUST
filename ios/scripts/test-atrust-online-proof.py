@@ -57,6 +57,9 @@ enum PreferenceStore {
 enum CharsetDecoder {
  static func decode(_ data:Data,contentType:String?,preferred:String.Encoding)->String { String(decoding:data,as:UTF8.self) }
 }
+enum L10n {
+ static func t(_ zh: String, _ en: String) -> String { zh }
+}
 '''+m[m.index('enum AcademicError: LocalizedError'):]+g[g.index('extension String {'):g.index('extension ScoreItem:')])
 swift=os.environ.get('SWIFTC','swiftc')
 subprocess.run([str(swift),'-swift-version','5','-o',str(dest/'runner'),*[str(x) for x in dest.glob('*.swift')],str(r/'ios/scripts/ATrustOnlineProofFixture.swift')],check=True)

@@ -7,6 +7,7 @@ struct ProgramView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var expandedIds: Set<String> = []
+    @State private var planQuery = ""
 
     private var passedKeys: Set<String> {
         Set(app.scores.filter { $0.passed && PlanGroupGaps.published($0) && !$0.courseId.isEmpty }
@@ -41,38 +42,42 @@ struct ProgramView: View {
                     }
                 } else {
                     summaryCard
-                    Text(L10n.isEnglish ? "Course Groups (\(app.curriculum.groups.count))" : "课组要求（\(app.curriculum.groups.count)）")
-                        .font(.headline)
-                        .padding(.horizontal, 4)
-
-                    LazyVGrid(
-                        columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 340, spacing: 12),
-                        spacing: 12
-                    ) {
-                        ForEach(Array(app.curriculum.groups.enumerated()).filter { !PlanGroupGaps.isSummary($0.element) }, id: \.offset) { _, group in
-                            groupCard(group, gap: checks[PlanGroupGaps.key(group)])
-                        }
-                    }
-
-                    if !extraCategories.isEmpty {
-                        Text(L10n.t("方案外学分", "Outside Plan Credits"))
+                    if !planQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        PlanCourseLookup(hits: searchPlanCourses(app.curriculum.groups, keyword: planQuery))
+                    } else {
+                        Text(L10n.isEnglish ? "Course Groups (\(app.curriculum.groups.count))" : "课组要求（\(app.curriculum.groups.count)）")
                             .font(.headline)
                             .padding(.horizontal, 4)
+
                         LazyVGrid(
-                            columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 300, spacing: 12),
-                            spacing: 10
+                            columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 340, spacing: 12),
+                            spacing: 12
                         ) {
-                            ForEach(extraCategories) { cat in
-                                GlassCard(padding: 14, cornerRadius: 18) {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(cat.name).font(.subheadline.weight(.semibold))
-                                            Text(L10n.mapCourseProperty(cat.property.ifEmpty("任选"))).font(.caption).foregroundStyle(.secondary)
+                            ForEach(Array(app.curriculum.groups.enumerated()).filter { !PlanGroupGaps.isSummary($0.element) }, id: \.offset) { _, group in
+                                groupCard(group, gap: checks[PlanGroupGaps.key(group)])
+                            }
+                        }
+
+                        if !extraCategories.isEmpty {
+                            Text(L10n.t("方案外学分", "Outside Plan Credits"))
+                                .font(.headline)
+                                .padding(.horizontal, 4)
+                            LazyVGrid(
+                                columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 300, spacing: 12),
+                                spacing: 10
+                            ) {
+                                ForEach(extraCategories) { cat in
+                                    GlassCard(padding: 14, cornerRadius: 18) {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(cat.name).font(.subheadline.weight(.semibold))
+                                                Text(L10n.mapCourseProperty(cat.property.ifEmpty("任选"))).font(.caption).foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Text(L10n.creditsLabel(cat.earned))
+                                                .font(.headline)
+                                                .foregroundStyle(AppTheme.brand)
                                         }
-                                        Spacer()
-                                        Text(L10n.creditsLabel(cat.earned))
-                                            .font(.headline)
-                                            .foregroundStyle(AppTheme.brand)
                                     }
                                 }
                             }
@@ -86,6 +91,8 @@ struct ProgramView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(L10n.t("培养方案", "Academic Plan"))
+        .searchable(text: $planQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.t("课组、课程名或课程号", "Group, course name, or code"))
+        .onChange(of: app.profile.studentNumber) { _, _ in planQuery = "" }
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
     }
@@ -513,7 +520,7 @@ struct ClassroomsView: View {
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(room.name).font(.subheadline.weight(.semibold))
-                                    let occupied = room.occupancy.filter { $0.day == d }.count
+                                    let occupied = Set(room.occupancy.filter { $0.day == d }.flatMap { $0.start..<($0.start + $0.span) }).count
                                     Text(L10n.isEnglish ? "\(occupied) occupied periods" : "已排 \(occupied) 节")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)

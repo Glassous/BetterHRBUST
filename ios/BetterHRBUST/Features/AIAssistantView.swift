@@ -569,32 +569,50 @@ struct AIAssistantView: View {
         }
     }
 
+    private func prefersEnglishReply(for text: String) -> Bool {
+        let hasCJK = text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        let hasLatin = text.unicodeScalars.contains { (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value) }
+        if hasCJK && !hasLatin { return false }
+        if hasLatin && !hasCJK { return true }
+        return L10n.isEnglish
+    }
+
     private func buildLocalReply(for text: String, hasImage: Bool) -> String {
+        let en = prefersEnglishReply(for: text)
         if hasImage {
-            return L10n.t(
-                "已收到图片。如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。",
-                "Image received. To analyze screenshots, add a DeepSeek API Key (vision model) in Settings, or add/reschedule classes manually."
-            )
+            return en
+                ? "Image received. To analyze screenshots, add a DeepSeek API Key (vision model) in Settings, or add/reschedule classes manually."
+                : "已收到图片。如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。"
         }
         let lower = text.lowercased()
-        if text.contains("成绩") || text.contains("GPA") || lower.contains("gpa") || text.contains("绩点") || text.contains("学分") || lower.contains("grade") || lower.contains("credit") {
+        if text.contains("成绩") || text.contains("GPA") || lower.contains("gpa") || text.contains("绩点") || text.contains("学分") || lower.contains("grade") || lower.contains("credit") || lower.contains("score") {
             let s = app.stats
-            if L10n.isEnglish {
-                return String(format: "**Academic Overview (Offline Cache)**\n\n- Required GPA: **%.2f / 5.0**\n- Weighted Average: **%.1f**\n- Credits: **%@ / %@**\n- Degree GPA: **%.2f** (%@)\n- Failed Courses: **%d**", s.gpa, s.weightedAvg, formatCleanNumber(app.credits.earnedTotal), formatCleanNumber(app.credits.requiredTotal), s.degree.gpa, s.degree.qualified ? "Met" : "Not Met", s.failedCount)
+            let reqGpaText = s.gpaAvailable ? String(format: "%.2f / 5.0", s.gpa) : (en ? "Not available yet" : "暂无已出成绩")
+            let avgText = s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "—"
+            let degreeText: String = {
+                if s.degree.gpaAvailable {
+                    return String(format: en ? "%.2f (%@)" : "%.2f（%@）", s.degree.gpa, s.degree.qualified ? (en ? "Met" : "达标") : (en ? "Not Met" : "未达标"))
+                }
+                return en ? "Not available yet" : "暂无已出成绩"
+            }()
+            if en {
+                return "**Academic Overview (Offline Cache)**\n\n- Required GPA: **\(reqGpaText)**\n- Weighted Average: **\(avgText)**\n- Credits: **\(formatCleanNumber(app.credits.earnedTotal)) / \(formatCleanNumber(app.credits.requiredTotal))**\n- Degree GPA: **\(degreeText)**\n- Failed Courses: **\(s.failedCount)**"
             }
-            return String(format: "**学业概览（本地缓存）**\n\n- 必修课 GPA：**%.2f / 5.0**\n- 加权均分：**%.1f**\n- 已获学分：**%@ / %@**\n- 学位绩点：**%.2f**（%@）\n- 挂科门数：**%d 门**", s.gpa, s.weightedAvg, formatCleanNumber(app.credits.earnedTotal), formatCleanNumber(app.credits.requiredTotal), s.degree.gpa, s.degree.qualified ? "达标" : "未达标", s.failedCount)
+            return "**学业概览（本地缓存）**\n\n- 必修课 GPA：**\(reqGpaText)**\n- 加权均分：**\(avgText)**\n- 已获学分：**\(formatCleanNumber(app.credits.earnedTotal)) / \(formatCleanNumber(app.credits.requiredTotal))**\n- 学位绩点：**\(degreeText)**\n- 挂科门数：**\(s.failedCount) 门**"
         }
         if text.contains("考试") || text.contains("考场") || lower.contains("exam") {
             let upcoming = app.upcomingExams
             if upcoming.isEmpty {
-                return L10n.t("目前没有待考安排，可以在「学业 → 考试日程 → 全部考试」查看历史考试。", "No upcoming exams. Check Academics → Exams → All Exams for completed records.")
+                return en
+                    ? "No upcoming exams. Check Academics → Exams → All Exams for completed records."
+                    : "目前没有待考安排，可以在「学业 → 考试日程 → 全部考试」查看历史考试。"
             }
             let lines = upcoming.prefix(5).map {
-                L10n.isEnglish
+                en
                     ? "- **\($0.courseName)**: \($0.time) · \($0.location) (in \($0.countdownDays)d)"
                     : "- **\($0.courseName)**：\($0.time) · \($0.location)（\($0.countdownDays) 天后）"
             }
-            return (L10n.isEnglish ? "**Upcoming Exams (\(upcoming.count))**\n\n" : "**近期考试安排（共 \(upcoming.count) 门）**\n\n") + lines.joined(separator: "\n")
+            return (en ? "**Upcoming Exams (\(upcoming.count))**\n\n" : "**近期考试安排（共 \(upcoming.count) 门）**\n\n") + lines.joined(separator: "\n")
         }
         if text.contains("课") || text.contains("今天") || text.contains("明天") || lower.contains("class") || lower.contains("schedule") || lower.contains("today") || lower.contains("tomorrow") {
             let today = TimetableLogic.todayDayOfWeek()
@@ -602,41 +620,63 @@ struct AIAssistantView: View {
             let todayCells = app.effectiveCells(week: app.currentWeek).filter { $0.day == today && !$0.isMovedOut && !$0.isCancelled }.sorted { $0.sectionIndex < $1.sectionIndex }
             let tomorrowCells = app.effectiveCells(week: app.currentWeek).filter { $0.day == tomorrow && !$0.isMovedOut && !$0.isCancelled }.sorted { $0.sectionIndex < $1.sectionIndex }
             let todayText = todayCells.isEmpty
-                ? L10n.t("今日无课", "No classes today")
-                : todayCells.map { "- \(L10n.blockLabel($0.sectionIndex)) **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
+                ? (en ? "No classes today" : "今日无课")
+                : todayCells.map { "- \(en ? "Block \($0.sectionIndex)" : "第\($0.sectionIndex)大节") **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
             let tomorrowText = tomorrowCells.isEmpty
-                ? L10n.t("明日无课", "No classes tomorrow")
-                : tomorrowCells.map { "- \(L10n.blockLabel($0.sectionIndex)) **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
-            return L10n.isEnglish
-                ? "**\(L10n.weekLabel(app.currentWeek)) Schedule**\n\n**Today**\n\(todayText)\n\n**Tomorrow**\n\(tomorrowText)"
+                ? (en ? "No classes tomorrow" : "明日无课")
+                : tomorrowCells.map { "- \(en ? "Block \($0.sectionIndex)" : "第\($0.sectionIndex)大节") **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
+            return en
+                ? "**Week \(app.currentWeek) Schedule**\n\n**Today**\n\(todayText)\n\n**Tomorrow**\n\(tomorrowText)"
                 : "**第 \(app.currentWeek) 周课表摘要**\n\n**今天**\n\(todayText)\n\n**明天**\n\(tomorrowText)"
         }
         #if DEBUG
         if app.isDemoMode {
-            return L10n.t(
-                "已收到你的问题。当前为演示模式，不会调用外部 AI 服务；在右上角「设置」填入 DeepSeek API Key 后，即可启用真实在线对话。",
-                "Received your question. Demo mode does not call external AI APIs; add a DeepSeek API Key in Settings to enable live chat."
-            )
+            return en
+                ? "Received your question. Demo mode does not call external AI APIs; add a DeepSeek API Key in Settings to enable live chat."
+                : "已收到你的问题。当前为演示模式，不会调用外部 AI 服务；在右上角「设置」填入 DeepSeek API Key 后，即可启用真实在线对话。"
         }
         #endif
-        return L10n.t("尚未配置 API Key，请点击右上角「设置」填写 DeepSeek API Key。", "No API Key configured. Open Settings in the top-right corner to add a DeepSeek API Key.")
+        return en
+            ? "No API Key configured. Open Settings in the top-right corner to add a DeepSeek API Key."
+            : "尚未配置 API Key，请点击右上角「设置」填写 DeepSeek API Key。"
     }
 
     private func buildContextSummary() -> String {
+        let s = app.stats
+        let gpaSummary: String = {
+            if L10n.isEnglish {
+                let req = s.gpaAvailable ? String(format: "%.2f", s.gpa) : "N/A"
+                let avg = s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "N/A"
+                let deg = s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "N/A"
+                return "Required GPA: \(req), Weighted Avg: \(avg), Degree GPA: \(deg), Failed: \(s.failedCount)"
+            }
+            let req = s.gpaAvailable ? String(format: "%.2f", s.gpa) : "暂无"
+            let avg = s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "暂无"
+            let deg = s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "暂无"
+            return "必修GPA：\(req)，均分：\(avg)，学位绩点：\(deg)，挂科：\(s.failedCount)门"
+        }()
         var lines: [String] = []
-        lines.append("当前教学周：第 \(app.currentWeek) 周（共 \(app.semesterTotalWeeks) 周）")
+        lines.append(L10n.isEnglish
+            ? "Current Teaching Week: Week \(app.currentWeek) of \(app.semesterTotalWeeks)"
+            : "当前教学周：第 \(app.currentWeek) 周（共 \(app.semesterTotalWeeks) 周）")
         if app.aiSettings.allowProfileAccess {
-            lines.append("学院：\(app.profile.college)，专业：\(app.profile.major)，班级：\(app.profile.className)")
+            lines.append(L10n.isEnglish
+                ? "College: \(app.profile.college), Major: \(app.profile.major), Class: \(app.profile.className)"
+                : "学院：\(app.profile.college)，专业：\(app.profile.major)，班级：\(app.profile.className)")
         }
-        lines.append(String(format: "必修GPA：%.2f，均分：%.1f，学位绩点：%.2f，挂科：%d门", app.stats.gpa, app.stats.weightedAvg, app.stats.degree.gpa, app.stats.failedCount))
+        lines.append(gpaSummary)
         let cells = app.effectiveCells(week: app.currentWeek).filter { !$0.isMovedOut && !$0.isCancelled }.sorted { ($0.day, $0.sectionIndex) < ($1.day, $1.sectionIndex) }
         if !cells.isEmpty {
-            let summary = cells.prefix(16).map { "周\($0.day)第\($0.sectionIndex)节:\($0.courseName)@\($0.location)" }.joined(separator: "；")
-            lines.append("本周课表：\(summary)")
+            let summary = cells.prefix(16).map {
+                L10n.isEnglish
+                    ? "D\($0.day) B\($0.sectionIndex): \($0.courseName) @ \($0.location)"
+                    : "周\($0.day)第\($0.sectionIndex)节:\($0.courseName)@\($0.location)"
+            }.joined(separator: L10n.isEnglish ? "; " : "；")
+            lines.append(L10n.isEnglish ? "This Week's Schedule: \(summary)" : "本周课表：\(summary)")
         }
         if !app.upcomingExams.isEmpty {
-            let examSummary = app.upcomingExams.prefix(8).map { "\($0.courseName) \($0.time) \($0.location)" }.joined(separator: "；")
-            lines.append("待考：\(examSummary)")
+            let examSummary = app.upcomingExams.prefix(8).map { "\($0.courseName) \($0.time) \($0.location)" }.joined(separator: L10n.isEnglish ? "; " : "；")
+            lines.append(L10n.isEnglish ? "Upcoming Exams: \(examSummary)" : "待考：\(examSummary)")
         }
         return lines.joined(separator: "\n")
     }

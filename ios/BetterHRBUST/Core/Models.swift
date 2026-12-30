@@ -971,7 +971,7 @@ enum AcademicError: LocalizedError {
     case message(String)
     var errorDescription: String? {
         switch self {
-        case .sessionExpired: return "会话已过期，请重新登录"
+        case .sessionExpired: return L10n.t("会话已过期，请重新登录", "Session expired. Please sign in again.")
         case .vpnExpired(let text): return text
         case .message(let text): return text
         }

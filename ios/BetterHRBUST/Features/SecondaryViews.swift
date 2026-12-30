@@ -417,7 +417,7 @@ struct FeedbackView: View {
                         if let receipt {
                             Text(L10n.t("反馈已收到", "Feedback Received")).font(.headline)
                             Text(L10n.isEnglish ? "Receipt: \(receipt.id)" : "回执：\(receipt.id)").font(.subheadline).textSelection(.enabled)
-                            Text(receipt.receivedAt.formatted(date:.abbreviated,time:.standard))
+                            Text(L10n.dateTimeFull(receipt.receivedAt))
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(accompanyingFields).font(.caption).foregroundStyle(.secondary)
                         } else {

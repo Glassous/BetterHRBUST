@@ -61,6 +61,8 @@ final class AppState: ObservableObject {
     @Published private(set) var baseTimetable = TimetableResult()
     @Published private(set) var activeTermScope: TimetableAcademicScope?
     @Published private var timetableArchive: TimetableOverrideArchive?
+    private var timetableEpoch = 0
+    private var timetableSyncEpoch: Int?
     @Published var scores: [ScoreItem] = []
     @Published private(set) var gradeForecastSource: GradeForecastSource?
     @Published private(set) var gradeForecastIdentity: GradeForecastIdentity?
@@ -106,7 +108,6 @@ final class AppState: ObservableObject {
     @Published var portalError = ""
     @Published var resources: ResourceCatalog?
     @Published var teachingProcess: TeachingProcessFile?
-    @Published var selectedProcessClass = "软件24（1-8）"
     @Published var updateInfo: ReleaseInfo?
     @Published var lastError = ""
     @Published var hideWeekend = true
@@ -225,6 +226,8 @@ final class AppState: ObservableObject {
         }
         if args.contains("-atrust") {
             connectionMode = .atrust
+            examScheduleCheckedAt = nil
+            examScheduleOwner = ""
             isLoggedIn = false
         }
         if args.contains("-guide") {
@@ -255,7 +258,6 @@ final class AppState: ObservableObject {
         defaultAreaId = PreferenceStore.string("classroom_default_area")
         defaultBuildingId = PreferenceStore.string("classroom_default_building")
         defaultBuildingName = PreferenceStore.string("classroom_default_building_name")
-        selectedProcessClass = PreferenceStore.string("teaching_process_class").ifEmpty("软件24（1-8）")
         currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: PreferenceStore.int("current_week", default: 1))
         selectedWeek = currentWeek
         aiApiKey = KeychainStore.get("ai_api_key") ?? ""
@@ -292,7 +294,6 @@ final class AppState: ObservableObject {
         PreferenceStore.set(defaultAreaId, key: "classroom_default_area")
         PreferenceStore.set(defaultBuildingId, key: "classroom_default_building")
         PreferenceStore.set(defaultBuildingName, key: "classroom_default_building_name")
-        PreferenceStore.set(selectedProcessClass, key: "teaching_process_class")
         PreferenceStore.set(currentWeek, key: "current_week")
         PreferenceStore.set(isLoggedIn, key: "logged_in")
         #if DEBUG
@@ -343,10 +344,12 @@ final class AppState: ObservableObject {
     }
 
     func applyConnectionMode(_ mode: ConnectionMode) {
+        timetableEpoch += 1
         let priorForecastRealm = gradeForecastIdentity?.realm
             ?? CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile)?.realm
             ?? gradeForecastRealm
         connectionMode = mode
+        reloadScopedOverrides()
         http.setBaseUrl(resolvedBaseUrl())
         persistPreferences()
         gradeForecastGeneration += 1
@@ -358,6 +361,7 @@ final class AppState: ObservableObject {
         guard let normalized = AcademicHttpClient.normalizeBaseUrlOrNull(customBaseUrl) else {
             return L10n.t("请输入合法的 http(s) 教务地址", "Please enter a valid http(s) Academic Portal URL")
         }
+        timetableEpoch += 1
         let priorForecastRealm = gradeForecastIdentity?.realm
             ?? CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile)?.realm
             ?? gradeForecastRealm
@@ -365,6 +369,7 @@ final class AppState: ObservableObject {
         if AcademicHttpClient.isOfficialBase(normalized) { connectionMode = .direct }
         else if AcademicHttpClient.isATrustBase(normalized) { connectionMode = .atrust }
         else { connectionMode = .custom }
+        reloadScopedOverrides()
         http.setBaseUrl(normalized)
         persistPreferences()
         gradeForecastGeneration += 1
@@ -439,6 +444,8 @@ final class AppState: ObservableObject {
         scores = CacheStore.load([ScoreItem].self, name: "scores.json") ?? scores
         profile = CacheStore.load(PersonalInfo.self, name: "profile.json") ?? profile
         let account = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        examScheduleCheckedAt = nil
+        examScheduleOwner = ""
         exams = []
         examHistoryOwner = ""
         examHistoryComplete = false
@@ -475,12 +482,25 @@ final class AppState: ObservableObject {
         } catch {
             timetableArchive = nil
         }
+        if !account.isEmpty && !profile.studentNumber.isEmpty && account != profile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) {
+            timetable = TimetableResult()
+            baseTimetable = TimetableResult()
+            scores = []
+            courses = []
+            curriculum = CurriculumPlanResult()
+        }
         reloadScopedOverrides()
+        if let scope = activeTermScope {
+            year = scope.year
+            term = scope.term
+        }
         loadGradeForecastSource(owner: username)
     }
 
     func clearExamHistory() {
         examHistoryGeneration += 1
+        examScheduleCheckedAt = nil
+        examScheduleOwner = ""
         exams = []
         examHistoryOwner = ""
         examHistoryComplete = false
@@ -496,11 +516,12 @@ final class AppState: ObservableObject {
         CacheStore.save(courses, name: "courses.json")
         CacheStore.save(curriculum, name: "curriculum.json")
         CacheStore.save(notices, name: "notices.json")
-        CacheStore.save(overrides, name: "overrides.json")
+        CacheStore.save(baseTimetable, name: "timetable-base-v1.json")
     }
 
     #if DEBUG
     func enterDemo(skipGuide: Bool) {
+        timetableEpoch += 1
         isDemoMode = true
         atrust.demoMode = true
         isLoggedIn = true
@@ -512,10 +533,25 @@ final class AppState: ObservableObject {
         profile = MockData.profile
         courses = MockData.courses
         timetable = MockData.timetable
+        baseTimetable = MockData.timetable
+        let demoContext = StudentContext(studentId: studentId, year: year, term: term, verifiedTerm: true)
+        if let scope = TimetableAcademicScope.verify(realm: timetableRealm, account: username,
+                profileAccount: profile.studentNumber, context: demoContext, calendar: SchoolCalendar.load(), now: Date()) {
+            let pair = UUID().uuidString
+            timetable.completeGrid = true
+            timetable.verifiedScope = scope
+            timetable.syncPairID = pair
+            baseTimetable.completeGrid = true
+            baseTimetable.verifiedScope = scope
+            baseTimetable.syncPairID = pair
+        }
+        reloadScopedOverrides()
         scores = MockData.scores
         exams = MockData.exams
         examHistoryOwner = username
         examHistoryComplete = true
+        examScheduleCheckedAt = nil
+        examScheduleOwner = ""
         curriculum = MockData.curriculum
         notices = MockData.notices
         classroomOptions = MockData.classroomOptions
@@ -580,12 +616,16 @@ final class AppState: ObservableObject {
             return nil
         }
         #endif
+        timetableEpoch += 1
+        let requestEpoch = timetableEpoch
         do {
             let html = try await http.login(username: username, password: password, captcha: captcha)
+            guard requestEpoch == timetableEpoch else { return L10n.t("登录已取消，请重新操作", "Sign-in was canceled. Please try again.") }
             if AcademicParsers.isLoginPage(html) {
                 return AcademicParsers.parseLoginFailureReason(html)
             }
             let infoHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
+            guard requestEpoch == timetableEpoch else { return L10n.t("登录已取消，请重新操作", "Sign-in was canceled. Please try again.") }
             let info = AcademicParsers.parsePersonalInfo(infoHtml)
             let trimmedNumber = info.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmedNumber.isEmpty {
@@ -596,15 +636,28 @@ final class AppState: ObservableObject {
                 return L10n.t("登录账号与学籍信息不一致", "Signed-in account does not match enrollment record.")
             }
             let contextHtml = try await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk)
+            guard requestEpoch == timetableEpoch else { return L10n.t("登录已取消，请重新操作", "Sign-in was canceled. Please try again.") }
             let context = AcademicParsers.parseStudentContext(contextHtml)
+            let switchedAccount = self.username.trimmingCharacters(in: .whitespacesAndNewlines) != trimmedNumber
+            if switchedAccount {
+                timetable = TimetableResult()
+                baseTimetable = TimetableResult()
+                scores = []
+                curriculum = CurriculumPlanResult()
+                notices = []
+                evaluations = []
+                classroomRooms = []
+                examScheduleCheckedAt = nil
+                examScheduleOwner = ""
+            }
             examHistoryGeneration += 1
             if examHistoryOwner != trimmedNumber {
                 exams = []
                 examHistoryOwner = trimmedNumber
                 examHistoryComplete = false
             }
-            self.username = username
-            self.studentId = context.studentId.isEmpty ? username : context.studentId
+            self.username = trimmedNumber
+            self.studentId = context.studentId.isEmpty ? trimmedNumber : context.studentId
             self.year = context.year
             self.term = context.term
             self.profile = info
@@ -614,6 +667,9 @@ final class AppState: ObservableObject {
             #if DEBUG
             self.isDemoMode = false
             #endif
+            let observed = TimetableAcademicScope.verify(realm: timetableRealm, account: self.username,
+                profileAccount: info.studentNumber, context: context, calendar: SchoolCalendar.load(), now: Date())
+            observeTimetableTerm(observed, clearUnverified: true)
             self.sessionExpired = false
             self.showSessionBanner = false
             self.academicInitializedForStudent = ""
@@ -634,6 +690,7 @@ final class AppState: ObservableObject {
                                           courses: context.courses, year: context.year, term: context.term)
             }
             await syncAll(manual: false)
+            guard requestEpoch == timetableEpoch else { return L10n.t("登录已取消，请重新操作", "Sign-in was canceled. Please try again.") }
             showGuide = !PreferenceStore.bool("guide_done")
             return nil
         } catch {
@@ -642,9 +699,21 @@ final class AppState: ObservableObject {
     }
 
     func logout() async {
+        timetableEpoch += 1
         examHistoryGeneration += 1
-        if !isDemoMode { await http.logout() }
+        examScheduleCheckedAt = nil
+        examScheduleOwner = ""
+        let wasDemo = isDemoMode
         isLoggedIn = false
+        timetable = TimetableResult()
+        baseTimetable = TimetableResult()
+        scores = []
+        courses = []
+        curriculum = CurriculumPlanResult()
+        exams = []
+        examHistoryOwner = ""
+        examHistoryComplete = false
+        reloadScopedOverrides()
         #if DEBUG
         isDemoMode = false
         #endif
@@ -662,14 +731,23 @@ final class AppState: ObservableObject {
         PreferenceStore.set(false, key: "demo_mode")
         #endif
         persistPreferences()
+        if !wasDemo { await http.logout() }
     }
 
     func syncAll(manual: Bool) async {
+        let requestEpoch = timetableEpoch
+        guard timetableSyncEpoch != requestEpoch else { return }
+        timetableSyncEpoch = requestEpoch
+        examScheduleCheckedAt = nil
+        examScheduleOwner = ""
         isSyncing = true
         syncMessage = L10n.t("正在同步教务数据", "Syncing academic data")
         defer {
-            isSyncing = false
-            syncMessage = ""
+            if timetableSyncEpoch == requestEpoch {
+                timetableSyncEpoch = nil
+                isSyncing = false
+                syncMessage = ""
+            }
         }
         #if DEBUG
         if isDemoMode {
@@ -698,9 +776,10 @@ final class AppState: ObservableObject {
             let syncingAccount = username.trimmingCharacters(in: .whitespacesAndNewlines)
             let examGeneration = examHistoryGeneration
             let profileHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
+            guard requestEpoch == timetableEpoch, isLoggedIn, examGeneration == examHistoryGeneration else { return }
             let parsedProfile = AcademicParsers.parsePersonalInfo(profileHtml)
-            guard examGeneration == examHistoryGeneration else { return }
             guard !syncingAccount.isEmpty && parsedProfile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) == syncingAccount else {
+                observeTimetableTerm(nil, clearUnverified: false)
                 throw AcademicError.sessionExpired
             }
             profile = parsedProfile
@@ -708,9 +787,13 @@ final class AppState: ObservableObject {
 
             // 2. 获取学生上下文（currcourse 不可用时回退学籍页与成绩页，避免拖垮课表同步）
             var warnings: [String] = []
+            var observedTerm: TimetableAcademicScope?
             if let courseHtml = try? await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
                !AcademicParsers.isLoginPage(courseHtml) {
+                guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 let context = AcademicParsers.parseStudentContext(courseHtml)
+                observedTerm = TimetableAcademicScope.verify(realm: timetableRealm, account: username,
+                    profileAccount: parsedProfile.studentNumber, context: context, calendar: SchoolCalendar.load(), now: Date())
                 if !context.studentId.isEmpty { studentId = context.studentId }
                 if !context.year.isEmpty { year = context.year }
                 if !context.term.isEmpty { term = context.term }
@@ -731,10 +814,13 @@ final class AppState: ObservableObject {
                     }
                 }
             }
+            guard requestEpoch == timetableEpoch, isLoggedIn else { return }
+            observeTimetableTerm(observedTerm, clearUnverified: false)
             if studentId.isEmpty,
                let modifyHtml = try? await http.get("student/studentinfo/studentInfoModifyIndex.do", preferred: CharsetDecoder.gbk, sessionSensitive: false),
                let fallbackId = modifyHtml.firstMatch(#"name=["']stuUserId["'][^>]*value=["'](\d+)["']"#)
                    ?? modifyHtml.firstMatch(#"value=["'](\d+)["'][^>]*name=["']stuUserId["']"#) {
+                guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 studentId = fallbackId
             }
 
@@ -742,6 +828,7 @@ final class AppState: ObservableObject {
             let scoresUrl = "manager/score/studentOwnScore.do?year=&term=&prop=&groupName=&para=0&sortColumn="
             do {
                 let scoresHtml = try await http.get(scoresUrl, preferred: .utf8)
+                guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 let scoreResult = AcademicParsers.parseScores(scoresHtml)
                 if !scoreResult.scores.isEmpty {
                     scores = scoreResult.scores
@@ -765,8 +852,27 @@ final class AppState: ObservableObject {
 
             if !studentId.isEmpty && !year.isEmpty && !term.isEmpty {
                 do {
-                    let timetableHtml = try await http.get("manager/coursearrange/showTimetable.do?id=\(studentId)&yearid=\(year)&termid=\(term)&timetableType=STUDENT&sectionType=COMBINE", preferred: CharsetDecoder.gbk)
-                    timetable = AcademicParsers.parseTimetable(timetableHtml)
+                    let path = "manager/coursearrange/showTimetable.do?id=\(studentId)&yearid=\(year)&termid=\(term)&timetableType=STUDENT&sectionType="
+                    let timetableHtml = try await http.get(path + "COMBINE", preferred: CharsetDecoder.gbk)
+                    guard requestEpoch == timetableEpoch, isLoggedIn else { return }
+                    var combine = AcademicParsers.parseTimetable(timetableHtml, expectedRows: 6)
+                    let baseHtml = try await http.get(path + "BASE", preferred: CharsetDecoder.gbk)
+                    guard requestEpoch == timetableEpoch, isLoggedIn else { return }
+                    var base = AcademicParsers.parseTimetable(baseHtml, expectedRows: 12)
+                    if TimetableAcademicScope.verifyTables(combine: combine, base: base) {
+                        if let scope = observedTerm, scope.studentId == studentId && scope.year == year && scope.term == term {
+                            let pair = UUID().uuidString
+                            combine.verifiedScope = scope
+                            combine.syncPairID = pair
+                            base.verifiedScope = scope
+                            base.syncPairID = pair
+                        }
+                        timetable = combine
+                        baseTimetable = base
+                        reloadScopedOverrides()
+                    } else {
+                        warnings.append(L10n.t("课表", "Schedule"))
+                    }
                 } catch let e as AcademicError {
                     if case .sessionExpired = e { throw e }
                     if case .vpnExpired = e { throw e }
@@ -792,9 +898,13 @@ final class AppState: ObservableObject {
                         preferred: .utf8
                     )
                 }
-                guard examGeneration == examHistoryGeneration else { return }
+                guard requestEpoch == timetableEpoch, isLoggedIn, examGeneration == examHistoryGeneration else { return }
                 exams = fetched
                 examHistoryComplete = true
+                if !studentId.isEmpty {
+                    examScheduleOwner = studentId
+                    examScheduleCheckedAt = Date()
+                }
             } catch is CancellationError {
                 return
             } catch let e as AcademicError {
@@ -811,6 +921,7 @@ final class AppState: ObservableObject {
 
             do {
                 let noticeHtml = try await http.get("calendarinfo/viewCalendarInfo.do", preferred: .utf8)
+                guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 let calendar = AcademicParsers.parseCalendarInfo(noticeHtml)
                 notices = calendar.notices
                 currentWeek = SchoolCalendar.resolvedCurrentWeek(cached: calendar.currentWeek ?? currentWeek)
@@ -824,6 +935,7 @@ final class AppState: ObservableObject {
 
             if let jump = try? await http.get("manager/studyschedule/studentSelfSchedule.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
                !AcademicParsers.isLoginPage(jump) {
+                guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 var planPath = "manager/studyschedule/studentScheduleShowByTerm.do?z=z"
                 if let rawEncId = jump.firstMatch(#"studentId=([^&"'<>]+)"#) {
                     let encodedId = rawEncId
@@ -834,12 +946,13 @@ final class AppState: ObservableObject {
                 }
                 if let planHtml = try? await http.get(planPath, preferred: CharsetDecoder.gbk, sessionSensitive: false),
                    !AcademicParsers.isLoginPage(planHtml) {
+                    guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                     let parsedPlan = AcademicParsers.parseCurriculumPlan(planHtml)
                     if !parsedPlan.groups.isEmpty { curriculum = parsedPlan }
                 }
             }
 
-            guard examGeneration == examHistoryGeneration else { return }
+            guard requestEpoch == timetableEpoch, isLoggedIn, examGeneration == examHistoryGeneration else { return }
             sessionExpired = false
             showSessionBanner = false
             lastSyncAt = Date()
@@ -854,6 +967,7 @@ final class AppState: ObservableObject {
             persistCache()
             persistPreferences()
         } catch {
+            guard requestEpoch == timetableEpoch, isLoggedIn else { return }
             if case AcademicError.sessionExpired = error as? AcademicError ?? .message("") {
                 let msg = (connectionMode == .atrust && atrust.status.connected)
                     ? L10n.t("aTrust 已连接，但教务登录已过期，请重新登录教务（输入验证码）", "aTrust is connected, but your Academic Portal session expired. Please sign in again.")
@@ -1166,10 +1280,6 @@ final class AppState: ObservableObject {
         if !secondaryStack.isEmpty { secondaryStack.removeLast() }
     }
 
-    func saveOverrides() {
-        CacheStore.save(overrides, name: "overrides.json")
-    }
-
     private var timetableRealm: String {
         if isDemoMode { return "demo" }
         return connectionMode == .custom ? "custom:" + resolvedBaseUrl() : "official"
@@ -1190,6 +1300,23 @@ final class AppState: ObservableObject {
 
     private func reloadScopedOverrides() {
         activeTermScope = verifiedTimetableScope()
+    }
+
+    private func observeTimetableTerm(_ observed: TimetableAcademicScope?, clearUnverified: Bool) {
+        let previous = timetable.verifiedScope
+        if let observed, previous?.archiveKey != observed.archiveKey {
+            timetable = TimetableResult()
+            baseTimetable = TimetableResult()
+        } else if observed == nil {
+            if clearUnverified {
+                timetable = TimetableResult()
+                baseTimetable = TimetableResult()
+            } else {
+                timetable.verifiedScope = nil
+                baseTimetable.verifiedScope = nil
+            }
+        }
+        reloadScopedOverrides()
     }
 
     var pendingLegacyTimetableItems: [TimetableLegacyItem] {

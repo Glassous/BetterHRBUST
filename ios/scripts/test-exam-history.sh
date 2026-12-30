@@ -18,6 +18,7 @@ let package = Package(
     targets: [.executableTarget(name: "ExamHistoryParity", dependencies: [.product(name: "SwiftSoup", package: "SwiftSoup")])]
 )
 SWIFT
+cp "$root/ios/BetterHRBUST/App/Localization.swift" "$temp/Sources/ExamHistoryParity/Localization.swift"
 for f in AcademicParsers Models GpaCalculator TimetableLogic; do
     cp "$root/ios/BetterHRBUST/Core/$f.swift" "$temp/Sources/ExamHistoryParity/$f.swift"
 done
