@@ -1,3 +1,4 @@
+import './test-gpa-measured.mjs';
 import assert from 'node:assert/strict';
 import { degreeCourses, buildAcademicStats, computeCreditsProgress, isLowScore, countedCourses, semesterSortKey } from '../src/services/academic/stats.js';
 import { hasCombineSlotEnded } from '../src/utils/periodTimes.js';

@@ -15,25 +15,26 @@
       <div class="flex items-center justify-between gap-2">
         <span class="text-[13px] font-semibold opacity-85">总 GPA（五分制）</span>
         <span class="px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11.5px] font-semibold bg-current/10 num-tabular">
-          均分 {{ stats.weightedAvg.toFixed(1) }}
+          均分 {{ stats.gpaAvailable ? stats.weightedAvg.toFixed(1) : '—' }}
         </span>
       </div>
 
       <div class="flex items-baseline gap-1.5">
         <span class="text-[36px] sm:text-[40px] leading-none font-bold tracking-[-0.03em] num-tabular">
-          {{ stats.gpa.toFixed(2) }}
+          {{ stats.gpaAvailable ? stats.gpa.toFixed(2) : '—' }}
         </span>
         <span class="text-[13px] font-medium opacity-65 num-tabular">/ 5.0</span>
       </div>
 
       <UiWavyProgress
+        v-if="stats.gpaAvailable"
         :progress="Math.min(1, Math.max(0, stats.gpa / 5))"
         tone="primary"
         label="GPA 进度"
       />
 
       <div class="text-[12.5px] opacity-75 num-tabular">
-        必修已修 {{ stats.totalCredits }} 学分 · 共 {{ stats.courseCount }} 门
+        {{ stats.gpaAvailable ? `已出分必修 ${stats.gradedCredits} 学分 · 共 ${stats.gradedCourseCount} 门` : '暂无可计算绩点的必修成绩' }}
       </div>
 
       <div class="pt-1" @click.stop>
@@ -212,11 +213,11 @@
           <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">学位绩点</div>
           <div
             class="text-[19px] font-bold num-tabular mt-1"
-            :class="stats.courseCount === 0
+            :class="!stats.degree.gpaAvailable
               ? 'text-[var(--app-color-on-surface-muted)]'
               : stats.degree.qualified ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'"
           >
-            {{ stats.degree.gpa.toFixed(2) }}
+            {{ stats.degree.gpaAvailable ? stats.degree.gpa.toFixed(2) : '—' }}
           </div>
         </div>
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">

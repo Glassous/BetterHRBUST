@@ -47,6 +47,7 @@ const LEVEL_GPA = {
   合格: 1.5,
   及格线: 1.5,
   不及格: 0,
+  不通过: 0,
   不合格: 0
 };
 
@@ -62,6 +63,7 @@ const LEVEL_SCORE = {
   合格: 65,
   及格线: 65,
   不及格: 0,
+  不通过: 0,
   不合格: 0
 };
 
@@ -89,14 +91,14 @@ export function parseScoreValue(raw) {
   if (!text) return { numeric: null, gradePoint: 0, estimated: null };
 
   const num = parseFloat(text);
-  if (!isNaN(num) && /^-?\d+(\.\d+)?$/.test(text)) {
+  if (num >= 0 && num <= 100 && /^\d+(\.\d+)?$/.test(text)) {
     // 官方五分制：60 分 = 1 绩点，每增 1 分 +0.1，上限 5.0；低于 60 分为 0
     const gradePoint = num >= 60 ? Math.min(5.0, (num - 50) / 10) : 0;
     return { numeric: num, gradePoint, estimated: num };
   }
 
   const key = text.replace(/\s/g, '');
-  if (key in LEVEL_GPA) {
+  if (Object.hasOwn(LEVEL_GPA, key)) {
     return { numeric: null, gradePoint: LEVEL_GPA[key], estimated: LEVEL_SCORE[key] };
   }
   return { numeric: null, gradePoint: 0, estimated: null };
@@ -157,16 +159,21 @@ export function gpaOf(records) {
   let totalGpaWeight = 0;
   (records || []).forEach(item => {
     const cr = Number(item.credit) || 0;
-    if (cr <= 0 || parseScoreValue(item.score).estimated === null) return;
+    if (cr <= 0 || !hasGradedScore(item)) return;
     totalCredits += cr;
     totalGpaWeight += gradePoint(item.score) * cr;
   });
   return totalCredits > 0 ? totalGpaWeight / totalCredits : 0;
 }
 
-/** 若干成绩记录中是否存在有效学分（用于趋势图过滤空学期） */
+/** 是否具有可计算的已出分成绩（真实零分也参与统计）。 */
+export function hasGradedScore(record) {
+  return !!record && !record.pending && parseScoreValue(record.score).estimated !== null;
+}
+
+/** 是否至少有一门已出分且带有效学分的课程。 */
 export function hasCredits(records) {
-  return (records || []).some(item => (Number(item.credit) || 0) > 0);
+  return (records || []).some(item => Number(item.credit) > 0 && hasGradedScore(item));
 }
 
 /**
@@ -232,10 +239,13 @@ export function dedupeScores(scores) {
   const result = [];
   order.forEach(key => {
     const { items } = groups.get(key);
-    // 通过优先，其次折算分高
+    // 已有明确结论的记录优先于缓考、待出分；之后沿用通过优先、择高。
     const sorted = items.toSorted((a, b) => {
-      if (a.passed !== b.passed) return a.passed ? -1 : 1;
-      return (parseScoreValue(b.score).estimated || 0) - (parseScoreValue(a.score).estimated || 0);
+      if (!!a.pending !== !!b.pending) return a.pending ? 1 : -1;
+      if (!!a.passed !== !!b.passed) return a.passed ? -1 : 1;
+      const aScore = parseScoreValue(a.score).estimated ?? -Infinity;
+      const bScore = parseScoreValue(b.score).estimated ?? -Infinity;
+      return aScore === bScore ? 0 : bScore - aScore;
     });
     const best = sorted[0];
     const attempts = new Set(items.map(s => `${s.year}|${s.term}`));
@@ -273,6 +283,27 @@ export function countedCourses(scores) {
   return dedupeScores(scores).filter(s => isCountedCourse(s.property) && Number(s.credit) > 0);
 }
 
+/** GPA 走势与总览使用相同的已出分、去重后有效必修学分。
+ * 不为尚未出分的整个学期创建一个虚假的零绩点数据点。
+ */
+export function semesterGpaSeries(scores) {
+  const terms = new Map();
+  for (const course of countedCourses(scores).filter(hasGradedScore)) {
+    const label = `${course.year} ${course.term}`;
+    if (!terms.has(label)) terms.set(label, { label, year: course.year, term: course.term, list: [] });
+    terms.get(label).list.push(course);
+  }
+  return [...terms.values()]
+    .sort((a, b) => semesterSortKey(a.year, a.term) - semesterSortKey(b.year, b.term))
+    .slice(-6)
+    .map(({ label, list }) => ({
+      label,
+      gpa: gpaOf(list),
+      count: list.length,
+      credits: round1(list.reduce((sum, item) => sum + Number(item.credit), 0))
+    }));
+}
+
 /**
  * 计算一组课程的平均学分绩点与加权平均分
  */
@@ -281,12 +312,13 @@ function calcWeighted(courses) {
   let scoreWeight = 0;
   let gpaWeight = 0;
   let excCount = 0;
+  let gradedCount = 0;
 
   courses.forEach(item => {
     const cr = Number(item.credit) || 0;
-    if (cr <= 0) return;
+    if (cr <= 0 || !hasGradedScore(item)) return;
     const { numeric, gradePoint: gp, estimated } = parseScoreValue(item.score);
-    if (estimated === null) return;
+    gradedCount += 1;
 
     creditSum += cr;
     scoreWeight += estimated * cr;
@@ -298,7 +330,8 @@ function calcWeighted(courses) {
     creditSum,
     gpa: creditSum > 0 ? round2(gpaWeight / creditSum) : 0,
     weightedAvg: creditSum > 0 ? round1(scoreWeight / creditSum) : 0,
-    excCount
+    excCount,
+    gradedCount
   };
 }
 
@@ -353,12 +386,15 @@ export function buildAcademicStats(scores) {
   return {
     // 学业总览（必修课，去重后）
     gpa: overall.gpa,
+    gpaAvailable: overall.creditSum > 0,
+    gradedCourseCount: overall.gradedCount,
+    gradedCredits: round1(overall.creditSum),
     weightedAvg: overall.weightedAvg,
     courseCount: requiredCourses.length,
     rawCourseCount: list.length,
     dedupedCount: deduped.length,
     retakeCount: deduped.filter(s => s.isRetake && Number(s.credit) > 0).length,
-    excellentRate: requiredCourses.length ? Math.round((overall.excCount / requiredCourses.length) * 100) : 0,
+    excellentRate: overall.gradedCount ? Math.round((overall.excCount / overall.gradedCount) * 100) : 0,
 
     // 学分（必修课口径：选修课不计数；重修/补考已合并去重）
     totalCredits,
@@ -372,6 +408,7 @@ export function buildAcademicStats(scores) {
     // 特色算法 ① 学位证
     degree: {
       gpa: degreeWeight.gpa,
+      gpaAvailable: degreeWeight.creditSum > 0,
       courseCount: selectedDegreeCourses.length,
       requiredCredits: round1(selectedDegreeCourses.reduce((sum, s) => sum + Number(s.credit), 0)),
       earnedCredits: round1(selectedDegreeCourses.filter(s => s.passed && !s.pending).reduce((sum, s) => sum + Number(s.credit), 0)),
