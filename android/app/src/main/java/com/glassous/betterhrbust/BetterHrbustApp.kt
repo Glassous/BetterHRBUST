@@ -135,8 +135,8 @@ class BetterHrbustApp : Application() {
                     }
                 }
         }
-        // 冷启动核验：若处于 aTrust 模式但缺少有效 sdp_user_token 或在线检查失败，
-        // 自动清理残留网关 Cookie 并切回「校园网直连」，避免误显“已连接”或刷新走失效代理。
+        // 冷启动核验：失效的 aTrust 会话提示重新连接。保留用户选择的校外接入方式；
+        // 不应在校外静默切到无法访问的校园网直连。
         widgetScope.launch(Dispatchers.IO) {
             val initialPrefs = preferencesManager.preferencesFlow.first()
             httpClient.setBaseUrl(initialPrefs.academicBaseUrl)
@@ -146,9 +146,7 @@ class BetterHrbustApp : Application() {
                 if (!atrustCookieJar.hasWebProxyToken()) {
                     if (atrustClient.disconnectEpoch() == startEpoch && !atrustClient.statusFlow.value.connected) {
                         atrustCookieJar.clearCookies()
-                        atrustClient.markDisconnected("上次 aTrust 连接未完成，已自动切回校园网直连")
-                        httpClient.setBaseUrl("")
-                        preferencesManager.setAcademicBaseUrl("")
+                        atrustClient.markDisconnected("上次 aTrust 连接未完成，请重新连接")
                         portalRepository.clearCache()
                     }
                 } else {
@@ -158,9 +156,7 @@ class BetterHrbustApp : Application() {
                         !atrustClient.statusFlow.value.connected
                     ) {
                         atrustCookieJar.clearCookies()
-                        atrustClient.markDisconnected("校外 aTrust 会话已过期，已自动切回校园网直连")
-                        httpClient.setBaseUrl("")
-                        preferencesManager.setAcademicBaseUrl("")
+                        atrustClient.markDisconnected("校外 aTrust 会话已过期，请重新连接")
                         portalRepository.clearCache()
                     }
                 }

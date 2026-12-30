@@ -30,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,6 +42,7 @@ import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager
+import com.glassous.betterhrbust.feature.auth.LoginSyncProgress
 import com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item
 import java.time.Instant
 import java.time.ZoneId
@@ -243,6 +246,7 @@ internal fun InitialAcademicSyncScreen(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showDetails by remember(report?.loginAt) { mutableStateOf(false) }
     Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TonalSurfaceCard(shape = AppShapes.Card) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,15 +263,26 @@ internal fun InitialAcademicSyncScreen(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 if (running) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val progress = report?.let { LoginSyncProgress.from(it.successes, it.failures.keys, it.pending) }
+                    if (progress == null || report?.pending.isNullOrEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
+                        Text("已处理 ${progress.handled}/${progress.total} 项")
+                    }
                     val pending = report?.pending.orEmpty()
-                    Text(if (pending.isEmpty()) "正在开始同步或保存结果…" else pending.joinToString("、") { it.label })
+                    Text(if (pending.isEmpty()) "正在开始同步或保存结果…" else "待完成：${pending.joinToString("、") { it.label }}")
                     TextButton(onClick = onCancel) { Text("取消同步") }
                 } else {
                     report?.failures.orEmpty().forEach { (item, failure) ->
                         Text("${item.label}：${failure.reason}")
-                        failure.endpoint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (showDetails) failure.endpoint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         if (!expired) TextButton(onClick = { onRetry(setOf(item)) }) { Text("重试${item.label}") }
+                    }
+                    if (report?.failures?.values?.any { it.endpoint != null } == true) {
+                        TextButton(onClick = { showDetails = !showDetails }) {
+                            Text(if (showDetails) "收起技术详情" else "查看技术详情")
+                        }
                     }
                     if (cacheUpdatedAt != null) {
                         val updated = Instant.ofEpochMilli(cacheUpdatedAt).atZone(ZoneId.systemDefault())
