@@ -485,6 +485,7 @@ export function buildToolset(options = {}) {
       plan: data.plan.value,
       timetableCombine: data.timetableCombine.value,
       timetableBase: data.timetableBase.value,
+      overlayScope: data.localOverlayScope?.value || '',
       timetableReschedules: data.timetableReschedules?.value || [],
       timetableCustomCourses: data.timetableCustomCourses?.value || [],
       timetableCancelledCourses: data.timetableCancelledCourses?.value || [],
@@ -691,6 +692,7 @@ function resolveDateToWeekDay(isoDate, fallbackWeek) {
 }
 
 function proposeAddCourse(input, ctx) {
+  if (!ctx.overlayScope) throw new Error('请先刷新教务数据以确认本学期，再发起课表调整');
   const courseName = String(input.course_name || '').trim();
   if (!courseName) throw new Error('请提供课程名称 course_name');
   const resolved = input.date ? resolveDateToWeekDay(input.date, ctx.semester.week || 1) : null;
@@ -758,6 +760,7 @@ function proposeAddCourse(input, ctx) {
     : formatDaySectionLabel(day, slotPeriod, slotType);
 
   const proposal = {
+    overlayScope: ctx.overlayScope,
     id: `prop_add_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     type: 'add_course',
     status: 'pending',
@@ -773,6 +776,7 @@ function proposeAddCourse(input, ctx) {
 }
 
 function proposeMoveCourse(input, ctx) {
+  if (!ctx.overlayScope) throw new Error('请先刷新教务数据以确认本学期，再发起课表调整');
   const courseName = String(input.course_name || '').trim();
   if (!courseName) throw new Error('请提供原课程名称 course_name');
   const srcResolved = input.source_date ? resolveDateToWeekDay(input.source_date, ctx.semester.week || 1) : null;
@@ -834,6 +838,7 @@ function proposeMoveCourse(input, ctx) {
   );
   const weekDesc = targetWeek !== sourceWeek ? `第 ${sourceWeek}→${targetWeek} 周` : `第 ${sourceWeek} 周`;
   const proposal = {
+    overlayScope: ctx.overlayScope,
     id: `prop_move_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     type: 'move_course',
     status: 'pending',
@@ -849,6 +854,7 @@ function proposeMoveCourse(input, ctx) {
 }
 
 function proposeDeleteOrRestoreCourse(input, ctx) {
+  if (!ctx.overlayScope) throw new Error('请先刷新教务数据以确认本学期，再发起课表调整');
   const action = String(input.action || '').trim();
   const courseName = String(input.course_name || '').trim();
   if (!action || !courseName) throw new Error('请提供 action 与 course_name');
@@ -862,6 +868,7 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
     );
     if (!custom) throw new Error(`未找到自定义课程「${courseName}」`);
     const proposal = {
+      overlayScope: ctx.overlayScope,
       id: `prop_del_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
@@ -880,6 +887,7 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
     );
     if (!rec) throw new Error(`未找到第 ${week} 周「${courseName}」的调课记录`);
     const proposal = {
+      overlayScope: ctx.overlayScope,
       id: `prop_rest_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
@@ -898,6 +906,7 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
     );
     if (!rec) throw new Error(`未找到第 ${week} 周「${courseName}」的停课记录`);
     const proposal = {
+      overlayScope: ctx.overlayScope,
       id: `prop_uncancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
@@ -926,6 +935,7 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
       reason: String(input.reason || '停课').trim()
     });
     const proposal = {
+      overlayScope: ctx.overlayScope,
       id: `prop_cancel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: 'delete_or_restore',
       action,
@@ -942,6 +952,7 @@ function proposeDeleteOrRestoreCourse(input, ctx) {
 
 export function applyTimetableProposal(proposal, academicData) {
   if (!proposal || !academicData) return false;
+  if (!academicData.localOverlayScope?.value || proposal.overlayScope !== academicData.localOverlayScope.value) return false;
   if (proposal.type === 'add_course' && Array.isArray(proposal.entries)) {
     for (const entry of proposal.entries) {
       academicData.upsertCustomCourse(entry);

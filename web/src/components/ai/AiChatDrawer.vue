@@ -255,7 +255,7 @@
                   </span>
                 </div>
                 <div v-if="entry.proposal.status === 'pending'" class="flex items-center gap-2 pt-0.5">
-                  <UiButton type="button" variant="primary" size="sm" @click="confirmProposal(entry.id)">
+                  <UiButton type="button" variant="primary" size="sm" @click="onConfirmScheduleProposal(entry.id)">
                     确认写入课表
                   </UiButton>
                   <UiButton type="button" variant="outline" size="sm" @click="rejectProposal(entry.id)">
@@ -509,6 +509,9 @@ const {
 } = useAiChat();
 const { navigateTo } = useSession();
 const { showToast } = useToast();
+function onConfirmScheduleProposal(id) {
+  if (!confirmProposal(id)) showToast({title:'这条课表操作已失效，请刷新后重新发起',type:'error'});
+}
 
 const chatInputId = useId();
 const scrollRef = ref(null);

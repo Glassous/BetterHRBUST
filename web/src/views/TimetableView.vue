@@ -296,6 +296,7 @@
           <span v-if="rescheduleMode">提示：仅针对第 {{ selectedWeek }} 周临时调课，支持单独修改教室</span>
           <span v-else>点击课程块查看详情与调课 · 悬停或轻点网格「+」可快捷添加实验与课程</span>
         </div>
+        <LegacyLocalSchedules :records="legacyOverrides" :scope="localOverlayScope" @adopt="onAdoptLegacy" />
       </UiCard>
 
       <!-- 加载状态 -->
@@ -666,6 +667,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, useId, nextTick } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import LegacyLocalSchedules from '@/components/timetable/LegacyLocalSchedules.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
@@ -703,6 +705,7 @@ const { isLoggedIn, isSessionExpired, currentWeek, semesterTeachingWeeks, calend
 const {
   timetableCombine,
   timetableBase,
+  localOverlayScope, legacyOverrides, adoptLegacyOverride,
   timetableReschedules,
   timetableCustomCourses,
   timetableCancelledCourses,
@@ -1166,6 +1169,7 @@ function onGridCellClick(day, period) {
 }
 
 function openRescheduleForTarget(targetDay, targetPeriod) {
+  if (!requireOverlayTerm()) return;
   if (!rescheduleSource.value) return;
   const source = rescheduleSource.value;
   const match = buildRescheduleSourceMatch(source, viewMode.value);
@@ -1189,6 +1193,7 @@ function openRescheduleForTarget(targetDay, targetPeriod) {
 }
 
 function openRescheduleModalWithSource(course) {
+  if (!requireOverlayTerm()) return;
   if (!course || course.isMovedOut) return;
   const match = buildRescheduleSourceMatch(course, viewMode.value);
   const defaultPeriod = viewMode.value === 'base'
@@ -1225,7 +1230,17 @@ function onOpenMovedOut(course) {
   showRescheduleModal.value = true;
 }
 
+function requireOverlayTerm() {
+  if (localOverlayScope.value) return true;
+  showToast({title:'请先刷新教务数据，确认学期后再修改课表',type:'error'});
+  return false;
+}
+function onAdoptLegacy(kind,id) {
+  if (requireOverlayTerm() && adoptLegacyOverride(kind,id)) showToast({title:'已恢复到本学期',type:'success'});
+}
+
 function onSaveReschedule(payload) {
+  if (!requireOverlayTerm()) return;
   if (rescheduleModalState.customRecord) {
     upsertCustomCourse({
       ...rescheduleModalState.customRecord,
@@ -1260,6 +1275,7 @@ function onRestoreReschedule(course) {
 }
 
 function onRestoreRescheduleById(id) {
+  if (!requireOverlayTerm()) return;
   if (!id) return;
   removeTimetableReschedule(id);
   showRescheduleModal.value = false;
@@ -1268,6 +1284,7 @@ function onRestoreRescheduleById(id) {
 }
 
 function onHideCourseThisWeek(course) {
+  if (!requireOverlayTerm()) return;
   if (!course) return;
   addTimetableCancelledCourse({
     week: selectedWeek.value,
@@ -1278,12 +1295,14 @@ function onHideCourseThisWeek(course) {
 }
 
 function onRestoreCancelledCourse(id) {
+  if (!requireOverlayTerm()) return;
   if (!id) return;
   removeTimetableCancelledCourse(id);
   showToast({ title: '已恢复课程显示', type: 'success' });
 }
 
 function onApplyNoticeImport(result) {
+  if (!requireOverlayTerm()) return;
   if (!result) return;
   if (result.action === 'add' && result.entry) {
     upsertCustomCourse(result.entry);
@@ -1299,6 +1318,7 @@ function onApplyNoticeImport(result) {
 }
 
 function openQuickAdd(day = null, period = null) {
+  if (!requireOverlayTerm()) return;
   const targetDay = day || (mobileLayout.value === 'day' ? mobileSelectedDay.value : currentDayIndex.value);
   const targetPeriod = period || 1;
   editorInitialData.value = {
@@ -1314,6 +1334,7 @@ function openQuickAdd(day = null, period = null) {
 }
 
 function openQuickAddFromUnarranged(item) {
+  if (!requireOverlayTerm()) return;
   editorInitialData.value = {
     category: 'lab',
     courseName: item.courseName || '',
@@ -1330,6 +1351,7 @@ function openQuickAddFromUnarranged(item) {
 }
 
 function openEditCustomCourse(course) {
+  if (!requireOverlayTerm()) return;
   const record = course?.customRecord;
   if (!record) return;
   editorInitialData.value = { ...record };
@@ -1337,6 +1359,7 @@ function openEditCustomCourse(course) {
 }
 
 function onSaveCustomCourse(record) {
+  if (!requireOverlayTerm()) return;
   const isUpdate = timetableCustomCourses.value.some(item => item.id === record.id);
   upsertCustomCourse(record);
   if (record.week !== selectedWeek.value) {
@@ -1355,6 +1378,7 @@ function onDeleteCustomCourse(course) {
 }
 
 function onDeleteCustomCourseById(id) {
+  if (!requireOverlayTerm()) return;
   if (!id) return;
   removeCustomCourse(id);
   showEditorModal.value = false;
@@ -1461,6 +1485,14 @@ watch(showWeekPicker, (open) => {
   }
 });
 
+watch(localOverlayScope, (scope,oldScope) => {
+  if (scope===oldScope) return;
+  showRescheduleModal.value=false;
+  showEditorModal.value=false;
+  showNoticeImportModal.value=false;
+  exitRescheduleMode();
+  rescheduleSource.value=null;
+});
 onMounted(() => {});
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
