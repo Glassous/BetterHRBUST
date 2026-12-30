@@ -114,7 +114,7 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_scores_and_gpa",
-            description = "查询成绩单与官方五分制学业统计（必修课 GPA、加权平均分、学位绩点、推免资格、挂科预警、各学期绩点趋势及筛选后的课程成绩明细）。",
+            description = "查询已缓存成绩、按现有五分制算法计算的必修GPA、加权均分、学位绩点、推免成绩条件、挂科风险和学期趋势。未匹配学院细则时，推免资格和适用门数上限为 null，只报告历史补考重修与必修成绩。null表示没有有效成绩或明确结论，待确定不能当作0分、挂科或已通过；明细过滤不改变整体统计。",
             properties = buildJsonObject {
                 put("course_keyword", strProp("按课程名关键字筛选，可选"))
                 put("semester", strProp("按学期筛选，如 2025 秋 / 2026 春，可选"))
@@ -273,7 +273,10 @@ object AiAssistantToolset {
             emptyList()
         }
 
-        val stats = snap.scores?.takeIf { it.isNotEmpty() }?.let { GpaCalculator.buildStats(it) }
+        val scoreFacts = snap.scores?.let { records ->
+            val deduped = GpaCalculator.dedupeScores(records)
+            aiScoreFactsPayload(GpaCalculator.buildStatsFromDeduped(deduped, records.size), deduped.map { it.item })
+        }
         val upcomingExams = snap.exams.orEmpty().filter { exam ->
             val d = parseExamDate(exam.time)
             if (d == null) exam.isUpcoming
@@ -295,8 +298,13 @@ object AiAssistantToolset {
                 put("studentClass", snap.profile.className)
                 put("major", snap.profile.major)
             }
-            if (stats != null) {
-                put("stats", buildStatsJson(stats))
+            put("scoresCacheState", when {
+                snap.scores == null -> "missing"
+                snap.scores.isEmpty() -> "empty"
+                else -> "present"
+            })
+            if (scoreFacts != null) {
+                put("stats", scoreFacts.json)
             } else {
                 put("statsNote", "本地暂无成绩缓存")
             }
@@ -440,8 +448,9 @@ object AiAssistantToolset {
                 displaySummary = "暂无成绩缓存",
                 isError = true
             )
-        val stats = GpaCalculator.buildStats(scores)
         val deduped = GpaCalculator.dedupeScores(scores)
+        val stats = GpaCalculator.buildStatsFromDeduped(deduped, scores.size)
+        val scoreFacts = aiScoreFactsPayload(stats, deduped.map { it.item })
         val keyword = args.strArg("course_keyword").orEmpty().trim()
         val semester = args.strArg("semester").orEmpty().trim()
         val prop = args.strArg("property").orEmpty().trim()
@@ -477,14 +486,19 @@ object AiAssistantToolset {
         val out = buildJsonObject {
             put("ok", true)
             put("lastSyncText", snap.lastSyncText)
-            put("stats", buildStatsJson(stats))
+            put("scoresCacheState", if (scores.isEmpty()) "empty" else "present")
+            put("statsScope", "全部缓存成绩；明细筛选不改变整体统计")
+            put("stats", scoreFacts.json)
             put("semesterBreakdown", buildJsonArray {
                 byTerm.forEach { (label, items) ->
-                    val termStats = GpaCalculator.buildStats(items)
+                    val termDeduped = GpaCalculator.dedupeScores(items)
+                    val termStats = GpaCalculator.buildStatsFromDeduped(termDeduped, items.size)
+                    val termFacts = aiScoreFactsPayload(termStats, termDeduped.map { it.item })
                     add(buildJsonObject {
                         put("semester", label)
-                        put("requiredGpa", termStats.gpa)
-                        put("weightedAvg", termStats.weightedAvg)
+                        put("requiredGpa", termFacts.json.getValue("requiredGpa"))
+                        put("weightedAvg", termFacts.json.getValue("weightedAvg"))
+                        put("requiredPendingCount", termFacts.availability.requiredPendingCount)
                         put("courseCount", items.size)
                     })
                 }
@@ -495,12 +509,9 @@ object AiAssistantToolset {
                 shown.forEach { d ->
                     add(buildJsonObject {
                         put("name", d.item.courseName)
-                        put("score", d.item.score)
-                        put("gradePoint", d.gradePoint)
+                        putScoreFactFields(d.item, d.gradePoint)
                         put("credit", d.item.credit)
                         put("property", d.item.property)
-                        put("passed", d.item.passed)
-                        put("pending", d.item.pending)
                         put("retake", d.isRetake)
                         put("semester", GpaCalculator.semesterLabel(d.item.year, d.item.term))
                     })
@@ -509,7 +520,8 @@ object AiAssistantToolset {
         }
         return ToolExecutionResult(
             jsonOutput = out.toString(),
-            displaySummary = "GPA ${stats.gpa} · 命中 ${filtered.size} 门成绩"
+            displaySummary = (if (scoreFacts.availability.requiredMarksKnown) "GPA " + stats.gpa else "绩点待确定") +
+                " · 命中 " + filtered.size + " 门成绩"
         )
     }
 
@@ -614,6 +626,7 @@ object AiAssistantToolset {
                 }
             })
             if (!currentOnly) {
+                put("pastScoresAvailable", snap.scores != null)
                 val past = GpaCalculator.dedupeScores(snap.scores.orEmpty()).let { list ->
                     if (keyword.isBlank()) list else list.filter { it.item.courseName.contains(keyword, ignoreCase = true) }
                 }.take(MAX_RECORDS)
@@ -623,7 +636,7 @@ object AiAssistantToolset {
                             put("courseName", d.item.courseName)
                             put("credit", d.item.credit)
                             put("property", d.item.property)
-                            put("score", d.item.score)
+                            putScoreFactFields(d.item)
                             put("semester", GpaCalculator.semesterLabel(d.item.year, d.item.term))
                         })
                     }
@@ -1561,24 +1574,6 @@ object AiAssistantToolset {
         return runCatching {
             LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
         }.getOrNull()
-    }
-
-    private fun buildStatsJson(stats: com.glassous.betterhrbust.core.model.ScoreStats): JsonObject = buildJsonObject {
-        put("requiredGpa", stats.gpa)
-        put("weightedAvg", stats.weightedAvg)
-        put("totalRequiredCredits", stats.totalCredits)
-        put("earnedRequiredCredits", stats.earnedCredits)
-        put("failedCount", stats.failedCount)
-        put("failedCredits", stats.failedCredits)
-        put("excellentRatePercent", stats.excellentRate)
-        put("degreeGpa", stats.degree.gpa)
-        put("degreeQualified", stats.degree.qualified)
-        put("recommendQualified", stats.recommend.qualified)
-        put("recommendRetakeCount", stats.recommend.retakeCount)
-        put("riskLevel", stats.risk.level)
-        put("riskLabel", stats.risk.label)
-        put("riskDescription", stats.risk.description)
-        put("scopeNote", GpaCalculator.STATS_SCOPE_NOTE)
     }
 
     private fun cellToJson(cell: TimetableCell, weekOverride: Int? = null): JsonObject = buildJsonObject {
