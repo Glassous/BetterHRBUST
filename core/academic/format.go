@@ -152,7 +152,8 @@ func MaskProfile(profile model.Profile) model.Profile {
 	masked.Grade = CollapseWhitespace(profile.Grade)
 	masked.ClassName = CollapseWhitespace(profile.ClassName)
 	masked.StudentType = CollapseWhitespace(profile.StudentType)
-	masked.Status = CollapseWhitespace(profile.Status)
+	masked.Status = CollapseWhitespace(profile.VerifiedStatus())
+	masked.StatusKnown = masked.Status != ""
 	masked.PostalCode = CollapseWhitespace(profile.PostalCode)
 	// 照片地址与内部 ID 与展示无关，交出去只会增加暴露面。
 	masked.PhotoURL = ""

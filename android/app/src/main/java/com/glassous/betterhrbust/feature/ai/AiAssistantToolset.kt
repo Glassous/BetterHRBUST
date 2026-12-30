@@ -659,7 +659,7 @@ object AiAssistantToolset {
             put("direction", p.direction)
             put("grade", p.grade)
             put("className", p.className)
-            put("status", p.status)
+            put("status", p.verifiedStatus?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
             put("idCard", maskGeneral(p.idCard, keepHead = 3, keepTail = 2))
             put("phone", maskGeneral(p.phone, keepHead = 3, keepTail = 2))
             put("email", maskEmail(p.email))

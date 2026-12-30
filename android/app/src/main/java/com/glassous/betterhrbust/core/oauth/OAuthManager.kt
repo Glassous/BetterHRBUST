@@ -102,19 +102,11 @@ class OAuthManager(
                     preferredCharset = CharsetDecoderHelper.UTF_8
                 )
                 val profile = AcademicParsers.parsePersonalInfo(html)
-                val studentNumber = profile.studentNumber.trim()
-                if (studentNumber.isEmpty()) {
+                val identity = OAuthProtocol.identityFromProfile(profile)
+                if (identity.studentNumber.isEmpty()) {
                     throw SessionExpiredException("教务会话已失效，请重新登录")
                 }
-                OAuthProtocol.StudentIdentity(
-                    studentNumber = studentNumber,
-                    college = profile.college.trim(),
-                    major = profile.major.trim(),
-                    grade = profile.grade.trim(),
-                    className = profile.className.trim(),
-                    studentType = profile.studentType.trim(),
-                    status = profile.status.trim()
-                )
+                identity
             }
         }
 

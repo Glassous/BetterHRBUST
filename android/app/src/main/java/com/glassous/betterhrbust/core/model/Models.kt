@@ -1,6 +1,14 @@
 package com.glassous.betterhrbust.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 @Serializable
 data class Credentials(
@@ -61,10 +69,38 @@ data class PersonalInfo(
     val phone: String = "",
     val address: String = "",
     val postalCode: String = "",
-    val status: String = "在籍",
+    @Serializable(with = ProfileStatusTextSerializer::class)
+    val status: String = "",
     val photoUrl: String = "",
-    val changes: List<StatusChange> = emptyList()
-)
+    val changes: List<StatusChange> = emptyList(),
+    // Old caches lacked provenance and may contain the legacy fixed status.
+    @Serializable(with = ProfileStatusKnownSerializer::class)
+    val statusKnown: Boolean = false
+) {
+    val verifiedStatus: String? get() = status.trim().takeIf { statusKnown && it.isNotEmpty() }
+}
+
+// kotlinx.serialization's JSON decoder accepts quoted booleans and coerces some
+// primitives. Provenance must be a literal boolean, and status itself a string.
+object ProfileStatusKnownSerializer : KSerializer<Boolean> {
+    override val descriptor = PrimitiveSerialDescriptor("ProfileStatusKnown", PrimitiveKind.BOOLEAN)
+    override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
+    override fun deserialize(decoder: Decoder): Boolean {
+        if (decoder !is JsonDecoder) return decoder.decodeBoolean()
+        val value = decoder.decodeJsonElement() as? JsonPrimitive ?: return false
+        return !value.isString && value.booleanOrNull == true
+    }
+}
+
+object ProfileStatusTextSerializer : KSerializer<String> {
+    override val descriptor = PrimitiveSerialDescriptor("ProfileStatusText", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+    override fun deserialize(decoder: Decoder): String {
+        if (decoder !is JsonDecoder) return decoder.decodeString()
+        val value = decoder.decodeJsonElement() as? JsonPrimitive ?: return ""
+        return if (value.isString) value.content else ""
+    }
+}
 
 @Serializable
 data class StatusChange(

@@ -11,6 +11,7 @@
 import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { useSession } from '@/composables/useSession.js';
+import { profileStatusFields } from '@/utils/profileStatus.js';
 import { registerDataCacheCleaner, clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
 import { registerCourseColors } from '@/utils/courseColors.js';
 import { splitCourseCellFields } from '@/utils/courseCell.js';
@@ -260,7 +261,7 @@ async function syncAll({ markManual = false } = {}) {
     currentSemester.termId = termId;
     const sid = studentId.value;
     applyResults.push(() => {
-      Object.assign(userProfile, profile, { internalId: sid });
+      Object.assign(userProfile, profile, profileStatusFields(profile), { internalId: sid });
       writeJson('better_hrbust_cached_profile', { ...userProfile });
     });
     if (!yearId || !termId) {

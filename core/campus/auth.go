@@ -323,6 +323,7 @@ type StudentIdentity struct {
 	ClassName     string `json:"class_name,omitempty"`
 	StudentType   string `json:"student_type,omitempty"`
 	Status        string `json:"status,omitempty"`
+	StatusKnown   bool   `json:"-"`
 }
 
 // LiveStudentIdentity 强制绕过本地缓存，直接向教务在线验证会话并拉取实时学籍身份。
@@ -347,6 +348,7 @@ func (s *Service) LiveStudentIdentity(ctx context.Context) (StudentIdentity, err
 		ClassName:     strings.TrimSpace(profile.ClassName),
 		StudentType:   strings.TrimSpace(profile.StudentType),
 		Status:        strings.TrimSpace(profile.Status),
+		StatusKnown:   profile.StatusKnown,
 	}, nil
 }
 

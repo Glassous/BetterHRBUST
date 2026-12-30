@@ -169,6 +169,7 @@ object AcademicParsers {
         var phone = ""
         var address = ""
         var postalCode = ""
+        var status = ""
         var photoUrl = ""
         val changes = mutableListOf<StatusChange>()
 
@@ -188,6 +189,7 @@ object AcademicParsers {
                     val value = tds[i].text().replace("\u00A0", "").trim()
                     when {
                         key.contains("用户名") -> studentNumber = value
+                        key.contains("学籍状态") || key.contains("在籍状态") -> status = value
                         key.contains("真实姓名") -> realName = value
                         key.contains("所在院系") -> college = value
                         key.contains("专业") && !key.contains("方向") -> major = value
@@ -237,7 +239,8 @@ object AcademicParsers {
             phone = phone,
             address = address,
             postalCode = postalCode,
-            status = "在籍（注册）",
+            status = status,
+            statusKnown = status.isNotBlank(),
             photoUrl = photoUrl,
             changes = changes
         )

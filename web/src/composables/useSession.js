@@ -1,3 +1,4 @@
+import { profileStatusFields } from '@/utils/profileStatus.js';
 import { semesterOn, teachingWeekOn } from '@/utils/schoolCalendar.js';
 import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
@@ -130,7 +131,7 @@ const userProfile = reactive({
   grade: savedProfile?.grade || '',
   className: savedProfile?.className || '',
   studentType: savedProfile?.studentType || '',
-  status: savedProfile?.status || (hasSavedSession ? '在籍' : '未登录'),
+  ...profileStatusFields(savedProfile),
   idCard: savedProfile?.idCard || '',
   email: savedProfile?.email || '',
   phone: savedProfile?.phone || '',
@@ -149,7 +150,7 @@ function resetProfile() {
   userProfile.grade = '';
   userProfile.className = '';
   userProfile.studentType = '';
-  userProfile.status = '未登录';
+  Object.assign(userProfile, profileStatusFields(null));
   userProfile.idCard = '';
   userProfile.email = '';
   userProfile.phone = '';
@@ -224,6 +225,17 @@ function recordLoginTime() {
   storageSetItem(LAST_LOGIN_KEY, String(lastLoginAt.value));
 }
 
+async function refreshPersonalProfile() {
+  const generation = authGeneration;
+  const account = userProfile.studentNumber;
+  const profile = await academicApi.getPersonalInfo();
+  if (generation !== authGeneration || !isLoggedIn.value || !account || profile.studentNumber !== account) {
+    throw new Error('教务返回的档案与当前账号不一致，请重新登录');
+  }
+  Object.assign(userProfile, profile, profileStatusFields(profile), { internalId: studentId.value });
+  storageSetItem(SESSION_CACHE_KEY, JSON.stringify(userProfile));
+}
+
 /**
  * 校验当前会话并同步身份
  * @param {Object} [options]
@@ -259,7 +271,7 @@ async function checkAuth(options = {}) {
       currentSemester.termId = ctx.term || '';
     }
     if (profile) {
-      Object.assign(userProfile, profile);
+      Object.assign(userProfile, profile, profileStatusFields(profile));
       studentNumber.value = profile.studentNumber;
     }
     userProfile.internalId = studentId.value;
@@ -340,7 +352,7 @@ async function login({ username, password, captcha, remember = true }) {
     if (!ctx.studentId) throw new Error('教务未返回学生标识，请重试');
     clearRegisteredDataCaches();
     resetProfile();
-    Object.assign(userProfile, profile, { studentNumber: username, internalId: ctx.studentId });
+    Object.assign(userProfile, profile, profileStatusFields(profile), { studentNumber: username, internalId: ctx.studentId });
     studentNumber.value = username;
     studentId.value = ctx.studentId;
     currentSemester.yearId = ctx.year || '';
@@ -487,6 +499,7 @@ export function useSession() {
     lastLoginAt,
     lastPromptAt,
     checkAuth,
+    refreshPersonalProfile,
     login,
     prepareLoginAccount,
     trySilentLogin,

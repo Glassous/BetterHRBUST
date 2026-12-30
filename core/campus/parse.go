@@ -63,6 +63,7 @@ type Profile struct {
 	Address       string          `json:"address"`
 	PostalCode    string          `json:"postalCode"`
 	Status        string          `json:"status"`
+	StatusKnown   bool            `json:"statusKnown"`
 	PhotoURL      string          `json:"photoUrl"`
 	Changes       []ProfileChange `json:"changes"`
 }
@@ -263,7 +264,7 @@ func parseStudentContext(source string) StudentContext {
 // parsePersonalInfo 对应 parser.js 的 parsePersonalInfo。
 func parsePersonalInfo(source string) Profile {
 	root := parseDocument(source)
-	profile := Profile{Status: "在籍（注册）", Changes: []ProfileChange{}}
+	profile := Profile{Changes: []ProfileChange{}}
 
 	if image := queryFirst(root, `img[src*="loadphoto_added.jsdo"]`); image != nil {
 		profile.PhotoURL = attrOf(image, "src")
@@ -335,6 +336,9 @@ func applyProfileField(profile *Profile, key, value string) {
 		profile.Address = value
 	case strings.Contains(key, "邮政编码"):
 		profile.PostalCode = value
+	case strings.Contains(key, "学籍状态") || strings.Contains(key, "在籍状态"):
+		profile.Status = strings.TrimSpace(value)
+		profile.StatusKnown = profile.Status != ""
 	}
 }
 
