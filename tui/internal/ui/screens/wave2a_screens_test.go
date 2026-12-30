@@ -298,3 +298,29 @@ func TestExamExportKeyKeepsUnknownTimes(t *testing.T) {
 		t.Fatal(ics)
 	}
 }
+
+func TestResourcesNarrowSearchPastedFilenameAndReadDetail(t *testing.T) {
+	s := NewResources(wave2TestDeps(t))
+	s.SetSize(58, 14)
+	s = runSyncCmd(s, s.Init())
+	s, _ = s.Update(keyRune('/'))
+	s, _ = s.Update(tea.PasteMsg{Content: "政教发［２０１８］ 15号附件2"})
+	s, _ = s.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	s, _ = s.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	panel := s.(*Resources)
+	if !strings.Contains(s.View(), "资料与附件详情") || len(panel.items) != 1 || len(panel.items[0].Attachments) != 1 {
+		t.Fatalf("narrow detail did not show matching record: %s", s.View())
+	}
+	seen := ""
+	for i := 0; i < 18; i++ {
+		seen += s.View()
+		s, _ = s.Update(keyRune('j'))
+	}
+	url := panel.items[0].Attachments[0].URL
+	if !strings.Contains(seen, "政教发[2018] 15号附件2") || !strings.Contains(seen, "downloadTheolFile") || !strings.Contains(seen, url[len(url)-8:]) || strings.Contains(seen, "15号附件1") {
+		t.Fatal("wrong filename or beginning/end of URL missing from scroll range")
+	}
+	if handled, _ := panel.HandleEsc(); !handled || !strings.Contains(s.View(), "常用资料") {
+		t.Fatal("Esc must return to the same search")
+	}
+}

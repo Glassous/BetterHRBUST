@@ -1,13 +1,14 @@
 <template>
   <div class="space-y-6">
     <!-- 顶部搜索与分类栏 -->
-    <UiCard title="资料查找" subtitle="教务处公开资料目录：分类搜索，打开学校原文或下载附件">
+    <UiCard>
+      <p class="mb-3 font-medium text-sm text-[var(--md-sys-color-on-surface)]">教务处公开资料</p>
       <div class="flex flex-wrap items-center gap-3.5">
-        <div class="flex-1 min-w-56">
+        <div class="flex-1 min-w-0 basis-56">
           <UiInput
             v-model="query"
             aria-label="搜索资料"
-            placeholder="搜索标题，例如：学生证、缓考、四六级"
+            placeholder="搜索标题或附件名，例如：学生证、缓考"
             clearable
           >
             <template #prefix>
@@ -33,7 +34,7 @@
           rel="noopener noreferrer"
           class="inline-flex items-center gap-1.5 text-[var(--md-sys-color-primary)] hover:underline font-medium"
         >
-          <span>教务处资料下载原站</span>
+          <span>教务处原站</span>
           <Icon name="external-link" customClass="w-3.5 h-3.5" />
         </a>
       </div>
@@ -41,15 +42,17 @@
 
     <!-- 结构化行式目录（单卡片容器替代 20 个高卡片堆叠） -->
     <UiCard bodyClass="p-0">
-      <p v-if="!filtered.length" role="status" class="px-6 py-12 text-center text-sm text-[var(--app-color-on-surface-muted)]">
-        未找到匹配资料，请尝试其他标题关键词或分类。
-      </p>
+      <div v-if="!filtered.length" class="px-4 py-8 text-center">
+        <p role="status" class="font-medium text-[var(--md-sys-color-on-surface)]">未找到匹配资料</p>
+        <p class="mt-1 text-sm text-[var(--app-color-on-surface-muted)]">{{ category && query.trim() ? '可以先保留关键词，在全部分类中再找一次。' : '试试更短的关键词，或查看全部资料。' }}</p>
+        <UiButton v-if="category || query" variant="outline" class="mt-4" @click="recoverSearch">{{ category && query.trim() ? '搜索全部分类' : '查看全部资料' }}</UiButton>
+      </div>
 
       <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
         <article
           v-for="item in visible"
           :key="item.category + item.id"
-          class="px-5 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--md-sys-color-surface-container-low)]/45 transition-colors"
+          class="px-1 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--md-sys-color-surface-container-low)]/45 transition-colors"
         >
           <div class="min-w-0 flex-1 space-y-2.5">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -62,12 +65,12 @@
             </h4>
 
             <ul v-if="item.attachments.length" class="flex flex-wrap gap-2 pt-0.5">
-              <li v-for="file in item.attachments" :key="file.url">
+              <li v-for="file in item.attachments" :key="file.url" class="max-w-full">
                 <a
                   :href="file.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--app-color-primary-soft)] hover:border-[var(--app-color-primary-border)] text-[13px] font-medium text-[var(--md-sys-color-primary)] transition-colors"
+                  class="inline-flex max-w-full min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--app-color-primary-soft)] hover:border-[var(--app-color-primary-border)] text-[13px] font-medium text-[var(--md-sys-color-primary)] transition-colors"
                 >
                   <Icon name="download" customClass="w-3.5 h-3.5 shrink-0" />
                   <span class="break-all">{{ file.title || '附件' }}</span>
@@ -84,7 +87,7 @@
               :href="item.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[13px] font-medium text-[var(--md-sys-color-on-surface)] transition-all duration-150 active:scale-[0.98] whitespace-nowrap min-h-[36px]"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[13px] font-medium text-[var(--md-sys-color-on-surface)] transition-all duration-150 active:scale-[0.98] whitespace-nowrap min-h-11"
             >
               <span>查看学校原文</span>
               <Icon name="external-link" customClass="w-3.5 h-3.5 text-[var(--app-color-on-surface-muted)]" />
@@ -113,6 +116,7 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import catalog from '../../../shared/resources.json';
+import { searchPublicCatalog } from '@/utils/searchPublicCatalog.js';
 
 const query = ref('');
 const category = ref('');
@@ -123,15 +127,18 @@ const categoryItems = computed(() => [
   ...catalog.categories.map(item => ({ label: item.name, value: item.name }))
 ]);
 
-const filtered = computed(() =>
-  catalog.items.filter(
-    item =>
-      (!category.value || item.category === category.value) &&
-      (!query.value.trim() || item.title.toLowerCase().includes(query.value.trim().toLowerCase()))
-  )
-);
+const filtered = computed(() => searchPublicCatalog(catalog.items, query.value, category.value));
 
 const visible = computed(() => filtered.value.slice((page.value - 1) * 20, page.value * 20));
+
+function recoverSearch() {
+  if (category.value && query.value.trim()) {
+    category.value = '';
+  } else {
+    category.value = '';
+    query.value = '';
+  }
+}
 
 watch([query, category], () => {
   page.value = 1;

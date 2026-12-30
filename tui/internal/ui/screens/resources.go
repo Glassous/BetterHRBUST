@@ -3,6 +3,7 @@ package screens
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -33,13 +34,14 @@ type Resources struct {
 	focus components.Focus
 	win   components.Window
 
-	loading    bool
-	errText    string
-	catalog    academic.ResourceCatalog
-	categories []string
-	catIdx     int
-	items      []academic.ResourceItem
-	search     searchBox
+	loading      bool
+	errText      string
+	catalog      academic.ResourceCatalog
+	categories   []string
+	catIdx       int
+	items        []academic.ResourceItem
+	search       searchBox
+	detailOffset int
 
 	keys struct {
 		PrevCat key.Binding
@@ -78,6 +80,7 @@ func (s *Resources) rebuildFilter() {
 	if s.catIdx > 0 && s.catIdx < len(s.categories) {
 		cat = s.categories[s.catIdx]
 	}
+	s.detailOffset = 0
 	s.items = academic.FilterResources(s.catalog, cat, s.search.text)
 	s.win.Clamp(len(s.items))
 }
@@ -98,10 +101,31 @@ func (s *Resources) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.catIdx = 0
 		s.rebuildFilter()
 		return s, nil
+	case tea.PasteMsg:
+		if s.search.Active() {
+			s.appendSearchText(typed.Content)
+		}
+		return s, nil
 	case tea.KeyPressMsg:
 		return s.handleKey(typed)
 	}
 	return s, nil
+}
+
+func (s *Resources) appendSearchText(text string) {
+	remaining := 256 - len([]rune(s.search.text))
+	var b strings.Builder
+	for _, r := range text {
+		if remaining <= 0 {
+			break
+		}
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+			remaining--
+		}
+	}
+	s.search.text += b.String()
+	s.rebuildFilter()
 }
 
 func (s *Resources) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
@@ -120,16 +144,17 @@ func (s *Resources) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 			s.rebuildFilter()
 			return s, nil
 		}
-		if text := msg.String(); len([]rune(text)) == 1 {
-			s.search.Push([]rune(text)[0])
-			s.rebuildFilter()
+		if msg.Text != "" {
+			s.appendSearchText(msg.Text)
 		}
+
 		return s, nil
 	}
 
 	switch {
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("搜索资料标题/附件/分类")
+		s.focus.Set(int(paneResourceList))
+		s.search.Open("搜文章标题或附件名")
 		return s, nil
 	case key.Matches(msg, s.keys.PrevCat):
 		if len(s.categories) > 0 {
@@ -152,11 +177,34 @@ func (s *Resources) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		switch {
 		case key.Matches(msg, s.keys.Up):
 			s.win.Move(-1, len(s.items))
+			s.detailOffset = 0
 		case key.Matches(msg, s.keys.Down):
 			s.win.Move(1, len(s.items))
+			s.detailOffset = 0
+		}
+	} else {
+		switch {
+		case key.Matches(msg, s.keys.Up):
+			s.detailOffset = maxInt(0, s.detailOffset-1)
+		case key.Matches(msg, s.keys.Down):
+			s.detailOffset++
 		}
 	}
 	return s, nil
+}
+
+func (s *Resources) HandleEsc() (bool, tea.Cmd) {
+	if s.search.Active() {
+		s.search.Clear()
+		s.rebuildFilter()
+		return true, nil
+	}
+	if s.focus.Is(int(paneResourceDetail)) {
+		s.focus.Set(int(paneResourceList))
+		s.detailOffset = 0
+		return true, nil
+	}
+	return false, nil
 }
 
 func (s *Resources) WantsInput() bool             { return s.search.Active() }
@@ -174,6 +222,9 @@ func (s *Resources) Keys() []key.Binding {
 func (s *Resources) View() string {
 	th := s.deps.Themes.Get()
 	if s.Width < 64 || s.Height < 14 {
+		if s.focus.Is(int(paneResourceDetail)) {
+			return s.renderDetail(th, s.Width, s.Height)
+		}
 		return s.renderList(th, s.Width, s.Height)
 	}
 	widths := components.ColumnWidths(s.Width-1, []int{5, 4})
@@ -189,7 +240,7 @@ func (s *Resources) renderList(th theme.Theme, width, height int) string {
 	if s.catIdx >= 0 && s.catIdx < len(s.categories) {
 		catLabel = s.categories[s.catIdx]
 	}
-	footer := s.search.Render(th, inner, "h/l 切分类 · / 搜索标题或附件")
+	footer := s.search.Render(th, inner, "搜标题或附件 · Enter 详情 · h/l 分类")
 
 	var body string
 	switch {
@@ -253,16 +304,18 @@ func (s *Resources) renderDetail(th theme.Theme, width, height int) string {
 		for i, att := range item.Attachments {
 			lines = append(lines, components.Wrap(fmt.Sprintf("%d. %s", i+1, att.Title), inner)...)
 			if att.URL != "" {
-				lines = append(lines, components.Wrap("   "+att.URL, inner)...)
+				lines = append(lines, components.Wrap(att.URL, inner)...)
 			}
 		}
 	}
 
+	s.detailOffset = min(s.detailOffset, maxInt(0, len(lines)-maxInt(1, height-3)))
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
 		Title:    "资料与附件详情",
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.items)),
-		Body:     strings.Join(lines, "\n"),
+		Body:     strings.Join(lines[s.detailOffset:], "\n"),
+		Footer:   "↑↓ 滚动 · Esc 返回列表",
 		Focused:  s.focus.Is(int(paneResourceDetail)),
 		Width:    width,
 		Height:   height,

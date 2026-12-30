@@ -90,10 +90,7 @@ struct ResourcesView: View {
     @State private var category = "全部"
 
     private var items: [ResourceItem] {
-        (app.resources?.items ?? []).filter { item in
-            (category == "全部" || item.category == category)
-                && (query.isEmpty || item.title.localizedCaseInsensitiveContains(query))
-        }
+        ResourceCatalogSearch.results(app.resources?.items ?? [], query: query, category: category == "全部" ? nil : category)
     }
 
     var body: some View {
@@ -106,11 +103,12 @@ struct ResourcesView: View {
                             .foregroundStyle(.secondary)
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                            TextField("搜索标题：学生证、缓考、四六级…", text: $query)
+                            TextField("搜文章标题或附件名", text: $query)
                             if !query.isEmpty {
                                 Button { query = "" } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                                 }
+                                .accessibilityLabel("清除搜索词")
                             }
                         }
                         .padding(.horizontal, 12)
@@ -137,8 +135,18 @@ struct ResourcesView: View {
                 if app.resources == nil {
                     Text("资料索引读取失败").foregroundStyle(.red)
                 } else if items.isEmpty {
-                    ContentUnavailableView("未找到匹配资料", systemImage: "folder.badge.questionmark", description: Text("请尝试其他关键词或分类"))
-                        .padding(.top, 24)
+                    ContentUnavailableView {
+                        Label("没找到这份资料", systemImage: "folder.badge.questionmark")
+                    } description: {
+                        Text("试试文章标题、附件名，或只输文件名的一部分。")
+                    } actions: {
+                        if category != "全部" {
+                            Button("搜索全部分类") { category = "全部" }
+                        } else if !query.isEmpty {
+                            Button("清除搜索词") { query = "" }
+                        }
+                    }
+                    .padding(.top, 24)
                 } else {
                     LazyVGrid(
                         columns: AdaptiveLayout.gridColumns(isRegular: horizontalSizeClass == .regular, minWidth: 320, spacing: 12),

@@ -881,7 +881,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 					theme.TextInput(c, "resources-keyword", &r.Keyword, theme.TextInputOptions{
-						Placeholder: "搜索标题：学生证、缓考、四六级、学籍…",
+						Placeholder: "搜文章标题或附件名",
 						LeadingIcon: symbols.Search.Draw,
 						OnChanged:   func(string) { r.Page = 0 },
 					}).Grow(1).MinWidth(260)
@@ -923,7 +923,11 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 		})
 
 		if len(items) == 0 {
-			theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, "没有符合条件的资料", "请尝试更短的关键词或切换为「全部」分类。", "", nil)
+			if r.Category != 0 {
+				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, "当前分类没有匹配资料", "也可以在其他分类查找这个文件。", "搜索全部分类", func() { r.Category, r.Page = 0, 0 })
+			} else {
+				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, "没找到这份资料", "试试文章标题、附件名，或只输文件名的一部分。", "清除搜索词", func() { r.Keyword, r.Page = "", 0 })
+			}
 			return
 		}
 
