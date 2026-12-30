@@ -161,6 +161,11 @@ fun ExamHistoryScreen(
                         }
                     }
 
+                    if (filteredExams.isNotEmpty()) {
+                        item(key = "export_exam_calendar") {
+                            ExamCalendarShareButton(filteredExams, "导出筛选结果到日历")
+                        }
+                    }
                     if (filteredExams.isEmpty()) {
                         item {
                             EmptyView(

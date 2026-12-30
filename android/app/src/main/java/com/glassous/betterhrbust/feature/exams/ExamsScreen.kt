@@ -205,6 +205,9 @@ fun ExamsScreen(
                             }
                         }
                     } else {
+                        item(key = "export_exam_calendar", span = { GridItemSpan(maxLineSpan) }) {
+                            ExamCalendarShareButton(upcomingExams, "导出近期考试日历", modifier = Modifier.animateItem())
+                        }
                         // 首页主体铺开展示全部近期未来考试，齿轮倒计时随机分布于四角
                         items(upcomingExams, key = { "${it.courseId}_${it.courseName}_${it.time}" }) { exam ->
                             val days = exam.countdownDays
