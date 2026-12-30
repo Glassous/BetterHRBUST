@@ -27,8 +27,6 @@ export function factsFromScores(raw, profile) {
   const gpaAvailable = measured.length > 0;
   const allPassed = original.failedCount > 0 ? false :
     confirmedCount === 0 || pendingCount > 0 ? null : true;
-  const retakeWithinLimit = original.recommend.retakeWithinLimit;
-  const qualification = allPassed === false || !retakeWithinLimit ? false : null;
   const stats = {
     ...original,
     gpa: gpaAvailable ? measuredStats.gpa : null,
@@ -46,8 +44,8 @@ export function factsFromScores(raw, profile) {
       gpa: null,
       scope: '按已匹配学院细则第4条核对成绩和补考重修；尚未计算推免绩点、排名及其他资格条件'
     } : {
-      ...original.recommend, gpa: gpaAvailable ? measuredStats.gpa : null,
-      allPassed, qualified: qualification, pendingCourseCount: pendingCount,
+      ...original.recommend, gpa: null, policy: null, status: 'rule-unknown',
+      allPassed, qualified: null, retakeLimit: null, retakeWithinLimit: null, pendingCourseCount: pendingCount,
       scope: '未匹配对应学院年级细则；以下仅为本地必修记录检查'
     },
     risk: confirmedCount === 0 ? { ...original.risk, level: null, label: '暂无已确认成绩',

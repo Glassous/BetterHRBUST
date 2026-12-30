@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 
 const store = new Map([
   ['better_hrbust_has_session','true'],
-  ['better_hrbust_cached_profile',JSON.stringify({studentNumber:'fixture',internalId:'100001'})]
+  ['better_hrbust_cached_profile',JSON.stringify({studentNumber:'SYNTHETIC-ID',internalId:'SYNTHETIC-INTERNAL'})]
 ]);
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const originalFetch = globalThis.fetch;
@@ -61,7 +61,8 @@ test('数字零与字符串零均保留原样，不能被尚未出分的重修�
     assert.equal(r.stats.gpa,0);
     assert.equal(r.stats.gradedCourseCount,1);
     assert.equal(r.stats.failedCount,1);
-    assert.equal(r.stats.recommend.qualified,false);
+    assert.equal(r.stats.recommend.qualified,null);
+    assert.equal(r.stats.recommend.status,'rule-unknown');
   }
 });
 test('混合成绩的已出分 GPA、优秀率及资格待确认分开；非必修排除',()=>{
@@ -80,7 +81,7 @@ test('混合成绩的已出分 GPA、优秀率及资格待确认分开；非必�
   assert.equal(JSON.stringify(data.scores.value),before);
   assert.equal(tools.names.includes('query_profile'),false);
 });
-test('已出分的必修全部通过不等于已知学院资格，超出本地门数仍返回明确结果',()=>{
+test('未匹配细则时只返回必修通过事实和实际补考重修门数，不推断适用上限',()=>{
   data.scores.value=[row('合格','60')];
   assert.equal(payload('query_summary').stats.recommend.allPassed,true);
   assert.equal(payload('query_summary').stats.recommend.qualified,null);
@@ -90,17 +91,20 @@ test('已出分的必修全部通过不等于已知学院资格，超出本地�
   ];
   const r=payload('query_scores').stats.recommend;
   assert.equal(r.allPassed,null);
-  assert.equal(r.retakeWithinLimit,false);
-  assert.equal(r.qualified,false);
+  assert.equal(r.retakeCount,3);
+  assert.equal(r.retakeWithinLimit,null);
+  assert.equal(r.retakeLimit,null);
+  assert.equal(r.qualified,null);
+  assert.equal(r.status,'rule-unknown');
 });
 test('问课程考核构成时使用已有考试方式原文，和实际成绩记录不混淆', () => {
-  data.currentCourses.value=[{courseId:'Q',courseName:'软件质量保证与测试技术',teacher:'示例教师',
-    examWay:'分散考核：平时20%+期末60%+实验20%',credit:2,property:'必修'}];
+  data.currentCourses.value=[{courseId:'Q',courseName:'合成质量课甲',teacher:'示例教师',
+    examWay:'分散考核：平时15%+期末65%+实验20%',credit:2,property:'必修'}];
   data.scores.value=[];
-  const r=payload('query_courses',{query:'软件质量'});
+  const r=payload('query_courses',{query:'合成质量'});
   assert.equal(r.total,1);
-  assert.equal(r.courses[0].examWay,'分散考核：平时20%+期末60%+实验20%');
-  assert.equal(payload('query_scores',{course:'软件质量'}).total,0);
+  assert.equal(r.courses[0].examWay,'分散考核：平时15%+期末65%+实验20%');
+  assert.equal(payload('query_scores',{course:'合成质量'}).total,0);
   const desc=tools.definitions.find(d=>d.function.name==='query_courses').function.description;
   assert.match(desc,/成绩分成.*examWay/);
 });
