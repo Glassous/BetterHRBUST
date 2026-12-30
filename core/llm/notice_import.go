@@ -315,7 +315,12 @@ func ResolveNoticeDraft(
 	tgtUnit := "combine"
 	tgtPeriod := 1
 	if draft.Target != nil {
-		if tw, td, tok := DateToWeekDay(draft.Target.Date, srcWeek); tok {
+		// 只改节次或地点时允许沿用原日；明确写了日期却无效时不能这样回退。
+		if date := strings.TrimSpace(draft.Target.Date); date != "" {
+			tw, td, ok := DateToWeekDay(date, srcWeek)
+			if !ok {
+				return NoticeImportResult{}, errors.New("调课目标日期无效，请核对通知中的年月日")
+			}
 			tgtWeek, tgtDay = tw, td
 		}
 		if draft.Target.Unit == "base" {
