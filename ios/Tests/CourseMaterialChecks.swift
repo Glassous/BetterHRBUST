@@ -2,7 +2,7 @@ import Foundation
 @main struct CourseMaterialChecks {
     struct Fixture:Decodable {struct Article:Decodable{let title:String,url:String,attachments:[String]};struct Case:Decodable{let id:String,name:String,paths:[String]};let articles:[Article],cases:[Case],communityName:String}
     static func main() throws {
-        let f=try JSONDecoder().decode(Fixture.self,from:Data(contentsOf:URL(fileURLWithPath:"shared/parity/fixtures/course-material-links.json")))
+        let f=try JSONDecoder().decode(Fixture.self,from:Data(contentsOf:URL(fileURLWithPath:"shared/parity/scenarios/course-material-links.json")))
         let source=f.articles.map{a in ResourceItem(title:a.title,category:"资料",href:a.url,date:nil,attachments:a.attachments.map{ResourceAttachment(name:$0,href:"")})}
         for c in f.cases {let paths=CourseMaterialLinks.school(source,code:c.id,name:c.name).map{URL(string:$0.href)!.lastPathComponent};precondition(paths==c.paths,c.name)}
         let links=CourseMaterialLinks.community(" "+f.communityName+" ")

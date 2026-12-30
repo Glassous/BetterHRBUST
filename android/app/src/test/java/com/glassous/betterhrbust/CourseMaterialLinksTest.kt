@@ -9,7 +9,7 @@ import org.junit.Test
 
 class CourseMaterialLinksTest{
  @Test fun matchAndDecodeRealSiteQuery(){
-  val file=generateSequence(File(System.getProperty("user.dir")).absoluteFile){it.parentFile}.map{File(it,"shared/parity/fixtures/course-material-links.json")}.first{it.isFile}
+  val file=generateSequence(File(System.getProperty("user.dir")).absoluteFile){it.parentFile}.map{File(it,"shared/parity/scenarios/course-material-links.json")}.first{it.isFile}
   val f=Json.parseToJsonElement(file.readText()).jsonObject
   fun JsonObject.text(field:String)=getValue(field).jsonPrimitive.content
   val articles=f.getValue("articles").jsonArray.map{it.jsonObject}.map{r->CourseMaterialLinks.Article(r.text("title"),r.text("url"),r.getValue("attachments").jsonArray.map{it.jsonPrimitive.content})}

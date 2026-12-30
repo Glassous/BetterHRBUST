@@ -16,7 +16,7 @@ func TestCourseMaterialLinksParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(d, "fixtures", "course-material-links.json"))
+	raw, err := os.ReadFile(filepath.Join(d, "scenarios", "course-material-links.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
