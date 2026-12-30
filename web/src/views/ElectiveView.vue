@@ -298,7 +298,7 @@
             <div class="font-medium text-[var(--md-sys-color-on-surface)]">{{ it.courseName }} <span class="text-[12px] text-[var(--app-color-on-surface-muted)]">({{ it.courseCode }}·{{ it.seq }})</span></div>
             <div class="text-[12px] text-[var(--app-color-on-surface-muted)]">{{ it.department }} · {{ it.campus }} · {{ it.property }} · {{ it.credit }}学分</div>
           </div>
-          <div class="text-[12px] num-tabular shrink-0 text-[var(--app-color-on-surface-variant)]">{{ it.amount }} / {{ it.capacity }}</div>
+          <div class="text-[12px] num-tabular shrink-0 text-[var(--md-sys-color-on-surface-variant)]">{{ it.amount }} / {{ it.capacity }}</div>
         </div>
       </div>
       <div v-if="catalog.totalPages > 1" class="mt-4 flex items-center justify-end gap-2 text-[12.5px]">

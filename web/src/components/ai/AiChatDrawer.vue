@@ -11,7 +11,7 @@
   <div
     class="fixed inset-x-0 bottom-0 z-40 min-h-0 min-w-0 overflow-hidden rounded-t-[var(--md-sys-shape-corner-extra-large)] shadow-[var(--md-sys-elevation-level3)] transition-[width,height] duration-300 ease-out motion-reduce:transition-none md:max-xl:left-auto md:max-xl:right-0 md:max-xl:top-0 md:max-xl:bottom-0 md:max-xl:rounded-t-none md:max-xl:rounded-l-[var(--md-sys-shape-corner-extra-large-increased)] xl:static xl:inset-auto xl:h-full xl:shrink-0 xl:overflow-hidden xl:rounded-none xl:shadow-none"
     :class="[
-      open ? 'w-full md:max-xl:w-[400px] xl:w-[440px]' : 'w-full md:max-xl:w-0 xl:w-0',
+      open ? 'w-full md:max-xl:w-[400px] xl:w-[440px]' : 'w-full md:max-xl:w-0 xl:w-0 [contain:paint]',
       open ? '' : 'max-md:shadow-none'
     ]"
     :style="sheetStyle"

@@ -5,6 +5,7 @@ const { readFileSync } = require('node:fs');
 
 const playwrightModule = process.env.PLAYWRIGHT_MODULE_PATH || 'playwright';
 const { chromium } = require(playwrightModule);
+const { browserTestLaunchOptions } = require('./browser-test-launch.cjs');
 
 const webRoot = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
@@ -121,19 +122,19 @@ async function checkOtherScreens(page) {
   await page.getByRole('button', { name: '切换浅色模式', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: '切换浅色模式', exact: true }).count(), 1);
   await page.getByRole('button', { name: '切换浅色模式', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
   await page.getByRole('button', { name: '切换深色模式', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
+  await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
   // 设置页「外观与个性化设置」同步生效
   await page.getByRole('button', { name: '设置与系统状态', exact: true }).click();
   await page.getByText('外观与个性化设置', { exact: true }).waitFor();
-  await page.getByRole('tab', { name: '浅色', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.getByRole('button', { name: '浅色', exact: true }).click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.getByRole('tab', { name: '深色', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), true);
-  await page.getByRole('tab', { name: '跟随系统', exact: true }).click();
-  assert.equal(await page.locator('html').evaluate(element => element.classList.contains('dark')), false);
+  await page.getByRole('button', { name: '深色', exact: true }).click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
+  await page.getByRole('button', { name: '跟随系统', exact: true }).click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
   await page.getByRole('button', { name: '概览', exact: true }).click();
   await page.getByText('今日剩余课程', { exact: true }).waitFor();
   await page.getByText('GPA 计算说明', { exact: true }).click();
@@ -143,11 +144,20 @@ async function checkOtherScreens(page) {
   for (const scale of [1.25, 1.5, 1.75, 2]) {
     await page.setViewportSize({width:Math.floor(1920/scale),height:Math.floor(1080/scale)});
     await page.evaluate(() => new Promise(requestAnimationFrame));
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, {timeout: 3500});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `缩放 ${scale*100}% 的有效宽度不得溢出`);
     if (scale === 1.5) {
       assert.equal(await page.locator('.academic-summary-grid').last().evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2, '缩放后按主内容宽度使用两列卡片');
     }
   }
+  await page.setViewportSize({width:1536,height:864});
+  // 回归：关闭的 AI 侧栏不允许越过视口，同时仍能打开、关闭。
+  await page.keyboard.press('Control+j');
+  const aiDrawer = page.getByRole('complementary', {name:'AI 对话', exact:true});
+  await aiDrawer.waitFor();
+  await aiDrawer.getByRole('button', {name:'关闭对话', exact:true}).click();
+  await aiDrawer.waitFor({state:'hidden'});
+  await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
   await page.setViewportSize({width:1440,height:1050});
 
   assert.equal(await page.getByText('已结束测试课程', { exact: true }).count(), 0);
@@ -172,24 +182,24 @@ async function checkOtherScreens(page) {
   assert.match(await page.locator('main').innerText(), /158\.5/);
   for (const [label, heading] of [['考试日程与倒计时', '全部考试日程列表'], ['学籍档案与隐私', '学籍详细档案'], ['空教室与自习', '教室占用矩阵'], ['教学公告与校历', '教学运行公告']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.getByText(heading, { exact: true }).waitFor();
+    await page.getByRole('heading', { name: heading, exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('main').innerText(), /[a-zA-Z][a-zA-Z/]*\.(?:jsdo|do)/);
   }
   assert.equal(await page.getByRole('button', { name: '我的课程名录', exact: true }).count(), 1);
   await page.getByRole('button', { name: '资料查找', exact: true }).click();
   await page.getByLabel('搜索资料').fill('补办学生证');
   await page.getByText('补办学生证申请（新版）', { exact: true }).waitFor();
-  await page.getByLabel('资料分类').click();
+  await page.getByRole('button', { name: '资料分类', exact: true }).click();
   await page.getByRole('option', { name: '学籍管理', exact: true }).click();
-  assert.match(await page.getByLabel('资料分类').innerText(), /学籍管理/);
+  assert.match(await page.getByRole('button', { name: '资料分类', exact: true }).innerText(), /学籍管理/);
   const file = page.getByRole('link', { name: /补办学生证申请.*\.doc/ });
   assert.match(await file.getAttribute('href'), /^http:\/\/jwzx\.hrbust\.edu\.cn\/homepage\/downloadTheolFile\.do\?id=/);
   await page.getByLabel('搜索资料').fill('不存在的资料关键词');
   await page.getByRole('status').filter({ hasText: '未找到匹配资料' }).waitFor();
   await page.getByLabel('搜索资料').fill('');
-  await page.getByLabel('资料分类').click();
+  await page.getByRole('button', { name: '资料分类', exact: true }).click();
   await page.getByRole('option', { name: '全部分类', exact: true }).click();
-  assert.match(await page.getByLabel('资料分类').innerText(), /全部分类/);
+  assert.match(await page.getByRole('button', { name: '资料分类', exact: true }).innerText(), /全部分类/);
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await page.getByText('2 / 5', { exact: true }).waitFor();
 }
@@ -198,13 +208,11 @@ async function runScenario({ failSubmit = false } = {}) {
   const server = await startUnusedServer();
   let browser;
   try {
-  browser = await chromium.launch({
-    channel: 'msedge',
-    headless: true,
-    args: [`--host-resolver-rules=MAP jwzx.hrbust.edu.cn 127.0.0.1:${server.address().port}`]
-  });
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  browser = await chromium.launch(browserTestLaunchOptions(`MAP jwzx.hrbust.edu.cn 127.0.0.1:${server.address().port}`));
+  // 功能回归不依赖 View Transition 截屏动画，低算力 CI 也应稳定。
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   const state = { listReads: 0, formReads: 0, posts: [], completed: false, pageErrors: [], unexpectedRequests: [] };
   page.on('pageerror', (error) => state.pageErrors.push(error.message));
 
@@ -268,7 +276,7 @@ async function runScenario({ failSubmit = false } = {}) {
       groups:[{id:'direction',name:'专业限选',property:'限选',requiredCredits:10,requiredCourses:4,
       courses:Array.from({length:10},(_,i)=>({code:'DIR'+i,name:'方向课'+i,credit:2.5}))}]}));
     localStorage.setItem('better_hrbust_cache_timetable', JSON.stringify({cells:[{
-      courseName:'已结束测试课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'1-20'
+      courseName:'已结束测试课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'6周'
     }],unarranged:[]}));
 
     localStorage.setItem('better_hrbust_cached_profile', JSON.stringify({

@@ -73,6 +73,31 @@ for (const status of [401, 403, 503]) {
 }
 console.log('PASS: HTTP origin, shared cookies, GET/POST, no replay, manual redirect, login validation, pending evaluation');
 
+// A successful 302 logout can be followed by another 302 on the protected profile page.
+// The real browser must not follow either HTTPS target, and a profile redirect alone
+// cannot authorize submitting a second account's credentials.
+for (const sessionEnded of [false, true]) {
+  const logoutCalls = [];
+  const logoutContext = vm.createContext({ ...context, unsafeWindow: { fetch: async (url, options) => {
+    logoutCalls.push({ url, redirect: options.redirect });
+    const pathname = new URL(url).pathname;
+    if (pathname.endsWith('/logout_security_check') || pathname.endsWith('/showPersonalInfo.do')) return { type: 'opaqueredirect' };
+    if (pathname.endsWith('/currcourse.jsdo')) return sessionEnded
+      ? { type: 'opaqueredirect' }
+      : new Response('<script>var studentid="101";</script>', { status: 200 });
+    if (pathname.endsWith('/login.jsp')) return new Response('<form action="j_acegi_security_check"><input name="j_captcha"></form>', { status: 200 });
+    throw new Error(`unexpected HTTP path: ${pathname}`);
+  } } });
+  vm.runInContext(source, logoutContext);
+  if (sessionEnded) await logoutContext.postLogout();
+  else await assert.rejects(logoutContext.postLogout(), /旧账号会话尚未结束/);
+  assert.equal(logoutCalls[0].redirect, 'manual');
+  assert.equal(logoutCalls[1].redirect, 'manual');
+  assert.match(logoutCalls[2].url, /currcourse\.jsdo$/);
+  assert.ok(logoutCalls.every(call => call.url.startsWith('http://jwzx.hrbust.edu.cn/')));
+}
+console.log('PASS: logout profile redirect checked against independent HTTP protected context');
+
 const { describeLoginFailure } = await import('../../tools/probe/lib/auth.mjs');
 assert.equal(describeLoginFailure(loginLabels + '<p>用户名或密码错误</p>'), '学号或密码错误');
 assert.equal(describeLoginFailure(loginLabels + '<p>验证码已过期</p>'), '验证码错误或已过期');

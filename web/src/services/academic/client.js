@@ -130,7 +130,7 @@ function absoluteUrl(path) {
 /**
  * 统一请求执行:返回 { ok, status, contentType, buffer, finalUrl }
  */
-function executeRequest(url, { method = 'GET', headers = {}, body = null, referrer } = {}) {
+function executeRequest(url, { method = 'GET', headers = {}, body = null, referrer, manualRedirect = false } = {}) {
   if (new URL(url, location.href).origin === location.origin &&
       new URL(url, location.href).pathname.startsWith(BASE_PREFIX)) {
     return (async () => {
@@ -139,7 +139,7 @@ function executeRequest(url, { method = 'GET', headers = {}, body = null, referr
       const evaluation = pathname.startsWith('/academic/eva/');
       const logout = pathname === '/academic/logout_security_check';
       const context = pathname === '/academic/student/currcourse/currcourse.jsdo';
-      const manual = (method.toUpperCase() === 'POST' && (login || evaluation)) || logout || context;
+      const manual = (method.toUpperCase() === 'POST' && (login || evaluation)) || logout || context || manualRedirect;
       const response = await PAGE_FETCH(url, {
         method, headers: { ...headers, 'Cache-Control': 'no-cache' }, body, credentials: 'include', cache: 'no-store',
         ...(referrer ? { referrer } : {}),
@@ -151,6 +151,7 @@ function executeRequest(url, { method = 'GET', headers = {}, body = null, referr
         if (logout) return { ok: true, status: 202, contentType: '', buffer: new ArrayBuffer(0), finalUrl: url };
         if (context) return executeRequest(absoluteUrl('common/security/login.jsp'));
         if (login) return executeRequest(absoluteUrl('showPersonalInfo.do'));
+        if (manualRedirect) return { ok: true, status: 202, contentType: '', buffer: new ArrayBuffer(0), finalUrl: url, redirected: true };
         return { ok: true, status: 202, contentType: '', buffer: new ArrayBuffer(0), finalUrl: url };
       }
       return {
@@ -620,7 +621,10 @@ export async function postLogin(username, password, captcha) {
 export async function postLogout() {
   const response = await executeRequest(absoluteUrl('logout_security_check'), { method: 'GET' });
   if (!response.ok) throw new Error(`退出旧会话失败（HTTP ${response.status}），请重试`);
-  const probe = await executeRequest(absoluteUrl('showPersonalInfo.do'));
+  let probe = await executeRequest(absoluteUrl('showPersonalInfo.do'), { manualRedirect: true });
+  // 资料页在未登录时也可能跳转到不可用的 HTTPS，不能直接跟随。
+  // 302 本身不足以证明旧会话已失效，再走已支持手动重定向的选课上下文核对。
+  if (probe.redirected) probe = await executeRequest(absoluteUrl('student/currcourse/currcourse.jsdo'));
   const html = await decodeResponse(probe.buffer, probe.contentType, 'gbk');
   if (probe.status !== 401 && !isLoginPage(html)) throw new Error('旧账号会话尚未结束，请重试后再输入验证码');
 }
