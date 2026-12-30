@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.data.repository
 
 import android.util.Log
+import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,6 +11,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -36,6 +39,11 @@ class FeedbackRepository(
     companion object {
         private const val TAG = "FeedbackRepository"
 
+        private fun validServerTime(value: String?): Boolean {
+            if (value.isNullOrBlank()) return false
+            return runCatching { OffsetDateTime.parse(value) }.isSuccess
+        }
+
         /** 后端服务地址（与 Web/Admin 端同源反代到 /api 的 Go 服务）。 */
         const val BASE_URL = "https://bthadmin.vodyanitsa.top"
 
@@ -50,11 +58,14 @@ class FeedbackRepository(
         const val MAX_CONTACT = 128
         const val MAX_SIGNATURE = 64
 
-        /** 提交为幂等的一次性写操作，不做自动重试，避免重复落库。 */
+        /** 每次提交都可能创建新记录，不自动重试或跟随跳转。 */
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 
     private val client = OkHttpClient.Builder()
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -105,15 +116,23 @@ class FeedbackRepository(
             SubmitBody(
                 content = content,
                 contact = contact,
-                signature = signature,
+                signature = if (anonymous) "" else signature,
                 anonymous = anonymous
             )
         )
 
+        val encoded = payload.toRequestBody(JSON_MEDIA_TYPE)
+        // A feedback POST can create a record even when no response reaches the app.
+        val oneShotBody = object : RequestBody() {
+            override fun contentType() = encoded.contentType()
+            override fun contentLength() = encoded.contentLength()
+            override fun writeTo(sink: BufferedSink) = encoded.writeTo(sink)
+            override fun isOneShot() = true
+        }
         val request = Request.Builder()
             .url("${baseUrl.trimEnd('/')}$SUBMIT_PATH")
             .header("Accept", "application/json")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .post(oneShotBody)
             .build()
 
         try {
@@ -125,7 +144,7 @@ class FeedbackRepository(
                     // 非 JSON 响应（网关错误页等）：不透出响应体，只给通用文案
                     envelope == null -> {
                         Log.w(TAG, "反馈提交失败：HTTP ${response.code}，响应无法解析")
-                        Result.failure(IOException("提交失败（HTTP ${response.code}），请稍后重试"))
+                        Result.failure(IOException("未收到有效提交回执（HTTP ${response.code}），请勿立即重复提交"))
                     }
 
                     envelope.code != 0 -> {
@@ -135,19 +154,23 @@ class FeedbackRepository(
                         )
                     }
 
-                    else -> Result.success(
-                        FeedbackReceipt(
-                            id = envelope.data?.id.orEmpty(),
-                            createdAt = envelope.data?.createdAt.orEmpty()
-                        )
-                    )
+                    !response.isSuccessful || envelope.data?.id.isNullOrBlank() ||
+                        !validServerTime(envelope.data?.createdAt) -> {
+                        Log.w(TAG, "反馈提交未收到有效回执：HTTP ${response.code}")
+                        Result.failure(IOException("未收到有效提交回执，请勿立即重复提交"))
+                    }
+
+                    else -> {
+                        val receipt = requireNotNull(envelope.data)
+                        Result.success(FeedbackReceipt(receipt.id.trim(), receipt.createdAt))
+                    }
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
             Log.w(TAG, "反馈提交网络失败：${e.javaClass.simpleName}")
-            Result.failure(IOException("网络不可用，请检查连接后重试"))
+            Result.failure(IOException("网络异常，未收到提交确认；反馈可能已送达，请勿立即重复提交"))
         } catch (e: Exception) {
             Log.w(TAG, "反馈提交异常：${e.javaClass.simpleName}")
             Result.failure(IOException("提交失败，请稍后重试"))
