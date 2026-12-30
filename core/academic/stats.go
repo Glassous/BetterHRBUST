@@ -529,13 +529,19 @@ type DegreeStats struct {
 
 // RecommendStats 是推免资格自检结果。
 type RecommendStats struct {
-	GPA               float64 `json:"gpa"`
-	CourseCount       int     `json:"courseCount"`
-	AllPassed         bool    `json:"allPassed"`
-	RetakeCount       int     `json:"retakeCount"`
-	RetakeLimit       int     `json:"retakeLimit"`
-	RetakeWithinLimit bool    `json:"retakeWithinLimit"`
-	Qualified         bool    `json:"qualified"`
+	GPA               *float64         `json:"gpa"`
+	Policy            *RecommendPolicy `json:"policy"`
+	Status            string           `json:"status"`
+	CourseCount       int              `json:"courseCount"`
+	ConfirmedCount    int              `json:"confirmedCount"`
+	FailedCount       int              `json:"failedCount"`
+	PendingCount      int              `json:"pendingCount"`
+	UnknownCount      int              `json:"unknownCount"`
+	AllPassed         *bool            `json:"allPassed"`
+	RetakeCount       int              `json:"retakeCount"`
+	RetakeLimit       *int             `json:"retakeLimit"`
+	RetakeWithinLimit *bool            `json:"retakeWithinLimit"`
+	Qualified         *bool            `json:"qualified"`
 }
 
 // RiskStats 是学业风险预警结果。
@@ -585,7 +591,11 @@ type AcademicStats struct {
 //   - 已获学分、挂科门数与挂科学分排除 pending（未出分）记录；
 //   - 总学分、课程数保留应修口径；优秀率仅使用已出分且有学分的课程；
 //   - 风险警戒线严格大于（16 学分才触发留降级，15 不触发）。
-func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
+func BuildAcademicStats(scores []model.ScoreRecord, profiles ...model.Profile) AcademicStats {
+	var profile model.Profile
+	if len(profiles) > 0 {
+		profile = profiles[0]
+	}
 	deduped := Dedupe(scores)
 	required := make([]model.ScoreRecord, 0, len(deduped))
 	for _, item := range deduped {
@@ -624,16 +634,6 @@ func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 		}
 	}
 	degreeQualified := HasCredits(degreeSelected) && GPAOf(degreeSelected) >= DegreeGPAThreshold
-
-	retakeCount := 0
-	for _, item := range required {
-		if item.IsRetake {
-			retakeCount++
-		}
-	}
-	recommendAllPassed := len(required) > 0 && failedCount == 0
-	retakeOK := retakeCount <= RecommendRetakeLimit
-	recommendQualified := len(required) > 0 && recommendAllPassed && retakeOK
 
 	var degreeCredits, degreeEarned float64
 	for _, item := range degreeSelected {
@@ -685,16 +685,8 @@ func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 			Threshold:       DegreeGPAThreshold,
 			Qualified:       degreeQualified,
 		},
-		Recommend: RecommendStats{
-			GPA:               overall.gpa,
-			CourseCount:       len(required),
-			AllPassed:         recommendAllPassed,
-			RetakeCount:       retakeCount,
-			RetakeLimit:       RecommendRetakeLimit,
-			RetakeWithinLimit: retakeOK,
-			Qualified:         recommendQualified,
-		},
-		Risk: buildRisk(failedCredits),
+		Recommend: BuildRecommendStatus(scores, profile),
+		Risk:      buildRisk(failedCredits),
 		EarlyGraduation: EarlyGraduationStats{
 			GPA:       overall.gpa,
 			Threshold: EarlyGradGPAThreshold,

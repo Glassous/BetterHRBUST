@@ -237,6 +237,9 @@ func (s *Scores) View() string {
 
 	// 指标带：两行指标块 + 一行趋势。9 行正好装下，少一行趋势会被裁掉。
 	stripHeight := 9
+	if s.Height >= 35 && s.data.Stats.Recommend.Policy != nil {
+		stripHeight = 10
+	}
 	if s.Height < 30 {
 		stripHeight = 7
 	}
@@ -300,9 +303,9 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 		components.Part{Width: columns[0], Content: cell("学位绩点",
 			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualification(stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
 		components.Part{Width: columns[1], Content: cell("推免自检",
-			measuredQualification(stats.GPAAvailable, stats.Recommend.Qualified),
-			fmt.Sprintf("重修 %d/%d", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-			measuredQualificationLevel(stats.GPAAvailable, stats.Recommend.Qualified))},
+			stats.Recommend.StatusLabel(),
+			recommendDetail(stats.Recommend),
+			recommendLevel(stats.Recommend))},
 		components.Part{Width: columns[2], Content: cell("风险预警", stats.Risk.Label, "必修挂科学分", riskLevel(stats.Risk.Level))},
 		components.Part{Width: columns[3], Content: cell("课程数",
 			fmt.Sprintf("%d 门", stats.CourseCount), fmt.Sprintf("原始 %d 条", stats.RawCourseCount), "")},
@@ -318,6 +321,13 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 	excellentLabel := "—"
 	if stats.GPAAvailable {
 		excellentLabel = fmt.Sprintf("%d%%", stats.ExcellentRate)
+	}
+	if height >= 10 && stats.Recommend.Policy != nil {
+		note := "第4条两项成绩条件 · 学院细则 " + stats.Recommend.Policy.Date
+		if inner >= 100 {
+			note += " " + stats.Recommend.Policy.Reference
+		}
+		body += "\n" + th.SubtleStyle().Render(components.Truncate(note, inner))
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,

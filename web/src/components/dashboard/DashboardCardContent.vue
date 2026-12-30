@@ -221,14 +221,12 @@
           </div>
         </div>
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
-          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">补考 / 重修</div>
+          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ stats.recommend.policy ? '补考/重修核对' : '必修补考/重修' }}</div>
           <div
             class="text-[19px] font-bold num-tabular mt-1"
-            :class="stats.courseCount === 0
-              ? 'text-[var(--app-color-on-surface-muted)]'
-              : stats.recommend.qualified ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'"
+            :class="stats.recommend.policy && !stats.recommend.retakeWithinLimit ? 'text-[var(--app-color-danger)]' : 'text-[var(--md-sys-color-on-surface)]'"
           >
-            {{ stats.retakeCount }}
+            {{ stats.recommend.courseCount || stats.recommend.retakeCount ? stats.recommend.retakeCount : '—' }}
           </div>
         </div>
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">

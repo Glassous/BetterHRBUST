@@ -7,7 +7,7 @@ enum GpaCalculator {
     static let riskExpelCredits = 25.0
     static let recommendRetakeLimit = 2
     static let earnedCreditsRequiredOnly = false
-    static let statsScopeNote = "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险与推免按必修课统计"
+    static let statsScopeNote = "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险按必修课统计；推免按适用学院细则核对"
 
     private static let levelGpa: [String: Double] = [
         "优秀": 4.5, "优": 4.5, "良好": 3.5, "良": 3.5, "中等": 2.5, "中": 2.5,
@@ -169,7 +169,7 @@ enum GpaCalculator {
         )
     }
 
-    static func buildStats(_ scores: [ScoreItem]) -> ScoreStats {
+    static func buildStats(_ scores: [ScoreItem], profile: PersonalInfo? = nil) -> ScoreStats {
         let deduped = dedupeScores(scores)
         let requiredRecords = deduped.filter { isRequired($0.item.property) && $0.item.credit > 0 }
         let requiredCourses = requiredRecords.map(\.item)
@@ -185,10 +185,6 @@ enum GpaCalculator {
         let degreeCredits = degreeGraded.reduce(0) { $0 + $1.credit }
         let degreeRawGpa = degreeCredits > 0 ? degreeGraded.reduce(0.0) { $0 + max($1.credit, 0) * gradePoint($1.score) } / degreeCredits : 0
         let degreeQualified = degreeCredits > 0 && degreeRawGpa >= degreeGpaThreshold
-        let retakeCount = requiredRecords.filter(\.isRetake).count
-        let recommendAllPassed = !requiredCourses.isEmpty && failedCourses.isEmpty
-        let recommendRetakeOk = retakeCount <= recommendRetakeLimit
-        let recommendQualified = !requiredCourses.isEmpty && recommendAllPassed && recommendRetakeOk
         let riskLevel: String
         if failedCredits > riskExpelCredits { riskLevel = "expel" }
         else if failedCredits > riskDowngradeCredits { riskLevel = "downgrade" }
@@ -224,14 +220,7 @@ enum GpaCalculator {
                 threshold: degreeGpaThreshold,
                 qualified: degreeQualified, gpaAvailable: degreeWeight.creditSum > 0
             ),
-            recommend: RecommendStats(
-                gpa: overall.gpa,
-                courseCount: requiredCourses.count,
-                allPassed: recommendAllPassed,
-                retakeCount: retakeCount,
-                retakeLimit: recommendRetakeLimit,
-                qualified: recommendQualified
-            ),
+            recommend: RecommendAcademicStatus.build(scores, profile: profile),
             risk: RiskStats(
                 failedCredits: failedCredits,
                 downgradeLine: riskDowngradeCredits,
@@ -327,4 +316,53 @@ extension String {
 
 extension ScoreItem: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// Published cohort-specific rule, using raw attempts and confirmed grade state.
+enum RecommendAcademicStatus {
+    static func policyFor(_ profile: PersonalInfo?) -> RecommendPolicy? {
+        guard let profile else { return nil }
+        let grade = profile.grade.trimmingCharacters(in: .whitespacesAndNewlines)
+        let type = profile.studentType.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard profile.college.trimmingCharacters(in: .whitespacesAndNewlines) == "计算机科学与技术学院",
+              grade.range(of: #"^\d{4}\s*级?$"#, options: .regularExpression) != nil,
+              let year = Int(grade.prefix(4)), year >= 2024,
+              type.contains("本科"), !type.contains("非本科"), !type.contains("研究生") else { return nil }
+        return RecommendPolicy(id: "hrbust-cs-2024", title: "计算机学院 · 2024级起", date: "2026-10-26", reference: "https://cs.hrbust.edu.cn/2026/1026/c3708a109329/pagem.htm")
+    }
+    private static func key(_ item: ScoreItem) -> String {
+        let id=item.courseId.trimmingCharacters(in: .whitespacesAndNewlines); return id.isEmpty ? item.courseName : id
+    }
+    private static func type(_ item: ScoreItem) -> String {
+        if item.property.contains("必修") { return "required" }
+        if item.property.contains("限选") { return "limited" }
+        if item.property.contains("任选") || item.property.contains("公选") { return "elective" }
+        return "unknown"
+    }
+    static func build(_ raw: [ScoreItem], profile: PersonalInfo?) -> RecommendStats {
+        let policy=policyFor(profile)
+        let released=Dictionary(grouping:raw.filter{!$0.pending},by:key)
+        let deduped=GpaCalculator.dedupeScores(raw).map { entry -> DedupedScore in
+            if entry.item.pending, let known=released[key(entry.item)],let best=GpaCalculator.dedupeScores(known).first {
+                var result=entry;result.item=best.item;return result
+            }
+            return entry
+        }
+        let checked=deduped.filter { entry in
+            policy != nil ? ["required","limited"].contains(type(entry.item)) : GpaCalculator.isRequired(entry.item.property) && entry.item.credit > 0
+        }
+        let relevant=policy != nil ? deduped : checked
+        let pending=relevant.filter{$0.item.pending}.count
+        let unknown=policy != nil ? deduped.filter{type($0.item)=="unknown" || $0.item.courseId.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}.count + raw.filter{key($0).isEmpty}.count : 0
+        let failed=checked.filter{!$0.item.pending && !$0.item.passed}.count
+        let confirmed=checked.filter{!$0.item.pending}.count
+        var retakes=Set(relevant.filter{$0.isRetake}.map{key($0.item)})
+        if policy != nil {retakes.formUnion(raw.filter{type($0)=="elective" && !$0.pending && !$0.passed}.map(key))}
+        retakes.remove("")
+        let limit=GpaCalculator.recommendRetakeLimit
+        let allPassed:Bool?=failed>0 ? false : confirmed==0 || checked.contains(where:{$0.item.pending}) || unknown>0 ? nil : true
+        let qualified:Bool?=policy==nil ? nil : allPassed==false || retakes.count>limit ? false : policy != nil && allPassed==true && pending==0 && unknown==0 ? true : nil
+        let status=policy==nil ? "rule-unknown" : qualified==false ? "unmet" : qualified==true ? "met" : "pending"
+        return RecommendStats(gpa:nil,courseCount:checked.count,allPassed:allPassed,retakeCount:retakes.count,retakeLimit:policy == nil ? nil : limit,qualified:qualified,policy:policy,status:status,confirmedCount:confirmed,failedCount:failed,pendingCount:pending,unknownCount:unknown)
+    }
 }

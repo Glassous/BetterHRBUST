@@ -109,24 +109,8 @@
             </div>
           </div>
 
-          <!-- ② 推免资格自检 -->
-          <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">推免资格自检</span>
-              <UiBadge size="sm" :variant="stats.recommend.retakeWithinLimit ? 'success' : 'warning'">
-                {{ stats.recommend.retakeWithinLimit ? '良好' : '超过上限' }}
-              </UiBadge>
-            </div>
-            <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">
-              {{ stats.recommend.retakeCount }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ stats.recommend.retakeLimit }}</span>
-            </div>
-            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed num-tabular">
-              仅统计必修课的补考 + 重修累计门数，上限 {{ stats.recommend.retakeLimit }} 门
-            </div>
-            <div class="text-[13px]" :class="stats.recommend.courseCount === 0 ? 'text-[var(--app-color-on-surface-muted)]' : stats.recommend.allPassed ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'">
-              {{ stats.recommend.courseCount === 0 ? '暂无必修成绩记录' : stats.recommend.allPassed ? '必修课成绩全部合格' : '存在不合格的必修课' }}
-            </div>
-          </div>
+          <!-- ② 推免成绩条件 -->
+          <RecommendStatusCard :result="stats.recommend" />
 
           <!-- ③ 学业风险预警 -->
           <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
@@ -404,6 +388,7 @@
 import { ref, computed, watch } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import GradeForecastPanel from '@/components/GradeForecastPanel.vue';
+import RecommendStatusCard from '@/components/RecommendStatusCard.vue';
 import GpaCalculationHelp from '@/components/GpaCalculationHelp.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
@@ -454,7 +439,7 @@ const scores = computed(() => {
   }));
 });
 
-const stats = computed(() => buildAcademicStats(rawScores.value));
+const stats = computed(() => buildAcademicStats(rawScores.value, { profile: userProfile }));
 
 const countedRecords = computed(() => countedCourses(rawScores.value));
 

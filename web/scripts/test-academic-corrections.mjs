@@ -80,10 +80,15 @@ assert.deepEqual(trendLabels, ['2023 秋', '2024 春', '2024 秋', '2025 春', '
 // 门数是独立的上限检查，不能被另一项必修通过条件标红。
 for (let count=0;count<=3;count++) {
  const records=[course('FAIL',50,3),...Array.from({length:count},(_,i)=>course('RET'+i,80,3,'','必修','重修'))];
- const result=buildAcademicStats(records).recommend;
+ const profile={college:'计算机科学与技术学院',grade:'2024级',studentType:'本科'};
+ const result=buildAcademicStats(records,{profile}).recommend;
  assert.equal(result.retakeCount,count);
  assert.equal(result.retakeWithinLimit,count<=2);
  assert.equal(result.qualified,false);
+ const generic=buildAcademicStats(records).recommend;
+ assert.equal(generic.retakeCount,count);
+ assert.equal(generic.qualified,null);
+ assert.equal(generic.status,'rule-unknown');
 }
 
 const { timetableDayDate } = await import('../src/utils/timetableDates.js');

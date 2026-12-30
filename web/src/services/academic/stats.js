@@ -1,3 +1,5 @@
+import { buildRecommendStatus } from './recommendStatus.js';
+
 /**
  * 学业统计模块（哈尔滨理工大学官方口径）
  *
@@ -343,7 +345,7 @@ function calcWeighted(courses) {
  * @param {Array} scores 原始成绩记录（未去重）
  * @returns {Object} 统一统计结果
  */
-export function buildAcademicStats(scores) {
+export function buildAcademicStats(scores, { profile } = {}) {
   const list = scores || [];
   const deduped = dedupeScores(list);
 
@@ -372,11 +374,9 @@ export function buildAcademicStats(scores) {
   const degreeAllPassed = selectedDegreeCourses.length > 0 && selectedDegreeCourses.every(s => s.passed);
   const degreeQualified = hasCredits(selectedDegreeCourses) && gpaOf(selectedDegreeCourses) >= DEGREE_GPA_THRESHOLD;
 
-  // ---- 特色算法 ② 推免 / 保研（必修课口径，统计补考 + 重修门数） ----
-  const retakeCount = requiredCourses.filter(s => s.isRetake).length;
-  const recommendAllPassed = requiredCourses.length > 0 && failedCount === 0;
-  const recommendRetakeOk = retakeCount <= RECOMMEND_RETAKE_LIMIT;
-  const recommendQualified = requiredCourses.length > 0 && recommendAllPassed && recommendRetakeOk;
+  // 推免成绩条件独立于全局 GPA；仅为已核实的学院和年级使用具体规则。
+  const recommend = buildRecommendStatus({ scores: list, deduped, parseScoreValue,
+    limit: RECOMMEND_RETAKE_LIMIT, profile });
 
   // ---- 特色算法 ③ 学业风险预警 ----
   let riskLevel = 'none';
@@ -421,15 +421,7 @@ export function buildAcademicStats(scores) {
     },
 
     // 特色算法 ② 推免 / 保研
-    recommend: {
-      gpa: overall.gpa,
-      courseCount: requiredCourses.length,
-      allPassed: recommendAllPassed,
-      retakeCount,
-      retakeLimit: RECOMMEND_RETAKE_LIMIT,
-      retakeWithinLimit: recommendRetakeOk,
-      qualified: recommendQualified
-    },
+    recommend: { gpa: null, ...recommend },
 
     // 特色算法 ③ 学业风险预警
     risk: {

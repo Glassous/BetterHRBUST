@@ -178,13 +178,13 @@ func renderSummaryText(out *Printer, service *query.Service, data query.SummaryD
 			data.Stats.FailedCount,
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
-		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）· 推免补重修 %d/%d",
+		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
+		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）",
 			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2),
 			data.Stats.Degree.Threshold,
 			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
-			data.Stats.Recommend.RetakeCount,
-			data.Stats.Recommend.RetakeLimit,
 		)},
+		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
 		{Label: "风险预警", Value: fallback(data.Stats.Risk.Label, "正常")},
 	}, 12)
 
@@ -273,10 +273,10 @@ func renderScoresText(out *Printer, service *query.Service, data query.ScoresDat
 			data.Stats.FailedCount,
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
-		{Label: "学位 / 推免", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）· 补考/重修 %d/%d",
+		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
+		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）",
 			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2), data.Stats.Degree.Threshold,
 			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
-			data.Stats.Recommend.RetakeCount, data.Stats.Recommend.RetakeLimit,
 		)},
 	}, 12)
 
@@ -649,4 +649,15 @@ func measuredPassWord(available, qualified bool) string {
 		return "待出分"
 	}
 	return passWord(qualified)
+}
+
+func recommendText(r academic.RecommendStats) string {
+	parts := []string{r.StatusLabel(), r.ScopeLabel(), r.RetakeLabel() + " " + r.RetakeText(), r.PassText()}
+	if pending := r.PendingText(); pending != "" {
+		parts = append(parts, pending)
+	}
+	if r.Policy != nil {
+		parts = append(parts, "第4条两项成绩条件 · "+r.Policy.Reference)
+	}
+	return strings.Join(parts, " · ")
 }

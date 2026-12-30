@@ -304,17 +304,33 @@ data class DegreeStats(
     val gpaAvailable: Boolean = false
 )
 
-/** 特色算法 ② 推免 / 保研资格自检（必修课口径） */
+/** 已发布且适用当前学籍的推免细则。 */
+@Serializable
+data class RecommendPolicy(val id: String, val title: String, val date: String, val reference: String)
+
+/** 仅核对适用细则第4条的两项成绩条件，不代表正式推免资格。 */
 @Serializable
 data class RecommendStats(
-    val gpa: Double = 0.0,
+    val gpa: Double? = null,
     val courseCount: Int = 0,
-    val allPassed: Boolean = false,
+    val allPassed: Boolean? = null,
     val retakeCount: Int = 0,
-    val retakeLimit: Int = 2,
-    val qualified: Boolean = false
+    val retakeLimit: Int? = null,
+    val qualified: Boolean? = null,
+    val policy: RecommendPolicy? = null,
+    val status: String = "rule-unknown",
+    val confirmedCount: Int = 0,
+    val failedCount: Int = 0,
+    val pendingCount: Int = 0,
+    val unknownCount: Int = 0
 ) {
-    val retakeWithinLimit: Boolean get() = retakeCount <= retakeLimit
+    val retakeWithinLimit: Boolean? get() = retakeLimit?.let { retakeCount <= it }
+    val statusLabel: String get() = when (status) {
+        "met" -> "当前两项符合"; "unmet" -> "有条件未满足"; "pending" -> "待确认"; else -> "规则待确认"
+    }
+    val scopeLabel: String get() = policy?.title ?: "未匹配学院细则 · 显示必修记录"
+    val retakeText: String get() = if (courseCount == 0 && retakeCount == 0) "—" else if (retakeLimit != null) "$retakeCount/$retakeLimit 门" else "$retakeCount 门"
+    val passText: String get() = if (failedCount > 0) "$failedCount 门未通过" else if (confirmedCount > 0) "已确认的成绩均合格" else "暂无已确认成绩"
 }
 
 /** 特色算法 ③ 学业风险预警（累计挂科学分） */

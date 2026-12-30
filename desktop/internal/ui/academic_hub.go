@@ -163,19 +163,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				fmt.Sprintf("纳入 %d 门学位课 · 已获 %s / %s 学分", stats.Degree.CourseCount, app.FormatCredits(stats.Degree.EarnedCredits), app.FormatCredits(stats.Degree.RequiredCredits)),
 				degPal)
 
-			// 推免资格自检
-			recPal := theme.WarningColorsFor(th)
-			recTag := "需关注"
-			if !stats.GPAAvailable {
-				recTag = "待出分"
-			} else if stats.Recommend.Qualified {
-				recPal = theme.SuccessColorsFor(th)
-				recTag = "符合初筛"
-			}
-			algoCard(c, "sc-algo-recommend", "推免资格自检", recTag,
-				fmt.Sprintf("补考/重修 %d 门 · 上限 %d 门", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-				fmt.Sprintf("必修 GPA %s · 全部通过：%v", academic.FormatMeasured(stats.Recommend.GPA, stats.GPAAvailable, 2), allPassedLabel),
-				recPal)
+			recommendConditionCard(c, s, stats.Recommend)
 
 			// 学业风险预警
 			riskPal := theme.SuccessColorsFor(th)
@@ -844,4 +832,46 @@ func boolCN(v bool) string {
 		return "是"
 	}
 	return "否"
+}
+
+// Display the published rule only for a matching profile; the source stays clickable.
+func recommendConditionCard(c *ui.Context, s *app.State, r academic.RecommendStats) {
+	cs := md3e.CurrentTheme(c).Colors
+	tone := theme.StatusNeutral
+	if r.Status == "met" {
+		tone = theme.StatusSuccess
+	} else if r.Status == "unmet" {
+		tone = theme.StatusDanger
+	}
+	theme.TonalSurfaceCard(c.Key("sc-algo-recommend"), func() {
+		ui.Column(c).FillWidth().Gap(7).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(4).Children(func() {
+				md3e.TextWith(c, "推免资格自检（成绩条件）", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant})
+				theme.StatusPill(c, r.StatusLabel(), tone, theme.StatusPillOptions{})
+			})
+			md3e.TextWith(c, r.ScopeLabel(), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+			headline := r.RetakeText()
+			if r.Policy == nil && headline != "—" {
+				headline = "已记录 " + headline
+			}
+			md3e.TextWith(c, headline, md3e.TextOptions{Role: tokens.HeadlineSmall, Emphasized: true, TabularNums: true, Color: cs.OnSurface})
+			md3e.TextWith(c, r.RetakeLabel(), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+			label := "必修成绩"
+			if r.Policy != nil {
+				label = "非任选成绩"
+			}
+			md3e.TextWith(c, label+" · "+r.PassText(), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurface})
+			if pending := r.PendingText(); pending != "" {
+				md3e.TextWith(c, pending, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+			}
+			if r.Policy != nil {
+				md3e.TextWith(c, "核对第4条两项成绩条件，不含排名及其他资格条件。", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+				if md3e.Button(c.Key("recommend-source"), "学院细则 · "+r.Policy.Date, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
+					s.OpenExternal(r.Policy.Reference)
+				}
+			} else {
+				md3e.TextWith(c, "所在学院对应年级的正式条件待核对。", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+			}
+		})
+	}, theme.TonalSurfaceCardOptions{Padding: 16, Radius: theme.RadiusBentoCard})
 }

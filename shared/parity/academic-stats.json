@@ -108,7 +108,7 @@
       ]
     },
     {
-      "name": "推免：补考重修门数上限 2，存在必修挂科时一律不合格",
+      "name": "推免：无学院细则时展示已记录的必修补考重修与挂科事实",
       "input": {
         "scores": [
           {"courseId": "FAIL", "courseName": "FAIL", "score": "50", "credit": 3, "property": "必修", "examType": "正常考试", "year": "2024", "term": "1", "passed": false},
@@ -119,10 +119,11 @@
       },
       "expect": [
         {"path": "recommend.retakeCount", "equals": 3},
-        {"path": "recommend.retakeLimit", "equals": 2},
-        {"path": "recommend.retakeWithinLimit", "equals": false},
+        {"path": "recommend.retakeLimit", "null": true},
+        {"path": "recommend.retakeWithinLimit", "null": true},
         {"path": "recommend.allPassed", "equals": false},
-        {"path": "recommend.qualified", "equals": false}
+        {"path": "recommend.qualified", "null": true},
+        {"path": "recommend.status", "equals": "rule-unknown"}
       ]
     },
     {
