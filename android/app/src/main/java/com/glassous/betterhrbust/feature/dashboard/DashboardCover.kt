@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntSize
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.materialkolor.ktx.themeColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -175,7 +178,7 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
         } else null
     } ?: uri.lastPathSegment
 
-    private fun copyUriWithLimit(uri: Uri, kind: CoverKind, extension: String): File {
+    private suspend fun copyUriWithLimit(uri: Uri, kind: CoverKind, extension: String): File {
         val limit = CoverMediaPolicy.maxBytes(kind) ?: Long.MAX_VALUE
         querySize(uri)?.let { size ->
             CoverMediaPolicy.validateSize(kind, size)?.let { throw CoverImportException(it) }
@@ -188,6 +191,7 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = ins.read(buffer)
                         if (read < 0) break
                         total += read
@@ -200,18 +204,20 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
             return out
         } catch (e: Exception) {
             out.delete()
-            if (e is CoverImportException) throw e
+            if (e is CancellationException || e is CoverImportException) throw e
             throw CoverImportException("无法读取所选文件")
         }
     }
 
-    private fun importVideo(uri: Uri, mime: String?, displayName: String?): CoverMedia {
+    private suspend fun importVideo(uri: Uri, mime: String?, displayName: String?): CoverMedia {
         val extension = CoverMediaPolicy.extensionFor(mime, displayName).let { if (it == "bin") "mp4" else it }
         val temp = copyUriWithLimit(uri, CoverKind.VIDEO, extension)
         try {
+            currentCoroutineContext().ensureActive()
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(temp.absolutePath)
@@ -233,15 +239,16 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
             }
         } catch (e: Exception) {
             temp.delete()
-            if (e is CoverImportException) throw e
+            if (e is CancellationException || e is CoverImportException) throw e
             throw CoverImportException("无法解析所选视频")
         }
     }
 
-    private fun importAnimated(uri: Uri, mime: String?, displayName: String?): CoverMedia {
+    private suspend fun importAnimated(uri: Uri, mime: String?, displayName: String?): CoverMedia {
         val extension = CoverMediaPolicy.extensionFor(mime, displayName).let { if (it == "bin") "gif" else it }
         val temp = copyUriWithLimit(uri, CoverKind.ANIMATED, extension)
         try {
+            currentCoroutineContext().ensureActive()
             val animated = decodeAnimatedDrawable(temp)
             if (animated != null) {
                 val first = decode(ImageDecoder.createSource(temp))
@@ -265,12 +272,12 @@ internal class DashboardCoverStore(context: Context, private val prefs: UserPref
             )
         } catch (e: Exception) {
             temp.delete()
-            if (e is CoverImportException) throw e
+            if (e is CancellationException || e is CoverImportException) throw e
             throw CoverImportException("无法解析所选动图")
         }
     }
 
-    suspend fun open(uri: Uri): CoverMedia = withContext(Dispatchers.IO) {
+    suspend fun open(uri: Uri): CoverMedia = loadOwnedCover(Dispatchers.IO, ::discardPending) {
         val mime = runCatching { resolver.getType(uri) }.getOrNull()
         val name = queryDisplayName(uri)
         when (CoverMediaPolicy.kindFromMime(mime, name)) {

@@ -606,6 +606,7 @@ fun DashboardScreen(
             }
         }
         if (!isSelected) {
+            controls.draftGeneration++
             store.discardPending(controls.pending)
             controls.pending = null
         }
@@ -1160,6 +1161,7 @@ fun DashboardScreen(
             onCoverCancel = {
                 isCoverResizing = false
                 coverPreviewExtraDp = savedHeaderExtraDp
+                controls.draftGeneration++
                 store.discardPending(controls.pending)
                 controls.pending = null
             },
