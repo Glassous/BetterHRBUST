@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "policy": {
+    "timeZone": "Asia/Shanghai",
+    "dailyBudgetDefaultMinutes": 180,
+    "dailyBudgetMinMinutes": 15,
+    "dailyBudgetMaxMinutes": 480,
+    "preExamBufferMinutes": 30,
+    "defaultMinutesWhenCreditUnknown": 120,
+    "suggestedMinutesPerCredit": 90,
+    "maxHorizonDays": 45
+  },
+  "cases": [
+    {
+      "name": "same day software quality exam",
+      "now": "2026-12-30T13:08:00+08:00",
+      "budget": 180,
+      "exams": [
+        {
+          "courseId": "Q",
+          "courseName": "软件质量保证与测试技术",
+          "property": "正常考试",
+          "time": "2026-12-30 15:30--17:10"
+        }
+      ],
+      "courses": [
+        {
+          "courseId": "Q",
+          "courseName": "软件质量保证与测试技术",
+          "credit": 2,
+          "examWay": "分散考核：平时20%+期末60%+实验20%"
+        }
+      ],
+      "expected": {
+        "examNames": [
+          "软件质量保证与测试技术"
+        ],
+        "dates": [
+          [
+            "2026-12-30",
+            112
+          ]
+        ],
+        "unallocated": [
+          [
+            "软件质量保证与测试技术",
+            68
+          ]
+        ]
+      }
+    },
+    {
+      "name": "earliest exam first with budget",
+      "now": "2026-12-27T10:00:00+08:00",
+      "budget": 90,
+      "exams": [
+        {
+          "courseId": "B",
+          "courseName": "软件测试",
+          "time": "2026-12-30 15:30-17:10"
+        },
+        {
+          "courseId": "A",
+          "courseName": "Python",
+          "time": "2026-12-28 18:00-19:40"
+        }
+      ],
+      "courses": [
+        {
+          "courseId": "A",
+          "courseName": "Python",
+          "credit": 1
+        },
+        {
+          "courseId": "B",
+          "courseName": "软件测试",
+          "credit": 2
+        }
+      ],
+      "expected": {
+        "examNames": [
+          "Python",
+          "软件测试"
+        ],
+        "dates": [
+          [
+            "2026-12-27",
+            90
+          ],
+          [
+            "2026-12-28",
+            90
+          ],
+          [
+            "2026-12-29",
+            90
+          ]
+        ],
+        "unallocated": []
+      }
+    },
+    {
+      "name": "unknown exam time and near midnight",
+      "now": "2026-12-27T23:30:00+08:00",
+      "budget": 60,
+      "exams": [
+        {
+          "courseId": "A",
+          "courseName": "时间待定课程",
+          "time": "2026-12-28"
+        }
+      ],
+      "courses": [
+        {
+          "courseId": "A",
+          "courseName": "时间待定课程",
+          "credit": null
+        }
+      ],
+      "expected": {
+        "examNames": [
+          "时间待定课程"
+        ],
+        "dates": [
+          [
+            "2026-12-27",
+            30
+          ]
+        ],
+        "unallocated": [
+          [
+            "时间待定课程",
+            90
+          ]
+        ]
+      }
+    },
+    {
+      "name": "only matched current course with unknown date",
+      "now": "2026-12-30T13:08:00+08:00",
+      "budget": 180,
+      "exams": [
+        {
+          "courseId": "X",
+          "courseName": "历史未知考试",
+          "time": "待定"
+        },
+        {
+          "courseId": "A",
+          "courseName": "当前考试安排",
+          "time": "待定"
+        }
+      ],
+      "courses": [
+        {
+          "courseId": "A",
+          "courseName": "当前考试安排",
+          "credit": null
+        }
+      ],
+      "expected": {
+        "examNames": [
+          "当前考试安排"
+        ],
+        "dates": [],
+        "unallocated": [
+          [
+            "当前考试安排",
+            120
+          ]
+        ]
+      }
+    },
+    {
+      "name": "unexpectedly large credit remains bounded",
+      "now": "2026-12-27T10:00:00+08:00",
+      "budget": 180,
+      "exams": [
+        {
+          "courseId": "A",
+          "courseName": "学分异常课程",
+          "time": "2027-01-05 10:10--11:50"
+        }
+      ],
+      "courses": [
+        {
+          "courseId": "A",
+          "courseName": "学分异常课程",
+          "credit": 1e+300
+        }
+      ],
+      "expected": {
+        "examNames": [
+          "学分异常课程"
+        ],
+        "dates": [
+          [
+            "2026-12-27",
+            180
+          ],
+          [
+            "2026-12-28",
+            180
+          ],
+          [
+            "2026-12-29",
+            180
+          ],
+          [
+            "2026-12-30",
+            180
+          ]
+        ],
+        "unallocated": []
+      }
+    }
+  ]
+}

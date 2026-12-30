@@ -36,6 +36,8 @@ func runTextCommand(out, errOut *Printer, opts Options, service *query.Service, 
 	case "scores":
 		renderScoresText(out, service, service.Scores(opts.Query))
 		return store.ExitOK
+	case "revision":
+		return runRevision(out, errOut, opts, service, dataDir)
 	case "exams":
 		renderExamsText(out, service, service.Exams(opts.Query))
 		return store.ExitOK

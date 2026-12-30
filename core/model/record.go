@@ -181,12 +181,16 @@ type Plan struct {
 
 // CurrentCourse 是本学期修读的课程名录条目。
 type CurrentCourse struct {
-	CourseID   string  `json:"courseId"`
-	CourseSeq  string  `json:"courseSeq"`
-	CourseName string  `json:"courseName"`
-	Teacher    string  `json:"teacher"`
-	Credit     float64 `json:"credit"`
-	Hours      float64 `json:"hours"`
+	CourseID    string  `json:"courseId"`
+	CourseSeq   string  `json:"courseSeq"`
+	CourseName  string  `json:"courseName"`
+	Teacher     string  `json:"teacher"`
+	Credit      float64 `json:"credit"`
+	Hours       float64 `json:"hours"`
+	CreditKnown bool    `json:"-"`
+	Property    string  `json:"property"`
+	ExamWay     string  `json:"examWay"`
+	ExamType    string  `json:"examType"`
 }
 
 // ProfileChange 是一条学籍异动记录。

@@ -565,6 +565,22 @@ struct ExamsView: View {
                     }
                 }
 
+                if app.isLoggedIn {
+                    let owner = app.username.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if RevisionPlannerCard.hasVerifiedExamSource(app, owner: owner) {
+                        RevisionPlannerCard(owner: owner, exams: app.exams, courses: app.courses)
+                            .id(owner)
+                    } else {
+                        GlassCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("期末复习计划", systemImage: "checklist").font(.headline)
+                                Text("同步当前账号的完整考试安排后，即可按考期安排复习任务。")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
                 if !app.exams.isEmpty {
                     Button {
                         app.openSecondary(.examHistory)

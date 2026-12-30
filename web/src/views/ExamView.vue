@@ -128,6 +128,8 @@
         </div>
       </UiCard>
 
+      <RevisionPlanner :exams="cachedExams" :courses="currentCourses" :account="userProfile.studentNumber" :loading="loading" />
+
       <!-- 全部考试日程列表 -->
       <UiCard title="全部考试日程列表" bodyClass="p-0">
         <template #header-action>
@@ -186,6 +188,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import RevisionPlanner from '@/components/RevisionPlanner.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
@@ -200,8 +203,8 @@ import { useToast } from '@/composables/useToast.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 
-const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
-const { exams: cachedExams, syncing, lastSyncText } = useAcademicData();
+const { isLoggedIn, isSessionExpired, openLoginModal, userProfile } = useSession();
+const { exams: cachedExams, currentCourses, syncing, lastSyncText } = useAcademicData();
 const { showToast } = useToast();
 
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);

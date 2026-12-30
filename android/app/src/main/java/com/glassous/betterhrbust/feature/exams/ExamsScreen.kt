@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.ExamItem
+import com.glassous.betterhrbust.core.model.CurrentCourseItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
@@ -58,6 +59,18 @@ fun ExamsScreen(
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var examList by remember(prefs?.studentId) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var revisionCourses by remember(prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
+    LaunchedEffect(prefs?.studentId, prefs?.lastLoginAt, prefs?.lastFullSyncDate, isSyncing) {
+        val owner = prefs?.studentId.orEmpty()
+        val loginAt = prefs?.lastLoginAt
+        if (owner.isNotEmpty() && !isSyncing) {
+            try {
+                val courses = academicRepo.getCachedCurrentCoursesOnce(owner).orEmpty()
+                if (prefs?.studentId == owner && prefs?.lastLoginAt == loginAt) revisionCourses = courses
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Exam schedule remains usable without course metadata. */ }
+        }
+    }
     var cacheLoaded by remember(prefs?.studentId) { mutableStateOf(false) }
     var cacheError by remember(prefs?.studentId) { mutableStateOf("") }
     val syncReport by syncManager.report.collectAsState()
@@ -150,11 +163,6 @@ fun ExamsScreen(
             })
             if (examList.isEmpty() && (isRefreshing || isSyncing || readingCache)) {
                 LoadingView(message = "正在获取考试安排...")
-            } else if (examList.isEmpty()) {
-                EmptyView(
-                    title = if (emptyReason.isBlank()) "暂无考试安排" else "考试日程读取失败",
-                    description = emptyReason.ifEmpty { "教务系统目前未公布您的考试日程" }
-                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(360.dp),
@@ -170,6 +178,18 @@ fun ExamsScreen(
                         item(key = "title", span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("考试日程", modifier = Modifier.animateItem(), emphasized = true) }
                     }
 
+                    item(key = "revision-planner", span = { GridItemSpan(maxLineSpan) }) {
+                        RevisionPlannerCard(
+                            owner = prefs?.studentId.orEmpty(), loginAt = prefs?.lastLoginAt ?: 0L,
+                            exams = examList, courses = revisionCourses, sourceReady = cacheLoaded && emptyReason.isBlank(),
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    if (examList.isEmpty() && emptyReason.isNotBlank()) {
+                        item(key = "revision-exam-error", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(emptyReason, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                     // 顶部概览
                     item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
                         Text(

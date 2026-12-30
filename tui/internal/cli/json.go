@@ -80,6 +80,8 @@ func runJSONCommand(out, errOut *Printer, opts Options, service *query.Service, 
 		data = service.Timetable(opts.Query)
 	case "scores":
 		data = service.Scores(opts.Query)
+	case "revision":
+		return runRevision(out, errOut, opts, service, dataDir)
 	case "exams":
 		data = service.Exams(opts.Query)
 	case "plan":

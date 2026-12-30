@@ -579,6 +579,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	}
 
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
+		buildRevisionPanel(c, s, th)
 		guideArea := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 			scopeIdx := 0
 			if s.Academic.ExamsAll {

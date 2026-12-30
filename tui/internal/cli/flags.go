@@ -47,8 +47,9 @@ type Options struct {
 	Screen      string
 
 	// 命令与查询选项
-	Command string
-	Query   query.Options
+	Command  string
+	Query    query.Options
+	Revision RevisionFlags
 
 	// skill / path 专用选项
 	Save       string
@@ -63,6 +64,7 @@ var commandAliases = map[string]string{
 	"timetable": "timetable", "schedule": "timetable", "课表": "timetable", "课程表": "timetable",
 	"scores": "scores", "score": "scores", "成绩": "scores",
 	"exams": "exams", "exam": "exams", "考试": "exams",
+	"revision": "revision", "复习": "revision",
 	"plan": "plan", "program": "plan", "培养方案": "plan",
 	"notices": "notices", "notice": "notices", "公告": "notices",
 	"profile": "profile", "学籍": "profile", "档案": "profile",
@@ -80,7 +82,7 @@ var commandAliases = map[string]string{
 
 var dataCommands = map[string]bool{
 	"summary": true, "timetable": true, "scores": true, "exams": true,
-	"plan": true, "notices": true, "profile": true, "courses": true,
+	"plan": true, "notices": true, "profile": true, "courses": true, "revision": true,
 }
 
 // ParseFlags 解析命令行参数。
@@ -280,6 +282,42 @@ func ParseFlags(mode EntryMode, argv []string) (Options, error) {
 			}
 			opts.Dir = value
 			index = next
+		case "--budget":
+			value, next, err := intOption(argv, index, inline, hasInline, name, 15, 480)
+			if err != nil {
+				return opts, err
+			}
+			opts.Revision.Budget = &value
+			index = next
+		case "--minutes", "--expected-done":
+			low := 0
+			if name == "--minutes" {
+				low = 1
+			}
+			value, next, err := intOption(argv, index, inline, hasInline, name, low, 720)
+			if err != nil {
+				return opts, err
+			}
+			if name == "--minutes" {
+				opts.Revision.Minutes = &value
+			} else {
+				opts.Revision.ExpectedDone = &value
+			}
+			index = next
+		case "--task-action", "--task-id", "--task-title":
+			value, next, err := optionValue(argv, index, inline, hasInline, name)
+			if err != nil {
+				return opts, err
+			}
+			switch name {
+			case "--task-action":
+				opts.Revision.Action = value
+			case "--task-id":
+				opts.Revision.TaskID = value
+			case "--task-title":
+				opts.Revision.Title = value
+			}
+			index = next
 		case "--scope":
 			value, next, err := optionValue(argv, index, inline, hasInline, name)
 			if err != nil {
@@ -315,6 +353,9 @@ func ParseFlags(mode EntryMode, argv []string) (Options, error) {
 
 	if opts.Help || opts.ShowVersion {
 		return opts, nil
+	}
+	if err := opts.Revision.validate(opts.Command, opts.Query.Course); err != nil {
+		return opts, err
 	}
 	if opts.Command == "" {
 		if opts.JSON {
@@ -393,6 +434,7 @@ func PrintHelp(out *Printer, mode EntryMode) {
 	out.Line("  timetable                 课程表（默认当前教学周）")
 	out.Line("  scores                    成绩与 GPA（必修课口径，与图形界面一致）")
 	out.Line("  exams                     考试日程（默认近期安排）")
+	out.Line("  revision                  期末复习计划、今日任务及进度（与桌面/TUI共享）")
 	out.Line("  plan                      培养方案与学分进度")
 	out.Line("  notices                   教学公告")
 	out.Line("  profile                   学籍档案（证件号 / 手机号默认打码）")
@@ -425,6 +467,10 @@ func PrintHelp(out *Printer, mode EntryMode) {
 	out.Line("  --merged                  成绩：输出去重合并后的课程清单")
 	out.Line("  --days <N>                考试：近期窗口天数（默认 7，向前向后各 N 天）")
 	out.Line("  --all                     考试：显示全部（含已结束）")
+	out.Line("  --budget <15..480>         revision：保存每日分钟预算")
+	out.Line("  --course <完整名称/课程号/考试键> --task-action add|edit|delete|check|uncheck|complete")
+	out.Line("  --task-id <id> --task-title <标题> --minutes <N> --expected-done <N>  revision：任务编辑 / 进度")
+	out.Line("  例：revision --course Q --task-action complete --task-id outline --minutes 15 --expected-done 0")
 	out.Line("  --query <关键字>          公告 / 课程名录：按关键字过滤")
 	out.Line("  --limit <N>               公告 / 课程名录：最多输出 N 条")
 	out.Line("  --group <关键字>          培养方案：只看名称匹配的课组")

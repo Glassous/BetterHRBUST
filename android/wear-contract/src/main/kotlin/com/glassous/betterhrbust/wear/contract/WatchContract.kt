@@ -28,7 +28,8 @@ data class WatchSnapshot(
     /** none | finished | winter | summer */
     val holidayState: String = HOLIDAY_NONE,
     val message: String = "",
-    val summary: WatchSummary? = null
+    val summary: WatchSummary? = null,
+    val revision: WatchRevisionSummary? = null
 ) {
     companion object {
         const val HOLIDAY_NONE = "none"
@@ -65,3 +66,17 @@ data class WatchSummary(
     val gpa: Double? = null,
     val earnedCredits: Double? = null
 )
+
+
+/** Lightweight revision information for the same school day, not a second editable todo list. */
+@Serializable
+data class WatchRevisionSummary(
+    val dateIso: String,
+    val todayMinutes: Int,
+    val nextCourse: String,
+    val expiresAtEpochMs: Long
+) {
+    fun isCurrent(nowEpochMs:Long):Boolean =
+        nowEpochMs < expiresAtEpochMs &&
+            java.time.Instant.ofEpochMilli(nowEpochMs).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate().toString()==dateIso
+}

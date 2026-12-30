@@ -2,6 +2,14 @@ package com.glassous.betterhrbust.wear
 
 import android.content.Context
 import android.util.Log
+import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.util.RevisionPlanner
+import com.glassous.betterhrbust.core.util.RevisionPlanStore
+import com.glassous.betterhrbust.core.util.RevisionExamInput
+import com.glassous.betterhrbust.core.util.RevisionCourseInput
+import com.glassous.betterhrbust.wear.contract.WatchRevisionSummary
+import kotlinx.coroutines.flow.first
+import java.time.Instant
 import com.glassous.betterhrbust.wear.contract.WatchDataPaths
 import com.glassous.betterhrbust.wear.contract.WatchSnapshot
 import com.glassous.betterhrbust.widget.WidgetSnapshot
@@ -37,7 +45,35 @@ object WearSnapshotPublisher {
                 message = "打开手机应用登录并同步"
             )
         scope.launch {
-            publish(appContext, watchSnapshot, force = force)
+            val app = appContext as? BetterHrbustApp
+            val owner = snapshot?.prefs?.studentId.orEmpty()
+            val loginAt = snapshot?.prefs?.lastLoginAt ?: 0L
+            if (snapshot != null && app != null) {
+                val current = app.preferencesManager.preferencesFlow.first()
+                if (current.studentId != owner || current.lastLoginAt != loginAt) return@launch
+            }
+            val digest = if (snapshot != null && app != null && owner.isNotBlank()) {
+                try {
+                    val store = RevisionPlanStore(appContext)
+                    if (!store.hasPlan(owner)) null else {
+                        val courses = app.academicRepository.getCachedCurrentCoursesOnce(owner).orEmpty()
+                        val exams = app.academicRepository.getCachedExamsOnce(owner).orEmpty()
+                        val now = Instant.now()
+                        val entries = RevisionPlanner.exams(exams.map{RevisionExamInput(it.courseId,it.courseName,it.time,it.location,it.property)},
+                            courses.map{RevisionCourseInput(it.courseId,it.courseName,it.credit,it.examWay,it.property)},now)
+                        RevisionPlanner.digest(entries,store.load(owner),now)?.let{
+                            WatchRevisionSummary(it.dateIso,it.todayMinutes,it.nextCourse,it.expiresAtEpochMs)
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) { null }
+            } else null
+            if (snapshot != null && app != null) {
+                val current = app.preferencesManager.preferencesFlow.first()
+                if (current.studentId != owner || current.lastLoginAt != loginAt) return@launch
+            }
+            publish(appContext, watchSnapshot.copy(revision = digest), force = force)
         }
     }
 

@@ -29,11 +29,13 @@ var windowCycle = []int{7, 14, 30, 90}
 // Exams 是考试日程页：列表 + 倒计时详情 + 月度分布。
 type Exams struct {
 	ui.Base
-	deps  ui.Deps
-	state components.State
-	data  query.ExamsData
-	win   components.Window
-	focus components.Focus
+	deps          ui.Deps
+	state         components.State
+	data          query.ExamsData
+	win           components.Window
+	focus         components.Focus
+	revision      revisionScreen
+	revisionEpoch int
 
 	all  bool
 	days int
@@ -79,6 +81,9 @@ func (s *Exams) load() tea.Cmd {
 // Update 处理消息。
 func (s *Exams) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case revisionPlanMsg:
+		s.revisionMessage(typed)
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenExams {
 			return s, nil
@@ -95,6 +100,12 @@ func (s *Exams) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.win.Clamp(len(s.data.Exams))
 		return s, nil
 	case tea.KeyPressMsg:
+		if s.revision.open {
+			return s.handleRevisionKey(typed)
+		}
+		if typed.String() == "r" {
+			return s, s.openRevision()
+		}
 		switch {
 		case key.Matches(typed, s.keys.Toggle):
 			s.all = !s.all
@@ -140,11 +151,19 @@ func (s *Exams) CycleFocus(delta int) bool {
 }
 
 // FocusCount 实现 ui.Focusable。
-func (s *Exams) FocusCount() int { return int(examsPaneCount) }
+func (s *Exams) FocusCount() int {
+	if s.revision.open {
+		return 1
+	}
+	return int(examsPaneCount)
+}
 
 // Keys 返回页面按键。
 func (s *Exams) Keys() []key.Binding {
-	return []key.Binding{s.keys.Toggle, s.keys.Days, s.keys.Export, s.keys.Open}
+	if s.revision.open {
+		return s.revisionKeys()
+	}
+	return append([]key.Binding{s.keys.Toggle, s.keys.Days, s.keys.Export, s.keys.Open}, s.revisionKeys()...)
 }
 
 func (s *Exams) exportICS() tea.Cmd {
@@ -167,6 +186,9 @@ func (s *Exams) exportICS() tea.Cmd {
 // View 渲染考试页。
 func (s *Exams) View() string {
 	th := s.deps.Themes.Get()
+	if s.revision.open {
+		return s.renderRevision(th)
+	}
 	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取考试安排…"); handled {
 		return content
 	}

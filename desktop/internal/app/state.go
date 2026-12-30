@@ -296,6 +296,7 @@ type State struct {
 	Overrides            TimetableOverridesState
 	NoticeImport         NoticeState
 	Academic             AcademicUIState
+	Revision             RevisionUIState
 	PlanCourses          PlanCoursesUIState
 	Portal               PortalUIState
 	Settings             SettingsDraft

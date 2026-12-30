@@ -121,13 +121,18 @@ func DecodePlan(object map[string]any) Plan {
 
 // DecodeCurrentCourse 把一条本学期课程转成 CurrentCourse。
 func DecodeCurrentCourse(object map[string]any) CurrentCourse {
+	_, creditKnown := parseFloat(text(object, "credit"))
 	return CurrentCourse{
-		CourseID:   text(object, "courseId"),
-		CourseSeq:  text(object, "courseSeq"),
-		CourseName: text(object, "courseName"),
-		Teacher:    text(object, "teacher"),
-		Credit:     number(object, "credit"),
-		Hours:      number(object, "hours"),
+		CourseID:    text(object, "courseId"),
+		CourseSeq:   text(object, "courseSeq"),
+		CourseName:  text(object, "courseName"),
+		Teacher:     text(object, "teacher"),
+		Credit:      number(object, "credit"),
+		Hours:       number(object, "hours"),
+		CreditKnown: creditKnown,
+		Property:    text(object, "property"),
+		ExamWay:     text(object, "examWay"),
+		ExamType:    text(object, "examType"),
 	}
 }
 

@@ -142,6 +142,21 @@ fun WearHomeScreen(
                     }
                 }
 
+                snapshot?.revision?.takeIf { it.isCurrent(nowEpochMs) }?.let { revision ->
+                    item(key = "revision_summary") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("今日复习", style = MaterialTheme.typography.titleSmall)
+                            Text("剩余 ${revision.todayMinutes} 分钟", style = MaterialTheme.typography.bodyMedium)
+                            Text(revision.nextCourse, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Text("手机端管理计划", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 item(key = "sync_action") {
                     Column(
                         modifier = Modifier
