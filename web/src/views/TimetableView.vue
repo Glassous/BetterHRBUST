@@ -297,7 +297,7 @@
           <span v-else>点击课程块查看详情与调课 · 悬停或轻点网格「+」可快捷添加实验与课程</span>
         </div>
       </UiCard>
-      <OfficialScheduleChanges :changes="officialChanges" :read="officialChangesRead" @set-read="setChangesRead" />
+      <OfficialScheduleChanges :changes="officialChanges" :read="officialChangesRead" :revision="officialChangesRevision" :read-error="officialChangesReadError" @set-read="setChangesRead" />
 
       <!-- 加载状态 -->
       <div v-if="loading" class="p-16 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] text-center text-xs text-[var(--app-color-on-surface-muted)]">
@@ -703,7 +703,7 @@ defineEmits(['navigate']);
 
 const { isLoggedIn, isSessionExpired, currentWeek, semesterTeachingWeeks, calendarWeekCountKnown, isSchoolHoliday, openLoginModal } = useSession();
 const {
-  officialChanges, officialChangesRead, setChangesRead,
+  officialChanges, officialChangesRead, officialChangesRevision, officialChangesReadError, setChangesRead, refreshOfficialScheduleClock,
   timetableCombine,
   timetableBase,
   timetableReschedules,
@@ -1464,8 +1464,15 @@ watch(showWeekPicker, (open) => {
   }
 });
 
-onMounted(() => {});
+let officialClockTimer;
+onMounted(() => {
+  refreshOfficialScheduleClock();
+  officialClockTimer = window.setInterval(refreshOfficialScheduleClock, 60000);
+  document.addEventListener('visibilitychange', refreshOfficialScheduleClock);
+});
 onBeforeUnmount(() => {
+  window.clearInterval(officialClockTimer);
+  document.removeEventListener('visibilitychange', refreshOfficialScheduleClock);
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', updateWeekPickerFallback);
     window.removeEventListener('scroll', updateWeekPickerFallback, true);

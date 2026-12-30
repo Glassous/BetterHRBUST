@@ -19,10 +19,10 @@ export function registerDataCacheCleaner(fn) {
 }
 
 /** 执行全部已注册的缓存清理函数（登出 / 切换账号时调用） */
-export function clearRegisteredDataCaches() {
+export function clearRegisteredDataCaches(options) {
   cleaners.forEach(fn => {
     try {
-      fn();
+      fn(options);
     } catch {
       // 单个清理器异常不影响其它清理器
     }

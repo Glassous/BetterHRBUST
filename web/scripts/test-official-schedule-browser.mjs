@@ -10,7 +10,8 @@ try {
   await server.listen();
   const url = server.resolvedUrls.local[0];
   browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
-  const page = await browser.newPage({viewport:{width:390,height:844}});
+  const page = await browser.newPage({viewport:{width:390,height:844},timezoneId:"America/Los_Angeles",reducedMotion:"reduce"});
+  await page.clock.setFixedTime(new Date("2026-12-30T04:00:00Z"));
   const errors = []; page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*', route => {
     const request = new URL(route.request().url());
@@ -33,7 +34,7 @@ try {
     const {academicApi:api}=await import('/src/services/academic/api.js');
     const {parseTimetable}=await import('/src/services/academic/parser.js');
     const s=useSession(), data=useAcademicData();
-    let account='sample-a', sid='a', term='1',room='A310', missing=false,fail=false,emptyBase=false,missingId=false,examples=false;
+    let account='sample-a', sid='a', term='2',year='46',room='A310', missing=false,fail=false,emptyBase=false,missingId=false,examples=false;
     const html=(mode)=> {
       const count=(mode==='BASE'?12:6) - (missing?1:0);
       return '<table id="timetable">'+Array.from({length:count},(_,r)=>
@@ -42,7 +43,8 @@ try {
     };
     const parse=(mode)=>parseTimetable(html(mode),mode);
     Object.assign(api,{
-      getPersonalInfo:async()=>({studentNumber:account}),getStudentContext:async()=>({studentId:missingId?'':sid,year:'2026',term,courses:[]}),
+      getPersonalInfo:async()=>({studentNumber:account}),getStudentContext:async()=>({studentId:missingId?'':sid,year,term,courses:[]}),
+      login:async()=>({success:true}),logout:async()=>({success:true}),
       getScores:async()=>({scores:[]}),getCurriculumPlan:async()=>({groups:[]}),getExams:async()=>[],
       getCalendarInfo:async()=>({notices:[]}),getTimetable:async({sectionType})=>{
         if(fail&&sectionType==='BASE') throw Error('模拟小节课表失败');
@@ -52,7 +54,8 @@ try {
     window.flow={data,async sync(){return (await data.refreshAll()).success;},room(value){room=value;},
       emptyBase(value){emptyBase=value;},missingId(value){missingId=value;},
       examples(value){examples=value;},
-      missing(value){missing=value;},fail(value){fail=value;},term(value){term=value;},
+      missing(value){missing=value;},fail(value){fail=value;},term(value){term=value;},year(value){year=value;},
+      async reauth(){return s.login({username:account,password:"synthetic-fixture",captcha:"0000",remember:false});},
       switchAccount(){account='sample-b';sid='b';s.studentNumber.value=account;s.studentId.value=sid;},
       overlay(){ data.upsertTimetableReschedule({week:3,targetWeek:3,targetDay:3,targetCombineSection:2,location:'C111',
         sourceMatch:{courseName:'算法',courseSeq:'2',originDay:1,originCombineSection:1,originTeacher:'教师甲',originLocation:'A310'}});}
@@ -77,12 +80,28 @@ try {
   await summary.click(); const panel=summary.locator('..');
   assert.match(await panel.innerText(),/教室调整/);assert.match(await panel.innerText(),/A310/);
   assert.match(await panel.innerText(),/B205/);assert.match(await panel.innerText(),/本地安排.*C111/);
+  await page.evaluate(()=>{
+    const set=Storage.prototype.setItem;
+    window.restoreFixtureStorage=()=>{Storage.prototype.setItem=set};
+    Storage.prototype.setItem=function(k,v){if(k==='better_hrbust_cache_official_changes_v1')throw Error('fixture quota');return set.call(this,k,v)};
+  });
+  await panel.getByRole('button',{name:'标为已读'}).click();
+  assert.match(await summary.innerText(),/未读/);
+  assert.match(await panel.getByRole('status').innerText(),/未保存/);
+  await page.evaluate(()=>restoreFixtureStorage());
   await panel.getByRole('button',{name:'标为已读'}).click();
   assert.match(await summary.innerText(),/已读/);
   assert.equal(await sync(),true);
   await panel.getByRole('button',{name:'撤销已读'}).click(); assert.match(await summary.innerText(),/未读/);
   assert.equal(await page.evaluate(()=>flow.data.timetableReschedules.value.length),1);
+  const staleRevision=await page.evaluate(()=>flow.data.officialChangesRevision.value);
+  assert.equal((await page.evaluate(()=>flow.reauth())).success,true);
+  assert.equal(await sync(),true);
+  assert.match(await summary.innerText(),/未读/);
   await page.evaluate(()=>flow.examples(true)); await sync();
+  assert.equal(await page.evaluate(rev=>flow.data.setChangesRead(true,rev),staleRevision),false);
+  assert.match(await summary.innerText(),/未读/);
+  if(!(await summary.locator('..').evaluate(el=>el.open))) await summary.click();
   await page.waitForFunction(()=>document.querySelector('.changes li')&&document.querySelectorAll('.changes li').length===6);
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:900});
@@ -98,12 +117,23 @@ try {
       console.log('布局检查',width,theme,colors.join(' / '));
     }
   }
-  await page.evaluate(()=>{flow.term('2');flow.room('X101');}); await sync();
+  // School's new term begins while browser local time is still February 28.
+  const oldScope=await page.evaluate(()=>JSON.parse(localStorage.getItem('better_hrbust_cache_official_changes_v1')).scope);
+  await page.clock.setFixedTime(new Date('2027-02-28T16:30:00Z'));
+  await page.evaluate(()=>flow.data.refreshOfficialScheduleClock());
   assert.equal(await summary.count(),0);
+  // A context responding with last semester must not relabel the journal.
+  await page.evaluate(()=>flow.room('X101')); await sync();
+  assert.equal(await summary.count(),0);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('better_hrbust_cache_official_changes_v1')).scope),oldScope);
+  await page.evaluate(()=>{flow.term('1');flow.year('47');flow.room('X201')});await sync();
+  assert.equal(await summary.count(),0);
+  await page.evaluate(()=>flow.room('X202'));await sync();
+  assert.equal(await summary.count(),1);
   await page.evaluate(()=>{flow.switchAccount();flow.room('Y102');}); await sync();
   assert.equal(await summary.count(),0);
   assert.deepEqual(errors,[]);
-  console.log('通过：真实课表页面、首次建档、部分失败、残缺 HTML、教室前后对照、本地调课保留、已读撤销、重复同步、换学期和换号。');
+  console.log('通过：真实课表页面、首次建档、部分失败、残缺 HTML、教室前后对照、本地调课保留、已读撤销与写入失败、同号重登、迟到确认、跨时区学期和换号。');
 } finally {
   if(browser) await browser.close();
   await server.close();

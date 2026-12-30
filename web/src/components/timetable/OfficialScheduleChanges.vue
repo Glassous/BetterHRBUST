@@ -20,14 +20,15 @@
         <div v-for="(note, n) in item.notes" :key="n" class="local">本地安排：{{ note }}</div>
       </li>
     </ul>
-    <button type="button" @click="$emit('set-read', !read)">{{ read ? '撤销已读' : '标为已读' }}</button>
+    <button type="button" @click="$emit('set-read', !read, revision)">{{ read ? '撤销已读' : '标为已读' }}</button>
+    <p v-if="readError" role="status">{{ readError }}</p>
   </details>
 </template>
 
 <script setup>
 import Icon from '@/components/icons/Icon.vue';
 import { TIMETABLE_DAY_NAMES } from '@/utils/timetableOverrides.js';
-defineProps({ changes: { type: Array, required: true }, read: Boolean });
+defineProps({ changes: { type: Array, required: true }, read: Boolean, revision: String, readError: String });
 defineEmits(['set-read']);
 function describe(row) {
   return [TIMETABLE_DAY_NAMES[row.day - 1] + '第' + row.sectionIndex + '大节', row.weeks,

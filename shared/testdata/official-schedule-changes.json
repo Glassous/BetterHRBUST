@@ -1,0 +1,607 @@
+{
+  "version": 1,
+  "description": "Official timetable rows are multiset-compared; unambiguous same-session movement and room changes are paired. Ambiguous movements are additions/removals, never guessed.",
+  "cases": [
+    {
+      "name": "same_rows_order_or_dom_id",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "9",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "B101"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "9",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "B101",
+          "id": "7-888"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310",
+          "id": "1-777"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "duplicate_removed",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        }
+      ]
+    },
+    {
+      "name": "verified_empty_schedule",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [],
+      "expected": [
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        }
+      ]
+    },
+    {
+      "name": "new_schedule",
+      "before": [],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "新增排课",
+          "before": null,
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        }
+      ]
+    },
+    {
+      "name": "same_name_distinct_section_and_move",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "9",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "B101"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "9",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "B101"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 2,
+          "sectionIndex": 3,
+          "weeks": "2-10周",
+          "location": "C104"
+        }
+      ],
+      "expected": [
+        {
+          "label": "时间调整、教室调整",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 2,
+            "sectionIndex": 3,
+            "weeks": "2-10周",
+            "location": "C104"
+          }
+        }
+      ]
+    },
+    {
+      "name": "changed_sequence_not_paired",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "3",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        },
+        {
+          "label": "新增排课",
+          "before": null,
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "3",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        }
+      ]
+    },
+    {
+      "name": "same_identity_same_position_first",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 2,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "B101"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 4,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "教室调整",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "B101"
+          }
+        },
+        {
+          "label": "时间调整",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 2,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 4,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ambiguous_movement_not_guessed",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 2,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 3,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        },
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 4,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        },
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 2,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        },
+        {
+          "label": "新增排课",
+          "before": null,
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 3,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        },
+        {
+          "label": "新增排课",
+          "before": null,
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "2",
+            "teacher": "教师甲",
+            "hoursType": "讲课",
+            "day": 4,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        }
+      ]
+    },
+    {
+      "name": "name_only_not_guessed",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "",
+          "teacher": "",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "",
+          "teacher": "",
+          "hoursType": "讲课",
+          "day": 2,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "expected": [
+        {
+          "label": "移出课表",
+          "before": {
+            "courseName": "算法",
+            "courseSeq": "",
+            "teacher": "",
+            "hoursType": "讲课",
+            "day": 1,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          },
+          "after": null
+        },
+        {
+          "label": "新增排课",
+          "before": null,
+          "after": {
+            "courseName": "算法",
+            "courseSeq": "",
+            "teacher": "",
+            "hoursType": "讲课",
+            "day": 2,
+            "sectionIndex": 1,
+            "weeks": "1-16周",
+            "location": "A310"
+          }
+        }
+      ]
+    },
+    {
+      "name": "whitespace_normalized",
+      "before": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "教师甲",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310"
+        }
+      ],
+      "after": [
+        {
+          "courseName": "算法",
+          "courseSeq": "2",
+          "teacher": "  教师甲  ",
+          "hoursType": "讲课",
+          "day": 1,
+          "sectionIndex": 1,
+          "weeks": "1-16周",
+          "location": "A310  "
+        }
+      ],
+      "expected": []
+    }
+  ]
+}

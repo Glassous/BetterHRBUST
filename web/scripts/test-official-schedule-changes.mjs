@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { officialScope, advanceOfficialJournal as advance, diffOfficialRows as diff, localScheduleNotes } from '../src/utils/officialScheduleChanges.js';
+import { readFileSync } from 'node:fs';
+import { officialScope, advanceOfficialJournal as advance, diffOfficialRows as diff, localScheduleNotes, officialJournalRevision, verifiedOfficialScope, schoolDateKey } from '../src/utils/officialScheduleChanges.js';
 
 const A = officialScope('sample-a','a','2026','1');
 const B = officialScope('sample-b','b','2026','1');
@@ -55,4 +56,24 @@ test('本地调课、停课只提示对应周次和来源；不匹配同名其�
   const moves=[base,{...base,week:2},{...base,sourceMatch:{...base.sourceMatch,courseSeq:'7'}}]; const before=JSON.stringify(moves);
   const notes=localScheduleNotes(change,moves,[base]); assert.equal(notes.length,2); assert.match(notes[0],/第4周 周二第3大节.*B101/);
   assert.equal(JSON.stringify(moves),before);
+});
+
+test('校园日期与真实学期匹配；教务短学年与公历完整年是同一个范围',()=>{
+  assert.equal(schoolDateKey(new Date('2027-02-28T16:30:00Z')), '2027-03-01');
+  assert.equal(verifiedOfficialScope('a','id','46','2','2026 秋'),officialScope('a','id','2026','2'));
+  assert.equal(verifiedOfficialScope('a','id','46','2','2027 春'),'');
+  assert.equal(verifiedOfficialScope('a','id','47','1','2027 春'),officialScope('a','id','2027','1'));
+  assert.equal(verifiedOfficialScope('a','id','47','3',''),'');
+  assert.equal(verifiedOfficialScope('a','id','oops','2',''),'');
+});
+test('已读与撤销不改变版本；新快照的版本不同',()=>{
+  const j=advance(first(),A,[cell({day:2})]);
+  assert.equal(officialJournalRevision(j),officialJournalRevision({...j,read:true}));
+  assert.notEqual(officialJournalRevision(j),officialJournalRevision(advance(j,A,[cell({day:3})])));
+});
+const fixture=JSON.parse(readFileSync(new URL('../../shared/testdata/official-schedule-changes.json',import.meta.url)));
+for(const item of fixture.cases) test('跨端夹具：'+item.name,()=>{
+  const baseline=advance(null,A,item.before);
+  assert.deepEqual(changes(baseline),[]);
+  assert.deepEqual(changes(advance(baseline,A,item.after)),item.expected);
 });

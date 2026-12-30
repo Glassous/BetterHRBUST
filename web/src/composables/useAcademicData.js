@@ -13,7 +13,7 @@ import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { useSession } from '@/composables/useSession.js';
 import { registerDataCacheCleaner, clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
-import { officialScope, advanceOfficialJournal, diffOfficialRows, usableJournal, localScheduleNotes } from '@/utils/officialScheduleChanges.js';
+import { verifiedOfficialScope, schoolDateKey, officialJournalRevision, advanceOfficialJournal, diffOfficialRows, usableJournal, localScheduleNotes } from '@/utils/officialScheduleChanges.js';
 import { registerCourseColors } from '@/utils/courseColors.js';
 import { splitCourseCellFields } from '@/utils/courseCell.js';
 import {
@@ -99,6 +99,25 @@ const plan = ref({ groups: [] });
 const timetableCombine = ref({ cells: [], unarranged: [] });
 const timetableBase = ref({ cells: [], unarranged: [] });
 const officialJournal = ref(null);
+const officialDate = ref(schoolDateKey());
+const officialChangesReadError = ref('');
+function refreshOfficialScheduleClock() {
+  officialDate.value = schoolDateKey();
+}
+function officialCalendarLabel() {
+  return semesterOn(new Date(officialDate.value + 'T12:00:00'))?.label || '';
+}
+function persistOfficialJournal(journal) {
+  try {
+    const value = JSON.stringify(journal);
+    storageSetItem(CACHE_KEYS.officialChanges, value);
+    if (storageGetItem(CACHE_KEYS.officialChanges) !== value) return false;
+    officialJournal.value = journal;
+    return true;
+  } catch {
+    return false;
+  }
+}
 const timetableReschedules = ref([]);
 const timetableCustomCourses = ref([]);
 const timetableCancelledCourses = ref([]);
@@ -158,10 +177,12 @@ const currentJournal = computed(() => {
   const { studentId, studentNumber, currentSemester } = useSession();
   const journal = officialJournal.value;
   if (!usableJournal(journal)) return null;
-  const scope = officialScope(studentNumber.value, studentId.value, currentSemester.yearId, currentSemester.termId);
+  const label = officialCalendarLabel();
+  const samePeriod = label ? journal.calendarLabel === label : journal.date === officialDate.value;
+  if (!samePeriod) return null;
+  const scope = verifiedOfficialScope(studentNumber.value, studentId.value, currentSemester.yearId, currentSemester.termId, label);
   if (scope) return journal.scope === scope ? journal : null;
-  const samePeriod = journal.calendarLabel ? journal.calendarLabel === semesterOn()?.label : journal.date === todayKey();
-  return !currentSemester.yearId && !currentSemester.termId && samePeriod &&
+  return !currentSemester.yearId && !currentSemester.termId &&
     journal.account === studentNumber.value && journal.sid === studentId.value ? journal : null;
 });
 const officialChanges = computed(() => {
@@ -171,10 +192,20 @@ const officialChanges = computed(() => {
   })) : [];
 });
 const officialChangesRead = computed(() => !!currentJournal.value?.read);
-function setChangesRead(read) {
-  if (!currentJournal.value) return;
-  officialJournal.value = { ...currentJournal.value, read: !!read };
-  writeJson(CACHE_KEYS.officialChanges, officialJournal.value);
+const officialChangesRevision = computed(() => officialJournalRevision(currentJournal.value));
+function setChangesRead(read, revision) {
+  refreshOfficialScheduleClock();
+  const journal = currentJournal.value;
+  if (!journal || revision !== officialJournalRevision(journal)) {
+    officialChangesReadError.value = '课表变更已有更新，请重新查看后确认';
+    return false;
+  }
+  if (!persistOfficialJournal({ ...journal, read: !!read })) {
+    officialChangesReadError.value = '已读状态未保存，请重试';
+    return false;
+  }
+  officialChangesReadError.value = '';
+  return true;
 }
 
 function persistMeta() {
@@ -413,11 +444,17 @@ async function syncAll({ markManual = false } = {}) {
     if (!failures.length && verifiedSid && combineResponse?.completeGrid && baseResponse?.completeGrid &&
         Array.isArray(combineResponse.cells) && Array.isArray(baseResponse.cells) &&
         Boolean(combineResponse.cells.length) === Boolean(baseResponse.cells.length)) {
-      const scope = officialScope(account, verifiedSid, yearId, termId);
+      refreshOfficialScheduleClock();
+      const label = officialCalendarLabel();
+      const scope = verifiedOfficialScope(account, verifiedSid, yearId, termId, label);
       const journal = advanceOfficialJournal(officialJournal.value, scope, combineResponse.cells);
-      if (journal !== officialJournal.value) {
-        officialJournal.value = {...journal, account, sid:verifiedSid, calendarLabel:semesterOn()?.label || '', date:todayKey()};
-        writeJson(CACHE_KEYS.officialChanges, officialJournal.value);
+      if (scope && usableJournal(journal)) {
+        // An unchanged successful pair must also establish today's date outside a known calendar.
+        const next = {...journal, account, sid:verifiedSid, calendarLabel:label, date:officialDate.value};
+        if (JSON.stringify(next) !== JSON.stringify(officialJournal.value)) {
+          if (persistOfficialJournal(next)) officialChangesReadError.value = '';
+          else officialChangesReadError.value = '课表变更记录未保存，下次同步可重试';
+        }
       }
     }
 
@@ -570,11 +607,12 @@ function removeTimetableCancelledCourse(id) {
 }
 
 /** 清空全部本地数据缓存（退出登录 / 切换账号时调用） */
-function clearDataCache() {
+function clearDataCache({preserveOfficialSchedule = false} = {}) {
   ++cacheGeneration;
-  officialJournal.value = null;
+  if (!preserveOfficialSchedule) officialJournal.value = null;
+  officialChangesReadError.value = '';
   syncing.value = false;
-  Object.values(CACHE_KEYS).forEach(key => {
+  Object.values(CACHE_KEYS).filter(key => !preserveOfficialSchedule || key !== CACHE_KEYS.officialChanges).forEach(key => {
     try {
       storageRemoveItem(key);
     } catch {
@@ -604,7 +642,7 @@ registerDataCacheCleaner(clearDataCache);
 export function useAcademicData() {
   return {
     // 数据态
-    officialChanges, officialChangesRead, setChangesRead,
+    officialChanges, officialChangesRead, officialChangesRevision, officialChangesReadError, setChangesRead, refreshOfficialScheduleClock,
     scores,
     yearOptions,
     plan,

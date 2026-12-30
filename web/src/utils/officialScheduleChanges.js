@@ -16,12 +16,41 @@ function rowOf(cell) {
   };
 }
 
+export function officialTermId(year, term) {
+  const raw = txt(year), t = txt(term);
+  if (!/^\d{1,4}$/.test(raw) || !['1','2'].includes(t)) return '';
+  const value = Number(raw);
+  if (value <= 0) return '';
+  const normalized = value < 200 ? value + 1980 : value;
+  return normalized >= 1000 && normalized <= 9999 ? `${normalized}-${t}` : '';
+}
+
 export function officialScope(account, studentId, year, term) {
-  const fields = [account, studentId, year, term].map(txt);
+  const fields = [txt(account), txt(studentId), officialTermId(year, term)];
   return fields.every(Boolean) ? JSON.stringify(fields) : '';
 }
 
-const valid = row => row && txt(row.courseName) && Number.isInteger(row.day) && row.day >= 1 && row.day <= 7 &&
+// School calendar is expressed in Shanghai dates, regardless of the browser's timezone.
+export function schoolDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const get = part => parts.find(p => p.type === part)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+export function verifiedOfficialScope(account, sid, year, term, calendarLabel = '') {
+  const scope = officialScope(account, sid, year, term);
+  if (!scope || !calendarLabel) return scope;
+  const expected = /^(\d{4}) (春|秋)$/.exec(calendarLabel);
+  return expected && officialTermId(year, term) === `${expected[1]}-${expected[2] === '春' ? 1 : 2}` ? scope : '';
+}
+
+export function officialJournalRevision(journal) {
+  return usableJournal(journal) ? JSON.stringify([journal.scope,journal.reference,journal.latest]) : '';
+}
+
+const valid = row => row && !row.isCustomCourse && txt(row.courseName) && Number.isInteger(row.day) && row.day >= 1 && row.day <= 7 &&
   Number.isInteger(row.sectionIndex) && row.sectionIndex >= 1 && row.sectionIndex <= 6;
 
 export function usableJournal(journal) {
