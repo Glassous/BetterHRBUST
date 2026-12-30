@@ -136,7 +136,7 @@
             <UiBadge variant="outline" size="sm">第 {{ selectedWeek }} 周</UiBadge>
             <UiBadge v-if="dayLabel" variant="outline" size="sm">{{ dayLabel }}{{ currentSchedule?.date ? `（${currentSchedule.date}）` : '' }}</UiBadge>
             <span v-if="currentSchedule" class="num-tabular text-[var(--md-sys-color-on-surface-variant)]">
-              共 {{ summaryRooms.length }} 间 · 整日无课 {{ allDayFreeCount }} 间 · 可自习 {{ freeRoomCount }} 间
+              共 {{ summaryRooms.length }} 间 · {{ weekLoaded ? '整周无课' : '整日无课' }} {{ allDayFreeCount }} 间 · 可连续自习至少 2 节 {{ freeRoomCount }} 间
             </span>
             <span v-if="lastLoadedText" class="num-tabular">· 更新于 {{ lastLoadedText }}</span>
             <span>· 数据来自教务「教室时间占用」实时排课</span>
@@ -346,15 +346,15 @@
 
       <!-- 空闲时段 -->
       <UiCard title="空闲时段">
-        <template #header-action>
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="relative">
+        <div class="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="空闲时段筛选">
+            <div class="relative min-w-0 basis-full sm:basis-44">
               <Icon name="search" customClass="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-color-on-surface-muted)]" />
               <input
                 v-model="summaryQuery"
                 type="search"
-                placeholder="筛选教室"
-                class="w-36 min-h-[36px] text-[13px] pl-8 pr-2.5 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] border border-transparent focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none transition-all duration-150"
+                aria-label="筛选教室"
+                placeholder="输入教室名或类型"
+                class="w-full min-h-11 text-[13px] pl-8 pr-2.5 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] border border-transparent focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none transition-all duration-150"
               />
             </div>
             <UiSelect
@@ -367,17 +367,17 @@
             <button
               type="button"
               :class="[
-                'text-[13px] min-h-[36px] px-4 py-1.5 rounded-full font-medium transition-all duration-200 active:scale-[0.97] cursor-pointer select-none',
+                'text-[13px] min-h-11 px-4 py-1.5 rounded-full font-medium transition-all duration-200 active:scale-[0.97] cursor-pointer select-none',
                 onlyWithFree
                   ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                   : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
               ]"
+              :aria-pressed="onlyWithFree"
               @click="onlyWithFree = !onlyWithFree"
             >
-              只看有空档
+              只看符合条件
             </button>
-          </div>
-        </template>
+        </div>
 
         <div v-if="scheduleLoading && !currentSchedule" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
           <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
@@ -389,6 +389,8 @@
           <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">
             {{ summaryRooms.length ? '当前筛选条件下没有匹配的教室' : '暂无可展示的教室数据' }}
           </p>
+          <UiButton v-if="summaryRooms.length && (onlyWithFree || summaryQuery)" variant="text" size="sm"
+            class="mt-2" @click="summaryQuery = ''; onlyWithFree = false">查看所有教室</UiButton>
         </div>
 
         <ul v-else class="divide-y divide-[var(--app-color-outline-hairline)] -my-1">
@@ -396,7 +398,7 @@
             v-for="room in filteredSummary"
             :key="room.id || room.name"
             :class="[
-              'py-3 flex items-start justify-between gap-4 px-2.5 -mx-2.5 rounded-[var(--md-sys-shape-corner-medium)] transition-colors duration-150 cursor-pointer',
+              'py-3 flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4 px-2.5 -mx-2.5 rounded-[var(--md-sys-shape-corner-medium)] transition-colors duration-150 cursor-pointer',
               highlightRoomId === (room.id || room.name)
                 ? 'bg-[var(--app-color-primary-soft)]'
                 : 'hover:bg-[var(--md-sys-color-surface-container-low)]/70'
@@ -412,21 +414,26 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-[62%]">
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:max-w-[62%] sm:justify-end">
               <template v-if="room.visibleSlotLabels.length">
                 <UiBadge
-                  v-for="(label, index) in room.visibleSlotLabels.slice(0, 5)"
+                  v-for="(label, index) in (expandedRoom === (room.id || room.name) ? room.visibleSlotLabels : room.visibleSlotLabels.slice(0, 5))"
                   :key="label + index"
                   variant="success"
                   size="sm"
                 >
                   {{ label }}
                 </UiBadge>
-                <span v-if="room.visibleSlotLabels.length > 5" class="text-xs text-[var(--app-color-on-surface-muted)]">
-                  +{{ room.visibleSlotLabels.length - 5 }}
-                </span>
+                <button v-if="room.visibleSlotLabels.length > 5" type="button"
+                  class="min-h-11 rounded-[var(--md-sys-shape-corner-medium)] px-3 text-[13px] font-medium text-[var(--md-sys-color-primary)] hover:bg-[var(--app-color-primary-soft)]"
+                  :aria-expanded="expandedRoom === (room.id || room.name)"
+                  @click.stop="toggleSlots(room)">
+                  {{ expandedRoom === (room.id || room.name) ? '收起时段' : '展开剩余 ' + (room.visibleSlotLabels.length - 5) + ' 段' }}
+                </button>
               </template>
-              <span v-else class="text-xs text-[var(--app-color-on-surface-muted)]">已排满</span>
+              <span v-else class="text-[13px] text-[var(--md-sys-color-on-surface-variant)]">
+                {{ room.freeSlots.length ? '有空档，最长 ' + room.longestSlot + ' 节' : '已排满' }}
+              </span>
             </div>
           </li>
         </ul>
@@ -708,6 +715,12 @@ function cellLabel(room, period) {
 const summaryQuery = ref('');
 const onlyWithFree = ref(false);
 const minSpan = ref(2);
+const expandedRoom = ref('');
+function toggleSlots(room) {
+  const key = room.id || room.name;
+  expandedRoom.value = expandedRoom.value === key ? '' : key;
+}
+watch([summaryQuery, minSpan, onlyWithFree, selectedBuilding, selectedWeek, selectedDay, weekLoaded], () => { expandedRoom.value = ''; });
 const highlightRoomId = ref('');
 let highlightTimer = null;
 
@@ -722,7 +735,7 @@ const filteredSummary = computed(() => {
       const slots = room.freeSlots.filter(slot => slot.span >= minSpan.value);
       return {
         ...room,
-        visibleSlots: slots,
+        longestSlot: room.freeSlots.reduce((longest, slot) => Math.max(longest, slot.span), 0),
         visibleSlotLabels: slots.map(formatSlot)
       };
     })
